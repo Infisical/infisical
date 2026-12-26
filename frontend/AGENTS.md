@@ -48,6 +48,7 @@ Each API domain in `src/hooks/api/` (100+ domain folders) follows this structure
 
 - **`queries.tsx`** — Query key factory pattern: keys return `[{ params }, "domain-label"]`. Export named query hooks (`useGetSecrets`, etc.) and raw fetch functions.
 - **`mutations.tsx`** — `useMutation` hooks that invalidate relevant query keys on success via `queryClient.invalidateQueries()`.
+- **Audited GET routes** (the handler calls `createAuditLog`) must not get a `refetchInterval`: every poll writes a data-access event. Poll an unaudited route and refetch the audited query when its answer changes, as `useWatchPkiDiscoveryScans` and `useWatchPkiInstallationRescan` (`src/hooks/api/pkiDiscovery/`) do. Read the unaudited route first when a page opens, or a change between the two reads is never seen.
 - **`types.tsx`** — Request/response DTOs.
 
 HTTP client in `src/config/request.ts`: Axios instance with automatic token injection and 401/403 interceptors.

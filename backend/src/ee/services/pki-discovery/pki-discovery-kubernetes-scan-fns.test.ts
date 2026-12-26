@@ -13,7 +13,6 @@ import {
   limitToNamespaces,
   MAX_KUBERNETES_SCAN_SECRETS,
   namespacesStillScanned,
-  recordRemovedInstallations,
   removeMissingKubernetesSecrets,
   selectKubernetesSecretChains,
   selectKubernetesSecretsToRemove,
@@ -357,56 +356,63 @@ describe("removeMissingKubernetesSecrets", () => {
     findByIdForShare: vi.fn().mockResolvedValue(job)
   });
   const activeJob = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], namespaces: [] } };
+  const newRun = () => ({
+    projectId: "project-1",
+    discoveryId: "discovery-1",
+    discoveryName: "prod-cluster-tls",
+    removedInstallationIds: new Set<string>()
+  });
   const remove = (
     scan: TKubernetesCertificateScanResponse,
     dal: ReturnType<typeof installationDAL>,
-    onRemoved = vi.fn().mockResolvedValue(undefined),
-    jobs = configDAL(activeJob)
+    { run = newRun(), jobs = configDAL(activeJob), createAuditLog = vi.fn().mockResolvedValue(undefined) } = {}
   ) =>
-    removeMissingKubernetesSecrets(
-      { projectId: "project-1", discoveryId: "discovery-1", connectionId: CONNECTION_ID, clusterId: CLUSTER_ID },
-      scan,
-      scanTime,
-      { pkiCertificateInstallationDAL: dal, pkiDiscoveryConfigDAL: jobs } as unknown as Parameters<
-        typeof removeMissingKubernetesSecrets
-      >[3],
-      onRemoved
-    );
+    removeMissingKubernetesSecrets(run, { connectionId: CONNECTION_ID, clusterId: CLUSTER_ID }, scan, scanTime, {
+      pkiCertificateInstallationDAL: dal,
+      pkiDiscoveryConfigDAL: jobs,
+      auditLogService: { createAuditLog }
+    } as unknown as Parameters<typeof removeMissingKubernetesSecrets>[4]);
 
-  test("deletes only installations that no other scan saw after this one started", async () => {
+  test("deletes only installations that no other scan saw after this one started, and audits and counts each", async () => {
     const dal = installationDAL();
-    const onRemoved = vi.fn().mockResolvedValue(undefined);
+    const run = newRun();
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
-    await expect(remove(scan, dal, onRemoved)).resolves.toBe(1);
+    await expect(remove(scan, dal, { run, createAuditLog })).resolves.toBe(1);
     const [projectId, ids, options] = dal.deleteByIds.mock.calls[0];
     expect([projectId, ids]).toEqual(["project-1", ["deleted"]]);
     expect(options?.lastSeenBefore).toBe(scanTime);
-    expect(onRemoved).toHaveBeenCalledWith([{ id: "deleted", name: "prod/old-tls" }]);
+    expect([...run.removedInstallationIds]).toEqual(["deleted"]);
+    expect(createAuditLog).toHaveBeenCalledTimes(1);
   });
 
   test("rereads the job in each delete batch and removes nothing once it is gone", async () => {
     const dal = installationDAL();
+    const run = newRun();
     const jobs = configDAL(undefined);
-    const onRemoved = vi.fn().mockResolvedValue(undefined);
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
-    await expect(remove(scan, dal, onRemoved, jobs)).resolves.toBe(0);
+    await expect(remove(scan, dal, { run, jobs, createAuditLog })).resolves.toBe(0);
     expect(jobs.findByIdForShare).toHaveBeenCalledWith("discovery-1", "tx");
-    expect(onRemoved).not.toHaveBeenCalled();
+    expect(run.removedInstallationIds.size).toBe(0);
+    expect(createAuditLog).not.toHaveBeenCalled();
   });
 
   test("reports each batch that committed before a later batch fails", async () => {
     const dal = installationDAL();
+    const run = newRun();
     dal.deleteByIds.mockImplementationOnce(async (_projectId, _ids, options) => {
       await options?.onBatchDeleted?.([{ id: "deleted", name: "prod/old-tls" }]);
       throw new Error("connection lost");
     });
-    const onRemoved = vi.fn().mockResolvedValue(undefined);
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
-    await expect(remove(scan, dal, onRemoved)).rejects.toThrow("connection lost");
-    expect(onRemoved).toHaveBeenCalledWith([{ id: "deleted", name: "prod/old-tls" }]);
+    await expect(remove(scan, dal, { run, createAuditLog })).rejects.toThrow("connection lost");
+    expect([...run.removedInstallationIds]).toEqual(["deleted"]);
+    expect(createAuditLog).toHaveBeenCalledTimes(1);
   });
 
   test("does not look for installations to remove after a scan that stopped early", async () => {
@@ -419,54 +425,6 @@ describe("removeMissingKubernetesSecrets", () => {
     await expect(remove(scan, dal)).resolves.toBe(0);
     expect(dal.findKubernetesSecretsByCluster).not.toHaveBeenCalled();
     expect(dal.deleteByIds).not.toHaveBeenCalled();
-  });
-});
-
-describe("recordRemovedInstallations", () => {
-  const run = { discoveryId: "job-1", discoveryName: "prod-cluster-tls", projectId: "project-1" };
-
-  test("records each removal as a deletion by the platform that names the discovery job", async () => {
-    const createAuditLog = vi.fn().mockResolvedValue(undefined);
-
-    await recordRemovedInstallations(
-      run,
-      [
-        { id: "a", name: "prod/web-tls" },
-        { id: "b", name: null }
-      ],
-      { auditLogService: { createAuditLog } }
-    );
-
-    expect(createAuditLog).toHaveBeenCalledTimes(2);
-    expect(createAuditLog).toHaveBeenCalledWith({
-      projectId: "project-1",
-      actor: { type: "platform", metadata: {} },
-      event: {
-        type: "delete-pki-installation",
-        metadata: {
-          installationId: "a",
-          name: "prod/web-tls",
-          discoveryJobId: "job-1",
-          discoveryJobName: "prod-cluster-tls"
-        }
-      }
-    });
-  });
-
-  test("keeps recording the rest when one audit log fails", async () => {
-    const createAuditLog = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
-
-    await expect(
-      recordRemovedInstallations(
-        run,
-        [
-          { id: "a", name: "prod/web-tls" },
-          { id: "b", name: "prod/api-tls" }
-        ],
-        { auditLogService: { createAuditLog } }
-      )
-    ).resolves.toBeUndefined();
-    expect(createAuditLog).toHaveBeenCalledTimes(2);
   });
 });
 

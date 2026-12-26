@@ -13,6 +13,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import type { DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
   DialogContent,
@@ -38,26 +39,28 @@ import {
 import { PKI_DISCOVERY_TYPE_MAP } from "@app/helpers/pkiDiscovery";
 import {
   PkiCertificateFileFormat,
+  PkiCloudLocationKind,
   PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   PkiInstallationLocationType,
   PkiKeystoreStatus,
   type TPkiDiscovery,
+  type TPkiDiscoveryScan,
   type TPkiInstallation
 } from "@app/hooks/api/pkiDiscovery/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { failed } from "../../access/toast";
+import { failed, warned } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+import { discoveryStatus } from "./discovery-state";
 
-export const RESCAN_POLL_INTERVAL_MS = 3000;
-export const RESCAN_POLL_TIMEOUT_MS = 2 * 60 * 1000;
-export const SCAN_IN_FLIGHT_POLL_MS = 5000;
 const MAX_PASSWORD_LENGTH = 1024;
 
 export const timestamp = (value: string) => format(new Date(value), "MMM d, yyyy HH:mm");
+
+export const calendarDate = (value: string) => format(new Date(value), "MMM d, yyyy");
 
 export const isHostFileInstallation = (installation: TPkiInstallation) =>
   installation.locationType === PkiInstallationLocationType.Filesystem ||
@@ -69,7 +72,52 @@ export const isStoreInstallation = (installation: TPkiInstallation) =>
 export const isKubernetesSecretInstallation = (installation: TPkiInstallation) =>
   installation.locationType === PkiInstallationLocationType.KubernetesSecret;
 
+export const isCloudInstallation = (installation: TPkiInstallation) =>
+  installation.locationType === PkiInstallationLocationType.Cloud;
+
+const AWS_SERVICE_LABELS: Record<string, string> = {
+  acm: "AWS Certificate Manager",
+  elasticloadbalancing: "Elastic Load Balancing",
+  cloudfront: "CloudFront",
+  apigateway: "API Gateway",
+  "network-firewall": "Network Firewall",
+  apprunner: "App Runner",
+  amplify: "Amplify"
+};
+
+// What a scan saves when it can't read the service from the resource's ARN.
+const UNREADABLE_AWS_SERVICE = "unknown";
+
+export const awsServiceLabel = (service?: string) =>
+  service && service !== UNREADABLE_AWS_SERVICE
+    ? (AWS_SERVICE_LABELS[service] ?? service)
+    : undefined;
+
+const AWS_RESOURCE_TYPE_LABELS: Record<string, string> = {
+  elasticloadbalancing: "Load Balancer",
+  cloudfront: "CDN"
+};
+
+const LOCATION_TYPE_LABELS: Record<
+  Exclude<PkiInstallationLocationType, PkiInstallationLocationType.Cloud>,
+  string
+> = {
+  [PkiInstallationLocationType.Network]: "TLS endpoint",
+  [PkiInstallationLocationType.Filesystem]: "File",
+  [PkiInstallationLocationType.Keystore]: "Keystore",
+  [PkiInstallationLocationType.OsStore]: "Windows certificate store",
+  [PkiInstallationLocationType.KubernetesSecret]: "Kubernetes secret"
+};
+
+export const installationTypeLabel = ({ locationType, locationDetails }: TPkiInstallation) => {
+  if (locationType !== PkiInstallationLocationType.Cloud) return LOCATION_TYPE_LABELS[locationType];
+  const { kind, awsService = "" } = locationDetails;
+  if (kind === PkiCloudLocationKind.AwsAcmCertificate) return "ACM store";
+  return AWS_RESOURCE_TYPE_LABELS[awsService] ?? awsServiceLabel(awsService) ?? "AWS resource";
+};
+
 export const installationDiscoveryType = (installation: TPkiInstallation) => {
+  if (isCloudInstallation(installation)) return PkiDiscoveryType.AwsAcm;
   if (isHostFileInstallation(installation)) return PkiDiscoveryType.LinuxServer;
   if (isStoreInstallation(installation)) return PkiDiscoveryType.WindowsServer;
   if (isKubernetesSecretInstallation(installation)) return PkiDiscoveryType.Kubernetes;
@@ -87,8 +135,13 @@ export const storePath = (installation: TPkiInstallation) => {
 };
 
 export const endpointOf = (installation: TPkiInstallation): string => {
-  const { ipAddress, fqdn, port, hostIdentifier, filePath, clusterName } =
+  const { ipAddress, fqdn, port, hostIdentifier, filePath, clusterName, arn, region } =
     installation.locationDetails;
+  if (isCloudInstallation(installation) && arn) {
+    // arn:partition:service:region:account-id:resource, where the resource may itself contain colons
+    const resource = arn.split(":").slice(5).join(":") || arn;
+    return region ? `${region}:${resource}` : resource;
+  }
   if (isKubernetesSecretInstallation(installation))
     return clusterName
       ? `${clusterName}:${kubernetesSecretPath(installation)}`
@@ -124,9 +177,6 @@ export const canSetKeystorePassword = (installation: TPkiInstallation) => {
   );
 };
 
-export const isScanInFlight = (status?: PkiDiscoveryScanStatus | null) =>
-  status === PkiDiscoveryScanStatus.Pending || status === PkiDiscoveryScanStatus.Running;
-
 export const useDiscoveryAccess = (projectId: string) => {
   const { permission, isPending } = useProjectPermission(projectId);
   const discovery = (action: ProjectPermissionPkiDiscoveryActions) =>
@@ -147,54 +197,26 @@ export const DiscoveryStatusBadge = ({
   discovery,
   showWarnings = true
 }: {
-  discovery: Pick<TPkiDiscovery, "lastScanStatus" | "isActive" | "lastScanMessage">;
+  discovery: Pick<
+    TPkiDiscovery,
+    "lastScanStatus" | "isActive" | "lastScanMessage" | "scanInFlight"
+  >;
   showWarnings?: boolean;
 }) => {
-  if (!discovery.isActive)
-    return (
-      <Badge tone="outline" dot>
-        Paused
-      </Badge>
-    );
-  switch (discovery.lastScanStatus) {
-    case PkiDiscoveryScanStatus.Running:
-      return (
-        <Badge tone="info" dot>
-          Running
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Pending:
-      return (
-        <Badge tone="info" dot>
-          Pending
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Completed:
-      return showWarnings && discovery.lastScanMessage ? (
-        <Badge reason={discovery.lastScanMessage} tone="warn" dot>
-          Warning
-        </Badge>
-      ) : (
-        <Badge tone="ok" dot>
-          Active
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Failed:
-      return (
-        <Badge tone="bad" dot>
-          Error
-        </Badge>
-      );
-    default:
-      return (
-        <Badge tone="outline" dot>
-          Not run
-        </Badge>
-      );
-  }
+  const { tone, label, reason } = discoveryStatus(discovery, showWarnings);
+  return (
+    <Badge reason={reason} tone={tone} dot>
+      {label}
+    </Badge>
+  );
 };
 
-export const ScanStatusBadge = ({ status }: { status: PkiDiscoveryScanStatus }) => {
+/** The message is on the badge too, because the table's Message column is off screen on a laptop. */
+export const ScanStatusBadge = ({
+  scan: { status, errorMessage }
+}: {
+  scan: Pick<TPkiDiscoveryScan, "status" | "errorMessage">;
+}) => {
   const meta = {
     [PkiDiscoveryScanStatus.Running]: { tone: "info", label: "Running" },
     [PkiDiscoveryScanStatus.Pending]: { tone: "info", label: "Pending" },
@@ -203,7 +225,7 @@ export const ScanStatusBadge = ({ status }: { status: PkiDiscoveryScanStatus }) 
   } as const;
   const entry = meta[status];
   return (
-    <Badge tone={entry?.tone ?? "outline"} dot>
+    <Badge reason={errorMessage ?? undefined} tone={entry?.tone ?? "outline"} dot>
       {entry?.label ?? status}
     </Badge>
   );
@@ -227,6 +249,19 @@ export const KeystoreStatusBadge = ({ installation }: { installation: TPkiInstal
       return null;
   }
 };
+
+export const UnattachedBadge = ({
+  installation,
+  size
+}: {
+  installation: TPkiInstallation;
+  size?: "sm" | "control-sm";
+}) =>
+  installation.locationDetails.inUse === false ? (
+    <Badge tone="warn" size={size} reason="No AWS resource uses this certificate.">
+      Unattached
+    </Badge>
+  ) : null;
 
 export const DiscoveryTypeIcon = ({ type }: { type: PkiDiscoveryType }) => {
   const { name, image } = PKI_DISCOVERY_TYPE_MAP[type];
@@ -252,33 +287,73 @@ export const DiscoveryTypeLabel = ({
     </NameLine>
   );
 
+/** Two labels can read the same, so each key also counts which occurrence it is. */
+export const keyedLabels = (labels: readonly string[]) => {
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    const occurrence = (seen.get(label) ?? 0) + 1;
+    seen.set(label, occurrence);
+    return { label, key: `${label}#${occurrence}` };
+  });
+};
+
 export const BadgeList = ({
   items,
+  total = items.length,
   max = 2,
   mono,
   wrap = false
 }: {
   items: readonly string[];
+  /** How many there are when items holds only the first of them. */
+  total?: number;
   max?: number;
   mono?: boolean;
   wrap?: boolean;
 }) => {
   if (!items.length) return <span>-</span>;
-  const overflow = items.slice(max);
+  const hiddenCount = total - Math.min(items.length, max);
+  const unnamedCount = total - items.length;
   return (
     <Inline gap={4} align="center" wrap={wrap}>
-      {items.slice(0, max).map((item) => (
-        <Badge key={item} tone="soft" mono={mono} title={item}>
-          {item}
+      {keyedLabels(items.slice(0, max)).map(({ label, key }) => (
+        <Badge key={key} tone="soft" mono={mono} title={label} collapse={!wrap}>
+          {label}
         </Badge>
       ))}
-      {overflow.length > 0 && (
-        <Tooltip content={overflow.join(", ")}>
-          <Badge tone="outline">{`+${overflow.length}`}</Badge>
+      {hiddenCount > 0 && (
+        <Tooltip
+          content={[...items, ...(unnamedCount > 0 ? [`and ${unnamedCount} more`] : [])].join(", ")}
+        >
+          <Badge tone="outline" data-row-interactive>{`+${hiddenCount}`}</Badge>
         </Tooltip>
       )}
     </Inline>
   );
+};
+
+export const installationTypeColumn: DataTableColumn<TPkiInstallation> = {
+  id: "type",
+  header: "Type",
+  width: 180,
+  text: installationTypeLabel,
+  badges: (installation) => <UnattachedBadge installation={installation} size="sm" />
+};
+
+const certificateNamesOf = ({ certificateNames, primaryCertName }: TPkiInstallation) =>
+  certificateNames ?? (primaryCertName ? [primaryCertName] : []);
+
+export const installationCertificateColumn: DataTableColumn<TPkiInstallation> = {
+  id: "certificate",
+  header: "Certificate",
+  width: 128,
+  text: (installation) => certificateNamesOf(installation)[0] ?? "",
+  render: (installation) => {
+    const names = certificateNamesOf(installation);
+    return names.length ? (
+      <BadgeList items={names} total={installation.certificatesCount} max={1} />
+    ) : null;
+  }
 };
 
 export const DeleteDiscoveryDialog = ({
@@ -494,6 +569,19 @@ export const EditInstallationDialog = ({
     />
   ) : null;
 
+export const useWatchRescan = (projectId: string) =>
+  useV4Adapter("pkiDiscovery").useWatchRescan(projectId, (installation, reason) =>
+    reason === "stopped"
+      ? warned(
+          `The rescan of ${installationName(installation)} stopped before it finished`,
+          "Save the password again or run its discovery job."
+        )
+      : warned(
+          `The rescan of ${installationName(installation)} hasn't finished`,
+          "What you see is from before the rescan. Reload the page later to check for its result."
+        )
+  );
+
 const KeystorePasswordForm = ({
   installation,
   projectId,
@@ -503,7 +591,7 @@ const KeystorePasswordForm = ({
   installation: TPkiInstallation;
   projectId: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved: (installation: TPkiInstallation) => void;
 }) => {
   const update = useV4Adapter("pkiDiscovery").useUpdateInstallation();
   const [password, setPassword] = useState("");
@@ -517,8 +605,9 @@ const KeystorePasswordForm = ({
   const submit = async () => {
     if (!password) return;
     setPending(true);
+    let updated: TPkiInstallation;
     try {
-      await update.mutateAsync({
+      updated = await update.mutateAsync({
         installationId: installation.id,
         keystorePassword: password,
         projectId
@@ -529,7 +618,7 @@ const KeystorePasswordForm = ({
     } finally {
       setPending(false);
     }
-    onSaved?.();
+    onSaved(updated);
     onClose();
   };
   return (
@@ -602,7 +691,7 @@ export const KeystorePasswordDialog = ({
   installation?: TPkiInstallation;
   projectId: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved: (installation: TPkiInstallation) => void;
 }) =>
   installation ? (
     <KeystorePasswordForm

@@ -18,7 +18,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -27,9 +27,11 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryType,
   type TPkiDiscovery,
   type TPkiDiscoveryScan,
+  type TPkiDiscoveryScannedTarget,
   type TPkiInstallation,
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
@@ -37,24 +39,29 @@ import {
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { isMissingResource, listState, LoadFailed } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
 import {
   BadgeList,
+  calendarDate,
   DeleteDiscoveryDialog,
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
+  installationCertificateColumn,
   installationName,
-  isScanInFlight,
+  installationTypeColumn,
+  keyedLabels,
   parsePorts,
-  SCAN_IN_FLIGHT_POLL_MS,
   ScanStatusBadge,
   timestamp,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
+import { useRunScanBlockedReason } from "../DiscoveryPage/scan-cooldown";
+import { useClampedPage } from "../DiscoveryPage/use-clamped-page";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/discovery/$discoveryId");
 
@@ -100,6 +107,11 @@ const targetItems = (discovery: TPkiDiscovery) => {
         )
       ]
     ] as const;
+  if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
+    return [
+      ["Connections", <BadgeList wrap key="accounts" items={connections} max={3} />],
+      ["Regions", <BadgeList wrap key="regions" items={targetConfig.regions ?? []} max={3} mono />]
+    ] as const;
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return [
       ["Connections", <BadgeList wrap key="hosts" items={connections} max={3} />],
@@ -138,36 +150,104 @@ const targetItems = (discovery: TPkiDiscovery) => {
   ] as const;
 };
 
-const ScanRuns = ({
+const INSTALLATIONS_REMOVED_HINT =
+  "Installations no longer found in a region or namespace the scan read completely. Their certificates stay in your inventory.";
+
+// DataTable types header as a string but renders it as a node, and has no other way to explain a column.
+const INSTALLATIONS_REMOVED_HEADER = (
+  <TooltipText content={INSTALLATIONS_REMOVED_HINT}>Installations removed</TooltipText>
+) as unknown as string;
+
+const REMOVES_INSTALLATIONS = new Set([PkiDiscoveryType.Kubernetes, PkiDiscoveryType.AwsAcm]);
+
+const MAX_LISTED_REGION_PAIRS = 20;
+
+const SCANNED_TARGET_STATUS_SUFFIX: Record<PkiDiscoveryScannedTargetStatus, string> = {
+  [PkiDiscoveryScannedTargetStatus.Complete]: "",
+  [PkiDiscoveryScannedTargetStatus.Partial]: " (partial)",
+  [PkiDiscoveryScannedTargetStatus.Failed]: " (failed)",
+  [PkiDiscoveryScannedTargetStatus.Ignored]: " (ignored, the job changed)"
+};
+
+const scannedTargetLabel = ({
+  connectionName,
+  accountId,
+  region,
+  status,
+  readBy
+}: TPkiDiscoveryScannedTarget) =>
+  `${connectionName} (${accountId ?? "account unknown"}): ${region}${SCANNED_TARGET_STATUS_SUFFIX[status]}${readBy ? ` (read through ${readBy})` : ""}`;
+
+const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
+  const targets = scan.scannedTargets;
+  const total = scan.targetsScannedCount;
+  const count = scan.targetsFailedCount
+    ? `${total - scan.targetsFailedCount} of ${total}`
+    : String(total);
+  if (!targets?.length) return count;
+  const hidden = total - Math.min(targets.length, MAX_LISTED_REGION_PAIRS);
+  const lines = keyedLabels(
+    targets
+      .slice(0, MAX_LISTED_REGION_PAIRS)
+      .sort((a, b) => a.connectionName.localeCompare(b.connectionName))
+      .map(scannedTargetLabel)
+  );
+  return (
+    <Tooltip
+      content={
+        <Stack gap={2}>
+          {lines.map((line) => (
+            <span key={line.key}>{line.label}</span>
+          ))}
+          {hidden > 0 && <span>{`and ${hidden} more`}</span>}
+        </Stack>
+      }
+    >
+      <span>{count}</span>
+    </Tooltip>
+  );
+};
+
+const formatDuration = (startedAt: string, completedAt: string) => {
+  const seconds = (new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}m ${Math.floor(seconds % 60)}s`;
+};
+
+export const ScanRuns = ({
   discovery,
-  projectId,
-  isScanRunning
+  projectId
 }: {
   discovery: TPkiDiscovery;
   projectId: string;
-  isScanRunning: boolean;
 }) => {
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
   const triggerScan = adapter.useTriggerScan();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiDiscoveryScansTable", 10);
-  const { data, isPending } = adapter.useScanHistory(
-    { discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: isScanRunning ? SCAN_IN_FLIGHT_POLL_MS : false }
-  );
-  const scans = data?.scans ?? [];
-  const total = data?.totalCount ?? 0;
-  let blocked: string | undefined;
-  if (!access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)) blocked = RESTRICTED;
-  else if (!discovery.isActive) blocked = "This job is paused";
-  else if (isScanRunning) blocked = "A scan is already running";
+  const scanHistory = adapter.useScanHistory({
+    discoveryId: discovery.id,
+    offset: (page - 1) * pageSize,
+    limit: pageSize
+  });
+  const scans = scanHistory.data?.scans ?? [];
+  const total = scanHistory.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: scanHistory.data?.totalCount });
+  const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
+  const blocked = useRunScanBlockedReason([discovery], {
+    permissionReason: access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)
+      ? undefined
+      : RESTRICTED,
+    isStarting: triggerScan.isPending
+  })(discovery);
 
   const runScan = async () => {
     try {
       await triggerScan.mutateAsync({ discoveryId: discovery.id, projectId });
-    } catch (error) {
-      failed(`Couldn't start a scan for ${discovery.name}`, error);
+    } catch (scanError) {
+      failed(`Couldn't start a scan for ${discovery.name}`, scanError);
     }
   };
 
@@ -176,42 +256,42 @@ const ScanRuns = ({
       id: "started",
       header: "Started",
       primary: true,
-      width: 152,
+      width: 148,
       render: (scan) => timestamp(scan.startedAt)
     },
     {
       id: "status",
       header: "Status",
       width: 116,
-      render: (scan) => <ScanStatusBadge status={scan.status} />
+      render: (scan) => <ScanStatusBadge scan={scan} />
     },
     {
       id: "targets",
-      header: "Targets",
-      width: 88,
+      header: isAwsAcm ? "Regions scanned" : "Targets",
+      width: isAwsAcm ? 144 : 88,
       align: "end",
-      render: (scan) => scan.targetsScannedCount
+      render: (scan) => <ScannedTargetsCount scan={scan} />
     },
     {
       id: "certs",
       header: "Certs found",
-      width: 128,
+      width: 112,
       align: "end",
       render: (scan) => scan.certificatesFoundCount
     },
     {
       id: "installations",
       header: "Installations",
-      width: 124,
+      width: 120,
       align: "end",
       render: (scan) => scan.installationsFoundCount
     },
-    ...(discovery.discoveryType === PkiDiscoveryType.Kubernetes
+    ...(REMOVES_INSTALLATIONS.has(discovery.discoveryType)
       ? [
           {
             id: "removed",
-            header: "Removed",
-            width: 88,
+            header: INSTALLATIONS_REMOVED_HEADER,
+            width: 184,
             align: "end",
             render: (scan) => scan.installationsRemovedCount
           } satisfies DataTableColumn<TPkiDiscoveryScan>
@@ -220,18 +300,15 @@ const ScanRuns = ({
     {
       id: "duration",
       header: "Duration",
-      width: 92,
+      width: 88,
       align: "end",
-      render: (scan) =>
-        scan.completedAt
-          ? `${((new Date(scan.completedAt).getTime() - new Date(scan.startedAt).getTime()) / 1000).toFixed(1)}s`
-          : null
+      render: (scan) => (scan.completedAt ? formatDuration(scan.startedAt, scan.completedAt) : null)
     },
     {
       id: "message",
       header: "Message",
       grow: true,
-      minWidth: 96,
+      minWidth: 120,
       render: (scan) =>
         scan.errorMessage ? (
           <Tooltip content={scan.errorMessage}>
@@ -264,11 +341,13 @@ const ScanRuns = ({
         label="Scan runs"
         rows={scans}
         columns={columns}
-        loading={isPending}
+        {...listState(scanHistory, {
+          failedTitle: "Couldn't load scan runs",
+          empty: <EmptyState size="sm" icon="history" title="No scans yet" />
+        })}
         loadingRows={3}
         getRowId={(scan) => scan.id}
         rowLabel={(scan) => timestamp(scan.startedAt)}
-        empty={<EmptyState size="sm" icon="history" title="No scans yet" />}
         pagination={
           showPagination(total) ? (
             <Pagination
@@ -291,16 +370,14 @@ const ScanRuns = ({
   );
 };
 
-const FoundInstallations = ({
+export const FoundInstallations = ({
   orgId,
-  discoveryId,
-  projectId,
-  isScanRunning
+  discovery,
+  projectId
 }: {
   orgId: string;
-  discoveryId: string;
+  discovery: TPkiDiscovery;
   projectId: string;
-  isScanRunning: boolean;
 }) => {
   const go = useGo();
   const [page, setPage] = useState(1);
@@ -308,19 +385,22 @@ const FoundInstallations = ({
     "pkiDiscoveryDetailInstallationsTable",
     10
   );
-  const { data, isPending } = useV4Adapter("pkiDiscovery").useInstallations(
-    { projectId, discoveryId, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: isScanRunning ? SCAN_IN_FLIGHT_POLL_MS : false }
-  );
-  const rows = data?.installations ?? [];
-  const total = data?.totalCount ?? 0;
+  const installations = useV4Adapter("pkiDiscovery").useInstallations({
+    projectId,
+    discoveryId: discovery.id,
+    offset: (page - 1) * pageSize,
+    limit: pageSize
+  });
+  const rows = installations.data?.installations ?? [];
+  const total = installations.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
   const columns: DataTableColumn<TPkiInstallation>[] = [
     {
       id: "name",
       header: "Name",
       primary: true,
       grow: true,
-      minWidth: 200,
+      minWidth: 184,
       text: (installation) => installationName(installation),
       render: (installation) => (
         <RowLink
@@ -330,24 +410,28 @@ const FoundInstallations = ({
         </RowLink>
       )
     },
-    {
-      id: "certificate",
-      header: "Certificate",
-      width: 200,
-      text: (installation) => installation.primaryCertName ?? "",
-      render: (installation) => installation.primaryCertName
-    },
-    {
-      id: "gateway",
-      header: "Gateway",
-      width: 140,
-      render: (installation) => installation.locationDetails.gatewayName
-    },
+    installationTypeColumn,
+    installationCertificateColumn,
+    ...(discovery.discoveryType === PkiDiscoveryType.AwsAcm
+      ? []
+      : [
+          {
+            id: "gateway",
+            header: "Gateway",
+            width: 104,
+            text: (installation) => installation.locationDetails.gatewayName ?? "",
+            render: (installation) => installation.locationDetails.gatewayName
+          } satisfies DataTableColumn<TPkiInstallation>
+        ]),
     {
       id: "seen",
       header: "Last seen",
-      width: 160,
-      render: (installation) => timestamp(installation.lastSeenAt)
+      width: 110,
+      render: (installation) => (
+        <Tooltip content={timestamp(installation.lastSeenAt)}>
+          <span data-row-interactive>{calendarDate(installation.lastSeenAt)}</span>
+        </Tooltip>
+      )
     }
   ];
   return (
@@ -356,11 +440,13 @@ const FoundInstallations = ({
         label="Installations found by this job"
         rows={rows}
         columns={columns}
-        loading={isPending}
+        {...listState(installations, {
+          failedTitle: "Couldn't load installations",
+          empty: <EmptyState size="sm" icon="server" title="No installations found" />
+        })}
         loadingRows={3}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
-        empty={<EmptyState size="sm" icon="server" title="No installations found" />}
         pagination={
           showPagination(total) ? (
             <Pagination
@@ -394,8 +480,7 @@ const DiscoveryDetail = ({
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
-  const isScanRunning = isScanInFlight(discovery.lastScanStatus);
-  useV4Adapter("pkiDiscovery").useRefreshAfterScan(discovery.id, projectId, isScanRunning);
+  useV4Adapter("pkiDiscovery").useWatchScans(projectId, [discovery]);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const listHref = orgHref(orgId, "/cert-manager/discovery");
@@ -474,7 +559,7 @@ const DiscoveryDetail = ({
                   ? ([["Gateway pool", discovery.gatewayPoolName]] as const)
                   : []),
                 [
-                  "Last scanned",
+                  "Last completed scan",
                   discovery.lastScannedAt ? timestamp(discovery.lastScannedAt) : "Never"
                 ],
                 ["Auto-scan", enabled(discovery.isAutoScanEnabled)],
@@ -492,13 +577,8 @@ const DiscoveryDetail = ({
           </Card>
         }
       >
-        <ScanRuns discovery={discovery} projectId={projectId} isScanRunning={isScanRunning} />
-        <FoundInstallations
-          orgId={orgId}
-          discoveryId={discovery.id}
-          projectId={projectId}
-          isScanRunning={isScanRunning}
-        />
+        <ScanRuns discovery={discovery} projectId={projectId} />
+        <FoundInstallations orgId={orgId} discovery={discovery} projectId={projectId} />
       </DetailLayout>
       <DiscoveryJobSheet
         open={editing}
@@ -519,8 +599,9 @@ const Page = () => {
   const { orgId, discoveryId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const { data: discovery, isPending } = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
-  if (isResolving || access.isPending || isPending)
+  const discoveryQuery = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId, projectId ?? "");
+  const discovery = discoveryQuery.data;
+  if (isResolving || access.isPending || (projectId && discoveryQuery.isPending))
     return <Loader size="page" label="Loading discovery job" />;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
     return (
@@ -533,7 +614,11 @@ const Page = () => {
         ]}
       />
     );
-  if (!discovery || !projectId)
+  // React Query keeps the cached job when a refetch fails, so a job that's gone is checked before the cached one.
+  const isMissing = isMissingResource(discoveryQuery.error);
+  if (!discovery && discoveryQuery.error && !isMissing)
+    return <LoadFailed title="Couldn't load this discovery job" query={discoveryQuery} />;
+  if (isMissing || !discovery || !projectId)
     return (
       <EmptyState
         icon="radar"

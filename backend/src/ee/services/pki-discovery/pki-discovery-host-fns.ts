@@ -1,9 +1,10 @@
 import net from "net";
 import { z } from "zod";
 
-import { AppConnectionProvider, APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
+import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/domains/platform/gateway/ce/module";
 
+import type { TGatewayScanType } from "./pki-discovery-host-scan-fns";
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import {
   HostCertificateChainKind,
@@ -109,10 +110,7 @@ export const planHostFileImport = (
   }
 };
 
-export const hostConnectionWithoutGatewayMessage = (
-  type: { label: string; app: AppConnectionProvider },
-  connectionName: string
-) =>
+export const hostConnectionWithoutGatewayMessage = (type: TGatewayScanType, connectionName: string) =>
   `${APP_CONNECTION_NAME_MAP[type.app]} connection '${connectionName}' does not use a gateway. ${type.label} discovery runs on the gateway, so assign one to the connection.`;
 
 export const buildHostInstallationName = (hostIdentifier: string, hostname: string | undefined, filePath: string) =>
@@ -176,12 +174,24 @@ export const summarizeHostScanIssues = (hostIdentifier: string, response: TCerti
   return issues;
 };
 
+// What a later scan could still read: a denied, failed or oversized file, unlike one that was read and couldn't be parsed.
+const UNREAD_STATUSES: readonly HostCertificateFileStatus[] = [
+  HostCertificateFileStatus.AccessDenied,
+  HostCertificateFileStatus.ReadFailed,
+  HostCertificateFileStatus.TooLarge
+];
+
+export const isUnread = ({ status }: { status: HostCertificateFileStatus }) => UNREAD_STATUSES.includes(status);
+
+export const isHostReadInPart = ({ files, deniedFolders, truncatedReason }: TCertificateScanResponse) =>
+  Boolean(truncatedReason) || deniedFolders.length > 0 || files.some(isUnread);
+
 export const describeCertificateScanFailure = (failure: TCertificateScanRpcFailure, gatewayName: string): string => {
   if (failure.status === CertificateScanRpcStatus.Timeout) {
     return "The scan did not finish in time";
   }
   if (failure.status === CertificateScanRpcStatus.Busy) {
-    return `Gateway '${gatewayName}' is busy with other certificate scans. Try again later.`;
+    return `Gateway '${gatewayName}' is busy with other certificate scans. The next scan checks this server again.`;
   }
   switch (failure.kind) {
     case "auth":

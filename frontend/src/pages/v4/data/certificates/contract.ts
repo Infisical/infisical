@@ -54,7 +54,7 @@ import type {
   TSigningActivityPeriod
 } from "@app/hooks/api/signers/types";
 
-import type { V4Mutation, V4QueryResult } from "../contract";
+import type { V4Mutation, V4QueryResult, V4RefetchableQuery } from "../contract";
 import type { TCertStatusHistory } from "./status-history.mock";
 
 export type TListCertificatesDTO = Parameters<typeof useListWorkspaceCertificates>[0];
@@ -107,13 +107,15 @@ export type CertificatesAdapter = {
     permission: MongoAbility<ProjectPermissionSet>;
     memberships: { roles: { role: string }[] }[];
   }>;
-  useCertificate: (certificateId: string) => V4QueryResult<TCertificateByIdResponse>;
-  useCertificateAuthorities: () => V4QueryResult<TUnifiedCertificateAuthority[]>;
+  useCertificate: (certificateId: string) => V4RefetchableQuery<TCertificateByIdResponse>;
+  useCertificateAuthorities: () => V4RefetchableQuery<TUnifiedCertificateAuthority[]>;
   useCertificateProfiles: (dto: TListCertificateProfilesDTO) => V4QueryResult<{
     certificateProfiles: TCertificateProfile[];
     totalCount: number;
   }>;
-  useInstallations: (dto: TListPkiInstallationsDTO) => V4QueryResult<TListPkiInstallationsResponse>;
+  useInstallations: (
+    dto: TListPkiInstallationsDTO
+  ) => V4RefetchableQuery<TListPkiInstallationsResponse>;
   useDeleteCertificate: V4Mutation<TDeleteCertDTO, TDeleteCertResponse>;
   useRevokeCertificate: V4Mutation<TRevokeCertDTO, TRevokeCertResponse>;
   useRenewalPreview: (certificateId: string) => V4QueryResult<TCertificateRenewalPreview>;

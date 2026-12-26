@@ -626,7 +626,8 @@
                       "documentation/platform/pki/discovery/network",
                       "documentation/platform/pki/discovery/linux-server",
                       "documentation/platform/pki/discovery/windows-server",
-                      "documentation/platform/pki/discovery/kubernetes"
+                      "documentation/platform/pki/discovery/kubernetes",
+                      "documentation/platform/pki/discovery/aws-acm"
                     ]
                   },
                   {

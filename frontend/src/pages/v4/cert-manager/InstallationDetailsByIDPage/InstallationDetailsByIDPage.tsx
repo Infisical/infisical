@@ -27,6 +27,8 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { CertStatus } from "@app/hooks/api/certificates/enums";
 import {
   PkiCertificateFileFormatLabels,
   PkiInstallationLocationType,
@@ -39,24 +41,29 @@ import {
 import { saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { isMissingResource, LoadFailed } from "../../components/load-failed";
+import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
 import {
+  awsServiceLabel,
   canSetKeystorePassword,
   DeleteInstallationDialog,
   installationName,
+  installationTypeLabel,
+  isCloudInstallation,
   isHostFileInstallation,
   isKubernetesSecretInstallation,
   isStoreInstallation,
   KeystorePasswordDialog,
   KeystoreStatusBadge,
   passwordActionLabel,
-  RESCAN_POLL_INTERVAL_MS,
-  RESCAN_POLL_TIMEOUT_MS,
   storePath,
   timestamp,
-  useDiscoveryAccess
+  UnattachedBadge,
+  useDiscoveryAccess,
+  useWatchRescan
 } from "../DiscoveryPage/discovery-shared";
 
 const routeId = v4Path(
@@ -73,7 +80,36 @@ const detailItems = (installation: TPkiInstallation) => {
   const isHostFile = isHostFileInstallation(installation);
   const isStore = isStoreInstallation(installation);
   const isKubernetesSecret = isKubernetesSecretInstallation(installation);
-  const items: (readonly [string, React.ReactNode])[] = [["Name", installation.name || dash]];
+  const isCloud = isCloudInstallation(installation);
+  const service = awsServiceLabel(locationDetails.awsService);
+  const items: (readonly [string, React.ReactNode])[] = [
+    ["Name", installation.name || dash],
+    [
+      "Type",
+      <Badge key="type" tone="soft">
+        {installationTypeLabel(installation)}
+      </Badge>
+    ]
+  ];
+  if (isCloud)
+    items.push(
+      [
+        "Service",
+        service ? (
+          <ProviderLabel key="service" kind="app-connection" value={AppConnection.AWS}>
+            {service}
+          </ProviderLabel>
+        ) : (
+          dash
+        )
+      ],
+      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash],
+      [
+        "Account",
+        locationDetails.accountId ? <code key="account">{locationDetails.accountId}</code> : dash
+      ],
+      ["Region", locationDetails.region ? <code key="region">{locationDetails.region}</code> : dash]
+    );
   if (isKubernetesSecret)
     items.push(
       ["Cluster", locationDetails.clusterName || dash],
@@ -121,7 +157,7 @@ const detailItems = (installation: TPkiInstallation) => {
       );
     items.push(["Keystore password", password]);
   }
-  if (endpoint && !isHostFile && !isStore && !isKubernetesSecret)
+  if (endpoint && !isHostFile && !isStore && !isKubernetesSecret && !isCloud)
     items.push([
       "Endpoint",
       <code key="endpoint">{`${endpoint}${locationDetails.port ? `:${locationDetails.port}` : ""}`}</code>
@@ -135,11 +171,17 @@ const detailItems = (installation: TPkiInstallation) => {
   return items;
 };
 
-const ExpiryStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
+const CertificateStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
   if (cert.deletedAt)
     return (
       <Badge tone="outline" dot>
         Deleted
+      </Badge>
+    );
+  if (cert.status === CertStatus.REVOKED)
+    return (
+      <Badge tone="bad" dot>
+        Revoked
       </Badge>
     );
   if (!cert.notAfter)
@@ -159,16 +201,15 @@ const ExpiryStatus = ({ cert }: { cert: TPkiInstallationCert }) => {
 const InstallationDetail = ({
   orgId,
   projectId,
-  installation,
-  onPasswordSaved
+  installation
 }: {
   orgId: string;
   projectId: string;
   installation: TPkiInstallation;
-  onPasswordSaved: () => void;
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
+  const watchRescan = useWatchRescan(projectId);
   const [settingPassword, setSettingPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const listHref = orgHref(orgId, "/cert-manager/discovery?selectedTab=installations");
@@ -198,7 +239,12 @@ const InstallationDetail = ({
         </RowLink>
       )
     },
-    { id: "status", header: "Status", width: 160, render: (cert) => <ExpiryStatus cert={cert} /> },
+    {
+      id: "status",
+      header: "Status",
+      width: 160,
+      render: (cert) => <CertificateStatus cert={cert} />
+    },
     {
       id: "serial",
       header: "Serial number",
@@ -226,6 +272,7 @@ const InstallationDetail = ({
       <PageHeader
         breadcrumb={[{ label: "Installations", link: go.link(listHref) }]}
         title={installationName(installation)}
+        badges={<UnattachedBadge installation={installation} size="control-sm" />}
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -327,7 +374,7 @@ const InstallationDetail = ({
         installation={settingPassword ? installation : undefined}
         projectId={projectId}
         onClose={() => setSettingPassword(false)}
-        onSaved={onPasswordSaved}
+        onSaved={watchRescan}
       />
       <DeleteInstallationDialog
         installation={deleting ? installation : undefined}
@@ -343,22 +390,9 @@ const Page = () => {
   const { orgId, installationId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const [pendingRescan, setPendingRescan] = useState<{
-    previousCheckedAt?: string;
-    startedAt: number;
-  } | null>(null);
-  const { data: installation, isPending } = useV4Adapter("pkiDiscovery").useInstallation(
-    { installationId },
-    {
-      refetchInterval: (current) =>
-        pendingRescan &&
-        current?.metadata?.lastCheckedAt === pendingRescan.previousCheckedAt &&
-        Date.now() - pendingRescan.startedAt < RESCAN_POLL_TIMEOUT_MS
-          ? RESCAN_POLL_INTERVAL_MS
-          : false
-    }
-  );
-  if (isResolving || access.isPending || isPending)
+  const installationQuery = useV4Adapter("pkiDiscovery").useInstallation({ installationId });
+  const installation = installationQuery.data;
+  if (isResolving || access.isPending || installationQuery.isPending)
     return <Loader size="page" label="Loading installation" />;
   if (!access.installations(ProjectPermissionPkiCertificateInstallationActions.Read))
     return (
@@ -371,6 +405,8 @@ const Page = () => {
         ]}
       />
     );
+  if (!installation && installationQuery.error && !isMissingResource(installationQuery.error))
+    return <LoadFailed title="Couldn't load this installation" query={installationQuery} />;
   if (!installation || !projectId)
     return (
       <EmptyState
@@ -386,19 +422,7 @@ const Page = () => {
         }
       />
     );
-  return (
-    <InstallationDetail
-      orgId={orgId}
-      projectId={projectId}
-      installation={installation}
-      onPasswordSaved={() =>
-        setPendingRescan({
-          previousCheckedAt: installation.metadata?.lastCheckedAt,
-          startedAt: Date.now()
-        })
-      }
-    />
-  );
+  return <InstallationDetail orgId={orgId} projectId={projectId} installation={installation} />;
 };
 
 export const InstallationDetailsByIDPage = () => (

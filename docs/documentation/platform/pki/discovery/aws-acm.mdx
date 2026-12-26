@@ -1,0 +1,245 @@
+---
+title: "AWS Certificate Manager"
+sidebarTitle: "AWS Certificate Manager"
+description: "Find the certificates in AWS Certificate Manager and the AWS resources that serve them."
+---
+
+AWS Certificate Manager (ACM) discovery adds the certificates in your AWS accounts to your certificate inventory, and shows which load balancers, CloudFront distributions, and other AWS resources serve each one. Use it to track the expiry of certificates that teams requested or imported in AWS outside Infisical.
+
+A job scans each [AWS connection](/integrations/app-connections/aws) you pick in every region you pick. Infisical calls AWS directly, so the connections don't need a gateway. The scan only reads from AWS and never changes anything there.
+
+## Prerequisites
+
+- An [AWS connection](/integrations/app-connections/aws) for each AWS account to scan
+- The [IAM permissions](#iam-permissions) that discovery needs, attached to each connection's IAM role or user
+
+## IAM permissions
+
+Each connection's IAM role or user needs this policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "acm:ListCertificates",
+        "acm:DescribeCertificate",
+        "acm:GetCertificate"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+`acm:GetCertificate` returns a certificate and its chain. It doesn't return the private key, so Infisical never reads the private keys of your ACM certificates.
+
+## Certificates the scan finds
+
+The scan imports every ACM certificate in the regions you pick that's issued, expired, inactive, or revoked. This includes certificates of every key type, certificates that ACM issued, imported certificates, and certificates from ACME and Amazon N2.
+
+The scan doesn't add these certificates:
+
+- Certificates that are pending validation, failed, or timed out, because they have no certificate yet
+- [Revoked certificates that AWS doesn't return](#revoked-certificates)
+- Certificates that were [deleted from your inventory](/documentation/platform/pki/discovery/overview#faq)
+
+[AWS needs several seconds](https://docs.aws.amazon.com/acm/latest/APIReference/API_DescribeCertificate.html) before it returns a new certificate. If you run a scan right after you create a certificate, the scan can miss it, and the next scan finds it.
+
+### Certificate status
+
+Infisical shows each certificate that the scan adds to your inventory with one of these statuses:
+
+- **Revoked**: the certificate is revoked in ACM, even if it has expired as well
+- **Expired**: the certificate's expiry date has passed
+- **Active**: every other certificate, including an inactive ACM certificate that hasn't expired
+
+If Infisical issued a certificate, or someone imported it into Infisical, the scan only links the certificate to its installations. The certificate keeps the status it has in Infisical, even if it's revoked in ACM.
+
+### Revoked certificates
+
+If a scan added the certificate to your inventory, a revoked certificate shows the revocation date and reason from ACM. If it's revoked in ACM after a scan adds it, the next scan that reads it changes its status to Revoked:
+
+- Infisical sends your [revocation alerts](/documentation/platform/pki/applications/alerting/overview) for the certificate (it sends none if the certificate was already revoked when a scan first found it)
+- The certificate's installations stay until the certificate or the AWS resource is [gone from AWS](#removed-installations)
+- A later scan never changes the status from Revoked back to Active
+
+AWS might not return a revoked certificate to the scan. What happens then depends on your inventory:
+
+- If the certificate is already in your inventory, the scan links it to its installations and marks it Revoked (a certificate that Infisical issued or someone imported into Infisical [keeps its status](#certificate-status))
+- If the certificate isn't in your inventory, the scan can't add it, and every scan notes this until the certificate is [deleted from ACM](#certificate-deletion-in-acm)
+
+If you revoke a certificate in AWS Private CA, ACM still reports it as issued. The certificate stays Active in your inventory until it expires.
+
+### Certificate limit
+
+A scan reads at most 20,000 certificates in one region of one account. If a region holds more, the scan imports the first 20,000, notes that it stopped, and removes no installations in that region.
+
+### Time limit
+
+A scan stops reading from ACM 16 hours after it starts. It notes each region it didn't finish and removes no installations there. If a job reaches the limit, split its connections or regions across several jobs.
+
+## Installations
+
+A certificate gets one [installation](/documentation/platform/pki/discovery/overview#installations) for its entry in ACM, plus one for each AWS resource that uses it. For example, if a load balancer and a CloudFront distribution both use the certificate for `api.acme.com`, the certificate has three installations:
+
+| Name | Type | Location |
+| --- | --- | --- |
+| `us-east-1:acm/api.acme.com (7c1e3a5f)` | ACM store | The certificate's entry in ACM |
+| `us-east-1:app/api-alb (798924783693)` | Load Balancer | The load balancer `api-alb` |
+| `cloudfront/E2QWRUHEXAMPLE (798924783693)` | CDN | The CloudFront distribution `E2QWRUHEXAMPLE` |
+
+For any other AWS resource, **Type** shows the AWS service, such as App Runner. A certificate on an API Gateway custom domain usually shows as a Load Balancer or CDN, because [AWS reports the load balancer or CloudFront distribution](https://docs.aws.amazon.com/acm/latest/userguide/troubleshoot-apigateway.html) that API Gateway runs for you.
+
+### Installation names
+
+Infisical names each installation after its location in AWS:
+
+- **ACM certificate:** the region, the certificate's domain, and the first 8 characters of its ACM certificate ID, which tell apart certificates for the same domain
+- **AWS resource:** the region, the resource's name or ID in AWS, and the AWS account ID (CloudFront distributions have no region)
+
+To rename an installation, open its menu on the **Installations** tab, select **Edit installation**, enter a **Name**, and select **Save**. With the API, call the [Update](/api-reference/endpoints/pki-installations/update) endpoint for installations with `name`. Later scans keep your name.
+
+### Unattached certificates
+
+An **Unattached** badge next to an ACM certificate's installation means that no AWS resource uses the certificate.
+
+AWS doesn't report uses outside AWS, such as an exported certificate on your own server. Before you delete an unattached certificate from ACM, check that nothing outside AWS uses it.
+
+### Certificate deletion in ACM
+
+AWS limits when you can delete a certificate from ACM:
+
+- If an AWS resource uses the certificate, [remove the certificate from that resource](https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-delete.html) first
+- If the certificate was issued through ACME, [you can delete it only after it expires](https://docs.aws.amazon.com/acm/latest/userguide/acm-acme.html) (ACM deletes it for you one year after that)
+
+### Resources with several certificates
+
+If a resource serves several certificates, such as a load balancer with several certificates on one listener, the resource has one installation linked to all of them. The **Certificate** column shows the name of one certificate and the number of others, such as `api.acme.com +2`. Hover over the number to see the certificate names.
+
+### AWS accounts and connections
+
+The installation details show the AWS account, region, service, and ARN. Infisical identifies an installation by its account, region, and ARN, not by the connection. If two connections reach the same account, they update the same installations.
+
+### Removed installations
+
+A scan removes an installation if the certificate or resource is gone from AWS, but only after it reads an account's region completely. If the scan couldn't read everything in a region, it keeps every installation in that region.
+
+If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Once AWS recovers, the next scan reads the region again. To scan it sooner, [run a manual scan](/documentation/platform/pki/discovery/overview#manual-scans).
+
+If you remove a region or a connection from the job, or delete the job, its installations stay until you [delete them](/documentation/platform/pki/discovery/overview#installations-you-no-longer-need).
+
+AWS can keep a deleted resource in a certificate's in-use list for up to about 20 minutes, so a scan in that time keeps its installation and a later scan removes it.
+
+Removing an installation never removes its certificate from your inventory. On the job's page, the **Installations removed** column in **Scan runs** shows how many installations each scan removed. Infisical records each removal in the Certificate Management [audit logs](/documentation/platform/audit-logs) as a deleted installation event.
+
+## Connections and regions
+
+Each connection needs the [IAM permissions](#iam-permissions) in every region on the job. ACM stores certificates per region, so pick each region where your accounts hold certificates:
+
+- CloudFront distributions use certificates from US East (N. Virginia), `us-east-1`
+- Load balancers and most other AWS resources use certificates from their own region
+
+Include `us-east-1` to find the certificates your CloudFront distributions serve.
+
+### Regions in scan runs
+
+On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. If the scan couldn't read some regions completely, or ignored some because the job changed, the column shows how many regions it read and saved completely, such as `2 of 3`. Hover over the count to see up to 20 connection and region lines, such as `prod-readonly (123456789012): us-east-1`, grouped by connection and followed by `and N more` for the rest. If the scan covered more than 20 regions, the list picks failed and partial regions before complete ones. A line can end in one of these statuses:
+
+- `(failed)`: the scan couldn't read that region
+- `(partial)`: the scan couldn't read or save everything in that region
+- `(ignored, the job changed)`: someone edited the job while the scan read that region, so the scan saved nothing from it and removed no installations there
+
+When two connections reach the same account and the first read of a region is complete, the scan doesn't read that region again, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`.
+
+If the scan couldn't look up the AWS account of a connection, it reads none of that connection's regions, and each of its lines shows `account unknown` in place of the account ID, such as `prod-readonly (account unknown): us-east-1 (failed)`.
+
+### Skipped regions
+
+If the scan can't read a region of an account, it skips that region and continues with the others. The scan completes and lists each skipped region with the reason, for example:
+
+- The region isn't enabled for the AWS account
+- The connection doesn't have the [IAM permissions](#iam-permissions) in that region
+- AWS limited requests, and the region still couldn't be read after several retries
+- Infisical couldn't reach ACM in that region
+- AWS rejected the connection's credentials during the scan, such as when someone rotated its access key (update the connection with the new key)
+- The scan reached its [time limit](#time-limit) before it got to that region
+
+If several regions or connections are skipped for the same reason, the scan lists that reason once, followed by the regions and connections it applies to.
+
+### Failed scans
+
+The scan fails in these cases:
+
+- The scan couldn't read any region of any connection
+- Someone edited the job during the scan, so the scan ignored every region it read
+
+After you fix the cause, [run a manual scan](/documentation/platform/pki/discovery/overview#manual-scans) or wait for the next scheduled scan.
+
+### FIPS mode
+
+If you self-host Infisical with the [FIPS image](/self-hosting/guides/production-hardening#fips-140-3-compliance), your instance calls ACM through the AWS FIPS endpoints. Of the regions a job can include, ACM has FIPS endpoints only in `us-east-1`, `us-east-2`, `us-west-1`, `us-west-2`, `ca-central-1`, `ca-west-1`, `us-gov-west-1`, and `us-gov-east-1`, so the scan skips every other region.
+
+## Create an AWS Certificate Manager discovery job
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In **Certificate Management**, go to **Discovery** and select **Add job**. Select the **AWS Certificate Manager** tile.
+      </Step>
+      <Step>
+        In **AWS connections**, select the connection for each account to scan. To add a connection without leaving the form, select **Create AWS connection**. Select **Continue**.
+      </Step>
+      <Step>
+        In **Regions**, select every region to scan, then select **Continue**.
+      </Step>
+      <Step>
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**. Select **Continue**.
+      </Step>
+      <Step>
+        Review the job and select **Create job**.
+      </Step>
+      <Step>
+        Select **Run scan** on the job, or wait for the next scheduled scan. After a completed scan, you might have to [wait before you run a manual scan](/documentation/platform/pki/discovery/overview#24-hour-wait).
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    To create the job, call the [Create](/api-reference/endpoints/pki-discovery/create) endpoint for discovery jobs with `discoveryType` set to `aws-acm`. In `targetConfig`, set `connectionIds` to the IDs of your AWS connections and `regions` to the regions to scan, such as `["us-east-1", "eu-west-1"]`.
+
+    To start a scan, call the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint.
+  </Tab>
+</Tabs>
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Why does the scan say a region isn't enabled for this account?">
+    AWS turns off some regions by default, such as `af-south-1` and `ap-east-1`. If an account hasn't enabled a region, AWS refuses every request there. [Enable the region](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html) in the account, or remove it from the job.
+  </Accordion>
+  <Accordion title="Why doesn't the scan find my CloudFront distributions?">
+    CloudFront distributions use certificates from `us-east-1`. Add `us-east-1` to the job's regions.
+  </Accordion>
+  <Accordion title="Why are some installations still there after I deleted the load balancer?">
+    The scan removes installations only in regions it read completely. Check the job's latest scan for skipped regions or regions that stopped at [20,000 certificates](#certificate-limit). Fix the cause, then wait for the next scan or [run one yourself](/documentation/platform/pki/discovery/overview#manual-scans).
+
+    If you removed the load balancer's region or connection from the job, scans no longer check that installation, so you have to [delete it yourself](/documentation/platform/pki/discovery/overview#installations-you-no-longer-need).
+  </Accordion>
+  <Accordion title="Can I scan an account through a gateway?">
+    No. Infisical calls AWS directly, so an ACM discovery job doesn't accept a gateway.
+  </Accordion>
+</AccordionGroup>
+
+## What's next?
+
+<CardGroup cols={2}>
+  <Card title="Discovery overview" icon="radar" href="/documentation/platform/pki/discovery/overview">
+    Learn how installations and certificate matching work.
+  </Card>
+  <Card title="AWS connection" icon="plug" href="/integrations/app-connections/aws">
+    Connect Infisical to an AWS account with an IAM role or access keys.
+  </Card>
+</CardGroup>

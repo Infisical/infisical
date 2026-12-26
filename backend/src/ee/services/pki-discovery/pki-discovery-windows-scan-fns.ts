@@ -6,26 +6,28 @@ import { AppConnectionProvider, TWinRMCredentials } from "@app/domains/platform/
 import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 
-import { computeLocationFingerprint } from "./pki-discovery-fns";
-import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
+import { computeLocationFingerprint, listItems } from "./pki-discovery-fns";
+import { buildHostInstallationName, isUnread, normalizeHostIdentifier } from "./pki-discovery-host-fns";
 import {
   HostScanCapability,
   importCertificateChains,
   resolveHostConnection,
   runGatewayScan,
   TAppConnectionRow,
+  TGatewayScanType,
   THostScanDefinition,
   THostScanDeps,
   THostScanOutcome,
   THostScanRun,
-  THostScanType,
   toHostScanErrorMessage,
+  trackConnectionSaves,
   TScanGateway,
   TWriteContext,
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
 import { expandedChainBytes, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
+import { TSavedItem } from "./pki-discovery-scan-fns";
 import { CA_ONLY_WINDOWS_STORES, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
@@ -92,11 +94,11 @@ type TResolvedWindowsHost = TScanGateway & {
 
 type TScannedWindowsHost = TResolvedWindowsHost & { hostname: string };
 
-const WINDOWS_SERVER_SCAN_TYPE: THostScanType = {
+const WINDOWS_SERVER_SCAN_TYPE: TGatewayScanType = {
   discoveryType: PkiDiscoveryType.WindowsServer,
   label: "Windows Server",
   app: AppConnectionProvider.WinRM,
-  capability: HostScanCapability.WindowsCertificateScan
+  runsOn: { kind: "gateway", capability: HostScanCapability.WindowsCertificateScan }
 };
 
 export const resolveWindowsHost = async (
@@ -129,7 +131,7 @@ const describeWindowsScanFailure = (failure: WinRmRpcFailure, gatewayName: strin
     return "The scan found more certificates than one scan can return. Select fewer certificate stores.";
   }
   if (failure.status === HttpStatusCode.ServiceUnavailable) {
-    return "The gateway is busy with other certificate scans. Try again later.";
+    return "The gateway is busy with other certificate scans. The next scan checks this server again.";
   }
   if (failure.kind === "auth") {
     return "The Windows host rejected the connection's credentials. Check the username and password on the connection.";
@@ -205,12 +207,12 @@ export const writeStoreCertificate = async (
   pool: Buffer[],
   ctx: TWriteContext,
   deps: THostScanDeps
-): Promise<{ installationId?: string; certificateIds: string[] }> => {
+): Promise<TSavedItem> => {
   if (cert.status !== HostCertificateFileStatus.Ok || !isWindowsCertificateStore(cert.store)) {
-    return { certificateIds: [] };
+    return { certificateIds: [], hasUnsaved: false };
   }
   const chains = resolveStoreChains(cert, pool, ctx.importStandaloneCaCertificates);
-  if (chains.length === 0) return { certificateIds: [] };
+  if (chains.length === 0) return { certificateIds: [], hasUnsaved: false };
 
   const path = storeCertificatePath(cert.store, cert.thumbprint);
   const fingerprint = computeLocationFingerprint(
@@ -219,7 +221,7 @@ export const writeStoreCertificate = async (
     host.fingerprintGatewayKey
   );
 
-  const certificateIds = await importCertificateChains(
+  const { certificateIds, hasUnsaved } = await importCertificateChains(
     chains,
     {
       hostIdentifier: host.hostIdentifier,
@@ -244,7 +246,7 @@ export const writeStoreCertificate = async (
     ctx,
     deps
   );
-  return { installationId, certificateIds };
+  return { installationId, certificateIds, hasUnsaved };
 };
 
 const MAX_LISTED_UNREADABLE = 5;
@@ -256,6 +258,20 @@ const STORE_NAMES: Record<string, string> = {
   [WindowsCertificateStore.IntermediateCertificationAuthorities]: "Intermediate Certification Authorities",
   [WindowsCertificateStore.TrustedRootCertificationAuthorities]: "Trusted Root Certification Authorities"
 };
+
+const unreadableCertificates = (response: TWindowsCertificateScanResponse, importStandaloneCa: boolean) =>
+  (response.certificates ?? []).filter(
+    (cert) =>
+      cert.status !== HostCertificateFileStatus.Ok &&
+      (importStandaloneCa || !(CA_ONLY_WINDOWS_STORES as readonly string[]).includes(cert.store))
+  );
+
+export const isWindowsReadInPart = (response: TWindowsCertificateScanResponse, importStandaloneCa = false) =>
+  Boolean(response.truncatedReason) ||
+  [response.deniedStores, response.unreadableIssuerStores, response.truncatedIssuerStores].some(
+    (stores) => (stores ?? []).length > 0
+  ) ||
+  unreadableCertificates(response, importStandaloneCa).some(isUnread);
 
 export const summarizeWindowsScanIssues = (
   hostIdentifier: string,
@@ -271,19 +287,10 @@ export const summarizeWindowsScanIssues = (
         .join(", ")}`
     );
   }
-  const unreadable = (response.certificates ?? []).filter(
-    (cert) =>
-      cert.status !== HostCertificateFileStatus.Ok &&
-      (importStandaloneCa || !(CA_ONLY_WINDOWS_STORES as readonly string[]).includes(cert.store))
-  );
+  const unreadable = unreadableCertificates(response, importStandaloneCa);
   if (unreadable.length > 0) {
-    const listed = unreadable
-      .slice(0, MAX_LISTED_UNREADABLE)
-      .map((cert) => `${STORE_NAMES[cert.store] ?? cert.store} (${cert.thumbprint})`);
-    const more = unreadable.length - listed.length;
-    issues.push(
-      `${hostIdentifier}: These certificates could not be read: ${listed.join(", ")}${more > 0 ? ` and ${more} more` : ""}`
-    );
+    const names = unreadable.map((cert) => `${STORE_NAMES[cert.store] ?? cert.store} (${cert.thumbprint})`);
+    issues.push(`${hostIdentifier}: These certificates could not be read: ${listItems(names, MAX_LISTED_UNREADABLE)}`);
   }
   const unreadableIssuers = response.unreadableIssuerStores ?? [];
   if (unreadableIssuers.length > 0) {
@@ -336,6 +343,12 @@ const scanWindowsConnection = async (
       runWindowsCertificateScan(host, run.targetConfig.certificateStores, deps)
     );
     issues.push(...summarizeWindowsScanIssues(host.hostIdentifier, response, run.ctx.importStandaloneCaCertificates));
+    const saves = trackConnectionSaves(run, {
+      place: host.hostIdentifier,
+      itemsAt: "in these certificates",
+      issues,
+      isReadInPart: isWindowsReadInPart(response, run.ctx.importStandaloneCaCertificates)
+    });
 
     const scannedHost = { ...host, hostname: response.host.hostname };
     const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
@@ -346,23 +359,15 @@ const scanWindowsConnection = async (
     }
     await run.writeLimit(async () => {
       for (const cert of response.certificates ?? []) {
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const result = await writeStoreCertificate(scannedHost, cert, pool, run.ctx, deps);
-          if (result.installationId) run.installationIds.add(result.installationId);
-          result.certificateIds.forEach((id) => run.certificateIds.add(id));
-        } catch (error) {
-          const message = toHostScanErrorMessage(
-            error,
-            `Windows Server discovery certificate import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [store=${cert.store}] [thumbprint=${cert.thumbprint}]`
-          );
-          issues.push(
-            `${host.hostIdentifier} (${STORE_NAMES[cert.store] ?? cert.store} ${cert.thumbprint}): ${message}`
-          );
-        }
+        // eslint-disable-next-line no-await-in-loop
+        await saves.save(
+          `${STORE_NAMES[cert.store] ?? cert.store} ${cert.thumbprint}`,
+          () => writeStoreCertificate(scannedHost, cert, pool, run.ctx, deps),
+          `Windows Server discovery certificate import failed [discoveryId=${run.discoveryId}] [host=${host.hostIdentifier}] [store=${cert.store}] [thumbprint=${cert.thumbprint}]`
+        );
       }
     });
-    return { issues };
+    return saves.outcome();
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,

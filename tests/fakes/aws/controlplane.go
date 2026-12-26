@@ -1,7 +1,10 @@
 package aws
 
 import (
+	"strconv"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 )
@@ -24,6 +27,13 @@ type ControlPlane struct {
 	ACMPCA         *fakenet.Scope[PrivateCAs]
 	ELB            *fakenet.Scope[LoadBalancing]
 	Route53        *fakenet.Scope[HostedZones]
+
+	tt          *testing.T
+	adminURL    string
+	accessKeyID string
+	mu          sync.Mutex
+	regionalACM map[string]*fakenet.Scope[CertificateManager]
+	regionalSTS map[string]*fakenet.Scope[STSAccount]
 }
 
 // Open returns the account an access key id addresses, and starts collecting its
@@ -33,6 +43,11 @@ type ControlPlane struct {
 func Open(tt *testing.T, adminURL, accessKeyID string) *ControlPlane {
 	tt.Helper()
 	return &ControlPlane{
+		tt:             tt,
+		adminURL:       adminURL,
+		accessKeyID:    accessKeyID,
+		regionalACM:    map[string]*fakenet.Scope[CertificateManager]{},
+		regionalSTS:    map[string]*fakenet.Scope[STSAccount]{},
 		STS:            fakenet.Open[STSAccount](tt, adminURL, STS.Host(), accessKeyID),
 		SSM:            tracked[ParameterStore](tt, adminURL, SSM, accessKeyID),
 		SecretsManager: tracked[SecretsStore](tt, adminURL, SecretsManager, accessKeyID),
@@ -44,6 +59,41 @@ func Open(tt *testing.T, adminURL, accessKeyID string) *ControlPlane {
 		ELB:            tracked[LoadBalancing](tt, adminURL, ELB, accessKeyID),
 		Route53:        tracked[HostedZones](tt, adminURL, Route53, accessKeyID),
 	}
+}
+
+// ACMRegion is the account's ACM in region, one of ACMRegions; cp.ACM for us-east-1.
+// Its events are collected from the first call on, and it lives as long as the test
+// that opened the control plane.
+func (cp *ControlPlane) ACMRegion(tt *testing.T, region string) *fakenet.Scope[CertificateManager] {
+	tt.Helper()
+	if region == Region {
+		return cp.ACM
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	sc, ok := cp.regionalACM[region]
+	if !ok {
+		sc = tracked[CertificateManager](cp.tt, cp.adminURL, ACMIn(region), cp.accessKeyID)
+		cp.regionalACM[region] = sc
+	}
+	return sc
+}
+
+// STSRegion is the account's regional STS endpoint in region, one of ACMRegions; cp.STS
+// for us-east-1.
+func (cp *ControlPlane) STSRegion(tt *testing.T, region string) *fakenet.Scope[STSAccount] {
+	tt.Helper()
+	if region == Region {
+		return cp.STS
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	sc, ok := cp.regionalSTS[region]
+	if !ok {
+		sc = fakenet.Open[STSAccount](cp.tt, cp.adminURL, STSIn(region).Host(), cp.accessKeyID)
+		cp.regionalSTS[region] = sc
+	}
+	return sc
 }
 
 func tracked[S any](tt *testing.T, adminURL string, svc service, accessKeyID string) *fakenet.Scope[S] {
@@ -70,7 +120,10 @@ func (cp *ControlPlane) seeder(tt *testing.T, svc service) interface{ Seed(*test
 	tt.Helper()
 	switch svc.name {
 	case STS.name:
-		return cp.STS
+		if svc.host == STSGlobal.host {
+			return cp.STS
+		}
+		return cp.STSRegion(tt, svc.region)
 	case SSM.name:
 		return cp.SSM
 	case SecretsManager.name:
@@ -82,7 +135,7 @@ func (cp *ControlPlane) seeder(tt *testing.T, svc service) interface{ Seed(*test
 	case KMS.name:
 		return cp.KMS
 	case ACM.name:
-		return cp.ACM
+		return cp.ACMRegion(tt, svc.region)
 	case ACMPCA.name:
 		return cp.ACMPCA
 	case ELB.name:
@@ -142,6 +195,14 @@ func SeedUser(name string, accessKeyIDs ...string) Fragment {
 	return Fragment{IAM, map[string]any{"users": map[string]any{name: map[string]any{"accessKeys": keys}}}}
 }
 
+// SeedAccountKey makes keyID a second access key of the account accountKey addresses,
+// signing with SecretAccessKey(keyID), so two App Connections reach the same account
+// state. Name the account with aws.AccountID(accountKey): the keyring lives in fakenet,
+// so a test process calling aws.AccountID(keyID) does not know the key.
+func SeedAccountKey(accountKey, keyID string) Fragment {
+	return Fragment{IAM, map[string]any{"accountKeys": map[string]string{keyID: accountKey}}}
+}
+
 // RemoveAccessKey deletes a key behind Infisical's back, as an operator would in the
 // console.
 func RemoveAccessKey(accessKeyID string) Fragment {
@@ -169,6 +230,13 @@ func Deny(svc service, action string) Fragment {
 	return Fragment{svc, Policy{Denied: []string{svc.name + ":" + action}}}
 }
 
+// ACMInvocations is how many calls to action ACM in region received from the account,
+// each counted once however many times the SDK retried it.
+func (cp *ControlPlane) ACMInvocations(tt *testing.T, region, action string) int {
+	tt.Helper()
+	return cp.ACMRegion(tt, region).State(tt).Invocations[action]
+}
+
 // Certificates is every ACM certificate the account holds, by ARN.
 func (cp *ControlPlane) Certificates(tt *testing.T) map[string]*ACMCertificate {
 	tt.Helper()
@@ -184,6 +252,86 @@ func SeedACMCertificate(domain string) Fragment {
 // RemoveACMCertificate deletes a certificate behind Infisical's back.
 func RemoveACMCertificate(arn string) Fragment {
 	return Fragment{ACM, map[string]any{"removedCertificates": []string{arn}}}
+}
+
+// CertificatesIn is every ACM certificate the account holds in region, by ARN.
+func (cp *ControlPlane) CertificatesIn(tt *testing.T, region string) map[string]*ACMCertificate {
+	tt.Helper()
+	return cp.ACMRegion(tt, region).State(tt).Certificates
+}
+
+// ACMCertificateARN is a fresh ARN for a certificate in region of the account an access
+// key id belongs to, for a test that needs the ARN before seeding (to put it in another
+// certificate's InUseBy, or to seed one ARN whose account or region does not match).
+func ACMCertificateARN(accessKeyID, region string) string {
+	return "arn:aws:acm:" + region + ":" + AccountID(accessKeyID) + ":certificate/" + requestID()
+}
+
+// SeedACMCertificatesIn seeds certificates into ACM in region, as a customer's own
+// account holds them for discovery to find. Each takes the fields it sets: DomainName
+// (and SubjectAlternativeNames) for a made-up self-signed body, or Certificate for a
+// given one; Status (ISSUED by default; EXPIRED makes up a body that expired yesterday);
+// KeyAlgorithm such as EC_prime256v1 (RSA_2048 by default); InUseBy; KeyPairOrigin;
+// RootHierarchyType; WithholdBody; NotBefore and NotAfter; and ARN, which defaults to one
+// in region of the seeding account. Read the ARNs back with CertificatesIn.
+func SeedACMCertificatesIn(region string, certs ...ACMCertificate) Fragment {
+	byName := make(map[string]ACMCertificate, len(certs))
+	for i, c := range certs {
+		byName[strconv.Itoa(i)] = c
+	}
+	return Fragment{ACMIn(region), map[string]any{"certificates": byName}}
+}
+
+// RemoveACMCertificateIn deletes a certificate in region behind Infisical's back.
+func RemoveACMCertificateIn(region, arn string) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"removedCertificates": []string{arn}}}
+}
+
+// RegionNotEnabled makes ACM and STS in region answer as AWS does in an opt-in region
+// the account has not enabled: UnrecognizedClientException "The security token included
+// in the request is invalid" from ACM, InvalidClientTokenId from STS.
+func RegionNotEnabled(region string) []Fragment {
+	return regionEnabled(region, false)
+}
+
+// RegionEnabled undoes RegionNotEnabled.
+func RegionEnabled(region string) []Fragment {
+	return regionEnabled(region, true)
+}
+
+func regionEnabled(region string, enabled bool) []Fragment {
+	notEnabled := !enabled
+	p := Policy{RegionNotEnabled: &notEnabled}
+	return []Fragment{{ACMIn(region), p}, {STSIn(region), p}}
+}
+
+// ThrottleACM makes ACM in region throttle the account at perSecond requests per action,
+// such as ACMQuotas, answering ThrottlingException "Rate exceeded" past it. A rate of 0
+// lifts that action's limit.
+func ThrottleACM(region string, perSecond map[string]float64) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"rateLimits": perSecond}}
+}
+
+// UnavailableACM puts ACM in region in an outage for each action, such as
+// ACMOutageLaterPages for ListCertificates. ACMOutageNone lifts it.
+func UnavailableACM(region string, outages map[string]ACMOutage) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"outages": outages}}
+}
+
+// CapACMListPage makes ListCertificates in region return at most size certificates a
+// page, however many MaxItems asks for, as ACM may. A size of 0 lifts the cap.
+func CapACMListPage(region string, size int) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"listPageSize": size}}
+}
+
+// SlowACM makes ACM in region wait before answering each call to an action, such as
+// 150ms for ListCertificates. A delay of 0 removes it.
+func SlowACM(region string, latency map[string]time.Duration) Fragment {
+	ms := make(map[string]int, len(latency))
+	for action, d := range latency {
+		ms[action] = int(d.Milliseconds())
+	}
+	return Fragment{ACMIn(region), map[string]any{"latencyMs": ms}}
 }
 
 // SeedPrivateCA seeds an AWS Private CA in a status such as ACTIVE or DISABLED, on an

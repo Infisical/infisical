@@ -1065,6 +1065,8 @@ audit log with the `PLATFORM` actor, and calls `rebuildCrlsAfterPlatformRevocati
 `revokeCertAsPlatform` never rebuilds the CRL itself. A sync that mirrors a revocation the CA already made (the
 DigiCert revocation sync) writes `status` through `signerService.revokeWithCertificate`, never directly, so every
 signer on the certificate is revoked, its open requests canceled and its revocation settled in the same transaction.
+The exception is AWS Certificate Manager discovery (`revokeDiscoveredCertificate`), because no signer can use a
+discovered certificate and no Infisical CA issued it.
 
 **A revoke someone asks for goes through `certificateService.revokeCert`**, never straight to
 `$performRevocation` or a CA's revoke call, because `revokeCert` is where an Application's revocation
@@ -1078,7 +1080,8 @@ outside system asks for through `revokeCertAsPlatform` (the Microsoft Intune rev
 The certificate details page shows who revoked, renewed or deleted a certificate and how
 (`services/certificate-common/certificate-change-attribution.ts`), and nothing fills it in after the fact:
 - A revocation through `$completeRevocation` takes a required `revokedBy`. A path that writes `status: revoked`
-  itself (the DigiCert revocation sync) also writes `revokedByActorType` and `revokedVia`.
+  itself (the DigiCert revocation sync, AWS Certificate Manager discovery) also writes `revokedByActorType` and
+  `revokedVia`.
 - A revocation the CA reports it had already made is the CA's, not the requester's: pass the upstream result through
   `$revocationAfterCa`, which credits the CA with reason Unspecified. A code signing revocation that waits for DigiCert's approval stores its requester on the signer
   revocation row (`requestedBy*`) and completes with it.

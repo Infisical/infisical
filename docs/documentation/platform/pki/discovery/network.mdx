@@ -14,7 +14,7 @@ Network discovery scans network endpoints over TLS to discover certificates serv
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In **Certificate Manager**, go to **Discovery** and select **Add Job**, then select **Network**.
+        In **Certificate Management**, go to **Discovery** and select **Add job**. Select the **Network** tile.
       </Step>
       <Step>
         Under **Targets**, set what to scan:
@@ -27,13 +27,13 @@ Network discovery scans network endpoints over TLS to discover certificates serv
         </Note>
       </Step>
       <Step>
-        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a Schedule** and pick a **Scan Interval**.
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**.
       </Step>
       <Step>
-        Review the job and select **Create Job**.
+        Review the job and select **Create job**.
       </Step>
       <Step>
-        Open the job and select **Trigger Scan**, or wait for the next scheduled scan.
+        Open the job and select **Run scan**, or wait for the next scheduled scan. After a completed scan, you might have to [wait before you run a manual scan](/documentation/platform/pki/discovery/overview#24-hour-wait).
       </Step>
       <Step>
         After a scan completes, view the results:
@@ -68,7 +68,7 @@ Network discovery scans network endpoints over TLS to discover certificates serv
       }'
     ```
 
-    To trigger a scan, make a request to the [Trigger Scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint:
+    To trigger a scan, make a request to the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint:
 
     ```bash Request
     curl --request POST \

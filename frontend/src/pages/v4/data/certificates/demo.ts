@@ -1223,26 +1223,38 @@ export const certificatesDemo: CertificatesAdapter = {
   },
   useProjectPermission: () => result(projectPermission),
   useCertificate: (certificateId) => {
-    const found = store.use().find((cert) => cert.id === certificateId);
+    const find = (certs: TCertificate[]) => {
+      const found = certs.find((cert) => cert.id === certificateId);
+      return found ? { certificate: found } : undefined;
+    };
     return {
-      data: found ? { certificate: found } : undefined,
-      isPending: false,
-      error: found ? null : new Error("Certificate not found")
+      ...result(find(store.use())),
+      isFetching: false,
+      refetch: async () => ({ data: find(store.get()), error: null })
     };
   },
-  useCertificateAuthorities: () =>
-    result([...authorities, ...codeSigningAuthorities, ...useDemoCreatedCas()]),
+  useCertificateAuthorities: () => {
+    const all = [...authorities, ...codeSigningAuthorities, ...useDemoCreatedCas()];
+    return { ...result(all), isFetching: false, refetch: async () => ({ data: all, error: null }) };
+  },
   useCertificateProfiles: () => {
     const rows = demoCertificateProfiles.use();
     return result({ certificateProfiles: rows, totalCount: rows.length });
   },
   useInstallations: ({ certificateId }) => {
-    const cert = store.use().find((entry) => entry.id === certificateId);
-    const found =
-      cert?.status === CertStatus.ACTIVE && cert.source !== CertSource.Imported
-        ? installations
-        : [];
-    return result({ installations: found, totalCount: found.length });
+    const list = (certs: TCertificate[]) => {
+      const cert = certs.find((entry) => entry.id === certificateId);
+      const found =
+        cert?.status === CertStatus.ACTIVE && cert.source !== CertSource.Imported
+          ? installations
+          : [];
+      return { installations: found, totalCount: found.length };
+    };
+    return {
+      ...result(list(store.use())),
+      isFetching: false,
+      refetch: async () => ({ data: list(store.get()), error: null })
+    };
   },
   useDeleteCertificate: fixtureMutation(({ id }): TDeleteCertResponse => {
     const current = store.get().find((cert) => cert.id === id);

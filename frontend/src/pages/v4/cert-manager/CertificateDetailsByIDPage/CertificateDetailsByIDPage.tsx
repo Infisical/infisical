@@ -42,12 +42,14 @@ import {
 } from "@app/hooks/api/certificates/constants";
 import { type CertKeyAlgorithm, CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
+import { PkiDiscoveryType, type TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 
 import { failed, saved } from "../../access/toast";
+import { isMissingResource, listState, LoadFailed } from "../../components/load-failed";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+import type { V4RefetchableQuery } from "../../data/contract";
 import { certificateHref, orgHref, useGo } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { PROVIDER_CONNECTION } from "../CertificateAuthoritiesPage/external-ca-sheet";
@@ -75,6 +77,13 @@ import { exportFormatLabel } from "../components/certificate-export-format";
 import { CertificatePartsDialog } from "../components/certificate-parts-dialog";
 import { AutoRenewalDialog } from "../components/certificate-requests/auto-renewal-dialog";
 import { RenewCertificateSheet } from "../components/certificate-requests/renew-sheet";
+import {
+  DiscoveryTypeIcon,
+  endpointOf as discoveryEndpointOf,
+  installationTypeLabel,
+  isCloudInstallation,
+  UnattachedBadge
+} from "../DiscoveryPage/discovery-shared";
 import { CertificateMetadataCard } from "./certificate-metadata";
 import { CertificateSyncsDialog } from "./certificate-syncs";
 
@@ -122,10 +131,124 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
     : role;
 };
 
-const endpointOf = ({ locationDetails: details }: TPkiInstallation) => {
+export const CertificateChain = ({
+  cert,
+  orgId,
+  authoritiesQuery
+}: {
+  cert: TCertificate;
+  orgId: string;
+  authoritiesQuery: V4RefetchableQuery<TUnifiedCertificateAuthority[]>;
+}) => {
+  const name = certificateName(cert);
+  const org = orgHref(orgId, "/cert-manager");
+  return (
+    <List
+      label="Certificate chain"
+      title="Certificate chain"
+      size="sm"
+      {...listState(authoritiesQuery, {
+        failedTitle: "Couldn't load the certificate chain",
+        media: "bare",
+        empty: null
+      })}
+      loadingRows={1}
+    >
+      {authoritiesQuery.data && (
+        <>
+          <ListRow
+            value="leaf"
+            label={name}
+            media={<Icon name="cert" />}
+            title={name}
+            meta="This certificate"
+          />
+          {chainOf(cert, authoritiesQuery.data).map((ca) => (
+            <ListRow
+              key={ca.id}
+              value={ca.id}
+              label={ca.name}
+              media={<Icon name="building" />}
+              title={ca.name}
+              meta={caMeta(ca)}
+              href={`${org}/ca/${ca.id}`}
+            />
+          ))}
+        </>
+      )}
+    </List>
+  );
+};
+
+const endpointOf = (installation: TPkiInstallation) => {
+  if (isCloudInstallation(installation)) return discoveryEndpointOf(installation);
+  const details = installation.locationDetails;
   if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
+};
+
+export const CertificateInstallations = ({
+  orgId,
+  projectId,
+  certificateId
+}: {
+  orgId: string;
+  projectId: string;
+  certificateId: string;
+}) => {
+  const installations = useV4Adapter("certificates").useInstallations({
+    projectId,
+    certificateId
+  });
+  const org = orgHref(orgId, "/cert-manager");
+  return (
+    <List
+      label="Installations"
+      title="Installations"
+      size="sm"
+      {...listState(installations, {
+        failedTitle: "Couldn't load installations",
+        media: "bare",
+        empty: (
+          <EmptyState
+            size="sm"
+            media="bare"
+            icon="search"
+            title="Not found on any host yet"
+            description="Discovery scans list the hosts that serve this certificate."
+          />
+        )
+      })}
+      loadingRows={2}
+    >
+      {(installations.data?.installations ?? []).map((host) => (
+        <ListRow
+          key={host.id}
+          value={host.id}
+          label={host.name ?? endpointOf(host)}
+          media={
+            isCloudInstallation(host) ? (
+              <DiscoveryTypeIcon type={PkiDiscoveryType.AwsAcm} />
+            ) : (
+              <Icon name="server" />
+            )
+          }
+          title={host.name ?? endpointOf(host)}
+          badge={<UnattachedBadge installation={host} />}
+          description={[
+            installationTypeLabel(host),
+            host.locationDetails.arn ?? endpointOf(host),
+            host.locationDetails.gatewayName
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          meta={`Seen ${formatDistanceToNow(new Date(host.lastSeenAt), { addSuffix: true })}`}
+          href={`${org}/discovery/installations/${host.id}`}
+        />
+      ))}
+    </List>
+  );
 };
 
 const LinkedCertificate = ({
@@ -137,6 +260,8 @@ const LinkedCertificate = ({
   certificateId: string;
   applicationName?: string;
 }) => {
+  // Without the name the link shows the certificate's ID, which still names and opens the same certificate.
+  // query-error-handled: the ID fallback is accurate, and the linked page shows its own load failure or not found.
   const { data } = useV4Adapter("certificates").useCertificate(certificateId);
   return (
     <Link underline="always" href={certificateHref(orgId, certificateId, { applicationName })}>
@@ -646,14 +771,9 @@ const CertificateDetail = ({
   fromHsmConnector?: string;
 }) => {
   const certificates = useV4Adapter("certificates");
-  const { data: authorities = [] } = certificates.useCertificateAuthorities();
-  const { data: installations, isPending: installationsPending } = certificates.useInstallations({
-    projectId,
-    certificateId: cert.id
-  });
-  const org = orgHref(orgId, "/cert-manager");
+  const authoritiesQuery = certificates.useCertificateAuthorities();
   const parentApplication = applicationName ?? cert.applicationName;
-  const issuingCa = authorities.find((ca) => ca.id === cert.caId);
+  const issuingCa = authoritiesQuery.data?.find((ca) => ca.id === cert.caId);
   const approvals = useCertificateApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !parentApplication,
@@ -667,7 +787,6 @@ const CertificateDetail = ({
   ].filter(({ approval }) => approval.showsPendingNote && approval.requestId);
   const name = certificateName(cert);
   const sans = altNamesOf(cert);
-  const chain = chainOf(cert, authorities);
   return (
     <Stack gap={24}>
       <PageHeader
@@ -756,57 +875,8 @@ const CertificateDetail = ({
           ))}
         </List>
         <CustomExtensionsList extensions={cert.customExtensions ?? []} />
-        <List label="Certificate chain" title="Certificate chain" size="sm">
-          <ListRow
-            value="leaf"
-            label={name}
-            media={<Icon name="cert" />}
-            title={name}
-            meta="This certificate"
-          />
-          {chain.map((ca) => (
-            <ListRow
-              key={ca.id}
-              value={ca.id}
-              label={ca.name}
-              media={<Icon name="building" />}
-              title={ca.name}
-              meta={caMeta(ca)}
-              href={`${org}/ca/${ca.id}`}
-            />
-          ))}
-        </List>
-        <List
-          label="Installations"
-          title="Installations"
-          size="sm"
-          loading={installationsPending}
-          loadingRows={2}
-          empty={
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="Not found on any host yet"
-              description="Discovery scans list the hosts that serve this certificate."
-            />
-          }
-        >
-          {(installations?.installations ?? []).map((host) => (
-            <ListRow
-              key={host.id}
-              value={host.id}
-              label={host.name ?? endpointOf(host)}
-              media={<Icon name="server" />}
-              title={host.name ?? endpointOf(host)}
-              description={[endpointOf(host), host.locationDetails.gatewayName]
-                .filter(Boolean)
-                .join(", ")}
-              meta={`Seen ${formatDistanceToNow(new Date(host.lastSeenAt), { addSuffix: true })}`}
-              href={`${org}/discovery/installations/${host.id}`}
-            />
-          ))}
-        </List>
+        <CertificateChain cert={cert} orgId={orgId} authoritiesQuery={authoritiesQuery} />
+        <CertificateInstallations orgId={orgId} projectId={projectId} certificateId={cert.id} />
       </DetailLayout>
     </Stack>
   );
@@ -820,8 +890,12 @@ const CertificateDetails = () => {
   };
   const { fromHsmConnector } = useSearch({ strict: false });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
-  const { data, isPending } = useV4Adapter("certificates").useCertificate(certificateId);
-  if (isResolving || isPending) return <Loader size="page" label="Loading certificate" />;
+  const certificate = useV4Adapter("certificates").useCertificate(certificateId);
+  const { data } = certificate;
+  if (isResolving || certificate.isPending)
+    return <Loader size="page" label="Loading certificate" />;
+  if (!data?.certificate && certificate.error && !isMissingResource(certificate.error))
+    return <LoadFailed title="Couldn't load this certificate" query={certificate} />;
   if (!data?.certificate || !projectId)
     return (
       <EmptyState

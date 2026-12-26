@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { z } from "zod";
 
 import {
@@ -9,8 +10,10 @@ import {
   MAX_FOLDER_DEPTH,
   MAX_KUBERNETES_NAMESPACES
 } from "@app/helpers/pkiDiscovery";
+import type { GatewayCapability, TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import {
   PkiDiscoveryType,
+  type TAwsAcmTargetConfig,
   type TPkiDiscovery,
   type TPkiDiscoveryTargetConfig,
   WindowsCertificateStore
@@ -25,6 +28,67 @@ export const DEFAULT_TLS_PORTS = "443,8443,636,993,995";
 const MAX_HOST_CONNECTIONS = 100;
 export const MAX_SEARCH_FOLDERS = 20;
 export const MAX_SKIP_FOLDERS = 50;
+
+type SelectedConnection = { id: string; name: string };
+
+// The editor may use only the connections listed for them, so a selected connection missing from that list is one
+// they can't use. The server refuses an edit that widens the scan unless the editor can use every connection on it.
+export const unusableConnections = (selected: SelectedConnection[], available: { id: string }[]) =>
+  selected.filter((connection) => !available.some(({ id }) => id === connection.id));
+
+type HostConnection = { gatewayId?: string | null; gatewayPoolId?: string | null };
+type GatewayList = Pick<TGatewayV2, "id" | "capabilities">[] | undefined;
+
+/**
+ * Why a connection can't run this job's scans, or undefined when nothing shows it can't. Listing gateways needs an
+ * organization permission that using a connection doesn't, so a list that hasn't loaded never blocks one.
+ */
+export const hostConnectionUnusableReason = (
+  connection: HostConnection,
+  { capability, gateways }: { capability?: GatewayCapability; gateways: GatewayList }
+) => {
+  if (!capability) return undefined;
+  if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
+  const gateway = gateways?.find(({ id }) => id === connection.gatewayId);
+  return gateway && gateway.capabilities?.[capability] !== true ? "Update gateway" : undefined;
+};
+
+export const gatewayNote = (
+  connections: (SelectedConnection & HostConnection)[],
+  {
+    capability,
+    gateways,
+    selectedIds
+  }: {
+    capability?: GatewayCapability;
+    gateways: { data: GatewayList; error: unknown };
+    selectedIds: string[];
+  }
+) => {
+  if (!capability) return undefined;
+  if (gateways.data) {
+    const outdated = connections.filter(
+      (connection) =>
+        selectedIds.includes(connection.id) &&
+        hostConnectionUnusableReason(connection, { capability, gateways: gateways.data }) ===
+          "Update gateway"
+    );
+    return outdated.length
+      ? `Update the gateway on ${outdated.map(({ name }) => name).join(", ")} to the latest version. It's too old for certificate scanning, so the scan will fail there.`
+      : undefined;
+  }
+  if (!gateways.error || !connections.some(({ gatewayId }) => gatewayId)) return undefined;
+  return isAxiosError(gateways.error) && gateways.error.response?.status === 403
+    ? "You don't have permission to view gateways, so their versions couldn't be checked. A scan can fail if a connection's gateway is too old."
+    : "Couldn't check your gateways, so a scan can fail if a connection's gateway is too old. Try again later to check them.";
+};
+
+export const widenHint = (unusable: SelectedConnection[], change: string, remaining: string) =>
+  unusable.length
+    ? `${change} needs permission to use every connection on this job, and you can't use ${unusable
+        .map((connection) => connection.name)
+        .join(", ")}. You can still ${remaining}.`
+    : undefined;
 
 export const SCAN_INTERVAL_OPTIONS = [
   { value: "1", label: "Daily" },
@@ -199,11 +263,18 @@ const KubernetesSchema = BaseSchema.extend({
     .refine((draft) => !draft.trim(), "Press Enter to add this namespace, or clear the field")
 });
 
+const AwsAcmSchema = BaseSchema.extend({
+  discoveryType: z.literal(PkiDiscoveryType.AwsAcm),
+  connections: hostConnectionsSchema("AWS"),
+  regions: z.array(z.string()).min(1, "Select at least one region")
+});
+
 const JobSchema = z.discriminatedUnion("discoveryType", [
   NetworkSchema,
   LinuxServerSchema,
   WindowsServerSchema,
-  KubernetesSchema
+  KubernetesSchema,
+  AwsAcmSchema
 ]);
 
 type TJob = z.infer<typeof JobSchema>;
@@ -227,6 +298,7 @@ export type JobDraft = {
   importStandaloneCaCertificates: boolean;
   namespaces: string[];
   namespaceDraft: string;
+  regions: string[];
 };
 
 export type JobErrors = Partial<Record<keyof JobDraft, string>>;
@@ -256,7 +328,8 @@ export const jobDraft = (type: PkiDiscoveryType, discovery?: TPkiDiscovery): Job
     ),
     importStandaloneCaCertificates,
     namespaces: config?.namespaces ?? [],
-    namespaceDraft: ""
+    namespaceDraft: "",
+    regions: config?.regions ?? []
   };
 };
 
@@ -275,6 +348,11 @@ export const jobErrors = (draft: JobDraft, fields: readonly (keyof JobDraft)[]):
 const parsed = (draft: JobDraft) => JobSchema.parse(draft);
 
 const targetConfigOf = (job: TJob): TPkiDiscoveryTargetConfig => {
+  if (job.discoveryType === PkiDiscoveryType.AwsAcm)
+    return {
+      connectionIds: job.connections.map((c) => c.id),
+      regions: job.regions
+    } satisfies TAwsAcmTargetConfig;
   if (job.discoveryType === PkiDiscoveryType.Kubernetes)
     return {
       connectionIds: job.connections.map((c) => c.id),

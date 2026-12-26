@@ -1,7 +1,7 @@
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
-import { findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
+import { canSaveLater, findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -83,12 +83,54 @@ describe("processDiscoveredCertificate", () => {
       kmsEncryptor: vi.fn()
     } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
 
-    expect(result).toBe("cert-2");
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-2", insertedStatus: null });
     expect(findOneLiveFirst).toHaveBeenNthCalledWith(
       2,
       { projectId: "project-1", fingerprintSha256: certResult.fingerprint },
       primary
     );
+  });
+
+  it("reports a certificate KMS could not encrypt as not saved, so the scan can try it again", async () => {
+    const certificateDAL = {
+      findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+      primaryNode: vi.fn(),
+      transaction: vi.fn()
+    };
+
+    const result = await processDiscoveredCertificate(
+      { ...certResult, pemChain: ["-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"] },
+      "project-1",
+      {
+        certificateDAL,
+        certificateBodyDAL: {},
+        kmsEncryptor: vi.fn().mockRejectedValue(new Error("KMS key is disabled"))
+      } as unknown as Parameters<typeof processDiscoveredCertificate>[2]
+    );
+
+    expect(result).toEqual({ kind: "notSaved" });
+    expect(certificateDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  it("settles a serial number another live certificate holds as a duplicate rather than linking anything", async () => {
+    const certificateDAL = {
+      findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+      primaryNode: vi.fn(),
+      transaction: vi.fn().mockRejectedValue(
+        new DatabaseError({
+          name: "Create",
+          error: { code: DatabaseErrorCode.UniqueViolation, constraint: "certificates_serialnumber_live_unique" }
+        })
+      )
+    };
+
+    const result = await processDiscoveredCertificate(certResult, "project-1", {
+      certificateDAL,
+      certificateBodyDAL: {},
+      kmsEncryptor: vi.fn()
+    } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
+
+    expect(result).toEqual({ kind: "duplicateSerial" });
   });
 
   const makeExistingCertDAL = (existingCert: Record<string, unknown>) => ({
@@ -118,7 +160,7 @@ describe("processDiscoveredCertificate", () => {
       signatureAlgorithm: "ML-DSA-65"
     });
 
-    expect(result).toBe("cert-1");
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-1", insertedStatus: null });
     expect(certificateDAL.updateById).toHaveBeenCalledWith("cert-1", {
       keyAlgorithm: "ML-DSA-65",
       signatureAlgorithm: "ML-DSA-65"
@@ -140,7 +182,7 @@ describe("processDiscoveredCertificate", () => {
     expect(discovered.updateById).not.toHaveBeenCalled();
   });
 
-  it("skips deleted certificates and still links when the refresh fails", async () => {
+  it("skips deleted certificates, and still links when the refresh fails but says a later scan has to retry it", async () => {
     const deleted = makeExistingCertDAL({
       id: "cert-1",
       source: "discovered",
@@ -153,6 +195,43 @@ describe("processDiscoveredCertificate", () => {
     const failing = makeExistingCertDAL({ id: "cert-2", source: "discovered", keyAlgorithm: "RSA-2048" });
     failing.updateById.mockRejectedValue(new Error("connection reset"));
     const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
-    expect(result).toBe("cert-2");
+    expect(result).toEqual({
+      kind: "imported",
+      certificateId: "cert-2",
+      insertedStatus: null,
+      refreshFailed: true
+    });
+    expect(canSaveLater(result)).toBe(true);
+  });
+});
+
+describe("a discovered certificate that someone deleted from the inventory", () => {
+  const certResult = { fingerprint: "ab".repeat(32), serialNumber: "0a1b2c", pemChain: [] } as unknown as Parameters<
+    typeof processDiscoveredCertificate
+  >[0];
+  const deleted = { id: "cert-1", source: "discovered", deletedAt: new Date("2026-11-01T00:00:00Z") };
+  const save = (certificateDAL: object) =>
+    processDiscoveredCertificate(certResult, "project-1", {
+      certificateDAL: { primaryNode: vi.fn(), ...certificateDAL },
+      certificateBodyDAL: {},
+      kmsEncryptor: vi.fn()
+    } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
+
+  it("is neither imported nor added again", async () => {
+    const transaction = vi.fn();
+
+    await expect(save({ findOneLiveFirst: async () => deleted, transaction })).resolves.toEqual({
+      kind: "deletedFromInventory"
+    });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("is reported the same when it was added and deleted while this scan tried to add it", async () => {
+    const findOneLiveFirst = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(deleted);
+    const transaction = vi
+      .fn()
+      .mockRejectedValue(new DatabaseError({ name: "Create", error: { code: DatabaseErrorCode.UniqueViolation } }));
+
+    await expect(save({ findOneLiveFirst, transaction })).resolves.toEqual({ kind: "deletedFromInventory" });
   });
 });

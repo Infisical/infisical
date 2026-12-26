@@ -9,6 +9,7 @@ export type TDomainKeyStore = Pick<
   | "getItemsPrimary"
   | "setItemWithExpiry"
   | "setItemWithExpiryNX"
+  | "setExpiry"
   | "deleteItem"
   | "deleteItemIfValue"
   | "deleteItemsByKeyIn"

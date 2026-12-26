@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -14,6 +14,7 @@ import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { RESTRICTED } from "../../access/ui";
+import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
@@ -23,18 +24,18 @@ import {
   DeleteInstallationDialog,
   DiscoveryTypeIcon,
   EditInstallationDialog,
+  installationCertificateColumn,
   installationDiscoveryType,
   installationName,
+  installationTypeColumn,
   KeystorePasswordDialog,
   KeystoreStatusBadge,
   passwordActionLabel,
-  RESCAN_POLL_INTERVAL_MS,
-  RESCAN_POLL_TIMEOUT_MS,
   timestamp,
-  useDiscoveryAccess
+  useDiscoveryAccess,
+  useWatchRescan
 } from "./discovery-shared";
-
-type PendingRescan = { installationId: string; previousCheckedAt?: string };
+import { useClampedPage } from "./use-clamped-page";
 
 export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const go = useGo();
@@ -46,35 +47,18 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
   const [editing, setEditing] = useState<TPkiInstallation>();
   const [deleting, setDeleting] = useState<TPkiInstallation>();
   const [settingPassword, setSettingPassword] = useState<TPkiInstallation>();
-  const [pendingRescan, setPendingRescan] = useState<PendingRescan | null>(null);
+  const watchRescan = useWatchRescan(projectId);
 
-  useEffect(() => {
-    if (!pendingRescan) return undefined;
-    const timeout = setTimeout(() => setPendingRescan(null), RESCAN_POLL_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [pendingRescan]);
-
-  const { data, isPending, error, isPlaceholderData } = useV4Adapter(
-    "pkiDiscovery"
-  ).useInstallations(
-    {
-      projectId,
-      offset: (page - 1) * pageSize,
-      limit: pageSize,
-      search: debouncedSearch || undefined
-    },
-    { refetchInterval: pendingRescan ? RESCAN_POLL_INTERVAL_MS : false }
-  );
-  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
-  const rows = data?.installations ?? [];
-  const total = data?.totalCount ?? 0;
-
-  const rescanned = pendingRescan
-    ? rows.find((row) => row.id === pendingRescan.installationId)
-    : undefined;
-  const rescanDone =
-    rescanned && rescanned.metadata?.lastCheckedAt !== pendingRescan?.previousCheckedAt;
-  if (rescanDone) setPendingRescan(null);
+  const installations = useV4Adapter("pkiDiscovery").useInstallations({
+    projectId,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
+    search: debouncedSearch || undefined
+  });
+  const searchPending = useSearchPending(debouncedSearch, installations.isPlaceholderData);
+  const rows = installations.data?.installations ?? [];
+  const total = installations.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
 
   const can = (action: ProjectPermissionPkiCertificateInstallationActions) =>
     access.installations(action) ? undefined : RESTRICTED;
@@ -97,23 +81,19 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         </Inline>
       )
     },
-    {
-      id: "certificate",
-      header: "Certificate",
-      width: 220,
-      text: (installation) => installation.primaryCertName ?? "",
-      render: (installation) => installation.primaryCertName
-    },
+    installationTypeColumn,
+    { ...installationCertificateColumn, width: 152 },
     {
       id: "gateway",
       header: "Gateway",
-      width: 160,
+      width: 120,
+      text: (installation) => installation.locationDetails.gatewayName ?? "",
       render: (installation) => installation.locationDetails.gatewayName
     },
     {
       id: "certs",
       header: "Certs",
-      width: 80,
+      width: 64,
       align: "end",
       render: (installation) =>
         installation.certificatesCount ?? installation.certificates?.length ?? 0
@@ -121,12 +101,14 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     {
       id: "seen",
       header: "Last seen",
-      width: 160,
+      width: 148,
       render: (installation) => timestamp(installation.lastSeenAt)
     }
   ];
 
-  let empty = (
+  const empty = debouncedSearch ? (
+    <NoResultsState onClear={() => setSearch("")} />
+  ) : (
     <EmptyState
       size="sm"
       icon="server"
@@ -134,24 +116,13 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       description="Run a discovery job to find the certificates served across your infrastructure."
     />
   );
-  if (error)
-    empty = (
-      <EmptyState
-        ghost={false}
-        size="sm"
-        icon="alert-c"
-        title="Couldn't load installations"
-        description={error instanceof Error ? error.message : undefined}
-      />
-    );
-  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
       <Input
         icon="search"
         aria-label="Search installations"
-        placeholder="Search by name, host, IP, domain or path"
+        placeholder="Search by name, host, IP, path, ARN, account or region"
         value={search}
         pending={searchPending.search}
         onClear={() => {
@@ -168,11 +139,10 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         label="Installations"
         rows={rows}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(installations, { failedTitle: "Couldn't load installations", empty })}
         refreshing={searchPending.results}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
-        empty={empty}
         persistentStatus={
           total ? `${total} ${total === 1 ? "installation" : "installations"}` : undefined
         }
@@ -234,13 +204,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         installation={settingPassword}
         projectId={projectId}
         onClose={() => setSettingPassword(undefined)}
-        onSaved={() => {
-          if (!settingPassword) return;
-          setPendingRescan({
-            installationId: settingPassword.id,
-            previousCheckedAt: settingPassword.metadata?.lastCheckedAt
-          });
-        }}
+        onSaved={watchRescan}
       />
       <DeleteInstallationDialog
         installation={deleting}

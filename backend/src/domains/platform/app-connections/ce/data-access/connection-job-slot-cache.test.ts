@@ -100,3 +100,80 @@ describe("ConnectionJobSlotCache.release", () => {
     expect(await count(keyStore, KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION, "host-a"))).toBe(0);
   });
 });
+
+describe("ConnectionJobSlotCache.renew", () => {
+  const TTL_MS = 15 * 60 * 1000;
+
+  const buildWithClock = () => {
+    let now = 0;
+    const keyStore = new InMemoryKeyStore(() => now);
+    return {
+      keyStore,
+      cache: new ConnectionJobSlotCache(keyStore),
+      advance: (ms: number) => {
+        now += ms;
+      }
+    };
+  };
+
+  test("should keep a held slot counted past the original expiry", async () => {
+    // Setup
+    const { cache, keyStore, advance } = buildWithClock();
+    await cache.tryClaim(CONNECTION, "host-a");
+    advance(TTL_MS - 1000);
+
+    // Action
+    const renewed = await cache.renew(CONNECTION, "host-a");
+    advance(TTL_MS - 1000);
+
+    // Assert
+    expect(renewed).toBe(true);
+    expect(await count(keyStore, KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION))).toBe(1);
+    expect(await count(keyStore, KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION, "host-a"))).toBe(1);
+  });
+
+  test("should keep a long job holding its place so the limit still refuses newcomers", async () => {
+    // Setup
+    const { cache, advance } = buildWithClock();
+    for (let i = 0; i < PER_HOST_LIMIT; i += 1) await cache.tryClaim(CONNECTION);
+    for (let i = 0; i < 3; i += 1) {
+      advance(5 * 60 * 1000);
+      await cache.renew(CONNECTION);
+    }
+
+    // Action
+    const claimed = await cache.tryClaim(CONNECTION);
+
+    // Assert
+    expect(claimed).toBe(false);
+  });
+
+  test("should not recreate a slot that was released", async () => {
+    // Setup
+    const { cache, keyStore } = build();
+    await cache.tryClaim(CONNECTION, "host-a");
+    await cache.release(CONNECTION, "host-a");
+
+    // Action
+    const renewed = await cache.renew(CONNECTION, "host-a");
+
+    // Assert
+    expect(renewed).toBe(false);
+    expect(await keyStore.getItem(KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION))).toBeNull();
+    expect(await keyStore.getItem(KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION, "host-a"))).toBeNull();
+  });
+
+  test("should not recreate a slot that already expired", async () => {
+    // Setup
+    const { cache, keyStore, advance } = buildWithClock();
+    await cache.tryClaim(CONNECTION);
+    advance(TTL_MS + 1);
+
+    // Action
+    const renewed = await cache.renew(CONNECTION);
+
+    // Assert
+    expect(renewed).toBe(false);
+    expect(await keyStore.getItem(KeyStorePrefixes.AppConnectionConcurrentJobs(CONNECTION))).toBeNull();
+  });
+});

@@ -115,6 +115,7 @@ export type TCredentialRotationStore = {
 export type TConnectionJobSlotCache = {
   tryClaim(connectionId: string, targetHost?: string): Promise<boolean>;
   release(connectionId: string, targetHost?: string): Promise<void>;
+  renew(connectionId: string, targetHost?: string): Promise<boolean>;
 };
 
 export type TGitHubAppStore = {
