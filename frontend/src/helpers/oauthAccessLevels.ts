@@ -81,6 +81,7 @@ export const PRODUCT_ACCESS = [
         anyOf: ["secrets:describe", "secrets:read"]
       },
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See secret version history", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See secret imports", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },

@@ -44,7 +44,8 @@ export class AuditLogFilter {
     EventType.UPDATE_SECRET,
     EventType.DELETE_SECRET,
     EventType.DASHBOARD_LIST_SECRETS,
-    EventType.DASHBOARD_GET_SECRET_VALUE
+    EventType.DASHBOARD_GET_SECRET_VALUE,
+    EventType.LIST_SECRET_VERSIONS
   ];
 
   // How far apart a read's start and end may be: the API checks days, the AI filter's model answers in months.

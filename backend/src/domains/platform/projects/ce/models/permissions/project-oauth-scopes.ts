@@ -10,6 +10,7 @@ import {
   ProjectPermissionCertificateAuthorityActions,
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionCertificateProfileActions,
+  ProjectPermissionCommitsActions,
   ProjectPermissionDynamicSecretActions,
   ProjectPermissionHsmConnectorActions,
   ProjectPermissionInsightsActions,
@@ -39,6 +40,7 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     // Insights and audit logs show metadata about secrets, never their values.
     { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
     { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    { subject: ProjectPermissionSub.Commits, actions: [ProjectPermissionCommitsActions.Read] },
     LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsRead]: [
@@ -54,6 +56,7 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
     { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
     { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    { subject: ProjectPermissionSub.Commits, actions: [ProjectPermissionCommitsActions.Read] },
     LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsWrite]: [

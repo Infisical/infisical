@@ -28,6 +28,7 @@ export enum EventType {
   CREATE_SECRETS = "create-secrets",
   UPDATE_SECRET = "update-secret",
   UPDATE_SECRETS = "update-secrets",
+  LIST_SECRET_VERSIONS = "list-secret-versions",
   MOVE_SECRETS = "move-secrets",
   SEARCH_SECRETS_BY_VALUE = "search-secrets-by-value",
   DUPLICATE_SECRET = "duplicate-secret",
