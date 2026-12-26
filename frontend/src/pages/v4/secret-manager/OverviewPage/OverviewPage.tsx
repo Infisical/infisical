@@ -194,8 +194,10 @@ import {
   useOverviewAnalyticsScope
 } from "./secrets/overview-analytics";
 import {
+  managerKey,
   ROW_ACTION_SLOTS,
   type RowContext,
+  type SecretManager,
   selectableKinds,
   TruncatedLabel,
   useStableHandlers
@@ -1186,8 +1188,9 @@ const OverviewPageContent = () => {
   });
   const matchesSearch = (resource: Resource) => {
     const searchTerm = settledFilters.search.toLowerCase();
-    const searchableNames =
-      resource.kind === "rotation" ? [resource.name, ...resource.managedKeys] : [resource.name];
+    const searchableNames = [resource.name];
+    if (resource.kind === "rotation") searchableNames.push(...resource.managedKeys);
+    if (resource.kind === "honey") searchableNames.push(...resource.mappedKeys);
     return searchableNames.some((name) => name.toLowerCase().includes(searchTerm));
   };
   const matches = [...groups.entries()].filter(
@@ -1819,6 +1822,8 @@ const OverviewPageContent = () => {
         index < columns.length - 1 ? columnWidths.environments?.[environment.value] : undefined
       );
   const resizedEnvironmentWidths = environmentWidths.filter((width) => width !== undefined);
+  const isRevokedHoneyToken = (resource: Resource) =>
+    resource.kind === "honey" && resource.status === "revoked";
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -1845,6 +1850,23 @@ const OverviewPageContent = () => {
       )
     ),
     selectionDisabled: pendingHere.length > 0,
+    managers: Object.fromEntries(
+      [...scoped]
+        .sort((a, b) => Number(isRevokedHoneyToken(b)) - Number(isRevokedHoneyToken(a)))
+        .flatMap((resource): [string, SecretManager][] => {
+          if (resource.kind === "rotation")
+            return resource.managedKeys.map((key) => [
+              managerKey(resource.kind, resource.environment, key),
+              resource
+            ]);
+          if (resource.kind === "honey")
+            return resource.mappedKeys.map((key) => [
+              managerKey(resource.kind, resource.environment, key),
+              resource
+            ]);
+          return [];
+        })
+    ),
     ...rowEvents
   };
   const importGroupOf = (entry: Of<"import">) =>

@@ -38,6 +38,9 @@ export const ROW_ACTION_SLOTS = 2;
 export const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 export type RowActionProps = Omit<ComponentProps<typeof RowContextMenu>, "children">;
 export type EnvironmentOption = { value: string; label: string };
+export type SecretManager = Extract<Resource, { kind: "rotation" | "honey" }>;
+export const managerKey = (kind: SecretManager["kind"], environment: string, secretName: string) =>
+  JSON.stringify([kind, environment, secretName]);
 export type RowContext = {
   environments: EnvironmentOption[];
   columns: EnvironmentOption[];
@@ -61,6 +64,7 @@ export type RowContext = {
   selectionDisabled?: boolean;
   onSavePending?: (id: string) => void;
   onRevertPending?: (id: string) => void;
+  managers?: Record<string, SecretManager>;
 };
 export const sameRow = <
   P extends { rowKey: string; entries: readonly Resource[]; ctx: RowContext }

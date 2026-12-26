@@ -982,7 +982,10 @@ export const honeyTokenServiceFactory = ({
     let honeyTokens = await honeyTokenDAL.findByFolderIds(folderIds);
 
     if (search) {
-      honeyTokens = honeyTokens.filter((ht) => ht.name.toLowerCase().includes(search.toLowerCase()));
+      const searchTerm = search.toLowerCase();
+      honeyTokens = honeyTokens.filter((ht) =>
+        [ht.name, ...Object.values(ht.secretsMapping)].some((name) => name.toLowerCase().includes(searchTerm))
+      );
     }
 
     if (orderBy === "name") {
