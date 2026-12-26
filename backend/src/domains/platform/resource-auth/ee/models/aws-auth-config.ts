@@ -1,7 +1,7 @@
 import RE2 from "re2";
 
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { extractPrincipalArn } from "@app/lib/credential-checks/aws";
+import { extractPrincipalArn, isAwsRootPrincipalArn } from "@app/lib/credential-checks/aws";
 
 import { LoginFailureReason } from "../../ce/models/auth-method";
 
@@ -72,6 +72,15 @@ export class AwsAuthConfig {
       throw new AuthenticationRefusedError({
         message: "Access denied: AWS auth method has no allowlist configured.",
         details: { reasonCode: LoginFailureReason.NoAllowlistConfigured, ...errorContext }
+      });
+    }
+
+    // A root ARN has no type/name part for the principal check below to parse, and root credentials should not be
+    // used by workloads.
+    if (isAwsRootPrincipalArn(arn)) {
+      throw new AuthenticationRefusedError({
+        message: "Access denied: AWS account root principals cannot use AWS Auth.",
+        details: { reasonCode: LoginFailureReason.AwsRootPrincipalNotSupported, accountId: account, ...errorContext }
       });
     }
 

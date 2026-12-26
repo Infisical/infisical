@@ -95,6 +95,13 @@ export const extractPrincipalArn = (arn: string, formatAsIamRole: boolean = fals
   return `arn:${entity.Partition}:${formatAsIamRole ? "iam" : entity.Service}::${entity.AccountNumber}:${entity.Type}/${entity.FriendlyName}`;
 };
 
+// An account root principal (arn:aws:iam::123456789012:root) has no type/name resource part, so
+// extractPrincipalArnEntity cannot parse it
+export const isAwsRootPrincipalArn = (arn: string) => {
+  const parts = arn.split(":");
+  return parts.length === 6 && parts[0] === "arn" && parts[2] === "iam" && parts[5] === "root";
+};
+
 // Credential=<access-key-id>/<date>/<region>/<service>/aws4_request
 const awsRegionFromAuthorizationHeader = (authorizationHeader: string): string | null => {
   const credentialField = authorizationHeader.split(" ").find((field) => field.startsWith("Credential="));

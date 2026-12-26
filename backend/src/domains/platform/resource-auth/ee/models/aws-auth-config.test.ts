@@ -89,4 +89,21 @@ describe("AwsAuthConfig.assertCallerAllowed", () => {
     );
     expect(error.details).toMatchObject({ reasonCode: "principal_arn_not_allowed", accountId: caller.account });
   });
+
+  test.each([
+    { allowedAccountIds: "123456789012", allowedPrincipalArns: "" },
+    { allowedAccountIds: "", allowedPrincipalArns: "arn:aws:iam::123456789012:*" }
+  ])("should refuse an account root principal that matches the allowlist: %o", (allowlist) => {
+    // Setup
+    const config = AwsAuthConfig.create(allowlist);
+    const root = { account: "123456789012", arn: "arn:aws:iam::123456789012:root" };
+
+    // Action
+    const error = refusal(() => config.assertCallerAllowed(root, context));
+
+    // Assert
+    expect(error).toBeInstanceOf(AuthenticationRefusedError);
+    expect(error.message).toBe("Access denied: AWS account root principals cannot use AWS Auth.");
+    expect(error.details).toEqual({ reasonCode: "root_principal_not_supported", accountId: root.account, ...context });
+  });
 });
