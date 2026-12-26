@@ -1,0 +1,5 @@
+category: deployment
+impactLevel: low
+title: Production Compose pins Redis to version 8
+description: docker-compose.prod.yml used the unpinned redis image, which follows latest. It now uses redis:8, the Redis 8 line that latest currently resolves to.
+action: No action required if the Redis container is already on Redis 8. If it is on Redis 6 or 7, confirm Redis 8 is acceptable before recreating the container.
