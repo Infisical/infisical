@@ -67,7 +67,8 @@ import {
   PamSessionStatus
 } from "../pam/pam-enums";
 import { checkAccountAccess } from "../pam/pam-permission";
-import { SESSION_HANDLERS } from "./pam-session-handlers";
+import { handleGatewayWebAccessSession } from "./pam-gateway-session-handler";
+import { gatewayRunsWebAccess, SESSION_HANDLERS } from "./pam-session-handlers";
 import { createSessionTerminationRegistry } from "./pam-web-access-fns";
 import {
   DEFAULT_WEB_SESSION_DURATION_MS,
@@ -686,7 +687,6 @@ export const pamWebAccessServiceFactory = ({
       }
       const gatewayTarget = await extractGatewayTarget(account.accountType as PamAccountType, rawConnectionDetails);
       const targetHost = selectedHost || gatewayTarget.host;
-      const credentials = await decrypt(projectId, account.encryptedCredentials);
 
       const user = await userDAL.findById(userId);
       const sessionDurationMs = sessionDurationCapMs;
@@ -730,6 +730,14 @@ export const pamWebAccessServiceFactory = ({
           ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
+          // Checked per attempt, since a pool can mix gateways that run the session with ones that need the platform's
+          // drivers, because they are older or can't start their worker
+          const runsOnGateway =
+            handlerEntry.runsOnGateway === true &&
+            gatewayRunsWebAccess(await gatewayReadService.findGatewayById({ gatewayId }));
+          let protocol = runsOnGateway ? GatewayProxyProtocol.PamWebAccess : GatewayProxyProtocol.Pam;
+          if (isRdp) protocol = GatewayProxyProtocol.PamRdpBrowser;
+
           const attemptGatewayDetails = await gatewayConnectionService.getPAMConnectionDetails({
             gatewayId,
             sessionId: createdSession.id,
@@ -752,8 +760,9 @@ export const pamWebAccessServiceFactory = ({
 
           return {
             gatewayDetails: attemptGatewayDetails,
+            runsOnGateway,
             server: await gatewayConnectionService.openProxy({
-              protocol: isRdp ? GatewayProxyProtocol.PamRdpBrowser : GatewayProxyProtocol.Pam,
+              protocol,
               ...attemptGatewayDetails,
               longLived: true,
               eager: true
@@ -819,10 +828,15 @@ export const pamWebAccessServiceFactory = ({
       };
 
       try {
-        handlerResult = await handlerEntry.handler(ctx, {
-          connectionDetails: rawConnectionDetails,
-          credentials
-        });
+        handlerResult = attempt.result.runsOnGateway
+          ? await handleGatewayWebAccessSession(ctx, {
+              accountType: account.accountType,
+              dialectName: handlerEntry.hasAiQueryAssist ? handlerEntry.dialectName : undefined
+            })
+          : await handlerEntry.handler(ctx, {
+              connectionDetails: rawConnectionDetails,
+              credentials: await decrypt(projectId, account.encryptedCredentials)
+            });
       } finally {
         releaseEarlyBuffer();
       }

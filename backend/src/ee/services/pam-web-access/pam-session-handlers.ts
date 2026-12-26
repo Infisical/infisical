@@ -18,47 +18,67 @@ export type TWebAccessHandler = (
 type TSessionHandlerEntry = {
   gatewayAccountType: PamAccountType;
   handler: TWebAccessHandler;
-  hasAiQueryAssist?: boolean;
-};
+  // A gateway advertising `pamWebAccess` runs the session itself, so `handler` only serves one that doesn't: an
+  // older gateway, or one that can't start its worker
+  runsOnGateway?: boolean;
+} & (
+  | { hasAiQueryAssist?: false }
+  // The AI model writes SQL for this dialect, so the name must match the one `handler` gives it
+  | { hasAiQueryAssist: true; dialectName: string }
+);
 
 export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEntry>> = {
   [PamAccountType.Postgres]: {
     gatewayAccountType: PamAccountType.Postgres,
     handler: handlePostgresSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "Postgres",
+    runsOnGateway: true
   },
   [PamAccountType.CockroachDB]: {
     gatewayAccountType: PamAccountType.Postgres,
     handler: handleCockroachdbSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "CockroachDB",
+    runsOnGateway: true
   },
   [PamAccountType.MySQL]: {
     gatewayAccountType: PamAccountType.MySQL,
     handler: handleMysqlSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "MySQL",
+    runsOnGateway: true
   },
   [PamAccountType.MsSQL]: {
     gatewayAccountType: PamAccountType.MsSQL,
     handler: handleMssqlSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "MSSQL",
+    runsOnGateway: true
   },
   [PamAccountType.Redis]: {
     gatewayAccountType: PamAccountType.Redis,
-    handler: handleRedisSession
+    handler: handleRedisSession,
+    runsOnGateway: true
   },
   [PamAccountType.Snowflake]: {
     gatewayAccountType: PamAccountType.Snowflake,
     handler: handleSnowflakeSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "Snowflake",
+    runsOnGateway: true
   },
   [PamAccountType.ClickHouse]: {
     gatewayAccountType: PamAccountType.ClickHouse,
     handler: handleClickhouseSession,
-    hasAiQueryAssist: true
+    hasAiQueryAssist: true,
+    dialectName: "ClickHouse",
+    runsOnGateway: true
   },
   [PamAccountType.SSH]: {
     gatewayAccountType: PamAccountType.SSH,
-    handler: handleSSHSession
+    handler: handleSSHSession,
+    runsOnGateway: true
   },
   [PamAccountType.Windows]: {
     gatewayAccountType: PamAccountType.Windows,
@@ -70,3 +90,8 @@ export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEnt
     handler: handleRdpSession
   }
 };
+
+export const PAM_GATEWAY_WEB_ACCESS_CAPABILITY = "pamWebAccess";
+
+export const gatewayRunsWebAccess = (gateway: { capabilities?: unknown } | null | undefined) =>
+  (gateway?.capabilities as Record<string, unknown> | null | undefined)?.[PAM_GATEWAY_WEB_ACCESS_CAPABILITY] === true;
