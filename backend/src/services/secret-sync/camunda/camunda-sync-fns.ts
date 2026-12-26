@@ -146,7 +146,7 @@ export const camundaSyncFactory = ({ connectionAccessService }: TCamundaSecretSy
     const camundaSecrets = await getCamundaSecrets({ accessToken, clusterUUID });
 
     for await (const secret of Object.keys(camundaSecrets)) {
-      if (!(secret in secretMap)) {
+      if (Object.hasOwn(secretMap, secret)) {
         await deleteCamundaSecret({
           key: secret,
           clusterUUID,
