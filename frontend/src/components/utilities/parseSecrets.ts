@@ -4,6 +4,11 @@ import { isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 const LINE =
   /(?:^|^)\s*(?:export\s+)?([\w.:-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|\S(?:\S|\s+(?=[^\s#]))*)?\s*(?:#.*)?(?:$|$)/gm;
 
+// Splits dotenv content into lines, keeping an assignment whose quoted value spans several
+// lines (a PEM key, formatted JSON) in one piece. A quote that is never closed stays on its line.
+const LOGICAL_LINE =
+  /^[^\S\n]*(?:export[^\S\n]+)?[\w.:-]+(?:[^\S\n]*=|:[^\S\n])[^\S\n]*(?:'(?:\\'|[^'])*'|"(?:\\"|[^"])*"|`(?:\\`|[^`])*`)[^\S\n]*(?:#.*)?$|^.*$/gm;
+
 const decodeSource = (src: ArrayBuffer | string) =>
   typeof src === "string" ? src : new TextDecoder("utf-8").decode(src);
 
@@ -25,8 +30,7 @@ export function parseDotEnv(src: ArrayBuffer | string) {
 
   let comments: string[] = [];
 
-  lines
-    .split("\n")
+  (lines.match(LOGICAL_LINE) ?? [])
     .map((line) => {
       // collect comments of each env variable
       if (line.startsWith("#")) {

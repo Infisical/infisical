@@ -132,6 +132,48 @@ describe("parseDotEnv", () => {
     assert.equal(env.SPACED.value, "one two#three");
     assert.equal(env.EMPTY.value, "");
   });
+
+  it("keeps the line breaks of quoted values that span several lines", () => {
+    const pem = "-----BEGIN KEY-----\nMIIEvQ\nAbCd12==\n-----END KEY-----";
+    const json = '{\n  "a": "b#c",\n\n  "d": 1\n}';
+    const env = parseDotEnv(
+      [
+        "BEFORE=1",
+        "# signing key",
+        `export KEY="${pem}" # rotate yearly`,
+        `CONFIG='${json}'`,
+        `ESCAPED="${json.replace(/"/g, '\\"')}"`,
+        "TICKS=`one\ntwo`",
+        "AFTER=2"
+      ].join("\r\n")
+    );
+
+    assert.deepEqual(Object.keys(env), ["BEFORE", "KEY", "CONFIG", "ESCAPED", "TICKS", "AFTER"]);
+    assert.deepEqual(env.KEY, { value: pem, comments: ["signing key"] });
+    assert.equal(env.CONFIG.value, json);
+    assert.equal(env.ESCAPED.value, json.replace(/"/g, '\\"'));
+    assert.equal(env.TICKS.value, "one\ntwo");
+    assert.equal(env.AFTER.value, "2");
+  });
+
+  it("does not read past the line of a quote that is never closed", () => {
+    const env = parseDotEnv(
+      ['OPEN="abc', "NEXT=1", 'QUOTED="x"', "NAME=it's", "LAST='y'"].join("\n")
+    );
+
+    assert.deepEqual(Object.keys(env), ["OPEN", "NEXT", "QUOTED", "NAME", "LAST"]);
+    assert.equal(env.OPEN.value, '"abc');
+    assert.equal(env.NEXT.value, "1");
+    assert.equal(env.QUOTED.value, "x");
+    assert.equal(env.LAST.value, "y");
+  });
+
+  it("keeps a quoted value that ends in a backslash on its line", () => {
+    const env = parseDotEnv(['DIR="C:\\data\\"', 'NEXT="x"'].join("\n"));
+
+    assert.equal(env.DIR.value, "C:\\data\\");
+    assert.equal(env.NEXT.value, "x");
+  });
 });
 
 describe("parsePastedSecrets", () => {
@@ -162,6 +204,13 @@ describe("parsePastedSecrets", () => {
     assert.equal(env.A.value, "1");
     assert.equal(env.B.value, "2");
     assert.equal(env.C.value, "three");
+  });
+
+  it("parses dotenv content with a formatted json value", () => {
+    const env = parsePastedSecrets(["CONFIG='{", '  "a": 1', "}'", "B=2"].join("\n"));
+
+    assert.equal(env.CONFIG.value, '{\n  "a": 1\n}');
+    assert.equal(env.B.value, "2");
   });
 
   it("parses flat yaml", () => {
