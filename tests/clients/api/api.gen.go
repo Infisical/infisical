@@ -52067,6 +52067,9 @@ type CreateDynamicSecretJSONBodyProvider31 struct {
 		// Organization Name of the PlanetScale organization.
 		Organization string `json:"organization"`
 
+		// Replica Whether each lease's password routes queries to the branch's read replicas instead of the primary.
+		Replica *bool `json:"replica,omitempty"`
+
 		// Role Access level of each lease's password.
 		Role *CreateDynamicSecretJSONBodyProvider31InputsRole `json:"role,omitempty"`
 
