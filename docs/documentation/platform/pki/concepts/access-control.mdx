@@ -47,17 +47,38 @@ Product Admins don't get the Operator or Admin role on an item automatically. To
 
 Users, machine identities, and groups can hold the Operator or Admin role on an item, as long as they have an active Certificate Management role. The item's Admins and any Product Admin can grant them:
 
-<Steps>
-  <Step>
-    On the **Certificate authorities**, **Certificate policies**, or **Certificate profiles** page, open the item's options menu and select **Manage access**. On the page of an internal CA, a policy, or a profile, you can select **Manage access** on its **Access** card instead.
-  </Step>
-  <Step>
-    Select the **Users**, **Identities**, or **Groups** tab, then select **Add member**.
-  </Step>
-  <Step>
-    Choose the user, machine identity, or group, select **Operator** or **Admin** under **Role**, and select **Save**.
-  </Step>
-</Steps>
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        On the **Certificate authorities**, **Certificate policies**, or **Certificate profiles** page, open the item's options menu and select **Manage access**. On the page of an internal CA, a policy, or a profile, you can select **Manage access** on its **Access** card instead.
+      </Step>
+      <Step>
+        Select the **Users**, **Identities**, or **Groups** tab, then select **Add member**.
+      </Step>
+      <Step>
+        Choose the user, machine identity, or group, select **Operator** or **Admin** under **Role**, and select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Grant access](/api-reference/endpoints/pki-resource-access/grant) endpoint with the item's type (`certificate-authority`, `certificate-policy`, or `certificate-profile`) and ID in the path. In the body, set `actorType` to `user`, `identity`, or `group`, and set `role` to `operator` or `admin`.
+
+    ```bash Request
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/cert-manager/resource-access/certificate-authority/<CA_ID> \
+      --header 'Authorization: Bearer <YOUR_TOKEN>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "actorType": "identity",
+        "actorId": "<MACHINE_IDENTITY_ID>",
+        "role": "operator"
+      }'
+    ```
+
+    To change or remove a role later, call the [Update access](/api-reference/endpoints/pki-resource-access/update) or [Revoke access](/api-reference/endpoints/pki-resource-access/revoke) endpoint with the grant's ID.
+  </Tab>
+</Tabs>
 
 ## Application access
 

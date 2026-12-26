@@ -5040,6 +5040,16 @@
                         ]
                       }
                     ]
+                  },
+                  {
+                    "group": "Resource access",
+                    "pages": [
+                      "api-reference/endpoints/pki-resource-access/list-my-roles",
+                      "api-reference/endpoints/pki-resource-access/list",
+                      "api-reference/endpoints/pki-resource-access/grant",
+                      "api-reference/endpoints/pki-resource-access/update",
+                      "api-reference/endpoints/pki-resource-access/revoke"
+                    ]
                   }
                 ]
               },
