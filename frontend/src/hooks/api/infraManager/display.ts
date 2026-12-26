@@ -300,10 +300,11 @@ export const formatInfraRelativeTime = (iso: string | null) => {
   return `${Math.round(hours / 24)}d ago`;
 };
 
-export const formatInfraBytes = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${(bytes / 1024).toFixed(1)} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export const formatInfraBytes = (bytes: number) => {
+  const kb = (bytes / 1024).toFixed(1);
+  // Compare after rounding so 1,048,575 bytes reads "1.0 MB", not "1024.0 KB".
+  return Number(kb) < 1024 ? `${kb} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
 
 export const formatInfraDuration = (seconds: number) => {
   if (!seconds) return "-";

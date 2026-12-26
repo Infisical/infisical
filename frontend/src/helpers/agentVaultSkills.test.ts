@@ -9,6 +9,7 @@ import {
   carrySkillFileModes,
   countLineChanges,
   decodeSkillFile,
+  formatSkillBytes,
   formatSkillHeaderValue,
   fromDraftFiles,
   getChangedSkillPaths,
@@ -837,5 +838,14 @@ describe("resolveSkillLinkPath", () => {
   test("returns null for a heading-only link or one that leaves the skill", () => {
     expect(resolveSkillLinkPath("SKILL.md", "#usage")).toBeNull();
     expect(resolveSkillLinkPath("SKILL.md", "../outside.md")).toBeNull();
+  });
+});
+
+describe("formatSkillBytes", () => {
+  test("moves to MB when the KB value rounds up to 1024", () => {
+    expect(formatSkillBytes(1023)).toBe("1023 B");
+    expect(formatSkillBytes(1536)).toBe("1.5 KB");
+    expect(formatSkillBytes(1048524)).toBe("1023.9 KB");
+    expect(formatSkillBytes(1048575)).toBe("1.0 MB");
   });
 });
