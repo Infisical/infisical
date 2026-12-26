@@ -9,7 +9,8 @@ import { TSecretMap, TSyncSecretsResult } from "@app/services/secret-sync/secret
 
 import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
 import { throwOnNonVariableConflicts, throwOnTypeConflicts } from "./cloudflare-workers-binding-fns";
-import { CloudflareWorkersVariableType } from "./cloudflare-workers-constants";
+import { removeBuildVariables, syncBuildVariables } from "./cloudflare-workers-build-fns";
+import { CloudflareWorkersSyncScope, CloudflareWorkersVariableType } from "./cloudflare-workers-constants";
 import {
   CloudflareWorkersPendingVersionError,
   throwOnCloudflareRequestError,
@@ -379,7 +380,12 @@ export const CloudflareWorkersSyncFns = {
     payload: TSecretSyncPayload,
     { keyStore }: { keyStore: Pick<TKeyStoreFactory, "acquireLock"> }
   ): Promise<TSyncSecretsResult | undefined> => {
-    const { previewName } = secretSync.destinationConfig;
+    const { previewName, scope } = secretSync.destinationConfig;
+    if (scope === CloudflareWorkersSyncScope.Build) {
+      await syncBuildVariables(secretSync, payload.flatten());
+      return undefined;
+    }
+
     if (previewName) {
       await syncPreviewSecrets(secretSync, previewName, payload.flatten());
       return undefined;
@@ -402,7 +408,9 @@ export const CloudflareWorkersSyncFns = {
   // No version fallback: it never deploys, so the secrets would stay on the live Worker while the removal, and with
   // it a sync deletion, reported success.
   removeSecrets: async (secretSync: TCloudflareWorkersSyncWithCredentials, payload: TSecretSyncPayload) => {
-    const { previewName } = secretSync.destinationConfig;
+    const { previewName, scope } = secretSync.destinationConfig;
+    if (scope === CloudflareWorkersSyncScope.Build) return removeBuildVariables(secretSync, payload.flatten());
+
     if (previewName) return removePreviewSecrets(secretSync, previewName, payload.flatten());
 
     return $inPlace.removeSecrets(secretSync, payload);

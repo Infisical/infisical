@@ -123,6 +123,42 @@ export const registerCloudflareConnectionRouter = async (
 
   server.route({
     method: "GET",
+    url: `/:connectionId/cloudflare-workers-scripts/:scriptId/build-triggers`,
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listCloudflareWorkersBuildTriggers",
+      params: z.object({
+        connectionId: z.string().uuid(),
+        scriptId: z
+          .string()
+          .trim()
+          .min(1, "Script ID is required")
+          .max(64)
+          .refine((val) => new RE2(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/).test(val), "Invalid script ID format")
+      }),
+      response: {
+        200: z
+          .object({
+            id: z.string(),
+            name: z.string(),
+            branches: z.string().array()
+          })
+          .array()
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const { connectionId, scriptId } = req.params;
+
+      const triggers = await services.providers.cloudflare.listWorkersBuildTriggers(connectionId, scriptId, req.actor);
+      return triggers;
+    }
+  });
+
+  server.route({
+    method: "GET",
     url: `/:connectionId/cloudflare-secrets-stores`,
     config: {
       rateLimit: readLimit

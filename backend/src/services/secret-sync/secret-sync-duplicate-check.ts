@@ -1,5 +1,6 @@
 import { deepEqualSkipFields } from "@app/lib/fn/object";
 
+import { CloudflareWorkersSyncScope } from "./cloudflare-workers/cloudflare-workers-constants";
 import { GitHubSyncSecretType } from "./github/github-sync-enums";
 import { SecretSync } from "./secret-sync-enums";
 
@@ -23,7 +24,8 @@ const normalizeOptionalScope = (destination: SecretSync, config: unknown) => {
 
 // Configs saved before one of these fields existed omit it, and behave as if they held the default.
 const DEFAULTED_FIELDS: Partial<Record<SecretSync, Record<string, unknown>>> = {
-  [SecretSync.GitHub]: { secretType: GitHubSyncSecretType.Actions }
+  [SecretSync.GitHub]: { secretType: GitHubSyncSecretType.Actions },
+  [SecretSync.CloudflareWorkers]: { scope: CloudflareWorkersSyncScope.Runtime }
 };
 
 const fillDefaultedFields = (destination: SecretSync, config: unknown) => {

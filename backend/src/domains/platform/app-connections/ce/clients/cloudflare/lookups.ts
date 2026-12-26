@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -62,6 +64,33 @@ export class CloudflareLookups {
         `Failed to list Cloudflare Workers Previews for Cloudflare connection [connectionId=${connectionId}] [scriptId=${scriptId}]`
       );
       return [];
+    }
+  }
+
+  async listWorkersBuildTriggers(connectionId: string, scriptId: string, actor: TActorContext) {
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
+    try {
+      const triggers = await new CloudflareClient(appConnection).listWorkersBuildTriggers(scriptId);
+      return triggers;
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to list Cloudflare Workers build triggers for Cloudflare connection [connectionId=${connectionId}] [scriptId=${scriptId}]`
+      );
+      const status = error instanceof AxiosError ? error.response?.status : undefined;
+      if (status === 401 || status === 403) {
+        throw new RuleViolationError({
+          message:
+            "Cloudflare refused access to this Worker's build triggers. The connection's API token needs the Workers Builds Configuration Edit permission, and must be a user API token: Cloudflare rejects account-owned tokens on Workers Builds."
+        });
+      }
+      throw new RuleViolationError({
+        message: `Failed to list Cloudflare Workers build triggers: ${cloudflareErrorMessage(error)}`
+      });
     }
   }
 

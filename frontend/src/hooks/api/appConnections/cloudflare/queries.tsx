@@ -8,6 +8,7 @@ import {
   TCloudflarePermissionGroup,
   TCloudflareR2Bucket,
   TCloudflareSecretsStore,
+  TCloudflareWorkersBuildTrigger,
   TCloudflareWorkersPreview,
   TCloudflareWorkersScript,
   TCloudflareZone
@@ -21,6 +22,8 @@ const cloudflareConnectionKeys = {
     [...cloudflareConnectionKeys.all, "workers-scripts", connectionId] as const,
   listWorkersPreviews: (connectionId: string, scriptId: string) =>
     [...cloudflareConnectionKeys.all, "workers-previews", connectionId, scriptId] as const,
+  listWorkersBuildTriggers: (connectionId: string, scriptId: string) =>
+    [...cloudflareConnectionKeys.all, "workers-build-triggers", connectionId, scriptId] as const,
   listSecretsStores: (connectionId: string) =>
     [...cloudflareConnectionKeys.all, "secrets-stores", connectionId] as const,
   listZones: (connectionId: string, scopeToAccount: boolean) =>
@@ -99,6 +102,32 @@ export const useCloudflareConnectionListWorkersPreviews = (
     queryFn: async () => {
       const { data } = await apiRequest.get<TCloudflareWorkersPreview[]>(
         `/api/v1/app-connections/cloudflare/${connectionId}/cloudflare-workers-scripts/${encodeURIComponent(scriptId)}/previews`
+      );
+
+      return data;
+    },
+    ...options
+  });
+};
+
+export const useCloudflareConnectionListWorkersBuildTriggers = (
+  connectionId: string,
+  scriptId: string,
+  options?: Omit<
+    UseQueryOptions<
+      TCloudflareWorkersBuildTrigger[],
+      unknown,
+      TCloudflareWorkersBuildTrigger[],
+      ReturnType<typeof cloudflareConnectionKeys.listWorkersBuildTriggers>
+    >,
+    "queryKey" | "queryFn"
+  >
+) => {
+  return useQuery({
+    queryKey: cloudflareConnectionKeys.listWorkersBuildTriggers(connectionId, scriptId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TCloudflareWorkersBuildTrigger[]>(
+        `/api/v1/app-connections/cloudflare/${connectionId}/cloudflare-workers-scripts/${encodeURIComponent(scriptId)}/build-triggers`
       );
 
       return data;

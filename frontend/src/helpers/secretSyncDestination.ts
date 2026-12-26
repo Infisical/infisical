@@ -7,6 +7,7 @@ import {
 import { TerraformCloudSyncScope } from "@app/hooks/api/appConnections/terraform-cloud";
 import { ZabbixSyncScope } from "@app/hooks/api/appConnections/zabbix";
 import { SecretSync, TSecretSync } from "@app/hooks/api/secretSyncs";
+import { CloudflareWorkersSyncScope } from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
 import { CoolifySyncScope } from "@app/hooks/api/secretSyncs/types/coolify-sync";
 import { GcpSyncScope } from "@app/hooks/api/secretSyncs/types/gcp-sync";
 import {
@@ -191,9 +192,13 @@ export const getSecretSyncDestinationColValues = (secretSync: TSecretSync) => {
       break;
     case SecretSync.CloudflareWorkers:
       primaryText = destinationConfig.scriptId;
-      secondaryText = destinationConfig.previewName
-        ? `Preview: ${destinationConfig.previewName}`
-        : "Script ID";
+      if (destinationConfig.scope === CloudflareWorkersSyncScope.Build) {
+        secondaryText = "Build variables";
+      } else {
+        secondaryText = destinationConfig.previewName
+          ? `Preview: ${destinationConfig.previewName}`
+          : "Script ID";
+      }
       break;
     case SecretSync.Convex:
       primaryText = destinationConfig.deploymentName;
