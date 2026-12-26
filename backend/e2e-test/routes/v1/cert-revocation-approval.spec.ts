@@ -7,14 +7,14 @@
 // approved revocation fail and send that notice.
 import { TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
-import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestStepStatus,
   ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import { spyOnAuditLogs } from "../../testUtils/audit-logs";

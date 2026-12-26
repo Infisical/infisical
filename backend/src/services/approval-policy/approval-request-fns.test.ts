@@ -1,16 +1,12 @@
-import { Knex } from "knex";
-import { describe, expect, it, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
-import { ApprovalPolicyType, ApprovalRequestApprovalDecision, ApproverType } from "./approval-policy-enums";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
+
 import {
   getApprovalRequestAuditLabel,
   getApprovalRequestSubjectMetadata,
-  isActiveOrgMember,
-  isEligibleStepApprover,
-  upsertApprovalRequestStepDecision
+  isEligibleStepApprover
 } from "./approval-request-fns";
-
-const TX = { isTx: true } as unknown as Knex;
 
 describe("isEligibleStepApprover", () => {
   const step = {
@@ -31,55 +27,6 @@ describe("isEligibleStepApprover", () => {
   test("rejects a user who is neither listed nor in a listed group", () => {
     expect(isEligibleStepApprover(step, "user-2", new Set(["group-2"]))).toBe(false);
     expect(isEligibleStepApprover({ approvers: [] }, "user-1", new Set(["group-1"]))).toBe(false);
-  });
-});
-
-describe("upsertApprovalRequestStepDecision", () => {
-  const buildDeps = (existing: { id: string } | null) => ({
-    approvalRequestApprovalsDAL: {
-      findOne: vi.fn().mockResolvedValue(existing),
-      create: vi.fn((row: Record<string, unknown>) => Promise.resolve({ id: "approval-1", ...row })),
-      updateById: vi.fn((id: string, row: Record<string, unknown>) => Promise.resolve({ id, ...row }))
-    }
-  });
-
-  test("creates a decision row for a first review and threads the transaction", async () => {
-    const deps = buildDeps(null);
-
-    const result = await upsertApprovalRequestStepDecision(
-      { stepId: "step-1", approverUserId: "user-1", decision: ApprovalRequestApprovalDecision.Approved, comment: "ok" },
-      deps as unknown as Parameters<typeof upsertApprovalRequestStepDecision>[1],
-      TX
-    );
-
-    expect(deps.approvalRequestApprovalsDAL.findOne).toHaveBeenCalledWith(
-      { stepId: "step-1", approverUserId: "user-1" },
-      TX
-    );
-    expect(deps.approvalRequestApprovalsDAL.create).toHaveBeenCalledWith(
-      { stepId: "step-1", approverUserId: "user-1", decision: ApprovalRequestApprovalDecision.Approved, comment: "ok" },
-      TX
-    );
-    expect(deps.approvalRequestApprovalsDAL.updateById).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ id: "approval-1", decision: ApprovalRequestApprovalDecision.Approved });
-  });
-
-  test("updates the existing row when the same user reviews the same step again", async () => {
-    const deps = buildDeps({ id: "approval-7" });
-
-    const result = await upsertApprovalRequestStepDecision(
-      { stepId: "step-1", approverUserId: "user-1", decision: ApprovalRequestApprovalDecision.Rejected },
-      deps as unknown as Parameters<typeof upsertApprovalRequestStepDecision>[1],
-      TX
-    );
-
-    expect(deps.approvalRequestApprovalsDAL.create).not.toHaveBeenCalled();
-    expect(deps.approvalRequestApprovalsDAL.updateById).toHaveBeenCalledWith(
-      "approval-7",
-      { decision: ApprovalRequestApprovalDecision.Rejected, comment: null },
-      TX
-    );
-    expect(result).toMatchObject({ id: "approval-7", decision: ApprovalRequestApprovalDecision.Rejected });
   });
 });
 
@@ -229,36 +176,5 @@ describe("getApprovalRequestAuditLabel", () => {
       approvalRequestId: "approval-1",
       requesterName: "Automatic Renewal"
     });
-  });
-});
-
-describe("isActiveOrgMember", () => {
-  const orgDALWith = ({ subOrgActive, rootActive }: { subOrgActive: boolean; rootActive: boolean | null }) =>
-    ({
-      findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) => {
-        if (orgId === "sub-org") return { isActive: subOrgActive };
-        return rootActive === null ? null : { isActive: rootActive };
-      }),
-      findById: vi.fn(async (id: string) => (id === "sub-org" ? { id, rootOrgId: "root-org" } : { id, rootOrgId: id }))
-    }) as unknown as Parameters<typeof isActiveOrgMember>[0];
-
-  it("should accept an active member of a sub-org whose root membership is active", async () => {
-    // Action
-    const isActive = await isActiveOrgMember(orgDALWith({ subOrgActive: true, rootActive: true }), "user-1", "sub-org");
-
-    // Assert
-    expect(isActive).toBe(true);
-  });
-
-  it.each([
-    ["a deactivated root membership", { subOrgActive: true, rootActive: false }],
-    ["no root membership", { subOrgActive: true, rootActive: null }],
-    ["a deactivated sub-org membership", { subOrgActive: false, rootActive: true }]
-  ])("should refuse a sub-org member with %s", async (_, memberships) => {
-    // Action
-    const isActive = await isActiveOrgMember(orgDALWith(memberships), "user-1", "sub-org");
-
-    // Assert
-    expect(isActive).toBe(false);
   });
 });

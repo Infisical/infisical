@@ -2,10 +2,10 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TAdditionalPrivileges } from "@app/db/schemas";
+import { ApprovalRequestGrantStatus } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
-import { ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 export type TAdditionalPrivilegeDALFactory = ReturnType<typeof additionalPrivilegeDALFactory>;
 

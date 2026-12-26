@@ -1,17 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { BypasserType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
-  ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
-import {
+  ApproverType,
   DelegatedApprovalPolicyType,
   DelegatedApprovalRequestStatus
-} from "@app/services/delegated-approval/delegated-approval-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
 import {
   collectSecretAccessRequestUserIds,
@@ -311,7 +308,7 @@ describe("composeSecretAccessRequestRows", () => {
               { id: "approver-a", type: ApproverType.User, name: "approver-a", sequence: 1, approvalsRequired: 1 },
               { id: "group-g", type: ApproverType.Group, sequence: 2, approvalsRequired: 2 }
             ],
-            bypassers: [{ id: "group-g", type: BypasserType.Group }]
+            bypassers: [{ id: "group-g", type: ApproverType.Group }]
           })
         ],
         groupMembers: [

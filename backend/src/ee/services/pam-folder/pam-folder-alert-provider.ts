@@ -20,6 +20,7 @@ import {
   TEventAlertProvider,
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
+import { ApprovalRequestApprovalDecision, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
@@ -32,10 +33,6 @@ import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration, ms } from "@app/lib/ms";
-import {
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
 
 import { TPamFolderAlertDALFactory } from "./pam-folder-alert-dal";
 

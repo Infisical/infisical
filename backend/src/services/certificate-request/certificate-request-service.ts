@@ -75,9 +75,8 @@ type TCertificateRequestServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "cancelPendingRequest">;
   zerosslFns: Pick<TZeroSslCertificateAuthorityFns, "cancelPendingRequest">;
-  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
-  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
-  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
+  approvalReads: TRecordCertificateRequestFailureDeps["approvalReads"];
+  approvalLifecycleService: TRecordCertificateRequestFailureDeps["approvalLifecycleService"];
 };
 
 export type TCertificateRequestServiceFactory = ReturnType<typeof certificateRequestServiceFactory>;
@@ -211,9 +210,8 @@ export const certificateRequestServiceFactory = ({
   auditLogService,
   digicertFns,
   zerosslFns,
-  approvalRequestDAL,
-  approvalPolicyDAL,
-  approvalPolicyService
+  approvalReads,
+  approvalLifecycleService
 }: TCertificateRequestServiceFactoryDep) => {
   const upstreamCancelHandlers: Partial<
     Record<CaType, (args: { caId: string; metadata: string | null | undefined }) => Promise<void>>
@@ -533,9 +531,8 @@ export const certificateRequestServiceFactory = ({
         certificateAuthorityDAL,
         certificateProfileDAL,
         pkiApplicationDAL,
-        approvalRequestDAL,
-        approvalPolicyDAL,
-        approvalPolicyService
+        approvalReads,
+        approvalLifecycleService
       },
       { certificateRequest, ...options }
     );
@@ -586,8 +583,7 @@ export const certificateRequestServiceFactory = ({
     return attachIssuedCertificate(
       {
         auditLogService,
-        approvalRequestDAL,
-        approvalPolicyDAL,
+        approvalReads,
         certificateDAL,
         certificateProfileDAL,
         pkiApplicationDAL,
@@ -865,8 +861,7 @@ export const certificateRequestServiceFactory = ({
     recordApprovedRenewalIssued(
       {
         auditLogService,
-        approvalRequestDAL,
-        approvalPolicyDAL,
+        approvalReads,
         certificateDAL,
         certificateProfileDAL,
         pkiApplicationDAL

@@ -1,9 +1,9 @@
 import { TDbClient } from "@app/db";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { buildGatewayReachableSql } from "@app/domains/platform/gateway/ce/module";
 import { AgentVaultProxyHosting, AgentVaultProxyType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { DatabaseError } from "@app/lib/errors";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 const BUILT_IN_ROLE_SLUGS = [...Object.values(OrgMembershipRole), ...Object.values(ProjectMembershipRole)] as string[];
 

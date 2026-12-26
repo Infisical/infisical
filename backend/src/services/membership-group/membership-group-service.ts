@@ -5,6 +5,12 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  TApprovalLifecycleService,
+  TApprovalPolicyService
+} from "@app/domains/platform/approvals/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
@@ -19,16 +25,14 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
+import { TSecretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { emitGroupLinkRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
-import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { TOrgDALFactory } from "../org/org-dal";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
@@ -50,11 +54,9 @@ type TMembershipGroupServiceFactoryDep = {
   >;
   orgGroupMembershipService: Pick<TOrgGroupMembershipService, "authorizeGroupUnlink" | "within">;
   membershipGroupDAL: TMembershipGroupDALFactory;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findPoliciesWhereSubjectIsApprover" | "deleteStepApproversBySubject" | "deleteBypassersBySubject"
-  >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "listPoliciesNamingApprover">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  secretChangeRequestDAL: Pick<TSecretChangeRequestDALFactory, "findOpenWhereSubjectIsApprover">;
   secretsPermissionService: TSecretsPermissionService;
   orgDAL: TOrgDALFactory;
   groupDAL: Pick<TGroupDALFactory, "findById">;
@@ -84,8 +86,9 @@ export const membershipGroupServiceFactory = ({
   projectMembershipService,
   orgGroupMembershipService,
   membershipGroupDAL,
-  approvalPolicyDAL,
-  approvalRequestDAL,
+  approvalPolicyService,
+  approvalLifecycleService,
+  secretChangeRequestDAL,
   orgDAL,
   secretsPermissionService,
   groupDAL,
@@ -231,14 +234,9 @@ export const membershipGroupServiceFactory = ({
         { projectId, actorKind: ApplicationMemberKind.Group, actorId: groupId },
         tx
       );
-      await approvalPolicyDAL.deleteStepApproversBySubject(
-        { projectId, scopeType: ApprovalPolicyScope.PamFolder, groupId },
-        tx
-      );
-      await approvalPolicyDAL.deleteBypassersBySubject(
-        { projectId, scopeType: ApprovalPolicyScope.PamFolder, groupId },
-        tx
-      );
+      const approvalLifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+      await approvalLifecycle.removeApprover({ projectId, scopeType: ApprovalPolicyScope.PamFolder, groupId });
+      await approvalLifecycle.removeBypasser({ projectId, scopeType: ApprovalPolicyScope.PamFolder, groupId });
     }
 
     await reapOrphanedFolderGrants(
@@ -288,7 +286,7 @@ export const membershipGroupServiceFactory = ({
   };
 
   const $assertNotProjectApprover = async (projectId: string, groupId: string) => {
-    const secretAccessPolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
+    const secretAccessPolicies = await approvalPolicyService.listPoliciesNamingApprover({
       projectId,
       type: ApprovalPolicyType.SecretAccess,
       groupId
@@ -299,7 +297,7 @@ export const membershipGroupServiceFactory = ({
         message: `Cannot remove group from project: group is an approver in access approval ${secretAccessPolicies.length > 1 ? "policies" : "policy"}: ${policyNames}`
       });
     }
-    const secretChangePolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
+    const secretChangePolicies = await approvalPolicyService.listPoliciesNamingApprover({
       projectId,
       type: ApprovalPolicyType.SecretChange,
       groupId
@@ -310,7 +308,7 @@ export const membershipGroupServiceFactory = ({
         message: `Cannot remove group from project: group is an approver in secret approval ${secretChangePolicies.length > 1 ? "policies" : "policy"}: ${policyNames}`
       });
     }
-    const openSecretChangeRequests = await approvalRequestDAL.findOpenSecretChangeRequestsWhereSubjectIsApprover({
+    const openSecretChangeRequests = await secretChangeRequestDAL.findOpenWhereSubjectIsApprover({
       projectId,
       groupId
     });
@@ -408,7 +406,7 @@ export const membershipGroupServiceFactory = ({
         message: "Group doesn't have membership"
       });
 
-    const secretAccessPolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
+    const secretAccessPolicies = await approvalPolicyService.listPoliciesNamingApprover({
       organizationId: existingMembership.scopeOrgId,
       type: ApprovalPolicyType.SecretAccess,
       groupId: dto.selector.groupId

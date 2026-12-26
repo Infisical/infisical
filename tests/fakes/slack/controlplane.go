@@ -106,8 +106,10 @@ type EphemeralPosted struct {
 }
 
 type ViewOpened struct {
-	ViewID    string `json:"viewId"`
-	TriggerID string `json:"triggerId"`
+	ViewID          string `json:"viewId"`
+	TriggerID       string `json:"triggerId"`
+	CallbackID      string `json:"callbackId,omitempty"`
+	PrivateMetadata string `json:"privateMetadata,omitempty"`
 }
 
 // Updates counts the view's updates so far, so a test can wait for the nth.

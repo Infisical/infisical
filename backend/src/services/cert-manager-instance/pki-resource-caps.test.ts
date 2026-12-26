@@ -1,18 +1,17 @@
 import knex from "knex";
 
 import { AccessScope, ProjectType, ResourceMembershipRole } from "@app/db/schemas";
+import {
+  ApprovalPolicyScope,
+  ApprovalRequestStatus,
+  PKI_APPROVAL_POLICY_TYPES
+} from "@app/domains/platform/approvals/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { CreateAcmeOrderBodySchema } from "@app/ee/services/pki-acme/pki-acme-schemas";
 import { pkiDiscoveryServiceFactory } from "@app/ee/services/pki-discovery/pki-discovery-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
-import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { buildPkiApprovalPolicyCap } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { isLiveCertificate, replacesLiveCertificate } from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { certificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -145,46 +144,32 @@ describe("org-tree create caps", () => {
 });
 
 describe("PKI approval policy cap", () => {
-  const create = (type: ApprovalPolicyType, countPkiPoliciesInOrgTree = vi.fn(async () => CAP)) =>
-    approvalPolicyServiceFactory({
-      approvalPolicyDAL: { countPkiPoliciesInOrgTree, transaction: vi.fn().mockRejectedValue(new Error("saved")) },
-      projectPermissionService: perms,
-      licenseService: licenseWith({ pkiApprovals: true, pkiApprovalPoliciesPerOrgLimit: CAP }),
-      resources: { [type]: {} }
-    } as never).create(
-      type,
-      { scope: ApprovalPolicyScope.Project, scopeId: PROJECT_ID, name: "p", conditions: [], steps: [] } as never,
-      { type: ActorType.USER, id: "user-1", orgId: ORG_ID } as never
-    );
+  const capCheck = (plan: Record<string, unknown>, used = CAP) => {
+    const countPolicies = vi.fn(async () => used);
+    const projectsDb = countDb(0);
+    vi.spyOn(projectsDb.db.client as { query: () => unknown }, "query").mockResolvedValue({
+      response: { rows: [{ id: PROJECT_ID }], command: "SELECT" }
+    } as never);
+    const check = buildPkiApprovalPolicyCap({
+      licenseService: licenseWith(plan),
+      orgDAL: { primaryNode: () => projectsDb.db as never }
+    })({ actor: { type: ActorType.USER, id: "user-1", orgId: ORG_ID } as never, reads: { countPolicies } as never });
+    return { check, countPolicies };
+  };
 
-  test("a certificate approval policy is refused at the cap", async () => {
-    expect(isCapError(await settle(create(ApprovalPolicyType.CertRequest)))).toBe(true);
+  test("a certificate approval policy is refused at the cap, counting the org tree's policies but a signer's own", async () => {
+    const { check, countPolicies } = capCheck({ pkiApprovals: true, pkiApprovalPoliciesPerOrgLimit: CAP });
+    expect(isCapError(await settle(check))).toBe(true);
+    expect(countPolicies).toHaveBeenCalledWith(
+      { types: PKI_APPROVAL_POLICY_TYPES, projectIds: [PROJECT_ID], excludeScopeType: ApprovalPolicyScope.Signer },
+      expect.anything()
+    );
   });
 
-  test("a second policy for a scope that allows one is told so, not refused at the cap", async () => {
-    const count = vi.fn(async () => CAP);
-    const err = await settle(
-      approvalPolicyServiceFactory({
-        approvalPolicyDAL: { countPkiPoliciesInOrgTree: count, findOne: async () => ({ name: "existing" }) },
-        pkiApplicationDAL: { findById: async () => ({ id: APP_ID, projectId: PROJECT_ID }) },
-        projectPermissionService: perms,
-        applicationPermissionService: perms,
-        licenseService: licenseWith({ pkiApprovals: true, pkiApprovalPoliciesPerOrgLimit: CAP }),
-        resources: { [ApprovalPolicyType.CertRequest]: { singlePolicyPerScope: true } }
-      } as never).create(
-        ApprovalPolicyType.CertRequest,
-        { scope: ApprovalPolicyScope.PkiApplication, scopeId: APP_ID, name: "p", conditions: [], steps: [] } as never,
-        { type: ActorType.USER, id: "user-1", orgId: ORG_ID } as never
-      )
-    );
-    expect((err as Error).message).toContain("An approval policy named 'existing' already governs this scope");
-    expect(count).not.toHaveBeenCalled();
-  });
-
-  test("a secrets approval policy is never counted", async () => {
-    const count = vi.fn(async () => CAP);
-    expect(isCapError(await settle(create(ApprovalPolicyType.SecretAccess, count)))).toBe(false);
-    expect(count).not.toHaveBeenCalled();
+  test("nothing is counted when the plan has no value for the cap", async () => {
+    const { check, countPolicies } = capCheck({ pkiApprovals: true });
+    await expect(check).resolves.toBeUndefined();
+    expect(countPolicies).not.toHaveBeenCalled();
   });
 });
 
@@ -212,11 +197,6 @@ test.each([
     "certificates per profile count only live ones issued outside an application",
     (db: never) => certificateDALFactory(db).countByProfileWithoutApplication(PROJECT_ID, "profile-1"),
     /"projectId" = \? and "profileId" = \? and "applicationId" is null.*"status" = \?.*"deletedAt" is null and "revokedAt" is null and "renewedByCertificateId" is null and "notAfter" > CURRENT_TIMESTAMP/
-  ],
-  [
-    "PKI approval policies leave out the ones a signer owns",
-    (db: never) => approvalPolicyDALFactory(db).countPkiPoliciesInOrgTree(ORG_ID),
-    /"scopeType" is null or not "scopeType" = \?/
   ]
 ])("%s", async (_title, count, expected) => {
   const { db, sql } = countDb(0);

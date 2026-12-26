@@ -1,6 +1,12 @@
 import { Knex } from "knex";
 
 import { TCertificateRequests } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  ApprovalRequestStatus,
+  TApprovalLifecycleService,
+  TApprovalReads
+} from "@app/domains/platform/approvals/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { InternalServerError } from "@app/lib/errors";
@@ -8,10 +14,6 @@ import { logger } from "@app/lib/logger";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
-import { ApprovalRequestStatus } from "../approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
-import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { getApprovalRequestAuditLabel } from "../approval-policy/approval-request-fns";
 import { getRenewedCertificateId } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
@@ -85,8 +87,7 @@ export const markPendingRequestFailed = async (
 };
 
 type TApprovalLookupDeps = {
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById" | "primaryNode">;
+  approvalReads: Pick<TApprovalReads, "findRequest" | "findPolicy">;
 };
 
 export type TRecordCertificateRequestFailureDeps = Omit<
@@ -96,21 +97,18 @@ export type TRecordCertificateRequestFailureDeps = Omit<
   TApprovalLookupDeps & {
     certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
     certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
-    approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "notifyApprovedActionFailed">;
+    approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
   };
 
 const $findApprovalRequest = async (deps: TApprovalLookupDeps, approvalRequestId?: string | null) => {
   if (!approvalRequestId) return undefined;
   // A background job can fail an approved request moments after the approval commits, and a replica that hasn't
   // caught up would still show it pending, so the failure notice would be skipped.
-  const approvalRequest = await deps.approvalRequestDAL.findById(
-    approvalRequestId,
-    deps.approvalPolicyDAL.primaryNode()
-  );
+  const approvalRequest = await deps.approvalReads.findRequest(approvalRequestId, { readFrom: ReadFrom.Primary });
   if (!approvalRequest) return undefined;
   // The policy only labels audit events, so failing to read it mustn't drop the notice or the event.
   const policy = approvalRequest.policyId
-    ? await deps.approvalPolicyDAL.findById(approvalRequest.policyId).catch(() => undefined)
+    ? await deps.approvalReads.findPolicy(approvalRequest.policyId).catch(() => undefined)
     : undefined;
   const { requestData } = (approvalRequest.requestData as { requestData?: TCertRequestRequestData } | null) ?? {};
   return {
@@ -203,8 +201,8 @@ export const recordCertificateRequestFailure = async (
   });
 
   if (!notifyApprovers || approval?.approvalRequest.status !== ApprovalRequestStatus.Approved) return;
-  await deps.approvalPolicyService.notifyApprovedActionFailed(
-    approval.approvalRequest,
+  await deps.approvalLifecycleService.notifyApprovedActionFailed(
+    { id: approval.approvalRequest.id, type: approval.approvalRequest.type },
     describeCaOperationFailure({
       action: approval.isRenewal ? "Renewing the certificate" : "Issuing the certificate",
       stage: failureStage,

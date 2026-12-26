@@ -268,6 +268,23 @@ describe("MembershipService.removeMembers", () => {
     expect(eventEmitterService.emitted.map((event) => event.type)).toEqual([ScopedMembershipRemovedEvent.type]);
   });
 
+  test("should report the approval grants behind the privileges it deletes, in the removal's transaction", async () => {
+    // Setup
+    const { membershipService, projectScope, orgId, projectId, seed, closedPrivilegeGrants } = arrange();
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+    await seed.privilege({ actor: { userId }, projectId });
+
+    // Action
+    await membershipService.removeMembers({ scope: projectScope, actors: [Actor.user(userId)] });
+
+    // Assert
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
+  });
+
   test("should let a change that touches no live admin through in a project with none", async () => {
     // Setup
     const { membershipService, projectScope, orgId, projectId, seed, retainProjectAdmin } = arrange();
@@ -455,6 +472,90 @@ describe("MembershipService.within", () => {
     // Assert
     await expect(result).rejects.toThrow("caller failed");
     expect(await membershipService.getMember(projectScope, actor)).toBeNull();
+  });
+
+  test("should report the approval grants behind the privileges a project access revocation deletes", async () => {
+    // Setup
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, closedPrivilegeGrants } =
+      arrange();
+    privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+
+    // Action
+    await transactionRunner.run(({ tx }) =>
+      membershipService.within(tx).revokeProjectAccessInOrgs({ orgIds: [orgId], userIds: [userId], identityIds: [] })
+    );
+
+    // Assert
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
+  });
+
+  test("should report the approval grants behind the unreachable privileges it reaps", async () => {
+    // Setup
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, closedPrivilegeGrants } =
+      arrange();
+    privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+
+    // Action
+    const reaped = await transactionRunner.run(({ tx }) =>
+      membershipService
+        .within(tx)
+        .reapUnreachablePrivilegesInOrgs({ orgIds: [orgId], userIds: [userId], identityIds: [] })
+    );
+
+    // Assert
+    expect(reaped).toBe(1);
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
+  });
+
+  test("should read actors' memberships as its transaction left them", async () => {
+    // Setup
+    const { membershipService, transactionRunner, seed, orgId, projectId } = arrange();
+    const [removed, kept] = [randomUUID(), randomUUID()];
+    const scope = { scope: AccessScope.Project, orgId, projectId } as const;
+    await seed.membership({ ...scope, actor: { userId: removed } });
+    await seed.membership({ ...scope, actor: { userId: kept } });
+
+    // Action
+    const members = await transactionRunner.run(async ({ tx }) => {
+      await membershipService.within(tx).removeMembers({ scope, actors: [Actor.user(removed)] });
+      return membershipService.within(tx).findMembersByActors(scope, [Actor.user(removed), Actor.user(kept)]);
+    });
+
+    // Assert
+    expect(members.map((member) => member.actor.id)).toEqual([kept]);
+  });
+
+  test("should lock a user's project rows, their own and their groups', and say whether they still reach it", async () => {
+    // Setup
+    const { membershipService, transactionRunner, seed, orgId, projectId } = arrange();
+    const direct = randomUUID();
+    const viaGroup = randomUUID();
+    const outsider = randomUUID();
+    const groupId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: direct } });
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId } });
+    await seed.groupMember({ groupId, userId: viaGroup });
+
+    // Action
+    const reaches = await transactionRunner.run(({ tx }) =>
+      Promise.all(
+        [direct, viaGroup, outsider].map((userId) =>
+          membershipService.within(tx).lockUserProjectMemberships({ projectId, userId })
+        )
+      )
+    );
+
+    // Assert
+    expect(reaches).toEqual([true, true, false]);
   });
 
   test("should find the scope's user members by id, ordered by id, with those added in its transaction", async () => {

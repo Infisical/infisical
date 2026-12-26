@@ -2,9 +2,9 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { AccessScope, TableName } from "@app/db/schemas";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 export type TSecretAccessApprovalRequestDALFactory = ReturnType<typeof secretAccessApprovalRequestDALFactory>;
 

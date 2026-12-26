@@ -1,39 +1,27 @@
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import {
+  ApproverType,
+  EnforcementLevel,
+  TDelegatedApprovalPolicyInput,
+  TDelegatedApprovalService
+} from "@app/domains/platform/approvals/ce/module";
+import type {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { EnforcementLevel, TActorInput } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import {
-  TApprovalPolicyBypassersDALFactory,
-  TApprovalPolicyDALFactory,
-  TApprovalPolicySecretEnvironmentDALFactory,
-  TApprovalPolicyStepApproversDALFactory,
-  TApprovalPolicyStepsDALFactory
-} from "@app/services/approval-policy/approval-policy-dal";
-import {
-  TApprovalRequestDALFactory,
-  TApprovalRequestGrantsDALFactory,
-  TApprovalRequestStepEligibleApproversDALFactory,
-  TApprovalRequestStepsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
-import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
-import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "./access-approval-policy-dal";
 
-export enum ApproverType {
-  Group = "group",
-  User = "user"
-}
-
-export enum BypasserType {
-  Group = "group",
-  User = "user"
-}
+export { ApproverType };
 
 export type TCreateAccessApprovalPolicy = {
   approvals: number;
@@ -45,8 +33,8 @@ export type TCreateAccessApprovalPolicy = {
     | { type: ApproverType.User; id?: string; username?: string; sequence?: number }
   )[];
   bypassers?: (
-    | { type: BypasserType.Group; id: string }
-    | { type: BypasserType.User; id?: string; username?: string }
+    | { type: ApproverType.Group; id: string }
+    | { type: ApproverType.User; id?: string; username?: string }
   )[];
   projectSlug: string;
   name: string;
@@ -67,8 +55,8 @@ export type TUpdateAccessApprovalPolicy = {
     | { type: ApproverType.User; id?: string; username?: string; sequence?: number }
   )[];
   bypassers?: (
-    | { type: BypasserType.Group; id: string }
-    | { type: BypasserType.User; id?: string; username?: string }
+    | { type: ApproverType.Group; id: string }
+    | { type: ApproverType.User; id?: string; username?: string }
   )[];
   secretPath?: string;
   name?: string;
@@ -106,26 +94,17 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
   userDAL: Pick<TUserDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "create" | "transaction" | "updateById" | "deleteById" | "findByIdForUpdate"
-  >;
-  approvalPolicyStepsDAL: Pick<TApprovalPolicyStepsDALFactory, "insertMany" | "delete">;
-  approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "insertMany">;
-  approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findPolicyByEnvIdsAndSecretPath" | "findByPolicyIdForUpdate" | "countPoliciesByEnvIds"
-  >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find" | "update" | "findPendingByPolicyIdForUpdate">;
-  approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create" | "delete">;
-  approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "update">;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  secretAccessApprovalPolicyDAL: Pick<TSecretAccessApprovalPolicyDALFactory, "findSecretAccessPolicies">;
-  delegatedApprovalService: Pick<
-    TDelegatedApprovalServiceFactory,
-    "validateConnection" | "assertPlanAllowsPolicyEdit" | "createPolicy" | "updatePolicy" | "deletePolicyByPolicyId"
+  secretAccessApprovalPolicyDAL: Pick<
+    TSecretAccessApprovalPolicyDALFactory,
+    "findSecretAccessPolicies" | "transaction"
   >;
+  delegatedApprovalService: Pick<
+    TDelegatedApprovalService,
+    "validateConnection" | "assertPlanAllowsPolicyEdit" | "within"
+  >;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within" | "findSecretAccessPolicyForPath">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

@@ -1,9 +1,22 @@
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
-import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
+import { Privilege, TNewGrantPrivilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
+import {
+  TAccessControlStores,
+  TActorPrivilegeScope,
+  TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
+  TPrivilegeStore
+} from "../dependencies";
+import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
+
+export type TPrivilegesTransaction = {
+  // Call membershipService.within(tx).lockUserProjectMemberships first so a concurrent removal can't miss the new row.
+  createGrantPrivilege(input: TNewGrantPrivilege): Promise<Privilege>;
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter): Promise<Set<string>>;
+};
 
 // Folder grants don't count toward it.
 export type TPrivilegeCountCap = { assertWithin: (used: number) => void };
@@ -26,6 +39,9 @@ export type TPrivilegeService = {
   findPrivilegeById(privilegeId: string): Promise<Privilege | null>;
   findPrivilegeByNameInProject(input: { projectId: string; name: string }): Promise<Privilege | null>;
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean>;
+  // Folder grants don't count.
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter, options?: TReadOptions): Promise<Set<string>>;
+  within(tx: TTransaction): TPrivilegesTransaction;
 };
 
 const notFoundById = (privilegeId: string) =>
@@ -35,7 +51,8 @@ const notFoundById = (privilegeId: string) =>
 export class PrivilegeService implements TPrivilegeService {
   constructor(
     private readonly privilegeStore: TPrivilegeStore,
-    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>
+    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
+    private readonly deletedPrivilegeGrants: DeletedPrivilegeGrants
   ) {}
 
   async createPrivilege({ countCap, ...input }: TNewPrivilege & { countCap?: TPrivilegeCountCap }): Promise<Privilege> {
@@ -84,7 +101,11 @@ export class PrivilegeService implements TPrivilegeService {
   async deletePrivilege({ privilegeId, ...scope }: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege> {
     const privilege = await this.privilegeStore.findForActor({ ...scope, id: privilegeId });
     if (!privilege) throw notFoundById(privilegeId);
-    const deleted = await this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteById(privilege.id));
+    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
+      const row = await stores.privilegeStore.deleteById(privilege.id);
+      await this.deletedPrivilegeGrants.within(tx).report([row?.grantId]);
+      return row;
+    });
     if (!deleted) throw notFoundById(privilegeId);
     return deleted;
   }
@@ -119,5 +140,19 @@ export class PrivilegeService implements TPrivilegeService {
 
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean> {
     return this.privilegeStore.isLinkedToAccessApproval(privilegeId);
+  }
+
+  findUserIdsWithActivePrivilege(input: TPrivilegeHolderFilter, options?: TReadOptions): Promise<Set<string>> {
+    return this.privilegeStore.findUserIdsWithActivePrivilege(input, options);
+  }
+
+  within(tx: TTransaction): TPrivilegesTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      createGrantPrivilege: (input) =>
+        runner.run(({ stores }) => stores.privilegeStore.insert(Privilege.issueForGrant(input))),
+      findUserIdsWithActivePrivilege: (input) =>
+        runner.run(({ stores }) => stores.privilegeStore.findUserIdsWithActivePrivilege(input))
+    };
   }
 }

@@ -4,7 +4,14 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
-import { TActorPrivilegeScope, TOrgActors, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import {
+  TActorPrivilegeScope,
+  TDeletedPrivileges,
+  TOrgActors,
+  TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
+  TPrivilegeStore
+} from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
 const ownedBy = (scope: TActorPrivilegeScope, row: TAdditionalPrivileges) =>
@@ -64,6 +71,16 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     ).length;
   }
 
+  async findUserIdsWithActivePrivilege({ projectId, userIds }: TPrivilegeHolderFilter) {
+    const holders = await Promise.all(
+      userIds.map(async (userId) => {
+        const count = await this.countForActor({ projectId, actor: Actor.user(userId) });
+        return count > 0 ? [userId] : [];
+      })
+    );
+    return new Set(holders.flat());
+  }
+
   async listForActorWithApprovalStatus(scope: TActorPrivilegeScope) {
     return (await this.listForActor(scope)).map((privilege) => ({
       privilege,
@@ -96,8 +113,14 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     return Privilege.restore(structuredClone(row));
   }
 
-  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: Actor }): Promise<number> {
-    if (actor.isGroup || scope.scope === RESOURCE_SCOPE) return 0;
+  async deleteForActorInScope({
+    scope,
+    actor
+  }: {
+    scope: TMembershipScope;
+    actor: Actor;
+  }): Promise<TDeletedPrivileges> {
+    if (actor.isGroup || scope.scope === RESOURCE_SCOPE) return { count: 0, grantIds: [] };
     const deleted = [...this.rows.values()].filter((privilege) => {
       const owned =
         actor.type === ActorType.USER ? privilege.actorUserId === actor.id : privilege.actorIdentityId === actor.id;
@@ -108,7 +131,10 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
     });
-    return deleted.length;
+    return {
+      count: deleted.length,
+      grantIds: deleted.map((privilege) => privilege.grantId).filter((grantId): grantId is string => Boolean(grantId))
+    };
   }
 
   async deleteForActorsInOrgs({
@@ -119,7 +145,7 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     orgIds: string[];
     userIds: string[];
     identityIds: string[];
-  }): Promise<number> {
+  }): Promise<TDeletedPrivileges> {
     const orgProjectIds = new Set(
       this.projectRows()
         .filter((project) => orgIds.includes(project.orgId))
@@ -134,10 +160,13 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
     });
-    return deleted.length;
+    return {
+      count: deleted.length,
+      grantIds: deleted.map((privilege) => privilege.grantId).filter((grantId): grantId is string => Boolean(grantId))
+    };
   }
 
-  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<number> {
+  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<TDeletedPrivileges> {
     const { memberships, userGroupMembers, identityGroupMembers } = this.grantStore.rows;
     const orgProjectIds = new Set(
       this.projectRows()
@@ -172,7 +201,10 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
     });
-    return deleted.length;
+    return {
+      count: deleted.length,
+      grantIds: deleted.map((privilege) => privilege.grantId).filter((grantId): grantId is string => Boolean(grantId))
+    };
   }
 
   // Projects aren't stored here: tests hand them in (Postgres joins them).

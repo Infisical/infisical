@@ -58,7 +58,6 @@ describe("finalizeAcmeOrder", () => {
       },
       certificateAuthorityDAL: { findByIdWithAssociatedCa: findCa },
       certificatePolicyDAL: { findById: vi.fn().mockResolvedValue({ id: "policy-id" }) },
-      approvalPolicyDAL: { findStepsByPolicyId: vi.fn().mockResolvedValue([]) },
       acmeAccountDAL: { findByProjectIdAndAccountId: vi.fn().mockResolvedValue({ id: "account-id" }) },
       auditLogService: { createCollapsedAuditLog: vi.fn() },
       approvalPolicyService,

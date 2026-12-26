@@ -12,6 +12,7 @@ import {
   BaseCreateApprovalRequestSchema,
   BaseUpdateApprovalPolicySchema
 } from "../approval-policy-schemas";
+import { PAM_DEFAULT_ACCESS_TYPE } from "./pam-access-policy-fns";
 
 export const PamAccessTypeSchema = z.enum(["session", "credential"]);
 
@@ -19,7 +20,7 @@ export const PamAccessTypeSchema = z.enum(["session", "credential"]);
 export const PamAccessPolicyInputsSchema = z.object({
   folderId: z.string().uuid().optional(),
   accountId: z.string().uuid(),
-  accessType: PamAccessTypeSchema.optional()
+  accessType: PamAccessTypeSchema.default(PAM_DEFAULT_ACCESS_TYPE)
 });
 
 export const PamAccessPolicyConditionsSchema = z.object({}).array();

@@ -3,12 +3,15 @@ package accessrequests_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -191,6 +194,44 @@ func TestPamAccessRequest_Review(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "Request is not pending", apierr.Message(res.Body))
 		require.Equal(t, statusRejected, g.status(t, requestID))
+		require.Empty(t, g.grants(t))
+	})
+
+	t.Run("should refuse approving a request past its lifetime and record it expired", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `requestDuration accepts no less than a minute, so the test waits that minute out. The
+			cleanup job runs hourly, so approve is what finds the request overdue and expires it.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGated(t, tn)
+		created, err := g.requester.API.CreatePamAccessApprovalRequestWithBodyWithResponse(t.Context(), "application/json", pam.JSONBody(t, map[string]any{
+			"scope":           "pam-folder",
+			"scopeId":         g.folder.ID,
+			"justification":   "investigating an incident",
+			"requestDuration": "1m",
+			"requestData":     map[string]any{"accountId": g.account.ID, "folderId": g.folder.ID, "duration": "1h"},
+		}))
+		require.NoError(t, err)
+		require.NotNilf(t, created.JSON200, "requesting access returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
+		require.NotNil(t, created.JSON200.Request.ExpiresAt)
+		requestID, expiresAt := created.JSON200.Request.Id, *created.JSON200.Request.ExpiresAt
+		// Expiry runs on the instance's clock, so wait on its Date header, not this host's clock.
+		wait.Until(t, "the instance's clock to pass the request's expiry", func() bool {
+			read, err := tn.Admin.API.GetPamAccessApprovalRequestWithResponse(t.Context(), requestID)
+			require.NoError(t, err)
+			now, err := http.ParseTime(read.HTTPResponse.Header.Get("Date"))
+			require.NoError(t, err)
+			return now.After(expiresAt.Add(time.Second))
+		}, wait.Timeout(time.Until(expiresAt)+30*time.Second), wait.Interval(time.Second))
+
+		// Action
+		res := approve(t, g.approver, requestID)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "approving the overdue request: %s", apierr.Body(res.Body))
+		require.Equal(t, "Request has expired", apierr.Message(res.Body))
+		require.Equal(t, "expired", g.status(t, requestID))
 		require.Empty(t, g.grants(t))
 	})
 

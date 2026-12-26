@@ -114,7 +114,7 @@ permission from what Access Control returns.
 - **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change and remove
   members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
   or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
-  with the project-add message; `findMember` and `findMembersByIds` read in the transaction; `removeAllInScope` for a scope being deleted,
+  with the project-add message; `findMember`, `findMembersByIds` and `findMembersByActors` read in the transaction; `removeAllInScope` for a scope being deleted,
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
   resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
@@ -137,9 +137,11 @@ permission from what Access Control returns.
   model: names are unique per actor and project (folder grants included), temporary access needs a start time and a
   range and ends the range after the start, and rules may template only `{{identity.*}}`. Folder grants share the table
   but are never found, changed or deleted here (they belong to Secrets' folder-permission service). No permission
-  checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. Declared exception: deleting a privilege
-  revokes the active approval grant behind it, and the approval listing (`listPrivilegesWithApprovalStatus`) reads the
-  approval tables, until Approvals owns both.
+  checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. The approval listing
+  (`listPrivilegesWithApprovalStatus`) reads the approval tables until Approvals owns both.
+- **A privilege from an approval grant (`grantId`) shares the grant's transaction.** Every path here that deletes
+  privileges must report their `grantId`s through `DeletedPrivilegeGrants.within(tx).report`, or the grants stay
+  active. See "Approvals and Access Control share a transaction" in `domains/AGENTS.md`.
 - **Project favorites** live on the user's own org membership row (`projectFavorites`). `membershipService`
   `getProjectFavorites` / `setProjectFavorites` refuse a non-member, and a group-only member on set, and keep only
   projects the user is a direct member of. `membershipService.listUserOrgMemberships` lists a user's direct org
@@ -153,7 +155,7 @@ permission from what Access Control returns.
   notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
   the OAuth Server's MCP connections), and in a caller's transaction
   `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
-  membership in the org.
+  membership in the org; for several users call `findGroupIdsByUserInOrg` once rather than looping.
 - **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
   time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.

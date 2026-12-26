@@ -7,17 +7,18 @@ import {
   ApprovalRequestsSchema,
   ApprovalRequestStepsSchema
 } from "@app/db/schemas";
-import { ms } from "@app/lib/ms";
-import { auditSafeText } from "@app/server/lib/schemas";
-
-import { ApprovalPolicyScope, ApproverType, EnforcementLevel } from "./approval-policy-enums";
 import {
+  ApprovalPolicyScope,
+  ApproverType,
   AutoApprovalConfigResponseSchema,
   AutoApprovalConfigSchema,
   AutoApprovalInputDetailsSchema,
   AutoApprovalInputValuesSchema,
-  AutoApprovalOutcomeSchema
-} from "./auto-approval/auto-approval-schemas";
+  AutoApprovalOutcomeSchema,
+  EnforcementLevel
+} from "@app/domains/platform/approvals/ce/module";
+import { ms } from "@app/lib/ms";
+import { auditSafeText } from "@app/server/lib/schemas";
 
 const ApprovalPolicyStepSchema = z.object({
   name: z.string().min(1).max(128).nullable().optional(),

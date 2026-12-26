@@ -170,23 +170,23 @@ in for schemas, and the explorer grid is read-only for every table (`supportsRow
 
 ## Approvals
 
-**PAM approvals run on the shared approval system** (`backend/src/services/approval-policy/`), which
-owns the whole lifecycle. PAM's contribution is one `TApprovalResource`
+**PAM approvals run on the Approvals domain** (`backend/src/domains/platform/approvals/`), which
+owns the whole lifecycle. PAM's contribution is one `TApprovalType`
 (`pam-access-request/pam-access-approval-resource.ts`), with its schemas under `approval-policy/pam-access/`.
 
 `pam-access-request-service.ts` is the product-facing entry point, not a second implementation: it
-resolves the account a CLI path names, delegates to `approvalPolicyService`, sends PAM's notifications,
+resolves the account a CLI path names, delegates to the Approvals services, sends PAM's notifications,
 and owns the access read models (`checkGrant`, `getAccessStatusBatch`, …). **A new PAM approval rule
 belongs in the resource, never in that service**, or the CLI, the dashboard and the shared API stop
 agreeing about what is allowed.
 
 PAM is registered on the generic `/v1/approval-policies/pam-access/...` endpoints, which the dashboard
-uses for approve, reject and grant revocation; the resource's `buildAuditEvent` is what keeps those
+uses for approve, reject and grant revocation; the resource's `messages.audit` is what keeps those
 routes emitting PAM's own audit events, so folder and account auditors still see them. `/v1/pam/access-requests`
 keeps only what the generic API cannot express: the CLI's `folderName/accountName` create, the paginated
 folder list, the approver queue and count, the approver roster, and the folder notification configs.
 
-**Folder alerts are the `pam.folder` provider on the Alerting domain** (`pam-folder/pam-folder-alert-provider.ts`), fed by the resource's `buildEvent`.
+**Folder alerts are the `pam.folder` provider on the Alerting domain** (`pam-folder/pam-folder-alert-provider.ts`), fed by the resource's `messages.event`.
 The older per-folder Slack configs (`pam_folder_notification_configs`) are legacy: they still post and can be
 removed, never added or edited.
 
@@ -205,7 +205,7 @@ policies apply before the session starts; gateway-enforced ones flow to the gate
 template's `settings` column, not `policies`. Both are edited on the template detail sheet's "General" tab.
 
 **Max Access Duration caps the approved access window, not a session**: it resolves only with Require Approval
-on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
+on (`resolveAccessControls`), `requests.assertCanCreate` rejects longer requests, and `outcome.prepare`
 clamps every grant, break glass included, to the template's current max.
 
 **Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
@@ -228,7 +228,7 @@ and its hosts in the CSP `connect-src` in `frontend/index.html`. Hosts beyond th
 the account's template carries `allow-break-glass`, *and* the folder's approval policy names the actor in
 `approval_policy_bypassers`. Neither alone is sufficient, and an empty bypasser list means **nobody** —
 the shared service's default reads an empty list as everybody, which is the opposite rule, so PAM
-overrides it from the resource (`isBreakGlassEligible`) rather than anyone re-deriving the predicate. The
+overrides it from the resource (`features.breakGlass.isEligible`) rather than anyone re-deriving the predicate. The
 resource settles it once and exposes it two ways: a predicate for the `canBreakGlass` affordance, and an
 assertion that names the failing gate. `allow-break-glass` resolves to false without `requires-approval`, since there is
 then no approval to skip. `enforcementLevel` is **not** part of this: the shared default treats `soft` as
@@ -241,7 +241,7 @@ from folder and account auditors (see the audit-log gotcha under Permissions).
 **Auto-approval** also needs both gates: the template's `allow-auto-approval` (false without
 `requires-approval`, like break-glass) and rules on the folder's approval policy, which PAM saves through the
 folder's approval configuration. The rules belong to the shared approval module; PAM only implements
-`allowsAutoApproval`, the notification, and `PAM_ACCESS_REQUEST_AUTO_APPROVED`. A break-glass request skips
+`features.autoApproval.allows`, the notification, and `PAM_ACCESS_REQUEST_AUTO_APPROVED`. A break-glass request skips
 them, since it approves itself. A folder can have rules and no approvers; its requests are then granted by a
 rule or refused at submission.
 
@@ -319,7 +319,7 @@ count the whole org tree through `pamProjectIdsInOrgTree`. Where each one is che
 - Folders, templates, discovery sources: their service `create`.
 - Accounts per folder: `pam-account-service` create and folder moves, plus a whole-batch check in discovery import.
 - Folder and account members: `addResourceMember`.
-- Pending access requests: the approval resource's `assertCanCreatePendingRequest`, which skips break-glass.
+- Pending access requests: the approval resource's `requests.assertCanStayPending`, which skips break-glass.
 - CLI sessions per actor, live Postgres-recording sessions and recording storage: session start, before MFA.
 - Discovered accounts per source and dependencies per account: the scan job (see Discovery).
 

@@ -4,7 +4,20 @@ import { z } from "zod";
 
 import { TBlocklistService } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  ApprovalAccessStatus,
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestGrantStatus,
+  ApprovalRequestStatus,
+  isActiveOrgMember,
+  TActiveOrgMemberDeps,
+  TApprovalAccessService,
+  TApprovalReads,
+  TApprovalRequestService,
+  toApprovalActor
+} from "@app/domains/platform/approvals/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -33,24 +46,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { logger } from "@app/lib/logger";
 import { formatDurationSeconds, ms } from "@app/lib/ms";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import {
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestGrantStatus,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
-import {
-  TApprovalPolicyServiceFactory,
-  toApprovalActorContext
-} from "@app/services/approval-policy/approval-policy-service";
-import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
-import {
-  TApprovalRequestDALFactory,
-  TApprovalRequestGrantsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
-import {
-  getApprovalRequestSubjectMetadata,
-  isActiveOrgMember
-} from "@app/services/approval-policy/approval-request-fns";
+import { getApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-request-fns";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -213,8 +209,7 @@ const CARD_STATE_BY_STATUS: Partial<Record<string, PamSlackCardState>> = {
 
 export type TPamSlackRequestServiceDep = {
   pamAccessRequestSlackMessageDAL: TPamAccessRequestSlackMessageDALFactory;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "findStepsByRequestId" | "transaction">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "findOne">;
+  approvalReads: Pick<TApprovalReads, "findRequest" | "listGrantsByRequestIds">;
   instanceConfigService: Pick<TInstanceConfigService, "getSettings">;
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
   chatDeliveryService: Pick<
@@ -222,14 +217,17 @@ export type TPamSlackRequestServiceDep = {
     "openSlackModal" | "updateSlackModal" | "findSlackUserEmail" | "sendSlackDirectMessageToUser" | "update"
   >;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
+  orgDAL: Pick<TOrgDALFactory, "findById">;
+  membershipService: TActiveOrgMemberDeps["membershipService"];
+  organizationsService: TActiveOrgMemberDeps["organizationsService"];
   blocklistService: Pick<TBlocklistService, "findBlock">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   pamProjectResolver: Pick<TPamProjectResolverFactory, "resolve">;
   pamAccountService: Pick<TPamAccountServiceFactory, "listAccessible">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "createRequest" | "getAccountApprovers">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "cancelRequest" | "buildAuditEvent">;
+  approvalRequestService: Pick<TApprovalRequestService, "cancelRequest">;
+  approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   siteUrl: string | undefined;
@@ -239,24 +237,28 @@ export type TPamSlackRequestService = ReturnType<typeof pamSlackRequestServiceFa
 
 export const pamSlackRequestServiceFactory = ({
   pamAccessRequestSlackMessageDAL,
-  approvalRequestDAL,
-  approvalRequestGrantsDAL,
+  approvalReads,
   instanceConfigService,
   workflowIntegrationService,
   chatDeliveryService,
   userDAL,
   orgDAL,
+  membershipService,
+  organizationsService,
   blocklistService,
   actorContextService,
   pamProjectResolver,
   pamAccountService,
   pamAccountDAL,
   pamAccessRequestService,
-  approvalPolicyService,
+  approvalRequestService,
+  approvalAccessService,
   auditLogService,
   telemetryService,
   siteUrl
 }: TPamSlackRequestServiceDep) => {
+  const memberDeps = { membershipService, organizationsService };
+
   const links = (orgId: string, account?: { id: string; accountType: string }) => ({
     request: `${siteUrl}/organizations/${orgId}/pam/accounts/my-accounts`,
     connect:
@@ -304,7 +306,7 @@ export const pamSlackRequestServiceFactory = ({
       const members = [];
       for (const user of users) {
         // eslint-disable-next-line no-await-in-loop
-        if (await isActiveOrgMember(orgDAL, user.id, integration.orgId)) members.push(user);
+        if (await isActiveOrgMember(memberDeps, user.id, integration.orgId)) members.push(user);
       }
       if (members.length === 1) memberships.push({ ...integration, userId: members[0].id });
     }
@@ -313,7 +315,7 @@ export const pamSlackRequestServiceFactory = ({
 
   const $actorFor = async (userId: string, orgId: string): Promise<TActorContext | null> => {
     const user = await userDAL.findById(userId);
-    if (!user || !(await isActiveOrgMember(orgDAL, user.id, orgId)) || (await $isBlocked(user, orgId))) return null;
+    if (!user || !(await isActiveOrgMember(memberDeps, user.id, orgId)) || (await $isBlocked(user, orgId))) return null;
     return actorContextService.forPrincipal({
       principal: {
         type: ActorType.USER,
@@ -586,16 +588,9 @@ export const pamSlackRequestServiceFactory = ({
   ): Promise<string | null> => {
     if (!(await $actorFor(card.userId, card.orgId))) return null;
     // The primary: the event that triggers this can be delivered before a read replica catches up.
-    const { request, steps, grant } = await approvalRequestDAL.transaction(async (tx) => {
-      const found = await approvalRequestDAL.findById(card.approvalRequestId, tx);
-      if (!found) return { request: null, steps: [], grant: null };
-      return {
-        request: found,
-        steps: await approvalRequestDAL.findStepsByRequestId(found.id, tx),
-        grant: await approvalRequestGrantsDAL.findOne({ requestId: found.id }, tx)
-      };
-    });
+    const request = await approvalReads.findRequest(card.approvalRequestId, { readFrom: ReadFrom.Primary });
     if (!request) return null;
+    const [grant] = await approvalReads.listGrantsByRequestIds([request.id], { readFrom: ReadFrom.Primary });
     const cardState = CARD_STATE_BY_STATUS[request.status];
     if (!cardState) return null;
 
@@ -619,7 +614,7 @@ export const pamSlackRequestServiceFactory = ({
         cardState === PamSlackCardState.Denied
           ? ApprovalRequestApprovalDecision.Rejected
           : ApprovalRequestApprovalDecision.Approved;
-      const last = steps
+      const last = request.steps
         .flatMap((step) => step.approvals)
         .filter((approval) => approval.decision === wanted)
         .sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0))
@@ -651,7 +646,7 @@ export const pamSlackRequestServiceFactory = ({
 
     // A sync that read the request just before a decision can reach Slack after the decision's own sync.
     if (recheck) {
-      const latest = await approvalRequestDAL.transaction((tx) => approvalRequestDAL.findById(request.id, tx));
+      const latest = await approvalReads.findRequest(request.id, { readFrom: ReadFrom.Primary });
       if (latest && latest.status !== request.status) return $syncCard(card, false);
     }
 
@@ -792,7 +787,7 @@ export const pamSlackRequestServiceFactory = ({
     const audit = async () => {
       const { auditLogInfo, username } = await $auditLogInfo(actor);
       await auditPamAccessRequestCreated(
-        { auditLogService, approvalPolicyService },
+        { auditLogService, approvalAccessService },
         {
           auditLogInfo,
           orgId: state.orgId,
@@ -917,10 +912,7 @@ export const pamSlackRequestServiceFactory = ({
       return;
     }
     try {
-      const { request } = await approvalPolicyService.cancelRequest(
-        card.approvalRequestId,
-        toApprovalActorContext(actor)
-      );
+      const { request } = await approvalRequestService.cancelRequest(card.approvalRequestId, toApprovalActor(actor));
       await auditLogService.createAuditLog({
         ...(await $auditLogInfo(actor)).auditLogInfo,
         orgId: card.orgId,
@@ -957,7 +949,7 @@ export const pamSlackRequestServiceFactory = ({
       );
       return;
     }
-    const request = await approvalRequestDAL.findById(card.approvalRequestId);
+    const request = await approvalReads.findRequest(card.approvalRequestId);
     await openRequestModal({
       integrations: [{ orgId: card.orgId, integrationId: card.workflowIntegrationId }],
       slackUserId,

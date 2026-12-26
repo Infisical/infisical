@@ -29,6 +29,7 @@ import {
   TUserIdPage,
   TUserOrgMembership
 } from "../dependencies";
+import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
 import {
   addMembers,
   changeMembership,
@@ -200,6 +201,12 @@ export type TMembershipService = {
   // users. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless options
   // say otherwise.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Which of these users and groups are in the project (users directly or via a group). Unlike
+  // findPrincipalsInScopes, ignores status, the active flag and the org row. Reads the replica unless told otherwise.
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -216,7 +223,8 @@ export class MembershipService implements TMembershipService {
     private readonly grantStore: TGrantStore,
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
     private readonly eventEmitterService: TEventEmitterService,
-    private readonly identityAttributeStore: TIdentityAttributeStore
+    private readonly identityAttributeStore: TIdentityAttributeStore,
+    private readonly deletedPrivilegeGrants: DeletedPrivilegeGrants
   ) {}
 
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }> {
@@ -446,6 +454,13 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.findPrincipalsInScopes(scopes, options);
   }
 
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    return this.membershipStore.findProjectMemberIds(input, options);
+  }
+
   async resolveRoles({
     scope,
     actor,
@@ -513,7 +528,11 @@ export class MembershipService implements TMembershipService {
 
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult> {
     return this.transactionRunner.run(({ stores, tx }) =>
-      removeMembers(stores, this.eventEmitterService.within(tx), input)
+      removeMembers(
+        stores,
+        { events: this.eventEmitterService.within(tx), deletedGrants: this.deletedPrivilegeGrants.within(tx) },
+        input
+      )
     );
   }
 
@@ -543,6 +562,11 @@ export class MembershipService implements TMembershipService {
   }
 
   within(tx: TTransaction): TMembershipsTransaction {
-    return new MembershipsTransaction(this.transactionRunner.within(tx), this.eventEmitterService, tx);
+    return new MembershipsTransaction(
+      this.transactionRunner.within(tx),
+      this.eventEmitterService,
+      this.deletedPrivilegeGrants,
+      tx
+    );
   }
 }

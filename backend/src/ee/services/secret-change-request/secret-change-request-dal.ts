@@ -8,11 +8,11 @@ import {
   TSecretChangeRequests,
   TSecretTags
 } from "@app/db/schemas";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { OrderByDirection } from "@app/lib/types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   RequestState,
@@ -496,6 +496,51 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findOpenWhereSubjectIsApprover = async (args: { projectId: string; userIds?: string[]; groupId?: string }) => {
+    try {
+      if (!args.userIds?.length && !args.groupId) return [];
+
+      const dbInstance = db.replicaNode();
+      const query = dbInstance(TableName.ApprovalRequestStepEligibleApprovers)
+        .innerJoin(
+          TableName.ApprovalRequestSteps,
+          `${TableName.ApprovalRequestSteps}.id`,
+          `${TableName.ApprovalRequestStepEligibleApprovers}.stepId`
+        )
+        .innerJoin(
+          TableName.ApprovalRequests,
+          `${TableName.ApprovalRequests}.id`,
+          `${TableName.ApprovalRequestSteps}.requestId`
+        )
+        .innerJoin(
+          TableName.SecretChangeRequests,
+          `${TableName.SecretChangeRequests}.approvalRequestId`,
+          `${TableName.ApprovalRequests}.id`
+        )
+        .where(`${TableName.ApprovalRequests}.projectId`, args.projectId)
+        .where(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretChange)
+        .where(`${TableName.ApprovalRequests}.status`, ApprovalRequestStatus.Open);
+
+      if (args.userIds?.length) {
+        void query.whereIn(`${TableName.ApprovalRequestStepEligibleApprovers}.userId`, args.userIds);
+      } else if (args.groupId) {
+        void query.where(`${TableName.ApprovalRequestStepEligibleApprovers}.groupId`, args.groupId);
+      }
+
+      const rows = await query
+        .distinct(`${TableName.SecretChangeRequests}.slug`)
+        .orderBy(`${TableName.SecretChangeRequests}.slug`, "asc")
+        .select<{ slug: string }[]>();
+
+      return rows;
+    } catch (error) {
+      throw new DatabaseError({
+        error,
+        name: "Find open secret change requests where subject is approver"
+      });
+    }
+  };
+
   const findCommitSummariesBySecretChangeId = async (secretChangeId: string, tx?: Knex) => {
     const rows = await commitOrm.find({ secretChangeId }, { tx });
     return rows.map(({ key, op }) => ({ secretKey: key, operation: op }));
@@ -510,6 +555,7 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     findByProjectId,
     countByProjectId,
     findFolderIdsWithOpenRequests,
+    findOpenWhereSubjectIsApprover,
     insertV2Bridge: commitOrm.insertMany,
     updateV2ById: commitOrm.updateById,
     insertApprovalSecretV2Tags: commitTagOrm.insertMany,

@@ -553,6 +553,136 @@
           {
             "property": "getMeter",
             "message": "Do not acquire an OpenTelemetry meter directly. Use highCardinalityMeter (per-actor labels) or resolveCoreMeter (observable gauges) from @app/lib/telemetry/metrics."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequestSlackMessage",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicies",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicySteps",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyStepApprovers",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyBypassers",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyAutoApprovalInputs",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyAutoApprovalRules",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyAutoApprovalConditions",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicyAutoApprovalConditionContexts",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalPolicySecretEnvironment",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequests",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequestSteps",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequestStepEligibleApprovers",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequestApprovals",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "ApprovalRequestGrants",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "DelegatedApprovalPolicies",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          },
+          {
+            "object": "TableName",
+            "property": "DelegatedApprovalRequests",
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/domains/platform/approvals/**",
+        "src/db/migrations/**",
+        "src/db/schemas/**",
+        "src/@types/knex.d.ts",
+        // Joins privileges to the requests and steps that granted them.
+        "src/domains/platform/access-control/ce/data-access/privilege-store.ts",
+        // Seeds approval rows for those joins.
+        "src/domains/platform/access-control/ce/data-access/privilege-store.integration-test.ts",
+        // Secret access policy read model.
+        "src/ee/services/access-approval-policy/access-approval-policy-dal.ts",
+        // Secret access request read model.
+        "src/ee/services/access-approval-request/access-approval-request-dal.ts",
+        // Counts pending PAM access requests.
+        "src/ee/services/pam-account/pam-account-dal.ts",
+        // PAM folder alert read model.
+        "src/ee/services/pam-folder/pam-folder-alert-dal.ts",
+        // Secret change policy read model.
+        "src/ee/services/secret-change-policy/secret-change-policy-dal.ts",
+        // Secret change request read model.
+        "src/ee/services/secret-change-request/secret-change-request-dal.ts",
+        // Revokes a privilege's grant in the same delete.
+        "src/services/additional-privilege/additional-privilege-dal.ts",
+        // Expires approval requests with their certificate requests.
+        "src/services/certificate-request/certificate-request-dal.ts",
+        // Renewal and pending-action lookups.
+        "src/services/certificate/certificate-dal.ts",
+        // Signer read model.
+        "src/services/signer/signer-dal.ts",
+        // Signer request list.
+        "src/services/signer/signer-request-dal.ts",
+        // Counts approval policies for telemetry.
+        "src/services/telemetry/telemetry-dal.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "property": "getMeter",
+            "message": "Do not acquire an OpenTelemetry meter directly. Use highCardinalityMeter (per-actor labels) or resolveCoreMeter (observable gauges) from @app/lib/telemetry/metrics."
           }
         ]
       }

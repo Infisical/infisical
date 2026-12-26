@@ -7,6 +7,7 @@ import { ActorGrantsService } from "../services/actor-grants/service";
 import { TAccessControlStores } from "../services/dependencies";
 import { GroupMemberService } from "../services/group-members/service";
 import { GroupService } from "../services/groups/service";
+import { DeletedPrivilegeGrants } from "../services/helpers/deleted-privilege-grants";
 import { MembershipService } from "../services/memberships/service";
 import { PrivilegeService } from "../services/privileges/service";
 import { RoleService } from "../services/roles/service";
@@ -35,6 +36,12 @@ export const buildAccessControl = () => {
   const membershipStore = new InMemoryMembershipStore(grantStore);
   const privilegeStore = new InMemoryPrivilegeStore(grantStore);
   const lockLog: InMemoryAccessControlLocks[] = [];
+  // Stands in for Approvals: records the grant ids each deleting transaction reported.
+  const closedPrivilegeGrants: string[][] = [];
+  const deletedPrivilegeGrants = new DeletedPrivilegeGrants();
+  deletedPrivilegeGrants.register(async (_tx, grantIds) => {
+    closedPrivilegeGrants.push(grantIds);
+  });
   const transactionRunner = new InMemoryTransactionRunner<TAccessControlStores>(
     {
       snapshot: () => copyRows(grantStore.rows),
@@ -83,9 +90,11 @@ export const buildAccessControl = () => {
       grantStore,
       transactionRunner,
       eventEmitterService,
-      new InMemoryIdentityAttributeStore(grantStore)
+      new InMemoryIdentityAttributeStore(grantStore),
+      deletedPrivilegeGrants
     ),
-    privilegeService: new PrivilegeService(privilegeStore, transactionRunner),
+    privilegeService: new PrivilegeService(privilegeStore, transactionRunner, deletedPrivilegeGrants),
+    closedPrivilegeGrants,
     eventEmitterService,
     privilegeStore,
     // For tests that open the transaction a within(tx) call joins.

@@ -24,6 +24,7 @@ import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
+import { ApprovalsModule } from "./platform/approvals/ce/module";
 import { AuditLogCoreModule } from "./platform/audit-log-core/ce/module";
 import { AuditLogStorageEeModule } from "./platform/audit-log-storage/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -766,6 +767,38 @@ export const createDomains = async (deps: TDomainDeps) => {
     connectionAccessService: appConnections.connectionAccessService
   });
 
+  const approvals = new ApprovalsModule({
+    db: deps.db,
+    eventEmitterService: events.eventEmitterService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    groupService: accessControl.groupService,
+    groupMemberService: accessControl.groupMemberService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    projectsService,
+    connectionAccessService: appConnections.connectionAccessService,
+    aiService: ai.aiService,
+    gatewayConnectionService: gatewayEe.gatewayConnectionService,
+    gatewayRoutingService: gatewayEe.gatewayRoutingService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    organizationsService: organizations.organizationsService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    mailer: deps.mailer,
+    isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+    alertProviderRegistry: alerting.alertProviderRegistry,
+    blocklist: blocklist.blocklistService,
+    siteUrl: deps.envConfig.SITE_URL
+  });
+  // Wired here, not inside Access Control, so Access Control never imports Approvals.
+  accessControl.onPrivilegeGrantsDeleted((tx, grantIds) =>
+    approvals.approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges(grantIds)
+  );
+  events.registerConsumer(approvals.delegatedApprovalDispatchConsumer);
+  events.registerConsumer(approvals.delegatedApprovalDecisionConsumer);
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -958,6 +991,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigCore,
     workflowIntegrations,
     alerting,
+    approvals,
     organizations,
     organizationsEe,
     orgManagement,

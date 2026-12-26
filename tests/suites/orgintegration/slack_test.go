@@ -11,7 +11,6 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/slack"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/harness/infisical"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
@@ -31,7 +30,7 @@ func TestSlackIntegration_Install(t *testing.T) {
 		tn := h.NewTenant(t)
 
 		// Action
-		raw := installURL(t, tn, "alerts-"+id.Short())
+		raw := fixture.SlackInstallURL(t, tn, "alerts-"+id.Short())
 
 		// Assert
 		u, err := url.Parse(raw)
@@ -51,10 +50,10 @@ func TestSlackIntegration_Install(t *testing.T) {
 		slug := "alerts-" + id.Short()
 		teamName := "Acme " + id.Short()
 		ws := newWorkspace(t, tn, teamName)
-		install := installURL(t, tn, slug)
+		install := fixture.SlackInstallURL(t, tn, slug)
 
 		// Action
-		res := redirectBack(t, tn, install, ws.Code)
+		res := fixture.SlackRedirectBack(t, tn, install, ws.Code)
 
 		// Assert
 		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
@@ -77,10 +76,10 @@ func TestSlackIntegration_Install(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		install := installURL(t, tn, "alerts-"+id.Short())
+		install := fixture.SlackInstallURL(t, tn, "alerts-"+id.Short())
 
 		// Action
-		res := redirectBack(t, tn, install, id.Nonce())
+		res := fixture.SlackRedirectBack(t, tn, install, id.Nonce())
 
 		// Assert
 		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
@@ -102,7 +101,7 @@ func TestSlackIntegration_Install(t *testing.T) {
 		requireStatus(t, http.StatusOK, reinstall.StatusCode(), reinstall.Body)
 
 		// Action
-		res := redirectBack(t, tn, string(reinstall.Body), second.Code)
+		res := fixture.SlackRedirectBack(t, tn, string(reinstall.Body), second.Code)
 
 		// Assert
 		require.Equal(t, http.StatusFound, res.StatusCode(), string(res.Body))
@@ -400,40 +399,12 @@ func newWorkspace(t *testing.T, tn *harness.Tenant, teamName string, fragments .
 		append([]any{slack.WithTeam("T"+strings.ToUpper(id.Hex(5)), teamName)}, fragments...)...)
 }
 
-// installURL asks, as the tenant's admin, for the URL that sends the browser to Slack.
-func installURL(t *testing.T, tn *harness.Tenant, slug string) string {
-	t.Helper()
-	res, err := tn.Admin.API.GetSlackInstallUrlWithResponse(t.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
-	require.NoError(t, err)
-	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-	// The route answers with the bare URL as text/plain, which the client leaves undecoded.
-	return string(res.Body)
-}
-
-// redirectBack sends the browser back from Slack with code, the way Slack does after the
-// user approves the install, without following the redirect Infisical answers with.
-func redirectBack(t *testing.T, tn *harness.Tenant, install, code string) *api.HandleSlackOAuthCallbackResponse {
-	t.Helper()
-	u, err := url.Parse(install)
-	require.NoError(t, err)
-	state := u.Query().Get("state")
-	require.NotEmpty(t, state, "the install URL carried no state: %s", install)
-	res, err := tn.Anonymous(t, infisical.NoRedirects()).HandleSlackOAuthCallbackWithResponse(t.Context(),
-		&api.HandleSlackOAuthCallbackParams{Code: &code, State: &state})
-	require.NoError(t, err)
-	return res
-}
-
 // installSlack installs a workspace of its own into the tenant under slug and returns the
 // new integration's id.
 func installSlack(t *testing.T, tn *harness.Tenant, slug, teamName string, fragments ...any) (uuid.UUID, *slack.ControlPlane) {
 	t.Helper()
 	ws := newWorkspace(t, tn, teamName, fragments...)
-	res := redirectBack(t, tn, installURL(t, tn, slug), ws.Code)
-	require.Equalf(t, http.StatusFound, res.StatusCode(), "installing Slack returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
-	require.NotNilf(t, created, "no integration named %s after the install", slug)
-	return uuid.MustParse(created.ID), ws
+	return fixture.InstallSlack(t, tn, slug, ws.Code), ws
 }
 
 // createSlackAlert makes an alert on the identity that posts to a channel through the

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { TCertificates, TPkiApplications } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { getConfig } from "@app/lib/config/env";
@@ -13,7 +14,6 @@ import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { buildCertManagerApprovalUrl } from "@app/services/approval-policy/pki-approvers/cert-manager-approval-url";
 import { CreateAcmeCertificateAuthoritySchema } from "@app/services/certificate-authority/acme/acme-certificate-authority-schemas";
 import { CreateADCSCertificateAuthoritySchema } from "@app/services/certificate-authority/adcs/adcs-certificate-authority-schemas";

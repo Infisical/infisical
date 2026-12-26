@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { ForbiddenRequestError } from "@app/lib/errors";
-import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { pamSlackRequestServiceFactory, TPamSlackRequestServiceDep } from "./pam-slack-request-service";
 import { PAM_SLACK_REQUEST_CALLBACK_ID, PamSlackAction } from "./pam-slack-request-views";
@@ -88,7 +88,15 @@ const build = ({
     id: REQUEST_ID,
     projectId: "project",
     status: requestStatus,
-    requestData: { requestData: { accountId: ACCOUNT_ID, duration } }
+    requestData: { requestData: { accountId: ACCOUNT_ID, duration } },
+    steps: [
+      {
+        approvals: [
+          { approverUserId: "approver-a", decision: "approved", comment: "first", createdAt: new Date(1) },
+          { approverUserId: "approver-b", decision: "approved", comment: "second", createdAt: new Date(2) }
+        ]
+      }
+    ]
   };
 
   const deps = {
@@ -99,19 +107,10 @@ const build = ({
       releaseNotifiedStatus: vi.fn(async () => {}),
       create: vi.fn()
     },
-    approvalRequestDAL: {
-      findById: vi.fn(async () => request),
-      findStepsByRequestId: vi.fn(async () => [
-        {
-          approvals: [
-            { approverUserId: "approver-a", decision: "approved", comment: "first", createdAt: new Date(1) },
-            { approverUserId: "approver-b", decision: "approved", comment: "second", createdAt: new Date(2) }
-          ]
-        }
-      ]),
-      transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({}))
+    approvalReads: {
+      findRequest: vi.fn(async () => request),
+      listGrantsByRequestIds: vi.fn(async () => [])
     },
-    approvalRequestGrantsDAL: { findOne: vi.fn(async () => null) },
     instanceConfigService: { getSettings: vi.fn(async () => ({ slackCommandsEnabled: instanceEnabled })) },
     workflowIntegrationService: {
       findInOrg: vi.fn(async () => ({
@@ -134,9 +133,10 @@ const build = ({
       findById: vi.fn(async (id: string) => (id === USER_ID ? user : { id, firstName: id, lastName: "", username: id }))
     },
     orgDAL: {
-      findEffectiveOrgMembership: vi.fn(async () => ({ status: "accepted", isActive: true })),
       findById: vi.fn(async () => ({ id: ORG_ID, rootOrgId: null }))
     },
+    membershipService: { findEffectiveOrgMembership: vi.fn(async () => ({ status: "accepted", isActive: true })) },
+    organizationsService: { findRootOrgId: vi.fn(async (orgId: string) => orgId) },
     blocklistService: { findBlock: vi.fn(() => null) },
     actorContextService: { forPrincipal: vi.fn(async () => ({ principal: { id: USER_ID }, org: { id: ORG_ID } })) },
     pamProjectResolver: { resolve: vi.fn(async () => "project") },
@@ -153,7 +153,8 @@ const build = ({
       createRequest: vi.fn(),
       getAccountApprovers: vi.fn()
     },
-    approvalPolicyService: { cancelRequest: vi.fn(), buildAuditEvent: vi.fn() },
+    approvalRequestService: { cancelRequest: vi.fn() },
+    approvalAccessService: { buildAuditEvent: vi.fn() },
     auditLogService: { createAuditLog: vi.fn() },
     telemetryService: { sendPostHogEvents: vi.fn(async () => {}) },
     siteUrl: "https://app.example.com"
@@ -186,7 +187,9 @@ const buildCommand = ({ memberOf, pamIn = memberOf }: { memberOf: string[]; pamI
       rootOrgId: null,
       name: names[id],
       slug: `${names[id].toLowerCase()}-x1`
-    })),
+    }))
+  });
+  Object.assign(deps.membershipService, {
     findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) =>
       memberOf.includes(orgId) ? { status: "accepted", isActive: true } : null
     )
@@ -392,7 +395,7 @@ describe("pamSlackRequestService", () => {
   test("another Slack user can't cancel the card", async () => {
     const { service, deps } = build();
     await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel, "U2"));
-    expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+    expect(deps.approvalRequestService.cancelRequest).not.toHaveBeenCalled();
   });
 
   test("names the newest approver on an approved card", async () => {
@@ -414,11 +417,11 @@ describe("pamSlackRequestService", () => {
     const { service, deps } = build();
     const expiresAt = new Date("2030-01-02T03:04:05Z");
     const until = `<!date^${expiresAt.getTime() / 1000}^`;
-    deps.approvalRequestGrantsDAL.findOne.mockResolvedValue({ status: "active", expiresAt } as never);
+    deps.approvalReads.listGrantsByRequestIds.mockResolvedValue([{ status: "active", expiresAt }] as never);
     await service.syncCards(ORG_ID, [REQUEST_ID]);
     expect(JSON.stringify(deps.chatDeliveryService.update.mock.lastCall)).toContain(until);
 
-    deps.approvalRequestGrantsDAL.findOne.mockResolvedValue({ status: "revoked", expiresAt } as never);
+    deps.approvalReads.listGrantsByRequestIds.mockResolvedValue([{ status: "revoked", expiresAt }] as never);
     await service.syncCards(ORG_ID, [REQUEST_ID]);
     expect(JSON.stringify(deps.chatDeliveryService.update.mock.lastCall)).not.toContain(until);
   });
@@ -432,7 +435,7 @@ describe("pamSlackRequestService", () => {
 
   test("leaves the card alone once the requester is no longer an active member", async () => {
     const { service, deps } = build();
-    deps.orgDAL.findEffectiveOrgMembership.mockResolvedValue({ status: "accepted", isActive: false });
+    deps.membershipService.findEffectiveOrgMembership.mockResolvedValue({ status: "accepted", isActive: false });
     expect(await service.syncCards(ORG_ID, [REQUEST_ID])).toEqual([]);
     expect(deps.chatDeliveryService.update).not.toHaveBeenCalled();
     expect(deps.chatDeliveryService.sendSlackDirectMessageToUser).not.toHaveBeenCalled();
@@ -447,8 +450,8 @@ describe("pamSlackRequestService", () => {
 
   test("syncs again when the request changed while the card was being updated", async () => {
     const { service, deps } = build({ requestStatus: ApprovalRequestStatus.Pending });
-    const pending = await deps.approvalRequestDAL.findById();
-    deps.approvalRequestDAL.findById
+    const pending = await deps.approvalReads.findRequest();
+    deps.approvalReads.findRequest
       .mockResolvedValueOnce(pending)
       .mockResolvedValue({ ...pending, status: ApprovalRequestStatus.Approved });
     await service.syncCards(ORG_ID, [REQUEST_ID]);
@@ -458,20 +461,20 @@ describe("pamSlackRequestService", () => {
   test("a card's Cancel does nothing once slash commands are turned off", async () => {
     const { service, deps } = build({ integrationEnabled: false });
     await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel));
-    expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+    expect(deps.approvalRequestService.cancelRequest).not.toHaveBeenCalled();
   });
 
   test("a card's Cancel works from the connected workspace", async () => {
     const { service, deps } = build();
     await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel));
-    expect(deps.approvalPolicyService.cancelRequest).toHaveBeenCalledTimes(1);
+    expect(deps.approvalRequestService.cancelRequest).toHaveBeenCalledTimes(1);
   });
 
   test("a card from a replaced workspace can't cancel or request again", async () => {
     const { service, deps } = build();
     await service.interactionHandler.handle(cardClick(PamSlackAction.Cancel, SLACK_USER, "T-old"));
     await service.interactionHandler.handle(cardClick(PamSlackAction.RequestAgain, SLACK_USER, "T-old"));
-    expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+    expect(deps.approvalRequestService.cancelRequest).not.toHaveBeenCalled();
     expect(deps.chatDeliveryService.openSlackModal).not.toHaveBeenCalled();
   });
 

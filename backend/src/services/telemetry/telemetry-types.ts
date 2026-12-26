@@ -1,5 +1,6 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
 import type { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
@@ -34,7 +35,7 @@ import {
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
-import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
+import { SecretSharingAccessType } from "@app/lib/types";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import { WebhookType } from "@app/services/webhook/webhook-types";

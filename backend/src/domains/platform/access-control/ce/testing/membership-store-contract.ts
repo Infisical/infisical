@@ -661,6 +661,40 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       });
     });
 
+    describe("findProjectMemberIds", () => {
+      test("should find users directly or through a group and groups directly, active or not", async () => {
+        // Setup
+        const { seed, membershipStore, orgId, projectId, newProject, newUser } = await arrange();
+        const otherProjectId = await newProject(orgId);
+        const [direct, inactive, viaGroup, elsewhere, outside] = await Promise.all(
+          Array.from({ length: 5 }, () => newUser())
+        );
+        const [inProject, inactiveGroup, otherGroup] = await Promise.all(
+          Array.from({ length: 3 }, () => seed.group({ orgId }))
+        );
+        await seed.groupMember({ groupId: inProject.id, userId: viaGroup });
+        await seed.groupMember({ groupId: otherGroup.id, userId: elsewhere });
+        const projectRow = (actor: { userId: string } | { groupId: string }, inProjectId: string, isActive = true) =>
+          seed.membership({ scope: AccessScope.Project, orgId, projectId: inProjectId, actor, isActive });
+        await projectRow({ userId: direct }, projectId);
+        await projectRow({ userId: inactive }, projectId, false);
+        await projectRow({ groupId: inProject.id }, projectId);
+        await projectRow({ groupId: inactiveGroup.id }, projectId, false);
+        await projectRow({ groupId: otherGroup.id }, otherProjectId);
+
+        // Action
+        const found = await membershipStore.findProjectMemberIds({
+          projectId,
+          userIds: [direct, inactive, viaGroup, elsewhere, outside],
+          groupIds: [inProject.id, inactiveGroup.id, otherGroup.id]
+        });
+
+        // Assert
+        expect([...found.userIds].sort()).toEqual([direct, inactive, viaGroup].sort());
+        expect([...found.groupIds].sort()).toEqual([inProject.id, inactiveGroup.id].sort());
+      });
+    });
+
     describe("countIdentitiesInProjects", () => {
       test("should count each identity with an active row once, directly or through a group", async () => {
         // Setup
@@ -960,6 +994,45 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       expect(groups.map((group) => group.toJSON())).toEqual([
         expect.objectContaining({ id: inOrg.id, name: inOrg.name, slug: inOrg.slug, orgId })
       ]);
+    });
+  });
+
+  describe(`MembershipStore.findGroupIdsByUserInOrg contract (${name})`, () => {
+    test("should list each user's groups that hold a membership in the org, leaving out users with none", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const [inBoth, inOne, inNone, notAsked] = [await newUser(), await newUser(), await newUser(), await newUser()];
+      const [first, second, notInOrg] = [
+        await seed.group({ orgId }),
+        await seed.group({ orgId }),
+        await seed.group({ orgId })
+      ];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: first.id } });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: second.id } });
+      await seed.groupMember({ groupId: first.id, userId: inBoth });
+      await seed.groupMember({ groupId: second.id, userId: inBoth });
+      await seed.groupMember({ groupId: second.id, userId: inOne });
+      await seed.groupMember({ groupId: notInOrg.id, userId: inNone });
+      await seed.groupMember({ groupId: first.id, userId: notAsked });
+
+      // Action
+      const groupIds = await membershipStore.findGroupIdsByUserInOrg({ orgId, userIds: [inBoth, inOne, inNone] });
+
+      // Assert
+      expect([...groupIds.keys()].sort()).toEqual([inBoth, inOne].sort());
+      expect(groupIds.get(inBoth)?.sort()).toEqual([first.id, second.id].sort());
+      expect(groupIds.get(inOne)).toEqual([second.id]);
+    });
+
+    test("should return nothing for no users", async () => {
+      // Setup
+      const { membershipStore, orgId } = await arrange();
+
+      // Action
+      const groupIds = await membershipStore.findGroupIdsByUserInOrg({ orgId, userIds: [] });
+
+      // Assert
+      expect(groupIds.size).toBe(0);
     });
   });
 

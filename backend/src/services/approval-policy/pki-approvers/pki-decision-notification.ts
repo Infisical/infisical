@@ -1,11 +1,16 @@
-import { TApprovalRequests } from "@app/db/schemas";
+import {
+  ApprovalAuditAction,
+  ApprovalNotificationEvent,
+  TApprovalNotification,
+  TApprovalRequestView,
+  TApprovalMessages
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { escapeMarkdown } from "@app/lib/fn";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { ApprovalNotificationEvent } from "../approval-policy-enums";
-import { TApprovalNotification } from "../approval-policy-types";
 import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 
 // A comment has no length limit, and the bell shows a body in full, so it gets the start of the comment; the email and
@@ -31,7 +36,7 @@ export const buildPkiDecisionNotification = ({
   describeRequest
 }: {
   event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
-  request: TApprovalRequests;
+  request: TApprovalRequestView;
   decidedBy?: string;
   comment?: string;
   // Title case, such as "Certificate Request"; the decision is appended.
@@ -75,3 +80,71 @@ export const buildPkiDecisionNotification = ({
       : undefined
   };
 };
+
+export const buildPkiReviewRequestedNotification = ({
+  request,
+  body,
+  title,
+  requestType
+}: {
+  request: TApprovalRequestView;
+  body: string;
+  // The email's subject and heading, such as "Certificate Approval Request".
+  title: string;
+  // Lower case, such as "certificate request".
+  requestType: string;
+}): TApprovalNotification => {
+  const approvalUrl = buildCertManagerApprovalUrl(request);
+  return {
+    inApp: {
+      type: NotificationType.APPROVAL_REQUIRED,
+      title: "Approval Required",
+      body,
+      link: approvalUrl
+    },
+    email: getConfig().SITE_URL
+      ? {
+          subjectLine: title,
+          template: SmtpTemplates.PkiApprovalRequestNeedsReview,
+          substitutions: {
+            requesterName: request.requesterName,
+            requesterEmail: request.requesterEmail || undefined,
+            title,
+            requestType,
+            justification: request.justification || undefined,
+            approvalUrl
+          }
+        }
+      : undefined
+  };
+};
+
+export const buildPkiActionFailedNotification = ({
+  request,
+  title,
+  body
+}: {
+  request: TApprovalRequestView;
+  title: string;
+  body: string;
+}): TApprovalNotification => ({
+  inApp: {
+    type: NotificationType.APPROVED_ACTION_FAILED,
+    title,
+    body,
+    link: buildCertManagerApprovalUrl(request)
+  }
+});
+
+export const buildPkiReviewTelemetryEvent: NonNullable<TApprovalMessages["telemetry"]> = async ({
+  action,
+  request,
+  decision
+}) =>
+  action === ApprovalAuditAction.RequestReviewed
+    ? {
+        event: PostHogEventTypes.PkiApprovalRequestReviewed,
+        organizationId: request.organizationId,
+        properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
+      }
+    : null;

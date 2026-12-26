@@ -1,11 +1,12 @@
-import { createFolder, deleteFolder } from "e2e-test/testUtils/folders";
-import { createSecretChangePolicy, seedLegacySecretApprovalPolicy } from "e2e-test/testUtils/secret-approval-policies";
 import { Knex } from "knex";
 
 import { SecretType, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
+
+import { createFolder, deleteFolder } from "e2e-test/testUtils/folders";
+import { createSecretChangePolicy, seedLegacySecretApprovalPolicy } from "e2e-test/testUtils/secret-approval-policies";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 

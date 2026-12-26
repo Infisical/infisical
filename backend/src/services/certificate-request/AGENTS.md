@@ -3,7 +3,7 @@
 How an approved issuance or renewal records and reports a failure. The approvals rule it follows is in the root
 `AGENTS.md` (Approvals).
 
-In `cert-request-policy-factory.ts`'s `postApprovalRoutine`, the status writes around the action (`updateById` before it,
+In `cert-request-policy-factory.ts`'s `runAfterCommit`, the status writes around the action (`updateById` before it,
 `transitionFromPending` in its `catch`) and the renewal telemetry still run outside any guard, so they can still throw, and a throw from the `catch`'s write sends no notice.
 Don't copy that part. An external CA can fail an approved certificate request later, in a background job. Jobs report
 that through `updateCertificateRequestStatus`, whose two implementations (`certificate-request-service.ts`, and the

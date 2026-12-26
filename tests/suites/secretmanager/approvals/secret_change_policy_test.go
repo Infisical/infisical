@@ -1,6 +1,7 @@
 package approvals_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/Infisical/infisical/tests/internal/wait"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -435,6 +437,56 @@ func TestSecretApprovalPolicy_Create(t *testing.T) {
 		require.Nil(t, policyAt(t, proj, "dev", "/"))
 	})
 
+	t.Run("should refuse a user listed twice when fewer distinct approvers remain than required approvals and create no policy", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
+
+		// Action
+		res, err := tn.Admin.API.CreateSecretApprovalPolicyWithResponse(t.Context(), api.CreateSecretApprovalPolicyJSONRequestBody{
+			ProjectId:   proj.ID,
+			Environment: new("dev"),
+			SecretPath:  "/",
+			Approvals:   new(float32(2)),
+			Approvers:   approverItems(t, []policyMember{userMember(reviewer), userMember(reviewer)}),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "creating returned %s", apierr.Body(res.Body))
+		require.Equal(t, "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.", apierr.Message(res.Body))
+		require.Nil(t, policyAt(t, proj, "dev", "/"))
+	})
+
+	t.Run("should refuse an approver list padded with a user entry that names no user and keep the policy's approvers", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
+		policyID := newPolicy(t, proj, []policyMember{userMember(reviewer)})
+		before := policyApproverIDs(t, proj, policyID)
+		var empty api.UpdateSecretApprovalPolicyJSONBody_Approvers_Item
+		require.NoError(t, json.Unmarshal([]byte(`{"type":"user"}`), &empty))
+
+		// Action
+		res, err := tn.Admin.API.UpdateSecretApprovalPolicyWithResponse(t.Context(), policyID.String(),
+			api.UpdateSecretApprovalPolicyJSONRequestBody{
+				Approvals: new(float32(2)),
+				Approvers: append(updateApproverItems(t, []policyMember{userMember(reviewer)}), empty),
+			})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "updating returned %s", apierr.Body(res.Body))
+		require.Equal(t, "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.", apierr.Message(res.Body))
+		require.Equal(t, before, policyApproverIDs(t, proj, policyID))
+	})
+
 	t.Run("should allow more required approvals than listed approvers when one is a group", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `A group's size is not fixed, so the approvals count is not checked against it.`)
@@ -717,4 +769,24 @@ func TestSecretApprovalPolicy_Delete(t *testing.T) {
 		require.Equal(t, "close", getRequest(t, proj, pending.ID).Status)
 		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "value", secretmanager.As(committer))
 	})
+}
+
+func policyApproverIDs(t *testing.T, proj *fixture.Project, policyID uuid.UUID) []string {
+	t.Helper()
+	res, err := proj.Tenant().Admin.API.GetSecretApprovalPolicyWithResponse(t.Context(), policyID.String())
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "reading policy %s returned %s", policyID, apierr.Body(res.Body))
+	var out struct {
+		Approval struct {
+			Approvers []struct {
+				ID string `json:"id"`
+			} `json:"approvers"`
+		} `json:"approval"`
+	}
+	require.NoErrorf(t, json.Unmarshal(res.Body, &out), "reading the policy: %s", res.Body)
+	ids := []string{}
+	for _, approver := range out.Approval.Approvers {
+		ids = append(ids, approver.ID)
+	}
+	return ids
 }

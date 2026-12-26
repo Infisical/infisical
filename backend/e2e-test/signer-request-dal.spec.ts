@@ -10,7 +10,7 @@ import {
   ApprovalPolicyType,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
 import { signerRequestDALFactory } from "@app/services/signer/signer-request-dal";
 
 declare const testDb: Knex;

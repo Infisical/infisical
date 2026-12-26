@@ -1,6 +1,13 @@
 import z from "zod";
 
 import { ApprovalRequestsSchema } from "@app/db/schemas";
+import {
+  ApprovalPolicyType,
+  ApproverType,
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { auditPamAccessRequestCreated } from "@app/ee/services/pam-access-request/pam-access-request-audit";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
@@ -10,12 +17,6 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  AutoApprovalInputDetailsSchema,
-  AutoApprovalInputValuesSchema,
-  AutoApprovalOutcomeSchema
-} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -102,7 +103,10 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       });
 
       await auditPamAccessRequestCreated(
-        { auditLogService: server.services.auditLog, approvalPolicyService: server.services.approvalPolicy },
+        {
+          auditLogService: server.services.auditLog,
+          approvalAccessService: server.services.approvals.approvalAccessService
+        },
         {
           auditLogInfo: req.auditLogInfo,
           orgId: req.actor.orgId,

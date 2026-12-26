@@ -3,17 +3,20 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import type { TStoredAutoApproval } from "@app/domains/platform/approvals/ce/module";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus,
   ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
@@ -33,6 +36,10 @@ const syncMergedSecrets = vi.fn().mockResolvedValue(undefined);
 const notifySecretApprovalBypass = vi.fn().mockResolvedValue(undefined);
 const BLIND_INDEXER = { generateBlindIndexes: vi.fn() };
 
+vi.mock("@app/domains/lib/transactions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/lib/transactions")>()),
+  sealKnexTransaction: (tx: unknown) => tx
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 const sizeLimitConfig = vi.hoisted(() => ({
   isCloud: false,
@@ -211,6 +218,7 @@ const TICKET_RULE = {
 };
 const TICKET_INPUT = { id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" };
 const STORED_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKETLESS_RULE, TICKET_RULE] };
+const TICKET_ONLY_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKET_RULE] };
 const TICKET_INPUT_DETAILS = {
   connectionId: "connection-1",
   connectionName: "jira",
@@ -259,8 +267,7 @@ const buildService = ({
   policy = POLICY as typeof POLICY | null,
   steps = [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: "approver-1" }] }],
   requestSteps = [REQUEST_STEP] as (typeof REQUEST_STEP)[],
-  storedAutoApproval = undefined as { inputs: unknown[]; rules: unknown[] } | undefined,
-  hasRuleWithoutInputs = Boolean(storedAutoApproval)
+  storedAutoApproval = undefined as TStoredAutoApproval | undefined
 } = {}) => {
   let requestCounter = 0;
   const hasRole = vi.fn().mockReturnValue(false);
@@ -268,48 +275,132 @@ const buildService = ({
   permission.toAbility = () => permission;
   const licenseService = new FakeLicenseService().setPlan("org-1", { secretApproval: true });
   vi.spyOn(licenseService, "getPlan");
-  const deps = {
-    approvalRequestDAL: {
-      findById: vi.fn().mockResolvedValue(APPROVAL_REQUEST),
-      findByIdForUpdate: vi.fn().mockResolvedValue(APPROVAL_REQUEST),
-      findStepsByRequestId: vi.fn().mockResolvedValue(requestSteps),
-      findStepsByRequestIds: vi.fn().mockResolvedValue({ "request-1": requestSteps }),
-      updateById: vi.fn((id: string, row: Record<string, unknown>) =>
-        Promise.resolve({ ...APPROVAL_REQUEST, id, ...row, updatedAt: new Date("2026-03-01") })
-      ),
-      create: vi.fn((row: Record<string, unknown>) => {
-        requestCounter += 1;
-        return Promise.resolve({
-          id: `request-${requestCounter}`,
-          createdAt: new Date("2026-01-01"),
-          updatedAt: new Date("2026-01-01"),
-          ...row
-        });
-      }),
-      transaction: vi.fn((cb: (tx: Knex) => Promise<unknown>) => cb(OWN_TX)),
-      hasAutoApprovedRequestLinkingRecord: vi.fn().mockResolvedValue(false)
-    },
-    approvalRequestStepsDAL: {
-      create: vi.fn((row: Record<string, unknown>) => Promise.resolve({ id: "step-1", ...row }))
-    },
-    approvalRequestStepEligibleApproversDAL: {
-      create: vi.fn((row: Record<string, unknown>) => Promise.resolve({ id: "eligible-1", ...row }))
-    },
-    approvalRequestApprovalsDAL: {
-      findOne: vi.fn().mockResolvedValue(null),
-      create: vi.fn((row: Record<string, unknown>) =>
-        Promise.resolve({ id: "approval-1", createdAt: REVIEW_CREATED_AT, ...row })
-      ),
-      updateById: vi.fn((id: string, row: Record<string, unknown>) =>
-        Promise.resolve({ id, stepId: "step-1", approverUserId: "approver-1", createdAt: REVIEW_CREATED_AT, ...row })
+  const requests = {
+    find: vi
+      .fn<(id: string) => Promise<Record<string, unknown> | null | undefined>>()
+      .mockResolvedValue(APPROVAL_REQUEST),
+    lock: vi
+      .fn<(id: string) => Promise<Record<string, unknown> | null | undefined>>()
+      .mockResolvedValue(APPROVAL_REQUEST),
+    steps: vi.fn<(id: string) => Promise<unknown[]>>().mockResolvedValue(requestSteps)
+  };
+  const withSteps = async (id: string, row: Record<string, unknown> | null | undefined) =>
+    row ? { steps: await requests.steps(id), ...row } : row;
+  const groupMembers: Record<string, string[]> = {};
+  const lifecycle = { lockRequest: vi.fn(async (id: string) => withSteps(id, await requests.lock(id))) };
+  const policyLocks = {
+    lockForShare: vi
+      .fn<(id: string) => Promise<{ id: string; steps: unknown[] } | null | undefined>>()
+      .mockResolvedValue({ id: "policy-1", steps })
+  };
+  const changed = (id: string, row: Record<string, unknown>) => ({
+    ...APPROVAL_REQUEST,
+    id,
+    steps: [],
+    updatedAt: new Date("2026-03-01"),
+    ...row
+  });
+  const revisable = {
+    openRequest: vi.fn((input: Record<string, unknown> & { policy: { id: string; type: string } }) => {
+      requestCounter += 1;
+      return Promise.resolve({
+        id: `request-${requestCounter}`,
+        projectId: input.projectId,
+        organizationId: input.organizationId,
+        policyId: input.policy.id,
+        type: input.policy.type,
+        requesterId: input.requesterUserId ?? null,
+        machineIdentityId: input.machineIdentityId ?? null,
+        requesterName: input.requesterName,
+        requesterEmail: input.requesterEmail,
+        status: ApprovalRequestStatus.Open,
+        currentStep: 1,
+        steps: [],
+        createdAt: new Date("2026-01-01"),
+        updatedAt: new Date("2026-01-01")
+      });
+    }),
+    review: vi.fn(
+      (
+        _requestId: string,
+        { userId, decision, comment }: { userId: string; decision: string; comment?: string | null }
+      ) =>
+        Promise.resolve({
+          id: "approval-1",
+          stepId: "step-1",
+          approverUserId: userId,
+          decision,
+          comment: comment ?? null,
+          createdAt: REVIEW_CREATED_AT
+        })
+    ),
+    merge: vi.fn((id: string) => Promise.resolve(changed(id, { status: ApprovalRequestStatus.Closed }))),
+    close: vi.fn((id: string) => Promise.resolve(changed(id, { status: ApprovalRequestStatus.Closed }))),
+    reopen: vi.fn((id: string) => Promise.resolve(changed(id, { status: ApprovalRequestStatus.Open }))),
+    recordAutoApproval: vi.fn((id: string, evidence: { approvedByRuleId: string | null }) =>
+      Promise.resolve(
+        changed(id, {
+          autoApprovalEvidence: evidence,
+          autoApprovedAt: evidence.approvedByRuleId ? new Date("2026-03-01") : null
+        })
       )
+    )
+  };
+  type TFakeStep = { id: string; requiredApprovals: number; stepNumber: number } & typeof REQUEST_STEP;
+  const deps = {
+    requests,
+    groupMembers,
+    approvalReads: {
+      findRequest: vi.fn(async (id: string) => withSteps(id, await requests.find(id))),
+      listRequestsByIds: vi.fn().mockResolvedValue([{ id: "request-1", steps: requestSteps }]),
+      listPoliciesByIds: vi.fn().mockResolvedValue([])
     },
-    approvalPolicyDAL: {
-      findByIdForShare: vi.fn().mockResolvedValue({ id: "policy-1" }),
-      findStepsByPolicyId: vi.fn().mockResolvedValue(steps),
-      findBypassersByPolicyIds: vi.fn().mockResolvedValue({})
+    approvalLifecycleService: { within: vi.fn(() => lifecycle) },
+    lifecycle,
+    approvalPolicyService: { within: vi.fn(() => policyLocks) },
+    policyLocks,
+    approvalRevisableReviewService: {
+      within: vi.fn(() => revisable),
+      liveApproversOf: vi.fn(({ steps: requestStepsOf }: { steps: TFakeStep[] }) =>
+        Promise.resolve(
+          new Map(
+            requestStepsOf.map((step) => [
+              step.id,
+              new Set(
+                step.approvers.flatMap((approver) =>
+                  approver.type === ApproverType.Group ? (groupMembers[approver.id] ?? []) : [approver.id]
+                )
+              )
+            ])
+          )
+        )
+      ),
+      reviewShortfall: vi.fn(
+        (request: { autoApprovedAt?: Date | null; steps: TFakeStep[] }, live: Map<string, Set<string>>) => {
+          if (request.autoApprovedAt) return null;
+          for (const step of request.steps) {
+            const eligible = live.get(step.id) ?? new Set<string>();
+            const approvedCount = new Set(
+              step.approvals
+                .filter(
+                  (approval) =>
+                    approval.decision === ApprovalRequestApprovalDecision.Approved &&
+                    eligible.has(approval.approverUserId)
+                )
+                .map((approval) => approval.approverUserId)
+            ).size;
+            if (approvedCount < step.requiredApprovals) {
+              return { stepNumber: step.stepNumber, requiredApprovals: step.requiredApprovals, approvedCount };
+            }
+          }
+          return null;
+        }
+      ),
+      isAutoApprovalRecordUsed: vi.fn().mockResolvedValue(false)
     },
+    revisable,
     secretChangeRequestDAL: {
+      transaction: vi.fn((cb: (tx: Knex) => Promise<unknown>) => cb(OWN_TX)),
       create: vi.fn((row: Record<string, unknown>) =>
         Promise.resolve({ id: "change-1", conflicts: null, bypassReason: null, statusChangedByUserId: null, ...row })
       ),
@@ -337,8 +428,12 @@ const buildService = ({
     },
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
-      hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
-      areInputsRequiredTogether: vi.fn().mockReturnValue(false),
+      within(tx: unknown) {
+        return {
+          findByPolicyIds: (policyIds: string[]) =>
+            this.findByPolicyIds(policyIds, tx) as Promise<Map<string, TStoredAutoApproval>>
+        };
+      },
       getInputDetails: vi.fn().mockResolvedValue([TICKET_INPUT_DETAILS]),
       parseInputValues: vi.fn().mockResolvedValue([PARSED_TICKET]),
       evaluate: vi.fn().mockResolvedValue(evidenceFor("rule-2"))
@@ -427,43 +522,32 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
     const result = await generate(service);
 
     expect(buildSecretApprovalCommits).toHaveBeenCalledWith(expect.objectContaining({ policy: { id: "policy-1" } }));
-    expect(deps.approvalRequestDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(deps.approvalPolicyDAL.findByIdForShare).toHaveBeenCalledWith("policy-1", OWN_TX);
+    expect(deps.secretChangeRequestDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(deps.approvalPolicyService.within).toHaveBeenCalledWith(OWN_TX);
+    expect(deps.policyLocks.lockForShare).toHaveBeenCalledWith("policy-1");
     expect(deps.secretChangePolicyService.findSecretChangePolicyById).toHaveBeenCalledWith("policy-1", OWN_TX);
-    expect(deps.approvalPolicyDAL.findStepsByPolicyId).toHaveBeenCalledWith("policy-1", OWN_TX);
-    expect(deps.approvalPolicyDAL.findByIdForShare.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(deps.policyLocks.lockForShare.mock.invocationCallOrder[0]).toBeLessThan(
       deps.secretChangePolicyService.findSecretChangePolicyById.mock.invocationCallOrder[0]
     );
     expect(resolveRequester).toHaveBeenCalledWith(ActorType.USER, "user-1", OWN_TX);
 
-    expect(deps.approvalRequestDAL.create).toHaveBeenCalledWith(
-      {
-        projectId: "project-1",
-        organizationId: "org-1",
-        policyId: "policy-1",
-        requesterId: "user-1",
-        machineIdentityId: null,
-        requesterName: "Alice Smith",
-        requesterEmail: "alice@example.com",
+    expect(deps.approvalRevisableReviewService.within).toHaveBeenCalledWith(OWN_TX);
+    expect(deps.revisable.openRequest).toHaveBeenCalledWith({
+      projectId: "project-1",
+      organizationId: "org-1",
+      policy: {
+        id: "policy-1",
         type: ApprovalPolicyType.SecretChange,
-        status: ApprovalRequestStatus.Open,
-        justification: undefined,
-        currentStep: 1,
-        requestData: { version: 1, requestData: {} },
-        expiresAt: undefined,
         scopeType: null,
-        scopeId: null
+        scopeId: null,
+        steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: "approver-1" }] }]
       },
-      OWN_TX
-    );
-    expect(deps.approvalRequestStepsDAL.create).toHaveBeenCalledWith(
-      expect.objectContaining({ requestId: "request-1", stepNumber: 1, requiredApprovals: 1 }),
-      OWN_TX
-    );
-    expect(deps.approvalRequestStepEligibleApproversDAL.create).toHaveBeenCalledWith(
-      { stepId: "step-1", userId: "approver-1", groupId: null },
-      OWN_TX
-    );
+      requesterUserId: "user-1",
+      machineIdentityId: null,
+      requesterName: "Alice Smith",
+      requesterEmail: "alice@example.com",
+      requestData: {}
+    });
 
     expect(deps.secretChangeRequestDAL.create).toHaveBeenCalledWith(
       {
@@ -532,8 +616,9 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
 
     await generate(service, { trx: CALLER_TX });
 
-    expect(deps.approvalRequestDAL.transaction).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.create).toHaveBeenCalledWith(expect.anything(), CALLER_TX);
+    expect(deps.secretChangeRequestDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.approvalRevisableReviewService.within).toHaveBeenCalledWith(CALLER_TX);
+    expect(deps.revisable.openRequest).toHaveBeenCalledTimes(1);
     expect(deps.secretChangeRequestDAL.create).toHaveBeenCalledWith(expect.anything(), CALLER_TX);
     expect(deps.secretChangeRequestDAL.insertV2Bridge).toHaveBeenCalledWith(expect.anything(), CALLER_TX);
     expect(deps.secretChangeRequestDAL.insertApprovalSecretV2Tags).toHaveBeenCalledWith(expect.anything(), CALLER_TX);
@@ -554,19 +639,18 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
     const { service, deps } = buildService({ policy: null });
 
     await expect(generate(service)).rejects.toBeInstanceOf(NotFoundError);
-    expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+    expect(deps.revisable.openRequest).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.create).not.toHaveBeenCalled();
     expect(runSecretChangeRequestSideEffects).not.toHaveBeenCalled();
   });
 
   test("writes nothing when the policy is deleted while the request waits on its lock", async () => {
     const { service, deps } = buildService();
-    deps.approvalPolicyDAL.findByIdForShare.mockResolvedValueOnce(undefined);
+    deps.policyLocks.lockForShare.mockResolvedValueOnce(undefined);
 
     await expect(generate(service)).rejects.toBeInstanceOf(NotFoundError);
     expect(deps.secretChangePolicyService.findSecretChangePolicyById).not.toHaveBeenCalled();
-    expect(deps.approvalPolicyDAL.findStepsByPolicyId).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+    expect(deps.revisable.openRequest).not.toHaveBeenCalled();
   });
 
   test("refuses a policy without an approval step", async () => {
@@ -575,7 +659,7 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
     const result = generate(service);
     await expect(result).rejects.toBeInstanceOf(BadRequestError);
     await expect(result).rejects.toThrow("has no approval step configured");
-    expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+    expect(deps.revisable.openRequest).not.toHaveBeenCalled();
   });
 
   test("stores a machine identity requester on machineIdentityId", async () => {
@@ -589,9 +673,8 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
 
     const result = await generate(service, { actor: ActorType.IDENTITY, actorId: "identity-1" });
 
-    expect(deps.approvalRequestDAL.create).toHaveBeenCalledWith(
-      expect.objectContaining({ requesterId: null, machineIdentityId: "identity-1", requesterName: "ci-bot" }),
-      OWN_TX
+    expect(deps.revisable.openRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ requesterUserId: null, machineIdentityId: "identity-1", requesterName: "ci-bot" })
     );
     expect(result).toMatchObject({ committerUserId: null, committerIdentityId: "identity-1" });
   });
@@ -628,25 +711,21 @@ describe("secretChangeRequest reviewApproval", () => {
         projectId: "project-1"
       })
     );
-    expect(deps.approvalRequestDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(deps.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", OWN_TX);
-    expect(deps.approvalRequestApprovalsDAL.findOne).toHaveBeenCalledWith(
-      { stepId: "step-1", approverUserId: "approver-1" },
-      OWN_TX
-    );
-    expect(deps.approvalRequestApprovalsDAL.create).toHaveBeenCalledWith(
-      {
-        stepId: "step-1",
-        approverUserId: "approver-1",
-        decision: ApprovalRequestApprovalDecision.Approved,
-        comment: "ship it"
-      },
-      OWN_TX
+    expect(deps.secretChangeRequestDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(deps.approvalRevisableReviewService.within).toHaveBeenCalledWith(OWN_TX);
+    expect(deps.revisable.review).toHaveBeenCalledWith("request-1", {
+      userId: "approver-1",
+      decision: ApprovalRequestApprovalDecision.Approved,
+      comment: "ship it"
+    });
+    expect(deps.lifecycle.lockRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.revisable.review.mock.invocationCallOrder[0]
     );
 
     expect(queueChangeRequestWebhook).toHaveBeenCalledWith({
       action: ChangeRequestWebhookAction.Reviewed,
-      approvalRequest: APPROVAL_REQUEST,
+      approvalRequest: { ...APPROVAL_REQUEST, steps: [REQUEST_STEP] },
       secretChangeRequest: SECRET_CHANGE_REQUEST,
       policy: POLICY,
       project: PROJECT,
@@ -667,44 +746,17 @@ describe("secretChangeRequest reviewApproval", () => {
     });
   });
 
-  test("updates the reviewer's existing decision instead of adding a second row", async () => {
+  test("passes a rejection without a comment to the domain, which revises the reviewer's decision", async () => {
     const { service, deps } = buildService();
-    deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({ id: "approval-9" });
 
     const result = await review(service, { status: ApprovalStatus.REJECTED, comment: undefined });
 
-    expect(deps.approvalRequestApprovalsDAL.create).not.toHaveBeenCalled();
-    expect(deps.approvalRequestApprovalsDAL.updateById).toHaveBeenCalledWith(
-      "approval-9",
-      { decision: ApprovalRequestApprovalDecision.Rejected, comment: null },
-      OWN_TX
-    );
-    expect(result).toMatchObject({ id: "approval-9", status: ApprovalStatus.REJECTED, comment: null });
-  });
-
-  test("a rejection takes back the request's auto-approval under the request lock", async () => {
-    const { service, deps } = buildService();
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
-
-    await review(service, { status: ApprovalStatus.REJECTED });
-
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith("request-1", { autoApprovedAt: null }, OWN_TX);
-  });
-
-  test("an approval, or a rejection of a request nothing auto-approved, leaves the request as it is", async () => {
-    const approvedOnAutoApproved = buildService();
-    approvedOnAutoApproved.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
-      ...APPROVAL_REQUEST,
-      autoApprovedAt: new Date()
+    expect(deps.revisable.review).toHaveBeenCalledWith("request-1", {
+      userId: "approver-1",
+      decision: ApprovalRequestApprovalDecision.Rejected,
+      comment: undefined
     });
-    await review(approvedOnAutoApproved.service);
-
-    const rejectedOnReviewed = buildService();
-    await review(rejectedOnReviewed.service, { status: ApprovalStatus.REJECTED });
-
-    [approvedOnAutoApproved, rejectedOnReviewed].forEach(({ deps }) => {
-      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
-    });
+    expect(result).toMatchObject({ id: "approval-1", status: ApprovalStatus.REJECTED, comment: null });
   });
 
   test("emits approved only for the review that meets the last required approval, and rejected for a rejection", async () => {
@@ -723,7 +775,7 @@ describe("secretChangeRequest reviewApproval", () => {
         }
       ]
     };
-    completing.deps.approvalRequestDAL.findStepsByRequestId
+    completing.deps.requests.steps
       .mockResolvedValueOnce([REQUEST_STEP])
       .mockResolvedValueOnce([REQUEST_STEP])
       .mockResolvedValueOnce([approvedStep]);
@@ -745,18 +797,16 @@ describe("secretChangeRequest reviewApproval", () => {
   });
 
   test("emits rejected again only when the reviewer's previous decision was not a rejection", async () => {
-    const reRejecting = buildService();
-    reRejecting.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
-      id: "approval-9",
-      decision: ApprovalRequestApprovalDecision.Rejected
-    });
+    const reviewedBefore = (decision: ApprovalRequestApprovalDecision) => [
+      {
+        ...REQUEST_STEP,
+        approvals: [{ id: "approval-9", stepId: "step-1", approverUserId: "approver-1", decision }]
+      }
+    ];
+    const reRejecting = buildService({ requestSteps: reviewedBefore(ApprovalRequestApprovalDecision.Rejected) });
     await review(reRejecting.service, { status: ApprovalStatus.REJECTED, comment: "fix the typo first" });
 
-    const changingMind = buildService();
-    changingMind.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
-      id: "approval-9",
-      decision: ApprovalRequestApprovalDecision.Approved
-    });
+    const changingMind = buildService({ requestSteps: reviewedBefore(ApprovalRequestApprovalDecision.Approved) });
     await review(changingMind.service, { status: ApprovalStatus.REJECTED });
 
     expect(reRejecting.deps.eventEmitter.emit).not.toHaveBeenCalled();
@@ -783,7 +833,7 @@ describe("secretChangeRequest reviewApproval", () => {
     const { service, deps } = buildService();
 
     await expect(review(service, { actorId: "outsider" })).rejects.toBeInstanceOf(ForbiddenRequestError);
-    expect(deps.approvalRequestDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.transaction).not.toHaveBeenCalled();
     expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
 
@@ -793,16 +843,16 @@ describe("secretChangeRequest reviewApproval", () => {
 
     await expect(review(service)).resolves.toMatchObject({ status: ApprovalStatus.APPROVED });
     expect(deps.licenseService.getPlan).not.toHaveBeenCalled();
-    expect(deps.approvalRequestApprovalsDAL.create).toHaveBeenCalledTimes(1);
+    expect(deps.revisable.review).toHaveBeenCalledTimes(1);
   });
 
   test("reads an unknown id or a request of another type as not found", async () => {
     const { service, deps } = buildService();
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce(null);
+    deps.requests.find.mockResolvedValueOnce(null);
     await expect(review(service)).rejects.toBeInstanceOf(NotFoundError);
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
+    deps.requests.find.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
     await expect(review(service)).rejects.toBeInstanceOf(NotFoundError);
 
     deps.secretChangeRequestDAL.findOne.mockResolvedValueOnce(null);
@@ -814,24 +864,24 @@ describe("secretChangeRequest reviewApproval", () => {
 
     await expect(review(service, { actor: ActorType.IDENTITY })).rejects.toThrow("Must be a user");
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
     await expect(review(service)).rejects.toThrow("You can only review open approval requests");
 
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValueOnce({
+    deps.requests.lock.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
     await expect(review(service)).rejects.toThrow("You can only review open approval requests");
-    expect(deps.approvalRequestApprovalsDAL.create).not.toHaveBeenCalled();
+    expect(deps.revisable.review).not.toHaveBeenCalled();
   });
 
   test("refuses a request whose policy is gone", async () => {
     const { service, deps } = buildService();
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({ ...APPROVAL_REQUEST, policyId: null });
+    deps.requests.find.mockResolvedValueOnce({ ...APPROVAL_REQUEST, policyId: null });
     await expect(review(service)).rejects.toThrow("has been deleted");
     expect(deps.secretChangePolicyService.findSecretChangePolicyById).not.toHaveBeenCalled();
 
@@ -847,7 +897,7 @@ describe("secretChangeRequest reviewApproval", () => {
 
   test("refuses a request without a current step", async () => {
     const { service, deps } = buildService();
-    deps.approvalRequestDAL.findStepsByRequestId.mockResolvedValueOnce([]);
+    deps.requests.steps.mockResolvedValueOnce([]);
 
     await expect(review(service)).rejects.toThrow("has no approval step to review");
   });
@@ -901,7 +951,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
 
     const result = await merge(service);
 
-    expect(deps.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", OWN_TX);
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
     expect(detectSecretApprovalCommitConflicts).toHaveBeenCalledWith({ folderId: "folder-1", commits: COMMIT_ROWS });
     expect(deps.kmsDataKeyService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
     expect(applySecretApprovalCommitsV2Bridge).toHaveBeenCalledWith(
@@ -927,10 +977,9 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       { conflicts: "[]", hasMerged: true, statusChangedByUserId: "approver-1", bypassReason: null },
       OWN_TX
     );
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-1",
-      { status: ApprovalRequestStatus.Closed },
-      OWN_TX
+    expect(deps.revisable.merge).toHaveBeenCalledWith("request-1");
+    expect(deps.secretChangeRequestDAL.updateById.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.revisable.merge.mock.invocationCallOrder[0]
     );
     expect(deps.secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith("project-1", OWN_TX);
 
@@ -985,11 +1034,11 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
         stepWith({ approvers: [{ type: ApproverType.Group, id: "group-1" }], approvals: approvedBy("member-1") })
       ]
     });
-    deps.userGroupMembershipDAL.find.mockResolvedValue([{ userId: "member-1" }]);
+    deps.groupMembers["group-1"] = ["member-1"];
     deps.userGroupMembershipDAL.findGroupMembershipsByUserIdInOrg.mockResolvedValue([{ groupId: "group-1" }]);
 
     await expect(merge(service, { actorId: "member-1" })).resolves.toMatchObject({ isMergedViaBypass: false });
-    expect(deps.userGroupMembershipDAL.find).toHaveBeenCalledWith({ groupId: "group-1" });
+    expect(deps.approvalRevisableReviewService.liveApproversOf).toHaveBeenCalledTimes(1);
   });
 
   test("ignores an approval from someone who is not an approver on the step", async () => {
@@ -1071,7 +1120,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
 
   test("refuses when an approval is withdrawn between the checks and the lock", async () => {
     const { service, deps } = buildService({ requestSteps: [stepWith({ approvals: approvedBy("approver-1") })] });
-    deps.approvalRequestDAL.findStepsByRequestId
+    deps.requests.steps
       .mockResolvedValueOnce([stepWith({ approvals: approvedBy("approver-1") })])
       .mockResolvedValueOnce([
         stepWith({
@@ -1089,10 +1138,10 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
     await expect(merge(service)).rejects.toThrow(
       new BadRequestError({ message: "Secret approval request 'slug-1' needs 1 approval(s) on step 1 and has 0." })
     );
-    expect(deps.approvalRequestDAL.findStepsByRequestId).toHaveBeenNthCalledWith(2, "request-1", OWN_TX);
+    expect(deps.approvalLifecycleService.within).toHaveBeenCalledWith(OWN_TX);
     expect(applySecretApprovalCommitsV2Bridge).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.merge).not.toHaveBeenCalled();
   });
 
   test("does not persist a bypass reason on a fully approved merge", async () => {
@@ -1135,7 +1184,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       new BadRequestError({ message: "This secret approval request has already been merged." })
     );
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
@@ -1147,7 +1196,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
 
   test("refuses when the request was closed between the checks and the lock", async () => {
     const { service, deps } = buildService({ requestSteps: [stepWith({ approvals: approvedBy("approver-1") })] });
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValueOnce({
+    deps.requests.lock.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
@@ -1159,10 +1208,10 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
 
   test("reads an unknown id or a request of another type as not found", async () => {
     const { service, deps } = buildService();
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce(null);
+    deps.requests.find.mockResolvedValueOnce(null);
     await expect(merge(service)).rejects.toBeInstanceOf(NotFoundError);
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
+    deps.requests.find.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
     await expect(merge(service)).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -1196,8 +1245,8 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
   test("merges an auto-approved request without a review and without a bypass", async () => {
     const autoApproved = { ...APPROVAL_REQUEST, autoApprovedAt: new Date("2026-03-01") };
     const { service, deps } = buildService();
-    deps.approvalRequestDAL.findById.mockResolvedValue(autoApproved);
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(autoApproved);
+    deps.requests.find.mockResolvedValue(autoApproved);
+    deps.requests.lock.mockResolvedValue(autoApproved);
 
     await expect(merge(service, { actorId: "user-1" })).resolves.toMatchObject({
       isMergedViaBypass: false,
@@ -1208,7 +1257,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
 
   test("refuses when the auto-approval read before the lock is not on the locked request", async () => {
     const { service, deps } = buildService();
-    deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+    deps.requests.find.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
 
     await expect(merge(service)).rejects.toThrow("needs 1 approval(s) on step 1 and has 0");
     expect(applySecretApprovalCommitsV2Bridge).not.toHaveBeenCalled();
@@ -1251,13 +1300,10 @@ describe("secretChangeRequest updateApprovalStatus", () => {
     const result = await setStatus(service);
 
     expect(deps.licenseService.getPlan).toHaveBeenCalledWith("org-1");
-    expect(deps.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", OWN_TX);
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
     expect(deps.secretChangeRequestDAL.findOne).toHaveBeenCalledWith({ approvalRequestId: "request-1" }, OWN_TX);
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-1",
-      { status: ApprovalRequestStatus.Closed },
-      OWN_TX
-    );
+    expect(deps.revisable.close).toHaveBeenCalledWith("request-1");
+    expect(deps.revisable.reopen).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).toHaveBeenCalledWith(
       "change-1",
       { statusChangedByUserId: "approver-1" },
@@ -1287,15 +1333,16 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   test("reopens a closed request", async () => {
     const { service, deps } = buildService();
     const closed = { ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed };
-    deps.approvalRequestDAL.findById.mockResolvedValue(closed);
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(closed);
+    deps.requests.find.mockResolvedValue(closed);
+    deps.requests.lock.mockResolvedValue(closed);
 
     await expect(setStatus(service, { status: RequestState.Open })).resolves.toMatchObject({
       status: ApprovalRequestStatus.Open
     });
-    expect(deps.approvalPolicyDAL.findByIdForShare).toHaveBeenCalledWith("policy-1", OWN_TX);
-    expect(deps.approvalPolicyDAL.findByIdForShare.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]
+    expect(deps.revisable.reopen).toHaveBeenCalledWith("request-1");
+    expect(deps.policyLocks.lockForShare).toHaveBeenCalledWith("policy-1");
+    expect(deps.policyLocks.lockForShare.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.lifecycle.lockRequest.mock.invocationCallOrder[0]
     );
     expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
       expect.objectContaining({ action: ChangeRequestWebhookAction.Reopened })
@@ -1315,8 +1362,8 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   ])("refuses to reopen when %s", async (_, currentPolicy) => {
     const { service, deps } = buildService();
     const closed = { ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed };
-    deps.approvalRequestDAL.findById.mockResolvedValue(closed);
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(closed);
+    deps.requests.find.mockResolvedValue(closed);
+    deps.requests.lock.mockResolvedValue(closed);
     deps.folderDAL.findSecretPathByFolderIds.mockResolvedValue([
       { environmentSlug: "dev", environmentName: "Development", path: "/service" }
     ]);
@@ -1326,7 +1373,7 @@ describe("secretChangeRequest updateApprovalStatus", () => {
       name: "ReopenChangeRequestPolicyChanged",
       message: `This change request cannot be reopened because its folder is now at path "/service", which the change policy "${POLICY.name}" no longer covers. Create a new change request instead.`
     });
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.reopen).not.toHaveBeenCalled();
     expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
 
@@ -1342,12 +1389,12 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   test("refuses when the policy is deleted while the reopen waits on its lock", async () => {
     const { service, deps } = buildService();
     const closed = { ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed };
-    deps.approvalRequestDAL.findById.mockResolvedValue(closed);
-    deps.approvalPolicyDAL.findByIdForShare.mockResolvedValueOnce(undefined);
+    deps.requests.find.mockResolvedValue(closed);
+    deps.policyLocks.lockForShare.mockResolvedValueOnce(undefined);
 
     await expect(setStatus(service, { status: RequestState.Open })).rejects.toThrow("has been deleted");
-    expect(deps.approvalRequestDAL.findByIdForUpdate).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.requests.lock).not.toHaveBeenCalled();
+    expect(deps.revisable.reopen).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
     expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
@@ -1355,11 +1402,11 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   test("refuses when the locked request no longer belongs to the policy", async () => {
     const { service, deps } = buildService();
     const closed = { ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed };
-    deps.approvalRequestDAL.findById.mockResolvedValue(closed);
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValueOnce({ ...closed, policyId: null });
+    deps.requests.find.mockResolvedValue(closed);
+    deps.requests.lock.mockResolvedValueOnce({ ...closed, policyId: null });
 
     await expect(setStatus(service, { status: RequestState.Open })).rejects.toThrow("has been deleted");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.reopen).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
     expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
@@ -1369,7 +1416,7 @@ describe("secretChangeRequest updateApprovalStatus", () => {
     deps.licenseService.setPlan("org-1", { secretApproval: false });
 
     await expect(setStatus(service, { status: RequestState.Open })).rejects.toThrow("plan restriction");
-    expect(deps.approvalRequestDAL.findById).not.toHaveBeenCalled();
+    expect(deps.requests.find).not.toHaveBeenCalled();
 
     await expect(setStatus(service)).resolves.toMatchObject({ status: ApprovalRequestStatus.Closed });
   });
@@ -1377,10 +1424,10 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   test("reads an unknown id or a request of another type as not found", async () => {
     const { service, deps } = buildService();
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce(null);
+    deps.requests.find.mockResolvedValueOnce(null);
     await expect(setStatus(service)).rejects.toBeInstanceOf(NotFoundError);
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
+    deps.requests.find.mockResolvedValueOnce({ ...APPROVAL_REQUEST, type: ApprovalPolicyType.PamAccess });
     await expect(setStatus(service)).rejects.toBeInstanceOf(NotFoundError);
   });
 
@@ -1391,7 +1438,7 @@ describe("secretChangeRequest updateApprovalStatus", () => {
 
     deps.secretChangePolicyService.findSecretChangePolicyById.mockResolvedValueOnce(null);
     await expect(setStatus(service)).rejects.toThrow("has been deleted");
-    expect(deps.approvalRequestDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("lets a project admin, the requester and a group member change the status but not a stranger", async () => {
@@ -1423,18 +1470,18 @@ describe("secretChangeRequest updateApprovalStatus", () => {
 
     await expect(setStatus(service, { status: RequestState.Open })).rejects.toThrow("Approval request is already open");
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
     await expect(setStatus(service)).rejects.toThrow("Approval request is already closed");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.close).not.toHaveBeenCalled();
   });
 
   test("gives up when the request changed between the checks and the lock", async () => {
     const { service, deps } = buildService();
 
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValueOnce({
+    deps.requests.lock.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
@@ -1444,7 +1491,7 @@ describe("secretChangeRequest updateApprovalStatus", () => {
       .mockResolvedValueOnce(SECRET_CHANGE_REQUEST)
       .mockResolvedValueOnce({ ...SECRET_CHANGE_REQUEST, hasMerged: true });
     await expect(setStatus(service)).rejects.toThrow("Approval request has been merged");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.close).not.toHaveBeenCalled();
     expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
 
@@ -1492,7 +1539,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
         orgId: "org-1",
         projectId: "project-1",
         requesterId: "user-1",
-        tx: PRIMARY,
+        readFrom: ReadFrom.Primary,
         ctx: {
           requester: { email: null },
           request: {
@@ -1512,28 +1559,15 @@ describe("secretChangeRequest submitAutoApproval", () => {
       })
     );
     expect(deps.autoApprovalService.evaluate.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.approvalRequestDAL.transaction.mock.invocationCallOrder[0]
+      deps.secretChangeRequestDAL.transaction.mock.invocationCallOrder[0]
     );
-    expect(deps.approvalPolicyDAL.findByIdForShare).toHaveBeenCalledWith("policy-1", OWN_TX);
-    expect(deps.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", OWN_TX);
-    expect(deps.approvalPolicyDAL.findByIdForShare.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]
+    expect(deps.policyLocks.lockForShare).toHaveBeenCalledWith("policy-1");
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(deps.policyLocks.lockForShare.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.requests.lock.mock.invocationCallOrder[0]
     );
-    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith(
-      {
-        policyId: "policy-1",
-        connectionId: "connection-1",
-        subject: "submitted-ticket",
-        stableId: "10001",
-        recordId: "PAY-1"
-      },
-      OWN_TX
-    );
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-1",
-      { autoApprovalEvidence: evidenceFor("rule-2"), autoApprovedAt: expect.any(Date) as Date },
-      OWN_TX
-    );
+    expect(deps.approvalRevisableReviewService.within).toHaveBeenCalledWith(OWN_TX);
+    expect(deps.revisable.recordAutoApproval).toHaveBeenCalledWith("request-1", evidenceFor("rule-2"));
     expect(result).toMatchObject({
       projectId: "project-1",
       orgId: "org-1",
@@ -1562,9 +1596,9 @@ describe("secretChangeRequest submitAutoApproval", () => {
     };
     const record = { connectionId: "connection-1", subject: "submitted-ticket", stableId: "10001", recordId: "PAY-1" };
     await isRecordUsed(record);
-    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith(
+    expect(deps.approvalRevisableReviewService.isAutoApprovalRecordUsed).toHaveBeenCalledWith(
       { policyId: "policy-1", ...record },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
   });
 
@@ -1574,12 +1608,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
     const result = await submit(service);
 
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-1",
-      { autoApprovalEvidence: evidenceFor(null) },
-      OWN_TX
-    );
-    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).toHaveBeenCalledWith("request-1", evidenceFor(null));
     expect(result).toMatchObject({
       isApproved: false,
       autoApprovedAt: null,
@@ -1601,7 +1630,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
     await expect(submit(service, { actorOrgId: "org-2" })).rejects.toBeInstanceOf(NotFoundError);
 
     const byIdentity = { ...APPROVAL_REQUEST, requesterId: null, machineIdentityId: "identity-1" };
-    deps.approvalRequestDAL.findById.mockResolvedValue(byIdentity);
+    deps.requests.find.mockResolvedValue(byIdentity);
     await expect(submit(service, { actor: ActorType.IDENTITY, actorId: "identity-1" })).rejects.toBeInstanceOf(
       ForbiddenRequestError
     );
@@ -1610,7 +1639,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
   test("refuses a request that is closed, merged or already auto-approved before calling anything", async () => {
     const closed = buildAutoApprovalService();
-    closed.deps.approvalRequestDAL.findById.mockResolvedValue({
+    closed.deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
@@ -1621,12 +1650,12 @@ describe("secretChangeRequest submitAutoApproval", () => {
     await expect(submit(merged.service)).rejects.toThrow("already been merged");
 
     const approved = buildAutoApprovalService();
-    approved.deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+    approved.deps.requests.find.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
     await expect(submit(approved.service)).rejects.toThrow("already auto-approved");
 
     [closed, merged, approved].forEach(({ deps }) => {
       expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
-      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+      expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
     });
   });
 
@@ -1638,7 +1667,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
     await expect(submit(service)).rejects.toThrow("An approver rejected this secret approval request");
     expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("refuses a request its approvers already approved before calling anything", async () => {
@@ -1649,23 +1678,23 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
     await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
     expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("refuses when the approvers approved the request between the checks and the lock", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.findStepsByRequestId
+    deps.requests.steps
       .mockResolvedValueOnce([REQUEST_STEP])
       .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [APPROVED_REVIEW] }]);
 
     await expect(submit(service)).rejects.toThrow("already has the approvals it needs");
-    expect(deps.approvalRequestDAL.findStepsByRequestId).toHaveBeenNthCalledWith(2, "request-1", OWN_TX);
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("counts an approval from a member who joined an approver group while the rules ran", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.findStepsByRequestId
+    deps.requests.steps
       .mockResolvedValueOnce([REQUEST_STEP])
       .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [{ ...APPROVED_REVIEW, approverUserId: "member-2" }] }]);
     deps.userGroupMembershipDAL.find
@@ -1677,7 +1706,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
       { $in: { groupId: ["group-1"] } },
       { tx: OWN_TX }
     );
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("still checks a request whose approvals don't yet meet a step", async () => {
@@ -1695,19 +1724,19 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
   test("refuses when an approver rejected the request between the checks and the lock", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.findStepsByRequestId
+    deps.requests.steps
       .mockResolvedValueOnce([REQUEST_STEP])
       .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [REJECTED_REVIEW] }]);
 
     await expect(submit(service)).rejects.toThrow("An approver rejected this secret approval request");
-    expect(deps.approvalRequestDAL.findStepsByRequestId).toHaveBeenNthCalledWith(2, "request-1", OWN_TX);
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
   test("refuses a request a check already left to its approvers before calling anything", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.findById.mockResolvedValue({
+    deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: evidenceFor(null)
     });
@@ -1717,18 +1746,18 @@ describe("secretChangeRequest submitAutoApproval", () => {
     );
     expect(deps.autoApprovalService.parseInputValues).not.toHaveBeenCalled();
     expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("refuses when another check stored its result between the checks and the lock", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+    deps.requests.lock.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: evidenceFor(null)
     });
 
     await expect(submit(service)).rejects.toThrow("already checked against its auto-approval rules");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("refuses a request whose policy is gone or has no auto-approval rules", async () => {
@@ -1749,15 +1778,16 @@ describe("secretChangeRequest submitAutoApproval", () => {
       .mockResolvedValueOnce(new Map([["policy-1", { inputs: [], rules: [TICKETLESS_RULE] }]]));
 
     await expect(submit(service)).rejects.toThrow("changed while this request was being checked");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 
   test("refuses when another request claimed the ticket first", async () => {
     const { service, deps } = buildAutoApprovalService();
-    deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord.mockResolvedValue(true);
+    deps.revisable.recordAutoApproval.mockRejectedValue(
+      new RuleViolationError({ message: "Jira ticket PAY-1 was just used for another request" })
+    );
 
     await expect(submit(service)).rejects.toThrow("Jira ticket PAY-1 was just used for another request");
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
   test("checks the rules that need no form field when the opener submits none", async () => {
@@ -1772,7 +1802,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
   });
 
   test("refuses a submission without a form field when every rule reads one, before calling anything", async () => {
-    const { service, deps } = buildService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    const { service, deps } = buildService({ storedAutoApproval: TICKET_ONLY_AUTO_APPROVAL });
 
     await expect(submit(service, { autoApprovalInputs: [{ ...TICKET_VALUE, value: "" }] })).rejects.toThrow(
       "checks a request form field, such as a Jira ticket. Enter one and submit again."
@@ -1793,23 +1823,23 @@ describe("secretChangeRequest submitAutoApproval", () => {
 
     [malformed, stranger].forEach(({ deps }) => {
       expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
-      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+      expect(deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
     });
   });
 
   test("refuses when the request was closed or its policy deleted between the checks and the lock", async () => {
     const closed = buildAutoApprovalService();
-    closed.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+    closed.deps.requests.lock.mockResolvedValue({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
     await expect(submit(closed.service)).rejects.toBeInstanceOf(BadRequestError);
-    expect(closed.deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(closed.deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
 
     const deleted = buildAutoApprovalService();
-    deleted.deps.approvalPolicyDAL.findByIdForShare.mockResolvedValue(undefined);
+    deleted.deps.policyLocks.lockForShare.mockResolvedValue(undefined);
     await expect(submit(deleted.service)).rejects.toThrow("has been deleted");
-    expect(deleted.deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deleted.deps.revisable.recordAutoApproval).not.toHaveBeenCalled();
   });
 });
 
@@ -1951,7 +1981,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       ]
     };
     const { service, deps, hasRole } = buildDetailsService();
-    deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovalEvidence: aiEvidence });
+    deps.requests.find.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovalEvidence: aiEvidence });
 
     const forApprover = await details(service);
     expect(forApprover).not.toHaveProperty("autoApprovalEvidence");
@@ -1982,7 +2012,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect((await details(service, { actorId: "reader-1" })).autoApproval).toBeUndefined();
 
     const approvedAt = new Date("2026-03-01");
-    deps.approvalRequestDAL.findById.mockResolvedValue({
+    deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: evidenceFor("rule-2"),
       autoApprovedAt: approvedAt
@@ -1994,13 +2024,13 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       rules: []
     });
 
-    deps.approvalRequestDAL.findById.mockResolvedValue(APPROVAL_REQUEST);
+    deps.requests.find.mockResolvedValue(APPROVAL_REQUEST);
     expect((await details(service)).autoApproval).toBeUndefined();
 
     const requesterApproves = buildDetailsService({
       requestSteps: [{ ...REQUEST_STEP, approvers: [{ type: ApproverType.User, id: "user-1" }] }]
     });
-    requesterApproves.deps.approvalRequestDAL.findById.mockResolvedValue({
+    requesterApproves.deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: aiEvidence
     });
@@ -2035,8 +2065,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
   test("asks the opener for a form field only when every rule reads one", async () => {
     const inputsOnly = buildDetailsService({
-      storedAutoApproval: STORED_AUTO_APPROVAL,
-      hasRuleWithoutInputs: false,
+      storedAutoApproval: TICKET_ONLY_AUTO_APPROVAL,
       requestSteps: [REQUEST_STEP]
     });
 
@@ -2058,7 +2087,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
   test("offers no second check once one stored its result, and says whether it failed", async () => {
     const failed = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
-    failed.deps.approvalRequestDAL.findById.mockResolvedValue({
+    failed.deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: evidenceFor(null)
     });
@@ -2070,7 +2099,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect((await details(failed.service)).hasFailedAutoApproval).toBe(true);
 
     const approved = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
-    approved.deps.approvalRequestDAL.findById.mockResolvedValue({
+    approved.deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       autoApprovalEvidence: evidenceFor("rule-2"),
       autoApprovedAt: new Date()
@@ -2088,13 +2117,13 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     const noRules = buildDetailsService();
 
     const closed = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
-    closed.deps.approvalRequestDAL.findById.mockResolvedValue({
+    closed.deps.requests.find.mockResolvedValue({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
 
     const approved = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
-    approved.deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+    approved.deps.requests.find.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
 
     const rejected = buildDetailsService({
       storedAutoApproval: STORED_AUTO_APPROVAL,
@@ -2120,7 +2149,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
     await expect(details(service, { actor: ActorType.SERVICE })).rejects.toThrow("Cannot use service token");
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce(null);
+    deps.requests.find.mockResolvedValueOnce(null);
     await expect(details(service)).rejects.toBeInstanceOf(NotFoundError);
 
     deps.folderDAL.findSecretPathByFolderIds.mockResolvedValueOnce([]);
@@ -2149,7 +2178,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
     await expect(details(service, { actorId: "user-1" })).resolves.toMatchObject({ id: "request-1" });
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       requesterId: null,
       machineIdentityId: "identity-1",
@@ -2166,7 +2195,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
   test("masks the values once the request is closed for an approver without read access", async () => {
     const { service, deps } = buildDetailsService();
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
@@ -2193,7 +2222,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
   test("still answers when the policy was deleted and when the requesting user is gone", async () => {
     const { service, deps } = buildDetailsService();
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce({
+    deps.requests.find.mockResolvedValueOnce({
       ...APPROVAL_REQUEST,
       policyId: null,
       requesterId: "ghost-1",
@@ -2281,9 +2310,9 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
     deps.secretChangeRequestDAL.findCommitsBySecretChangeIds.mockResolvedValue([
       { id: "commit-1", op: "create", secretId: null, secretChangeId: "change-1" }
     ]);
-    deps.approvalPolicyDAL.findBypassersByPolicyIds.mockResolvedValue({
-      "policy-1": [{ type: ApproverType.Group, id: "group-2" }]
-    });
+    deps.approvalReads.listPoliciesByIds.mockResolvedValue([
+      { id: "policy-1", bypassers: [{ type: ApproverType.Group, id: "group-2" }] }
+    ]);
     deps.userGroupMembershipDAL.find.mockResolvedValue([
       { groupId: "group-1", userId: "member-1" },
       { groupId: "group-1", userId: "approver-1" },
@@ -2296,9 +2325,9 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
 
     expect(deps.secretChangeRequestDAL.findByProjectId).toHaveBeenCalledWith(filter);
     expect(deps.folderDAL.findSecretPathByFolderIds).toHaveBeenCalledWith("project-1", ["folder-1"]);
-    expect(deps.approvalRequestDAL.findStepsByRequestIds).toHaveBeenCalledWith(["request-1"]);
+    expect(deps.approvalReads.listRequestsByIds).toHaveBeenCalledWith(["request-1"]);
     expect(deps.secretChangeRequestDAL.findCommitsBySecretChangeIds).toHaveBeenCalledWith(["change-1"]);
-    expect(deps.approvalPolicyDAL.findBypassersByPolicyIds).toHaveBeenCalledWith(["policy-1"]);
+    expect(deps.approvalReads.listPoliciesByIds).toHaveBeenCalledWith(["policy-1"]);
     expect(deps.userGroupMembershipDAL.find).toHaveBeenCalledWith({
       $in: { groupId: expect.arrayContaining(["group-1", "group-2"]) as string[] }
     });
@@ -2427,13 +2456,13 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
     });
 
     const result = await service.getSecretApprovals(listDto);
-    expect(deps.approvalPolicyDAL.findBypassersByPolicyIds).toHaveBeenCalledWith([]);
+    expect(deps.approvalReads.listPoliciesByIds).toHaveBeenCalledWith([]);
     expect(result.approvals[0].policyId).toBeNull();
     expect(result.approvals[0].policy).toMatchObject({ id: "", approvals: 1, deletedAt: expect.any(Date) as Date });
 
-    deps.approvalRequestDAL.findStepsByRequestIds.mockClear();
+    deps.approvalReads.listRequestsByIds.mockClear();
     await expect(service.getSecretApprovals(listDto)).resolves.toEqual({ approvals: [], totalCount: 0 });
-    expect(deps.approvalRequestDAL.findStepsByRequestIds).not.toHaveBeenCalled();
+    expect(deps.approvalReads.listRequestsByIds).not.toHaveBeenCalled();
   });
 
   test("counts through the DAL with the caller's access filter", async () => {
@@ -2480,20 +2509,18 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
 
     const result = await create(service, CALLER_TX);
 
-    expect(deps.approvalRequestDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.transaction).not.toHaveBeenCalled();
     expect(deps.secretChangePolicyService.findSecretChangePolicyById).toHaveBeenCalledWith("policy-1", CALLER_TX);
     expect(deps.projectDAL.findById).toHaveBeenCalledWith("project-1", CALLER_TX);
     expect(resolveRequester).toHaveBeenCalledWith(ActorType.USER, "user-1", CALLER_TX);
-    expect(deps.approvalRequestDAL.create).toHaveBeenCalledWith(
+    expect(deps.approvalRevisableReviewService.within).toHaveBeenCalledWith(CALLER_TX);
+    expect(deps.revisable.openRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: "project-1",
         organizationId: "org-1",
-        policyId: "policy-1",
-        type: ApprovalPolicyType.SecretChange,
-        status: ApprovalRequestStatus.Open,
-        requesterId: "user-1"
-      }),
-      CALLER_TX
+        policy: expect.objectContaining({ id: "policy-1", type: ApprovalPolicyType.SecretChange }) as unknown,
+        requesterUserId: "user-1"
+      })
     );
     expect(deps.secretChangeRequestDAL.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2542,7 +2569,7 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
       commits: [{ op: SecretOperations.Delete, key: "OLD_KEY", secretId: "secret-2" }]
     } as unknown as Parameters<ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]>[0]);
 
-    expect(deps.approvalRequestDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(deps.secretChangeRequestDAL.transaction).toHaveBeenCalledTimes(1);
     expect(deps.secretChangeRequestDAL.create).toHaveBeenCalledWith(expect.anything(), OWN_TX);
     expect(deps.secretChangeRequestDAL.insertApprovalSecretV2Tags).not.toHaveBeenCalled();
   });
@@ -2584,7 +2611,7 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
       projectId: "project-1"
     });
     await expect(create(service, CALLER_TX)).rejects.toThrow("has no approval step configured");
-    expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+    expect(deps.revisable.openRequest).not.toHaveBeenCalled();
   });
 
   test("refuses a value over the size limit when the request is opened, not only at merge, and never a delete", async () => {
@@ -2604,7 +2631,7 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
           CALLER_TX
         )
       ).rejects.toThrow("The value of secret 'BIG'");
-      expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+      expect(deps.revisable.openRequest).not.toHaveBeenCalled();
 
       await expect(
         service.createSecretApprovalRequestV2Bridge(
@@ -2668,12 +2695,13 @@ describe("secretChangeRequest createSecretApprovalSideEffects", () => {
 
     await service.createSecretApprovalSideEffects({ ...SIDE_EFFECTS_DTO, tx: CALLER_TX });
 
-    expect(deps.approvalRequestDAL.findById).toHaveBeenCalledWith("request-1", CALLER_TX);
+    expect(deps.approvalLifecycleService.within).toHaveBeenCalledWith(CALLER_TX);
+    expect(deps.lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
     expect(deps.secretChangeRequestDAL.findOne).toHaveBeenCalledWith({ approvalRequestId: "request-1" }, CALLER_TX);
     expect(deps.secretChangePolicyService.findSecretChangePolicyById).toHaveBeenCalledWith("policy-1", CALLER_TX);
     expect(deps.projectDAL.findById).toHaveBeenCalledWith("project-1", CALLER_TX);
     expect(runSecretChangeRequestSideEffects).toHaveBeenCalledWith({
-      approvalRequest: APPROVAL_REQUEST,
+      approvalRequest: { ...APPROVAL_REQUEST, steps: [REQUEST_STEP] },
       secretChangeRequest: SECRET_CHANGE_REQUEST,
       policy: POLICY,
       project: PROJECT,
@@ -2691,7 +2719,7 @@ describe("secretChangeRequest createSecretApprovalSideEffects", () => {
   test("reads an unknown request as not found and refuses one whose policy is gone", async () => {
     const { service, deps } = buildService();
 
-    deps.approvalRequestDAL.findById.mockResolvedValueOnce(null);
+    deps.requests.find.mockResolvedValueOnce(null);
     await expect(service.createSecretApprovalSideEffects(SIDE_EFFECTS_DTO)).rejects.toBeInstanceOf(NotFoundError);
 
     deps.secretChangePolicyService.findSecretChangePolicyById.mockResolvedValueOnce(null);
