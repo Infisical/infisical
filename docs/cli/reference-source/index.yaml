@@ -9,6 +9,7 @@ groups:
   - gateway
   - init
   - kmip
+  - kms
   - login
   - logout
   - migrate-config

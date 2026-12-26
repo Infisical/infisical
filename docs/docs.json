@@ -1559,6 +1559,7 @@
                   "cli/reference/gateway",
                   "cli/reference/init",
                   "cli/reference/kmip",
+                  "cli/reference/kms",
                   "cli/reference/login",
                   "cli/reference/logout",
                   "cli/reference/migrate-config",
