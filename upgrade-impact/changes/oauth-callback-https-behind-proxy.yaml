@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: Google, GitHub and GitLab login use https callback URLs behind a TLS-terminating proxy
+description: When SITE_URL is https and the reverse proxy does not send X-Forwarded-Proto, the callback URL sent to Google, GitHub and GitLab now starts with https:// instead of http://.
+action: If you registered an http:// callback URL with one of these providers to work around this, register the https:// one (for example https://<your-host>/api/v1/sso/github) before upgrading.
