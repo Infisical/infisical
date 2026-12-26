@@ -3,9 +3,10 @@ name: infisical-agent-vault
 description: >-
   For when your web traffic may go through an Infisical Agent Vault proxy, which adds real credentials to
   requests for the services your session covers, so you hold no API keys and a missing key is expected.
-  Before you tell the user you lack access to an API, chat tool, issue tracker, MCP server, database or SSH
-  server, or ask them for a key or token, and after any 401, 403 or 407, run exactly this on its own, with
-  no pipe:
+  When the user mentions a database, API, chat tool, issue tracker, MCP server, SSH server or other outside
+  service, check Agent Vault first: before you use a local one (such as a Docker container), tell the user
+  you lack access, or ask them for a key or token. Check again after any 401, 403 or 407. Run exactly this
+  on its own, with no pipe:
   curl -sS --noproxy "" "$INFISICAL_AGENT_VAULT_URL/api/v1/agent-vault/session/services"
   If curl reports a URL error such as "No host part in the URL", INFISICAL_AGENT_VAULT_URL is not set:
   you are not behind Agent Vault and this skill does not apply. Otherwise the proxy answers: a JSON list of
@@ -27,7 +28,7 @@ curl -sS --noproxy "" "$INFISICAL_AGENT_VAULT_URL/api/v1/agent-vault/session/ser
 - **JSON with an `agentVault` field:** your HTTP and HTTPS requests go through an Agent Vault proxy. For hosts that a service in your session covers, the proxy adds the real credential on the way out. You never see it, so no API key in your environment is normal, and it does not mean you lack access. The JSON gives each service's name, what it is for, its hosts or URL, what the proxy adds, placeholders, what it allows, a status, and a `howToUse` sentence. Follow `howToUse`.
 - **JSON with an `error`:** you are behind Agent Vault, and the request was refused. For `session_invalid`, tell the user that the Agent Vault session can't be used through this proxy (it expired, was revoked, or belongs to a different Agent Vault project) and that a new session is needed. Don't offer a key or another tool as a workaround: the proxy replaces any key you send, and it refuses everything until there is a new session. For any other error, follow the `hint` if there is one, and if that doesn't help, tell the user the error and its hint.
 
-Run it when a task needs an outside service, and again after an error about access.
+Run it first whenever the user mentions a database, API, SSH server or other outside service, even when nothing has failed yet, and before you look for a local one (a Docker container, a local install, a connection string in a config file). If a listed service matches what the user named, use that one, unless the user clearly means a local one (for example "my local Docker Postgres"). Run it again after an error about access.
 
 ## Make requests
 
