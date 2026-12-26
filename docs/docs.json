@@ -1574,6 +1574,7 @@
                     "expanded": true,
                     "pages": [
                       "cli/reference/secrets-manager",
+                      "cli/reference/secrets-manager/airlock",
                       "cli/reference/secrets-manager/dynamic-secrets",
                       "cli/reference/secrets-manager/environments",
                       "cli/reference/secrets-manager/folders",
