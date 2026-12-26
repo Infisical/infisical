@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: Certificate Authorities, Policies, and Profiles require per-resource Admin or Operator access
-description: Certificate Manager Product Admins no longer get implicit Admin or Operator access on Certificate Authorities, Certificate Policies, and Certificate Profiles they hold no role on. The migration makes existing permanent Product Admins (users, machine identities, and groups) Admins on existing items, and everyone else starts with Read access.
-action: After upgrading, grant Admin or Operator access under Manage Access (or the resource access API) to temporary Product Admins, custom project role holders, newly added Product Admins, and Terraform machine identities that need to change these items. An item created by a previous-version pod during the rolling deploy has no Admin, so have a Product Admin claim it with "Get admin access".
