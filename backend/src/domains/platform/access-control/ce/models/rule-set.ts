@@ -98,8 +98,9 @@ export class RuleSet<TRule extends TRuleLike = TRuleLike> {
     return [...this.list];
   }
 
-  // Where both match, `later` wins.
-  then(later: RuleSet<TRule>): RuleSet<TRule> {
+  // Where both match, `later` wins. Not named `then`: a method of that name makes every RuleSet a thenable, so
+  // returning one from an async function or passing it to `await` would call it with the promise callbacks.
+  followedBy(later: RuleSet<TRule>): RuleSet<TRule> {
     return new RuleSet<TRule>([...this.list, ...later.list]);
   }
 

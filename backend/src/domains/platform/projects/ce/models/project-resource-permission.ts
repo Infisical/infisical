@@ -73,8 +73,8 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     const base =
       project && roles.projectMemberRules ? RuleSet.of(asRules(roles.projectMemberRules())) : RuleSet.empty();
     const held = RuleSet.merge(grants.active().map((grant) => asRules(roles.rulesFor(grant))));
-    const withGrants = base.then(held);
-    const rules = isProjectAdmin ? withGrants.then(RuleSet.of(asRules(roles.projectAdminRules()))) : withGrants;
+    const withGrants = base.followedBy(held);
+    const rules = isProjectAdmin ? withGrants.followedBy(RuleSet.of(asRules(roles.projectAdminRules()))) : withGrants;
     return new ProjectResourcePermission<T>(
       narrowToOauthScopes(rules, roles, oauthScopes),
       grants,
@@ -96,7 +96,7 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     const base =
       project && roles.projectMemberRules ? RuleSet.of(asRules(roles.projectMemberRules())) : RuleSet.empty();
     return new ProjectResourcePermission<T>(
-      narrowToOauthScopes(base.then(RuleSet.of(asRules(roles.projectAdminRules()))), roles, oauthScopes),
+      narrowToOauthScopes(base.followedBy(RuleSet.of(asRules(roles.projectAdminRules()))), roles, oauthScopes),
       ActorGrants.empty(),
       true,
       true,
