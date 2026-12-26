@@ -1,0 +1,26 @@
+---
+title: "Deploy Infisical on Weeny Cloud"
+sidebarTitle: "Weeny Cloud"
+description: "Deploy Infisical, PostgreSQL, and Redis on a Weeny Cloud VM."
+---
+
+Use Weeny Cloud if you want to host Infisical at a private HTTPS address. Weeny Cloud runs Infisical, PostgreSQL, and Redis on the same server.
+
+## Prerequisites
+
+- A [Weeny Cloud server](https://weeny.cloud/docs#quickstart) that meets the [Docker Compose system requirements](/self-hosting/deployment-options/docker-compose#system-requirements)
+
+## Deployment steps
+
+<Steps>
+  <Step>
+    [Deploy Infisical on Weeny Cloud](https://weeny.cloud/deploy/infisical).
+  </Step>
+  <Step>
+    Open the private HTTPS address and create the first administrator account.
+  </Step>
+</Steps>
+
+## Backups
+
+Back up the encryption key in `/data/infisical/config.env` along with the database.
