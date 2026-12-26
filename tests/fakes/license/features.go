@@ -43,6 +43,7 @@ var (
 	MaxSansPerCertificate        = Feature{V2: "max_sans_per_certificate", V1: "maxSansPerCertificate"}
 	MaxWildcardCertificates      = Feature{V2: "max_wildcard_certificates", V1: "maxWildcardCertificates"}
 	OIDCSSO                      = Feature{V2: "oidc_sso", V1: "oidcSSO"}
+	OrgRateLimit                 = Feature{V2: "org_rate_limit", V1: "rateLimits.orgLimit"}
 	PAM                          = Feature{V2: "pam", V1: "pam"}
 	PAMEnterpriseAlerting        = Feature{V2: "pam_enterprise_alerting", V1: "pamEnterpriseAlerting"}
 	PITRecovery                  = Feature{V2: "pit_recovery", V1: "pitRecovery"}
@@ -128,6 +129,7 @@ var All = []Feature{
 	MaxSansPerCertificate,
 	MaxWildcardCertificates,
 	OIDCSSO,
+	OrgRateLimit,
 	PAM,
 	PAMEnterpriseAlerting,
 	PITRecovery,

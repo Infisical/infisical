@@ -38,5 +38,6 @@ export const verifyAuth =
       throw new UnauthorizedError({ name: `${req.url} Unauthorized Access, no organization found in request` });
     }
 
+    req.isAuthVerified = true;
     done();
   };

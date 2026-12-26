@@ -62,9 +62,12 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
   const {
     SECRET_READ_ORG_BUDGET_MODE: mode,
     SECRET_READ_ORG_BUDGET: budget,
-    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: secretsPerCredit
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: secretsPerCredit,
+    isProductionMode,
+    isCloud
   } = getConfig();
-  if (mode === "off" || !server.hasDecorator("createRateLimit")) {
+  // A per-organization budget only matters on multi-tenant Infisical Cloud, whether or not rate limiting is on.
+  if (mode === "off" || !(isProductionMode && isCloud)) {
     server.decorate("secretsOrgBudget", () => noBudget);
     return;
   }

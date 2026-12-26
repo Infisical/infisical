@@ -78,7 +78,8 @@ export const secretReadConcurrencyLimit = fp(async (server) => {
 
   const isEnforced = mode === "enforce";
   const budget = computeSecretReadBudget(appCfg, isEnforced);
-  const isMultiTenant = server.hasDecorator("createRateLimit");
+  // Infisical Cloud is the multi-tenant deployment; RATE_LIMIT_ENABLED can turn rate limiting on for a single tenant too.
+  const isMultiTenant = appCfg.isProductionMode && appCfg.isCloud;
   const orgCapacity = isMultiTenant && budget > 0 ? Math.max(1, Math.floor(budget * ORG_SHARE_OF_BUDGET)) : 0;
   let used = 0;
   let peakUsed = 0;

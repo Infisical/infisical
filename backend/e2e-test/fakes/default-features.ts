@@ -43,7 +43,8 @@ export const getDefaultOnPremFeatures = () => {
     rateLimits: {
       readLimit: 60,
       writeLimit: 200,
-      secretsLimit: 40
+      secretsLimit: 40,
+      orgLimit: null
     },
     kmsPqc: false,
     enforceMfa: false,

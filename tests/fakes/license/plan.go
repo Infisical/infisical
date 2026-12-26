@@ -32,9 +32,9 @@ func Enterprise() Plan {
 	for _, f := range All {
 		features[f.V2] = valueFor(f)
 	}
-	// Explicit rather than left to valueFor's name heuristic, because these three
-	// decide whether a parallel suite runs at all.
-	for _, f := range []Feature{ReadRateLimit, WriteRateLimit, SecretsRateLimit} {
+	// Explicit rather than left to valueFor's name heuristic, because these decide
+	// whether a parallel suite runs at all.
+	for _, f := range []Feature{ReadRateLimit, WriteRateLimit, SecretsRateLimit, OrgRateLimit} {
 		features[f.V2] = RateLimitCeiling
 	}
 	return Plan{

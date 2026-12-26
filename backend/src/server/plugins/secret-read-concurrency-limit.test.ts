@@ -1,7 +1,6 @@
 import os from "node:os";
 import v8 from "node:v8";
 
-import ratelimiter from "@fastify/rate-limit";
 import Fastify from "fastify";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -21,7 +20,9 @@ const config = vi.hoisted(() => ({
   SECRET_READ_HEAP_BASELINE_BYTES: 2000,
   SECRET_READ_HEAP_RESERVE_BYTES: 3000,
   SECRET_READ_PEAK_BYTES_PER_SECRET: 10,
-  SECRET_READ_DEFAULT_SECRET_WEIGHT: 100
+  SECRET_READ_DEFAULT_SECRET_WEIGHT: 100,
+  isProductionMode: true,
+  isCloud: false
 }));
 
 const HOST_MEMORY_BYTES = 1_000_000;
@@ -59,15 +60,11 @@ const memoryLimitForBudget = (secrets: number) =>
 
 type THeldRead = { finish: () => void; fail: () => void; reportSize: (secretCount: number) => void };
 
-const buildServer = async ({
-  budget = 10_000,
-  withRateLimiter = false
-}: { budget?: number; withRateLimiter?: boolean } = {}) => {
+const buildServer = async ({ budget = 10_000, isCloud = false }: { budget?: number; isCloud?: boolean } = {}) => {
+  config.isCloud = isCloud;
   constrainedMemory.mockReturnValue(memoryLimitForBudget(budget));
   const app = Fastify({ logger: false });
   const held: THeldRead[] = [];
-
-  if (withRateLimiter) await app.register(ratelimiter, { global: false });
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof ServerBusyError) return reply.status(503).send({ message: error.message });
@@ -543,7 +540,7 @@ describe("secretReadConcurrencyLimit", () => {
     const orgShareRefusal = { bucket: "read_budget_org_share", outcome: "refused", planSlug: "pro" };
 
     test("keeps one organization's concurrent reads to its share, so another organization still gets in", async () => {
-      const { held, list, gauges } = await buildServer({ budget: 30_000, withRateLimiter: true });
+      const { held, list, gauges } = await buildServer({ budget: 30_000, isCloud: true });
 
       const [first, second, third] = [
         list("org-a", "project-1"),
@@ -580,7 +577,7 @@ describe("secretReadConcurrencyLimit", () => {
     });
 
     test("runs reads from one organization together while they fit in its share", async () => {
-      const { held, list, gauges } = await buildServer({ budget: 30_000, withRateLimiter: true });
+      const { held, list, gauges } = await buildServer({ budget: 30_000, isCloud: true });
 
       const requests = [list("org-a"), list("org-a"), list("org-a"), list("org-a")];
       await flush();
@@ -597,7 +594,7 @@ describe("secretReadConcurrencyLimit", () => {
     });
 
     test("admits a read larger than the share when its organization holds nothing, and no other read of that organization beside it", async () => {
-      const { held, list, gauges } = await buildServer({ budget: 30_000, withRateLimiter: true });
+      const { held, list, gauges } = await buildServer({ budget: 30_000, isCloud: true });
 
       const firstRun = list("org-a", "project-1");
       await flush();
@@ -631,7 +628,7 @@ describe("secretReadConcurrencyLimit", () => {
     });
 
     test("reports a full instance under its own bucket when every organization is within its share", async () => {
-      const { held, list } = await buildServer({ budget: 400, withRateLimiter: true });
+      const { held, list } = await buildServer({ budget: 400, isCloud: true });
 
       const requests = [list("org-a"), list("org-b"), list("org-c"), list("org-d")];
       await flush();
@@ -648,7 +645,7 @@ describe("secretReadConcurrencyLimit", () => {
     });
 
     test("frees an organization's share when its read fails", async () => {
-      const { held, list } = await buildServer({ budget: 400, withRateLimiter: true });
+      const { held, list } = await buildServer({ budget: 400, isCloud: true });
 
       const failing = list("org-a");
       await flush();
@@ -666,7 +663,7 @@ describe("secretReadConcurrencyLimit", () => {
 
     test("lets an organization past its share in observe mode, and reports it", async () => {
       config.SECRET_READ_CONCURRENCY_LIMIT_MODE = "observe";
-      const { held, list, gauges } = await buildServer({ budget: 400, withRateLimiter: true });
+      const { held, list, gauges } = await buildServer({ budget: 400, isCloud: true });
 
       const requests = [list("org-a"), list("org-a")];
       await flush();
@@ -683,7 +680,7 @@ describe("secretReadConcurrencyLimit", () => {
 
     test("reports a read larger than the share that its organization's other reads keep out, in observe mode", async () => {
       config.SECRET_READ_CONCURRENCY_LIMIT_MODE = "observe";
-      const { held, list } = await buildServer({ budget: 30_000, withRateLimiter: true });
+      const { held, list } = await buildServer({ budget: 30_000, isCloud: true });
 
       const requests = [list("org-a", "project-1"), list("org-a", "project-2")];
       await flush();

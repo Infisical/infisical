@@ -161,6 +161,11 @@ const platformMappings: TFeatureMapping[] = [
     v1Field: "rateLimits.secretsLimit"
   },
   {
+    // One count per root organization across every authenticated route; null means no ceiling.
+    v2Key: "org_rate_limit",
+    v1Field: "rateLimits.orgLimit"
+  },
+  {
     v2Key: "platform_sub_orgs_per_org_limit",
     v1Field: "platformSubOrgsPerOrgLimit"
   },

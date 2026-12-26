@@ -253,7 +253,7 @@ export const registerUserV2Router = async (
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
     handler: async (req) => {
       const user = await userService.rename({
         userId: req.actor.id,
@@ -281,7 +281,7 @@ export const registerUserV2Router = async (
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT, AuthMode.API_KEY], { requireOrg: false }),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY], { requireOrg: false }),
     handler: async (req) => {
       const user = await userService.changeAuthMethods({ userId: req.actor.id, authMethods: req.body.authMethods });
       return { user: user.toJSON() };
@@ -308,7 +308,7 @@ export const registerUserV2Router = async (
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       return emailChangeService.requestChange({ userId: req.actor.id, newEmail: req.body.newEmail });
     }
@@ -334,7 +334,7 @@ export const registerUserV2Router = async (
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       return emailChangeService.verifyCurrentEmail({ userId: req.actor.id, otpCode: req.body.otpCode });
     }
@@ -358,7 +358,7 @@ export const registerUserV2Router = async (
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const user = await emailChangeService.updateEmail({
         userId: req.actor.id,

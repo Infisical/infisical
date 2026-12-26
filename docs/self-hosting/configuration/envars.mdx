@@ -138,6 +138,18 @@ Infisical reads all of its configuration from environment variables. For a minim
   - If Infisical can't reach `api.pwnedpasswords.com` within three seconds, it accepts the password
 </ParamField>
 
+<ParamField query="RATE_LIMIT_ENABLED" type="bool" optional>
+  Limits how many API requests each user and machine identity can make per minute, and answers
+  requests over the limit with a `429` status code. Requests without a token are limited per IP address.
+
+  If you self-host Infisical, rate limiting is off by default. On Infisical Cloud, it's on by
+  default. Set this to `true` or `false` to override the default.
+
+  The limits come from your license. Infisical keeps the counts in Redis, so every instance in a
+  deployment shares them. If Infisical runs behind a load balancer or reverse proxy, set
+  `TRUSTED_PROXY_CIDRS` so requests are counted by the client's IP address instead of the proxy's.
+</ParamField>
+
 <ParamField
   query="ALLOW_INTERNAL_IP_CONNECTIONS"
   type="bool"
