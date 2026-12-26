@@ -6273,7 +6273,7 @@ export const IAC_MANAGEMENT = {
       "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
     branch: "The branch the stack tracks. Null tracks the branch of the project's repository connection.",
     triggerPaths:
-      "Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.",
+      "Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.",
     currentStateVersionId: "The ID of the state version runs start from. Null before the stack has state.",
     createdAt: "When the stack was created."
   },

@@ -145,8 +145,8 @@ export class IacStackService implements TIacStackService {
     return this.transactionRunner.run(async ({ stores }) => {
       const stack = await lockStack(stores, { projectId, stackId });
       stack.describe({ name, description });
-      if (settings) stack.configure(settings);
-      if (source) stack.setSource(source);
+      if (settings) stack.configure(settings, source);
+      else if (source) stack.setSource(source);
       await stores.stackStore.save(stack);
       return stack;
     });
