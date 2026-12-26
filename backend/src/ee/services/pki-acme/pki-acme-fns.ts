@@ -27,6 +27,10 @@ export const validateIpIdentifier = (identifier: string): boolean => {
   return isValidIp(identifier);
 };
 
+// ACME clients parse the certificate response as a PEM chain. Normalize every line ending to CRLF,
+// as the response is built with CRLF separators, instead of converting only the first newline.
+export const toCrlfPem = (pem: string): string => pem.trim().replace(/\r?\n/g, "\r\n");
+
 export const validateDnsIdentifier = (identifier: string): boolean => {
   let domain = identifier;
 
