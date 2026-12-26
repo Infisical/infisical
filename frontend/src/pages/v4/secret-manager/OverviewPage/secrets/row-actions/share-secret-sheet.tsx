@@ -38,7 +38,8 @@ import {
   CopyLinkButton,
   linkLimits,
   LinkResult,
-  ResultTitle
+  ResultTitle,
+  sharedSecretLink
 } from "../../../../secret-sharing/links";
 
 import styles from "./row-actions.module.css";
@@ -141,7 +142,7 @@ export function ShareSecretSheet({
         expiresAt: formatExpiry(form.expiresIn),
         views: form.shouldLimitView ? form.viewLimit : "Unlimited",
         recipients: recipients.length,
-        url: recipients.length ? undefined : `${window.location.origin}/shared/secret/${id}`
+        url: recipients.length ? undefined : sharedSecretLink(id)
       });
       setForm(blank);
     } catch (error) {
