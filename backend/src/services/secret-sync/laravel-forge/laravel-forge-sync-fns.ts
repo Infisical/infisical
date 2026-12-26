@@ -26,9 +26,70 @@ const getLaravelForgeSecretsRaw = async ({ apiToken, orgSlug, serverId, siteId }
   return data.data.attributes.content;
 };
 
+// raw is the text of the variable in the file. Variables that are not synced are written back from it unchanged.
+type TForgeEnvEntry = LaravelForgeSecret & { raw?: string };
+
+const findClosingQuote = (str: string, quoteChar: string) => {
+  for (let idx = 0; idx < str.length; idx += 1) {
+    if (str[idx] === "\\" && quoteChar === '"') {
+      idx += 1;
+    } else if (str[idx] === quoteChar) {
+      return idx;
+    }
+  }
+  return -1;
+};
+
+const LARAVEL_ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", f: "\f", v: "\v" };
+
+// A bare $ can start ${VAR} interpolation, so \$ is left as written
+const unescapeDoubleQuoted = (value: string) =>
+  value.replace(/\\(["\\nrtfv])/g, (_, char: string) => LARAVEL_ESCAPES[char] ?? char);
+
+const escapeDoubleQuoted = (value: string) =>
+  value.replace(/\\(?!\$)|"|\r/g, (match) => (match === "\r" ? "\\r" : `\\${match}`));
+
+// Keeps the escapes Laravel decodes, so a private key stored on one line with \n still reads as separate lines.
+// Laravel rejects any other backslash, or it would escape the closing quote.
+const escapeInvalidBackslashes = (value: string) =>
+  value.replace(/\\(["\\$nrtfv])?/g, (match, char?: string) => (char ? match : "\\\\"));
+
+const readQuotedValue = (lines: string[], firstLine: number, quoteChar: string) => {
+  // Read from the untrimmed line to keep spaces inside the quotes at the end of the first line
+  const start = lines[firstLine].slice(lines[firstLine].indexOf(quoteChar, lines[firstLine].indexOf("=")) + 1);
+
+  const readUntil = (findQuote: (line: string) => number) => {
+    const valueLines: string[] = [];
+    for (let lastLine = firstLine; lastLine < lines.length; lastLine += 1) {
+      const line = lastLine === firstLine ? start : lines[lastLine];
+      const quoteIndex = findQuote(line);
+      if (quoteIndex !== -1) {
+        valueLines.push(line.slice(0, quoteIndex));
+        return { value: valueLines.join("\n"), rest: line.slice(quoteIndex + 1), lastLine };
+      }
+      valueLines.push(line);
+    }
+    return null;
+  };
+
+  const quoted = readUntil((line) => findClosingQuote(line, quoteChar));
+  if (
+    quoted &&
+    /^\s*(?:#|$)/.test(quoted.rest) &&
+    (quoteChar === "'" || escapeInvalidBackslashes(quoted.value) === quoted.value)
+  ) {
+    const hasEscapedQuote = quoteChar === '"' && quoted.value.includes('\\"');
+    return { value: hasEscapedQuote ? unescapeDoubleQuoted(quoted.value) : quoted.value, lastLine: quoted.lastLine };
+  }
+
+  // Laravel can't read this value. Earlier syncs wrote some, like KEY="C:\my dir\", so end it at the first quote as they
+  // did rather than lose the variables below it.
+  return readUntil((line) => line.indexOf(quoteChar)) ?? { value: start.trimEnd(), lastLine: firstLine };
+};
+
 const parseEnv = (str: string) => {
   const lines = str.split("\n");
-  const parsed: { key: string; value: string }[] = [];
+  const parsed: TForgeEnvEntry[] = [];
 
   let i = 0;
   while (i < lines.length) {
@@ -52,37 +113,12 @@ const parseEnv = (str: string) => {
 
       if (startsWithDoubleQuote || startsWithSingleQuote) {
         const quoteChar = startsWithDoubleQuote ? '"' : "'";
-
-        const closingQuoteIndex = valueRaw.indexOf(quoteChar, 1);
-
-        if (closingQuoteIndex !== -1) {
-          // Single-line quoted value
-          const value = valueRaw.slice(1, closingQuoteIndex);
-          parsed.push({ key, value });
-          i += 1;
-        } else {
-          // Multiline quoted value - collect lines until closing quote
-          let value = valueRaw.slice(1);
-          i += 1;
-
-          while (i < lines.length) {
-            const nextLine = lines[i];
-            const closingIndex = nextLine.indexOf(quoteChar);
-
-            if (closingIndex !== -1) {
-              value += `\n${nextLine.substring(0, closingIndex)}`;
-              parsed.push({ key, value });
-              i += 1;
-              break;
-            } else {
-              value += `\n${nextLine}`;
-              i += 1;
-            }
-          }
-        }
+        const { value, lastLine } = readQuotedValue(lines, i, quoteChar);
+        parsed.push({ key, value, raw: lines.slice(i, lastLine + 1).join("\n") });
+        i = lastLine + 1;
       } else {
         // Unquoted value
-        parsed.push({ key, value: valueRaw });
+        parsed.push({ key, value: valueRaw, raw: lines[i] });
         i += 1;
       }
     } else {
@@ -93,7 +129,7 @@ const parseEnv = (str: string) => {
   return parsed;
 };
 
-const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentials): Promise<LaravelForgeSecret[]> => {
+const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentials): Promise<TForgeEnvEntry[]> => {
   const {
     connection,
     destinationConfig: { orgSlug, serverId, siteId }
@@ -108,21 +144,26 @@ const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentia
   return parsedSecrets;
 };
 
-const buildEnvString = (secrets: LaravelForgeSecret[]) => {
+const buildEnvString = (secrets: TForgeEnvEntry[]) => {
   if (secrets.length === 0) {
     return "# .env";
   }
 
   return secrets
     .map((secret) => {
-      const { value } = secret;
+      const { value, raw } = secret;
 
-      if (value.includes(`"`)) {
-        return `${secret.key}='${value}'`;
+      if (raw !== undefined) {
+        return raw;
       }
 
-      if (value.includes(" ") || value.includes("\n") || value.includes(`'`)) {
-        return `${secret.key}="${value}"`;
+      if (value.includes(`"`)) {
+        // Single quotes can't hold a single quote or a line break
+        return /['\r\n]/.test(value) ? `${secret.key}="${escapeDoubleQuoted(value)}"` : `${secret.key}='${value}'`;
+      }
+
+      if (/[ \t\r\n]/.test(value) || value.includes(`'`)) {
+        return `${secret.key}="${escapeInvalidBackslashes(value)}"`;
       }
       return `${secret.key}=${value}`;
     })
@@ -164,11 +205,11 @@ export const LaravelForgeSyncFns = {
     const secrets = await getLaravelForgeSecrets(secretSync);
 
     // Create a map of the existing secrets
-    const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret.value]));
+    const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret]));
 
     for (const [key, { value }] of Object.entries(secretMap)) {
       // Add the new secrets to the map
-      updatedSecretsMap.set(key, value);
+      updatedSecretsMap.set(key, { key, value });
     }
 
     if (!disableSecretDeletion) {
@@ -181,9 +222,7 @@ export const LaravelForgeSyncFns = {
       });
     }
 
-    const updatedSecrets = Array.from(updatedSecretsMap.entries()).map(([key, value]) => ({ key, value }));
-
-    const envString = buildEnvString(updatedSecrets);
+    const envString = buildEnvString(Array.from(updatedSecretsMap.values()));
 
     await updateLaravelForgeSecrets(secretSync, envString);
   },
