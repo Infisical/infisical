@@ -109,7 +109,7 @@ export const registerProjectGroupMembershipsRouter = async (server: FastifyZodPr
         groupId: z.string().uuid()
       }),
       body: z.object({
-        role: z.string().trim().min(1).default(ProjectMembershipRole.NoAccess).optional(),
+        role: z.string().trim().min(1).default(ProjectMembershipRole.NoAccess),
         roles: z
           .array(
             z.union([
@@ -139,11 +139,7 @@ export const registerProjectGroupMembershipsRouter = async (server: FastifyZodPr
       }
     },
     handler: async (req) => {
-      const roles =
-        req.body.roles ??
-        (req.body.role
-          ? [{ role: req.body.role, isTemporary: false }]
-          : [{ role: ProjectMembershipRole.NoAccess, isTemporary: false }]);
+      const roles = req.body.roles ?? [{ role: req.body.role, isTemporary: false }];
       const { group } = await server.services.membershipGroup.createMembership({
         actor: req.actor,
         data: { groupId: req.params.groupId, roles },

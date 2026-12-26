@@ -874,7 +874,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional(),
           signatureAlgorithm: z.nativeEnum(CertSignatureAlgorithm),
           keyAlgorithm: z.nativeEnum(CertKeyAlgorithm),
-          removeRootsFromChain: booleanSchema.default(false).optional()
+          removeRootsFromChain: booleanSchema.default(false)
         })
         .refine(validateTtlAndDateFields, {
           message:
@@ -975,7 +975,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .refine((val) => ms(val) > 0, "TTL must be a positive number"),
           notBefore: validateCaDateField.optional(),
           notAfter: validateCaDateField.optional(),
-          removeRootsFromChain: booleanSchema.default(false).optional()
+          removeRootsFromChain: booleanSchema.default(false)
         })
         .refine(validateTtlAndDateFields, {
           message:
@@ -1081,7 +1081,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           commonName: subjectAttributeField.optional(),
           signatureAlgorithm: z.nativeEnum(CertSignatureAlgorithm),
           keyAlgorithm: z.nativeEnum(CertKeyAlgorithm),
-          removeRootsFromChain: booleanSchema.default(false).optional()
+          removeRootsFromChain: booleanSchema.default(false)
         })
         .refine(validateTtlAndDateFields, {
           message:
