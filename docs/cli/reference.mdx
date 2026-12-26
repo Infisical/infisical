@@ -44,6 +44,8 @@ The moved anchors:
 
 Every command accepts these flags.
 
+To opt out of telemetry for one command, pass `--telemetry=false`. To opt out without the flag, set `INFISICAL_DISABLE_TELEMETRY` or `DO_NOT_TRACK` to any value other than empty, `0`, or `false`. A `--telemetry` value you pass explicitly takes precedence over both variables.
+
 ### Flags
 
 - `--domain <string>` (default `https://app.infisical.com`): The Infisical instance to connect to, such as `https://eu.infisical.com` for EU Cloud or your self-hosted URL. Check out [Set the Infisical instance](/cli/project-config#set-the-infisical-instance) for more information.
@@ -4235,6 +4237,8 @@ infisical vault set auto
 >
 
 Every command accepts these flags.
+
+To opt out of telemetry for one command, pass `--telemetry=false`. To opt out without the flag, set `INFISICAL_DISABLE_TELEMETRY` or `DO_NOT_TRACK` to any value other than empty, `0`, or `false`. A `--telemetry` value you pass explicitly takes precedence over both variables.
 
 </CLICommand>
 
