@@ -1,9 +1,6 @@
 // Package vercel fakes the parts of Vercel's API that Infisical calls: the token check
-// an App Connection makes, and a project's environment variables, which a project-scope
-// secret sync writes.
-//
-// Team-scope shared environment variables are not modelled yet; a sync with that scope
-// gets a 404 here rather than a fake that pretends.
+// an App Connection makes, a team's shared environment variable access check, and a
+// project's environment variables, which a project-scope secret sync writes.
 package vercel
 
 import (

@@ -40,6 +40,7 @@ import {
   GITHUB_SYNC_SECRET_TYPES,
   SECRET_SYNC_MAP
 } from "@app/helpers/secretSyncs";
+import { VERCEL_DISCOVERY_ERROR } from "@app/helpers/vercelSync";
 import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type {
   TSecretSyncRecursiveConflict,
@@ -744,7 +745,11 @@ function VercelDestination() {
       "destinationConfig.targetEnvironments"
     ]
   }) as [string | undefined, string, string, string, string, string[] | undefined];
-  const teams = useConnectionOptions(useV4Adapter("secrets").useVercelOrganizations);
+  const { data: teams = [], error: teamsError } = useV4Adapter("secrets").useVercelOrganizations(
+    connectionId ?? "",
+    { enabled: Boolean(connectionId) }
+  );
+  const discoveryError = connectionId && teamsError ? VERCEL_DISCOVERY_ERROR : undefined;
   const allApps = teams.flatMap((team) =>
     team.apps.map((entry) => ({ ...entry, teamId: team.id, teamName: team.name }))
   );
@@ -812,7 +817,7 @@ function VercelDestination() {
             control={control}
             name="destinationConfig.teamId"
             render={({ field, fieldState: { error } }) => (
-              <SyncField label="Team" error={error?.message}>
+              <SyncField label="Team" error={discoveryError ?? error?.message}>
                 <Combobox
                   label="Team"
                   value={field.value ?? ""}
@@ -824,8 +829,9 @@ function VercelDestination() {
                     );
                   }}
                   options={teams.map((team) => ({ value: team.id, label: team.name }))}
+                  emptyText={discoveryError}
                   placeholder="Select a team..."
-                  invalid={Boolean(error)}
+                  invalid={Boolean(error || discoveryError)}
                 />
               </SyncField>
             )}
@@ -851,15 +857,16 @@ function VercelDestination() {
             control={control}
             name="destinationConfig.targetProjects"
             render={({ field, fieldState: { error } }) => (
-              <SyncField label="Target projects" optional error={error?.message}>
+              <SyncField label="Target projects" optional error={discoveryError ?? error?.message}>
                 <Combobox
                   label="Target projects"
                   multiple
                   value={(field.value as string[] | undefined) ?? []}
                   onValueChange={field.onChange}
                   options={availableApps.map((entry) => ({ value: entry.id, label: entry.name }))}
+                  emptyText={discoveryError}
                   placeholder="Select target projects..."
-                  invalid={Boolean(error)}
+                  invalid={Boolean(error || discoveryError)}
                 />
               </SyncField>
             )}
@@ -878,7 +885,7 @@ function VercelDestination() {
             render={({ field, fieldState: { error } }) => (
               <SyncField
                 label="Vercel project"
-                error={error?.message}
+                error={discoveryError ?? error?.message}
                 tooltip={
                   <Stack gap={8}>
                     <span>The connection&apos;s API token scope must include the project.</span>
@@ -904,10 +911,10 @@ function VercelDestination() {
                     label: entry.name,
                     meta: entry.teamName
                   }))}
-                  emptyText="No projects found."
+                  emptyText={discoveryError ?? "No projects found."}
                   placeholder="Search for a project..."
                   disabled={!connectionId}
-                  invalid={Boolean(error)}
+                  invalid={Boolean(error || discoveryError)}
                 />
               </SyncField>
             )}
