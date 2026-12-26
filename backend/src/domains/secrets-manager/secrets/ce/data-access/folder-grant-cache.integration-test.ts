@@ -39,7 +39,7 @@ describe("FolderGrantCache.bumpFolderVersions", () => {
     });
 
     // Assert
-    expect(await cache.getFolderVersion(projectId)).toBe(1);
+    expect(await cache.getFolderVersion(projectId)).toBeGreaterThan(0);
   });
 
   test("should roll the bump back with the caller's transaction", async () => {

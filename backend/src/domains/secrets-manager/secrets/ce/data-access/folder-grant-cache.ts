@@ -10,8 +10,7 @@ import { TFolderGrantCache } from "../services/dependencies";
 const MARKER_TTL_SECONDS = 10;
 const DATA_TTL_SECONDS = 600;
 
-// Must be well above DATA_TTL_SECONDS: an expired row reads 0 and the next bump re-inserts at 1, so a short expiry
-// can make a live cached fingerprint collide with the reset counter.
+// Must stay well above DATA_TTL_SECONDS: an expired row reads as 0 until the next bump refreshes it.
 const FOLDER_VERSION_EXPIRY = "2d";
 
 // folderVersion is a Postgres key_value_store row shared with the legacy permission service during rolling deploys.
