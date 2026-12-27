@@ -18,6 +18,7 @@ func TestDynamicSecret_TTL(t *testing.T) {
 	for _, tc := range []struct{ ttl, message string }{
 		{"30s", "greater than 1min"},
 		{"11y", "less than 10 years"},
+		{"1mo", "valid duration"},
 	} {
 		t.Run("should refuse a default ttl of "+tc.ttl, func(t *testing.T) {
 			t.Parallel()
@@ -108,7 +109,7 @@ func TestDynamicSecretLease_TTL(t *testing.T) {
 		require.Empty(t, ds.leaseIDs(t))
 	})
 
-	t.Run("should answer 500 and create no lease when the ttl is not a duration", func(t *testing.T) {
+	t.Run("should refuse a lease whose ttl is not a duration and create none", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -120,7 +121,8 @@ func TestDynamicSecretLease_TTL(t *testing.T) {
 		res := ds.requestLease(t, tn.Admin.API, "abc")
 
 		// Assert
-		requireStatus(t, http.StatusInternalServerError, res.StatusCode(), res.Body)
+		requireStatus(t, http.StatusUnprocessableEntity, res.StatusCode(), res.Body)
+		require.Contains(t, apierr.Body(res.Body), "valid duration")
 		require.Empty(t, ds.leaseIDs(t))
 	})
 
