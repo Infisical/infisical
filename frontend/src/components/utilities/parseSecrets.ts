@@ -7,7 +7,7 @@ const LINE =
 // Splits dotenv content into lines, keeping an assignment whose quoted value spans several
 // lines (a PEM key, formatted JSON) in one piece. A quote that is never closed stays on its line.
 const LOGICAL_LINE =
-  /^[^\S\n]*(?:export[^\S\n]+)?[\w.:-]+(?:[^\S\n]*=|:[^\S\n])[^\S\n]*(?:'(?:\\'|[^'])*'|"(?:\\"|[^"])*"|`(?:\\`|[^`])*`)[^\S\n]*(?:#.*)?$|^.*$/gm;
+  /^[^\S\n]*(?:export[^\S\n]+)?[\w.:-]+(?:[^\S\n]*=|:[^\S\n])[^\S\n]*(?:'(?:\\'|[^'])*'|"(?:\\"|[^"])*"|`(?:\\`|[^`])*`)[^\S\n]*(?:#[^\n]*)?$|^[^\n]*$/gm;
 
 const decodeSource = (src: ArrayBuffer | string) =>
   typeof src === "string" ? src : new TextDecoder("utf-8").decode(src);

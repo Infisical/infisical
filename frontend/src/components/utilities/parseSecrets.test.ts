@@ -168,6 +168,13 @@ describe("parseDotEnv", () => {
     assert.equal(env.LAST.value, "y");
   });
 
+  it("keeps unquoted values with unicode line separators in one piece", () => {
+    const env = parseDotEnv("NOTE=one\u2028two\u2029three\nNEXT=1");
+
+    assert.equal(env.NOTE.value, "one\u2028two\u2029three");
+    assert.equal(env.NEXT.value, "1");
+  });
+
   it("keeps a quoted value that ends in a backslash on its line", () => {
     const env = parseDotEnv(['DIR="C:\\data\\"', 'NEXT="x"'].join("\n"));
 
