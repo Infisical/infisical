@@ -29,7 +29,8 @@ vi.mock("./platform/kms-core/ee/external-kms-module", () => ({
   }
 }));
 const createKmsCore = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("./platform/kms-core/ce/module", () => ({
+vi.mock("./platform/kms-core/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./platform/kms-core/ce/module")>()),
   KmsCoreModule: { create: createKmsCore }
 }));
 
