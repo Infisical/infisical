@@ -331,7 +331,6 @@ import { certificateBodyDALFactory } from "@app/services/certificate/certificate
 import { certificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { certificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { certificateServiceFactory } from "@app/services/certificate/certificate-service";
-import { cmekServiceFactory } from "@app/services/cmek/cmek-service";
 import { convertorServiceFactory } from "@app/services/convertor/convertor-service";
 import { delegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
 import { delegatedApprovalDecisionConsumerFactory } from "@app/services/delegated-approval-decision/delegated-approval-decision-consumer";
@@ -2544,13 +2543,6 @@ export const registerRoutes = async (
     pkiAlertService
   });
 
-  const cmekService = cmekServiceFactory({
-    kmsPermissionService,
-    kmsKeyService,
-    licenseService,
-    keyStore
-  });
-
   const externalMigrationQueue = externalMigrationQueueFactory({
     actorContextService,
     userDAL,
@@ -4613,7 +4605,6 @@ export const registerRoutes = async (
     updateCheck: updateCheckService,
     secretSharing: secretSharingService,
     externalKms: externalKmsService,
-    cmek: cmekService,
     projectAccessNotifier,
     iacIntegrations: iacIntegrationsService,
     migration: migrationService,

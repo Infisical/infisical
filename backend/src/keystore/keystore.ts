@@ -114,7 +114,6 @@ export const KeyStorePrefixes = {
   PamAccountRotationLock: (accountId: string) => `pam-account-rotation-mutex-${accountId}` as const,
   OidcIssuerKeyRotationLock: (orgId: string) => `oidc-issuer-key-rotation-mutex-${orgId}` as const,
   OidcIssuerJwks: (orgId: string) => `oidc-issuer-jwks:${orgId}` as const,
-  CmekPublicJwks: (keyId: string) => `cmek-public-jwks:${keyId}` as const,
   SecretScanningFullScanLease: (resourceId: string) => `secret-scanning-v2-full-scan-lease-${resourceId}` as const,
   SecretScanningDataSourceLock: (dataSourceId: string) =>
     `secret-scanning-v2-data-source-mutex-${dataSourceId}` as const,
@@ -412,8 +411,7 @@ export const KeyStoreTtls = {
   NativeIntegrationDeprecationNoticeInSeconds: 3888000, // 45 days - outlives one monthly cycle
   LegacyPkiDeprecationNoticeInSeconds: 3888000, // 45 days - outlives one monthly cycle
   WorkerHeartbeatInSeconds: 300, // 5 minutes - tolerates several missed 60s beats
-  OidcIssuerJwksInSeconds: 600, // 10 minutes
-  CmekPublicJwksInSeconds: 60
+  OidcIssuerJwksInSeconds: 600 // 10 minutes
 };
 
 type TDeleteItems = {

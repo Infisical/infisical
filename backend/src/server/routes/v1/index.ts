@@ -4,6 +4,7 @@ import {
   registerProjectAuditLogSettingsRouter,
   type TDomains
 } from "@app/domains/domains";
+import { registerCmekCryptoRouter, registerCmekKeysRouter } from "@app/domains/kms/cmek/ce/module";
 import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
@@ -61,7 +62,6 @@ import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 import { buildAuditLogRouterDeps } from "@app/server/routes/audit-log-router-deps";
 import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
-import { registerCmekRouter } from "@app/server/routes/v1/cmek-router";
 import { registerDashboardRouter } from "@app/server/routes/v1/dashboard-router";
 import { registerSecretSyncRouter, SECRET_SYNC_REGISTER_ROUTER_MAP } from "@app/server/routes/v1/secret-sync-routers";
 import {
@@ -488,7 +488,24 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     userEngagementService: domains.userAccounts.userEngagementService
   });
   await server.register(registerDashboardRouter, { prefix: "/dashboard" });
-  await server.register(registerCmekRouter, { prefix: "/kms" });
+  await server.register(
+    async (kmsRouter) => {
+      const recorders = {
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
+        telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+      };
+      await kmsRouter.register(registerCmekKeysRouter, {
+        ...recorders,
+        cmekKeysService: domains.cmek.cmekKeysService,
+        siteUrl: getConfig().SITE_URL
+      });
+      await kmsRouter.register(registerCmekCryptoRouter, {
+        ...recorders,
+        cmekCryptoService: domains.cmek.cmekCryptoService
+      });
+    },
+    { prefix: "/kms" }
+  );
 
   await server.register(
     async (appConnectionRouter) => {

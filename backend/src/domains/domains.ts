@@ -13,6 +13,7 @@ import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CertManagerEeModule } from "./certificates/cert-manager/ee/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
+import { CmekModule } from "./kms/cmek/ce/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
@@ -715,6 +716,12 @@ export const createDomains = async (deps: TDomainDeps) => {
   const certManagerEe = new CertManagerEeModule({ db: deps.db });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
+  const cmek = new CmekModule({
+    keyStore: deps.keyStore,
+    kmsKeyService: kmsCore.kmsKeyService,
+    kmsPermissionService: kms.kmsPermissionService,
+    licenseService: license.licenseService
+  });
   const agentVault = new AgentVaultEeModule({
     keyStore: deps.keyStore,
     licenseService: license.licenseService,
@@ -974,6 +981,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     certManager,
     codeSigning,
     kms,
+    cmek,
     agentVault,
     resourceAuthEe,
     gatewayEe,

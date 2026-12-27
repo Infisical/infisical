@@ -1191,7 +1191,7 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 - **The `kid` is `<keyId>:v<version>` and can never change**, because tokens already carry it. Sign-verify keys have
   one version today; when they get versioning, the same URL serves the versions still being verified, and that is
   how rotation is meant to work. RSA JWKs omit `alg`, since the key signs RS* and PS*. ML-DSA can't be published.
-- **The JWKS is cached in Redis for 60 seconds** and cleared by every update and delete in `cmek-service`. Changes
+- **The JWKS is cached in Redis for 60 seconds** and cleared by every update and delete in `CmekKeysService`. Changes
   made elsewhere, such as KMIP, show within that TTL.
 - KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
   before a JWKS verifier accepts it.

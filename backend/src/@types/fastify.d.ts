@@ -121,7 +121,6 @@ import { TCertificateRequestServiceFactory } from "@app/services/certificate-req
 import { TCertificateTemplateServiceFactory } from "@app/services/certificate-template/certificate-template-service";
 import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certificate-v3-service";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
-import { TCmekServiceFactory } from "@app/services/cmek/cmek-service";
 import { TConvertorServiceFactory } from "@app/services/convertor/convertor-service";
 import { TDelegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
 import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
@@ -412,7 +411,6 @@ declare module "fastify" {
     externalKms: TExternalKmsServiceFactory;
     projectAccessNotifier: TProjectAccessNotifier;
     iacIntegrations: TIacIntegrationsService;
-    cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;
