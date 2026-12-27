@@ -15,7 +15,6 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -136,11 +135,8 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 		require.Equal(t, []string{"web"}, slices.Sorted(maps.Keys(s.lm.State(t).Certificates)))
 	})
 
-	t.Run("should mark the certificate failed with the failed call when the LoadMaster refuses the certificate", func(t *testing.T) {
+	t.Run("should mark the certificate failed with the reason the LoadMaster gives when it refuses the certificate", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] The LoadMaster answers a refused command with HTTP 422 and a fail document,
-			but Infisical keeps only axios's status line, so the reason in <Error> never reaches the
-			sync row. The fns parse that document only on a 2xx answer.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -155,7 +151,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 
 		// Assert
 		cloudSyncAwait(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, nil, "failed")
-		require.Equal(t, "Failed to sync certificate: Request failed with status code 422", failureMessage(t, tn, s.id))
+		require.Equal(t, "Failed to sync certificate: Invalid certificate data", failureMessage(t, tn, s.id))
 		require.Empty(t, s.lm.State(t).Certificates)
 	})
 }

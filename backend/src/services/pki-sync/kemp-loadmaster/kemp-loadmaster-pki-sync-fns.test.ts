@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders, AxiosResponse } from "axios";
 import RE2 from "re2";
 import { describe, expect, test, vi } from "vitest";
 
@@ -141,5 +142,69 @@ describe("Kemp Virtual Service binding retention", () => {
 
     expect(requestedUrls.some((url) => url.includes("/access/modvs"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("/access/delcert"))).toBe(false);
+  });
+});
+
+describe("Kemp refusals", () => {
+  test("reports the reason the LoadMaster gives when it refuses a certificate", async () => {
+    execute.mockImplementationOnce(async (operation) =>
+      operation(async ({ url }: { url?: string }) => {
+        const requestUrl = url ?? "";
+        if (requestUrl.includes("/access/addcert")) {
+          throw new AxiosError(
+            "Request failed with status code 422",
+            AxiosError.ERR_BAD_REQUEST,
+            undefined,
+            undefined,
+            {
+              status: 422,
+              statusText: "",
+              headers: {},
+              config: { headers: new AxiosHeaders() },
+              data: '<?xml version="1.0" encoding="UTF-8"?>\n<Response stat="422" code="fail"><Error>Invalid certificate data</Error></Response>'
+            } as AxiosResponse
+          );
+        }
+        return `<Response stat="200" code="ok"><Success><Data></Data></Success></Response>` as never;
+      })
+    );
+
+    const certificateId = "11111111-2222-3333-4444-555555555555";
+    const factory = kempLoadMasterPkiSyncFactory({
+      certificateSyncDAL: {
+        findByPkiSyncId: vi.fn(async () => []),
+        findByPkiSyncAndCertificate: vi.fn(async () => undefined),
+        updateById: vi.fn(async () => ({})),
+        addCertificates: vi.fn(async () => []),
+        removeCertificates: vi.fn(async () => []),
+        updateSyncStatus: vi.fn(async () => ({})),
+        findExternalIdentifiersInUse: vi.fn(async () => new Set<string>()),
+        claimExternalIdentifier: vi.fn(async () => ({}))
+      } as never,
+      certificateDAL: {
+        findById: vi.fn(async () => ({ id: certificateId }))
+      } as never
+    });
+
+    const result = await factory.syncCertificates(
+      {
+        id: "sync-1",
+        destination: "kemp-loadmaster",
+        connection: {
+          credentials: { hostname: "kemp.example.com", username: "bal", password: "secret" }
+        },
+        destinationConfig: {},
+        syncOptions: { canRemoveCertificates: false }
+      } as never,
+      {
+        "refused-cert": {
+          cert: TEST_CA_PEM,
+          privateKey: "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----",
+          certificateId
+        }
+      } as never
+    );
+
+    expect(result.details?.failedUploads).toEqual([expect.objectContaining({ error: "Invalid certificate data" })]);
   });
 });
