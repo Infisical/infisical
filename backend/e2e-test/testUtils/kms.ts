@@ -13,8 +13,6 @@ type TKmsKey = {
   jwksUrl: string | null;
 };
 
-type TPublicJwks = { keys: Record<string, string>[] };
-
 const parseKey = (res: LightMyRequestResponse) => {
   expect(res.statusCode, res.body).toBe(200);
   return res.json<{ key: TKmsKey }>().key;
@@ -77,32 +75,4 @@ export const deleteKmsKey = (dto: { keyId: string; authToken: string }) =>
       headers: { authorization: `Bearer ${dto.authToken}` }
     },
     parseKey
-  );
-
-export const signWithKmsKey = (dto: { keyId: string; data: Buffer; signingAlgorithm: string; authToken: string }) =>
-  request(
-    {
-      method: "POST",
-      url: `/api/v1/kms/keys/${dto.keyId}/sign`,
-      headers: { authorization: `Bearer ${dto.authToken}` },
-      body: { data: dto.data.toString("base64"), signingAlgorithm: dto.signingAlgorithm }
-    },
-    (res) => {
-      expect(res.statusCode, res.body).toBe(200);
-      return Buffer.from(res.json<{ signature: string }>().signature, "base64");
-    }
-  );
-
-// Unauthenticated, like the verifiers that call it
-export const getKmsKeyPublicJwks = (dto: { keyId: string; ifNoneMatch?: string }) =>
-  request(
-    {
-      method: "GET",
-      url: `/api/v1/kms/keys/${dto.keyId}/jwks.json`,
-      headers: dto.ifNoneMatch ? { "if-none-match": dto.ifNoneMatch } : {}
-    },
-    (res) => {
-      expect(res.statusCode, res.body).toBe(200);
-      return res.json<TPublicJwks>();
-    }
   );
