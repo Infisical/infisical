@@ -16,7 +16,7 @@ description: "Create an Agent Vault session with the Node.js SDK."
       The name of the access bundle that the agent can use during the session (pass `accessBundle`, `services`, or both).
     </ResponseField>
     <ResponseField name="services" type="(string | AgentVaultInlineServiceInput)[]">
-      The services that the agent can use during the session. Each entry is either the name of one of the project's [services](/documentation/platform/agent-vault/services), such as `"github"` (up to 50), or an [inline service](#create-a-session-with-inline-services) (Agent Vault admins only, up to 30).
+      The services that the agent can use during the session. Each entry is either the name of one of the project's [services](/documentation/platform/agent-vault/services), such as `"github"` (up to 50), or an [inline service](#create-a-session-with-inline-services) (Agent Vault admins only, up to 50).
     </ResponseField>
     <ResponseField name="ttl" type="string">
       How long the session lasts, as a duration of at least one minute such as `30m`, `8h`, or `7d`, or as `never` for a session that doesn't expire (defaults to `7d`, or to `1h` for a session on behalf of a user).
@@ -61,7 +61,7 @@ If the client logs in as a user or machine identity with the **Admin** role in t
 
 - Each service is an HTTP API (`type: "http"`), an MCP server (`type: "mcp"`), or a [database or SSH server](/documentation/platform/agent-vault/databases-and-ssh) (`type: "postgres"`, `"mysql"`, or `"ssh"`)
 - Credentials, custom header values, and substitution values can't contain text in double braces, such as `{{GITHUB_TOKEN}}`, because inline services can't use [variables](/documentation/platform/agent-vault/variables)
-- A session can have up to 30 inline services, and no two of its services can have the same name or host pattern, including the services in its access bundle
+- A session can have up to 50 inline services, and no two of its services can have the same name or host pattern, including the services in its access bundle
 - If a machine identity creates the session on behalf of a user, the machine identity needs the **Admin** role and the user doesn't, and the inline services don't use the user's personal values
 - In each session that the `create`, `get`, `list`, and `update` methods return, `services` lists the session's services without their secrets. Check `isInline` before reading a service's other fields: it's `false` for one of the project's services, which has only `id`, `name`, `description`, `type`, and `hostPattern`
 
