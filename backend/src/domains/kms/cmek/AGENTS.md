@@ -32,5 +32,4 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 - KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
   before a JWKS verifier accepts it.
 
-ML-KEM routes are covered by `e2e-test/routes/v1/kms-ml-kem.spec.ts`, which also runs them in FIPS mode; the rest of
-the API is covered by `tests/suites/kms`.
+Test ML-KEM route changes in `e2e-test/routes/v1/kms-ml-kem.spec.ts`, because the blackbox suite can't run in FIPS mode.

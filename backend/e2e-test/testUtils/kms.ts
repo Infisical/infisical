@@ -8,7 +8,6 @@ type TKmsKey = {
   id: string;
   name: string;
   isDisabled: boolean;
-  isPublicKeyPublished: boolean;
   kid: string | null;
   jwksUrl: string | null;
 };
@@ -37,7 +36,6 @@ export const createKmsKey = (dto: {
   name: string;
   keyUsage: string;
   algorithm: string;
-  isPublicKeyPublished?: boolean;
   authToken: string;
 }) =>
   request(
@@ -49,8 +47,7 @@ export const createKmsKey = (dto: {
         projectId: dto.projectId,
         name: dto.name,
         keyUsage: dto.keyUsage,
-        algorithm: dto.algorithm,
-        isPublicKeyPublished: dto.isPublicKeyPublished
+        algorithm: dto.algorithm
       }
     },
     parseKey
