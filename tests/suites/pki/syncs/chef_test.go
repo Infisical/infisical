@@ -13,7 +13,6 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -161,10 +160,8 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		require.Contains(t, items, "web")
 	})
 
-	t.Run("should mark the certificate failed with the failed call when Chef refuses the item", func(t *testing.T) {
+	t.Run("should mark the certificate failed with the reason Chef gives when Chef refuses the item", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] Infisical keeps only axios's status line, so the reason Chef gives in its
-			error body never reaches the sync row.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -179,7 +176,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 
 		// Assert
 		cloudSyncAwait(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil, "failed")
-		require.Equal(t, "Failed to sync certificate: Failed to create Chef data bag item: Request failed with status code 403", failureMessage(t, tn, s.id))
+		require.Equal(t, "Failed to sync certificate: Failed to create Chef data bag item: missing create permission", failureMessage(t, tn, s.id))
 		require.Empty(t, s.cp.State(t).DataBags["certificates"])
 	})
 }
