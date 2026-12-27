@@ -15,14 +15,16 @@ It never imports CMEK: both sit on KMS Core and the KMS domain's permission serv
 - **Only encrypt-decrypt keys are KMIP objects.** Every operation but `activate`, which checks less, also leaves out or
   refuses reserved and external keys (`loadManagedKey`).
 - **Org CAs** (`OrgKmipCaService`) are created on first use under a frozen advisory lock (`KMIP_LOCK_IDS`, equal to the
-  legacy `PgSqlLock.OrgKmipInit`). The keys are generated before the transaction, which takes the lock, looks
-  again and inserts only if the CA set is still missing. Never expose this service from the module: only this domain issues from these CAs.
+  legacy `PgSqlLock.OrgKmipInit`). The keys are generated before the transaction, which takes the lock,
+  looks again and inserts only if the CA set is still missing. Never expose this service from the module: only this
+  domain issues from these CAs.
 - **Chains cross over.** A client's certificate is returned with the server CA chain, and a server's with the client CA
   chain as well as its own, because each side needs the chain to verify the other.
 - **Certificate dates have no clock skew allowance**, unlike Gateway's, so don't share certificate code between them.
 - **Login is split with Resource Auth**, as Gateway's is: Resource Auth verifies the credential, this domain bumps
-  `kmip_servers.tokenVersion`, then Resource Auth signs. An enrollment token is consumed in the bump's transaction. Login audits have no request actor, so
-  they go on `actorContextService.system({ orgId })` and never fail the login.
+  `kmip_servers.tokenVersion`, then Resource Auth signs. An enrollment token is consumed in the bump's
+  transaction. Login audits have no request actor, so they go on `actorContextService.system({ orgId })` and never fail
+  the login.
 - **`KmipReadService` checks no permission.** The auth plugin reads a token's server through `kmipRead`, and org product
   stats count clients with it.
 - **Declared reader** outside the domain, until its owner migrates: `services/telemetry/telemetry-dal.ts` counts
