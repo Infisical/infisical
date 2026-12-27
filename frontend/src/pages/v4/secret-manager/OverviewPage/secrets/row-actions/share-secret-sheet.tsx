@@ -33,8 +33,13 @@ import { EMAIL_LIST_DELIMITER, isValidEmail } from "@app/helpers/email";
 import { SecretSharingAccessType } from "@app/hooks/api/secretSharing/types";
 
 import { errorMessage } from "../../../../access/toast";
-import { copyText } from "../../../../clipboard";
 import { useV4Adapter } from "../../../../data/adapters";
+import {
+  CopyLinkButton,
+  linkLimits,
+  LinkResult,
+  ResultTitle
+} from "../../../../secret-sharing/links";
 
 import styles from "./row-actions.module.css";
 
@@ -153,57 +158,30 @@ export function ShareSecretSheet({
       >
         <SheetContent size="md">
           <SheetHeader>
-            <SheetTitle>Share a secret</SheetTitle>
-            <SheetDescription>
-              Send this value through an encrypted, expiring link.
-            </SheetDescription>
+            <SheetTitle>
+              {result ? (
+                <ResultTitle>{result.url ? "Secret link created" : "Secret link sent"}</ResultTitle>
+              ) : (
+                "Share a secret"
+              )}
+            </SheetTitle>
+            {!result && (
+              <SheetDescription>
+                Send this value through an encrypted, expiring link.
+              </SheetDescription>
+            )}
           </SheetHeader>
           <SheetBody>
             {result ? (
-              <div className={styles.shareResult}>
-                <span className={styles.resultMark}>
-                  <Icon name="info" size={20} />
-                </span>
-                <div className={styles.resultTitle}>
-                  {result.url ? "Secret link created" : "Secret link sent"}
-                </div>
-                <SmallText muted className={styles.center}>
-                  {result.url
-                    ? "Anyone with this link can view the secret within its limits."
-                    : `Each of the ${result.recipients} recipient${result.recipients === 1 ? "" : "s"} gets their own link by email.`}
-                </SmallText>
-                {result.url && (
-                  <Input
-                    readOnly
-                    mono
-                    aria-label="Secret link"
-                    value={result.url}
-                    trailing={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        iconOnly
-                        icon="copy"
-                        onClick={() => copyText(result.url ?? "")}
-                      >
-                        Copy link
-                      </Button>
-                    }
-                  />
-                )}
-                <div className={styles.resultSummary}>
-                  <span>
-                    <Icon name="calendar" size="var(--cipher-size-icon-caption)" />
-                    {`Expires ${result.expiresAt}`}
-                  </span>
-                  <span>
-                    {result.views === "Unlimited"
-                      ? "Unlimited views"
-                      : `${result.views} view${result.views === "1" ? "" : "s"}`}
-                  </span>
-                </div>
-              </div>
+              <LinkResult
+                description={
+                  result.url
+                    ? undefined
+                    : `Each of the ${result.recipients} recipient${result.recipients === 1 ? "" : "s"} gets their own link by email.`
+                }
+                url={result.url}
+                limits={linkLimits(result.expiresAt, result.views)}
+              />
             ) : (
               <form
                 id="share-secret-form"
@@ -370,7 +348,12 @@ export function ShareSecretSheet({
           <SheetFooter>
             <Inline gap={8} justify="end">
               {result ? (
-                <Button onClick={() => setResult(undefined)}>Share another secret</Button>
+                <>
+                  <Button variant="outline" onClick={() => setResult(undefined)}>
+                    Share another secret
+                  </Button>
+                  {result.url && <CopyLinkButton url={result.url} />}
+                </>
               ) : (
                 <>
                   <Button type="button" variant="ghost" onClick={requestDiscard}>

@@ -19,6 +19,10 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
     return this.all().filter((domain) => domain.orgId === orgId);
   }
 
+  async listByRootOrgOf(orgId: string) {
+    return this.listByOrg(this.rootOrgOf.get(orgId) ?? orgId);
+  }
+
   async findInOrg({ id, orgId }: { id: string; orgId: string }) {
     return this.all().find((domain) => domain.id === id && domain.orgId === orgId) ?? null;
   }

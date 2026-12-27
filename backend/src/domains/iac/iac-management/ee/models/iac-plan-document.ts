@@ -23,6 +23,7 @@ type TRawChange = {
   before_sensitive?: unknown;
   after_sensitive?: unknown;
   importing?: unknown;
+  replace_paths?: unknown;
 };
 type TRawPlan = {
   resource_changes?: {
@@ -32,12 +33,49 @@ type TRawPlan = {
     previous_address?: string;
     type?: string;
     provider_name?: string;
+    action_reason?: unknown;
     change?: TRawChange;
   }[];
   output_changes?: Record<string, TRawChange>;
 };
 
 export const IAC_REDACTED_VALUE = "(sensitive value)";
+
+// The engine's reason codes are short snake_case words; anything else is not shown to a reviewer.
+const ACTION_REASON_PATTERN = /^[a-z_]{1,64}$/;
+const MAX_REPLACE_PATHS = 50;
+const MAX_REPLACE_PATH_STEPS = 16;
+
+const toActionReason = (reason: unknown) =>
+  typeof reason === "string" && ACTION_REASON_PATTERN.test(reason) ? reason : undefined;
+
+// Each path is the attribute, then the keys and indexes into it, that forces the replacement.
+const toReplacePaths = (paths: unknown): (string | number)[][] | undefined => {
+  if (!Array.isArray(paths)) return undefined;
+  const kept = paths
+    .filter((path): path is unknown[] => Array.isArray(path) && path.length > 0)
+    .slice(0, MAX_REPLACE_PATHS)
+    .map((path) =>
+      path
+        .slice(0, MAX_REPLACE_PATH_STEPS)
+        .filter((step): step is string | number => typeof step === "string" || typeof step === "number")
+    );
+  return kept.length ? kept : undefined;
+};
+
+// A step below a value the engine marked sensitive is a key or an index inside that value, so the path ends at it.
+const withoutSensitiveSteps = (path: (string | number)[], marks: unknown[]) => {
+  let cursors = marks;
+  const kept: (string | number)[] = [];
+  for (const step of path) {
+    kept.push(step);
+    cursors = cursors.map((mark) =>
+      mark && typeof mark === "object" ? (mark as Record<string | number, unknown>)[step] : undefined
+    );
+    if (cursors.some((mark) => mark === true)) break;
+  }
+  return kept;
+};
 
 // `marks` mirrors the shape of `value`, with `true` wherever the engine marked a value sensitive.
 const redact = (value: unknown, marks: unknown): unknown => {
@@ -156,6 +194,15 @@ export class IacPlanDocument {
             provider_name: resource.provider_name,
             // Only that it is an import: the import's id can be a credential-bearing address.
             importing: Boolean(change.importing),
+            action_reason: toActionReason(resource.action_reason),
+            // Map keys can hold a secret the same way values do.
+            replace_paths: values
+              ? (mask(
+                  toReplacePaths(change.replace_paths)?.map((path) =>
+                    withoutSensitiveSteps(path, [change.before_sensitive, change.after_sensitive])
+                  )
+                ) as (string | number)[][] | undefined)
+              : undefined,
             ...(values ? {} : { values_omitted: true as const }),
             change: {
               actions,

@@ -39,7 +39,8 @@ export type TEmailDomainService = {
   // Whether the org has verified the address's domain, which is what lets it manage the address through SSO.
   isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
   hasVerifiedDomain(orgId: string): Promise<boolean>;
-  // The org's verified domains, lowercased. No permission check: the caller decides who may see them.
+  // The root org's verified domains, lowercased, whether orgId is the root or a sub-org: domains are managed on the
+  // root. No permission check: the caller decides who may see them.
   listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]>;
   // Whether the org that verified the domain enforces SSO, so an address on it signs in only through that org's
   // identity provider.
@@ -107,7 +108,7 @@ export class EmailDomainService implements TEmailDomainService {
   }
 
   async listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]> {
-    return (await this.emailDomainStore.listByOrg(orgId, options))
+    return (await this.emailDomainStore.listByRootOrgOf(orgId, options))
       .filter((emailDomain) => emailDomain.isVerified)
       .map((emailDomain) => emailDomain.domain.toLowerCase());
   }

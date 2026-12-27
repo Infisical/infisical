@@ -1,5 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 

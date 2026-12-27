@@ -1,10 +1,9 @@
+import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@infisical/cipher/ui/button";
-import { type IconName } from "@infisical/cipher/ui/icon";
-import { Input } from "@infisical/cipher/ui/input";
-import { Inset } from "@infisical/cipher/ui/inset";
-import { Media } from "@infisical/cipher/ui/item";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Heading, SmallText, StatusText } from "@infisical/cipher/ui/text";
+import { SmallText, Text } from "@infisical/cipher/ui/text";
+import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { copyToClipboard } from "@app/helpers/clipboard";
 
@@ -20,6 +19,11 @@ const publicLink = (path: string, subOrganization?: string) => {
 
 export const sharedSecretLink = (id: string, subOrganization?: string) =>
   publicLink(`/shared/secret/${id}`, subOrganization);
+
+export const linkLimits = (expiresAt: string, views: string) => [
+  `Expires ${expiresAt}`,
+  views === "Unlimited" ? "Unlimited views" : `${views} view${views === "1" ? "" : "s"}`
+];
 
 export const secretRequestLink = (id: string, subOrganization?: string) =>
   publicLink(`/secret-request/secret/${id}`, subOrganization);
@@ -42,58 +46,53 @@ export const writeLink = async (
   }
 };
 
+export const ResultTitle = ({ children }: { children: ReactNode }) => (
+  <span className={styles.resultTitle}>
+    <Icon name="check-c" size="1em" />
+    {children}
+  </span>
+);
+
 export const LinkResult = ({
-  title,
   description,
   url,
-  meta
+  limits
 }: {
-  title: string;
-  description: string;
+  description?: string;
   url?: string;
-  meta: { icon: IconName; label: string }[];
+  limits?: string[];
 }) => (
-  <Stack gap={8} className={styles.result}>
-    <Stack gap={8} align="center">
-      <Media icon="check-c" tone="ok" />
-      <Heading level={3} size="subsection">
-        {title}
-      </Heading>
-      <SmallText muted className={styles.center}>
-        {description}
-      </SmallText>
-    </Stack>
+  <Stack gap={8}>
+    {description && <Text>{description}</Text>}
     {url && (
-      <Input
+      <Textarea
         readOnly
         mono
+        rows={2}
+        maxRows={4}
+        className="resize-none break-all"
         aria-label="Link"
         value={url}
         onFocus={(event) => event.currentTarget.select()}
-        trailing={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            iconOnly
-            icon="copy"
-            onClick={() => writeLink(url)}
-          >
-            Copy link
-          </Button>
-        }
       />
     )}
-    {meta.length > 0 && (
-      <Inset>
-        <Inline gap={12}>
-          {meta.map((item) => (
-            <StatusText key={item.label} size="sm" icon={item.icon}>
-              {item.label}
-            </StatusText>
-          ))}
-        </Inline>
-      </Inset>
+    {limits && (
+      <Inline gap={16}>
+        {limits.map((limit) => (
+          <SmallText key={limit} muted>
+            {limit}
+          </SmallText>
+        ))}
+      </Inline>
     )}
   </Stack>
+);
+
+export const CopyLinkButton = ({
+  url,
+  ...props
+}: { url: string } & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">) => (
+  <Button {...props} type="button" icon="copy" autoFocus onClick={() => writeLink(url)}>
+    Copy link
+  </Button>
 );

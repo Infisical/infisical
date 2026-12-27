@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   backfillPermissionV1SchemaToV2Schema,
   ProjectPermissionV1Schema

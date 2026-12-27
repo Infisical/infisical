@@ -186,7 +186,7 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
   rule would drop sub-org approvers who can approve. Dispatch calls `findApprovers` only when a directed channel names
   `approvers`, so no other alert reads it.
 - **`email` recipients (`AlertPrincipalType.Email`) need `recipientPolicy.allowEmailAddresses`** and an address on
-  one of the org's verified domains, checked on create, update and test sends and again at send time. An address a
+  one of the root org's verified domains (also for a sub-org's alert), checked on create, update and test sends and again at send time. An address a
   user recipient on the same channel already covers is skipped.
 - **Recipient cleanup runs in the caller's transaction** (`AlertRecipientTransaction`), so it sees a removal before
   it commits; emptying a directed channel disables it. `findOutOfScopeUserRecipients` serves the group exit sweep:

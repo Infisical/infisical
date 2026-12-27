@@ -14,6 +14,8 @@ export type TProjectAccessListener = (access: { project: Project; grants: ActorG
 // A plain read: names for display, no rules.
 export type TProjectName = { id: string; name: string; orgId: string };
 
+export type TProjectLabel = { id: string; name: string; type: string; orgId: string };
+
 export type TOrgProjectPage = { projects: Project[]; count: number };
 
 export type TProjectSearchSort = "name" | "description" | "createdAt";
@@ -72,6 +74,10 @@ export type TProjectStore = {
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
   // The org's newest project of the type, including one scheduled for deletion.
   findNewestIdOfType(input: { orgId: string; type: ProjectType }, options?: TReadOptions): Promise<string | null>;
+  // Skips projects scheduled for deletion.
+  findNewestLiveIdOfType(input: { orgId: string; type: ProjectType }, options?: TReadOptions): Promise<string | null>;
+  // Includes projects scheduled for deletion, for labelling records written while they were live.
+  findLabelsIncludingDeleted(projectIds: string[], options?: TReadOptions): Promise<TProjectLabel[]>;
   // Includes projects scheduled for deletion.
   findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
   // Refuses a slug the org already uses and fields too long for their columns.

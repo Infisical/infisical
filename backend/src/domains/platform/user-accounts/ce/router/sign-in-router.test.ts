@@ -1,6 +1,6 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { FakeAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/testing/fake-audit-log-recorder-service";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
+import { FakeAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/testing/fake-audit-log-recorder-service";
 import {
   actorContext,
   actorOrg,

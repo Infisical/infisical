@@ -32,7 +32,7 @@ import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
-import { DisabledIdentityBadge } from "../identity-disable";
+import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -130,6 +130,8 @@ export const ProjectIdentitiesTab = () => {
   const [adding, setAdding] = useState(false);
   const [assuming, setAssuming] = useState<string>();
   const [removing, setRemoving] = useState<ProjectIdentityMembership>();
+  const [settingDisabled, setSettingDisabled] = useState<ProjectIdentityMembership>();
+  const setIdentityDisabled = access.useSetProjectManagedIdentityDisabled();
   const [authFor, setAuthFor] = useState<string>();
   const authRow = rows.find((row) => row.identity.id === authFor)?.identity;
   const { data: authMembership } = access.useProjectIdentity(
@@ -241,6 +243,17 @@ export const ProjectIdentitiesTab = () => {
             <Icon name="user" />
             Assume privileges
           </DropdownMenuItem>
+          {isProjectManaged(identity) && (
+            <DropdownMenuItem
+              disabledReason={
+                can(ProjectPermissionIdentityActions.Edit, identity.id) ? undefined : RESTRICTED
+              }
+              onSelect={() => setSettingDisabled(row)}
+            >
+              <Icon name={identity.isDisabled ? "check" : "pause"} />
+              {identity.isDisabled ? "Enable machine identity" : "Disable machine identity"}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
@@ -373,6 +386,18 @@ export const ProjectIdentitiesTab = () => {
         projectId={projectId}
         identityId={assuming}
         onOpenChange={(open) => !open && setAssuming(undefined)}
+      />
+      <SetIdentityDisabledDialog
+        identity={settingDisabled?.identity}
+        onClose={() => setSettingDisabled(undefined)}
+        onConfirm={async (isDisabled) => {
+          if (!settingDisabled) return;
+          await setIdentityDisabled.mutateAsync({
+            identityId: settingDisabled.identity.id,
+            projectId,
+            isDisabled
+          });
+        }}
       />
       <IdentityRemovalDialog
         projectId={projectId}

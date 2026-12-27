@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Code } from "@infisical/cipher/ui/code";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldGroup } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -41,6 +43,14 @@ const withSaved = (names: string[] | undefined, saved: string) =>
     value: name,
     label: name
   }));
+
+// Watched paths are read from the repository root, so `./envs/prod` is watched as `envs/prod`.
+const toDirectory = (value: string) =>
+  value
+    .trim()
+    .split("/")
+    .filter((segment) => segment && segment !== ".")
+    .join("/");
 
 const loadErrorText = (error: unknown) =>
   error
@@ -221,27 +231,37 @@ export const StackSourceSettingsForm = () => {
   const { useInfraProject, useBranches, actions } = useV4Adapter("infraManager");
   const { settings } = useInfraProject(projectId, stackId);
   const { vcs } = settings;
+  // The working directory is always watched, so it is shown beside the paths instead of as one of them.
   const initial = {
     workingDirectory: settings.workingDirectory,
     branch: settings.branch,
     triggerMode: settings.triggerMode,
-    triggerPaths: settings.triggerPaths
+    triggerPaths: settings.triggerPaths.filter(
+      (path) => path !== toDirectory(settings.workingDirectory)
+    )
   };
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
+  // A stack given its first working directory watches it, unless the trigger was chosen by hand.
+  const followsDirectoryAtFirst =
+    !toDirectory(settings.workingDirectory) && settings.triggerMode === InfraTriggerMode.Always;
+  const followsDirectory = useRef(followsDirectoryAtFirst);
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const directory = toDirectory(draft.workingDirectory);
   const branches = useBranches(vcs?.connectionId ?? "", vcs?.repository ?? "");
   // Paths are stored only for the paths trigger.
+  const watchedPaths = (value: typeof draft) => {
+    if (value.triggerMode !== InfraTriggerMode.Paths) return [];
+    const own = toDirectory(value.workingDirectory);
+    return [...new Set([...(own ? [own] : []), ...value.triggerPaths])];
+  };
   const comparable = (value: typeof draft) =>
-    JSON.stringify({
-      ...value,
-      triggerPaths: value.triggerMode === InfraTriggerMode.Paths ? value.triggerPaths : []
-    });
+    JSON.stringify({ ...value, triggerPaths: watchedPaths(value) });
   const errors = {
     workingDirectory: getInfraWorkingDirectoryError(draft.workingDirectory),
     triggerPaths:
-      draft.triggerMode === InfraTriggerMode.Paths && draft.triggerPaths.length === 0
-        ? "Add at least one path."
+      draft.triggerMode === InfraTriggerMode.Paths && watchedPaths(draft).length === 0
+        ? "Add at least one path, or set a working directory."
         : undefined
   };
   const shown: Partial<typeof errors> = submitted ? errors : {};
@@ -257,6 +277,7 @@ export const StackSourceSettingsForm = () => {
       dirty={comparable(draft) !== comparable(initial)}
       onDiscard={() => {
         setDraft(initial);
+        followsDirectory.current = followsDirectoryAtFirst;
         setSubmitted(false);
       }}
       onSave={async () => {
@@ -265,8 +286,16 @@ export const StackSourceSettingsForm = () => {
           throw new Error("Fix the highlighted fields, then save again.");
         await actions.updateSettings(
           { projectId, stackId },
-          { ...draft, workingDirectory: draft.workingDirectory.trim() }
+          {
+            ...draft,
+            workingDirectory: draft.workingDirectory.trim(),
+            triggerPaths: watchedPaths(draft)
+          }
         );
+        followsDirectory.current =
+          followsDirectory.current &&
+          !toDirectory(draft.workingDirectory) &&
+          draft.triggerMode === InfraTriggerMode.Always;
         setSubmitted(false);
       }}
     >
@@ -282,7 +311,16 @@ export const StackSourceSettingsForm = () => {
             invalid={Boolean(shown.workingDirectory)}
             value={draft.workingDirectory}
             placeholder="infra/environments/prod"
-            onChange={(event) => set({ workingDirectory: event.target.value })}
+            onChange={(event) => {
+              const workingDirectory = event.target.value;
+              const followed = toDirectory(workingDirectory)
+                ? InfraTriggerMode.Paths
+                : InfraTriggerMode.Always;
+              set({
+                workingDirectory,
+                ...(followsDirectory.current ? { triggerMode: followed } : {})
+              });
+            }}
           />
         </Field>
         <Field label="Branch" optional description={INFRA_STACK_COPY.branchHint(vcs?.branch ?? "")}>
@@ -304,7 +342,10 @@ export const StackSourceSettingsForm = () => {
           <Select
             aria-label="Start a run on"
             value={draft.triggerMode}
-            onChange={(value) => set({ triggerMode: value as InfraTriggerMode })}
+            onChange={(value) => {
+              followsDirectory.current = false;
+              set({ triggerMode: value as InfraTriggerMode });
+            }}
             options={Object.values(InfraTriggerMode).map((mode) => ({
               value: mode,
               label: INFRA_TRIGGER_MODE_DISPLAY[mode].label,
@@ -315,15 +356,25 @@ export const StackSourceSettingsForm = () => {
         {draft.triggerMode === InfraTriggerMode.Paths && (
           <Field
             label="Watched paths"
-            description="Files or directories relative to the repository root. A directory matches everything under it. Press Enter to add one."
+            description={
+              directory
+                ? "The working directory is always watched. Add other files or directories relative to the repository root, such as shared modules. Press Enter to add one."
+                : "Files or directories relative to the repository root. A directory matches everything under it. Press Enter to add one."
+            }
             error={shown.triggerPaths}
           >
+            {directory && (
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <Code>{directory}</Code>
+                <Badge tone="outline">Working directory</Badge>
+              </div>
+            )}
             <TagsInput
               label="Watched paths"
               mono
               placeholder="infra/modules"
               invalid={Boolean(shown.triggerPaths)}
-              value={draft.triggerPaths}
+              value={draft.triggerPaths.filter((path) => path !== directory)}
               onChange={(triggerPaths) => set({ triggerPaths })}
             />
           </Field>

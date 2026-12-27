@@ -39,6 +39,8 @@ export const POSTHOG_AGGREGATED_EVENTS = [
   PostHogEventTypes.CmekEncrypt,
   PostHogEventTypes.CmekDecrypt,
   PostHogEventTypes.AgentVaultSessionLogChunkAccepted,
+  PostHogEventTypes.AgentVaultMcpToolCalled,
+  PostHogEventTypes.AgentVaultProxyRequestsBrokered,
   PostHogEventTypes.SecretScanningScanCompleted
 ];
 
@@ -51,6 +53,8 @@ const AGGREGATION_BREAKDOWN_DIMENSIONS: Partial<Record<PostHogEventTypes, string
   [PostHogEventTypes.CertificateRequestCreated]: ["projectId"],
   [PostHogEventTypes.IssueCert]: ["projectId", "enrollmentType", "operation"],
   [PostHogEventTypes.AgentVaultSessionLogChunkAccepted]: ["storageType"],
+  [PostHogEventTypes.AgentVaultMcpToolCalled]: ["orgId", "hosting", "clientKey"],
+  [PostHogEventTypes.AgentVaultProxyRequestsBrokered]: ["orgId"],
   [PostHogEventTypes.SecretScanningScanCompleted]: ["type", "scanType"]
 };
 

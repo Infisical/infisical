@@ -14,6 +14,8 @@ import {
 } from "./services/pki-resource-permission/service";
 
 export * from "./models/cert-manager-connection-providers";
+export * from "./models/certificate-fingerprint";
+export * from "./models/certificate-serial-number";
 export * from "./models/application-resource-roles";
 export * from "./models/permissions/application-roles";
 export * from "./models/pki-resource-roles";

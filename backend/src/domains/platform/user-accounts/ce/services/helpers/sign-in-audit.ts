@@ -1,5 +1,5 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import type { TAuditLogActorRecord, TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogActorRecord, TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { TUserPrincipal } from "@app/lib/auth/principal";
 

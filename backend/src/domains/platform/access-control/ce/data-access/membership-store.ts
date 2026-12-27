@@ -938,6 +938,25 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async listUserMemberIdsHoldingRole({ orgId }: { orgId: string }, options?: TReadOptions): Promise<string[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .whereExists(
+          knex(TableName.MembershipRole)
+            .whereRaw("?? = ??", [`${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`])
+            .select(knex.raw("1"))
+        )
+        .select(`${TableName.Membership}.actorUserId`)) as { actorUserId: string }[];
+      return rows.map((row) => row.actorUserId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user member ids holding a role" });
+    }
+  }
+
   async countAcceptedUserMembers(orgId: string, options?: TReadOptions): Promise<number> {
     try {
       const row = (await MembershipStore.acceptedUserMembers(this.connection.reader(options), orgId)

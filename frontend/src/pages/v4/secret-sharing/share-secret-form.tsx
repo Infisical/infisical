@@ -26,7 +26,14 @@ import type {
 import { SecretSharingAccessType } from "@app/hooks/api/secretSharing/types";
 
 import { toast } from "../access/toast";
-import { LinkResult, sharedSecretLink, writeLink } from "./links";
+import {
+  CopyLinkButton,
+  linkLimits,
+  LinkResult,
+  ResultTitle,
+  sharedSecretLink,
+  writeLink
+} from "./links";
 
 import styles from "./secret-sharing.module.css";
 
@@ -90,6 +97,7 @@ export const useShareSecretForm = ({
   const [showPassword, setShowPassword] = useState(false);
   const [result, setResult] = useState<Result>();
   const [pending, setPending] = useState(false);
+  const [restarted, setRestarted] = useState(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(blank);
   const patch = (next: Partial<typeof form>) => {
     setForm((current) => ({ ...current, ...next }));
@@ -187,31 +195,17 @@ export const useShareSecretForm = ({
 
   const body: ReactNode = result ? (
     <LinkResult
-      title={result.kind === "link" ? "Secret link created" : "Secret link sent"}
       description={
-        result.kind === "link"
-          ? "Save the link before you leave this page."
-          : `Sent to ${result.recipients} recipient${result.recipients === 1 ? "" : "s"}. ${
+        result.kind === "email"
+          ? `Sent to ${result.recipients} recipient${result.recipients === 1 ? "" : "s"}. ${
               result.requiresAccount
                 ? "Only those with an Infisical account will receive a link."
                 : "Each one receives a unique link."
             }`
+          : undefined
       }
       url={result.kind === "link" ? result.url : undefined}
-      meta={
-        result.kind === "link"
-          ? [
-              { icon: "calendar", label: `Expires ${result.expiresAt}` },
-              {
-                icon: "eye",
-                label:
-                  result.views === "Unlimited"
-                    ? "Unlimited views"
-                    : `${result.views} view${result.views === "1" ? "" : "s"}`
-              }
-            ]
-          : []
-      }
+      limits={result.kind === "link" ? linkLimits(result.expiresAt, result.views) : undefined}
     />
   ) : (
     <form
@@ -234,6 +228,7 @@ export const useShareSecretForm = ({
               value={form.name}
               placeholder="API Key"
               autoComplete="off"
+              autoFocus={restarted}
               spellCheck={false}
               invalid={Boolean(errors.name)}
               onChange={(event) => patch({ name: event.target.value })}
@@ -246,6 +241,7 @@ export const useShareSecretForm = ({
             value={form.secret}
             placeholder="Enter sensitive data to share via an encrypted link"
             invalid={Boolean(errors.secret)}
+            autoFocus={isPublic && restarted}
             onChange={(secret) => patch({ secret })}
           />
         </Field>
@@ -427,19 +423,50 @@ export const useShareSecretForm = ({
   const pageAction = isPublic
     ? ({ variant: "accent", size: "lg", className: "w-full" } as const)
     : undefined;
-  const submitButton = result ? (
-    <Button {...pageAction} onClick={reset}>
+  const shareAnother = (
+    <Button
+      key="share-another"
+      {...pageAction}
+      variant="outline"
+      autoFocus={result?.kind === "email"}
+      onClick={() => {
+        reset();
+        setRestarted(true);
+      }}
+    >
       Share another secret
     </Button>
-  ) : (
-    <Button {...pageAction} type="submit" form={formId} loading={pending}>
+  );
+  const copyLink = result?.kind === "link" && (
+    <CopyLinkButton key="copy-link" {...pageAction} url={result.url} />
+  );
+  const submitButton = (
+    <Button key="submit" {...pageAction} type="submit" form={formId} loading={pending}>
       Create secret link
     </Button>
   );
+  const resultActions = isPublic ? (
+    <Stack gap={8}>
+      {copyLink}
+      {shareAnother}
+    </Stack>
+  ) : (
+    <>
+      {shareAnother}
+      {copyLink}
+    </>
+  );
 
   return {
+    title: result ? (
+      <ResultTitle>
+        {result.kind === "link" ? "Secret link created" : "Secret link sent"}
+      </ResultTitle>
+    ) : (
+      "Share a secret"
+    ),
     body,
-    submitButton,
+    actions: result ? resultActions : submitButton,
     dirty: dirty && !result,
     pending,
     reset,

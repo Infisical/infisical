@@ -13,6 +13,7 @@ import {
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
 import { InfisicalProjectTemplate } from "@app/domains/domains";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
@@ -20,13 +21,8 @@ import {
   microsoftTeamsChannelsSchema,
   slackChannelsSchema
 } from "@app/domains/secrets-manager/secrets/ce/module";
-import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
-import {
-  AuditLogSettingsResponseSchema,
-  updateAuditLogSettingsBodySchema
-} from "@app/ee/services/audit-log/audit-log-settings-schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ApiDocsTags, AUDIT_LOG_SETTINGS, FOLDERS, PROJECTS } from "@app/lib/api-docs";
+import { ApiDocsTags, FOLDERS, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { re2Validator } from "@app/lib/zod";
 import { JobState } from "@app/queue/queue-service";
@@ -624,7 +620,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         projectId: z.string().trim()
       }),
       body: z.object({
-        auditLogsRetentionDays: z.number().int().min(0).max(MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS)
+        auditLogsRetentionDays: z.number().int().min(0).max(AuditLogPolicy.MAX_PROJECT_RETENTION_DAYS)
       }),
       response: {
         200: z.object({
@@ -661,78 +657,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         message: "Successfully updated project's audit logs retention period",
         project
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/:projectId/audit-log-settings",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectAuditLogSettings",
-      tags: [ApiDocsTags.AuditLogs],
-      description: "Get which audit log event classes the project records",
-      params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.GET_PROJECT.projectId)
-      }),
-      response: {
-        200: AuditLogSettingsResponseSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const auditLogSettings = await server.services.auditLogSettings.getProjectSettings({
-        actor: req.actor,
-        projectId: req.params.projectId
-      });
-      return { auditLogSettings };
-    }
-  });
-
-  server.route({
-    method: "PUT",
-    url: "/:projectId/audit-log-settings",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "updateProjectAuditLogSettings",
-      tags: [ApiDocsTags.AuditLogs],
-      description: "Update which audit log event classes the project records. Requires the project admin role.",
-      params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.projectId)
-      }),
-      body: updateAuditLogSettingsBodySchema(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.isEnabled),
-      response: {
-        200: AuditLogSettingsResponseSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const auditLogSettings = await server.services.auditLogSettings.updateProjectSettings({
-        actor: req.actor,
-        projectId: req.params.projectId,
-        eventClasses: req.body.eventClasses
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
-          type: EventType.UPDATE_AUDIT_LOG_SETTINGS,
-          metadata: {
-            scope: "project",
-            eventClasses: req.body.eventClasses
-          }
-        }
-      });
-
-      return { auditLogSettings };
     }
   });
 

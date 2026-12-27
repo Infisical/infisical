@@ -11,8 +11,8 @@ services and routers below. The SCIM writes listed under "Deferred legacy writer
 import it directly.
 
 - **Services, each with its router in `{ce,ee}/router/`, mounted by `server/routes/v1/user-federation-routers.ts` with
-  the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log's recorder) and telemetry
-  (`TTelemetryRecorder`); services never do.
+  the legacy URLs, operationIds and audit events.** Routers record the audit log (Audit Log Core's recorder) and
+  telemetry (`TTelemetryRecorder`); services never do.
   - ce: `OrgSsoSettingsService` (`/organization/sso-settings`; `within(tx).disableEnforcement` for the config
     services; `authorizeScimToggle` for the legacy org update; `recordGoogleSsoLogin`, see "Registers with User
     Accounts"), `ExternalGroupRoleMappingsService` (`/scim/group-org-role-mappings`), `SocialSignInService` (Google,

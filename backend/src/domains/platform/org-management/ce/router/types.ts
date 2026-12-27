@@ -1,4 +1,4 @@
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { TOrgGroupMembershipService } from "@app/domains/platform/organizations/ce/module";
 
 import { TIdentityListingService } from "../services/identity-listings/service";

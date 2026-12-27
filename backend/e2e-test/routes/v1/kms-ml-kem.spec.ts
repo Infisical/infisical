@@ -1,5 +1,5 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { KmsKeyUsage } from "@app/domains/platform/kms-core/ce/module";
 import { KemAlgorithm } from "@app/lib/crypto/kem";
 import { opensslEncapsulate } from "@app/lib/crypto/pqc/pqc-openssl";

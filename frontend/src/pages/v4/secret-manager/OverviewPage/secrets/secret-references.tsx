@@ -504,11 +504,11 @@ export function ReferenceEditor({
       tabSize: computed.tabSize,
       overflowWrap: computed.overflowWrap,
       wordBreak: computed.wordBreak,
-      whiteSpace: multiline ? "pre-wrap" : "pre"
+      whiteSpace: multiline && !hidden ? "pre-wrap" : "pre"
     });
     box.scrollTop = field.scrollTop;
     box.scrollLeft = field.scrollLeft;
-  }, [multiline]);
+  }, [multiline, hidden]);
 
   // Reads layout, so it runs when what the layer mirrors changes and not on every render of the page.
   useLayoutEffect(sync, [sync, value, hidden]);

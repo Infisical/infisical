@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { OauthClientsSchema } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType, AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { OauthGrantType, OauthTokenType } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";

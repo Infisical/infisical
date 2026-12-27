@@ -25,6 +25,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import { TClientCertificateHeaderKeys } from "@app/lib/certificates/client-certificate-header";
 
 import { AccessTokenSigner } from "./clients/access-token/signer";
 import { AliCloudStsClient } from "./clients/alicloud-sts/client";
@@ -50,7 +51,6 @@ import { RevocationCache } from "./data-access/revocation-cache";
 import { SpiffeKidMissCache } from "./data-access/spiffe-kid-miss-cache";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
-import { TClientCertificateHeaderKeys } from "./router/client-certificate-header";
 import { AccessTokenService } from "./services/access-tokens/service";
 import { IdentityCredentialAlertProvider } from "./services/alert-provider/provider";
 import { AliCloudAuthService } from "./services/alicloud-auth/service";
@@ -127,7 +127,6 @@ export { registerOciAuthRouter } from "./router/oci-auth-router";
 export { registerJwtAuthRouter } from "./router/jwt-auth-router";
 export { registerKubernetesAuthRouter } from "./router/kubernetes-auth-router";
 export { registerOidcAuthRouter } from "./router/oidc-auth-router";
-export { readClientCertificateHeader, type TClientCertificateHeaderKeys } from "./router/client-certificate-header";
 export {
   registerIdentityAccessTokenRouter,
   type TIdentityAccessTokenRouterServices

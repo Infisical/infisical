@@ -20,12 +20,13 @@ export const ShareSecretPage = () => {
     <AuthPage
       variant="focused"
       pageTitle="Securely Share Secrets"
-      title="Share a secret"
+      title={form.title}
+      description={form.hasResult ? "Save the link before you leave this page." : undefined}
       decal={<ShareHalftone />}
     >
       <Stack gap={24}>
         {form.body}
-        {form.submitButton}
+        {form.actions}
       </Stack>
     </AuthPage>
   );

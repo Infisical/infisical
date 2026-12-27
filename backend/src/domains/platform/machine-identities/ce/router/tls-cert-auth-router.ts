@@ -3,9 +3,10 @@ import { z } from "zod";
 import { IdentityAuthMethod, IdentityTlsCertAuthsSchema } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, TLS_CERT_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { readClientCertificateHeader } from "@app/lib/certificates/client-certificate-header";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -13,7 +14,6 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { isValidAllowedSubjectAltNameEntry, parseAllowedSubjectAltNames } from "../models/tls-client-certificate";
 import { TTlsCertAuthWithOrg } from "../services/tls-cert-auth/dependencies";
-import { readClientCertificateHeader } from "./client-certificate-header";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,

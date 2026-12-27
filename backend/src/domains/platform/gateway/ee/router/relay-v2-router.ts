@@ -2,7 +2,7 @@ import z from "zod";
 
 import { RelaysSchema } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   AuthMethodViewSchema,
   resourceAuthMethodAuditMetadata,

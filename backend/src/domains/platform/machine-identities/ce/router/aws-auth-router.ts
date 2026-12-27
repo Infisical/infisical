@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityAwsAuthsSchema } from "@app/db/schemas";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import {

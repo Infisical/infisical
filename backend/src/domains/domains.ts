@@ -10,6 +10,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
+import { CertManagerEeModule } from "./certificates/cert-manager/ee/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
@@ -17,13 +18,14 @@ import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
+import { PamEeModule } from "./pam/pam/ee/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
-import { AuditLogModule } from "./platform/audit-log/ce/module";
-import { AuditLogEeModule } from "./platform/audit-log/ee/module";
+import { AuditLogCoreModule } from "./platform/audit-log-core/ce/module";
+import { AuditLogStorageEeModule } from "./platform/audit-log-storage/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
@@ -124,6 +126,10 @@ export type TDomainDeps = {
     | "LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT"
     | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY"
     | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
+    | "AUDIT_LOG_STREAMS_ENABLED"
+    | "AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP"
+    | "NODE_ENV"
+    | "isDailyResourceCleanUpDevelopmentMode"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -286,6 +292,42 @@ export {
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
+// Audit Log Storage is EE only; the daily notification cron runs its volume alert, the MCP server reads logs and
+// checks their secret filters, the queue types its flush job, Insights and audit reports count logs, recording reads
+// the event-class settings and PAM session activity goes straight to streams.
+export type {
+  TAuditLogAnalyticsService,
+  TAuditLogQueryService,
+  TAuditLogStorageService,
+  TAuditRecordingSettings,
+  TAuditRecordingSettingsService,
+  TStreamActivityTarget,
+  TStreamEventService,
+  TStreamFlushJob
+} from "./platform/audit-log-storage/ee/module";
+export { AuditLogFilter } from "./platform/audit-log-storage/ee/module";
+// Audit Log Storage's routers, for the same reason as Organizations'.
+export {
+  AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
+  registerAuditLogAiFilterRouter,
+  registerAuditLogStreamRouter,
+  registerDeprecatedProjectAuditLogRouter,
+  registerOrgAuditLogRouter,
+  registerProjectAuditLogSettingsRouter
+} from "./platform/audit-log-storage/ee/module";
+export type {
+  TAuditLogAiFilterRouterServices,
+  TAuditLogRouterServices,
+  TAuditLogStreamRouterServices
+} from "./platform/audit-log-storage/ee/module";
+
+// PAM's session activity event, for the export job that builds it from recording chunks.
+export {
+  PamSessionActivityEvent,
+  PamSessionActivityEventType,
+  PamSessionActivitySkipReason
+} from "./pam/pam/ee/module";
+export type { TPamSessionActivityEventRecord, TPamSessionActivitySession } from "./pam/pam/ee/module";
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -304,7 +346,7 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   // Built right after Events: any domain may record audit logs through it.
   const isClickHouseAuditLogEnabled = Boolean(deps.clickhouse && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED);
-  const auditLog = new AuditLogModule({
+  const auditLogCore = new AuditLogCoreModule({
     keyStore: deps.keyStore,
     useTimeOrderedIds: isClickHouseAuditLogEnabled,
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
@@ -658,12 +700,19 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
+  const pamEe = new PamEeModule({
+    db: deps.db,
+    projectsService,
+    projectPermissionService,
+    pamPermissionService: pam.pamPermissionService
+  });
   const certManager = new CertManagerModule({
     db: deps.db,
     organizationsService,
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
+  const certManagerEe = new CertManagerEeModule({ db: deps.db });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
   const agentVault = new AgentVaultEeModule({
@@ -842,28 +891,60 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
-  const auditLogEe = new AuditLogEeModule({
-    db: deps.auditLogDb ?? deps.db,
+  const auditLogStorageEe = new AuditLogStorageEeModule({
+    db: deps.db,
+    auditLogDb: deps.auditLogDb ?? deps.db,
+    clickhouse: deps.clickhouse
+      ? {
+          driver: deps.clickhouse,
+          tableName: deps.envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME,
+          insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS,
+          storesAuditLogs: deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED
+        }
+      : null,
+    auditLogDrainBuffer: auditLogCore.auditLogDrainBuffer,
     keyStore: deps.keyStore,
     queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
     instanceConfigService: instanceConfigCore.instanceConfigService,
-    clickhouse:
-      deps.clickhouse && isClickHouseAuditLogEnabled
-        ? {
-            driver: deps.clickhouse,
-            tableName: deps.envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME,
-            insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS
-          }
-        : null,
-    isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    licenseService: license.licenseService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    projectsService,
+    organizationsService,
+    serverAdminService: userAccounts.serverAdminService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    eventEmitterService: events.eventEmitterService,
+    productAuditLogScopes: { [ProjectType.PAM]: pamEe.pamAuditLogScopeService },
+    certificateFilterResolver: certManagerEe.certificateAuditLogFilterService,
+    auditStreamActivityPolicy: pamEe.pamStreamActivityPolicyService,
+    aiService: ai.aiService,
+    userService: userAccounts.userService,
+    orgIdentitySearch: orgManagement.identityOrgMembershipService,
+    projectIdentitySearch: projectManagement.identityProjectMembershipService,
+    projectEnvironments: secrets.secretsEnvironmentService,
+    config: {
+      isAuditLogStreamsEnabled: deps.envConfig.AUDIT_LOG_STREAMS_ENABLED,
+      allowInternalIpStreams: deps.envConfig.AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP,
+      siteUrl: deps.envConfig.SITE_URL,
+      nodeEnv: deps.envConfig.NODE_ENV,
+      isCloud: deps.envConfig.isCloud,
+      isAuditLogGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION,
+      isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+      isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled,
+      isDailyResourceCleanUpDevelopmentMode: Boolean(deps.envConfig.isDailyResourceCleanUpDevelopmentMode)
+    }
   });
+  alerting.registerProvider(auditLogStorageEe.alertProvider);
 
   return {
     accessControl,
     appConnections,
     ai,
-    auditLog,
-    auditLogEe,
+    auditLogCore,
+    auditLogStorageEe,
     accessControlEe,
     events,
     inAppNotifications,

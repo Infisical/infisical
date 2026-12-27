@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 import { ApiDocsTags, UNIVERSAL_AUTH } from "@app/lib/api-docs";
+import {
+  readClientCertificateHeader,
+  TClientCertificateHeaderKeys
+} from "@app/lib/certificates/client-certificate-header";
 import { writeLimit } from "@app/server/config/rateLimiter";
 
 import { TAccessTokenService } from "../services/dependencies";
-import { readClientCertificateHeader, TClientCertificateHeaderKeys } from "./client-certificate-header";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 
 export type TIdentityAccessTokenRouterServices = {

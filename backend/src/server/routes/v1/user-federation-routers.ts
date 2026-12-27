@@ -19,9 +19,9 @@ import {
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// Audit logs go through the Audit Log domain, telemetry through the legacy telemetry service.
+// Audit logs go through Audit Log Core, telemetry through the legacy telemetry service.
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
-  const { auditLogRecorderService } = domains.auditLog;
+  const { auditLogRecorderService } = domains.auditLogCore;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { samlService, oidcService, ldapService, scimService, githubOrgSyncService } = domains.userFederationEe;
   // Read per call: routes register before the services exist when the OpenAPI spec is generated.

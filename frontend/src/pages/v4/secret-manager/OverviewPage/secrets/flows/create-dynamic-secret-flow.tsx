@@ -10,7 +10,7 @@ export function CreateDynamicSecretFlow({
   onCreate,
   onError
 }: AddFlowProps) {
-  const create = (batch: DynamicSecretResource[]) => {
+  const create = async (batch: DynamicSecretResource[]) => {
     const taken = (entry: DynamicSecretResource) =>
       resources.some(
         (resource) =>
@@ -22,8 +22,8 @@ export function CreateDynamicSecretFlow({
       );
     const duplicates = batch.filter(taken);
     const created = batch.filter((entry) => !taken(entry));
-    if (created.length)
-      onCreate(
+    if (created.length) {
+      const saved = await onCreate(
         created.map(({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...entry }) => entry),
         {
           title:
@@ -32,6 +32,8 @@ export function CreateDynamicSecretFlow({
               : `Created ${created.length} dynamic secrets`
         }
       );
+      if (!saved) return false;
+    }
     if (!duplicates.length) return true;
     onError({
       title: created.length

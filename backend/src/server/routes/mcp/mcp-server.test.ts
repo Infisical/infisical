@@ -904,7 +904,8 @@ describe("secrets-management.list-audit-logs", () => {
       { name: "secrets-management.list-audit-logs", arguments: { projectId: "project-id", ...args } },
       {
         projectManagement: { getProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
-        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog, listAuditLogs }
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog },
+        auditLogQuery: { listAuditLogs }
       }
     );
 

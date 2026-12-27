@@ -2,7 +2,7 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags } from "@app/lib/api-docs/tags";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { startsWithVowel } from "@app/lib/fn";

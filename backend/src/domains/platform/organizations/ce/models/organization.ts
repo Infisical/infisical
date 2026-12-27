@@ -35,7 +35,7 @@ export class Organization {
     private readonly parentOrgId: string | null,
     private readonly createdByUserId: string | null,
     private readonly orgWideSecretValueTrackingEnabled: boolean,
-    private shouldUseNewPrivilegeSystem: boolean,
+    private usesNewPrivilegeSystem: boolean,
     private privilegeUpgradeInitiatedAt: Date | null,
     private privilegeUpgradeInitiatedByUsername: string | null,
     private readonly createdAt: Date,
@@ -124,16 +124,20 @@ export class Organization {
     return this.rootOrgId ?? this.orgId;
   }
 
+  get shouldUseNewPrivilegeSystem(): boolean {
+    return this.usesNewPrivilegeSystem;
+  }
+
   isSubOrg(): boolean {
     return this.rootOrgId !== null;
   }
 
   // One-way: denials are only recorded on the new privilege system.
   upgradePrivilegeSystem({ initiatedByUsername, at }: { initiatedByUsername: string; at: Date }): void {
-    if (this.shouldUseNewPrivilegeSystem) {
+    if (this.usesNewPrivilegeSystem) {
       throw new RuleViolationError({ message: "Privilege system already upgraded" });
     }
-    this.shouldUseNewPrivilegeSystem = true;
+    this.usesNewPrivilegeSystem = true;
     this.privilegeUpgradeInitiatedAt = at;
     this.privilegeUpgradeInitiatedByUsername = initiatedByUsername;
     this.updatedAt = at;
@@ -148,7 +152,7 @@ export class Organization {
       parentOrgId: this.parentOrgId,
       createdByUserId: this.createdByUserId,
       orgWideSecretValueTrackingEnabled: this.orgWideSecretValueTrackingEnabled,
-      shouldUseNewPrivilegeSystem: this.shouldUseNewPrivilegeSystem,
+      shouldUseNewPrivilegeSystem: this.usesNewPrivilegeSystem,
       privilegeUpgradeInitiatedAt: this.privilegeUpgradeInitiatedAt,
       privilegeUpgradeInitiatedByUsername: this.privilegeUpgradeInitiatedByUsername,
       createdAt: this.createdAt,

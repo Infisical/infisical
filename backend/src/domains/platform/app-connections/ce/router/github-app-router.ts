@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";

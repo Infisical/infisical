@@ -20,7 +20,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   actor's org, and the
   username lookups and email verification Org Management's invitations call (`findUserByUsername`,
   `listUsersByUsernames`, `markEmailVerified`), and `listUsersByIds` (ghosts left out) for domains that hold user
-  ids from another owner. `userActionService` records user actions (find, then insert in one transaction, so a repeat
+  ids from another owner, and `searchOrgUserMembers` (an org's members by name or id, no permission check; Audit Log
+  Storage's AI filter), which takes the member ids from Access Control's `listUserMemberIdsHoldingRole`, so a member
+  counts whenever their own org row holds a role in any status, and matches names in one `UserStore.searchByIds`
+  statement. `userActionService` records user actions (find, then insert in one transaction, so a repeat
   returns the first record). Project favorites live on the org membership row: the user router calls Access Control's
   `membershipService.getProjectFavorites` / `setProjectFavorites` directly; don't read `memberships` here.
 - **Account deletion:** `accountDeletionService` decides who may delete an account and deletes the rows; the legacy orchestrator

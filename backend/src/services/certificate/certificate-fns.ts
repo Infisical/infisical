@@ -8,6 +8,7 @@ import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
 
+import { CertificateFingerprint, CertificateSerialNumber } from "@app/domains/certificates/cert-manager/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
@@ -45,24 +46,9 @@ import {
   TParsedCertificateBody
 } from "./certificate-types";
 
-const STORED_SERIAL_NUMBER_HEX_LENGTH = 40;
+export const toMinimalSerialNumber = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).minimal;
 
-export const toMinimalSerialNumber = (serialNumber: string) => serialNumber.toLowerCase().replace(/^0+(?=.)/, "");
-
-export const getSerialNumberSpellings = (serialNumber: string) => {
-  const minimal = toMinimalSerialNumber(serialNumber);
-  const byteAligned = minimal.length % 2 === 0 ? minimal : `0${minimal}`;
-  const withSignByte = /^[89a-f]/.test(byteAligned) ? [`00${byteAligned}`] : [];
-  return [
-    ...new Set([
-      serialNumber,
-      minimal,
-      byteAligned,
-      ...withSignByte,
-      minimal.padStart(STORED_SERIAL_NUMBER_HEX_LENGTH, "0")
-    ])
-  ];
-};
+export const getSerialNumberSpellings = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).spellings();
 
 export const keySizeToAlgorithms = (keySize: number): string[] => {
   const map: Record<number, string[]> = {
@@ -360,11 +346,7 @@ export const generatePkcs12FromCertificate = async ({
   }
 };
 
-/**
- * Format a raw hex digest as an upper-cased, colon-delimited fingerprint (e.g., "1A:2F:73:...").
- */
-export const formatFingerprint = (hash: string) =>
-  new RE2(".{2}", "g").match(hash.toUpperCase())?.join(":") ?? hash.toUpperCase();
+export const formatFingerprint = (hash: string) => CertificateFingerprint.fromHexDigest(hash).toJSON();
 
 export enum CertificateThumbprintAlgorithm {
   SHA1 = "sha1",

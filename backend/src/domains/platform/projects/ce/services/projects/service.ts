@@ -8,6 +8,7 @@ import { Project } from "../../models/project";
 import {
   TDeletedProjectView,
   TOrgProjectPage,
+  TProjectLabel,
   TProjectIdentityStore,
   TProjectName,
   TProjectSearch,
@@ -26,6 +27,10 @@ export type TProjectsService = {
   findProjectBySlug(input: { orgId: string; slug: string }): Promise<Project | null>;
   // The org's newest project of the type, including one scheduled for deletion. Null when it has none.
   findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
+  // The org's newest project of the type that isn't scheduled for deletion. Null when it has none.
+  findNewestLiveProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
+  // Includes projects scheduled for deletion, for labelling records written while they were live (audit logs).
+  findProjectLabelsIncludingDeleted(projectIds: string[], options?: TReadOptions): Promise<TProjectLabel[]>;
   // Names only, for display. Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[]): Promise<TProjectName[]>;
   // Of these ids, the projects that exist and are not scheduled for deletion, in any org.
@@ -76,6 +81,14 @@ export class ProjectsService implements TProjectsService {
 
   findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null> {
     return this.projectStore.findNewestIdOfType(input);
+  }
+
+  findNewestLiveProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null> {
+    return this.projectStore.findNewestLiveIdOfType(input);
+  }
+
+  findProjectLabelsIncludingDeleted(projectIds: string[], options?: TReadOptions): Promise<TProjectLabel[]> {
+    return this.projectStore.findLabelsIncludingDeleted(projectIds, options);
   }
 
   findProjectNames(projectIds: string[]): Promise<TProjectName[]> {

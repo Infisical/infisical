@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { KmsType } from "@app/domains/platform/kms-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";

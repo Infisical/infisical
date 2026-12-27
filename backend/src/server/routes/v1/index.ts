@@ -1,4 +1,9 @@
-import type { TDomains } from "@app/domains/domains";
+import {
+  registerAuditLogAiFilterRouter,
+  registerOrgAuditLogRouter,
+  registerProjectAuditLogSettingsRouter,
+  type TDomains
+} from "@app/domains/domains";
 import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
@@ -54,6 +59,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
+import { buildAuditLogRouterDeps } from "@app/server/routes/audit-log-router-deps";
 import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
 import { registerCmekRouter } from "@app/server/routes/v1/cmek-router";
 import { registerDashboardRouter } from "@app/server/routes/v1/dashboard-router";
@@ -137,11 +143,12 @@ const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TPro
   projectAccessNotifier: {
     notifyOrgAdminSelfGrant: (input) => server.services.projectAccessNotifier.notifyOrgAdminSelfGrant(input)
   },
-  auditLogRecorderService: domains.auditLog.auditLogRecorderService
+  auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
 });
 
 export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   const machineIdentitiesRouterDeps = buildMachineIdentitiesRouterDeps(server, domains);
+  const auditLogRouterDeps = buildAuditLogRouterDeps(server, domains);
   await server.register(
     async (authRouter) => {
       await authRouter.register(registerAuthRouter, {
@@ -183,7 +190,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
     oauthTokenService: domains.oauthServer.oauthTokenService,
     oauthTokenExchangeService: domains.oauthServer.oauthTokenExchangeService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     // Read per call: routes register before the services exist when the OpenAPI spec is generated.
     actorContextService: {
       forPrincipal: (input) => server.services.actorContextService.forPrincipal(input)
@@ -193,9 +200,13 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerOrgAuditLogRouter, auditLogRouterDeps);
+      await orgRouter.register(registerAuditLogAiFilterRouter, {
+        auditLogAiFilterService: domains.auditLogStorageEe.auditLogAiFilterService
+      });
       await orgRouter.register(registerMcpConnectionRouter, {
         mcpAccessService: domains.oauthServer.mcpAccessService,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
       });
       await orgRouter.register(registerOrganizationRouter, {
         organizationsService: domains.organizations.organizationsService,
@@ -207,12 +218,12 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       });
       await orgRouter.register(registerOrgAiConfigRouter, {
         orgAiConfigService: domains.ai.orgAiConfigService,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
       });
       await orgRouter.register(registerOrgIdentityRouter, machineIdentitiesRouterDeps);
       await orgRouter.register(registerIdentityOrgMembershipRouter, {
         identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
       });
       await orgRouter.register(registerIdentityOrgMembershipRemovalRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
@@ -224,7 +235,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (orgServer) => {
       await orgServer.register(registerOrgGroupMembershipRouter, {
         orgGroupMembershipService: domains.organizations.orgGroupMembershipService,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
       });
     },
     { prefix: "/organizations" }
@@ -286,7 +297,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerGitHubAppRouter, {
     prefix: "/github-apps",
     gitHubAppsService: domains.appConnections.gitHubAppsService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     // Read per call: routes register before the services exist when the OpenAPI spec is generated.
     actorContextService: {
       forSession: (input) => server.services.actorContextService.forSession(input)
@@ -308,6 +319,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
+      await projectRouter.register(registerProjectAuditLogSettingsRouter, auditLogRouterDeps);
       await projectRouter.register(registerProjectManagementRouter, {
         projectManagementService: domains.projectManagement.projectManagementService
       });
@@ -329,7 +341,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (membershipsRouter) => {
       await membershipsRouter.register(registerProjectIdentityMembershipRouter, {
         identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
       });
       await membershipsRouter.register(registerIdentityProjectMembershipRouter);
       await membershipsRouter.register(registerProjectGroupMembershipsRouter);
@@ -485,7 +497,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         connectionAccessService: domains.appConnections.connectionAccessService,
         providers: domains.appConnections.providerLookups,
         providerRegistry: domains.appConnections.providerRegistry,
-        auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+        auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
         telemetry: domainTelemetryRecorder(() => server.services.telemetry)
       };
 

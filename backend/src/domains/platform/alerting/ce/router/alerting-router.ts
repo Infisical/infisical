@@ -1,7 +1,7 @@
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ALERTING, ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { RateLimitError } from "@app/lib/errors";

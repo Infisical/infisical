@@ -11,12 +11,12 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import type { TStreamFlushJob } from "@app/domains/domains";
 import {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "@app/domains/platform/app-connections/ce/module";
 import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TSecretRotationRotateSecretsJobPayload,
@@ -632,7 +632,7 @@ export type TQueueJobTypes = {
   };
   [QueueName.AuditLogStreamOutbox]: {
     name: QueueJobs.AuditLogStreamFlush;
-    payload: TAuditLogStreamFlushJobData;
+    payload: TStreamFlushJob;
   };
   [QueueName.AuditLogCollapsedFlush]: {
     name: QueueJobs.AuditLogCollapsedFlush;

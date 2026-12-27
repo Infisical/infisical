@@ -9,8 +9,8 @@ import {
 import { sendMailOrThrow, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log/ce/module";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log-core/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";

@@ -712,6 +712,24 @@ describe("EmailDomainService.listVerifiedDomains", () => {
     expect([...domains].sort()).toEqual(["corp.com", "mixed.com"]);
   });
 
+  test("should list only the root org's verified domains for a sub-org", async () => {
+    // Setup
+    const { service, store, org } = await arrange();
+    const subOrgId = randomUUID();
+    store.placeOrg(subOrgId, org.id);
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Verified);
+    addDomain(store, org.id, "pending.com", EmailDomainStatus.Pending);
+    addDomain(store, subOrgId, "sub.com", EmailDomainStatus.Verified);
+
+    // Action
+    const forSubOrg = await service.listVerifiedDomains(subOrgId);
+    const forRoot = await service.listVerifiedDomains(org.id);
+
+    // Assert
+    expect(forSubOrg).toEqual(["corp.com"]);
+    expect(forRoot).toEqual(["corp.com"]);
+  });
+
   test("should list nothing for an org without verified domains", async () => {
     // Setup
     const { service } = await arrange();

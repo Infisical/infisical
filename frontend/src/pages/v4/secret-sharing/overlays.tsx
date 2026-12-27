@@ -36,7 +36,7 @@ import { SecretSharingAccessType } from "@app/hooks/api/secretSharing/types";
 
 import { toast } from "../access/toast";
 import { useV4Adapter } from "../data/adapters";
-import { LinkResult, secretRequestLink, writeLink } from "./links";
+import { CopyLinkButton, LinkResult, ResultTitle, secretRequestLink, writeLink } from "./links";
 import { EXPIRES_IN_OPTIONS, formatExpiry, useShareSecretForm } from "./share-secret-form";
 
 export const ShareSecretSheet = ({
@@ -73,7 +73,7 @@ export const ShareSecretSheet = ({
       <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
         <SheetContent size="md" pending={form.pending}>
           <SheetHeader>
-            <SheetTitle>Share a secret</SheetTitle>
+            <SheetTitle>{form.title}</SheetTitle>
           </SheetHeader>
           <SheetBody>{form.body}</SheetBody>
           <SheetFooter>
@@ -83,7 +83,7 @@ export const ShareSecretSheet = ({
                   Cancel
                 </Button>
               )}
-              {form.submitButton}
+              {form.actions}
             </Inline>
           </SheetFooter>
         </SheetContent>
@@ -145,21 +145,17 @@ export const RequestSecretDialog = ({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent pending={pending}>
         <DialogHeader>
-          <DialogTitle>Request a secret</DialogTitle>
-          {!result && (
-            <DialogDescription>
-              Create a link that lets someone send you a secret without exposing it over chat or
-              email.
-            </DialogDescription>
-          )}
+          <DialogTitle>
+            {result ? <ResultTitle>Request link created</ResultTitle> : "Request a secret"}
+          </DialogTitle>
+          <DialogDescription>
+            {result
+              ? "Send this link to whoever holds the secret. The value they submit is encrypted and only visible to your organization."
+              : "Create a link that lets someone send you a secret without exposing it over chat or email."}
+          </DialogDescription>
         </DialogHeader>
         {result ? (
-          <LinkResult
-            title="Request link created"
-            description="Send this link to whoever holds the secret. The value they submit is encrypted and only visible to your organization."
-            url={result.url}
-            meta={[{ icon: "calendar", label: `Accepts a secret until ${result.expiresAt}` }]}
-          />
+          <LinkResult url={result.url} limits={[`Accepts a secret until ${result.expiresAt}`]} />
         ) : (
           <form
             id={formId}
@@ -238,7 +234,12 @@ export const RequestSecretDialog = ({
         )}
         <DialogFooter>
           {result ? (
-            <Button onClick={() => setResult(undefined)}>Request another secret</Button>
+            <>
+              <Button variant="outline" onClick={() => setResult(undefined)}>
+                Request another secret
+              </Button>
+              <CopyLinkButton url={result.url} />
+            </>
           ) : (
             <>
               <Button variant="ghost" onClick={() => close(false)}>

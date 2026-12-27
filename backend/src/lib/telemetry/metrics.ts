@@ -358,9 +358,9 @@ export const recordLocalRefreshRunMetric = (params: {
   });
 };
 
-// Audit log lifecycle metrics, wired in the audit log domain (domains/platform/audit-log): enqueued when
-// an event is appended to the Redis ingest stream, dropped when recording fails, persist duration around
-// the batch insert in ingestion.
+// Audit log lifecycle metrics: enqueued when an event is appended to the Redis ingest stream and dropped when
+// recording fails (Audit Log Core, domains/platform/audit-log-core), persist duration around the batch insert in
+// ingestion (Audit Log Storage, domains/platform/audit-log-storage).
 export const auditLogEnqueuedCounter = infisicalCoreMeter.createCounter("infisical.audit_log.enqueued.count", {
   description: "Audit log events appended to the ingest stream for persistence, by event type and actor type.",
   unit: "{event}"
@@ -380,7 +380,7 @@ export const auditLogDroppedCounter = infisicalCoreMeter.createCounter("infisica
   unit: "{event}"
 });
 
-// Audit log stream metrics. Wired in audit-log-stream-outbox-service.ts drainStream() per provider send.
+// Audit log stream metrics, recorded by Audit Log Storage's stream delivery per provider send.
 export const auditLogStreamDeliveryDurationHistogram = infisicalCoreMeter.createHistogram(
   "infisical.audit_log_stream.delivery.duration",
   {
@@ -389,8 +389,8 @@ export const auditLogStreamDeliveryDurationHistogram = infisicalCoreMeter.create
   }
 );
 
-// Wired in audit-log-stream-outbox-service.ts. Incremented when stream events are dropped after
-// exhausting all delivery retries (there is no DLQ — the events are gone). Operators should alert on this.
+// Recorded by Audit Log Storage's stream delivery when stream events are dropped after
+// exhausting all delivery retries (there is no DLQ: the events are gone). Operators should alert on this.
 export const auditLogStreamDeliveryExhaustedCounter = infisicalCoreMeter.createCounter(
   "infisical.audit_log_stream.delivery.exhausted.count",
   {

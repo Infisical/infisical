@@ -476,6 +476,7 @@ output-options:
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
     - countOrganizationAuditLogs
+    - exportOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations

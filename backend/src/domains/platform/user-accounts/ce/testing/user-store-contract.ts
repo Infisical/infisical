@@ -381,6 +381,39 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(users.map((user) => user.id)).toEqual([real]);
     });
 
+    test("should search users by id on their joined names as plain text, ignoring case, without ghosts", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const tag = randomUUID();
+      const lee = await newUser({
+        firstName: "Sarah",
+        lastName: "Lee",
+        username: `slee-${tag}`,
+        email: `slee-${tag}@acme.com`
+      });
+      const unnamed = await newUser({ firstName: null, lastName: null, username: `sarah-${tag}`, email: null });
+      const other = await newUser({ firstName: "Tom", lastName: "Hall", username: `thall-${tag}`, email: null });
+      const ghost = await newUser({ firstName: "Sarah", lastName: "Lee", username: `ghost-${tag}`, isGhost: true });
+      const userIds = [lee, unnamed, other, ghost, randomUUID()];
+
+      // Action
+      const byFullName = await userStore.searchByIds({ userIds, search: "SARAH LEE", limit: 20 });
+      const unsetPartsSkipped = await userStore.searchByIds({ userIds, search: `sarah-${tag}`, limit: 20 });
+      const wildcard = await userStore.searchByIds({ userIds, search: "%", limit: 20 });
+      const all = await userStore.searchByIds({ userIds, limit: 20 });
+      const limited = await userStore.searchByIds({ userIds, limit: 1 });
+
+      // Assert
+      expect(byFullName).toEqual([
+        { id: lee, email: `slee-${tag}@acme.com`, username: `slee-${tag}`, firstName: "Sarah", lastName: "Lee" }
+      ]);
+      expect(unsetPartsSkipped.map(({ id }) => id)).toEqual([unnamed]);
+      expect(wildcard).toEqual([]);
+      expect(all.map(({ id }) => id).sort()).toEqual([lee, unnamed, other].sort());
+      expect(limited).toHaveLength(1);
+      expect(await userStore.searchByIds({ userIds: [], search: "sarah", limit: 20 })).toEqual([]);
+    });
+
     test("should list users by their exact usernames, ghosts included", async () => {
       // Setup
       const { userStore, newUser } = await setup();

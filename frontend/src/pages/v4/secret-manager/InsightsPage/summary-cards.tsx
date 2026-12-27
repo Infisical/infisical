@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { type Ref, useRef, useState } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -31,7 +32,8 @@ const ViewTable = ({
   projectId,
   statusHeader,
   emptyTitle,
-  pagination
+  pagination,
+  containerRef
 }: {
   label: string;
   rows: Row[];
@@ -40,11 +42,15 @@ const ViewTable = ({
   statusHeader: string;
   emptyTitle: string;
   pagination?: React.ReactNode;
+  containerRef?: Ref<HTMLDivElement>;
 }) => {
+  const mobile = useIsMobile();
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
       header: "Name",
+      primary: mobile,
+      wrap: mobile,
       grow: true,
       mono: rows[0]?.filterBy === "secret",
       text: (row) => row.name,
@@ -71,6 +77,7 @@ const ViewTable = ({
       id: "path",
       header: "Path",
       width: 128,
+      wrap: mobile,
       mono: true,
       text: (row) => row.secretPath,
       render: (row) => row.secretPath
@@ -93,11 +100,14 @@ const ViewTable = ({
       label={label}
       rows={rows}
       columns={columns}
-      height={320}
+      height={mobile ? undefined : 320}
+      stackBelow={mobile ? 768 : undefined}
+      ghost={mobile ? false : undefined}
       getRowId={(row) => row.id}
       rowLabel={(row) => row.name}
       empty={<EmptyState size="sm" icon="check-c" title={emptyTitle} />}
       pagination={pagination}
+      containerRef={containerRef}
     />
   );
 };
@@ -119,7 +129,6 @@ const SummaryCard = ({
   alert?: string;
   children: React.ReactNode;
 }) => {
-  const [open, setOpen] = useState(false);
   return (
     <StatCard
       label={label}
@@ -132,7 +141,7 @@ const SummaryCard = ({
             <span>{note}</span>
             {alert && <StatusText tone="bad">{alert}</StatusText>}
           </Inline>
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover mobile="drawer" mobileTitle={label}>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm">
                 View
@@ -156,6 +165,11 @@ export const InsightsSummaryCards = ({
   projectId: string;
 }) => {
   const [stalePage, setStalePage] = useState(1);
+  const staleTable = useRef<HTMLDivElement>(null);
+  const changeStalePage = (page: number) => {
+    setStalePage(page);
+    staleTable.current?.closest("[data-slot=sheet-scroll]")?.scrollTo({ top: 0 });
+  };
   const { data, isPending } = useV4Adapter("secretInsights").useSummary({
     projectId,
     staleSecretsOffset: (stalePage - 1) * STALE_PAGE_SIZE,
@@ -285,13 +299,14 @@ export const InsightsSummaryCards = ({
           projectId={projectId}
           statusHeader="Last Modified"
           emptyTitle="No stale secrets"
+          containerRef={staleTable}
           pagination={
             totalStale > STALE_PAGE_SIZE ? (
               <Pagination
                 label="Stale secret pages"
                 variant="compact"
                 page={stalePage}
-                onPageChange={setStalePage}
+                onPageChange={changeStalePage}
                 total={totalStale}
                 pageSize={STALE_PAGE_SIZE}
               />

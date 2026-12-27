@@ -13,7 +13,7 @@ import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
 export const registerProjectsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
-  const { auditLogRecorderService } = domains.auditLog;
+  const { auditLogRecorderService } = domains.auditLogCore;
   const { projectsService } = domains.projects;
   const { projectRoleService } = domains.projectManagement;
   await server.register(registerProjectRoleRouter, {
@@ -59,7 +59,7 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 // The deprecated /api/v2/workspace role routes, which answer like /api/v1/projects.
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
-  const { auditLogRecorderService } = domains.auditLog;
+  const { auditLogRecorderService } = domains.auditLogCore;
   const { projectRoleService } = domains.projectManagement;
   await server.register(registerDeprecatedProjectRoleV2Router, {
     prefix: "/workspace",

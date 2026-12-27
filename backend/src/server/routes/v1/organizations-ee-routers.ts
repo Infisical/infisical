@@ -9,7 +9,7 @@ import {
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
 export const registerOrganizationsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
-  const { auditLogRecorderService } = domains.auditLog;
+  const { auditLogRecorderService } = domains.auditLogCore;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
 
   await server.register(registerEmailDomainRouter, {

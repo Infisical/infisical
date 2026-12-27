@@ -1,5 +1,5 @@
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto";

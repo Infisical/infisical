@@ -201,3 +201,98 @@ describe("UserService.listUsersByIds", () => {
     expect(users.map(({ id }) => id)).toEqual([me.id]);
   });
 });
+
+describe("UserService.searchOrgUserMembers", () => {
+  const arrangeMembers = async () => {
+    const context = await arrange();
+    const { accessControl, userStore, org } = context;
+    const member = async (
+      user: Parameters<typeof userStore.add>[0] = {},
+      membership: { orgId?: string; roles?: { role: string }[]; isActive?: boolean; status?: string } = {}
+    ) => {
+      const row = userStore.add(user);
+      await accessControl.seed.membership({
+        scope: AccessScope.Organization,
+        orgId: membership.orgId ?? org.id,
+        actor: { userId: row.id },
+        roles: membership.roles,
+        isActive: membership.isActive,
+        status: membership.status
+      });
+      return row;
+    };
+    return { ...context, member };
+  };
+
+  test("should find members in any status, active or not, and leave out ghosts and members holding no role", async () => {
+    // Setup
+    const { userService, org, member, accessControl, userStore } = await arrangeMembers();
+    const invited = await member({ firstName: "Sarah" }, { status: OrgMembershipStatus.Invited });
+    const inactive = await member({ firstName: "Sarah" }, { isActive: false });
+    await member({ firstName: "Sarah", isGhost: true });
+    await member({ firstName: "Sarah" }, { roles: [] });
+    await member({ firstName: "Sarah" }, { orgId: "00000000-0000-0000-0000-000000000001" });
+    const projectOnly = userStore.add({ firstName: "Sarah" });
+    await accessControl.seed.membership({
+      scope: AccessScope.Project,
+      orgId: org.id,
+      projectId: "00000000-0000-0000-0000-000000000002",
+      actor: { userId: projectOnly.id }
+    });
+
+    // Action
+    const found = await userService.searchOrgUserMembers({ orgId: org.id, search: "sarah", limit: 20 });
+
+    // Assert
+    expect(found.map(({ id }) => id).sort()).toEqual([invited.id, inactive.id].sort());
+  });
+
+  test("should answer the profile columns and at most limit members", async () => {
+    // Setup
+    const { userService, org, member } = await arrangeMembers();
+    const lee = await member({ firstName: "Sarah", lastName: "Lee", username: "slee", email: "slee@acme.com" });
+    await member({ firstName: "Sarah", lastName: "Jones" });
+
+    // Action
+    const byFullName = await userService.searchOrgUserMembers({ orgId: org.id, search: "SARAH LEE", limit: 20 });
+    const limited = await userService.searchOrgUserMembers({ orgId: org.id, search: "sarah", limit: 1 });
+
+    // Assert
+    expect(byFullName).toEqual([
+      { id: lee.id, email: "slee@acme.com", username: "slee", firstName: "Sarah", lastName: "Lee" }
+    ]);
+    expect(limited).toHaveLength(1);
+  });
+
+  test("should find a member by id, and no one for a user who isn't a member, holds no role or is a ghost", async () => {
+    // Setup
+    const { userService, userStore, org, member } = await arrangeMembers();
+    const sarah = await member({ firstName: "Sarah" });
+    const outsider = userStore.add();
+    const roleless = await member({}, { roles: [] });
+    const ghost = await member({ isGhost: true });
+
+    // Action
+    const [found, ...missing] = await Promise.all(
+      [sarah, outsider, roleless, ghost].map(({ id }) =>
+        userService.searchOrgUserMembers({ orgId: org.id, userId: id, limit: 20 })
+      )
+    );
+
+    // Assert
+    expect(found.map(({ id }) => id)).toEqual([sarah.id]);
+    expect(missing).toEqual([[], [], []]);
+  });
+
+  test("should find a member by an id written in uppercase", async () => {
+    // Setup
+    const { userService, org, member } = await arrangeMembers();
+    const sarah = await member({ firstName: "Sarah" });
+
+    // Action
+    const found = await userService.searchOrgUserMembers({ orgId: org.id, userId: sarah.id.toUpperCase(), limit: 20 });
+
+    // Assert
+    expect(found.map(({ id }) => id)).toEqual([sarah.id]);
+  });
+});

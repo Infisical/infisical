@@ -95,7 +95,7 @@ built after this domain; something another domain needs stays here.
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
   sessions) and removes the group's org and project rows through `orgGroupMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgUserMembershipService.within(tx).addMember`, which
-  takes an invite status and address. Audit logs go through the Audit Log domain's
+  takes an invite status and address. Audit logs go through Audit Log Core's
   `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
   - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete, and `findManagedEmailReason` (User
@@ -109,7 +109,8 @@ built after this domain; something another domain needs stays here.
     SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
     Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
     whether the IdP profile sync may move an address. `listVerifiedDomains` (lowercased, no permission check) is for
-    Alerting's email recipients.
+    Alerting's email recipients and always reads the root org's domains, because a sub-org can't manage its own in
+    the UI. The SSO and SCIM ownership checks stay on the exact org.
 - **EE router** (`ee/router/email-domain-router.ts`), mounted from `server/routes/v1/organizations-ee-routers.ts`,
   which passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`); routes send
   `PostHogEventTypes` directly.

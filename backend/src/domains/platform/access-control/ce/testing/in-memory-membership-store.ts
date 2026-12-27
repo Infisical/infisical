@@ -584,6 +584,18 @@ export class InMemoryMembershipStore implements TMembershipStore {
       });
   }
 
+  async listUserMemberIdsHoldingRole({ orgId }: { orgId: string }): Promise<string[]> {
+    return this.rows()
+      .filter(
+        (row) =>
+          row.scopeOrgId === orgId &&
+          row.scope === AccessScope.Organization &&
+          Boolean(row.actorUserId) &&
+          this.grantStore.assignmentsOf(row.id).length > 0
+      )
+      .map((row) => row.actorUserId as string);
+  }
+
   async countAcceptedUserMembers(orgId: string): Promise<number> {
     return this.acceptedUserMemberIds(orgId).length;
   }

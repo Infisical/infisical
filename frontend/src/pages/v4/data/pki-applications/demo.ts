@@ -3,11 +3,13 @@ import { createMongoAbility } from "@casl/ability";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { EnforcementLevel, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
 import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { PkiAlertEventTypeV2, type TPkiAlertV2 } from "@app/hooks/api/pkiAlertsV2/types";
-import type {
-  TPkiApplication,
-  TPkiApplicationMember,
-  TPkiApplicationPermissionSet
+import {
+  PkiApplicationOrderBy,
+  type TPkiApplication,
+  type TPkiApplicationMember,
+  type TPkiApplicationPermissionSet
 } from "@app/hooks/api/pkiApplications/types";
 import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
@@ -181,7 +183,15 @@ const addMember = (
 
 export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   ...enrollmentDemo,
-  useApplications: ({ search, limit = 20, offset = 0, applicationIds, isMember }) => {
+  useApplications: ({
+    search,
+    limit = 20,
+    offset = 0,
+    applicationIds,
+    isMember,
+    orderBy = PkiApplicationOrderBy.CreatedAt,
+    orderDirection = OrderByDirection.DESC
+  }) => {
     const applications = demoApplications.use();
     const profiles = demoProfiles.use();
     const members = demoMembers.use();
@@ -199,17 +209,21 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       .filter((entry) => !needle || entry.name.toLowerCase().includes(needle))
       .filter((entry) => !ids || ids.has(entry.id))
       .filter((entry) => !isMember || joined.has(entry.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    return ready({
-      total: matched.length,
-      applications: matched.slice(offset, offset + limit).map((entry) => ({
+      .map((entry) => ({
         ...entry,
         profileCount: profiles.filter((profile) => profile.applicationId === entry.id).length,
         memberCount: members.filter((member) => member.applicationId === entry.id).length,
         certificateCount: certificates.filter((cert) => cert.applicationName === entry.name).length,
         isMember: joined.has(entry.id)
-      }))
+      }));
+    const direction = orderDirection === OrderByDirection.ASC ? 1 : -1;
+    matched.sort((a, b) => {
+      const left = a[orderBy];
+      const right = b[orderBy];
+      if (typeof left === "number" && typeof right === "number") return (left - right) * direction;
+      return String(left).localeCompare(String(right)) * direction;
     });
+    return ready({ total: matched.length, applications: matched.slice(offset, offset + limit) });
   },
   useApplicationByName: (name) => {
     const found = demoApplications.use().find((entry) => entry.name === name);

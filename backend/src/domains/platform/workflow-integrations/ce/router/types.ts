@@ -1,4 +1,4 @@
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { TMicrosoftTeamsIntegrationService } from "../services/microsoft-teams-integration/service";
 import { TSlackIntegrationService } from "../services/slack-integration/service";

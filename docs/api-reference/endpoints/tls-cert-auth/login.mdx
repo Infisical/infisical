@@ -4,6 +4,5 @@ openapi: "POST /api/v1/auth/tls-cert-auth/login"
 ---
 
 <Warning>
-  Infisical US/EU and dedicated instances are deployed with AWS ALB. TLS Certificate Auth must flow through our ALB mTLS pass-through in order to authenticate.
-  When you're authenticating with TLS Certificate Auth, you must use the port `8443` instead of the default `443`. Example: `https://app.infisical.com:8443/api/v1/auth/tls-cert-auth/login`
+  If you use Infisical Cloud or a dedicated instance, send this request to the [base URL for TLS Certificate Auth](/documentation/platform/identities/tls-cert-auth#base-url-for-tls-certificate-auth): `https://mtls-us.infisical.com` for US Cloud, `https://mtls-eu.infisical.com` for EU Cloud, or your dedicated instance's URL with port `8443`.
 </Warning>

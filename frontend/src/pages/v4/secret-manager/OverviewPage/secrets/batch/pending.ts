@@ -77,6 +77,48 @@ export const stagePending = (
   return isUnchanged(change) ? [...pending] : [...pending, change];
 };
 
+export const rebasePending = (
+  pending: readonly PendingChange[],
+  id: string,
+  patch: Partial<Secret>
+): PendingChange[] =>
+  pending.flatMap((change) => {
+    const { type, original, next } = change;
+    if (
+      type !== "update" ||
+      original?.id !== id ||
+      original.kind !== "secret" ||
+      next?.kind !== "secret"
+    )
+      return [change];
+    const rebased = {
+      ...change,
+      original: { ...original, ...patch },
+      next: { ...next, ...patch }
+    };
+    return isUnchanged(rebased) ? [] : [rebased];
+  });
+
+export const movePending = (
+  pending: readonly PendingChange[],
+  { project, environment }: Pick<Scope, "project" | "environment">,
+  from: string,
+  to: string
+): PendingChange[] => {
+  const move = <T extends PendingResource>(resource?: T) =>
+    resource &&
+    resource.project === project &&
+    resource.environment === environment &&
+    (resource.path === from || resource.path.startsWith(`${from}/`))
+      ? { ...resource, path: `${to}${resource.path.slice(from.length)}` }
+      : resource;
+  return pending.map((change) => ({
+    ...change,
+    original: move(change.original),
+    next: move(change.next)
+  }));
+};
+
 const folderPath = (folder: PendingResource) =>
   `${folder.path === "/" ? "" : folder.path}/${folder.name}`;
 

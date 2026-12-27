@@ -2,7 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { IdentitySpiffeAuthsSchema } from "@app/db/schemas";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, SPIFFE_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";

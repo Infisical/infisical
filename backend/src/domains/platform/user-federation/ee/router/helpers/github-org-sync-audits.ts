@@ -3,7 +3,7 @@ import {
   EventType,
   type TAuditLogRecorderService,
   type TRecordAuditLogInput
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 
 import type { TGithubOrgSyncReport } from "../../services/github-org-sync/service";
 

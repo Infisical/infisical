@@ -25,8 +25,7 @@ type TAuditReportQueueServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOrgById" | "countAllOrgMembers" | "countSecretManagerProjectMembers">;
   smtpService: Pick<TSmtpService, "sendMail">;
 } & TAuditReportGeneratorDALs &
-  // orgDAL is declared above with the union of what the worker and the org generators need;
-  // clickhouseAuditLogDAL intersects with the project generators' narrower Pick.
+  // orgDAL is declared above with the union of what the worker and the org generators need.
   Omit<TOrgAuditReportGeneratorDALs, "orgDAL">;
 
 export type TAuditReportQueueServiceFactory = ReturnType<typeof auditReportQueueServiceFactory>;
@@ -41,8 +40,7 @@ export const auditReportQueueServiceFactory = ({
   folderDAL,
   secretRotationV2DAL,
   reminderDAL,
-  auditLogDAL,
-  clickhouseAuditLogDAL,
+  auditLogAnalyticsService,
   secretValidationRuleDAL,
   kmsDataKeyService,
   insightsDAL,
@@ -54,8 +52,7 @@ export const auditReportQueueServiceFactory = ({
     folderDAL,
     secretRotationV2DAL,
     reminderDAL,
-    auditLogDAL,
-    clickhouseAuditLogDAL,
+    auditLogAnalyticsService,
     secretValidationRuleDAL,
     kmsDataKeyService
   };
@@ -65,7 +62,7 @@ export const auditReportQueueServiceFactory = ({
     dynamicSecretLeaseDAL,
     orgDAL,
     secretManagerIdentityCount,
-    clickhouseAuditLogDAL
+    auditLogAnalyticsService
   };
 
   // Delivery and terminal-status handling are identical for both scopes; only the scope resolution,

@@ -5,6 +5,10 @@ import {
   MAX_OAUTH_SCOPE_LENGTH,
   OAUTH_SCOPE_TOKEN_PATTERN
 } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-discovery-fns";
+import {
+  proxyUsageEvent,
+  resolvedMcpSessionActiveEvent
+} from "@app/ee/services/agent-vault-proxy/agent-vault-mcp-usage-telemetry";
 import { getChunkDecisionProperties } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-fns";
 import {
   AgentVaultSessionLogChunkCreateResponseSchema,
@@ -196,6 +200,21 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       });
       // Not awaited: the proxy's report is recorded either way, and a notice must never slow or fail it.
       void server.services.agentVaultFreeUsageNotice.notify(crossings);
+      // Product analytics, never awaited either. The proxy's type is read only for a report that counted something.
+      if (req.body.brokered > 0)
+        void (async () => {
+          const proxy = await server.services.agentVaultProxy.getProxyForAuth(req.actor.id);
+          const event =
+            proxy &&
+            proxyUsageEvent({
+              proxyId: req.actor.id,
+              proxyType: proxy.type,
+              orgId: req.actor.orgId,
+              reportId: req.body.reportId,
+              brokered: req.body.brokered
+            });
+          if (event) await server.services.telemetry.sendPostHogEvents(event);
+        })().catch(() => {});
       return res.status(204).send("");
     }
   });
@@ -357,13 +376,16 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
     onRequest: verifyAuth([AuthMode.AGENT_VAULT_PROXY_ACCESS_TOKEN]),
     handler: async (req) => {
       // Deliberately unaudited: one row per poll per session is ~144k a day for a hundred sessions.
-      return server.services.agentVaultProxy.resolveSession({
+      const resolved = await server.services.agentVaultProxy.resolveSession({
         proxyId: req.actor.id,
         orgId: req.actor.orgId,
         ...sessionSelectorOf(req.headers),
         hasSessionLogKey: req.body ? req.body.hasSessionLogKey : true,
         supportsResponseMasking: Boolean(req.body?.capabilities.includes(AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING))
       });
+      const active = resolvedMcpSessionActiveEvent(resolved, req.actor.orgId);
+      if (active) void server.services.telemetry.sendPostHogEvents(active).catch(() => {});
+      return resolved;
     }
   });
 

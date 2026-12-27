@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
 import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
