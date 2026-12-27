@@ -6,7 +6,8 @@ import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
-  keyAlgorithmToAlgCfg
+  keyAlgorithmToAlgCfg,
+  constructPemChainFromCerts
 } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
@@ -27,7 +28,6 @@ import {
   TGetPlatformConnectionDetailsInput
 } from "../../../ce/services/dependencies";
 import { TGatewayStore, TGatewayTunnelClient, TRelayCredentialIssuer } from "../dependencies";
-import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCaService, TOrgGatewayClientIssuanceCas } from "../org-gateway-ca/service";
 
 const PLATFORM_CERT_TTL_MS = 5 * 60 * 1000;
@@ -99,7 +99,7 @@ const issueClientCertificate = async ({
     clientPrivateKey: crypto.nativeCrypto.KeyObject.from(clientKeys.privateKey)
       .export({ format: "pem", type: "pkcs8" })
       .toString(),
-    serverCertificateChain: constructPemChain([serverCaCert, rootCaCert])
+    serverCertificateChain: constructPemChainFromCerts([serverCaCert, rootCaCert])
   };
 };
 

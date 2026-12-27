@@ -22,7 +22,7 @@ import {
   TResourceAuthMethodService
 } from "@app/domains/platform/resource-auth/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { keyAlgorithmToAlgCfg, constructPemChainFromCerts } from "@app/lib/certificates/x509-fns";
 import { getReportedCliVersion } from "@app/lib/cli-version/cli-version-fns";
 import { crypto } from "@app/lib/crypto";
 import { logger } from "@app/lib/logger";
@@ -52,7 +52,6 @@ import {
   TRelayStore
 } from "../dependencies";
 import { issueGatewayServerCertificate } from "../helpers/gateway-certificate";
-import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
 
 const TOKEN_REVOKED_MESSAGE = "Gateway token has been revoked";
@@ -715,7 +714,7 @@ export class GatewayService implements TGatewayService {
       pki: {
         serverCertificate: certificate.toString("pem"),
         serverPrivateKey: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
-        clientCertificateChain: constructPemChain([clientCaCert, rootCaCert])
+        clientCertificateChain: constructPemChainFromCerts([clientCaCert, rootCaCert])
       },
       ssh: relayCredentials
         ? {

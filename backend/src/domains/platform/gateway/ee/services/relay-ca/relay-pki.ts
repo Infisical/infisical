@@ -6,7 +6,8 @@ import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
-  keyAlgorithmToAlgCfg
+  keyAlgorithmToAlgCfg,
+  constructPemChainFromCerts
 } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
@@ -14,7 +15,6 @@ import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/servi
 
 import { TInstanceRelayCaKeys } from "../../models/instance-relay-ca";
 import { TOrgRelayCaKeys } from "../../models/org-relay-ca";
-import { constructPemChain } from "../helpers/pem-chain";
 
 // Frozen: relays read the connecting gateway's name from this extension.
 const RELAY_CONNECTING_GATEWAY_INFO_OID = "1.3.6.1.4.1.12345.100.3";
@@ -177,8 +177,8 @@ export const generateInstanceRelayCaKeys = async (
   const sshServerCa = await sshKeyPair();
   const sshClientCa = await sshKeyPair();
 
-  const rootChain = constructPemChain([rootCertificate]);
-  const instanceChain = constructPemChain([instanceRelayCa.certificate, rootCertificate]);
+  const rootChain = constructPemChainFromCerts([rootCertificate]);
+  const instanceChain = constructPemChainFromCerts([instanceRelayCa.certificate, rootCertificate]);
 
   return {
     encryptedRootRelayPkiCaPrivateKey: encrypt(exportPkcs8(rootKeys.privateKey)),
@@ -227,7 +227,7 @@ export const generateOrgRelayCaKeys = async (
     issuerKey: orgRelayCaKey,
     pathLength: 0
   });
-  const chain = constructPemChain([orgRelayCaCertificate, rootCertificate]);
+  const chain = constructPemChainFromCerts([orgRelayCaCertificate, rootCertificate]);
 
   return {
     encryptedRelayPkiClientCaPrivateKey: encrypt(exportPkcs8(clientCa.keys.privateKey)),

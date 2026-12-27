@@ -7,14 +7,14 @@ import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
-  keyAlgorithmToAlgCfg
+  keyAlgorithmToAlgCfg,
+  constructPemChainFromCerts
 } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { OrgGatewayCa, TOrgGatewayCaMaterial } from "../../models/org-gateway-ca";
 import { TGatewayStores, TOrgGatewayCaStore } from "../dependencies";
-import { constructPemChain } from "../helpers/pem-chain";
 
 // DER private keys (pkcs8) and certificates, and PEM chains, decrypted with the org's data key.
 export type TOrgGatewayCas = {
@@ -112,7 +112,7 @@ const generateCaMaterial = async (orgId: string, { encryptor }: TCipherPair): Pr
   const client = await issueIntermediateCa({ orgId, commonName: "Infisical Gateway Client CA", root, rootKeys, alg });
 
   const encrypt = (plainText: Buffer) => encryptor({ plainText }).cipherTextBlob;
-  const rootChain = Buffer.from(constructPemChain([root]));
+  const rootChain = Buffer.from(constructPemChainFromCerts([root]));
   return {
     encryptedRootGatewayCaPrivateKey: encrypt(exportPkcs8(rootKeys.privateKey)),
     encryptedRootGatewayCaCertificate: encrypt(Buffer.from(root.rawData)),
