@@ -852,6 +852,7 @@ output-options:
     - decryptWithKmsKey
     - getKmsKeyPublicKey
     - getKmsKeyPrivateKey
+    - getKmsKeyPublicJwks
     - bulkImportKmsKeys
     - bulkExportKmsKeyPrivateKeys
     - listKmsKeySigningAlgorithms
@@ -874,6 +875,7 @@ output-options:
     - deleteKmipServer
     - loginKmipServer
     - connectKmipServer
+    - registerKmipServer
     - kmipCreate
     - kmipGet
     - kmipGetAttributes

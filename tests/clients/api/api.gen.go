@@ -15461,6 +15461,31 @@ const (
 	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE256s CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
+// Defines values for RegisterKmipServerJSONBodyKeyAlgorithm.
+const (
+	RegisterKmipServerJSONBodyKeyAlgorithmECPrime256v1    RegisterKmipServerJSONBodyKeyAlgorithm = "EC_prime256v1"
+	RegisterKmipServerJSONBodyKeyAlgorithmECSecp384r1     RegisterKmipServerJSONBodyKeyAlgorithm = "EC_secp384r1"
+	RegisterKmipServerJSONBodyKeyAlgorithmECSecp521r1     RegisterKmipServerJSONBodyKeyAlgorithm = "EC_secp521r1"
+	RegisterKmipServerJSONBodyKeyAlgorithmMLDSA44         RegisterKmipServerJSONBodyKeyAlgorithm = "ML-DSA-44"
+	RegisterKmipServerJSONBodyKeyAlgorithmMLDSA65         RegisterKmipServerJSONBodyKeyAlgorithm = "ML-DSA-65"
+	RegisterKmipServerJSONBodyKeyAlgorithmMLDSA87         RegisterKmipServerJSONBodyKeyAlgorithm = "ML-DSA-87"
+	RegisterKmipServerJSONBodyKeyAlgorithmRSA2048         RegisterKmipServerJSONBodyKeyAlgorithm = "RSA_2048"
+	RegisterKmipServerJSONBodyKeyAlgorithmRSA3072         RegisterKmipServerJSONBodyKeyAlgorithm = "RSA_3072"
+	RegisterKmipServerJSONBodyKeyAlgorithmRSA4096         RegisterKmipServerJSONBodyKeyAlgorithm = "RSA_4096"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128f  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128s  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192f  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192s  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256f  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256s  RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128f RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128s RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192f RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192s RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256f RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	RegisterKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256s RegisterKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256s"
+)
+
 // Defines values for CreateKmipServerJSONBodyAuthMethod0Method.
 const (
 	CreateKmipServerJSONBodyAuthMethod0MethodAws CreateKmipServerJSONBodyAuthMethod0Method = "aws"
@@ -54526,6 +54551,17 @@ type CreateKmipClientCertificateJSONBody struct {
 // CreateKmipClientCertificateJSONBodyKeyAlgorithm defines parameters for CreateKmipClientCertificate.
 type CreateKmipClientCertificateJSONBodyKeyAlgorithm string
 
+// RegisterKmipServerJSONBody defines parameters for RegisterKmipServer.
+type RegisterKmipServerJSONBody struct {
+	CommonName     *string                                 `json:"commonName,omitempty"`
+	HostnamesOrIps *string                                 `json:"hostnamesOrIps,omitempty"`
+	KeyAlgorithm   *RegisterKmipServerJSONBodyKeyAlgorithm `json:"keyAlgorithm,omitempty"`
+	Ttl            string                                  `json:"ttl"`
+}
+
+// RegisterKmipServerJSONBodyKeyAlgorithm defines parameters for RegisterKmipServer.
+type RegisterKmipServerJSONBodyKeyAlgorithm string
+
 // CreateKmipServerJSONBody defines parameters for CreateKmipServer.
 type CreateKmipServerJSONBody struct {
 	AuthMethod     CreateKmipServerJSONBody_AuthMethod   `json:"authMethod"`
@@ -69894,6 +69930,9 @@ type UpdateKmipClientJSONRequestBody = UpdateKmipClientJSONBody
 
 // CreateKmipClientCertificateJSONRequestBody defines body for CreateKmipClientCertificate for application/json ContentType.
 type CreateKmipClientCertificateJSONRequestBody = CreateKmipClientCertificateJSONBody
+
+// RegisterKmipServerJSONRequestBody defines body for RegisterKmipServer for application/json ContentType.
+type RegisterKmipServerJSONRequestBody = RegisterKmipServerJSONBody
 
 // CreateKmipServerJSONRequestBody defines body for CreateKmipServer for application/json ContentType.
 type CreateKmipServerJSONRequestBody = CreateKmipServerJSONBody
@@ -135622,6 +135661,30 @@ func (c *ClientWithResponses) CreateKmipClientCertificateWithBodyWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// RegisterKmipServerResponse is the answer to RegisterKmipServer.
+type RegisterKmipServerResponse struct {
+	Response
+	JSON200 *struct {
+		Certificate            string `json:"certificate"`
+		CertificateChain       string `json:"certificateChain"`
+		ClientCertificateChain string `json:"clientCertificateChain"`
+		PrivateKey             string `json:"privateKey"`
+	}
+}
+
+// RegisterKmipServerWithResponse calls POST /api/v1/kmip/server-registration with a typed body.
+func (c *ClientWithResponses) RegisterKmipServerWithResponse(ctx context.Context, body RegisterKmipServerJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterKmipServerResponse, error) {
+	return c.RegisterKmipServerWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// RegisterKmipServerWithBodyWithResponse calls POST /api/v1/kmip/server-registration.
+func (c *ClientWithResponses) RegisterKmipServerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterKmipServerResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/kmip/server-registration")
+	req.setBody(contentType, body)
+	res := new(RegisterKmipServerResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // ListKmipServersResponse is the answer to ListKmipServers.
 type ListKmipServersResponse struct {
 	Response
@@ -136393,6 +136456,51 @@ func (c *ClientWithResponses) GenerateMacWithKmsKeyWithBodyWithResponse(ctx cont
 	req.setBody(contentType, body)
 	res := new(GenerateMacWithKmsKeyResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetKmsKeyPublicJwksResponse is the answer to GetKmsKeyPublicJwks.
+type GetKmsKeyPublicJwksResponse struct {
+	Response
+	JSON200 *struct {
+		// Keys The key's public key as a JWK, the only entry in the set.
+		Keys []struct {
+			// Alg The algorithm the key signs with: ES256, ES384, or ES512 for ECC keys, and EdDSA for ED25519 keys. Left out for RSA keys, which can sign with RS256, RS384, RS512, PS256, PS384, or PS512.
+			Alg *string `json:"alg,omitempty"`
+
+			// Crv The curve: P-256, P-384, or P-521 for ECC keys, and Ed25519 for ED25519 keys.
+			Crv *string `json:"crv,omitempty"`
+
+			// E The RSA public exponent, base64url encoded.
+			E *string `json:"e,omitempty"`
+
+			// Kid The key's identifier in the set: the KMS key ID followed by the key version, such as <key-id>:v1. Put it in the kid header of tokens signed with this key, so verifiers can find the key.
+			Kid string `json:"kid"`
+
+			// Kty The key type: RSA for RSA keys, EC for ECC keys, and OKP for ED25519 keys.
+			Kty string `json:"kty"`
+
+			// N The RSA modulus, base64url encoded.
+			N *string `json:"n,omitempty"`
+
+			// Use Always sig, because the key verifies signatures.
+			Use string `json:"use"`
+
+			// X The x coordinate of an ECC public key, or the ED25519 public key itself, base64url encoded.
+			X *string `json:"x,omitempty"`
+
+			// Y The y coordinate of an ECC public key, base64url encoded.
+			Y *string `json:"y,omitempty"`
+		} `json:"keys"`
+	}
+	JSON304 *interface{}
+}
+
+// GetKmsKeyPublicJwksWithResponse calls GET /api/v1/kms/keys/{keyId}/jwks.json.
+func (c *ClientWithResponses) GetKmsKeyPublicJwksWithResponse(ctx context.Context, keyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetKmsKeyPublicJwksResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/kms/keys/{keyId}/jwks.json")
+	req.pathParam("keyId", keyId)
+	res := new(GetKmsKeyPublicJwksResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200), decodeJSON("304", &res.JSON304))
 }
 
 // GetKmsKeyPrivateKeyResponse is the answer to GetKmsKeyPrivateKey.
