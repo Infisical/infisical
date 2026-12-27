@@ -94,7 +94,11 @@ export class FakeKmsCore {
         "signWithKmsKey",
         "verifyWithKmsKey",
         "generateMac",
-        "verifyMac"
+        "verifyMac",
+        "encapsulateWithKmsKey",
+        "decapsulateWithKmsKey",
+        "wrapKeyWithKmsKey",
+        "unwrapKeyWithKmsKey"
       ]
     );
     this.kmsKeyService = { ...kmsKeys, within: () => kmsKeys };

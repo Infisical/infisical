@@ -1,4 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { DatabaseError } from "@app/lib/errors";
 import { OrderByDirection } from "@app/lib/types";
 
 import { KmsKey, TKmsKeyRecord } from "../models/kms-key";
@@ -99,7 +101,7 @@ export class InMemoryKmsKeyStore implements TKmsKeyStore {
   async insert(key: KmsKey): Promise<void> {
     const record = key.toJSON();
     if (this.keys.has(record.id)) throw new Error("duplicate key value violates unique constraint on kms_keys");
-    this.assertNameFree(record);
+    this.assertNameFree(record, "Insert KMS key");
     this.keys.set(record.id, record);
   }
 
@@ -108,7 +110,7 @@ export class InMemoryKmsKeyStore implements TKmsKeyStore {
     const stored = this.keys.get(key.id);
     if (!stored) return;
     const next = key.toJSON();
-    this.assertNameFree({ ...stored, name: next.name });
+    this.assertNameFree({ ...stored, name: next.name }, "Save KMS key");
     this.keys.set(key.id, {
       ...stored,
       name: next.name,
@@ -153,7 +155,7 @@ export class InMemoryKmsKeyStore implements TKmsKeyStore {
   }
 
   // The unique index on (orgId, projectId, name): org-level keys have a null project, which never collides.
-  private assertNameFree(record: Pick<TKmsKeyRecord, "id" | "orgId" | "projectId" | "name">) {
+  private assertNameFree(record: Pick<TKmsKeyRecord, "id" | "orgId" | "projectId" | "name">, operation: string) {
     if (record.projectId === null) return;
     const taken = [...this.keys.values()].some(
       (row) =>
@@ -162,7 +164,14 @@ export class InMemoryKmsKeyStore implements TKmsKeyStore {
         row.projectId === record.projectId &&
         row.name === record.name
     );
-    if (taken) throw new Error("duplicate key value violates unique constraint kms_keys_orgid_projectid_slug_unique");
+    if (taken) {
+      throw new DatabaseError({
+        error: Object.assign(new Error("duplicate key value violates unique constraint"), {
+          code: DatabaseErrorCode.UniqueViolation
+        }),
+        name: operation
+      });
+    }
   }
 
   private remove(id: string) {

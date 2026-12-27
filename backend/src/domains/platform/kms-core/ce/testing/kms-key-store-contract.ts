@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ProjectType } from "@app/db/schemas";
 import { AsymmetricKeyAlgorithm } from "@app/lib/crypto/sign";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { OrderByDirection } from "@app/lib/types";
 
 import { KeyMaterial, KmsKeyUsage } from "../models/key-material";
@@ -122,7 +123,7 @@ export const describeKmsKeyStoreContract = (name: string, setup: () => Promise<T
         const result = keyStore.insert(duplicate);
 
         // Assert
-        await expect(result).rejects.toThrow();
+        await expect(result).rejects.toMatchObject({ error: { code: DatabaseErrorCode.UniqueViolation } });
         expect(await keyStore.findById(duplicate.id)).toBeNull();
       });
 
@@ -340,7 +341,7 @@ export const describeKmsKeyStoreContract = (name: string, setup: () => Promise<T
         const result = keyStore.save(loaded);
 
         // Assert
-        await expect(result).rejects.toThrow();
+        await expect(result).rejects.toMatchObject({ error: { code: DatabaseErrorCode.UniqueViolation } });
         expect(((await keyStore.findById(key.id)) as KmsKey).name).toBe("mine");
       });
 

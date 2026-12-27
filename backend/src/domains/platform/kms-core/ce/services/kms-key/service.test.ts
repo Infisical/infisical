@@ -3,6 +3,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey, KmsKeyUsage } from "../../models/kms-key";
@@ -111,7 +112,7 @@ describe("KmsKeyService.generateKmsKey", () => {
     const result = service.generateKmsKey(customerKey(org, "p1", "dup"));
 
     // Assert
-    await expect(result).rejects.toThrow("duplicate key value violates unique constraint");
+    await expect(result).rejects.toMatchObject({ error: { code: DatabaseErrorCode.UniqueViolation } });
     expect(await memory.stores.kmsKeyStore.find({ orgId: org })).toHaveLength(1);
   });
 
@@ -289,7 +290,7 @@ describe("KmsKeyService.updateKeyAttributes", () => {
     const result = service.updateKeyAttributes(other.id, { name: "taken", isDisabled: true });
 
     // Assert
-    await expect(result).rejects.toThrow("duplicate key value violates unique constraint");
+    await expect(result).rejects.toMatchObject({ error: { code: DatabaseErrorCode.UniqueViolation } });
     expect(await service.findKeyById(other.id)).toMatchObject({ name: "other", isDisabled: false });
   });
 
