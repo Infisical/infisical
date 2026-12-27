@@ -16,6 +16,8 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { parseCsr } from "@app/lib/certificates/csr";
+import { extractDnParts } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { isRetryableRequestError, request } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -28,7 +30,6 @@ import {
   mapLegacyExtendedKeyUsageToStandard,
   mapLegacyKeyUsageToStandard
 } from "@app/services/certificate-common/certificate-constants";
-import { parseCsr } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
@@ -64,7 +65,6 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { extractDnParts } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {

@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
@@ -16,7 +17,6 @@ import { ms } from "@app/lib/ms";
 import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import {
-  createDistinguishedName,
   keyAlgorithmToDefaultSignatureAlgorithm,
   signatureAlgorithmToAlgCfg
 } from "@app/services/certificate-authority/certificate-authority-fns";

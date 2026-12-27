@@ -338,16 +338,6 @@ export type TGetCaCertificateTemplatesDTO = {
   caId: string;
 } & TActorInput;
 
-export type TDNParts = {
-  commonName?: string;
-  organization?: string;
-  ou?: string;
-  country?: string;
-  province?: string;
-  locality?: string;
-  domainComponents?: string[];
-};
-
 export type TGetCaCredentialsDTO = {
   caId: string;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;

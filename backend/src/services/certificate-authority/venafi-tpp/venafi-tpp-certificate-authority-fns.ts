@@ -13,6 +13,7 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { isRetryableRequestError } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -55,7 +56,7 @@ import {
   duplicateCaNameError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { createDistinguishedName, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {

@@ -27,6 +27,7 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { createDistinguishedName, extractDnParts } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
@@ -79,7 +80,7 @@ import {
   isAwsThrottlingError,
   isAwsTransientError
 } from "../certificate-authority-errors";
-import { createDistinguishedName, extractDnParts, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {

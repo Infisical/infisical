@@ -20,6 +20,7 @@ import {
   describeAdcsDisposition
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -58,7 +59,7 @@ import { caAppConnectionNotFoundError } from "../certificate-authority-app-conne
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
-import { createDistinguishedName, toValidMicrosoftCaCommonName } from "../certificate-authority-fns";
+import { toValidMicrosoftCaCommonName } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {

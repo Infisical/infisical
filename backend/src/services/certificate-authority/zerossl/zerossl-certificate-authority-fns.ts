@@ -13,6 +13,7 @@ import {
   ZEROSSL_ERROR_CODES,
   ZeroSslApiError
 } from "@app/domains/platform/app-connections/ce/module";
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -23,10 +24,7 @@ import {
   CertificateRequestStatus,
   CertSubjectAlternativeNameType
 } from "@app/services/certificate-common/certificate-constants";
-import {
-  extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
-} from "@app/services/certificate-common/certificate-csr-utils";
+import { extractCertificateRequestFromCSR } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   TZeroSslExternalMetadata,
   ZeroSslExternalMetadataSchema

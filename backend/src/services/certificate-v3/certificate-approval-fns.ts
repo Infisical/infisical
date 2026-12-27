@@ -6,6 +6,7 @@ import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/m
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
@@ -23,7 +24,6 @@ import {
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
   extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";

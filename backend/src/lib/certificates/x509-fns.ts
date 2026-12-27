@@ -95,3 +95,9 @@ export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate
     return null;
   }
 };
+
+export const constructPemChainFromCerts = (certificates: x509.X509Certificate[]) =>
+  certificates
+    .map((cert) => cert.toString("pem"))
+    .join("\n")
+    .trim();

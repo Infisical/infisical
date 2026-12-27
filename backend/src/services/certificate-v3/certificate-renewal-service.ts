@@ -15,6 +15,7 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { parseCsr } from "@app/lib/certificates/csr";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -50,8 +51,7 @@ import {
   assertCompositeCsrSignature,
   extractCsrEncodedNames,
   extractEncodedNames,
-  extractSubjectAltNames,
-  parseCsr
+  extractSubjectAltNames
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";

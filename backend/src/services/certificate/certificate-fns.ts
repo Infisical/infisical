@@ -9,6 +9,7 @@ import * as pkijs from "pkijs";
 import RE2 from "re2";
 
 import { CertificateFingerprint, CertificateSerialNumber } from "@app/domains/certificates/cert-manager/ce/module";
+import { extractDnParts } from "@app/lib/certificates/distinguished-name";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
@@ -25,7 +26,6 @@ import {
 } from "@app/services/certificate-common/certificate-extension-fns";
 import { TCertificateSource, toX509Certificate } from "@app/services/certificate-common/certificate-parse-utils";
 
-import { extractDnParts } from "../certificate-authority/certificate-authority-fns";
 import type { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import type { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import type { TPkiCollectionItemDALFactory } from "../pki-collection/pki-collection-item-dal";
@@ -100,12 +100,6 @@ export const isCertChainValid = async (certificates: x509.X509Certificate[]) => 
   // chain.build() implicitly verifies the chain
   return chainItems.length === certificates.length;
 };
-
-export const constructPemChainFromCerts = (certificates: x509.X509Certificate[]) =>
-  certificates
-    .map((cert) => cert.toString("pem"))
-    .join("\n")
-    .trim();
 
 export const prependCertToPemChain = (cert: x509.X509Certificate, pemChain: string) =>
   `${cert.toString("pem")}\n${pemChain}`;

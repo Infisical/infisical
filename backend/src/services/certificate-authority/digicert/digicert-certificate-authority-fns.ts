@@ -14,6 +14,7 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { isInternalServerError } from "@app/lib/errors/guards";
@@ -62,7 +63,7 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { createDistinguishedName, getOrderCommonName } from "../certificate-authority-fns";
+import { getOrderCommonName } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";

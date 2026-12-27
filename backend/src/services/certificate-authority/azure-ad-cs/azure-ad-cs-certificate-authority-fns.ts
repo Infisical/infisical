@@ -12,6 +12,7 @@ import {
   revealAzureAdcsCredentials
 } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -57,11 +58,7 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import {
-  createDistinguishedName,
-  importKeyPairFromPrivateKeyPem,
-  toValidMicrosoftCaCommonName
-} from "../certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem, toValidMicrosoftCaCommonName } from "../certificate-authority-fns";
 import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {

@@ -12,14 +12,13 @@ import {
 import { ProjectPermissionKmipActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
+import { createDistinguishedName, extractDnParts } from "@app/lib/certificates/distinguished-name";
+import { createSerialNumber, keyAlgorithmToAlgCfg, constructPemChainFromCerts } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
-import { createDistinguishedName, extractDnParts } from "@app/services/certificate-authority/certificate-authority-fns";
-import { extractAlgorithmsFromCSR } from "@app/services/certificate-common/certificate-csr-utils";
-import { constructPemChainFromCerts } from "@app/services/certificate/certificate-fns";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
 import { TKmipClientCertificateDALFactory } from "./kmip-client-certificate-dal";

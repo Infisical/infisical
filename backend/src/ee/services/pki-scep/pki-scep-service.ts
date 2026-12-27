@@ -16,6 +16,7 @@ import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-co
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { extractAlgorithmsFromCSR, parseCsr } from "@app/lib/certificates/csr";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -40,10 +41,8 @@ import {
 } from "@app/services/certificate-common/certificate-constants";
 import {
   assertCsrKeyIssuable,
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
-  extractCsrEncodedNames,
-  parseCsr
+  extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";

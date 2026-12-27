@@ -1,5 +1,7 @@
 import * as x509 from "@peculiar/x509";
 
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { BadRequestError } from "@app/lib/errors";
 import { pick } from "@app/lib/fn";
 import { toExactDurationString } from "@app/lib/ms";
@@ -14,7 +16,6 @@ import {
 
 import { AWS_ACM_CERTIFICATE_VALIDITY_DAYS } from "../certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
-import { createDistinguishedName } from "../certificate-authority/certificate-authority-fns";
 import { validateGcpCasIssuanceInputs } from "../certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
 import { validateGoDaddyIssuanceInputs } from "../certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import {
@@ -31,7 +32,6 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   buildSubjectOverrideForCsr,
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR
 } from "../certificate-common/certificate-csr-utils";
 import {

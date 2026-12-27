@@ -26,6 +26,7 @@ import {
 import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, PROTOCOL_ENROLLMENT_ACTORS } from "@app/lib/auth/actor-types";
+import { extractAlgorithmsFromCSR, parseCsr } from "@app/lib/certificates/csr";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -113,10 +114,8 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   assertCsrKeyIssuable,
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
-  extractCsrEncodedNames,
-  parseCsr
+  extractCsrEncodedNames
 } from "../certificate-common/certificate-csr-utils";
 import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certificate-extension-fns";
 import {

@@ -2,6 +2,8 @@ import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { TCertificates } from "@app/db/schemas";
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
+import { createDistinguishedName } from "@app/lib/certificates/distinguished-name";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcCryptoKey } from "@app/lib/crypto/pqc";
@@ -12,10 +14,7 @@ import { ms } from "@app/lib/ms";
 import { TCertRequestRequestData } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
 import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import {
-  createDistinguishedName,
-  importKeyPairFromPrivateKeyPem
-} from "@app/services/certificate-authority/certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem } from "@app/services/certificate-authority/certificate-authority-fns";
 import { caSupportsCapability } from "@app/services/certificate-authority/certificate-authority-maps";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import { detectSanType } from "@app/services/certificate-common/certificate-issuance-utils";
@@ -29,10 +28,7 @@ import {
 } from "@app/services/certificate/certificate-types";
 
 import { CertExtendedKeyUsageType, CertKeyUsageType } from "../certificate-common/certificate-constants";
-import {
-  extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
-} from "../certificate-common/certificate-csr-utils";
+import { extractCertificateRequestFromCSR } from "../certificate-common/certificate-csr-utils";
 import {
   isIssuerGeneratedExtensionOid,
   readStoredCustomExtensions,

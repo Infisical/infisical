@@ -27,6 +27,8 @@ import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-ty
 import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-dal";
 import { assertCrossSignedCertsAllowSubCa } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { parseCsr, resolvePublicKeyAlgorithmName } from "@app/lib/certificates/csr";
+import { createDistinguishedName, extractDnParts } from "@app/lib/certificates/distinguished-name";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
@@ -59,11 +61,7 @@ import {
   PKI_TEXT_COLUMN_MAX_LENGTH,
   SUPPORTED_GENERAL_NAME_TYPES
 } from "../../certificate-common/certificate-constants";
-import {
-  assertCsrKeyIssuable,
-  parseCsr,
-  resolvePublicKeyAlgorithmName
-} from "../../certificate-common/certificate-csr-utils";
+import { assertCsrKeyIssuable } from "../../certificate-common/certificate-csr-utils";
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
 import { assertCaKeyCanSignWithAlgorithm } from "../../certificate-common/certificate-issuance-utils";
@@ -127,10 +125,8 @@ import {
   buildCaCrlParams,
   buildCrlDistributionPointUrls,
   buildOcspResponderUrl,
-  createDistinguishedName,
   deleteCaAndReleaseExternalKey,
   expandInternalCa,
-  extractDnParts,
   getCaCertChain,
   getCaCertChains,
   getCaSigner,

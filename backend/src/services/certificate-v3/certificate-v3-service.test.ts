@@ -24,6 +24,7 @@ import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-t
 import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { extractAlgorithmsFromCSR, parseCsr } from "@app/lib/certificates/csr";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -51,10 +52,8 @@ import {
   assertCompositeCsrSignature,
   assertCsrKeyIssuable,
   buildSubjectOverrideForCsr,
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
-  extractCsrEncodedNames,
-  parseCsr
+  extractCsrEncodedNames
 } from "../certificate-common/certificate-csr-utils";
 import { encodeCustomExtensionValue } from "../certificate-common/certificate-extension-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
@@ -68,13 +67,20 @@ vi.mock("../certificate-common/certificate-csr-utils", async (importOriginal) =>
   return {
     assertCsrKeyIssuable: vi.fn(),
     assertCompositeCsrSignature: vi.fn(),
-    parseCsr: vi.fn(),
     extractCertificateRequestFromCSR: vi.fn(),
-    extractAlgorithmsFromCSR: vi.fn(),
     extractCsrEncodedNames: vi.fn(),
     buildSubjectOverrideForCsr: vi.fn(),
     extractEncodedNames: actual.extractEncodedNames,
     extractSubjectAltNames: actual.extractSubjectAltNames
+  };
+});
+
+vi.mock("@app/lib/certificates/csr", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/certificates/csr")>();
+  return {
+    ...actual,
+    parseCsr: vi.fn(),
+    extractAlgorithmsFromCSR: vi.fn()
   };
 });
 

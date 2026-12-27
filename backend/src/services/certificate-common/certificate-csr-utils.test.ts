@@ -6,6 +6,7 @@ import { AlgorithmIdentifier, id_ce_subjectAltName, SubjectPublicKeyInfo } from 
 import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { extractAlgorithmsFromCSR } from "@app/lib/certificates/csr";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { COMPOSITE_COMBINATIONS, getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
@@ -22,7 +23,6 @@ import {
 import {
   assertCsrKeyIssuable,
   assertCsrMatchesCertificate,
-  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
   extractCsrEncodedNames,
   extractSubjectAltNames,
