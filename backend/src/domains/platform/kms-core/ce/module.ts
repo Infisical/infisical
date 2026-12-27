@@ -35,7 +35,7 @@ export type { TExternalKmsDetails, TExternalKmsService } from "./services/depend
 export { ReadFrom } from "@app/domains/lib/data-access";
 export type { TReadOptions } from "@app/domains/lib/data-access";
 export { KmsKeyOrderBy } from "./services/kms-key/service";
-export type { TKmsKeyService } from "./services/kms-key/service";
+export type { TKmsKeyAlgorithm, TKmsKeyService } from "./services/kms-key/service";
 export type { TKmsRootKeyService } from "./services/root-key/service";
 
 type TKmsCoreStoreAccess = {
