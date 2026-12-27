@@ -8,15 +8,17 @@ import (
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/wait"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
 // AuditEvent is one entry of an organization's audit log, narrowed to what a claim about it reads.
 type AuditEvent struct {
-	Type      string
-	ActorType string
-	Actor     map[string]any
-	Metadata  map[string]any
+	Type          string
+	ActorType     string
+	UserAgentType string
+	Actor         map[string]any
+	Metadata      map[string]any
 }
 
 // WaitForAuditEvents waits until the tenant's audit log holds at least n events of the type that match, and
@@ -38,6 +40,9 @@ func WaitForAuditEvents(tt *testing.T, tn *harness.Tenant, eventType string, n i
 			metadata, _ := l.Event.Metadata.(map[string]any)
 			actor, _ := l.Actor.Metadata.(map[string]any)
 			e := AuditEvent{Type: l.Event.Type, ActorType: l.Actor.Type, Actor: actor, Metadata: metadata}
+			if l.UserAgentType != nil {
+				e.UserAgentType = *l.UserAgentType
+			}
 			if match(e) {
 				out = append(out, e)
 			}
@@ -57,4 +62,35 @@ func RequireAuditedBy(tt *testing.T, tn *harness.Tenant, user *harness.Principal
 	require.Equalf(tt, "user", events[0].ActorType, "%s actor type", eventType)
 	require.Equalf(tt, user.ID.String(), events[0].Actor["userId"], "%s actor", eventType)
 	return events[0].Metadata
+}
+
+// LoginAudit is the part of a resource's login audit row a claim about a login reads.
+type LoginAudit struct {
+	ActorType     string
+	ActorID       any
+	ResourceName  any
+	Method        any
+	ReasonCode    any
+	UserAgentType string
+}
+
+// LoginAudits waits until the tenant has a login audit row of eventType about resourceID, and returns every such
+// row. actorKey names the actor metadata field holding the resource's id, such as "gatewayId".
+func LoginAudits(tt *testing.T, tn *harness.Tenant, eventType string, resourceID uuid.UUID, actorKey string) []LoginAudit {
+	tt.Helper()
+	events := WaitForAuditEvents(tt, tn, eventType, 1, func(e AuditEvent) bool {
+		return e.Metadata["resourceId"] == resourceID.String()
+	})
+	out := make([]LoginAudit, 0, len(events))
+	for _, e := range events {
+		out = append(out, LoginAudit{
+			ActorType:     e.ActorType,
+			ActorID:       e.Actor[actorKey],
+			ResourceName:  e.Metadata["resourceName"],
+			Method:        e.Metadata["method"],
+			ReasonCode:    e.Metadata["reasonCode"],
+			UserAgentType: e.UserAgentType,
+		})
+	}
+	return out
 }

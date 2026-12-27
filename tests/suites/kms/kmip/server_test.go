@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/license"
+	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/kms"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -48,6 +50,21 @@ func serverUpdateEvents(t *testing.T, tn *harness.Tenant, serverID uuid.UUID, n 
 	})
 	require.NoError(t, err)
 	return got
+}
+
+// newProxyIdentity holds only the organization permission the legacy machine-identity KMIP server needs.
+func newProxyIdentity(t *testing.T, tn *harness.Tenant) *harness.Principal {
+	t.Helper()
+	fixture.NewOrgRole(t, tn, "kmip-proxy", fixture.Permission{Subject: "kmip", Action: []string{"proxy"}})
+	return tn.NewMachineIdentity(t, harness.OrgRole("kmip-proxy"))
+}
+
+func registerServer(t *testing.T, pr *harness.Principal, hostnamesOrIPs string) *api.RegisterKmipServerResponse {
+	t.Helper()
+	res, err := pr.API.RegisterKmipServerWithResponse(t.Context(),
+		api.RegisterKmipServerJSONRequestBody{HostnamesOrIps: new(hostnamesOrIPs), Ttl: "1d"})
+	require.NoError(t, err)
+	return res
 }
 
 func TestKmipServer(t *testing.T) {
@@ -297,5 +314,76 @@ func TestKmipServer(t *testing.T) {
 			require.NoError(t, err)
 			requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
 		}
+	})
+
+	t.Run("should refuse connect and issue nothing when the plan does not include KMIP", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		server := createServer(t, tn, "kmip.example.com")
+		_, token := loginServer(t, tn, mintEnrollmentToken(t, tn, server.ID))
+		tn.SetPlan(t, license.Enterprise().Without(license.KMIP))
+
+		// Action
+		res, err := tn.Client(t, token).ConnectKmipServerWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		require.Equal(t, "Failed to register KMIP server. Upgrade your plan to enterprise.", apierr.Message(res.Body))
+		require.NotContains(t, string(res.Body), "PRIVATE KEY")
+		spec.Why(t, "the refused call came first, so once the allowed one is logged a recorded refusal would be too")
+		tn.SetPlan(t, license.Enterprise())
+		allowed, err := tn.Client(t, token).ConnectKmipServerWithResponse(t.Context())
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, allowed.StatusCode(), allowed.Body)
+		events := fixture.WaitForAuditEvents(t, tn, "kmip-server-connect", 1, func(fixture.AuditEvent) bool { return true })
+		require.Len(t, events, 1)
+	})
+
+	t.Run("should issue a certificate and the client chain to an identity with the KMIP proxy permission on the legacy registration route", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proxy := newProxyIdentity(t, tn)
+
+		// Action
+		res := registerServer(t, proxy, "kmip.example.com")
+
+		// Assert
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		cert := *res.JSON200
+		require.NotEmpty(t, cert.PrivateKey)
+		require.Equal(t, []string{"kmip.example.com"}, parseCertificate(t, cert.Certificate).DNSNames)
+		requireVerifies(t, cert.Certificate, cert.CertificateChain, x509.ExtKeyUsageServerAuth)
+		proj := newProject(t, tn)
+		issued, client := issueCertificate(t, proj, newClient(t, proj).ID, map[string]any{"keyAlgorithm": "RSA_2048", "ttl": "1d"})
+		requireStatus(t, http.StatusOK, issued.StatusCode(), issued.Body)
+		requireVerifies(t, client.Certificate, cert.ClientCertificateChain, x509.ExtKeyUsageClientAuth)
+	})
+
+	t.Run("should refuse the legacy registration route and issue nothing without the KMIP proxy permission", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		member := tn.NewMachineIdentity(t, harness.OrgRole("member"))
+		proxy := newProxyIdentity(t, tn)
+
+		// Action
+		res := registerServer(t, member, "kmip.example.com")
+
+		// Assert
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		require.Equal(t, "You are not allowed to proxy on kmip", apierr.Message(res.Body))
+		require.NotContains(t, string(res.Body), "PRIVATE KEY")
+		spec.Why(t, "the refused call came first, so once the allowed one is logged a recorded refusal would be too")
+		allowed := registerServer(t, proxy, "kmip.example.com")
+		requireStatus(t, http.StatusOK, allowed.StatusCode(), allowed.Body)
+		events := fixture.WaitForAuditEvents(t, tn, "register-kmip-server", 1, func(fixture.AuditEvent) bool { return true })
+		require.Len(t, events, 1)
+		require.Equal(t, proxy.ID.String(), events[0].Actor["identityId"])
 	})
 }
