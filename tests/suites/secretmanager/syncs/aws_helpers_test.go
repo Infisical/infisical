@@ -70,9 +70,12 @@ type awsOnly func(*awsSyncConfig)
 func (o awsOnly) applyAWS(c *awsSyncConfig) { o(c) }
 
 // initialSync sets what the first run does with secrets already at the destination.
-func initialSync(behavior string) awsOption {
-	return awsOnly(func(c *awsSyncConfig) { c.initial = behavior })
-}
+// Both AWS and Vercel syncs take it.
+func initialSync(behavior string) initialSyncBehavior { return initialSyncBehavior(behavior) }
+
+type initialSyncBehavior string
+
+func (b initialSyncBehavior) applyAWS(c *awsSyncConfig) { c.initial = string(b) }
 
 // preserveFolders keeps each secret's folder, relative to the source path, in its
 // destination name.
