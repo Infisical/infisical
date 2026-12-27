@@ -124,22 +124,6 @@ export const orgProductStatsDALFactory = (db: TDbClient) => {
     }
   };
 
-  const countKmipClientsForOrg = async (orgId: string, tx?: Knex) => {
-    try {
-      const result = (await (tx || db.replicaNode())(TableName.KmipClient)
-        .join(TableName.Project, `${TableName.KmipClient}.projectId`, `${TableName.Project}.id`)
-        .where(`${TableName.Project}.orgId`, orgId)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .where(`${TableName.Project}.type`, ProjectType.KMS)
-        .count(`${TableName.KmipClient}.id as count`)
-        .first()) as { count: string } | undefined;
-
-      return parseInt(result?.count || "0", 10);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CountKmipClientsForOrg" });
-    }
-  };
-
   const countSecretScanningResourcesForOrg = async (orgId: string, tx?: Knex) => {
     try {
       const result = (await (tx || db.replicaNode())(TableName.SecretScanningResource)
@@ -281,7 +265,6 @@ export const orgProductStatsDALFactory = (db: TDbClient) => {
     countCertificatesForOrg,
     countCertificateAuthoritiesForOrg,
     countSignersForOrg,
-    countKmipClientsForOrg,
     countDataSourcesForOrg,
     countSecretScanningResourcesForOrg,
     countSecretScanningFindingsForOrg,

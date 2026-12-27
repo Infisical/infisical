@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TAuditLogQueryService, TBlocklistService } from "@app/domains/domains";
+import type { TAuditLogQueryService, TBlocklistService, TKmipReadService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
@@ -54,11 +54,6 @@ import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-co
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
 import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
-import { TKmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
-import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
-import { TKmipClientDALFactory } from "@app/ee/services/kmip/kmip-client-dal";
-import { TKmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operation-service";
-import { TKmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
 import { TMicrosoftAutoenrollmentServiceFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-service";
 import { TPamAccessRequestServiceFactory } from "@app/ee/services/pam-access-request/pam-access-request-service";
 import { TPamAccountHeartbeatServiceFactory } from "@app/ee/services/pam-account-heartbeat/pam-account-heartbeat-service";
@@ -289,9 +284,6 @@ declare module "fastify" {
     redis: Redis | Cluster;
     cookieSigningKey: string;
     services: FastifyServices;
-    // this is exclusive use for middlewares in which we need to inject data
-    // everywhere else access using service layer
-    store: FastifyStore;
     secretReadSlot: (req: FastifyRequest, reply?: FastifyReply) => TConcurrencySlot;
     secretsOrgBudget: (req: FastifyRequest, reply?: FastifyReply) => TSecretsOrgBudget;
     identityLoginRateLimit: TIdentityLoginRateLimit;
@@ -414,16 +406,13 @@ declare module "fastify" {
     migration: TExternalMigrationServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;
-    kmip: TKmipServiceFactory;
-    kmipOperation: TKmipOperationServiceFactory;
-    kmipServer: TKmipServerServiceFactory;
-    kmipServerAuth: TKmipServerAuthServiceFactory;
     secretRotationV2: TSecretRotationV2ServiceFactory;
     assumePrivileges: TAssumePrivilegeServiceFactory;
     insights: TInsightsServiceFactory;
     secretReadActivity: TSecretReadActivityServiceFactory;
     auditReport: TAuditReportServiceFactory;
     gatewayRead: Pick<TGatewayReadService, "findGatewayForToken" | "findRelayForToken">;
+    kmipRead: Pick<TKmipReadService, "getServerForToken">;
     honeyTokenConfig: THoneyTokenConfigServiceFactory;
     honeyToken: THoneyTokenServiceFactory;
     proxiedService: TProxiedServiceServiceFactory;
@@ -466,9 +455,5 @@ declare module "fastify" {
     delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;
     caSigningConfig: TCaSigningConfigServiceFactory;
     caAutoRenewalQueue: TCaAutoRenewalQueueFactory;
-  }
-
-  interface FastifyStore {
-    kmipClient: Pick<TKmipClientDALFactory, "findByProjectAndClientId">;
   }
 }

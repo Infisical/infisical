@@ -16,6 +16,7 @@ import (
 type AuditEvent struct {
 	Type          string
 	ActorType     string
+	IPAddress     string
 	UserAgentType string
 	Actor         map[string]any
 	Metadata      map[string]any
@@ -40,6 +41,9 @@ func WaitForAuditEvents(tt *testing.T, tn *harness.Tenant, eventType string, n i
 			metadata, _ := l.Event.Metadata.(map[string]any)
 			actor, _ := l.Actor.Metadata.(map[string]any)
 			e := AuditEvent{Type: l.Event.Type, ActorType: l.Actor.Type, Actor: actor, Metadata: metadata}
+			if l.IpAddress != nil {
+				e.IPAddress = *l.IpAddress
+			}
 			if l.UserAgentType != nil {
 				e.UserAgentType = *l.UserAgentType
 			}

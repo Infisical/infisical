@@ -589,7 +589,7 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.KMIP_SERVER_ACCESS_TOKEN: {
-          const kmipServer = await server.services.kmipServer.getOrgKmipServer({
+          const kmipServer = await server.services.kmipRead.getServerForToken({
             kmipServerId: token.kmipServerId,
             orgId: token.orgId
           });

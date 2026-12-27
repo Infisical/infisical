@@ -1,6 +1,11 @@
 import { describe, expectTypeOf, test } from "vitest";
 
-import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
+import type {
+  KmipPermission,
+  SamlProviders,
+  TLdapConfigAuditFields,
+  TSamlConfigAuditFields
+} from "@app/domains/domains";
 import type {
   AppConnectionProvider,
   TCreateAppConnectionDTO,
@@ -13,7 +18,6 @@ import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/p
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
-import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,

@@ -1,4 +1,5 @@
 import { ProjectType } from "@app/db/schemas";
+import { TKmipReadService } from "@app/domains/domains";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { withCache } from "@app/lib/cache/with-cache";
@@ -10,6 +11,7 @@ type TOrgProductStatsServiceFactoryDep = {
   orgProductStatsDAL: TOrgProductStatsDALFactory;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   kmsKeyService: TKmsKeyService;
+  kmipReadService: Pick<TKmipReadService, "countKmipClientsForOrg">;
 };
 
 export type TOrgProductStatsServiceFactory = ReturnType<typeof orgProductStatsServiceFactory>;
@@ -17,7 +19,8 @@ export type TOrgProductStatsServiceFactory = ReturnType<typeof orgProductStatsSe
 export const orgProductStatsServiceFactory = ({
   orgProductStatsDAL,
   keyStore,
-  kmsKeyService
+  kmsKeyService,
+  kmipReadService
 }: TOrgProductStatsServiceFactoryDep) => {
   const getOrgProductStats = async ({ actorOrgId }: TOrgProductStatsDTO): Promise<TOrgProductStats> => {
     const [
@@ -44,7 +47,7 @@ export const orgProductStatsServiceFactory = ({
       orgProductStatsDAL.countCertificateAuthoritiesForOrg(actorOrgId),
       orgProductStatsDAL.countSignersForOrg(actorOrgId),
       kmsKeyService.countProjectKeysInOrg(actorOrgId, ProjectType.KMS),
-      orgProductStatsDAL.countKmipClientsForOrg(actorOrgId),
+      kmipReadService.countKmipClientsForOrg(actorOrgId),
       orgProductStatsDAL.countDataSourcesForOrg(actorOrgId),
       orgProductStatsDAL.countSecretScanningResourcesForOrg(actorOrgId),
       // Findings grow with every scan, so this is the one count here worth not running on each dashboard load.

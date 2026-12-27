@@ -120,15 +120,6 @@ import { honeyTokenOpenAIQueueFactory } from "@app/ee/services/honey-token/opena
 import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
-import { kmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
-import { kmipServerDALFactory } from "@app/ee/services/kmip-server/kmip-server-dal";
-import { kmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
-import { kmipClientCertificateDALFactory } from "@app/ee/services/kmip/kmip-client-certificate-dal";
-import { kmipClientDALFactory } from "@app/ee/services/kmip/kmip-client-dal";
-import { kmipOperationServiceFactory } from "@app/ee/services/kmip/kmip-operation-service";
-import { kmipOrgConfigDALFactory } from "@app/ee/services/kmip/kmip-org-config-dal";
-import { kmipOrgServerCertificateDALFactory } from "@app/ee/services/kmip/kmip-org-server-certificate-dal";
-import { kmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
 import { channelBindingCacheFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-cache";
 import { checkMicrosoftAutoenrollmentRequestBeforeSigning } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-eligibility-fns";
 import { microsoftAutoenrollmentRequestDALFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-request-dal";
@@ -561,7 +552,6 @@ export const registerRoutes = async (
   const { actorGrantsService } = domains.accessControl;
   const { projectPermissionService } = domains.projects;
   const { secretsPermissionService } = domains.secrets;
-  const { kmsPermissionService } = domains.kms;
   const { pamPermissionService } = domains.pam;
   const { applicationPermissionService } = domains.certManager;
   const { signerPermissionService } = domains.codeSigning;
@@ -681,10 +671,6 @@ export const registerRoutes = async (
   const emailDomainDAL = emailDomainDALFactory(db);
 
   const resourceMetadataDAL = resourceMetadataDALFactory(db);
-  const kmipClientDAL = kmipClientDALFactory(db);
-  const kmipClientCertificateDAL = kmipClientCertificateDALFactory(db);
-  const kmipOrgConfigDAL = kmipOrgConfigDALFactory(db);
-  const kmipOrgServerCertificateDAL = kmipOrgServerCertificateDALFactory(db);
 
   const secretReminderRecipientsDAL = secretReminderRecipientsDALFactory(db);
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
@@ -1268,7 +1254,8 @@ export const registerRoutes = async (
   const orgProductStatsService = orgProductStatsServiceFactory({
     orgProductStatsDAL,
     keyStore,
-    kmsKeyService
+    kmsKeyService,
+    kmipReadService: domains.kmipEe.kmipReadService
   });
 
   const projectAccessNotifier = projectAccessNotifierFactory({
@@ -1387,8 +1374,6 @@ export const registerRoutes = async (
   const signingOperationDAL = signingOperationDALFactory(db);
   const signerIssuanceJobDAL = signerIssuanceJobDALFactory(db);
   const signerRevocationDAL = signerRevocationDALFactory(db);
-
-  const kmipServerDAL = kmipServerDALFactory(db);
 
   const approvalRequestGrantsDAL = approvalRequestGrantsDALFactory(db);
   const approvalRequestStepsDAL = approvalRequestStepsDALFactory(db);
@@ -1769,20 +1754,6 @@ export const registerRoutes = async (
     agentVaultSessionDAL,
     accessBundlePermissionService,
     keyStore
-  });
-
-  const kmipServerService = kmipServerServiceFactory({
-    orgPermissionService,
-    kmipServerDAL,
-    resourceAuthMethodService: domains.resourceAuthEe.resourceAuthMethodService
-  });
-
-  const kmipServerAuthService = kmipServerAuthServiceFactory({
-    kmipServerDAL,
-    orgPermissionService,
-    resourceAuthMethodService: domains.resourceAuthEe.resourceAuthMethodService,
-    resourceLoginService: domains.resourceAuthEe.resourceLoginService,
-    resourceTokenService: domains.resourceAuthEe.resourceTokenService
   });
 
   buildGatewayUsageProviders({
@@ -2890,23 +2861,6 @@ export const registerRoutes = async (
     licenseService,
     alertLifecycleService,
     oidcIssuerService
-  });
-
-  const kmipService = kmipServiceFactory({
-    orgPermissionService,
-    kmsPermissionService,
-    kmipClientDAL,
-    kmipClientCertificateDAL,
-    kmipOrgConfigDAL,
-    kmsDataKeyService,
-    kmipOrgServerCertificateDAL,
-    licenseService
-  });
-
-  const kmipOperationService = kmipOperationServiceFactory({
-    orgPermissionService,
-    kmsKeyService,
-    kmipClientDAL
   });
 
   const secretRotationV2Service = secretRotationV2ServiceFactory({
@@ -4610,10 +4564,7 @@ export const registerRoutes = async (
     migration: migrationService,
     hsmConnector: hsmConnectorService,
     secretSync: secretSyncService,
-    kmip: kmipService,
-    kmipOperation: kmipOperationService,
-    kmipServer: kmipServerService,
-    kmipServerAuth: kmipServerAuthService,
+    kmipRead: domains.kmipEe.kmipReadService,
     gatewayRead: domains.gatewayEe.gatewayReadService,
     secretRotationV2: secretRotationV2Service,
     assumePrivileges: assumePrivilegeService,
@@ -4672,10 +4623,6 @@ export const registerRoutes = async (
       cronJobs.push(workflowIntegrationsSyncJob);
     }
   }
-
-  server.decorate<FastifyZodProvider["store"]>("store", {
-    kmipClient: kmipClientDAL
-  });
 
   const shouldForwardWritesToPrimaryInstance = Boolean(envConfig.INFISICAL_PRIMARY_INSTANCE_URL);
   if (shouldForwardWritesToPrimaryInstance) {

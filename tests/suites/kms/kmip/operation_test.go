@@ -56,6 +56,32 @@ func TestKmipOperation(t *testing.T) {
 		require.Equal(t, client.ID, events[0].Actor["clientId"])
 	})
 
+	t.Run("should log every operation under the KMIP client, with where the request came from", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newProject(t, tn)
+		s, client := newSession(t, proj, allOperations...)
+		key := kms.NewKey(t, proj)
+
+		// Action
+		for _, operation := range allOperations {
+			callOK[struct{}](t, s, operation, sampleBody(operation, key.ID))
+		}
+
+		// Assert
+		for _, operation := range allOperations {
+			events := fixture.WaitForAuditEvents(t, tn, "kmip-operation-"+operation, 1, func(e fixture.AuditEvent) bool {
+				return e.Actor["clientId"] == client.ID
+			})
+			require.Lenf(t, events, 1, "%s", operation)
+			require.Equalf(t, "kmipClient", events[0].ActorType, "%s", operation)
+			require.Equalf(t, "other", events[0].UserAgentType, "%s", operation)
+			require.NotEmptyf(t, events[0].IPAddress, "%s", operation)
+		}
+	})
+
 	t.Run("should register key material and return the same material on get", func(t *testing.T) {
 		t.Parallel()
 

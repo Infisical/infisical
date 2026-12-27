@@ -3,11 +3,16 @@ import {
   registerAuditLogStreamRouter,
   registerDeprecatedProjectAuditLogRouter,
   registerIdentityTemplateRouter,
+  registerKmipRouter,
+  registerKmipServerRegistrationRouter,
+  registerKmipServerRouter,
+  registerKmipSpecRouter,
   type TDomains
 } from "@app/domains/domains";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 import { buildAuditLogRouterDeps } from "@app/server/routes/audit-log-router-deps";
+import { buildKmipRouterDeps } from "@app/server/routes/kmip-router-deps";
 
 import { registerAccessApprovalPolicyRouter } from "./access-approval-policy-router";
 import { registerAccessApprovalRequestRouter } from "./access-approval-request-router";
@@ -25,9 +30,6 @@ import { EXTERNAL_KMS_REGISTER_ROUTER_MAP } from "./external-kms-routers";
 import { registerGroupRouter } from "./group-router";
 import { registerHoneyTokenRouter } from "./honey-token-router";
 import { registerInsightsRouter } from "./insights-router";
-import { registerKmipRouter } from "./kmip-router";
-import { registerKmipServerRouter } from "./kmip-server-router";
-import { registerKmipSpecRouter } from "./kmip-spec-router";
 import { registerPamRouters } from "./pam-routers";
 import { registerPITRouter } from "./pit-router";
 import { registerPkiAcmeRouter } from "./pki-acme-router";
@@ -154,9 +156,11 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
 
   await server.register(
     async (kmipRouter) => {
-      await kmipRouter.register(registerKmipRouter);
-      await kmipRouter.register(registerKmipSpecRouter, { prefix: "/spec" });
-      await kmipRouter.register(registerKmipServerRouter, { prefix: "/servers" });
+      const kmipDeps = buildKmipRouterDeps(server, domains);
+      await kmipRouter.register(registerKmipRouter, kmipDeps);
+      await kmipRouter.register(registerKmipServerRegistrationRouter, kmipDeps);
+      await kmipRouter.register(registerKmipSpecRouter, { ...kmipDeps, prefix: "/spec" });
+      await kmipRouter.register(registerKmipServerRouter, { ...kmipDeps, prefix: "/servers" });
     },
     { prefix: "/kmip" }
   );

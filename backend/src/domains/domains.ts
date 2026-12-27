@@ -14,6 +14,7 @@ import { CertManagerEeModule } from "./certificates/cert-manager/ee/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { CmekModule } from "./kms/cmek/ce/module";
+import { KmipEeModule } from "./kms/kmip/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
@@ -291,6 +292,14 @@ export {
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+// KMIP's EE routers, for the same reason as Organizations'.
+export {
+  registerKmipRouter,
+  registerKmipServerRegistrationRouter,
+  registerKmipServerRouter,
+  registerKmipSpecRouter
+} from "./kms/kmip/ee/module";
+export type { KmipPermission, TKmipReadService } from "./kms/kmip/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 // Audit Log Storage is EE only; the daily notification cron runs its volume alert, the MCP server reads logs and
@@ -722,6 +731,17 @@ export const createDomains = async (deps: TDomainDeps) => {
     kmsPermissionService: kms.kmsPermissionService,
     licenseService: license.licenseService
   });
+  const kmipEe = new KmipEeModule({
+    db: deps.db,
+    kmsPermissionService: kms.kmsPermissionService,
+    kmsKeyService: kmsCore.kmsKeyService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    licenseService: license.licenseService,
+    resourceAuthMethodService: resourceAuthEe.resourceAuthMethodService,
+    resourceLoginService: resourceAuthEe.resourceLoginService,
+    resourceTokenService: resourceAuthEe.resourceTokenService
+  });
   const agentVault = new AgentVaultEeModule({
     keyStore: deps.keyStore,
     licenseService: license.licenseService,
@@ -982,6 +1002,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     codeSigning,
     kms,
     cmek,
+    kmipEe,
     agentVault,
     resourceAuthEe,
     gatewayEe,
