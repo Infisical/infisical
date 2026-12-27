@@ -1180,21 +1180,11 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   `addAppConnectionFederatedCredential` and never stored, so the UI and Terraform read them rather than rebuild them.
   The issuer is null when `SITE_URL` is unset, so reading a connection never fails on it.
 
-### KMS public key publishing (JWKS per key)
+### KMS product (CMEK and KMIP)
 
-A sign-verify CMEK can publish its public key as a JWKS at `/api/v1/kms/keys/<keyId>/jwks.json`, unauthenticated,
-for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` turns it on through the key's `PATCH`.
-
-- **Publishing needs `publish-public-key` on top of `edit`.** Only admins get it by default, like `export-private-key`.
-- **Unpublished, disabled and missing keys all return the same 404**, as does a key in a project pending deletion,
-  so the URL never confirms that a key exists.
-- **The `kid` is `<keyId>:v<version>` and can never change**, because tokens already carry it. Sign-verify keys have
-  one version today; when they get versioning, the same URL serves the versions still being verified, and that is
-  how rotation is meant to work. RSA JWKs omit `alg`, since the key signs RS* and PS*. ML-DSA can't be published.
-- **The JWKS is cached in Redis for 60 seconds** and cleared by every update and delete in `CmekKeysService`. Changes
-  made elsewhere, such as KMIP, show within that TTL.
-- KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
-  before a JWKS verifier accepts it.
+Read [`src/domains/kms/cmek/AGENTS.md`](src/domains/kms/cmek/AGENTS.md) before touching customer keys, their public
+JWKS or the `/kms/keys` routes, and [`src/domains/kms/kmip/AGENTS.md`](src/domains/kms/kmip/AGENTS.md) before touching
+KMIP clients, servers or operations.
 
 ### Resource Limits (everything is bounded)
 
@@ -1211,7 +1201,7 @@ Every row a tenant can create and every field a tenant can send needs an upper b
 
 Enterprise code lives in `src/ee/`:
 
-- `src/ee/services/`: service modules (access approval, audit log, dynamic secrets, external KMS, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
+- `src/ee/services/`: service modules (access approval, audit log, dynamic secrets, external KMS, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
 - `src/ee/routes/v1/`, `src/ee/routes/v2/` — EE route files
 
 EE routes register before community routes so they can override/extend endpoints. Licensing lives in the License domain (`src/domains/platform/license/`, read its `AGENTS.md` first). For feature gating take `licenseService: TLicenseService` and call `getPlan(orgId)`: check with `plan.has(PlanFeature.Rbac)` or refuse with `plan.assert(PlanFeature.Rbac)`, which names the feature in the error, and check numeric limits through `plan.exceeds(PlanLimit.X, used)`, never by reading the field. For usage take `usageMeteringService: TUsageMeteringService`: `emit(orgId, Meter.X)` after a metered write commits, `syncSeats(orgId)` after a member change commits. License never joins your transaction: read `getSeatUsage(orgId)` before opening it and check with `seatUsage.assertAvailable(plan)` inside it.

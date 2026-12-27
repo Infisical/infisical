@@ -42,7 +42,9 @@ src/domains/
 ├── agent-vault/agent-vault/
 ├── certificates/cert-manager/
 ├── certificates/code-signing/
-└── kms/kms/
+├── kms/kms/                    # KMS project roles and permission
+├── kms/cmek/                   # customer keys and using them
+└── kms/kmip/                   # ee/ only; KMIP clients, servers and operations
 ```
 
 Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENTS.md), [billing](platform/billing/AGENTS.md),
@@ -50,7 +52,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-storage](platform/audit-log-storage/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
-[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
+[kms](kms/kms/AGENTS.md), [cmek](kms/cmek/AGENTS.md), [kmip](kms/kmip/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
 [app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).
 

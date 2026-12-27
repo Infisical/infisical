@@ -1,6 +1,6 @@
 # KMS domain
 
-Holds the KMS project roles and permission for now. More moves in as KMS (CMEK, KMIP) moves into domains.
+The KMS project roles and permission, which CMEK and KMIP build on. It depends on neither.
 
 - **Roles:** KMS projects get the generic project roles plus `cryptographic-operator` (`kmsProjectRoles`), which
   `domains.ts` passes to Projects in `projectRoles`. The operator role is offered only in KMS projects, but a
