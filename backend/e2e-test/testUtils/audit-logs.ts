@@ -1,3 +1,4 @@
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 
 import { pollUntil } from "./poll";
@@ -74,15 +75,30 @@ export const flushAuditLogs = async (dto: { authToken: string; projectId: string
 
 type TAuditLogCall = { actor: { type: string }; event: { type: EventType; metadata: Record<string, unknown> } };
 
-// Records events at the call, for a spec whose plan keeps no audit logs, so none reach the audit_logs table.
+// Records events at the call, for a spec whose plan keeps no audit logs, so none reach the audit_logs table. Legacy
+// routes write through the audit log service, domain routes through Audit Log Core's recorder.
 export const spyOnAuditLogs = () => {
-  const { auditLog } = (
-    globalThis as unknown as { testServices: { auditLog: { createAuditLog: (dto: unknown) => Promise<void> } } }
+  const { auditLog, auditLogRecorderService } = (
+    globalThis as unknown as {
+      testServices: {
+        auditLog: { createAuditLog: (dto: unknown) => Promise<void> };
+        auditLogRecorderService: TAuditLogRecorderService;
+      };
+    }
   ).testServices;
-  const spy = vi.spyOn(auditLog, "createAuditLog");
+  const legacySpy = vi.spyOn(auditLog, "createAuditLog");
+  const recorderSpy = vi.spyOn(auditLogRecorderService, "record");
   return {
-    events: (type: EventType) =>
-      spy.mock.calls.map(([dto]) => dto as TAuditLogCall).filter(({ event }) => event.type === type),
-    restore: () => spy.mockRestore()
+    events: (type: EventType): TAuditLogCall[] =>
+      [
+        ...legacySpy.mock.calls.map(([dto]) => dto as TAuditLogCall),
+        ...recorderSpy.mock.calls.map(
+          ([context, { actor = context.principal, event }]) => ({ actor, event }) as TAuditLogCall
+        )
+      ].filter(({ event }) => event.type === type),
+    restore: () => {
+      legacySpy.mockRestore();
+      recorderSpy.mockRestore();
+    }
   };
 };
