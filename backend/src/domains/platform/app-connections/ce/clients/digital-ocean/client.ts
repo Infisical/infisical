@@ -29,6 +29,9 @@ const digitalOceanRequestClient = createRequestClient({
   }
 });
 
+// The largest page Digital Ocean allows; the default is 20
+const APPS_PER_PAGE = 200;
+
 export class DigitalOceanClient {
   constructor(private readonly connection: TDigitalOceanConnectionConfig) {}
 
@@ -51,13 +54,26 @@ export class DigitalOceanClient {
   }
 
   async getApps() {
-    const response = await digitalOceanRequestClient.get<{ apps: TDigitalOceanApp[] }>(`/apps`, {
-      headers: {
-        Authorization: `Bearer ${this.connection.credentials.apiToken}`
-      }
-    });
+    const apps: TDigitalOceanApp[] = [];
+    let page = 1;
+    let hasMore = true;
 
-    return response.data.apps;
+    while (hasMore) {
+      // eslint-disable-next-line no-await-in-loop
+      const response = await digitalOceanRequestClient.get<{ apps?: TDigitalOceanApp[] }>(`/apps`, {
+        params: { page, per_page: APPS_PER_PAGE },
+        headers: {
+          Authorization: `Bearer ${this.connection.credentials.apiToken}`
+        }
+      });
+
+      const pageApps = response.data.apps ?? [];
+      apps.push(...pageApps);
+      hasMore = pageApps.length === APPS_PER_PAGE;
+      page += 1;
+    }
+
+    return apps;
   }
 
   async getApp(appId: string) {
