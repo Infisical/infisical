@@ -1184,9 +1184,15 @@ const OverviewPageContent = () => {
     const key = resourceKey(resource);
     groups.set(key, [...(groups.get(key) ?? []), resource]);
   });
+  const matchesSearch = (resource: Resource) => {
+    const searchTerm = settledFilters.search.toLowerCase();
+    const searchableNames =
+      resource.kind === "rotation" ? [resource.name, ...resource.managedKeys] : [resource.name];
+    return searchableNames.some((name) => name.toLowerCase().includes(searchTerm));
+  };
   const matches = [...groups.entries()].filter(
     ([, entries]) =>
-      entries[0].name.toLowerCase().includes(settledFilters.search.toLowerCase()) &&
+      matchesSearch(entries[0]) &&
       (!settledFilters.types.length || settledFilters.types.includes(entries[0].kind)) &&
       (!settledFilters.tags.length ||
         (entries[0].kind === "secret" &&

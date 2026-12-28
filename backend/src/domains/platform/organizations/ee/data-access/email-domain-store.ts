@@ -1,7 +1,7 @@
 import { TableName, TEmailDomains } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
-import { orgTreeIds } from "@app/lib/knex";
+import { orgTreeIds, rootOrgIdOf } from "@app/lib/knex";
 
 import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
 import { TEmailDomainStore } from "../services/dependencies";
@@ -15,6 +15,16 @@ export class EmailDomainStore implements TEmailDomainStore {
       return rows.map((row) => EmailDomain.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListOrgEmailDomains" });
+    }
+  }
+
+  async listByRootOrgOf(orgId: string, options?: TReadOptions): Promise<EmailDomain[]> {
+    try {
+      const reader = this.connection.reader(options);
+      const rows = await reader<TEmailDomains>(TableName.EmailDomains).where("orgId", rootOrgIdOf(reader, orgId));
+      return rows.map((row) => EmailDomain.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListRootOrgEmailDomains" });
     }
   }
 

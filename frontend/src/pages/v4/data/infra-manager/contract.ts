@@ -8,6 +8,7 @@ export type InfraManagerAdapter = {
   /**
    * A null `stackId` reads the project itself: its stacks, variables and shared settings.
    * Pass `detailRunId` to load that run's plan and logs into `runs`.
+   * `settings.lock.runId` names the run holding the stack's lock, which is what a queued run waits for.
    */
   useInfraProject: (
     projectId: string,

@@ -419,4 +419,37 @@ func TestIacStack(t *testing.T) {
 		require.Zero(t, elsewhere.runCount(t), "a stack that watches no changed path ran")
 		require.Zero(t, release.runCount(t), "a stack that tracks another branch ran")
 	})
+
+	t.Run("should run a push outside a stack's working directory only on a stack told to run on any change", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		inDirectory := proj.on(proj.newStack(t, map[string]any{"name": "in-directory", "workingDirectory": "envs/prod"}))
+		anyChange := proj.on(proj.newStack(t, map[string]any{
+			"name": "any-change", "workingDirectory": "envs/prod", "triggerPaths": []string{},
+		}))
+		withModule := proj.on(proj.newStack(t, map[string]any{
+			"name": "with-module", "workingDirectory": "envs/prod", "triggerPaths": []string{"main.tf"},
+		}))
+
+		// Action
+		res := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Zero(t, inDirectory.runCount(t), "a stack ran for a change outside its working directory")
+		require.Equal(t, 1, anyChange.runCount(t))
+		require.Equal(t, 1, withModule.runCount(t))
+		watched := func(stack *iacProject) []string {
+			got, err := tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, stack.stackID)
+			require.NoError(t, err)
+			require.NotNilf(t, got.JSON200, "reading the stack returned %d: %s", got.StatusCode(), apierr.Body(got.Body))
+			return got.JSON200.Stack.TriggerPaths
+		}
+		require.Equal(t, []string{"envs/prod"}, watched(inDirectory))
+		require.Empty(t, watched(anyChange))
+		require.Equal(t, []string{"envs/prod", "main.tf"}, watched(withModule))
+	})
 }

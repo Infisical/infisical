@@ -1,0 +1,49 @@
+.log {
+  margin: 0;
+  max-height: max(20rem, calc(100dvh - 22rem));
+  overflow: auto;
+  font-family: var(--cipher-type-mono-font-family);
+  font-size: var(--cipher-type-mono-font-size);
+  line-height: var(--cipher-type-mono-line-height);
+  font-weight: var(--cipher-type-mono-font-weight);
+  letter-spacing: var(--cipher-type-mono-letter-spacing);
+  color: var(--cipher-text2);
+  tab-size: 2;
+  white-space: pre;
+  outline-offset: -2px;
+}
+.bold {
+  font-weight: 600;
+  color: var(--cipher-ink);
+}
+.underlined {
+  text-decoration: underline;
+}
+.red {
+  color: var(--cipher-bad);
+}
+.green {
+  color: var(--cipher-ok);
+}
+.yellow {
+  color: var(--cipher-warn);
+}
+.blue,
+.cyan {
+  color: var(--cipher-info);
+}
+.magenta {
+  color: var(--cipher-accent);
+}
+.muted {
+  color: var(--cipher-muted);
+}
+.changeError {
+  display: block;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--cipher-bad) 10%, transparent);
+  color: var(--cipher-bad);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

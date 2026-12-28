@@ -55510,7 +55510,7 @@ type CreateIacStackJSONBody struct {
 	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
 	Name string `json:"name"`
 
-	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
 
 	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
@@ -55669,7 +55669,7 @@ type UpdateIacStackJSONBody struct {
 	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
 	Name *string `json:"name,omitempty"`
 
-	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
 
 	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
@@ -139063,6 +139063,9 @@ type ClaimIacJobResponse struct {
 				// StackId The ID of the stack the job belongs to.
 				StackId string `json:"stackId"`
 
+				// SupportsColoredLogs Whether the uploaded logs may keep the engine's terminal colors. A gateway strips them when this is absent.
+				SupportsColoredLogs bool `json:"supportsColoredLogs"`
+
 				// Type Whether the job plans or applies.
 				Type ClaimIacJob200JSONResponseBodyJobSpecType `json:"type"`
 
@@ -139276,7 +139279,7 @@ type ListIacStacksResponse struct {
 			// ProjectId The ID of the project the stack belongs to.
 			ProjectId string `json:"projectId"`
 
-			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 			TriggerPaths []string `json:"triggerPaths"`
 
 			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
@@ -139338,7 +139341,7 @@ type CreateIacStackResponse struct {
 			// ProjectId The ID of the project the stack belongs to.
 			ProjectId string `json:"projectId"`
 
-			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 			TriggerPaths []string `json:"triggerPaths"`
 
 			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
@@ -139406,7 +139409,7 @@ type DeleteIacStackResponse struct {
 			// ProjectId The ID of the project the stack belongs to.
 			ProjectId string `json:"projectId"`
 
-			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 			TriggerPaths []string `json:"triggerPaths"`
 
 			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
@@ -139469,7 +139472,7 @@ type GetIacStackResponse struct {
 			// ProjectId The ID of the project the stack belongs to.
 			ProjectId string `json:"projectId"`
 
-			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 			TriggerPaths []string `json:"triggerPaths"`
 
 			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
@@ -139532,7 +139535,7 @@ type UpdateIacStackResponse struct {
 			// ProjectId The ID of the project the stack belongs to.
 			ProjectId string `json:"projectId"`
 
-			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. A stack with a working directory always watches it, so it is added to a list that leaves it out, and a stack given its first working directory watches it unless this is set. Empty means any change starts one.
 			TriggerPaths []string `json:"triggerPaths"`
 
 			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.

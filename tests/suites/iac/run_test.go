@@ -82,6 +82,60 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		require.NotContains(t, body, "hunter2")
 	})
 
+	t.Run("should tell a viewer why the engine replaces or destroys a resource", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		plan := proj.claim(t)
+		withReasons, err := json.Marshal(map[string]any{
+			"format_version": "1.2",
+			"resource_changes": []any{
+				map[string]any{
+					"address":       "null_resource.replaced",
+					"type":          "null_resource",
+					"action_reason": "replace_because_cannot_update",
+					"change": map[string]any{
+						"actions":       []string{"delete", "create"},
+						"before":        map[string]any{"name": "old"},
+						"after":         map[string]any{"name": "new"},
+						"replace_paths": []any{[]any{"name"}},
+					},
+				},
+				map[string]any{
+					"address":       "null_resource.removed",
+					"type":          "null_resource",
+					"action_reason": "delete_because_no_resource_config",
+					"change":        map[string]any{"actions": []string{"delete"}, "before": map[string]any{"name": "gone"}},
+				},
+				map[string]any{
+					"address":       "null_resource.invented",
+					"type":          "null_resource",
+					"action_reason": "<b>not a reason</b>",
+					"change":        map[string]any{"actions": []string{"create"}, "after": map[string]any{"name": "made"}},
+				},
+			},
+		})
+		require.NoError(t, err)
+		plan.uploadPlanJSON(t, withReasons)
+		plan.finish(t, 0)
+
+		// Action
+		res, err := viewer.API.GetIacRunPlanWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "reading the plan: %s", apierr.Body(res.Body))
+		body := string(res.Body)
+		require.Contains(t, body, `"action_reason":"replace_because_cannot_update"`)
+		require.Contains(t, body, `"replace_paths":[["name"]]`)
+		require.Contains(t, body, `"action_reason":"delete_because_no_resource_config"`)
+		require.NotContains(t, body, "not a reason")
+	})
+
 	t.Run("should end a speculative plan without asking for confirmation or taking the project lock", func(t *testing.T) {
 		t.Parallel()
 
