@@ -182,7 +182,9 @@ const setup = (
   const findOauthForResolve = vi.fn(async ({ variableIds }: { variableIds: string[] }) =>
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
-  const findResolvableServices = vi.fn(async () => rows);
+  const findResolvableServices = vi.fn<
+    (scope: TAgentVaultReach & { serviceId?: string }) => Promise<TResolveServiceRow[]>
+  >(async () => rows);
   const findOwnerMcpServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
@@ -344,6 +346,30 @@ const refreshArgs = {
 };
 
 describe("credential refresh", () => {
+  test("a running session loses a service at the next resolve and cannot refresh it", async () => {
+    const standing = serviceRow({ id: "44444444-4444-4444-8444-444444444444", name: "standing" });
+    const rows = [serviceRow(), standing];
+    const grantedServiceIds = rows.map(({ id }) => id);
+    const { service, findResolvableServices, refreshServiceToken } = setup(async () => refreshed, rows, [], {
+      isOwnerAdmin: false,
+      ownerServiceGrants: grantedServiceIds
+    });
+    findResolvableServices.mockImplementation(async (scope) =>
+      rows.filter(({ id }) => scope.grantedServiceIds?.includes(id) && (!scope.serviceId || scope.serviceId === id))
+    );
+    const resolve = () =>
+      service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false });
+
+    expect((await resolve()).services.map(({ name }) => name)).toEqual(["linear", "standing"]);
+    grantedServiceIds.shift();
+    expect((await resolve()).services.map(({ name }) => name)).toEqual(["standing"]);
+    refreshServiceToken.mockClear();
+    await expect(service.refreshCredential({ ...refreshArgs, hostPattern: "mcp.linear.app" })).rejects.toThrow(
+      NotFoundError
+    );
+    expect(refreshServiceToken).not.toHaveBeenCalled();
+  });
+
   test("a host pattern that no longer matches the service is a 409, before any refresh", async () => {
     const { service, refreshServiceToken } = setup(async () => refreshed);
     const result = service.refreshCredential({ ...refreshArgs, hostPattern: "old.example.com" });

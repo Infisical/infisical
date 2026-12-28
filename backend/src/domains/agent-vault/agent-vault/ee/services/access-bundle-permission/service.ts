@@ -118,8 +118,10 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
       resourceTypes: AGENT_VAULT_GRANT_RESOURCE_TYPES
     });
     const liveGroups = new Set(groupIds);
+    const now = new Date();
     const live = memberships.filter((membership) => {
       if (!membership.isActive) return false;
+      if (membership.resourceType !== ResourceType.AgentVaultSkill && !membership.activeRoles(now).length) return false;
       if (membership.viaGroupId) return liveGroups.has(membership.viaGroupId);
       return true;
     });

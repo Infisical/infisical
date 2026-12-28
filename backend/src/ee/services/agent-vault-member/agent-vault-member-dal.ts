@@ -17,6 +17,8 @@ import {
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 
+import { liveAgentVaultGrantRoles } from "../agent-vault-grant/agent-vault-grant-fns";
+
 export type TAgentVaultMemberDALFactory = ReturnType<typeof agentVaultMemberDALFactory>;
 
 export type TAgentVaultProductActor =
@@ -118,14 +120,20 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
     try {
       const conn = tx || db.replicaNode();
 
-      const alreadyGranted = (column: TAgentVaultActorColumn) =>
-        conn(TableName.Membership)
+      const liveRoles = liveAgentVaultGrantRoles(conn);
+      const alreadyGranted = (column: TAgentVaultActorColumn) => {
+        const query = conn(TableName.Membership)
           .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
           .where(`${TableName.Membership}.scopeProjectId`, projectId)
           .where(`${TableName.Membership}.scopeResourceType`, excludeGrantOn!.resourceType)
           .where(`${TableName.Membership}.scopeResourceId`, excludeGrantOn!.resourceId)
           .whereNotNull(`${TableName.Membership}.${column}`)
           .select(column);
+        if (excludeGrantOn?.resourceType !== ResourceType.AgentVaultSkill) {
+          void query.where(`${TableName.Membership}.isActive`, true).whereExists(liveRoles);
+        }
+        return query;
+      };
 
       const applyFilters = (query: Knex.QueryBuilder) => {
         void query

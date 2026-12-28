@@ -271,6 +271,47 @@ describe("AccessBundlePermissionService.getAccessBundlePermission", () => {
     expect(reach.grantedServiceIds).toEqual(["through-live-group"]);
   });
 
+  test("a machine identity loses an expiring group grant and keeps independent direct access", async () => {
+    const { service, seed, actor, addProjectRole } = setup();
+    const identityId = randomUUID();
+    const identityActor: TActorContext = {
+      ...actor,
+      principal: { type: ActorType.IDENTITY, id: identityId, name: "bot", isInstanceAdmin: false }
+    };
+    const group = await seed.group({ orgId: ORG_ID });
+    await seed.groupMember({ groupId: group.id, identityId });
+    await addProjectRole(ProjectMembershipRole.Member, group.id);
+    const expiresAt = new Date(Date.now() + 60_000);
+    const grant = {
+      scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      resourceType: ResourceType.AgentVaultService
+    };
+    await seed.membership({
+      ...grant,
+      resourceId: "temporary",
+      actor: { groupId: group.id },
+      roles: [{ role: "consumer", temporaryAccessEndTime: expiresAt }]
+    });
+    await seed.membership({
+      ...grant,
+      resourceId: "standing",
+      actor: { identityId },
+      roles: [{ role: "consumer" }]
+    });
+
+    const get = () => service.getAccessBundlePermission({ actor: identityActor, projectId: PROJECT_ID });
+    try {
+      vi.setSystemTime(new Date(expiresAt.getTime() - 1));
+      expect((await get()).grantedServiceIds).toEqual(expect.arrayContaining(["temporary", "standing"]));
+      vi.setSystemTime(expiresAt);
+      expect((await get()).grantedServiceIds).toEqual(["standing"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("should give an admin every service and skill", async () => {
     // Setup
     const { service, actor, addProjectRole, grantResource } = setup();

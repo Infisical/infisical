@@ -235,7 +235,7 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
     TMembershipDALFactory,
     "findOne" | "find" | "insertMany" | "delete" | "deleteById" | "transaction" | "lockProjectMembershipsForActors"
   >;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
+  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "findRolesByMembershipIds">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -3238,7 +3238,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     });
   };
 
-  const addMembers = async ({ accessBundleId, userIds, groupIds, machineIdentityIds, ...rest }: TAddMembersDTO) => {
+  const addMembers = async ({
+    accessBundleId,
+    userIds,
+    groupIds,
+    machineIdentityIds,
+    expiry,
+    ...rest
+  }: TAddMembersDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
     permission.assert({
       action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
@@ -3248,7 +3255,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const outcome = await addGrants({
       ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
       orgId: rest.ctx.org.id,
-      actorIds: { userIds, groupIds, machineIdentityIds }
+      actorIds: { userIds, groupIds, machineIdentityIds },
+      expiry,
+      afterReplace: (rows, tx) =>
+        clearPersonalValuesAfterRevoke(
+          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+          { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
+          tx
+        )
     });
     return { ...outcome, accessBundleName: bundle.name };
   };

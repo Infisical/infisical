@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,9 +16,26 @@ import {
   type DataTableColumn,
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
+import { DurationInput } from "@infisical/cipher/ui/duration-input";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -34,7 +51,8 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Heading, Meta } from "@infisical/cipher/ui/text";
+import { Heading, Meta, StatusText } from "@infisical/cipher/ui/text";
+import { format } from "date-fns";
 
 import { actorIdsPayload } from "@app/helpers/agentVaultMembers";
 import { AgentVaultGrantTargetType, AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
@@ -49,14 +67,17 @@ import { useDebounce } from "@app/hooks/useDebounce";
 
 import { PendingInvitationBadge } from "../../access/product/agent-vault/shared";
 import { failed, saved, toast } from "../../access/toast";
+import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import {
   AgentVaultDocs,
   MEMBER_KIND,
+  formatMoment,
   memberDisplayName,
   memberSubtitle,
   nameList
 } from "./agent-vault-utils";
+import { CUSTOM_TTL, NEVER_TTL, TTL_PRESETS, customTtlError } from "./expiry";
 import { DateCell } from "./shared";
 
 const PER_PAGE = 20;
@@ -183,6 +204,9 @@ export const ManageAccessPanel = ({
   const [debouncedSearch] = useDebounce(search);
   const [page, setPage] = useState(1);
   const [type, setType] = useState<AgentVaultMemberType | typeof ALL>(ALL);
+  const [customMember, setCustomMember] = useState<TAgentVaultProductActor>();
+  const [duration, setDuration] = useState("");
+  const durationError = customTtlError(duration);
   const [revoking, setRevoking] = useState<TAgentVaultGrantMember>();
   const searchParam = debouncedSearch.trim() || undefined;
   const actorType = type === ALL ? undefined : type;
@@ -217,6 +241,12 @@ export const ManageAccessPanel = ({
   const shownMembers = data?.members ?? [];
   const members = shownMembers.filter(matchesType);
   const totalCount = data?.totalCount ?? 0;
+
+  // Expiry can remove the last member on the current page without a manual revoke.
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(totalCount / PER_PAGE));
+    if (!isPending && !isMembersPlaceholder && !membersError && page > lastPage) setPage(lastPage);
+  }, [isPending, isMembersPlaceholder, membersError, page, totalCount]);
   const shownCandidates = available?.members ?? [];
   const candidates = shownCandidates.filter(matchesType);
   const candidateCount = available?.totalCount ?? 0;
@@ -226,18 +256,25 @@ export const ManageAccessPanel = ({
     isAvailablePending ||
     (Boolean(isAvailablePlaceholder) && shownCandidates.length > 0 && !candidates.length);
 
-  const grant = async (member: TAgentVaultProductActor) => {
+  const grant = async (member: TAgentVaultProductActor, expiry?: string) => {
     const name = memberDisplayName(member);
     try {
       const { members: granted } = await addMembers.mutateAsync({
         target,
-        ...actorIdsPayload([member])
+        ...actorIdsPayload([member]),
+        ...(expiry !== undefined && { expiry })
       });
-      if (granted.length) saved(`Granted ${name} access to ${target.name}`);
-      else
+      setCustomMember(undefined);
+      if (granted.length) {
+        const until = granted[0].expiresAt;
+        saved(
+          `Granted ${name} access to ${target.name}${until ? ` until ${formatMoment(until)}` : ""}`
+        );
+      } else
         toast({
           tone: "neutral",
-          title: `${name} ${copy.alreadyHolds}`
+          title: `${name} ${copy.alreadyHolds}`,
+          description: "The existing grant is unchanged."
         });
     } catch (error) {
       failed(`Failed to grant ${name} access`, error);
@@ -284,6 +321,21 @@ export const ManageAccessPanel = ({
     }
   ];
 
+  if (members.some((member) => member.expiresAt)) {
+    memberColumns.push({
+      id: "expiry",
+      header: "Expires",
+      render: ({ expiresAt }) =>
+        expiresAt ? (
+          <StatusText icon="clock" tone="neutral" reason={formatMoment(expiresAt)}>
+            {format(new Date(expiresAt), "MMM d, h:mm a")}
+          </StatusText>
+        ) : (
+          <NoExpiry />
+        )
+    });
+  }
+
   const candidateColumns: DataTableColumn<TAgentVaultGrantCandidate>[] = [
     {
       id: "member",
@@ -299,21 +351,58 @@ export const ManageAccessPanel = ({
       header: "Grant access",
       hideHeader: true,
       align: "end",
-      render: (member) => (
-        <Button
-          variant="outline"
-          size="sm"
-          disabledReason={
-            (addMembers.isPending && "Wait for access to be granted") ||
-            (isAvailableFetching && "Loading members") ||
-            undefined
-          }
-          aria-label={`Grant access to ${memberDisplayName(member)}`}
-          onClick={() => grant(member)}
-        >
-          Grant access
-        </Button>
-      )
+      render: (member) => {
+        const disabledReason =
+          (addMembers.isPending && "Wait for access to be granted") ||
+          (isAvailableFetching && "Loading members") ||
+          undefined;
+        const label = `Grant access to ${memberDisplayName(member)}`;
+        if (target.type === AgentVaultGrantTargetType.Skill) {
+          return (
+            <Button
+              variant="outline"
+              size="sm"
+              disabledReason={disabledReason}
+              aria-label={label}
+              onClick={() => grant(member)}
+            >
+              Grant access
+            </Button>
+          );
+        }
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabledReason={disabledReason}
+                aria-label={label}
+                layout="trigger"
+              >
+                Grant access
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {TTL_PRESETS.map(({ value, label: choice }) => (
+                <DropdownMenuItem
+                  key={value}
+                  onSelect={() => {
+                    if (value === CUSTOM_TTL) {
+                      setDuration("");
+                      setCustomMember(member);
+                    } else {
+                      grant(member, value === NEVER_TTL ? undefined : value);
+                    }
+                  }}
+                >
+                  {choice}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      }
     }
   ];
 
@@ -432,6 +521,50 @@ export const ManageAccessPanel = ({
           />
         </Stack>
       </Stack>
+      <Dialog
+        open={Boolean(customMember)}
+        onOpenChange={(open) => {
+          if (!open) setCustomMember(undefined);
+        }}
+      >
+        <DialogContent pending={addMembers.isPending}>
+          <DialogHeader>
+            <DialogTitle>Grant temporary access</DialogTitle>
+            <DialogDescription>
+              {customMember && `Grant ${memberDisplayName(customMember)} access to ${target.name}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <Field
+              label="Duration"
+              description="Starts when you confirm."
+              error={duration ? durationError : undefined}
+            >
+              <DurationInput
+                aria-label="Custom expiry"
+                value={duration}
+                invalid={Boolean(duration && durationError)}
+                placeholder="1"
+                onChange={setDuration}
+              />
+            </Field>
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Cancel</Button>
+            </DialogClose>
+            <Button
+              disabledReason={duration ? durationError : "Enter a duration first"}
+              loading={addMembers.isPending}
+              onClick={() => {
+                if (customMember && !durationError) grant(customMember, duration);
+              }}
+            >
+              Grant access
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AlertDialog
         open={Boolean(revoking)}
         onOpenChange={(open) => !open && setRevoking(undefined)}
@@ -456,7 +589,6 @@ export const ManageAccessPanel = ({
                     ...actorIdsPayload([revoking])
                   });
                   saved(`Revoked ${name} from ${target.name}`);
-                  if (members.length === 1 && page > 1) setPage(page - 1);
                 } catch (error) {
                   failed(`Failed to revoke ${name}`, error);
                 }

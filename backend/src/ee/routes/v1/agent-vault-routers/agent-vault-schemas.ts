@@ -2109,17 +2109,6 @@ const atMost = (action: string) =>
 
 // .refine returns a ZodEffects nothing can be extended after, so the bounds go on last and each schema
 // repeats them rather than sharing a helper.
-export const AgentVaultMemberIdsSchema = z
-  .object(
-    memberIdsShape({
-      userIds: AGENT_VAULT.MEMBER.userIds,
-      machineIdentityIds: AGENT_VAULT.MEMBER.machineIdentityIds,
-      groupIds: AGENT_VAULT.MEMBER.groupIds
-    })
-  )
-  .refine((body) => namedCount(body) > 0, atLeastOne)
-  .refine((body) => namedCount(body) <= AGENT_VAULT_MAX_GRANTEES, atMost("Grant an access bundle to"));
-
 export const AgentVaultProductMemberIdsSchema = z
   .object(
     memberIdsShape({
@@ -2184,16 +2173,21 @@ export const AgentVaultMemberRevokeIdsSchema = z
   .refine((body) => namedCount(body) > 0, atLeastOne)
   .refine((body) => namedCount(body) <= AGENT_VAULT_MAX_GRANTEES, atMost("Revoke an access bundle from"));
 
-// A grant or revoke on one service or skill, worded for it. Built whole on each call, since nothing can be
+// A grant or revoke on one resource, worded for it. Built whole on each call, since nothing can be
 // extended after the refines.
 export const agentVaultGrantIdsSchema = (
   docs: { userIds: string; machineIdentityIds: string; groupIds: string },
-  action: string
-) =>
-  z
-    .object(memberIdsShape(docs))
+  action: string,
+  temporary = false
+) => {
+  const ids = z.object(memberIdsShape(docs));
+  const schema = temporary
+    ? ids.extend({ expiry: z.string().trim().min(1).max(100).describe(AGENT_VAULT.MEMBER.expiry) })
+    : ids;
+  return schema
     .refine((body) => namedCount(body) > 0, atLeastOne)
     .refine((body) => namedCount(body) <= AGENT_VAULT_MAX_GRANTEES, atMost(action));
+};
 
 const actorTypeSchema = <T extends AgentVaultMemberType>(type: T) =>
   z.literal(type).describe(AGENT_VAULT.MEMBER.actorType);
@@ -2359,23 +2353,31 @@ export const AgentVaultSkippedActorSchema = z.discriminatedUnion("type", [
 ]);
 
 const grantedAtSchema = z.date().describe(AGENT_VAULT.MEMBER.grantedAt);
+const grantExpiresAtSchema = z.date().describe(AGENT_VAULT.MEMBER.expiresAt);
+const memberSchema = (supportsExpiry: boolean) => {
+  const fields = { grantedAt: grantedAtSchema, ...(supportsExpiry && { expiresAt: grantExpiresAtSchema.optional() }) };
+  return z.discriminatedUnion("type", [
+    memberActorSchemas.user.extend({
+      isOrgMembershipPending: z.boolean().describe(AGENT_VAULT.MEMBER.isOrgMembershipPending),
+      ...fields
+    }),
+    memberActorSchemas.machineIdentity.extend(fields),
+    groupActorSchema.extend(fields)
+  ]);
+};
 
-export const AgentVaultMemberSchema = z.discriminatedUnion("type", [
-  memberActorSchemas.user.extend({
-    isOrgMembershipPending: z.boolean().describe(AGENT_VAULT.MEMBER.isOrgMembershipPending),
-    grantedAt: grantedAtSchema
-  }),
-  memberActorSchemas.machineIdentity.extend({ grantedAt: grantedAtSchema }),
-  groupActorSchema.extend({ grantedAt: grantedAtSchema })
-]);
+export const AgentVaultMemberSchema = memberSchema(true);
 
 // A member of a service's or skill's grant lists, with the other ways they reach it.
-export const agentVaultGrantMemberSchemas = (docs: {
-  otherAccess: string;
-  otherAccessIsAdmin: string;
-  otherAccessBundles: string;
-  otherAccessGroups: string;
-}) => {
+export const agentVaultGrantMemberSchemas = (
+  docs: {
+    otherAccess: string;
+    otherAccessIsAdmin: string;
+    otherAccessBundles: string;
+    otherAccessGroups: string;
+  },
+  supportsExpiry: boolean
+) => {
   const namedRef = z.object({ id: z.string().uuid(), name: z.string() });
   const otherAccess = {
     otherAccess: z
@@ -2386,7 +2388,7 @@ export const agentVaultGrantMemberSchemas = (docs: {
       })
       .describe(docs.otherAccess)
   };
-  const [user, machineIdentity, group] = AgentVaultMemberSchema.options;
+  const [user, machineIdentity, group] = memberSchema(supportsExpiry).options;
   const [candidateUser, candidateMachineIdentity, candidateGroup] = AgentVaultProductMemberSchema.options;
   return {
     member: z.discriminatedUnion("type", [
@@ -2402,11 +2404,14 @@ export const agentVaultGrantMemberSchemas = (docs: {
   };
 };
 
-export const AgentVaultCreatedMemberSchema = z.discriminatedUnion("type", [
-  actorRefSchemas.user.extend({ grantedAt: grantedAtSchema }),
-  actorRefSchemas.machineIdentity.extend({ grantedAt: grantedAtSchema }),
-  actorRefSchemas.group.extend({ grantedAt: grantedAtSchema })
-]);
+export const agentVaultCreatedMemberSchema = (temporary: boolean) => {
+  const fields = { grantedAt: grantedAtSchema, ...(temporary ? { expiresAt: grantExpiresAtSchema } : {}) };
+  return z.discriminatedUnion("type", [
+    actorRefSchemas.user.extend(fields),
+    actorRefSchemas.machineIdentity.extend(fields),
+    actorRefSchemas.group.extend(fields)
+  ]);
+};
 
 // Paths and limits are checked in the service, so a bad file gets a 400 that names it. These are outer bounds.
 const AgentVaultSkillFileSchema = z.object({

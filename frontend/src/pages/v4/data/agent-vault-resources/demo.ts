@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { AxiosError } from "axios";
+import ms from "ms";
 
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import { isManagedMcpGateway } from "@app/helpers/agentVaultMcpGateways";
@@ -45,6 +46,7 @@ import type {
   TAgentVaultSkillFile,
   TAgentVaultVariable,
   TAgentVaultVariableReference,
+  TAddAgentVaultGrantsDTO,
   TChangeAgentVaultGrantsDTO,
   TCreateAgentVaultHookDTO,
   TCreateAgentVaultServiceDTO,
@@ -63,6 +65,7 @@ import {
   demoGrantKey,
   demoProject,
   seedDemoProject,
+  updateDemoProject,
   withDemoManagedMcpGateway,
   type TDemoBundle,
   type TDemoHook,
@@ -1219,7 +1222,7 @@ const bundlesOf = (state: State, id: string) =>
     .map(({ id: bundleId, name }) => ({ id: bundleId, name }));
 
 // The members granted a bundle, or a service or skill on its own.
-const grantMembersOf = (state: State, target: TAgentVaultGrantTarget) =>
+const grantMembersOf = (state: TDemoProject, target: TAgentVaultGrantTarget) =>
   target.type === AgentVaultGrantTargetType.AccessBundle
     ? (state.bundles.find((bundle) => bundle.id === target.id)?.members ?? [])
     : (state.directGrants[demoGrantKey(target)] ?? []);
@@ -1338,12 +1341,25 @@ const withoutDirectGrants = (state: State, target: TAgentVaultGrantTarget): Stat
   return { ...state, directGrants };
 };
 
-const updateBundle = (state: State, id: string, change: (bundle: TDemoBundle) => TDemoBundle) => ({
+const updateBundle = <T extends TDemoProject>(
+  state: T,
+  id: string,
+  change: (bundle: TDemoBundle) => TDemoBundle
+) => ({
   ...state,
   bundles: state.bundles.map((bundle) =>
     bundle.id === id ? { ...change(bundle), updatedAt: new Date().toISOString() } : bundle
   )
 });
+
+const withGrantMembers = <T extends TDemoProject>(
+  state: T,
+  target: TAgentVaultGrantTarget,
+  members: TAgentVaultMember[]
+) =>
+  target.type === AgentVaultGrantTargetType.AccessBundle
+    ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
+    : { ...state, directGrants: { ...state.directGrants, [demoGrantKey(target)]: members } };
 
 const oauthVariableCredentialOf = (
   state: Pick<State, "variables">,
@@ -1934,30 +1950,48 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       };
     }
   ),
-  useAddGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
-    const wanted = actorIdsOf(ids);
-    const existing = grantMembersOf(state, target);
-    const added = actors.filter(
-      (actor) => wanted.has(actor.id) && !existing.some((granted) => granted.id === actor.id)
-    );
-    const grantedAt = new Date().toISOString();
-    const members = [...existing, ...added.map((actor) => ({ ...member(actor, 0), grantedAt }))];
-    return {
-      state:
-        target.type === AgentVaultGrantTargetType.AccessBundle
-          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
-          : {
-              ...state,
-              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
-            },
-      result: {
-        members: added.map((actor) => ({ type: actor.type, id: actor.id, grantedAt })),
-        skipped: actors
-          .filter((actor) => wanted.has(actor.id) && !added.includes(actor))
-          .map(({ type, id }) => ({ type, id }))
+  useAddGrants: mutation(
+    ({ target, expiry, ...ids }: TAddAgentVaultGrantsDTO, state, projectId) => {
+      const wanted = actorIdsOf(ids);
+      const existing = grantMembersOf(state, target);
+      const added = actors.filter(
+        (actor) => wanted.has(actor.id) && !existing.some((granted) => granted.id === actor.id)
+      );
+      const now = Date.now();
+      const grantedAt = new Date(now).toISOString();
+      const duration = expiry ? ms(expiry) : 0;
+      const expiresAt = duration ? new Date(now + duration).toISOString() : null;
+      if (duration && added.length) {
+        // Read the current grants so a revoke followed by a new grant survives the old deadline.
+        const expire = () => {
+          const remaining = now + duration - Date.now();
+          if (remaining > 0) {
+            window.setTimeout(expire, Math.min(remaining, 2 ** 31 - 1));
+            return;
+          }
+          updateDemoProject(projectId, (project) =>
+            withGrantMembers(
+              project,
+              target,
+              grantMembersOf(project, target).filter((grant) => grant.expiresAt !== expiresAt)
+            )
+          );
+        };
+        expire();
       }
-    };
-  }),
+      const grant = { grantedAt, ...(expiresAt && { expiresAt }) };
+      const members = [...existing, ...added.map((actor) => ({ ...member(actor, 0), ...grant }))];
+      return {
+        state: withGrantMembers(state, target, members),
+        result: {
+          members: added.map((actor) => ({ type: actor.type, id: actor.id, ...grant })),
+          skipped: actors
+            .filter((actor) => wanted.has(actor.id) && !added.includes(actor))
+            .map(({ type, id }) => ({ type, id }))
+        }
+      };
+    }
+  ),
   useRevokeGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
     const revoked = actorIdsOf(ids);
     if (
@@ -1968,13 +2002,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const existing = grantMembersOf(state, target);
     const members = existing.filter((granted) => !revoked.has(granted.id));
     return {
-      state:
-        target.type === AgentVaultGrantTargetType.AccessBundle
-          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
-          : {
-              ...state,
-              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
-            },
+      state: withGrantMembers(state, target, members),
       result: {
         members: existing
           .filter((granted) => revoked.has(granted.id))

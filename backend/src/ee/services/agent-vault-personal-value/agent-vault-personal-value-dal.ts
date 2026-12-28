@@ -13,6 +13,7 @@ import {
 import { DatabaseError } from "@app/lib/errors";
 import { ormify } from "@app/lib/knex";
 
+import { liveAgentVaultGrantRoles } from "../agent-vault-grant/agent-vault-grant-fns";
 import {
   addOauthRequiredScopes,
   compareAndSwapOauthTokens,
@@ -330,6 +331,8 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
             .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
             .where(`${TableName.Membership}.scopeProjectId`, projectId)
             .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
+            .where(`${TableName.Membership}.isActive`, true)
+            .whereExists(liveAgentVaultGrantRoles(tx))
             .where(heldByValueOwner)
             .select(tx.raw("1"));
         })
@@ -339,6 +342,8 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
             .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
             .where(`${TableName.Membership}.scopeProjectId`, projectId)
             .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultService)
+            .where(`${TableName.Membership}.isActive`, true)
+            .whereExists(liveAgentVaultGrantRoles(tx))
             .whereRaw(`??.?? = ??.??::text`, [
               TableName.Membership,
               "scopeResourceId",
@@ -406,6 +411,8 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
       return (await tx(TableName.Membership)
         .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
         .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.isActive`, true)
+        .whereExists(liveAgentVaultGrantRoles(tx))
         .where((resource) => {
           void resource
             .where((bundle) => {

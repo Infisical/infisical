@@ -21,6 +21,7 @@ import {
   AGENT_VAULT_GRANTEE_ACTOR_TYPES,
   agentVaultGrantFnsFactory,
   agentVaultGrantScope,
+  liveAgentVaultGrantIds,
   otherAccessOf,
   revokedActorIdsOf,
   TAgentVaultGrantFnsDeps,
@@ -55,6 +56,7 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     agentVaultMemberDAL,
     agentVaultPersonalValueDAL,
     membershipDAL,
+    membershipRoleDAL,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL
@@ -178,10 +180,15 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
       namedGroupIds.length ? groupDAL.find({ $in: { id: namedGroupIds } }) : []
     ]);
 
+    const timedGrants =
+      resourceType === ResourceType.AgentVaultService ? [...bundleGrants, ...itemGrants] : bundleGrants;
+    const liveGrants = liveAgentVaultGrantIds(
+      timedGrants.length ? await membershipRoleDAL.findRolesByMembershipIds(timedGrants.map(({ id }) => id)) : []
+    );
     return otherAccessOf(members, {
       bundles,
-      bundleGrants,
-      itemGrants,
+      bundleGrants: bundleGrants.filter(({ id }) => liveGrants.has(id)),
+      itemGrants: itemGrants.filter(({ id }) => resourceType === ResourceType.AgentVaultSkill || liveGrants.has(id)),
       groupIdsByMember,
       groupNameById: new Map(namedGroups.map((group) => [group.id, group.name])),
       adminHolderKeys
@@ -219,12 +226,25 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     return { members: await $withOtherAccess(target, members), totalCount };
   };
 
-  const addMembers = async ({ userIds, groupIds, machineIdentityIds, ...rest }: TChangeGrantMembersDTO) => {
+  const addMembers = async ({
+    userIds,
+    groupIds,
+    machineIdentityIds,
+    expiry,
+    ...rest
+  }: TChangeGrantMembersDTO & { expiry?: string }) => {
     const { name, ...target } = await $resolveTarget(rest);
     const outcome = await addGrants({
       ...target,
       orgId: rest.ctx.org.id,
-      actorIds: { userIds, groupIds, machineIdentityIds }
+      actorIds: { userIds, groupIds, machineIdentityIds },
+      expiry,
+      afterReplace: (rows, tx) =>
+        clearPersonalValuesAfterRevoke(
+          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+          { projectId: rest.projectId, serviceIds: [target.resourceId], ...revokedActorIdsOf(rows) },
+          tx
+        )
     });
     return { ...outcome, resource: { id: target.resourceId, name } };
   };

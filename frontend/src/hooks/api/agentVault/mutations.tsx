@@ -37,6 +37,7 @@ import {
   TAgentVaultVariable,
   TAgentVaultWrittenMember,
   TChangeAgentVaultDelegationSubjectsDTO,
+  TAddAgentVaultGrantsDTO,
   TChangeAgentVaultGrantsDTO,
   TCompleteAgentVaultOauthAuthorizationDTO,
   TConnectAgentVaultPersonalOauthDTO,
@@ -439,17 +440,36 @@ const invalidateGrants = (
   ]);
 };
 
+export const addAgentVaultGrants = async ({ target, ...params }: TAddAgentVaultGrantsDTO) => {
+  const temporary = params.expiry !== undefined;
+  if (temporary && target.type === AgentVaultGrantTargetType.Skill) {
+    throw new Error("Direct skill grants do not support expiration.");
+  }
+  const path = agentVaultGrantMembersPath(target);
+  const { data } = await apiRequest.post<TAgentVaultMemberWriteResult<TAgentVaultGrantedMember>>(
+    temporary ? `${path}/temporary` : path,
+    params
+  );
+  if (
+    temporary &&
+    data.members.some(
+      ({ expiresAt, grantedAt }) => !expiresAt || !(Date.parse(expiresAt) > Date.parse(grantedAt))
+    )
+  ) {
+    throw new Error(
+      "The server didn't confirm an expiration. Check the granted access before retrying."
+    );
+  }
+  return data;
+};
+
 export const useAddAgentVaultGrants = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
-      const { data } = await apiRequest.post<
-        TAgentVaultMemberWriteResult<TAgentVaultGrantedMember>
-      >(agentVaultGrantMembersPath(target), params);
-      return data;
-    },
-    onSuccess: (_, { target }) => invalidateGrants(queryClient, currentOrg.id, projectId, target)
+    mutationFn: addAgentVaultGrants,
+    onSettled: (_, __, { target }) =>
+      invalidateGrants(queryClient, currentOrg.id, projectId, target)
   });
 };
 

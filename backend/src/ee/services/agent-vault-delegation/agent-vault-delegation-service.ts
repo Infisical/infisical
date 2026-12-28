@@ -25,6 +25,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/agent-vault-access-bundle-dal";
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
+import { liveAgentVaultGrantIds } from "../agent-vault-grant/agent-vault-grant-fns";
 import { TAgentVaultMemberDALFactory } from "../agent-vault-member/agent-vault-member-dal";
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
 import { TAgentVaultSkillDALFactory } from "../agent-vault-skill/agent-vault-skill-dal";
@@ -282,16 +283,20 @@ export const agentVaultDelegationServiceFactory = ({
         }
       })
     ]);
-    const roles = memberships.length
-      ? await membershipRoleDAL.find({ $in: { membershipId: memberships.map((membership) => membership.id) } })
+    const timedGrants = grants.filter(({ scopeResourceType }) => scopeResourceType !== ResourceType.AgentVaultSkill);
+    const roleMembershipIds = [...memberships, ...timedGrants].map(({ id }) => id);
+    const roles = roleMembershipIds.length
+      ? await membershipRoleDAL.find({ $in: { membershipId: roleMembershipIds } })
       : [];
+    const now = new Date();
+    const liveGrantIds = liveAgentVaultGrantIds(roles, now);
 
     groupIds.forEach((groupId) => {
       const membershipIds = new Set(
         memberships.filter((m) => m.actorGroupId === groupId && m.isActive).map((membership) => membership.id)
       );
       const liveRoles = roles.filter(
-        (role) => membershipIds.has(role.membershipId) && TemporaryAccess.restore(role).isActive()
+        (role) => membershipIds.has(role.membershipId) && TemporaryAccess.restore(role).isActive(now)
       );
       if (!liveRoles.length) {
         reaches.set(groupId, AGENT_VAULT_EMPTY_REACH);
@@ -301,7 +306,11 @@ export const agentVaultDelegationServiceFactory = ({
         const idsOf = (resourceType: ResourceType) =>
           grants
             .filter(
-              (grant) => grant.actorGroupId === groupId && grant.isActive && grant.scopeResourceType === resourceType
+              (grant) =>
+                grant.actorGroupId === groupId &&
+                grant.isActive &&
+                grant.scopeResourceType === resourceType &&
+                (resourceType === ResourceType.AgentVaultSkill || liveGrantIds.has(grant.id))
             )
             .map((grant) => grant.scopeResourceId!);
         reaches.set(groupId, {

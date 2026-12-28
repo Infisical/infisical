@@ -668,6 +668,7 @@ export interface AgentVaultAccessBundleMemberAddEvent {
   metadata: {
     accessBundleId: string;
     accessBundleName: string;
+    expiresAt?: string;
     userId?: string;
     userName?: string;
     userEmail?: string;
@@ -698,6 +699,7 @@ export interface AgentVaultServiceMemberAddEvent {
   metadata: {
     serviceId: string;
     serviceName: string;
+    expiresAt?: string;
     userId?: string;
     userName?: string;
     userEmail?: string;
