@@ -22,14 +22,18 @@ export const blockLocalAndPrivateIpAddresses = async (url: string, isGateway = f
 
   const allowInternal = allowInternalIp || appCfg.ALLOW_INTERNAL_IP_CONNECTIONS;
 
+  // WHATWG URL keeps the brackets around IPv6 literals, and neither isIP nor dns.lookup accepts them
+  const { hostname } = validUrl;
+  const host = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+
   const inputHostIps: string[] = [];
-  if (isIP(validUrl.hostname)) {
-    inputHostIps.push(validUrl.hostname);
+  if (isIP(host)) {
+    inputHostIps.push(host);
   } else {
-    if (!allowInternal && (validUrl.hostname === "localhost" || validUrl.hostname === "host.docker.internal")) {
+    if (!allowInternal && (host === "localhost" || host === "host.docker.internal")) {
       throw new BadRequestError({ message: "Local IPs not allowed as URL" });
     }
-    const entries = await dns.lookup(validUrl.hostname, { all: true });
+    const entries = await dns.lookup(host, { all: true });
 
     if (!entries || entries.length === 0) {
       throw new BadRequestError({ message: "Could not resolve hostname to any IP address" });
