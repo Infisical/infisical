@@ -44,7 +44,7 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
         Under **Source**, choose which secrets to sync from Infisical:
 
         - **Environment**: The project environment to retrieve secrets from
-        - **Secret Path**: The folder path to retrieve secrets from
+        - **Secret path**: The folder path to retrieve secrets from
 
         <Note>
             Deno Deploy environment variable names must be 1 to 128 characters, can't contain `=`, and can't start with `DENO_`, `LD_`, or `OTEL_` except for an allowlist of Deno runtime names (`DENO_AUTH_TOKENS`, `DENO_COMPAT`, `DENO_CONDITIONS`, `DENO_DEPLOY_ENDPOINT`, and `DENO_DEPLOY_TOKEN`). If any secret at this path has a name Deno Deploy rejects, the sync fails without writing any secrets, and the error names the rejected key. Infisical also skips secrets whose values are empty.
@@ -61,7 +61,7 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
 
         <Tabs>
             <Tab title="Create a new app connection">
-                Under **Deno Deploy Connection**, select **Create Connection** in the dropdown, then fill in:
+                Under **Deno Deploy connection**, select **Create Deno Deploy connection** in the dropdown, then fill in:
 
                 <ConnectionFormFields />
 
@@ -72,7 +72,7 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
                 </Note>
             </Tab>
             <Tab title="Use an existing connection">
-                Under **Deno Deploy Connection**, select the app connection you'd like to use.
+                Under **Deno Deploy connection**, select the app connection you'd like to use.
             </Tab>
         </Tabs>
 
@@ -84,11 +84,11 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
         Then select **Continue**.
     </Step>
     <Step>
-        Under **Initial Sync Behavior**, choose how Infisical handles secrets that already exist in Deno Deploy on the first sync:
+        Under **Initial sync behavior**, choose how Infisical handles secrets that already exist in Deno Deploy on the first sync:
 
         - **Overwrite Deno Deploy**: Infisical writes its secrets to Deno Deploy without importing anything
-        - **Import from Deno Deploy, prioritize Infisical**: Infisical imports unmasked Deno Deploy variables first (the Infisical value wins when a key exists in both places)
-        - **Import from Deno Deploy, prioritize Deno Deploy**: Infisical imports unmasked Deno Deploy variables first (the Deno Deploy value wins when a key exists in both places)
+        - **Import from Deno, prioritize Infisical**: Infisical imports unmasked Deno Deploy variables first (the Infisical value wins when a key exists in both places)
+        - **Import from Deno, prioritize Deno**: Infisical imports unmasked Deno Deploy variables first (the Deno Deploy value wins when a key exists in both places)
 
         <Note>
             Deno Deploy omits the value of any variable marked as a secret, so Infisical can import only unmasked variables. Variables Infisical writes are always stored as secrets in Deno Deploy, so later imports skip those keys.
@@ -97,7 +97,7 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
         Then select **Continue**.
     </Step>
     <Step>
-        Under **Sync Options**, choose how secrets are synced:
+        Under **Sync options**, choose how secrets are synced:
 
         - **Prevent secret deletion**: When enabled, Infisical adds and updates secrets in Deno Deploy but never deletes them; enable this if you manage some Deno Deploy variables outside of Infisical
         - **Auto-sync on changes**: When enabled, secrets sync to Deno Deploy automatically as the source changes; turn it off to sync manually only
@@ -126,12 +126,12 @@ Infisical authenticates to Deno Deploy with an organization access token that ca
         Then select **Continue**.
     </Step>
     <Step>
-        Under **Alerts**, choose whether Infisical notifies your team when the sync fails after all of its retries. **Alert on Sync Failure** is on by default. Select **Add channel** to set up where the notice goes, or turn **Alert on Sync Failure** off to skip alerts. See [Get alerted when a sync fails](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) for details.
+        Under **Alerts**, choose whether Infisical notifies your team when the sync fails after all of its retries. **Alert on sync failure** is on by default. Select **Add channel** to set up where the notice goes, or turn **Alert on sync failure** off to skip alerts. See [Get alerted when a sync fails](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) for details.
 
         Then select **Continue**.
     </Step>
     <Step>
-        Review your Deno Deploy Sync configuration, then select **Create Sync**.
+        Review your Deno Deploy sync configuration, then select **Create sync**. Read the overwrite warning, then select **I understand**.
 
         <Check>
             The sync is created. If **Auto-sync on changes** is enabled, it begins syncing secrets to the Deno Deploy app right away.

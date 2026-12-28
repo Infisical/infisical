@@ -11,6 +11,7 @@ export const PROVIDER_ICON_VARIANTS: Record<string, ProviderIconVariants> = {
   "Anthropic.png": { onDark: "Anthropic.on-dark.svg" },
   "DatadogWhite.png": { onLight: "Datadog.png" },
   "Daytona.png": { onLight: "Daytona.on-light.png" },
+  "Deno.svg": { onDark: "Deno.on-dark.svg" },
   "Django.png": { onLight: "Django.on-light.png" },
   "Express.png": { onLight: "Express.on-light.png" },
   "Fiber.png": { onLight: "Fiber.on-light.png" },
