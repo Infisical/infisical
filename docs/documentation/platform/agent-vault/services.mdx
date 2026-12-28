@@ -104,11 +104,17 @@ You can grant and revoke a service directly only in the new UI. To switch, go to
     In your Agent Vault project, go to **All resources** > **Services**, select the service, and open the **Direct access** tab.
   </Step>
   <Step>
-    Under **Not granted**, find the user, group, or machine identity, and select **Grant access** next to it. The change saves right away. A badge on a row shows when that member can already use the service through an access bundle, a group, or the **Admin** role.
+    Under **Not granted**, find the user, group or machine identity and select **Grant access** next to it. A badge shows if the member already has access through a bundle, a group or the **Admin** role.
+  </Step>
+  <Step>
+    Select a duration or select **Never** for permanent access. To set your own duration, select **Custom**, enter a **Duration** and select **Grant access**.
   </Step>
 </Steps>
 
-To grant a service through the API, call the [Grant service](/api-reference/endpoints/agent-vault-services/add-members) endpoint with the IDs of the users, groups, and machine identities in `userIds`, `groupIds`, and `machineIdentityIds`.
+When the grant expires, the member keeps access if they can still use the service through a bundle, a group or the **Admin** role. Otherwise, their running sessions lose access on the next [proxy poll](/documentation/platform/agent-vault/proxies#poll-interval).
+
+For permanent access through the API, call the [Grant service](/api-reference/endpoints/agent-vault-services/add-members) endpoint with the IDs of the users, groups, and machine identities in `userIds`, `groupIds`, and `machineIdentityIds`.
+For temporary access, call the [Grant service temporarily](/api-reference/endpoints/agent-vault-services/add-temporary-members) endpoint with the same IDs and an `expiry` such as `90m`.
 To find their IDs, call the [List available service members](/api-reference/endpoints/agent-vault-services/list-available-members) endpoint.
 
 ### Revoke a direct grant

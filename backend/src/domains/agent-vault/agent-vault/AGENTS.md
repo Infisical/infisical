@@ -20,6 +20,8 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
   admin; the granted read's `heldServiceIds` and `heldSkillIds` are what the actor holds whatever its role). All three
   come from one Access Control `listResourceMemberships` call, so this domain reads no tables and resolve pays for one
   query per poll. `intersectReach` intersects two actors' reach kind by kind, for sessions on a user's behalf.
+- For temporary service and bundle grants, check `activeRoles(now)` as well as `isActive` on each read. A membership
+  can outlive its temporary role. A separate live grant still gives access.
 - **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules, on a bundle, service or skill grant alike;
   any other slug is `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
 

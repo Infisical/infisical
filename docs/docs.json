@@ -5092,6 +5092,7 @@
                       "api-reference/endpoints/agent-vault-services/list-members",
                       "api-reference/endpoints/agent-vault-services/list-available-members",
                       "api-reference/endpoints/agent-vault-services/add-members",
+                      "api-reference/endpoints/agent-vault-services/add-temporary-members",
                       "api-reference/endpoints/agent-vault-services/revoke-members"
                     ]
                   },
@@ -5142,6 +5143,7 @@
                       "api-reference/endpoints/agent-vault-access-bundle-members/list",
                       "api-reference/endpoints/agent-vault-access-bundle-members/list-available",
                       "api-reference/endpoints/agent-vault-access-bundle-members/add",
+                      "api-reference/endpoints/agent-vault-access-bundle-members/add-temporary",
                       "api-reference/endpoints/agent-vault-access-bundle-members/revoke"
                     ]
                   },

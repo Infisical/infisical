@@ -51,10 +51,13 @@ To allow a user, group, or machine identity to create sessions for a given acces
     Make sure the user, group, or machine identity is a member of the Agent Vault project. If not, [add them under Access Control](/documentation/platform/agent-vault/access-control#adding-members).
   </Step>
   <Step>
-    Open the access bundle from **Access Bundles** and select **Options** > **Manage Access**.
+    In the new UI, go to **All resources** > **Access bundles**. Open the bundle and select **Options** > **Manage access**.
   </Step>
   <Step>
-    Under **No Access**, find the user, group, or machine identity, and select **Grant Access** next to it. The change saves right away.
+    Under **No access**, find the user, group or machine identity and select **Grant access** next to it.
+  </Step>
+  <Step>
+    Select a duration or select **Never** for permanent access. To set your own duration, select **Custom**, enter a **Duration** and select **Grant access**.
 
     <Frame>
       <img src="/images/platform/agent-vault/access-bundle-manage-access.png" alt="The Manage Access sheet for code-review, listing four members with Has Access and, under No Access, the other members with a Grant Access button each" />
@@ -62,6 +65,12 @@ To allow a user, group, or machine identity to create sessions for a given acces
 
   </Step>
 </Steps>
+
+When the grant expires, the member can still use any services they have access to through another bundle, a group or a [direct grant](/documentation/platform/agent-vault/services#direct-grants).
+
+For permanent access through the API, call the [Grant access bundle](/api-reference/endpoints/agent-vault-access-bundle-members/add) endpoint with the IDs of the users, groups, and machine identities in `userIds`, `groupIds`, and `machineIdentityIds`.
+For temporary access, call the [Grant access bundle temporarily](/api-reference/endpoints/agent-vault-access-bundle-members/add-temporary) endpoint with the same IDs and an `expiry` such as `90m`.
+To find their IDs, call the [List available bundle members](/api-reference/endpoints/agent-vault-access-bundle-members/list-available) endpoint.
 
 ### Revoke access
 
@@ -108,7 +117,9 @@ To see why a service needs reconnecting, point to **Reconnect**. If the message 
 
 Infisical never shows your personal values to anyone else, admins included.
 
-Infisical keeps your personal values for a service while you can use the service, through an access bundle granted to you or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on the service. Infisical deletes your personal values once you can no longer use the service, such as after an admin revokes your grant or removes the service from your access bundle. Admins keep their personal values, because they can use every service.
+Infisical keeps your personal values for a service while you can use the service, through an access bundle granted to you or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on the service. If you lose access because an admin revokes a grant or removes a service from a bundle, Infisical deletes your personal values for that service. Admins keep their personal values, because they can use every service.
+
+When a temporary grant expires, Infisical keeps your personal values. If an admin replaces the expired grant and you have no other access to the service, Infisical deletes those values and you need to set them up again.
 
 - To change your personal values, open the service's actions menu, select **Manage my connection**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
 - To delete your personal values, select **Remove** in the same dialog, then select **Remove** again to confirm (for an OAuth service, select **Disconnect**, then select **Disconnect** again, or **Disconnect Account** in the classic UI)
