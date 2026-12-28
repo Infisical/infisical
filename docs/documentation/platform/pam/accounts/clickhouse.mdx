@@ -23,7 +23,7 @@ ClickHouse has two interfaces, and an account can use either or both:
 
 A session can do whatever the ClickHouse user can do, so grant the user only what the account's users need:
 
-```sql
+```sql inline
 CREATE USER pam_service IDENTIFIED WITH sha256_password BY '<password>';
 GRANT SELECT ON analytics.* TO pam_service;
 ```
@@ -89,13 +89,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy. It serves both interfaces on one port on `127.0.0.1`, and prints the port and a connection string:
 
-    ```bash
+    ```bash inline
     infisical pam access analytics/clickhouse-prod
     ```
 
     Connect your client to the port with TLS turned off:
 
-    ```bash
+    ```bash inline
     clickhouse-client --host 127.0.0.1 --port <port>
     curl 'http://127.0.0.1:<port>/?query=SELECT+1'
     ```
@@ -117,11 +117,11 @@ If the template uses command blocking, Infisical also rejects an HTTP request if
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
   <Card title="Access requests" icon="hand" href="/documentation/platform/pam/access-requests/overview">
     Require approval before a member can use a sensitive account.
   </Card>
-</CardGroup>
+</Columns>

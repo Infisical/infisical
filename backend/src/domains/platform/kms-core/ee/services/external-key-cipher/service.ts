@@ -1,3 +1,4 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { KmsProviders } from "@app/ee/services/external-kms/providers/model";
 
 import { TCipherPair } from "../../../ce/models/data-key";
@@ -8,7 +9,7 @@ import { TExternalKmsProviders } from "../dependencies";
 import { assertAwsInputsAllowed } from "../helpers/assert-aws-inputs-allowed";
 import { openProviderInputs } from "../helpers/provider-inputs";
 
-// What KMS Core calls when a data key sits behind AWS or GCP. Built before KMS Core, so it holds nothing of it: the
+// What KMS Core calls when a data key sits behind AWS, GCP or Azure. Built before KMS Core, so it holds nothing of it: the
 // org data-key cipher arrives with each call.
 export class ExternalKeyCipherService implements TExternalKmsHook {
   constructor(private readonly providers: TExternalKmsProviders) {}
@@ -44,12 +45,25 @@ export class ExternalKeyCipherService implements TExternalKmsHook {
   // Legacy inputs go out as stored: assertInputsAllowed has refused the ones that name another organization.
   private client(ref: TExternalKeyRef, orgCipher: TCipherPair) {
     const opened = openProviderInputs(ref, orgCipher);
-    if (opened.type === KmsProviders.Gcp) return this.providers.gcp({ inputs: opened.inputs });
-    const awsInputs = AwsProviderInputs.restore({
-      orgId: ref.orgId,
-      inputs: opened.inputs,
-      version: ref.providerInputsVersion
-    });
-    return this.providers.aws({ inputs: awsInputs.toProviderInputs() });
+    switch (opened.type) {
+      case KmsProviders.Aws: {
+        const awsInputs = AwsProviderInputs.restore({
+          orgId: ref.orgId,
+          inputs: opened.inputs,
+          version: ref.providerInputsVersion
+        });
+        return this.providers.aws({ inputs: awsInputs.toProviderInputs() });
+      }
+      case KmsProviders.Gcp:
+        return this.providers.gcp({ inputs: opened.inputs });
+      case KmsProviders.Azure:
+        return this.providers.azure({ inputs: opened.inputs, kmsId: ref.kmsKeyId });
+      default: {
+        const unhandled: never = opened;
+        throw new RuleViolationError({
+          message: `Invalid KMS provider: ${String((unhandled as { type?: unknown }).type)}`
+        });
+      }
+    }
   }
 }

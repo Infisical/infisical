@@ -93,7 +93,8 @@ const buildService = ({
       projectId: PROJECT_ID,
       rules: rules as unknown as TProjectRule[],
       reachesEveryBundle,
-      grantedAccessBundleIds: ["bundle-granted"]
+      grantedAccessBundleIds: ["bundle-granted"],
+      grantedServiceIds: ["service-granted"]
     })
   } as unknown as Parameters<typeof agentVaultHookServiceFactory>[0]);
   return { service, agentVaultHookDAL, licenseService, tx };
@@ -264,14 +265,22 @@ describe("reads", () => {
     );
   });
 
-  test("usedBy lists only the services in bundles the caller reaches, and every service for one who reaches all", async () => {
+  test("usedBy lists only the services the caller reaches, through a bundle or a grant of their own, and every service for one who reaches all", async () => {
     const member = buildService({ rules: memberRules, reachesEveryBundle: false });
     await member.service.listHooks({ projectId: PROJECT_ID, ctx, limit: 20, offset: 0 });
-    expect(member.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["bundle-granted"], undefined);
+    expect(member.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith(
+      [HOOK_ID],
+      { accessBundleIds: ["bundle-granted"], grantedServiceIds: ["service-granted"] },
+      undefined
+    );
 
     const admin = buildService();
     await admin.service.getHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID });
-    expect(admin.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], null, undefined);
+    expect(admin.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith(
+      [HOOK_ID],
+      { accessBundleIds: null, grantedServiceIds: null },
+      undefined
+    );
   });
 
   test("a hook that isn't the project's is a 404 that echoes the id", async () => {

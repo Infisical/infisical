@@ -17,13 +17,18 @@ import {
 } from "./agent-vault-enums";
 import { AGENT_VAULT_DEFAULT_PORT, parseHostPatterns } from "./agent-vault-host-pattern-fns";
 import {
+  AGENT_VAULT_NATIVE_MESSAGES,
+  AgentVaultClickhouseServiceConfigSchema,
+  AgentVaultCockroachdbServiceConfigSchema,
   AgentVaultMysqlServiceConfigSchema,
   AgentVaultPostgresServiceConfigSchema,
+  AgentVaultRedisServiceConfigSchema,
   AgentVaultSshServiceConfigSchema,
   isNativeServiceType,
   TAgentVaultNativeServiceConfig,
   TAgentVaultNativeTls
 } from "./agent-vault-native-config-schemas";
+import { parseStoredResponseMasking, TAgentVaultResponseMasking } from "./agent-vault-response-masking-schemas";
 
 export const AGENT_VAULT_MAX_SERVER_URL_LENGTH = 2048;
 
@@ -113,6 +118,9 @@ export type TAgentVaultServiceTypeDefinition = {
   label: string;
   article: "A" | "An";
   configSchema: z.ZodObject<z.ZodRawShape>;
+  // A rule across config fields, checked after configSchema. Kept apart because the field checks read the schema's
+  // shape, which a refined schema doesn't expose.
+  checkConfig?: (config: TAgentVaultServiceConfig) => { field: string; message: string } | null;
   allowedCredentialTypes: AgentVaultCredentialType[];
   // Null when the caller enters the host pattern itself. A database or SSH service derives none: its host lives in config,
   // and a host pattern would let HTTP matching attach its password to web requests to that host.
@@ -120,6 +128,7 @@ export type TAgentVaultServiceTypeDefinition = {
   supportsRequestRules: boolean;
   supportsToolRules: boolean;
   supportsTransformations: { customHeaders: boolean; substitutions: boolean };
+  supportsResponseMasking: boolean;
   // Appended to the refusal when a request sends a field this type does not take.
   unsupportedFieldHint: string;
 };
@@ -141,6 +150,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: true,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: true, substitutions: true },
+    supportsResponseMasking: true,
     unsupportedFieldHint: "A server URL, transport and allowed tools apply only to MCP services."
   },
   [AgentVaultServiceType.Mcp]: {
@@ -153,6 +163,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: true,
     supportsTransformations: { customHeaders: true, substitutions: false },
+    supportsResponseMasking: true,
     unsupportedFieldHint:
       "Its host comes from 'serverUrl', and method, path and substitution rules apply only to HTTP services."
   },
@@ -166,6 +177,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -179,6 +191,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -192,8 +205,55 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host' and 'port', and request rules apply only to HTTP and MCP services."
+  },
+  [AgentVaultServiceType.Redis]: {
+    type: AgentVaultServiceType.Redis,
+    label: "Redis",
+    article: "A",
+    configSchema: AgentVaultRedisServiceConfigSchema,
+    allowedCredentialTypes: [AgentVaultCredentialType.Basic],
+    deriveHostPattern: () => null,
+    supportsRequestRules: false,
+    supportsToolRules: false,
+    supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
+    unsupportedFieldHint:
+      "Its server is set with 'host', 'port' and 'tls', and request rules apply only to HTTP and MCP services."
+  },
+  [AgentVaultServiceType.Cockroachdb]: {
+    type: AgentVaultServiceType.Cockroachdb,
+    label: "CockroachDB",
+    article: "A",
+    configSchema: AgentVaultCockroachdbServiceConfigSchema,
+    allowedCredentialTypes: [AgentVaultCredentialType.Basic],
+    deriveHostPattern: () => null,
+    supportsRequestRules: false,
+    supportsToolRules: false,
+    supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
+    unsupportedFieldHint:
+      "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
+  },
+  [AgentVaultServiceType.Clickhouse]: {
+    type: AgentVaultServiceType.Clickhouse,
+    label: "ClickHouse",
+    article: "A",
+    configSchema: AgentVaultClickhouseServiceConfigSchema,
+    checkConfig: (config) =>
+      config.nativePort !== undefined && config.nativePort === config.port
+        ? { field: "nativePort", message: AGENT_VAULT_NATIVE_MESSAGES.nativePortSameAsPort }
+        : null,
+    allowedCredentialTypes: [AgentVaultCredentialType.Basic],
+    deriveHostPattern: () => null,
+    supportsRequestRules: false,
+    supportsToolRules: false,
+    supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
+    unsupportedFieldHint:
+      "Its server is set with 'host', 'port', 'nativePort' and 'database', and request rules apply only to HTTP and MCP services."
   }
 };
 
@@ -221,6 +281,7 @@ export type TAgentVaultServiceTypedFields = {
   allowedTools?: unknown;
   customHeaders?: unknown;
   substitutions?: unknown;
+  responseMasking?: unknown;
 } & Record<string, unknown>;
 
 export const findUnsupportedServiceFields = (
@@ -234,6 +295,7 @@ export const findUnsupportedServiceFields = (
     allowedTools: definition.supportsToolRules,
     customHeaders: definition.supportsTransformations.customHeaders,
     substitutions: definition.supportsTransformations.substitutions,
+    responseMasking: definition.supportsResponseMasking,
     ...Object.fromEntries(CONFIG_FIELDS.map((field) => [field, field in definition.configSchema.shape]))
   };
   return Object.keys(supported).filter((field) => !supported[field] && fields[field] !== undefined);
@@ -323,17 +385,19 @@ export const buildServiceConfig = (
     sent.tls && typeof sent.tls === "object" && storedConfig.tls && typeof storedConfig.tls === "object"
       ? { ...storedConfig.tls, ...shake(sent.tls as Record<string, unknown>, (value) => value === undefined) }
       : sent.tls;
-  const parsed = definition.configSchema.safeParse({
-    ...storedConfig,
-    ...sent,
-    ...(tls === undefined ? {} : { tls })
-  });
+  const merged: Record<string, unknown> = { ...storedConfig, ...sent, ...(tls === undefined ? {} : { tls }) };
+  // A ClickHouse service's `nativePort: null` removes it. Any other null still fails the schema below.
+  if (merged.nativePort === null) delete merged.nativePort;
+  const parsed = definition.configSchema.safeParse(merged);
   if (!parsed.success) {
     const [issue] = parsed.error.issues;
     const field = issue.path.join(".");
     throw new BadRequestError({ message: field ? `'${field}': ${issue.message}` : issue.message });
   }
-  return parsed.data as TAgentVaultServiceConfig;
+  const config = parsed.data as TAgentVaultServiceConfig;
+  const problem = definition.checkConfig?.(config);
+  if (problem) throw new BadRequestError({ message: `'${problem.field}': ${problem.message}` });
+  return config;
 };
 
 export const resolveServiceHostPattern = (
@@ -354,6 +418,7 @@ export type TAgentVaultServiceTypeFields =
       hostPattern: string;
       allowedMethods: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Mcp;
@@ -361,14 +426,24 @@ export type TAgentVaultServiceTypeFields =
       transport: AgentVaultMcpTransport;
       hostPattern: string;
       allowedTools: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql | AgentVaultServiceType.Cockroachdb;
       host: string;
       port: number;
       database: string;
       tls: TServiceResponseTls;
     }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      host: string;
+      port: number;
+      nativePort: number | null;
+      database: string;
+      tls: TServiceResponseTls;
+    }
+  | { type: AgentVaultServiceType.Redis; host: string; port: number; tls: TServiceResponseTls }
   | { type: AgentVaultServiceType.Ssh; host: string; port: number };
 
 const toResponseTls = (tls: TAgentVaultNativeTls): TServiceResponseTls => ({
@@ -385,27 +460,42 @@ export const toServiceTypeFields = (row: {
   allowedMethods?: string[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: unknown;
 }): TAgentVaultServiceTypeFields => {
   // The type check constraint allows only these types, and the host pattern check sets a host pattern on every http
   // and mcp service.
   const type = row.type as AgentVaultServiceType;
   const hostPattern = row.hostPattern!;
+  const stored = parseStoredResponseMasking(row.responseMasking);
+  const responseMasking = stored === "invalid" ? null : stored;
   switch (type) {
     case AgentVaultServiceType.Http:
       return {
         type,
         hostPattern,
         allowedMethods: (row.allowedMethods ?? null) as AgentVaultHttpMethod[] | null,
-        allowedPathPrefixes: row.allowedPathPrefixes ?? null
+        allowedPathPrefixes: row.allowedPathPrefixes ?? null,
+        responseMasking
       };
     case AgentVaultServiceType.Mcp: {
       const { serverUrl, transport } = row.config as z.infer<typeof AgentVaultMcpServiceConfigSchema>;
-      return { type, serverUrl, transport, hostPattern, allowedTools: row.allowedTools ?? null };
+      return { type, serverUrl, transport, hostPattern, allowedTools: row.allowedTools ?? null, responseMasking };
     }
     case AgentVaultServiceType.Postgres:
-    case AgentVaultServiceType.Mysql: {
+    case AgentVaultServiceType.Mysql:
+    case AgentVaultServiceType.Cockroachdb: {
       const { host, port, database, tls } = row.config as z.infer<typeof AgentVaultPostgresServiceConfigSchema>;
       return { type, host, port, database, tls: toResponseTls(tls) };
+    }
+    case AgentVaultServiceType.Clickhouse: {
+      const { host, port, nativePort, database, tls } = row.config as z.infer<
+        typeof AgentVaultClickhouseServiceConfigSchema
+      >;
+      return { type, host, port, nativePort: nativePort ?? null, database, tls: toResponseTls(tls) };
+    }
+    case AgentVaultServiceType.Redis: {
+      const { host, port, tls } = row.config as z.infer<typeof AgentVaultRedisServiceConfigSchema>;
+      return { type, host, port, tls: toResponseTls(tls) };
     }
     default: {
       const { host, port } = row.config as z.infer<typeof AgentVaultSshServiceConfigSchema>;

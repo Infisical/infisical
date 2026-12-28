@@ -1,8 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -59,7 +59,7 @@ export const UpdateHCVaultSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const HCVaultSyncListItemSchema = z
   .object({
     name: z.literal("Hashicorp Vault"),
-    connection: z.literal(AppConnection.HCVault),
+    connection: z.literal(AppConnectionProvider.HCVault),
     destination: z.literal(SecretSync.HCVault),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

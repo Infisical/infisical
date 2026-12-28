@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import {
   AccessScope,
-  ProjectMembershipRole,
   ProjectMembershipsSchema,
   ProjectUserMembershipRolesSchema,
   SecretFolderRole,
   TemporaryPermissionMode
 } from "@app/db/schemas";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType, SecretFolderAccessEventMetadata } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, FOLDER_ACCESS, PROJECT_USERS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -94,7 +94,10 @@ export const AvailableProjectUserSchema = z.object({
   lastName: z.string().nullable().optional()
 });
 
-export const registerProjectMembershipRouter = async (server: FastifyZodProvider) => {
+export const registerProjectMembershipRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "inviteToOrg"> }
+) => {
   server.route({
     method: "GET",
     url: "/:projectId/memberships",
@@ -412,17 +415,21 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase"),
-        roleSlugs: z.string().array().min(1).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
+        roleSlugs: z.string().max(255).array().min(1).max(50).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
       }),
       response: {
         200: z.object({
@@ -434,20 +441,13 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
+      await invitationService.inviteToOrg({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          roles: [],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+        usernames: usernamesAndEmails,
+        skipUsersWithOrgAccess: true
       });
 
-      const { memberships } = await server.services.membershipUser.createMembership({
+      const { memberships, roles } = await server.services.membershipUser.createMembership({
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -455,7 +455,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
           projectId: req.params.projectId
         },
         data: {
-          roles: (req.body.roleSlugs || [ProjectMembershipRole.Member]).map((role) => ({ isTemporary: false, role })),
+          roles: (req.body.roleSlugs ?? []).map((role) => ({ isTemporary: false, role })),
           usernames: usernamesAndEmails
         }
       });
@@ -470,7 +470,8 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
               userId: actorUserId || "",
               membershipId: id,
               email: ""
-            }))
+            })),
+            roles: roles.map(({ role }) => role)
           }
         }
       });
@@ -482,7 +483,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         properties: {
           projectId: req.params.projectId,
           userIds: memberships.map((m) => m.actorUserId).filter((id): id is string => Boolean(id)),
-          roles: req.body.roleSlugs || [ProjectMembershipRole.Member]
+          roles: roles.map(({ role }) => role)
         }
       });
 
@@ -521,18 +522,22 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
           .array(
             z.union([
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .min(1)
           .refine((data) => data.some(({ isTemporary }) => !isTemporary), "At least one long lived role is required")
           .describe(PROJECT_USERS.UPDATE_USER_MEMBERSHIP.roles)
@@ -604,13 +609,17 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase")

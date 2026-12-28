@@ -1,13 +1,13 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TSecretRotationV2ListItem } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { CloudflareR2AccessLevel } from "./cloudflare-r2-access-key-rotation-schemas";
 
 export const CLOUDFLARE_R2_ACCESS_KEY_ROTATION_LIST_OPTION: TSecretRotationV2ListItem = {
   name: "Cloudflare R2 Access Key",
   type: SecretRotation.CloudflareR2AccessKey,
-  connection: AppConnection.Cloudflare,
+  connection: AppConnectionProvider.Cloudflare,
   template: {
     parameters: {
       accessLevel: CloudflareR2AccessLevel.ObjectRead

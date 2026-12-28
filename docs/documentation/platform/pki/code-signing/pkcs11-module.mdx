@@ -40,7 +40,7 @@ Grab the pre-built binary for your platform from the [releases page](https://git
 
 Drop the binary in a known location:
 
-```bash
+```bash inline
 # Linux
 sudo cp libinfisical-pkcs11.so /usr/local/lib/
 sudo chmod 755 /usr/local/lib/libinfisical-pkcs11.so
@@ -54,7 +54,7 @@ sudo chmod 755 /usr/local/lib/libinfisical-pkcs11.dylib
 
 If you want to build instead of downloading, you need Go 1.24+ and a C compiler:
 
-```bash
+```bash inline
 git clone https://github.com/Infisical/infisical-pkcs-11.git
 cd infisical-pkcs-11
 make build
@@ -66,7 +66,7 @@ The output binary lands in the current directory.
 
 The module reads its config from `/etc/infisical/pkcs11.conf` (override the path with `INFISICAL_CONFIG`):
 
-```json
+```json inline
 {
   "server_url": "https://app.infisical.com",
   "log_level": "info"
@@ -75,7 +75,7 @@ The module reads its config from `/etc/infisical/pkcs11.conf` (override the path
 
 Then export the authentication credentials as environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -88,7 +88,7 @@ export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 
 Instead of a machine identity, you can hand the module an Infisical access token directly, either your own or a machine identity's. Set `INFISICAL_TOKEN` and the module uses it as-is:
 
-```bash
+```bash inline
 export INFISICAL_SERVER_URL="https://app.infisical.com"
 export INFISICAL_TOKEN="<your-access-token>"
 ```
@@ -99,7 +99,7 @@ export INFISICAL_TOKEN="<your-access-token>"
 
 If you put the config somewhere other than `/etc/infisical/pkcs11.conf`:
 
-```bash
+```bash inline
 export INFISICAL_CONFIG=/path/to/your/pkcs11.conf
 ```
 
@@ -142,7 +142,7 @@ export INFISICAL_CONFIG=/path/to/your/pkcs11.conf
 
 Use `pkcs11-tool` (from OpenSC: `brew install opensc` or `apt install opensc`) to confirm everything is wired up.
 
-```bash
+```bash inline
 pkcs11-tool \
   --module /usr/local/lib/libinfisical-pkcs11.so \
   --list-slots
@@ -150,7 +150,7 @@ pkcs11-tool \
 
 You should see one slot per Signer your machine identity is a member of:
 
-```text
+```text inline
 Available slots:
 Slot 0 (0x0): mobile-app-prod
   token label        : mobile-app-prod
@@ -163,7 +163,7 @@ Slot 1 (0x1): release-signer
 
 To list the objects (private key, public key, X.509 cert) in a slot:
 
-```bash
+```bash inline
 pkcs11-tool \
   --module /usr/local/lib/libinfisical-pkcs11.so \
   --slot 0 \
@@ -172,7 +172,7 @@ pkcs11-tool \
 
 A quick smoke-test sign:
 
-```bash
+```bash inline
 echo "hello" > /tmp/payload.bin
 pkcs11-tool \
   --module /usr/local/lib/libinfisical-pkcs11.so \
@@ -188,7 +188,7 @@ If the Signer has an approval policy and you don't have active access, the sign 
 
 When a Signer has a policy attached, sign calls without active access normally fail. The module can automatically open a signing request for you on the first denied call. You just need to add an `approval` block to the config:
 
-```json
+```json inline
 {
   "server_url": "https://app.infisical.com",
   "approval": {
@@ -215,7 +215,7 @@ The request is [scoped](/documentation/platform/pki/code-signing/approvals#scopi
 
 Every parameter on a request has to match at signing time, so a request that names the artifact hash covers exactly one artifact. To have one approval cover a series of builds, name the parameters that vary in `approval.exclude_scope_fields` and the module leaves them off every request it opens:
 
-```json
+```json inline
 {
   "approval": {
     "signing_duration": "8h",
@@ -241,7 +241,7 @@ The address is the one parameter the module can't observe, because what counts i
 
 Two settings change that:
 
-```json
+```json inline
 {
   "approval": {
     "ip_address": "203.0.113.10",
@@ -271,7 +271,7 @@ If the module fails before it can log anything, it prints the reason to stderr p
 
 For everything else, turn on debug logging in the config first. It'll usually tell you exactly what went wrong:
 
-```json
+```json inline
 {
   "log_level": "debug",
   "log_file": "/tmp/infisical-pkcs11.log"
@@ -305,7 +305,7 @@ For everything else, turn on debug logging in the config first. It'll usually te
 
 ## What's next
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Sign JARs" icon="java" iconType="brands" href="/documentation/platform/pki/guides/code-signing/jarsigner">
     `jarsigner` with the PKCS#11 module.
   </Card>
@@ -324,4 +324,4 @@ For everything else, turn on debug logging in the config first. It'll usually te
   <Card title="Sign with GPG" icon="key" href="/documentation/platform/pki/guides/code-signing/gpg">
     Use GPG via the PKCS#11 module.
   </Card>
-</CardGroup>
+</Columns>

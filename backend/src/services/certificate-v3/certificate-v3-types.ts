@@ -1,4 +1,5 @@
 import { Knex } from "knex";
+import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
@@ -6,16 +7,20 @@ import { TActorInput } from "@app/lib/types";
 
 import {
   CertExtendedKeyUsageType,
+  certificateAttributesSchema,
   CertificateIssuanceOperation,
   CertificateRequestStatus,
   CertKeyAlgorithm,
   CertKeyUsageType,
   CertSignatureAlgorithm,
-  CertSubjectAlternativeNameType
+  CertSubjectAlternativeNameType,
+  TAltNameEntry
 } from "../certificate-common/certificate-constants";
 import { TRequestCustomExtension } from "../certificate-common/certificate-extension-fns";
 import { TCertificateIssuanceCaller } from "../certificate-common/certificate-permission-fns";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
+
+export type { TAltNameEntry };
 
 export type TIssueCertificateFromProfileDTO = {
   profileId: string;
@@ -111,6 +116,16 @@ export type TOrderCertificateFromProfileDTO = {
   metadata?: Array<{ key: string; value: string }>;
   removeRootsFromChain?: boolean;
   applicationId?: string;
+  auditLogInfo?: AuditLogInfo;
+} & TActorInput;
+
+export type TRequestCertificateDTO = {
+  profileId: string;
+  applicationId?: string;
+  csr?: string;
+  attributes?: z.infer<typeof certificateAttributesSchema> & { notBefore?: string; notAfter?: string };
+  metadata?: Array<{ key: string; value: string }>;
+  removeRootsFromChain?: boolean;
   auditLogInfo?: AuditLogInfo;
 } & TActorInput;
 
@@ -233,11 +248,6 @@ export type TUpdateCertificateDTO = {
   certificateId: string;
   metadata?: Array<{ key: string; value: string }>;
 } & TActorInput;
-
-export type TAltNameEntry = {
-  type: CertSubjectAlternativeNameType;
-  value: string;
-};
 
 export type TIssuerAddedExtension = {
   oid: string;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { CertificateAuthorities } from "@app/lib/api-docs/constants";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 import { CaType } from "../certificate-authority-enums";
 import {
@@ -39,4 +39,11 @@ export const UpdateAwsPcaCertificateAuthoritySchema = GenericUpdateCertificateAu
   configuration: AwsPcaCertificateAuthorityConfigurationSchema.optional().describe(
     CertificateAuthorities.UPDATE_CONFIGURATION(CaType.AWS_PCA)
   )
+});
+
+export const AwsPcaCertificateRequestMetadataSchema = z.object({
+  awsPca: z.object({
+    certificateArn: z.string().optional(),
+    waitStartedAt: z.string().datetime()
+  })
 });

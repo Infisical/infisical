@@ -1,0 +1,20 @@
+{{- /*
+Overrides oapi-codegen's request-bodies.tmpl to always declare a request body as an alias of its
+...JSONBody type. oapi-codegen declares a union body as a new defined type, which does not inherit
+the union's MarshalJSON, so a typed ...WithResponse call would send {} for it.
+*/ -}}
+{{range .}}{{$opid := .OperationId}}
+{{range .Bodies}}
+{{if .IsSupported -}}
+{{$contentType := .ContentType -}}
+{{with .TypeDef $opid}}
+// {{.TypeName}} defines body for {{$opid}} for {{$contentType}} ContentType.
+{{- with .DeprecationComment}}
+//
+{{.}}
+{{- end}}
+type {{.TypeName}} = {{.Schema.TypeDecl}}
+{{end}}
+{{end}}
+{{end}}
+{{end}}

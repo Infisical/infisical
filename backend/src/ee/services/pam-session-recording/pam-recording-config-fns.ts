@@ -1,5 +1,5 @@
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 
 import {
   PamAccountSettingsOverridesSchema,

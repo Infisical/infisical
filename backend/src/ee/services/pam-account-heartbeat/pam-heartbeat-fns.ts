@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
+import { GatewayFailureKind } from "@app/domains/platform/gateway/ce/module";
 
 import { TPamHeartbeatConfig } from "../pam-account-template/pam-account-template-schemas";
 import { ORACLE_MIN_GATEWAY_VERSION } from "../pam-account/pam-account-schemas";

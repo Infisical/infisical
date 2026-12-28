@@ -1,9 +1,11 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { isRotatableAccountType, ROTATABLE_ACCOUNT_TYPES } from "../pam-account-rotation/pam-rotation-fns";
 import { ORACLE_MAX_PASSWORD_LENGTH } from "../pam-account/pam-account-connection-test";
@@ -57,12 +59,13 @@ type TPamAccountTemplateServiceFactoryDep = TPamValidatorDeps & {
     | "findRecordingConnectionOverridesByTemplateId"
   >;
   projectPermissionService: TProjectPermissionService;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPamAccountTemplateServiceFactory = ReturnType<typeof pamAccountTemplateServiceFactory>;
 
 export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServiceFactoryDep) => {
-  const { pamAccountTemplateDAL, pamAccountDAL, projectPermissionService } = deps;
+  const { pamAccountTemplateDAL, pamAccountDAL, projectPermissionService, licenseService } = deps;
 
   const verifyMembership = (projectId: string, ctx: TActorContext) =>
     verifyProductMembership(projectPermissionService, projectId, ctx);
@@ -163,6 +166,17 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     actor: ctx
   }: TCreatePamAccountTemplateDTO & TActorInput) => {
     await verifyProductAdmin(projectId, ctx);
+
+    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+    if (resourceLimits.max(ResourceLimit.PamAccountTemplatesPerOrg) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamAccountTemplatesPerOrg,
+        used: await pamAccountTemplateDAL.countInOrgTree(ctx.org.rootOrgId),
+        describe: (max) =>
+          `Your organization already has the maximum of ${max} PAM account templates. Delete templates you no longer use before creating another.`
+      });
+    }
+
     await validateGatewayAttachment(deps, gatewayId, gatewayPoolId, ctx);
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
     const validatedPolicies = validateTemplatePolicies(type, policies ?? defaultTemplatePolicies(type));
@@ -250,7 +264,7 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     if (isExternalRecordingBackend(nextBackend)) {
       const { name: storeName, connectionApps } = PAM_RECORDING_BACKEND_DETAILS[nextBackend];
       const incompatible = (await pamAccountDAL.findRecordingConnectionOverridesByTemplateId(templateId)).filter(
-        (account) => !connectionApps.includes(account.app as AppConnection)
+        (account) => !connectionApps.includes(account.app as AppConnectionProvider)
       );
       // Counted, not named: a product admin may not be allowed to read every account on the template
       if (incompatible.length) {

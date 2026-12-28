@@ -137,14 +137,11 @@ const TagsInput = React.forwardRef<HTMLInputElement, TagsInputProps>(
       });
 
       if (accepted.length) onValueChange([...tags, ...accepted]);
+
+      if (!refused.length) setDraft("");
+      else setDraft(separators.length ? refused.join(separators[0]) : refused[0]);
+      // Setting the draft reports an input change, which a caller can use to clear the error, so report after it.
       onValidationError?.(refusalReason);
-
-      if (!refused.length) {
-        setDraft("");
-        return;
-      }
-
-      setDraft(separators.length ? refused.join(separators[0]) : refused[0]);
     };
 
     return (

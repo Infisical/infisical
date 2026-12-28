@@ -3,6 +3,7 @@ import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/li
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { Role } from "../models/role";
 import { TRoleOwner, TRoleStore } from "../services/dependencies";
@@ -93,6 +94,32 @@ export class RoleStore implements TRoleStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountRoleAssignments" });
+    }
+  }
+
+  async countOrgRolesInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = await reader(TableName.Role)
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
+        .count({ count: "*" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountOrgRolesInOrgTree" });
+    }
+  }
+
+  async countProjectRoles(projectId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await this.connection
+        .reader(options)(TableName.Role)
+        .where({ projectId })
+        .count({ count: "*" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountProjectRoles" });
     }
   }
 

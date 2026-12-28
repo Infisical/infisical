@@ -18,7 +18,7 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
+import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";

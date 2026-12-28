@@ -33,4 +33,25 @@ func TestPamAccount_SshCa(t *testing.T) {
 			pam.RequireRefused(t, http.StatusForbidden, "You are not allowed to edit-accounts on pam-resource", res)
 		}
 	})
+
+	t.Run("should refuse the ssh ca routes for a postgresql account", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := offlineEnv(t)
+		acct := e.account(t)
+
+		// Action
+		create, err := e.tn.Admin.API.GetOrCreatePamSshCaWithResponse(t.Context(), acct.ID)
+		require.NoError(t, err)
+		key, err := e.tn.Admin.API.GetPamSshCaPublicKeyWithResponse(t.Context(), acct.ID)
+		require.NoError(t, err)
+		script, err := e.tn.Admin.API.GetPamSshCaSetupScriptWithResponse(t.Context(), acct.ID)
+		require.NoError(t, err)
+
+		// Assert
+		for _, res := range []api.Responder{create, key, script} {
+			pam.RequireRefused(t, http.StatusBadRequest, "SSH certificate authorities are only available for SSH accounts", res)
+		}
+	})
 }

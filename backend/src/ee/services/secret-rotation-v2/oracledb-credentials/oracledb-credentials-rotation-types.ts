@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { TOracleDBConnection } from "../../app-connections/oracledb";
+import { TOracleDBConnection } from "@app/domains/domains";
+
 import {
   CreateOracleDBCredentialsRotationSchema,
   OracleDBCredentialsRotationListItemSchema,

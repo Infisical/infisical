@@ -21,7 +21,7 @@ export type TDeleteCaCrossSignedCertDTO = {
 
 export type TAssertCrossSignedCertsAllowSubCaDTO = {
   parentCaId: string;
-  attachedCaId: string;
+  attachedCaId?: string;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findMaxSubCaDepth">;
   certificateAuthorityCrossSignedCertDAL: Pick<
     TCertificateAuthorityCrossSignedCertDALFactory,

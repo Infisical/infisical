@@ -83,6 +83,19 @@ export class InMemoryKmsKeyStore implements TKmsKeyStore {
     return [...this.keys.values()].filter((row) => row.projectId && projectIds.has(row.projectId)).length;
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // An org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countExternalInOrgTree(rootOrgId: string): Promise<number> {
+    return [...this.keys.values()].filter(
+      (row) => row.external !== null && (this.rootOrgOf.get(row.orgId) ?? row.orgId) === rootOrgId
+    ).length;
+  }
+
   async insert(key: KmsKey): Promise<void> {
     const record = key.toJSON();
     if (this.keys.has(record.id)) throw new Error("duplicate key value violates unique constraint on kms_keys");

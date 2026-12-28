@@ -1,9 +1,9 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { GCP_GLOBAL_LOCATION } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import { GCP_GLOBAL_LOCATION } from "@app/services/app-connection/gcp/gcp-connection-constants";
 import { createConnectionQueue } from "@app/services/connection-queue";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 

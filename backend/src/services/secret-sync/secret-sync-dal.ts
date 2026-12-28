@@ -329,11 +329,23 @@ export const secretSyncDALFactory = (
     }
   };
 
+  // Reads the primary: a caller deciding what to delete must not mistake a row the replica has not caught up on for a missing one.
+  const findExistingIds = async (ids: string[], tx?: Knex) => {
+    try {
+      if (!ids.length) return [];
+      const rows = (await (tx || db)(TableName.SecretSync).whereIn("id", ids).select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find existing IDs - Secret Sync" });
+    }
+  };
+
   return {
     ...secretSyncOrm,
     findById,
     findOne,
     find,
+    findExistingIds,
     create,
     updateById,
     findConnectionId,

@@ -4,6 +4,8 @@ sidebarTitle: "Troubleshooting errors"
 description: "Find out why a CLI command failed."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 When a CLI command fails on a request to Infisical, it prints an error that includes the request's ID, the HTTP status code, and the message from the server. You can use the request ID to troubleshoot the error.
 
 ## Where the CLI prints the error
@@ -21,7 +23,7 @@ Although the following [global flags](/cli/reference#global-flags) modify the CL
 
 To keep the error, redirect stderr to a file with `2>`. For example, this command lists the folders at the root of a project's `prod` environment. If the command fails, the error is saved to `infisical.err`:
 
-```bash
+```bash inline
 export INFISICAL_TOKEN=<access-token>
 
 infisical secrets-manager folders get --projectId=<project-id> --env=prod --path=/ --silent 2>infisical.err
@@ -39,7 +41,7 @@ In a CI pipeline, use your pipeline's secret store to set `INFISICAL_TOKEN`, and
 
 If the machine identity in the [example](#save-the-error) isn't a member of the project, the command writes a file like this one:
 
-```text
+```text inline
 Request: GET https://app.infisical.com/api/v1/folders?directory=%2F&environment=prod&workspaceId=626884b6-d49f-425b-8e63-391a339ec94f
 Instance: https://app.infisical.com
 Request ID: req-7PQupHqgWGjWDC

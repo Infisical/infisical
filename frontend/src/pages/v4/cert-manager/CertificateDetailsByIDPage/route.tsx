@@ -1,0 +1,17 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { CertificateDetailsByIDPage } from "./CertificateDetailsByIDPage";
+
+const CertificateDetailsByIDPageQuerySchema = z.object({
+  fromHsmConnector: z.string().uuid().optional()
+});
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/cert-manager/certificates/$certificateId"
+)({
+  component: CertificateDetailsByIDPage,
+  validateSearch: zodValidator(CertificateDetailsByIDPageQuerySchema),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

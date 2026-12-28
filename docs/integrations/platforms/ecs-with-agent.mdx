@@ -4,6 +4,8 @@ sidebarTitle: "Amazon ECS"
 description: "Inject secrets from Infisical into Amazon ECS tasks with Infisical Agent."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 ![ecs diagram](/images/guides/agent-with-ecs/ecs-diagram.png)
 
 This guide will go over the steps needed to access secrets stored in Infisical from Amazon Elastic Container Service (ECS).
@@ -206,13 +208,13 @@ Once you have generated these credentials, export them to your terminal.
 
 1. Export the AWS Access Key ID:
 
-   ```bash
+   ```bash inline
    export AWS_ACCESS_KEY_ID=<your AWS access key ID>
    ```
 
 2. Export the AWS Secret Access Key:
 
-   ```bash
+   ```bash inline
    export AWS_SECRET_ACCESS_KEY=<your AWS secret access key>
    ```
 
@@ -222,25 +224,25 @@ With the agent's sidecar configuration complete, we can now deploy our changes t
 
 1. Change your directory to `terraform`
 
-```sh
+```sh inline
 cd terraform
 ```
 
 2. Initialize Terraform
 
-```
+```text inline
 terraform init
 ```
 
 3. Preview resources that will be created
 
-```
+```text inline
 terraform plan
 ```
 
 4. Trigger resource creation
 
-```bash
+```bash inline
 terraform apply
 
 Do you want to perform these actions?
@@ -250,7 +252,7 @@ Do you want to perform these actions?
   Enter a value: yes
 ```
 
-```bash
+```bash inline
 
 Apply complete! Resources: 1 added, 1 changed, 1 destroyed.
 

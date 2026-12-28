@@ -2,11 +2,9 @@ import { HttpStatusCode } from "axios";
 import net from "net";
 import { z } from "zod";
 
+import { AppConnectionProvider, TWinRMCredentials } from "@app/domains/platform/app-connections/ce/module";
+import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/lib/gateway-v2/winrm-rpc";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TWinRMCredentials } from "@app/services/app-connection/winrm/winrm-connection-fns";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
@@ -27,6 +25,7 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
+import { expandedChainBytes, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
 import { CA_ONLY_WINDOWS_STORES, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
@@ -96,7 +95,7 @@ type TScannedWindowsHost = TResolvedWindowsHost & { hostname: string };
 const WINDOWS_SERVER_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.WindowsServer,
   label: "Windows Server",
-  app: AppConnection.WinRM,
+  app: AppConnectionProvider.WinRM,
   capability: HostScanCapability.WindowsCertificateScan
 };
 
@@ -152,7 +151,7 @@ const runWindowsCertificateScan = (
     {
       protocol: GatewayProxyProtocol.WinRm,
       call: (port) =>
-        callWinRmEndpoint<unknown>({
+        deps.gatewayConnectionService.agent.winRm<unknown>({
           port,
           endpoint: WinRmRpcEndpoint.ScanCertificates,
           maxResponseBytes: MAX_WINDOWS_SCAN_RESPONSE_BYTES,
@@ -199,23 +198,6 @@ const buildStoreLocationDetails = (
 
 const isWindowsCertificateStore = (store: string): store is WindowsCertificateStore =>
   (Object.values(WindowsCertificateStore) as string[]).includes(store);
-
-export const expandedChainBytes = (certificates: TWindowsStoreCertificate[], pool: Buffer[]) =>
-  certificates.reduce(
-    (total, cert) =>
-      total +
-      (cert.chains ?? []).reduce(
-        (sum, chain) => sum + chain.indexes.reduce((bytes, idx) => bytes + (pool[idx]?.length ?? 0), 0),
-        0
-      ),
-    0
-  );
-
-export const resolveStoreChains = (cert: TWindowsStoreCertificate, pool: Buffer[], importStandaloneCa: boolean) =>
-  (cert.chains ?? [])
-    .filter((chain) => chain.kind === HostCertificateChainKind.Leaf || importStandaloneCa)
-    .filter((chain) => chain.indexes.length > 0 && chain.indexes.every((idx) => idx < pool.length))
-    .map((chain) => chain.indexes.map((idx) => pool[idx]));
 
 export const writeStoreCertificate = async (
   host: TScannedWindowsHost,
@@ -350,7 +332,7 @@ const scanWindowsConnection = async (
   try {
     const host = await resolveWindowsHost(connection, run.orgId, deps);
     hostLabel = host.hostIdentifier;
-    const response = await withConnectionScanSlot(host.connectionId, AppConnection.WinRM, deps, () =>
+    const response = await withConnectionScanSlot(host.connectionId, AppConnectionProvider.WinRM, deps, () =>
       runWindowsCertificateScan(host, run.targetConfig.certificateStores, deps)
     );
     issues.push(...summarizeWindowsScanIssues(host.hostIdentifier, response, run.ctx.importStandaloneCaCertificates));

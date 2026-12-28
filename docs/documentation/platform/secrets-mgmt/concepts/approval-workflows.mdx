@@ -29,12 +29,13 @@ Policies support several configuration options:
 - **Self-approval** — Whether an approver can approve their own change request. Disabling this ensures that every change is reviewed by a different person.
 - **Imported secrets**: Whether changes that reach the covered folders through [secret imports](/documentation/platform/secret-reference#require-approval-for-imported-secrets) from the same project also need approval
 - **Auto-approval**: [Rules](/documentation/platform/secrets-mgmt/auto-approval) that approve a change request without a review when it passes them, such as a check that the requester's Jira ticket is approved in Jira
+- **Alerts**: [Notifications](/documentation/platform/pr-workflows#alerts) about the policy's change requests, sent through email, Slack, a webhook, or PagerDuty
 - **Enforcement level** — Controls how strictly the policy is applied. There are two levels:
 
 | Level | Behavior |
 |-------|----------|
 | **Hard** | Every matching change requires full approval before it can be merged. No exceptions. |
-| **Soft** | Designated users can bypass the approval requirement in break-glass situations. All approvers are notified by email when a bypass occurs. |
+| **Soft** | Designated users can bypass the approval requirement in break-glass situations. The policy's **Merged Without Approval** [alert](/documentation/platform/pr-workflows#alerts) notifies approvers when a bypass occurs. |
 
 When bypass is enabled, you can restrict it to specific users or groups. If no restriction is set, anyone can bypass. A bypass can only be performed by the person who created the change request — bypassers can't bypass requests submitted by others.
 
@@ -52,13 +53,13 @@ stateDiagram-v2
     Bypassed --> Merged: Changes applied
 ```
 
-Approvers are notified through email, [Slack](/documentation/platform/workflow-integrations/slack-integration), or [Microsoft Teams](/documentation/platform/workflow-integrations/microsoft-teams-integration). They can then approve, reject, or (once sufficient approvals are met) merge the request from the Infisical dashboard.
+Approvers are notified through the policy's [alerts](/documentation/platform/pr-workflows#alerts), [Slack](/documentation/platform/workflow-integrations/slack-integration), or [Microsoft Teams](/documentation/platform/workflow-integrations/microsoft-teams-integration). They can then approve, reject, or (once sufficient approvals are met) merge the request from the Infisical dashboard.
 
 After a change request is merged, the updated secrets are automatically synced to connected applications — for example, through the [Infisical Kubernetes Operator](https://infisical.com/docs/integrations/platforms/kubernetes) — removing the manual propagation step.
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Set Up Approval Workflows" icon="git-pull-request" href="/documentation/platform/pr-workflows">
     Create and use change policies step by step.
   </Card>
@@ -68,4 +69,4 @@ After a change request is merged, the updated secrets are automatically synced t
   <Card title="Access Control" icon="shield-half" href="/documentation/platform/secrets-mgmt/concepts/access-control">
     Learn how access to secrets is controlled in Infisical.
   </Card>
-</CardGroup>
+</Columns>

@@ -1,0 +1,39 @@
+commands:
+  - id: global-flags
+    command: global flags
+    heading: Global flags
+    body: Every command accepts these flags.
+    flags:
+      - name: --domain
+        value: <string>
+        type: string
+        default: https://app.infisical.com
+        description: The Infisical instance to connect to, such as `https://eu.infisical.com` for EU Cloud or your self-hosted URL. Check out [Set the Infisical instance](/cli/project-config#set-the-infisical-instance) for more information.
+      - name: --log-destination
+        value: <string>
+        type: string
+        description: "Where to write logs: `stderr` or `stdout`. Defaults to `stderr`. Can also be set with `LOG_DESTINATION`."
+      - name: --log-format
+        value: <string>
+        type: string
+        description: "How to format logs: `console` for colored text, `plain` for text without color, or `json` for structured logs. Defaults to `console`. Set `NO_COLOR=1` to drop the colors from `console`. Can also be set with `LOG_FORMAT`."
+      - name: --log-level
+        short: -l
+        value: <string>
+        type: string
+        description: "The lowest level of log message to print: `trace`, `debug`, `info`, `warn`, `error`, or `fatal`. Defaults to `info`. Can also be set with `LOG_LEVEL`."
+      - name: --org
+        value: <string>
+        type: string
+        description: The organization to use for this command, by name, slug, or ID. It overrides the profile's organization without changing it. Can also be set with `INFISICAL_ORG`.
+      - name: --profile
+        value: <string>
+        type: string
+        description: The login profile to use for this command. Run `infisical profile list` to see your profiles. Can also be set with `INFISICAL_PROFILE`.
+      - name: --silent
+        type: bool
+        description: Hide update notices, the notice naming the profile in use, and the warning that a token is overriding your login. Useful in scripts and CI.
+      - name: --telemetry
+        type: bool
+        default: "true"
+        description: Send usage telemetry to Infisical.

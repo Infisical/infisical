@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { ProjectVersion } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -14,6 +15,7 @@ import {
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { assertPolicyTypeSupportsDelegatedApproval } from "@app/services/delegated-approval/delegated-approval-fns";
 
+import { SECRET_CHANGE_POLICY_RESOURCE_TYPE } from "../secret-change-request/secret-change-request-events";
 import { RequestState } from "../secret-change-request/secret-change-request-types";
 import {
   resolvePolicyForPath,
@@ -47,7 +49,8 @@ export const secretChangePolicyServiceFactory = ({
   folderDAL,
   secretsPermissionService,
   licenseService,
-  autoApprovalService
+  autoApprovalService,
+  alertLifecycleService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -337,6 +340,9 @@ export const secretChangePolicyServiceFactory = ({
         { status: RequestState.Closed },
         tx
       );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE, resourceId: policy.id });
       await approvalPolicyDAL.deleteById(policy.id, tx);
     });
 

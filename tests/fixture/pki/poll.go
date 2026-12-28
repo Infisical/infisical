@@ -23,20 +23,39 @@ const pollReadTimeout = 10 * time.Second
 // that read could not decode, for which read returns the status and body with its error.
 func Poll[T any](tt *testing.T, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, opts ...wait.Option) T {
 	tt.Helper()
+	return pollDescribed(tt, what, read, done, nil, opts...)
+}
+
+func pollDescribed[T any](tt *testing.T, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, describe func(T) string, opts ...wait.Option) T {
+	tt.Helper()
+	v, err := waitDescribed(tt.Context(), what, read, done, describe, opts...)
+	require.NoError(tt, err)
+	return v
+}
+
+func waitDescribed[T any](ctx context.Context, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, describe func(T) string, opts ...wait.Option) (T, error) {
 	type outcome struct {
 		v   T
 		err error
 	}
-	got, err := wait.For(tt.Context(), func(ctx context.Context) (outcome, bool, error) {
+	var lastRead string
+	got, err := wait.For(ctx, func(ctx context.Context) (outcome, bool, error) {
 		v, stop, err := pollOnce(ctx, what, read, done)
 		if !stop {
+			if err == nil && describe != nil {
+				lastRead = describe(v)
+			}
 			return outcome{}, false, err
 		}
 		return outcome{v: v, err: err}, true, err
 	}, opts...)
-	require.NoErrorf(tt, err, "waiting on %s", what)
-	require.NoError(tt, got.err)
-	return got.v
+	if err != nil && lastRead != "" {
+		return got.v, fmt.Errorf("waiting on %s, last read still %s: %w", what, lastRead, err)
+	}
+	if err != nil {
+		return got.v, fmt.Errorf("waiting on %s: %w", what, err)
+	}
+	return got.v, got.err
 }
 
 // pollOnce is one read of Poll. stop reports whether the wait ends, on done or on a

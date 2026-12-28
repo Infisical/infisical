@@ -18,7 +18,11 @@ export default defineConfig({
     "db/run-clickhouse-migrations": src("db/run-clickhouse-migrations.ts"),
     "db/migrations/*": "src/db/migrations/*.ts",
     "db/manual-migrations/*": "src/db/manual-migrations/*.ts",
-    "db/seeds/*": "src/db/seeds/*.ts"
+    "db/seeds/*": "src/db/seeds/*.ts",
+    // Forked by mcp-mask-pool.ts by path, never imported, so nothing else would emit it.
+    "ee/services/agent-vault-managed-mcp-gateway/masking/mcp-mask-child": src(
+      "ee/services/agent-vault-managed-mcp-gateway/masking/mcp-mask-child.ts"
+    )
   },
   unbundle: true,
   format: "esm",

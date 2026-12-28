@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PAM_RECORDING_MAX_CHUNK_BYTES } from "@app/ee/services/pam-session-recording/pam-recording-constants";
 import { PamRecordingStorageBackend } from "@app/ee/services/pam-session-recording/pam-recording-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -106,13 +107,29 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       params: z.object({ sessionId: z.string().uuid().describe("The ID of the session") }),
       body: z.object({
         chunkIndex: z.number().int().nonnegative().max(999999).describe("Sequential chunk index"),
-        startElapsedMs: z.number().describe("Start time offset in milliseconds"),
-        endElapsedMs: z.number().describe("End time offset in milliseconds"),
-        ciphertextSha256: z.string().describe("SHA-256 hash of the ciphertext"),
+        startElapsedMs: z
+          .number()
+          .nonnegative()
+          .max(Number.MAX_SAFE_INTEGER)
+          .describe("Start time offset in milliseconds"),
+        endElapsedMs: z.number().nonnegative().max(Number.MAX_SAFE_INTEGER).describe("End time offset in milliseconds"),
+        ciphertextSha256: z.string().max(64).describe("SHA-256 hash of the ciphertext"),
         ciphertextBytes: z.number().int().positive().describe("Size of the encrypted chunk in bytes"),
-        iv: z.string().describe("Initialization vector for decryption"),
-        keyframeObjectKey: z.string().nullable().optional().describe("Object key for the keyframe in storage"),
-        keyframeSizeBytes: z.number().int().nonnegative().nullable().optional().describe("Size of the keyframe"),
+        iv: z.string().max(32).describe("Initialization vector for decryption"),
+        keyframeObjectKey: z
+          .string()
+          .max(1024)
+          .nullable()
+          .optional()
+          .describe("Object key for the keyframe in storage"),
+        keyframeSizeBytes: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(PAM_RECORDING_MAX_CHUNK_BYTES)
+          .nullable()
+          .optional()
+          .describe("Size of the keyframe"),
         ciphertext: z.string().optional().describe("Base64-encoded ciphertext for inline storage")
       }),
       response: {
@@ -231,7 +248,11 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const result = await server.services.pamSessionChunk.getSessionPlayback(req.params.sessionId, req.actor);
+      const result = await server.services.pamSessionChunk.getSessionPlayback(
+        req.params.sessionId,
+        req.internalPamProjectId,
+        req.actor
+      );
       return {
         sessionComplete: result.sessionComplete,
         sessionKey: result.sessionKey,
@@ -261,6 +282,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       const { ciphertext } = await server.services.pamSessionChunk.getChunkCiphertext(
         req.params.sessionId,
         req.params.chunkIndex,
+        req.internalPamProjectId,
         req.actor
       );
       void reply.header("Content-Type", "application/octet-stream");

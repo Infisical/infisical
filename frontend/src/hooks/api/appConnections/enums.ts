@@ -2,6 +2,7 @@ export enum AppConnection {
   AWS = "aws",
   GitHub = "github",
   GitHubRadar = "github-radar",
+  GitHubIac = "github-iac",
   GCP = "gcp",
   AzureKeyVault = "azure-key-vault",
   AzureAppConfiguration = "azure-app-configuration",
@@ -77,6 +78,7 @@ export enum AppConnection {
   Datadog = "datadog",
   F5BigIp = "f5-big-ip",
   GoDaddy = "godaddy",
+  ZeroSSL = "zerossl",
   Convex = "convex",
   TriggerDev = "trigger-dev",
   Rundeck = "rundeck",
@@ -102,5 +104,6 @@ export enum AppConnection {
   Jenkins = "jenkins",
   Coolify = "coolify",
   Buildkite = "buildkite",
-  Rfc2136 = "rfc2136"
+  Rfc2136 = "rfc2136",
+  Kubernetes = "kubernetes"
 }

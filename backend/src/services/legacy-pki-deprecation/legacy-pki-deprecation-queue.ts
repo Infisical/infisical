@@ -25,7 +25,6 @@ type TLegacyPkiDeprecationQueueFactoryDep = {
 
 export type TLegacyPkiDeprecationQueueFactory = ReturnType<typeof legacyPkiDeprecationQueueFactory>;
 
-// keep in sync with frontend/src/const/legacyPkiDeprecation.ts
 const LEGACY_PKI_DEPRECATION_DATE = "December 15, 2026";
 const LEGACY_PKI_DEPRECATION_DATE_UTC = new Date("2026-12-15T00:00:00Z");
 

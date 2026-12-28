@@ -13,7 +13,10 @@ const { mockedGet, mockedPost, mockedDelete } = vi.hoisted(() => ({
   mockedDelete: vi.fn<(url: string, config: { headers: object }) => Promise<unknown>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({ request: { get: mockedGet, post: mockedPost, delete: mockedDelete } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { get: mockedGet, post: mockedPost, delete: mockedDelete }
+}));
 
 const MANAGEMENT_KEY = "sk-or-v1-management-key-value";
 

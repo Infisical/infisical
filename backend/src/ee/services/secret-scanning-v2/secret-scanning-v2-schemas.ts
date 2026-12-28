@@ -7,13 +7,12 @@ import {
   SecretScanningResourcesSchema,
   SecretScanningScansSchema
 } from "@app/db/schemas";
+import { CreateChannelInputSchema, MAX_CHANNELS_PER_ALERT } from "@app/domains/platform/alerting/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import { SecretScanningAlertEvent } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-events";
 import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { slugSchema } from "@app/server/lib/schemas";
-import { CreateChannelInputSchema } from "@app/server/routes/v1/alert-channel-schemas";
-import { MAX_CHANNELS_PER_ALERT } from "@app/services/alert/alert-types";
 
 type SecretScanningDataSourceSchemaOpts = {
   type: SecretScanningDataSource;

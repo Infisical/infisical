@@ -27,7 +27,7 @@ Set up a key pair or a programmatic access token for the Snowflake user before y
   <Step>
     Generate a key pair:
 
-    ```bash
+    ```bash inline
     openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out infisical_key.p8 -nocrypt
     openssl rsa -in infisical_key.p8 -pubout -out infisical_key.pub
     ```
@@ -35,7 +35,7 @@ Set up a key pair or a programmatic access token for the Snowflake user before y
   <Step>
     Assign the public key to the Snowflake user. Paste the contents of `infisical_key.pub` without the header and footer lines:
 
-    ```sql
+    ```sql inline
     ALTER USER pam_service SET RSA_PUBLIC_KEY = '<public-key>';
     ```
   </Step>
@@ -49,7 +49,7 @@ To replace the key later without downtime, set the new key in `RSA_PUBLIC_KEY_2`
 
 Snowflake only issues a programmatic access token to a user who has a network policy, and only for a token that's restricted to one role:
 
-```sql
+```sql inline
 ALTER USER pam_service SET NETWORK_POLICY = <network-policy>;
 ALTER USER pam_service ADD PROGRAMMATIC ACCESS TOKEN infisical
   ROLE_RESTRICTION = 'PAM_READER' DAYS_TO_EXPIRY = 90;
@@ -61,7 +61,7 @@ Snowflake shows the token once. When you create the account, paste the token int
 
 A session can do whatever the role it uses can do, so grant the role only what the account's users need. To appear in the browser, a table needs the role to have `USAGE` on the warehouse, the database, and the table's schema:
 
-```sql
+```sql inline
 GRANT USAGE ON WAREHOUSE analytics_wh TO ROLE pam_reader;
 GRANT USAGE ON DATABASE analytics TO ROLE pam_reader;
 GRANT USAGE ON SCHEMA analytics.public TO ROLE pam_reader;
@@ -119,7 +119,7 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access analytics/snowflake-prod
     ```
 
@@ -135,11 +135,11 @@ The template's **Command Blocking** patterns apply to Snowflake statements. If a
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
   <Card title="Access requests" icon="hand" href="/documentation/platform/pam/access-requests/overview">
     Require approval before a member can use a sensitive account.
   </Card>
-</CardGroup>
+</Columns>

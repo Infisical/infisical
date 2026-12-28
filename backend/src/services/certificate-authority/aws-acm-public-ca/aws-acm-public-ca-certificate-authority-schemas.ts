@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { CertificateAuthorities } from "@app/lib/api-docs/constants";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 import { CaType } from "../certificate-authority-enums";
 import {

@@ -1,11 +1,15 @@
 package certificates_test
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,6 +19,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+// withUserAgent sends one request as another client would, in place of the harness's User-Agent.
+func withUserAgent(userAgent string) api.RequestEditorFn {
+	return func(_ context.Context, req *http.Request) error {
+		req.Header.Set("User-Agent", userAgent)
+		return nil
+	}
+}
+
+// includeDeleted reads a deleted certificate. The generated parameter is a union the client
+// cannot build, so the query is set on the request.
+func includeDeleted(_ context.Context, req *http.Request) error {
+	q := req.URL.Query()
+	q.Set("includeDeleted", "true")
+	req.URL.RawQuery = q.Encode()
+	return nil
+}
 
 func verifyChain(t *testing.T, leaf *x509.Certificate, chain string) {
 	t.Helper()
@@ -41,19 +62,36 @@ func verifyChain(t *testing.T, leaf *x509.Certificate, chain string) {
 	require.NoError(t, err)
 }
 
-// newCSR is a PEM CSR on a fresh RSA-2048 key for a common name and DNS names. RSA
-// because an RSA CA signs only RSA requests.
+// newCSR is a PEM CSR on a fresh RSA-2048 key for a common name and DNS names.
 func newCSR(t *testing.T, commonName string, dnsNames ...string) (string, *rsa.PublicKey) {
+	t.Helper()
+	return newCSRFrom(t, x509.CertificateRequest{Subject: pkix.Name{CommonName: commonName}, DNSNames: dnsNames})
+}
+
+// newCSRFrom is a PEM CSR on a fresh RSA-2048 key, signed with SHA-256, from a template
+// that sets anything newCSR cannot, such as a repeated subject attribute or a raw extension.
+func newCSRFrom(t *testing.T, tmpl x509.CertificateRequest) (string, *rsa.PublicKey) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-		Subject:            pkix.Name{CommonName: commonName},
-		DNSNames:           dnsNames,
-		SignatureAlgorithm: x509.SHA256WithRSA,
-	}, key)
+	tmpl.SignatureAlgorithm = x509.SHA256WithRSA
+	der, err := x509.CreateCertificateRequest(rand.Reader, &tmpl, key)
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})), &key.PublicKey
+}
+
+// newECDSACSR is a PEM CSR on a fresh ECDSA P-256 key for a DNS name, signed with SHA-256.
+func newECDSACSR(t *testing.T, name string) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject:            pkix.Name{CommonName: name},
+		DNSNames:           []string{name},
+		SignatureAlgorithm: x509.ECDSAWithSHA256,
+	}, key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
 }
 
 // csrRequest is a request that carries a CSR instead of attributes, still asking for
@@ -95,6 +133,16 @@ func withSAN(body api.CreateCertificateJSONRequestBody, names ...string) api.Cre
 			Value string                                              `json:"value"`
 		}{Type: api.CreateCertificateJSONBodyAttributesAltNamesTypeDnsName, Value: n})
 	}
+	body.Attributes.AltNames = &alt
+	return body
+}
+
+// withAltName adds a SAN of any type to the request's.
+func withAltName(body api.CreateCertificateJSONRequestBody, sanType api.CreateCertificateJSONBodyAttributesAltNamesType, value string) api.CreateCertificateJSONRequestBody {
+	alt := append(*body.Attributes.AltNames, struct {
+		Type  api.CreateCertificateJSONBodyAttributesAltNamesType `json:"type"`
+		Value string                                              `json:"value"`
+	}{Type: sanType, Value: value})
 	body.Attributes.AltNames = &alt
 	return body
 }

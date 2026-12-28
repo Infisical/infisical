@@ -5,6 +5,8 @@ sidebarTitle: "Secret Scanning"
 icon: "radar"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Secret Scanning helps you find credentials, such as API keys, database passwords, and tokens, that were committed to source code.
 
 You can scan code on your own machine (or in CI) using the Infisical CLI, or connect your GitHub, GitLab, and Bitbucket repositories so that Infisical scans them and records each secret it finds.
@@ -17,7 +19,7 @@ To learn how Infisical scans your secrets, check out the [Concepts](/documentati
 
 Scan your code with the Infisical CLI before you push it:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Scan with the CLI" icon="terminal" href="/documentation/platform/secret-scanning/scan-locally">
     Scan a Git repository's history or a directory for leaked secrets with `infisical scan`.
   </Card>
@@ -30,13 +32,13 @@ Scan your code with the Infisical CLI before you push it:
   <Card title="Configuration" icon="settings" href="/documentation/platform/secret-scanning/local-configuration">
     Add your own detection rules to `infisical scan` and skip secrets you've decided are safe.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Scanning repositories
 
 Connect your repositories to Infisical, review the secrets it finds, and configure the rules it scans with:
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="GitHub" icon="/images/platform/secret-scanning/icons/github.svg" href="/documentation/platform/secret-scanning/github">
     Scan the repositories a GitHub Radar connection can access.
   </Card>
@@ -46,13 +48,13 @@ Connect your repositories to Infisical, review the secrets it finds, and configu
   <Card title="Bitbucket" icon="/images/platform/secret-scanning/icons/bitbucket.svg" href="/documentation/platform/secret-scanning/bitbucket">
     Scan the repositories in a Bitbucket workspace.
   </Card>
-</CardGroup>
+</Columns>
 
-<CardGroup>
+<Columns>
 <Card title="Findings" icon="search" href="/documentation/platform/secret-scanning/findings">
     Review the secrets Infisical finds in your repositories.
   </Card>
   <Card title="Configuration" icon="settings" href="/documentation/platform/secret-scanning/configuration">
     Add your own detection rules and skip secrets you've decided are safe.
   </Card>
-</CardGroup>
+</Columns>

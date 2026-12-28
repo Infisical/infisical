@@ -1,13 +1,13 @@
 import { isAxiosError } from "axios";
 
+import {
+  DnsMadeEasyClient,
+  dnsMadeEasyAuthHeaders,
+  dnsMadeEasyUrl,
+  TDNSMadeEasyConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import {
-  getDNSMadeEasyUrl,
-  listDNSMadeEasyRecords,
-  makeDNSMadeEasyAuthHeaders
-} from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
-import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
 
 export const dnsMadeEasyInsertTxtRecord = async (
   connection: TDNSMadeEasyConnection,
@@ -22,7 +22,7 @@ export const dnsMadeEasyInsertTxtRecord = async (
   logger.info({ hostedZoneId, domain, value }, "Inserting TXT record for DNS Made Easy");
   try {
     await request.post(
-      getDNSMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(hostedZoneId)}/records`),
+      dnsMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(hostedZoneId)}/records`),
       {
         type: "TXT",
         name: domain,
@@ -31,7 +31,7 @@ export const dnsMadeEasyInsertTxtRecord = async (
       },
       {
         headers: {
-          ...makeDNSMadeEasyAuthHeaders(apiKey, secretKey),
+          ...dnsMadeEasyAuthHeaders(apiKey, secretKey),
           "Content-Type": "application/json",
           Accept: "application/json"
         }
@@ -68,7 +68,11 @@ export const dnsMadeEasyDeleteTxtRecord = async (
 
   logger.info({ hostedZoneId, domain, value }, "Deleting TXT record for DNS Made Easy");
   try {
-    const dnsRecords = await listDNSMadeEasyRecords(connection, { zoneId: hostedZoneId, type: "TXT", name: domain });
+    const dnsRecords = await new DnsMadeEasyClient(connection).listRecords({
+      zoneId: hostedZoneId,
+      type: "TXT",
+      name: domain
+    });
 
     let foundRecord = false;
     if (dnsRecords.length > 0) {
@@ -78,10 +82,10 @@ export const dnsMadeEasyDeleteTxtRecord = async (
 
       if (recordToDelete) {
         await request.delete(
-          getDNSMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(hostedZoneId)}/records/${recordToDelete.id}`),
+          dnsMadeEasyUrl(`/V2.0/dns/managed/${encodeURIComponent(hostedZoneId)}/records/${recordToDelete.id}`),
           {
             headers: {
-              ...makeDNSMadeEasyAuthHeaders(apiKey, secretKey),
+              ...dnsMadeEasyAuthHeaders(apiKey, secretKey),
               Accept: "application/json"
             }
           }

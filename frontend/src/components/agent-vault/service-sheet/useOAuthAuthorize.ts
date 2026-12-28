@@ -32,10 +32,25 @@ export const serverMessage = (error: unknown) => {
   return typeof message === "string" ? message : null;
 };
 
+// The API asks for a missing client secret in terms of its request fields. A form asks in its own words.
+export const signInStartMessage = (error: unknown) => {
+  if (
+    axios.isAxiosError<{ details?: { field?: unknown; required?: unknown } }>(error) &&
+    error.response?.data?.details?.field === "clientSecret" &&
+    error.response.data.details.required === true
+  ) {
+    return "Enter your OAuth app's client secret, then authorize again.";
+  }
+  return serverMessage(error);
+};
+
 export const useOAuthAuthorize = ({
-  onAuthorized
+  onAuthorized,
+  onFailed
 }: {
   onAuthorized: (authorization: TAgentVaultOauthAuthorization) => void;
+  /** A sign-in that was started and didn't finish: refused, timed out, or never opened. Not called on cancel. */
+  onFailed?: (message: string) => void;
 }) => {
   const createAuthorization = useCreateAgentVaultOauthAuthorization();
   const startVariableSignIn = useStartAgentVaultOauthVariableSignIn();
@@ -56,6 +71,8 @@ export const useOAuthAuthorize = ({
   const attemptRef = useRef(0);
   const onAuthorizedRef = useRef(onAuthorized);
   onAuthorizedRef.current = onAuthorized;
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
 
   const stop = useCallback(() => {
     attemptRef.current += 1;
@@ -72,6 +89,7 @@ export const useOAuthAuthorize = ({
     (message: string) => {
       stop();
       setState({ status: "failed", message });
+      onFailedRef.current?.(message);
     },
     [stop]
   );
@@ -115,10 +133,7 @@ export const useOAuthAuthorize = ({
 
       const popup = window.open("", POPUP_NAME, POPUP_FEATURES);
       if (!popup) {
-        setState({
-          status: "failed",
-          message: "Your browser blocked the sign-in window. Allow pop-ups for this site."
-        });
+        fail("Your browser blocked the sign-in window. Allow pop-ups for this site.");
         return;
       }
       // The authorization server, possibly an admin-entered one, gets no handle on this tab.
@@ -140,7 +155,7 @@ export const useOAuthAuthorize = ({
         })
         .catch((error: unknown) => {
           if (attemptRef.current !== attempt) return;
-          fail(serverMessage(error) ?? "Couldn't start the sign-in.");
+          fail(signInStartMessage(error) ?? "Couldn't start the sign-in.");
         });
     },
     [fail, stop]
@@ -164,6 +179,36 @@ export const useOAuthAuthorize = ({
           return null;
         }
         return createdAuthorization;
+      });
+    },
+    [begin, createAuthorization]
+  );
+
+  // A service's own sign-in with the settings in the form, saved with the service on its next save. An answer with no
+  // link says what the settings need first, and goes to onNotReady.
+  const authorizeWithSettings = useCallback(
+    (
+      params: TCreateAgentVaultOauthAuthorizationDTO,
+      onNotReady: (start: TAgentVaultOauthVariableSignInStart) => void
+    ) => {
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const start = await createAuthorization.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        setRedirectUri(start.redirectUri);
+        setIsClientRequired(start.registrationRequired);
+        setIsOAuthAdvertised(start.oauthAdvertised);
+        if (!start.authorization) {
+          onNotReady({
+            authorization: null,
+            registrationRequired: start.registrationRequired,
+            manualSetupRequired: Boolean(start.manualSetupRequired),
+            prefill: start.prefill ?? null,
+            redirectUri: start.redirectUri
+          });
+          return null;
+        }
+        return start.authorization;
       });
     },
     [begin, createAuthorization]
@@ -205,6 +250,7 @@ export const useOAuthAuthorize = ({
     isOAuthAdvertised,
     redirectUri,
     authorize,
+    authorizeWithSettings,
     authorizeVariable,
     cancel
   };

@@ -1,0 +1,46 @@
+<AccordionGroup>
+  <Accordion title="The app can't connect or reports a 404">
+    Check that you added the full MCP URL, ending in `/mcp`. If the app shows one of these messages:
+
+    - **"This MCP gateway doesn't exist. Check the URL you connected.":** select your app on **Home** again, copy the MCP URL, and replace the one in the app
+    - **`Not found. The MCP URL is ...`:** use the MCP URL that the message names
+
+    If you self-host Infisical and the **MCP gateway** picker no longer lists **Managed by Infisical**, your server administrator [turned the managed MCP gateway off](/self-hosting/configuration/envars#param-agent-vault-managed-mcp-gateway-enabled) for the instance. Copy the MCP URL of another MCP gateway, or ask the administrator to turn the managed MCP gateway back on.
+  </Accordion>
+  <Accordion title="The approval page shows an error">
+    Infisical shows the reason on the page:
+
+    - **"This MCP URL isn't an Agent Vault MCP gateway in any organization you belong to":** check the URL you added to the app, and if it's right, ask an admin of the project to add you to the project
+    - **"You aren't a member of the Agent Vault project this MCP URL belongs to":** ask an admin of the project to add you to the project
+    - **"This MCP URL belongs to another of your organizations":** select **Switch to** with the organization's name, then allow the app
+    - **"Apps connect in the parent organization, not a sub-organization":** switch to the parent organization, then allow the app
+    - **"The MCP gateway for this project is turned off":** ask a project admin to turn it on, then connect again
+    - **"This MCP gateway's URL changed while you were connecting":** select your app on **Home**, copy the new MCP URL, add it to the app, and connect again
+    - **"Project Acme doesn't allow Codex" (with your project and app):** ask a project admin to allow the app
+    - **"Project Acme doesn't allow apps Infisical doesn't recognize":** ask a project admin to allow apps that Infisical doesn't recognize
+  </Accordion>
+  <Accordion title="A service is missing from the app">
+    - **The service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [MCP gateways don't support](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use)
+    - **The service's MCP server needs a [protocol session](/documentation/platform/agent-vault/mcp-gateways#services-you-cant-use):** ask an admin of the project to [run an MCP gateway](/documentation/platform/agent-vault/mcp-gateways#run-your-own-mcp-gateway) for the project, and connect the app through it
+    - **The service's tools are missing, or the app shows only a `connect` tool for it, such as `linear__connect`:** set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service on the **Services** page, then reconnect the app
+  </Accordion>
+  <Accordion title="The app asks you to connect again">
+    The connection ended, for example because someone disconnected it or the MCP URL changed. Connect the app again.
+
+    If an admin turned off the app in the project, the approval page shows that the project doesn't allow the app when you connect again. Ask a project admin if you need it.
+  </Accordion>
+  <Accordion title="The MCP gateway is turned off">
+    If an admin [turned off the managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#turn-the-managed-mcp-gateway-off), you see one of these messages:
+
+    - **Home** shows "Ask a project admin to turn on the MCP gateway."
+    - The app reports "The MCP gateway for this project is turned off. Ask a project admin to turn it on."
+    - Claude reports "The connector's server returned an error."
+
+    Ask a project admin to turn the managed MCP gateway on. If it was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), the app works again without you connecting it again. If it was off for longer, the app asks you to sign in again.
+  </Accordion>
+  <Accordion title="The app reports that the MCP gateway is busy or the server is unavailable">
+    Too many tool calls are running at once, or the MCP gateway can't reach Infisical right now. Try again in a moment.
+
+    If the app reports that it couldn't reach a service's MCP server, the MCP server may be down, or the tool call may have gone over the managed MCP gateway's [limits](/documentation/platform/agent-vault/mcp-gateways#limits).
+  </Accordion>
+</AccordionGroup>

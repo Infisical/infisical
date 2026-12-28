@@ -5,14 +5,32 @@ description: "Learn how to dynamically generate PostgreSQL and CockroachDB datab
 ---
 
 import DynamicSecretUsernameTemplateParamField from "/snippets/documentation/platform/dynamic-secrets/dynamic-secret-username-template-field.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 The Infisical PostgreSQL dynamic secret allows you to generate PostgreSQL database credentials on demand based on configured role.
 
 You can also use this dynamic secret with CockroachDB, as described in [Use with CockroachDB](#use-with-cockroachdb).
 
-## Prerequisite
+## Prerequisites
 
-Create a user with the required permission in your SQL instance. This user will be used to create new accounts on-demand.
+- A database user for Infisical with the [admin privileges](#admin-user-privileges-for-postgresql)
+- A [gateway](/documentation/platform/gateways/overview) that can reach the database, if the database isn't reachable from the internet
+
+## Admin user privileges for PostgreSQL
+
+Infisical uses the user you enter in **User** to create a database user for each lease, grant that user access to your tables, and drop it when the lease ends. To give the admin user these privileges, connect to the database in **Database Name** as a superuser and run:
+
+```sql inline
+ALTER USER <admin-user> WITH CREATEROLE;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO <admin-user> WITH GRANT OPTION;
+ALTER DEFAULT PRIVILEGES FOR ROLE <table-owner> IN SCHEMA public GRANT ALL ON TABLES TO <admin-user> WITH GRANT OPTION;
+```
+
+Amazon RDS doesn't give you a superuser. On RDS, run the statements as the master user instead.
+
+Replace `<table-owner>` with the user that creates tables in this database, such as the user your migrations run as. The second statement only covers tables that exist when you run it. The third statement covers tables created later.
+
+If your creation statement grants fewer privileges, such as only `SELECT`, replace `ALL` with those privileges in the last two statements.
 
 
 ## Set up dynamic secrets with PostgreSQL
@@ -48,8 +66,12 @@ Create a user with the required permission in your SQL instance. This user will 
 		Choose the service you want to generate dynamic secrets for. This must be selected as **PostgreSQL**.
 	</ParamField>
 
+	<ParamField path="Gateway" type="string">
+		The [gateway](/documentation/platform/gateways/overview) that Infisical connects to the database through. Select a gateway if the database isn't reachable from the internet, such as a database in a private subnet.
+	</ParamField>
+
 	<ParamField path="Host" type="string" required>
-		Database host
+		Database host. If you selected a gateway, enter the host name that the gateway uses to reach the database.
 	</ParamField>
 
 	<ParamField path="Port" type="number" required>
@@ -130,7 +152,7 @@ CockroachDB accepts PostgreSQL connections, so you can follow the [PostgreSQL se
 
 Infisical uses the user you enter in **User** to create a database user for each lease and grant it access to your tables. To give that user the privileges it needs, connect to the database in **Database Name** as a CockroachDB admin and run:
 
-```sql
+```sql inline
 ALTER USER <admin-user> WITH CREATEROLE CREATELOGIN;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO <admin-user> WITH GRANT OPTION;
 ALTER DEFAULT PRIVILEGES FOR ROLE <table-owner> IN SCHEMA public GRANT ALL ON TABLES TO <admin-user> WITH GRANT OPTION;
@@ -144,7 +166,7 @@ If your creation statement grants fewer privileges, such as only `SELECT`, repla
 
 Add `SET autocommit_before_ddl = false;` as the first line of **Creation Statement**:
 
-```sql
+```sql inline
 SET autocommit_before_ddl = false;
 CREATE USER "{{username}}" WITH ENCRYPTED PASSWORD '{{password}}' VALID UNTIL '{{expiration}}';
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "{{username}}";

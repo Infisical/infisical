@@ -1,7 +1,7 @@
 import snowflake from "snowflake-sdk";
 
+import { SNOWFLAKE_ARRAY_BINDING_THRESHOLD_DISABLED } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { SNOWFLAKE_ARRAY_BINDING_THRESHOLD_DISABLED } from "@app/services/app-connection/snowflake";
 
 const STATEMENT_TIMEOUT_MS = 30 * 60 * 1000;
 const LOGIN_TIMEOUT_MS = 30 * 1000;

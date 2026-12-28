@@ -1,0 +1,22 @@
+import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+import {
+  CreateOvhConnectionSchema,
+  SanitizedOvhConnectionSchema,
+  UpdateOvhConnectionSchema
+} from "./schemas/ovh-connection-schemas";
+import { TAppConnectionRouterServices } from "./types";
+
+export const registerOvhConnectionRouter = async (
+  server: FastifyZodProvider,
+  services: TAppConnectionRouterServices
+) => {
+  registerAppConnectionEndpoints({
+    services,
+    app: AppConnectionProvider.OVH,
+    server,
+    sanitizedResponseSchema: SanitizedOvhConnectionSchema,
+    createSchema: CreateOvhConnectionSchema,
+    updateSchema: UpdateOvhConnectionSchema
+  });
+};

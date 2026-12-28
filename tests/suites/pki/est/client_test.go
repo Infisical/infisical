@@ -85,6 +85,8 @@ func newEcdsaEstProfile(t *testing.T, tn *harness.Tenant) estProfile {
 type enrollOpts struct {
 	passphrase string
 	clientCert *x509.Certificate
+	// rfc9440 sends clientCert the way Cloudflare forwards it, instead of as URL-encoded PEM.
+	rfc9440 bool
 }
 
 func (o enrollOpts) editor(_ context.Context, r *http.Request) error {
@@ -93,7 +95,10 @@ func (o enrollOpts) editor(_ context.Context, r *http.Request) error {
 		pass = passphrase
 	}
 	r.SetBasicAuth("device", pass)
-	if o.clientCert != nil {
+	switch {
+	case o.clientCert != nil && o.rfc9440:
+		r.Header.Set("x-ssl-client-cert", ":"+base64.StdEncoding.EncodeToString(o.clientCert.Raw)+":")
+	case o.clientCert != nil:
 		r.Header.Set("x-ssl-client-cert", url.PathEscape(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: o.clientCert.Raw}))))
 	}
 	return nil

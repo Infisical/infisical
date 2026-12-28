@@ -1,9 +1,8 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TAiJudgeResult, TAiRequestContext } from "@app/domains/platform/ai/ce/module";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import type { TDevicePostureFacts } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 import type { TPamDevicePosturePolicy } from "@app/ee/services/pam-device-posture/pam-device-posture-schemas";
-import { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";
@@ -35,8 +34,8 @@ export enum AutoApprovalConstraintValue {
 export type TAutoApprovalOption = { value: string; label: string };
 
 export type TAutoApprovalProviderDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "runWithPoolFailover">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   signal?: AbortSignal;
 };
 
@@ -111,7 +110,7 @@ export type TAutoApprovalSubject<TConn, TFacts> = {
 };
 
 export type TAutoApprovalProvider<TConn = unknown> = {
-  app: AppConnection;
+  app: AppConnectionProvider;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   subjects: Record<string, TAutoApprovalSubject<TConn, any>>;
 };
@@ -243,14 +242,14 @@ export type TAutoApprovalOutcome = {
 // so a new provider or condition is not offered to a product until someone decides it should be.
 export type TAutoApprovalAvailability = {
   // Constraints per app connection and subject; an app left out is not offered
-  providers: Partial<Record<AppConnection, Record<string, string[]>>>;
+  providers: Partial<Record<AppConnectionProvider, Record<string, string[]>>>;
   requesterCheck: string[];
   ai: string[];
 };
 
 export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailability = {
   providers: {
-    [AppConnection.Jira]: {
+    [AppConnectionProvider.Jira]: {
       [JIRA_SUBMITTED_TICKET_SUBJECT]: [
         JiraTicketConstraint.AssignedToRequester,
         JiraTicketConstraint.Approved,
@@ -263,10 +262,10 @@ export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailab
         AUTO_APPROVAL_UNUSED_CONSTRAINT
       ]
     },
-    [AppConnection.IncidentIo]: {
+    [AppConnectionProvider.IncidentIo]: {
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: [IncidentIoRequesterConstraint.OnCall]
     },
-    [AppConnection.Linear]: {
+    [AppConnectionProvider.Linear]: {
       [LINEAR_SUBMITTED_ISSUE_SUBJECT]: [
         LinearIssueConstraint.AssignedToRequester,
         LinearIssueConstraint.Status,

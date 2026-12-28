@@ -1,6 +1,8 @@
 import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
+import { copyToClipboard } from "@app/helpers/clipboard";
+
 import { cn } from "../../utils";
 import { OverlayLayerContext, useOverlayLayer } from "../../utils/overlay-layer";
 import { Button } from "../Button";
@@ -272,7 +274,7 @@ function AlertDialogConfirmationLabel({
                   setCopyStatus("");
                   const generation = copyGeneration.current;
                   try {
-                    await navigator.clipboard.writeText(confirmationValue);
+                    await copyToClipboard(confirmationValue);
                     if (generation === copyGeneration.current) {
                       setCopyStatus("Copied");
                       setTooltipOpen(true);

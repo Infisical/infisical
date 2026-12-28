@@ -1112,6 +1112,53 @@ const getAccountTypeConfig = (accountType: PamAccountType | string) => {
   return config;
 };
 
+// Room for a full CA bundle such as the AWS RDS global bundle.
+export const MAX_ACCOUNT_CA_CERTIFICATE_LENGTH = 262_144;
+
+const ACCOUNT_INPUT_MAX_LENGTHS: Record<string, number> = {
+  username: 256,
+  password: 256,
+  sslCertificate: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  winrmCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapTlsServerName: 255
+};
+const ACCOUNT_INPUT_PORT_FIELDS = new Set(["port", "rdpPort", "winrmPort"]);
+const ACCOUNT_INPUT_MAX_HOSTS = 50;
+
+// Stored rows are re-parsed with these schemas (sessions, rotation, heartbeat): bound request bodies only.
+export const boundAccountInput = <T extends z.ZodTypeAny>(schema: T) =>
+  z.ZodEffects.create(schema, {
+    type: "refinement",
+    refinement: (value: unknown, ctx) => {
+      if (!value || typeof value !== "object") return;
+      Object.entries(value as Record<string, unknown>).forEach(([field, fieldValue]) => {
+        const maxLength = ACCOUNT_INPUT_MAX_LENGTHS[field];
+        if (maxLength && typeof fieldValue === "string" && fieldValue.length > maxLength) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must be at most ${maxLength} characters`
+          });
+        }
+        if (
+          ACCOUNT_INPUT_PORT_FIELDS.has(field) &&
+          typeof fieldValue === "number" &&
+          (!Number.isInteger(fieldValue) || fieldValue < 1 || fieldValue > 65535)
+        ) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: "Must be a port from 1 to 65535" });
+        }
+        if (field === "hosts" && Array.isArray(fieldValue) && fieldValue.length > ACCOUNT_INPUT_MAX_HOSTS) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must list at most ${ACCOUNT_INPUT_MAX_HOSTS} hosts`
+          });
+        }
+      });
+    }
+  });
+
 export const validateConnectionDetails = (accountType: PamAccountType, data: unknown) => {
   return getAccountTypeConfig(accountType).connectionDetails.parse(data) as z.output<
     (typeof ACCOUNT_TYPE_CONFIGS)[TSupportedAccountType]["connectionDetails"]

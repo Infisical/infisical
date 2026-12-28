@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import {
@@ -100,7 +100,7 @@ export const UpdateCloudflareSecretsStoreSyncSchema = GenericUpdateSecretSyncFie
 export const CloudflareSecretsStoreSyncListItemSchema = z
   .object({
     name: z.literal("Cloudflare Secrets Store"),
-    connection: z.literal(AppConnection.Cloudflare),
+    connection: z.literal(AppConnectionProvider.Cloudflare),
     destination: z.literal(SecretSync.CloudflareSecretsStore),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

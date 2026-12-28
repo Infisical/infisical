@@ -85,13 +85,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access analytics/reporting-db
     ```
 
     The proxy keeps running in that terminal and prints its port. In a second terminal, connect your SQL Server client, such as `sqlcmd` or Azure Data Studio, to that port:
 
-    ```bash
+    ```bash inline
     sqlcmd -S localhost,<port> -d analytics
     ```
 
@@ -101,11 +101,11 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Microsoft SQL Server credential rotation" icon="refresh-cw" href="/documentation/platform/pam/credential-rotation/mssql">
     Rotate the passwords of Microsoft SQL Server accounts.
   </Card>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
-</CardGroup>
+</Columns>

@@ -1,3 +1,5 @@
+import type { TDomains } from "@app/domains/domains";
+
 import { registerPamAccessRequestRouter } from "./pam-access-request-router";
 import { registerPamAccountRouter } from "./pam-account-router";
 import { registerPamAccountTemplateRouter } from "./pam-account-template-router";
@@ -15,7 +17,7 @@ import { registerPamResourceRoleRouter } from "./pam-resource-role-router";
 import { registerPamSessionChunkRouter } from "./pam-session-chunk-router";
 import { registerPamSessionRouter, registerPamWebAccessRouter } from "./pam-session-router";
 
-export const registerPamRouters = async (server: FastifyZodProvider) => {
+export const registerPamRouters = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(registerPamProjectRouter, { prefix: "/project" });
   await server.register(registerPamAccountTemplateRouter, { prefix: "/account-templates" });
   await server.register(
@@ -30,7 +32,10 @@ export const registerPamRouters = async (server: FastifyZodProvider) => {
     async (accountServer) => {
       await accountServer.register(registerPamAccountRouter);
       await accountServer.register(registerPamAccountMembershipRouter);
-      await accountServer.register(registerPamWebAccessRouter);
+      await accountServer.register(registerPamWebAccessRouter, {
+        sessionService: domains.userAccounts.sessionService,
+        oneTimeTokenService: domains.userAccounts.oneTimeTokenService
+      });
     },
     { prefix: "/accounts" }
   );

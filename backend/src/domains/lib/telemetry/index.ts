@@ -8,6 +8,8 @@ export type TTelemetryEntry = {
   event: PostHogEventTypes;
   organizationId: string;
   properties: Record<string, unknown>;
+  // Sends at most one event per key within the window, for events a page fires on every poll.
+  dedup?: { key: (distinctId: string) => string; ttlSeconds: number };
 };
 
 // Fire and forget: a failed send never fails the request.

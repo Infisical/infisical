@@ -57,7 +57,7 @@ The client doesn't renew its access token. If your application runs longer than 
 
 Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method.
 
-```csharp
+```csharp inline
 await client.Auth().UniversalAuth().LoginAsync("<client-id>", "<client-secret>");
 ```
 
@@ -75,7 +75,7 @@ await client.Auth().UniversalAuth().LoginAsync("<client-id>", "<client-secret>")
 
 Log in with the credentials of an LDAP user, through the machine identity's [LDAP Auth](/documentation/platform/identities/ldap-auth/general) method.
 
-```csharp
+```csharp inline
 await client.Auth().LdapAuth().LoginAsync("<machine-identity-id>", "<username>", "<password>");
 ```
 

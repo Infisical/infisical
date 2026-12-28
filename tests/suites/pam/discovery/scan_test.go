@@ -128,6 +128,37 @@ func TestPamDiscovery_Scan(t *testing.T) {
 		require.Equal(t, adminRequiredMessage, apierr.Message(res.Body))
 		require.Empty(t, listRuns(t, e.tn.Admin, src.ID))
 	})
+
+	t.Run("should say the gateway could not be reached when the organization has never connected a gateway", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := newEnv(t, h, false)
+		src := e.newSource(t)
+
+		// Action
+		got := e.scan(t, src.ID)
+
+		// Assert
+		require.Equal(t, "failed", got.Status)
+		require.NotNil(t, got.ErrorMessage)
+		require.Equal(t, "The gateway could not be reached", *got.ErrorMessage)
+	})
+
+	t.Run("should record an authentication failure for the instance when the credential account's password is wrong", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := newEnv(t, h, true)
+		src := e.newSource(t)
+		e.target.SetPassword(t, e.cred.Username, "not-the-stored-password")
+
+		// Action
+		got := e.scan(t, src.ID)
+
+		// Assert
+		require.Equal(t, []machineError{{Machine: e.machine(), Error: "Authentication failed for the credential account"}}, got.machineErrors(t))
+	})
 }
 
 const unreachableGatewayMessage = "Gateway does not have a reachable transport configured"

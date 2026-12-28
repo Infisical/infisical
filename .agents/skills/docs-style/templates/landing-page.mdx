@@ -19,7 +19,7 @@ card for the group when the group's pages are steps or reference material for on
 a card per page when the pages are alternatives the reader chooses between.
 
 NOTE: Use cols={3} for five or more cards with short descriptions, and cols={2} for two to four
-cards or for longer descriptions. If the section has only a few groups, use one <CardGroup>
+cards or for longer descriptions. If the section has only a few groups, use one <Columns>
 and no `##` headings.
 */}
 
@@ -35,14 +35,14 @@ and no `##` headings.
 
 {One line introducing the group's cards, ending in a colon}
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="{The linked page's sidebar label}" icon="{Lucide icon name}" href="{Path of the linked page}">
         {What the linked page covers, as a short phrase}
     </Card>
     <Card title="{The linked page's sidebar label}" icon="{Lucide icon name}" href="{Path of the linked page}">
         {What the linked page covers, as a short phrase}
     </Card>
-</CardGroup>
+</Columns>
 
 {/* NOTE: Repeat the heading, lead-in, and card group for each remaining sidebar group. */}
 

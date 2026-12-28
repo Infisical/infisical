@@ -296,14 +296,15 @@ func TestAccessApprovalRequest_Notify(t *testing.T) {
 		approvers := fixture.NewGroup(t, g.tn)
 		approvers.AddUser(t, grouped)
 		g.proj.GrantGroup(t, approvers)
-		newPolicy(t, g.proj, policyFor(g.proj, guardedPath, userApprover(g.approver), groupApprover(approvers)))
+		policyID := newPolicy(t, g.proj, policyFor(g.proj, guardedPath, userApprover(g.approver), groupApprover(approvers)))
+		approversAlert(t, g, policyID, accessRequestedEvent)
 
 		// Action
 		openRequest(t, g.requester, g.proj, guardedPath, nil)
 
 		// Assert
-		g.tn.Mail(t).Expect(t, g.approver.Email, smtp.Subject("Access Approval Request"))
-		g.tn.Mail(t).Expect(t, grouped.Email, smtp.Subject("Access Approval Request"))
+		expectAlertEmail(t, g, g.approver.Email, accessRequestedSubject)
+		expectAlertEmail(t, g, grouped.Email, accessRequestedSubject)
 	})
 
 	t.Run("should email the next step's approver once the first step completes", func(t *testing.T) {
@@ -312,17 +313,35 @@ func TestAccessApprovalRequest_Notify(t *testing.T) {
 		// Setup
 		g := newProject(t)
 		second := g.proj.NewUser(t, fixture.WithPrincipalName("second"))
-		newPolicy(t, g.proj, policyFor(g.proj, guardedPath, userApprover(g.approver).inStep(1), userApprover(second).inStep(2)))
+		policyID := newPolicy(t, g.proj, policyFor(g.proj, guardedPath, userApprover(g.approver).inStep(1), userApprover(second).inStep(2)))
+		approversAlert(t, g, policyID, accessRequestedEvent)
 		requestID := openRequest(t, g.requester, g.proj, guardedPath, nil)
-		g.tn.Mail(t).Expect(t, g.approver.Email, smtp.Subject("Access Approval Request"))
+		expectAlertEmail(t, g, g.approver.Email, accessRequestedSubject)
 		g.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool {
-			return e.Recipient == strings.ToLower(second.Email) && strings.Contains(e.Message.Subject, "Access Approval Request")
+			return e.Recipient == strings.ToLower(second.Email) && strings.Contains(e.Message.Subject, accessRequestedSubject)
 		})
 
 		// Action
 		approve(t, g.approver, requestID)
 
 		// Assert
-		g.tn.Mail(t).Expect(t, second.Email, smtp.Subject("Access Approval Request"))
+		expectAlertEmail(t, g, second.Email, accessRequestedSubject)
+	})
+
+	t.Run("should not email the approvers of a policy that has no approvers alert", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		g := newGuarded(t)
+		sink, _ := policyAlert(t, g, g.policyID, accessRequestedEvent)
+
+		// Action
+		openRequest(t, g.requester, g.proj, guardedPath, nil)
+
+		// Assert
+		expectAlert(t, sink)
+		g.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool {
+			return e.Recipient == strings.ToLower(g.approver.Email) && strings.Contains(e.Message.Subject, "Request")
+		})
 	})
 }

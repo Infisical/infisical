@@ -13,7 +13,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: ☁️ Checkout source
-              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
             # Five Dockerfiles install the CLI. They keep an ARG default so external
             # builders (Northflank, Render, anyone running docker build) work without
             # passing anything; CI and compose override it from build-versions.env.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TRedisConnection } from "@app/services/app-connection/redis";
+import { TRedisConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateRedisCredentialsRotationSchema,

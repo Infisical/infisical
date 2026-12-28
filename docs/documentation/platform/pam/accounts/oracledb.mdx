@@ -55,23 +55,23 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 Start the local proxy. The CLI prints the port, the username, and the service name to connect with:
 
-```bash
+```bash inline
 infisical pam access finance/billing-db
 ```
 
 The proxy keeps running in that terminal. In a second terminal, connect your Oracle client, such as `sqlplus` or SQL Developer, to the port:
 
-```bash
+```bash inline
 sqlplus <username>/password@127.0.0.1:<port>/<service-name>
 ```
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Oracle credential rotation" icon="refresh-cw" href="/documentation/platform/pam/credential-rotation/oracledb">
     Rotate the passwords of Oracle accounts.
   </Card>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
-</CardGroup>
+</Columns>

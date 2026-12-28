@@ -1,0 +1,22 @@
+import { AppConnectionProvider } from "../models/app-connection-enums";
+import { registerAppConnectionEndpoints } from "./app-connection-endpoints";
+import {
+  CreateClickHouseConnectionSchema,
+  SanitizedClickHouseConnectionSchema,
+  UpdateClickHouseConnectionSchema
+} from "./schemas/clickhouse-connection-schemas";
+import { TAppConnectionRouterServices } from "./types";
+
+export const registerClickHouseConnectionRouter = async (
+  server: FastifyZodProvider,
+  services: TAppConnectionRouterServices
+) => {
+  registerAppConnectionEndpoints({
+    services,
+    app: AppConnectionProvider.ClickHouse,
+    server,
+    sanitizedResponseSchema: SanitizedClickHouseConnectionSchema,
+    createSchema: CreateClickHouseConnectionSchema,
+    updateSchema: UpdateClickHouseConnectionSchema
+  });
+};

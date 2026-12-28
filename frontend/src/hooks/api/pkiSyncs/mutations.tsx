@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
+import { alertKeys } from "@app/hooks/api/alerts/queries";
 import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import { pkiSyncKeys } from "@app/hooks/api/pkiSyncs/queries";
 import {
@@ -62,6 +63,7 @@ export const useUpdatePkiSync = () => {
       queryClient.invalidateQueries({ queryKey: pkiSyncKeys.list(projectId) });
       queryClient.invalidateQueries({ queryKey: pkiSyncKeys.byId(syncId, projectId) });
       queryClient.invalidateQueries({ queryKey: pkiSyncKeys.certificates(syncId) });
+      queryClient.invalidateQueries({ queryKey: alertKeys.all });
     }
   });
 };
@@ -82,6 +84,7 @@ export const useDeletePkiSync = () => {
     onSuccess: (_, { syncId, projectId }) => {
       queryClient.invalidateQueries({ queryKey: pkiSyncKeys.list(projectId) });
       queryClient.invalidateQueries({ queryKey: pkiSyncKeys.byId(syncId, projectId) });
+      queryClient.invalidateQueries({ queryKey: alertKeys.all });
     }
   });
 };

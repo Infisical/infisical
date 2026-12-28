@@ -13,14 +13,16 @@ import {
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
 import { InfisicalProjectTemplate } from "@app/domains/domains";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
-import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
+import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
-  AuditLogSettingsResponseSchema,
-  updateAuditLogSettingsBodySchema
-} from "@app/ee/services/audit-log/audit-log-settings-schemas";
+  microsoftTeamsChannelsResponseSchema,
+  microsoftTeamsChannelsSchema,
+  slackChannelsSchema
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ApiDocsTags, AUDIT_LOG_SETTINGS, FOLDERS, PROJECTS } from "@app/lib/api-docs";
+import { ApiDocsTags, FOLDERS, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { re2Validator } from "@app/lib/zod";
 import { JobState } from "@app/queue/queue-service";
@@ -34,12 +36,9 @@ import {
   CertificateSearchResultSchema,
   SanitizedCertificateSchema
 } from "@app/services/certificate/certificate-schemas";
-import { validateMicrosoftTeamsChannelsSchema } from "@app/services/microsoft-teams/microsoft-teams-fns";
 import { sanitizedPkiSubscriber } from "@app/services/pki-subscriber/pki-subscriber-schema";
 import { ProjectFilterType } from "@app/services/project/project-types";
-import { validateSlackChannelsField } from "@app/services/slack/slack-auth-validators";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
 
 import {
   integrationAuthPubSchema,
@@ -472,7 +471,10 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(365)
           .optional()
-          .describe(PROJECTS.UPDATE.auditLogsRetentionDays)
+          .describe(PROJECTS.UPDATE.auditLogsRetentionDays),
+        defaultMembershipRoleSlug: slugSchema({ max: 64, field: "Default role slug" })
+          .optional()
+          .describe(PROJECTS.UPDATE.defaultMembershipRoleSlug)
       }),
       response: {
         200: z.object({
@@ -498,7 +500,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           secretDetectionIgnoreValues: req.body.secretDetectionIgnoreValues,
           pitVersionLimit: req.body.pitVersionLimit,
           enforceEncryptedSecretManagerSecretMetadata: req.body.enforceEncryptedSecretManagerSecretMetadata,
-          auditLogsRetentionDays: req.body.auditLogsRetentionDays
+          auditLogsRetentionDays: req.body.auditLogsRetentionDays,
+          defaultMembershipRoleSlug: req.body.defaultMembershipRoleSlug
         },
         actor: req.actor
       });
@@ -617,7 +620,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         projectId: z.string().trim()
       }),
       body: z.object({
-        auditLogsRetentionDays: z.number().int().min(0).max(MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS)
+        auditLogsRetentionDays: z.number().int().min(0).max(AuditLogPolicy.MAX_PROJECT_RETENTION_DAYS)
       }),
       response: {
         200: z.object({
@@ -654,78 +657,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         message: "Successfully updated project's audit logs retention period",
         project
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/:projectId/audit-log-settings",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectAuditLogSettings",
-      tags: [ApiDocsTags.AuditLogs],
-      description: "Get which audit log event classes the project records",
-      params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.GET_PROJECT.projectId)
-      }),
-      response: {
-        200: AuditLogSettingsResponseSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const auditLogSettings = await server.services.auditLogSettings.getProjectSettings({
-        actor: req.actor,
-        projectId: req.params.projectId
-      });
-      return { auditLogSettings };
-    }
-  });
-
-  server.route({
-    method: "PUT",
-    url: "/:projectId/audit-log-settings",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "updateProjectAuditLogSettings",
-      tags: [ApiDocsTags.AuditLogs],
-      description: "Update which audit log event classes the project records. Requires the project admin role.",
-      params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.projectId)
-      }),
-      body: updateAuditLogSettingsBodySchema(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.isEnabled),
-      response: {
-        200: AuditLogSettingsResponseSchema
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const auditLogSettings = await server.services.auditLogSettings.updateProjectSettings({
-        actor: req.actor,
-        projectId: req.params.projectId,
-        eventClasses: req.body.eventClasses
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
-          type: EventType.UPDATE_AUDIT_LOG_SETTINGS,
-          metadata: {
-            scope: "project",
-            eventClasses: req.body.eventClasses
-          }
-        }
-      });
-
-      return { auditLogSettings };
     }
   });
 
@@ -844,7 +775,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       operationId: "getProjectWorkflowIntegrationConfig",
       params: z.object({
         projectId: z.string().trim(),
-        integration: z.nativeEnum(WorkflowIntegration)
+        integration: z.nativeEnum(WorkflowIntegrationProvider)
       }),
       response: {
         200: z.discriminatedUnion("integration", [
@@ -858,7 +789,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
             secretSyncErrorChannels: true
           }).merge(
             z.object({
-              integration: z.literal(WorkflowIntegration.SLACK),
+              integration: z.literal(WorkflowIntegrationProvider.Slack),
               integrationId: z.string()
             })
           ),
@@ -870,7 +801,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
             secretRequestChannels: true
           }).merge(
             z.object({
-              integration: z.literal(WorkflowIntegration.MICROSOFT_TEAMS),
+              integration: z.literal(WorkflowIntegrationProvider.MicrosoftTeams),
               integrationId: z.string()
             })
           )
@@ -911,7 +842,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       operationId: "deleteProjectWorkflowIntegration",
       params: z.object({
         projectId: z.string().trim(),
-        integration: z.nativeEnum(WorkflowIntegration),
+        integration: z.nativeEnum(WorkflowIntegrationProvider),
         integrationId: z.string()
       }),
       response: {
@@ -950,20 +881,20 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       }),
       body: z.discriminatedUnion("integration", [
         z.object({
-          integration: z.literal(WorkflowIntegration.SLACK),
+          integration: z.literal(WorkflowIntegrationProvider.Slack),
           integrationId: z.string(),
-          accessRequestChannels: validateSlackChannelsField,
-          secretRequestChannels: validateSlackChannelsField,
+          accessRequestChannels: slackChannelsSchema,
+          secretRequestChannels: slackChannelsSchema,
           isAccessRequestNotificationEnabled: z.boolean(),
           isSecretRequestNotificationEnabled: z.boolean(),
-          secretSyncErrorChannels: validateSlackChannelsField,
+          secretSyncErrorChannels: slackChannelsSchema,
           isSecretSyncErrorNotificationEnabled: z.boolean()
         }),
         z.object({
-          integration: z.literal(WorkflowIntegration.MICROSOFT_TEAMS),
+          integration: z.literal(WorkflowIntegrationProvider.MicrosoftTeams),
           integrationId: z.string(),
-          accessRequestChannels: validateMicrosoftTeamsChannelsSchema,
-          secretRequestChannels: validateMicrosoftTeamsChannelsSchema,
+          accessRequestChannels: microsoftTeamsChannelsSchema,
+          secretRequestChannels: microsoftTeamsChannelsSchema,
           isAccessRequestNotificationEnabled: z.boolean(),
           isSecretRequestNotificationEnabled: z.boolean()
         })
@@ -980,7 +911,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
             secretSyncErrorChannels: true
           }).merge(
             z.object({
-              integration: z.literal(WorkflowIntegration.SLACK),
+              integration: z.literal(WorkflowIntegrationProvider.Slack),
               integrationId: z.string()
             })
           ),
@@ -990,10 +921,10 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
             isSecretRequestNotificationEnabled: true
           }).merge(
             z.object({
-              integration: z.literal(WorkflowIntegration.MICROSOFT_TEAMS),
+              integration: z.literal(WorkflowIntegrationProvider.MicrosoftTeams),
               integrationId: z.string(),
-              accessRequestChannels: validateMicrosoftTeamsChannelsSchema,
-              secretRequestChannels: validateMicrosoftTeamsChannelsSchema
+              accessRequestChannels: microsoftTeamsChannelsResponseSchema,
+              secretRequestChannels: microsoftTeamsChannelsResponseSchema
             })
           )
         ])
@@ -1304,6 +1235,11 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .union([z.string().trim(), z.array(z.string().trim())])
           .optional()
           .describe(PROJECTS.SEARCH_CERTIFICATES.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .max(100)
+          .optional()
+          .describe(PROJECTS.SEARCH_CERTIFICATES.excludeKeyAlgorithm),
         signatureAlgorithm: z.string().trim().optional().describe(PROJECTS.SEARCH_CERTIFICATES.signatureAlgorithm),
         keySizes: z.array(z.number()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.keySizes),
         caIds: z.array(z.string().uuid()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.caIds),

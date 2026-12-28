@@ -12,11 +12,15 @@ const PLAN_LABELS = new Map([
   ["pro", "Pro"],
   ["advanced", "Advanced"],
   ["enterprise", "Enterprise"],
+  ["homelab", "Homelab"],
   ["legacy_pro_annual", "Pro"],
   ["legacy_team", "Team"],
   ["legacy_team_annual", "Team"],
   ["legacy_enterprise", "Enterprise"]
 ]);
+
+// The License Server keys this product "secrets_management"; the app uses "secrets_manager".
+const SECRETS_MANAGER_ALIASES = ["legacy_secret_management", "secrets_management"];
 
 export type ProductPlanSummary = {
   productKey: string;
@@ -34,8 +38,9 @@ export const getProductPlanSummaries = (plans: SubscriptionPlan["productPlans"])
     const planKey = isTrialing ? (plan.trialPlanKey ?? plan.planKey) : plan.planKey;
     if (!planKey || planKey === "free") return;
 
-    const productKey =
-      plan.productKey === "legacy_secret_management" ? "secrets_manager" : plan.productKey;
+    const productKey = SECRETS_MANAGER_ALIASES.includes(plan.productKey)
+      ? "secrets_manager"
+      : plan.productKey;
     if (summaries.has(productKey) && plan.productKey !== productKey) return;
 
     summaries.set(productKey, {

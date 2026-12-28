@@ -120,9 +120,9 @@ const emptyLike = (node: object) => (Array.isArray(node) ? [] : {}) as Record<st
 /**
  * Cleans every string in a metadata payload, keys too, since flattening exporters show both.
  *
- * No depth limit on purpose: nesting is legit (`oidcClaimsReceived` holds whatever the IdP sent) and
- * truncating would change the shape consumers parse. Input always comes from JSON.parse, so it's
- * finite and acyclic.
+ * Keeps the payload's shape however deep it nests: nesting is legit (`oidcClaimsReceived` holds
+ * whatever the IdP sent), so bounding depth is up to the caller. Input always comes from JSON.parse,
+ * so it's finite and acyclic.
  */
 export const sanitizeLogPayload = <T>(payload: T): T => {
   if (typeof payload === "string") return sanitizeLogText(payload) as T;

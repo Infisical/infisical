@@ -16,6 +16,8 @@ export type OIDCConfigData = {
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
+  groupsClaimName: string;
+  additionalScopes: string[] | null;
 };
 
 export enum OIDCJWTSignatureAlgorithm {

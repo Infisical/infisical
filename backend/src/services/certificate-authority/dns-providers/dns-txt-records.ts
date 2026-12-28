@@ -1,34 +1,29 @@
 import RE2 from "re2";
 
+import {
+  TAppConnection,
+  TAwsConnection,
+  AzureDnsClient,
+  TAzureDnsConnection,
+  CloudflareClient,
+  cloudflareErrorMessage,
+  TCloudflareConnection,
+  DnsMadeEasyClient,
+  TDNSMadeEasyConnection,
+  GcpClient,
+  TGcpConnection,
+  TGcpClientDeps,
+  PowerDnsClient,
+  TGatewayRequestDeps,
+  TPowerDnsConnection,
+  TPowerDnsConnectionConfig,
+  TRfc2136Connection,
+  UltraDnsClient,
+  TUltraDNSConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { isValidDnsName } from "@app/lib/dns-update";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
-import { listAzureDnsZones } from "@app/services/app-connection/azure-dns/azure-dns-connection-fns";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
-import {
-  getCloudflareErrorMessage,
-  listCloudflareZones,
-  paginateCloudflare
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
-import {
-  listDNSMadeEasyRecords,
-  listDNSMadeEasyZones
-} from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns";
-import { TDNSMadeEasyConnection } from "@app/services/app-connection/dns-made-easy/dns-made-easy-connection-types";
-import { getGcpCloudDnsZones } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
-import { listPowerDnsZones, TPowerDnsGatewayDeps } from "@app/services/app-connection/powerdns/powerdns-connection-fns";
-import {
-  TPowerDnsConnection,
-  TPowerDnsConnectionConfig
-} from "@app/services/app-connection/powerdns/powerdns-connection-types";
-import { TRfc2136Connection } from "@app/services/app-connection/rfc2136/rfc2136-connection-types";
-import { listUltraDNSZones } from "@app/services/app-connection/ultradns/ultradns-connection-fns";
-import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { azureDnsAppendTxtRecord } from "../acme/dns-providers/azure-dns";
@@ -43,8 +38,8 @@ import { route53AppendTxtRecord, route53GetHostedZone } from "./route53";
 const TXT_RECORD_TTL_SECONDS = 60;
 const TRAILING_DOT_REGEX = new RE2("\\.$");
 
-export type TDnsZoneLookupDeps = TGcpConnectionAuthDeps &
-  TPowerDnsGatewayDeps & { instanceConfigService: TInstanceConfigService };
+export type TDnsZoneLookupDeps = TGcpClientDeps &
+  TGatewayRequestDeps & { instanceConfigService: TInstanceConfigService };
 
 export type TDnsTxtRecordProviderDeps = TDnsZoneLookupDeps & { keyStore: Pick<TKeyStoreFactory, "acquireLock"> };
 
@@ -89,29 +84,29 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
   },
   [AcmeDnsProvider.Cloudflare]: {
     getZone: async (connection, zoneId) =>
-      findZone(await listCloudflareZones(connection as TCloudflareConnection), zoneId),
+      findZone(await new CloudflareClient(connection as TCloudflareConnection).listZones(), zoneId),
     upsertTxtRecord: async (connection, { zoneId, fqdn, value }) => {
       const cloudflareConnection = connection as TCloudflareConnection;
       try {
-        const existingRecords = await paginateCloudflare<{ content: string }>(
-          `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/dns_records`,
-          { apiToken: cloudflareConnection.credentials.apiToken, params: { type: "TXT", name: fqdn } }
+        const existingRecords = await new CloudflareClient(cloudflareConnection).listDnsRecords<{ content: string }>(
+          zoneId,
+          { type: "TXT", name: fqdn }
         );
         if (existingRecords.some(({ content }) => unquote(content) === unquote(value))) return;
 
         await cloudflareInsertTxtRecord(cloudflareConnection, zoneId, fqdn, value);
       } catch (error) {
-        throw new Error(getCloudflareErrorMessage(error));
+        throw new Error(cloudflareErrorMessage(error));
       }
     }
   },
   [AcmeDnsProvider.DNSMadeEasy]: {
     getZone: async (connection, zoneId) =>
-      findZone(await listDNSMadeEasyZones(connection as TDNSMadeEasyConnection), zoneId),
+      findZone(await new DnsMadeEasyClient(connection as TDNSMadeEasyConnection).listZones(), zoneId),
     upsertTxtRecord: async (connection, record) => {
       const dnsMadeEasyConnection = connection as TDNSMadeEasyConnection;
       const name = toRelativeName(record);
-      const existingRecords = await listDNSMadeEasyRecords(dnsMadeEasyConnection, {
+      const existingRecords = await new DnsMadeEasyClient(dnsMadeEasyConnection).listRecords({
         zoneId: record.zoneId,
         type: "TXT",
         name
@@ -123,7 +118,7 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
   },
   [AcmeDnsProvider.AzureDNS]: {
     getZone: async (connection, zoneId, { oidcIssuerService }) =>
-      findZone(await listAzureDnsZones(connection as TAzureDnsConnection, oidcIssuerService), zoneId),
+      findZone(await new AzureDnsClient(connection as TAzureDnsConnection, oidcIssuerService).listZones(), zoneId),
     upsertTxtRecord: (connection, record, { oidcIssuerService, keyStore, abortSignal }) =>
       azureDnsAppendTxtRecord(
         connection as TAzureDnsConnection,
@@ -136,18 +131,22 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
       )
   },
   [AcmeDnsProvider.PowerDns]: {
-    getZone: async (connection, zoneId, { gatewayV2Service, gatewayPoolService }) =>
+    getZone: async (connection, zoneId, { gatewayConnectionService, gatewayRoutingService }) =>
       findZone(
-        await listPowerDnsZones(connection as unknown as TPowerDnsConnectionConfig, {
-          gatewayV2Service,
-          gatewayPoolService
-        }),
+        await new PowerDnsClient(connection as unknown as TPowerDnsConnectionConfig, {
+          gatewayConnectionService,
+          gatewayRoutingService
+        }).listZones(),
         zoneId
       ),
-    upsertTxtRecord: (connection, { zoneId, fqdn, value }, { gatewayV2Service, gatewayPoolService, keyStore }) =>
+    upsertTxtRecord: (
+      connection,
+      { zoneId, fqdn, value },
+      { gatewayConnectionService, gatewayRoutingService, keyStore }
+    ) =>
       powerDnsInsertTxtRecord(connection as TPowerDnsConnection, zoneId, fqdn, value, {
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore
       })
   },
@@ -155,7 +154,7 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
     getZone: async (connection, zoneId, deps) => {
       validateGcpCloudDnsZone(zoneId);
       const [, gcpProjectId] = zoneId.split("/");
-      const zones = await getGcpCloudDnsZones(gcpProjectId, connection as TGcpConnection, deps);
+      const zones = await new GcpClient(connection as TGcpConnection, deps).listCloudDnsZones(gcpProjectId);
       const zone = zones.find(({ id }) => id === zoneId);
       return zone ? { id: zone.id, name: toZoneName(zone.dnsName) } : undefined;
     },
@@ -179,15 +178,20 @@ export const DNS_TXT_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsTxtRecordProv
       const zoneName = toZoneName(zoneId.trim());
       return { id: zoneName, name: zoneName };
     },
-    upsertTxtRecord: (connection, { zoneId, fqdn, value }, { gatewayV2Service, gatewayPoolService, abortSignal }) =>
+    upsertTxtRecord: (
+      connection,
+      { zoneId, fqdn, value },
+      { gatewayConnectionService, gatewayRoutingService, abortSignal }
+    ) =>
       rfc2136InsertTxtRecord(connection as TRfc2136Connection, zoneId, fqdn, value, {
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         abortSignal
       })
   },
   [AcmeDnsProvider.UltraDNS]: {
-    getZone: async (connection, zoneId) => findZone(await listUltraDNSZones(connection as TUltraDNSConnection), zoneId),
+    getZone: async (connection, zoneId) =>
+      findZone(await new UltraDnsClient(connection as TUltraDNSConnection).listZones(), zoneId),
     upsertTxtRecord: (connection, { zoneId, fqdn, value }, { keyStore }) =>
       ultraDNSInsertTxtRecord(connection as TUltraDNSConnection, zoneId, fqdn, value, { keyStore })
   }

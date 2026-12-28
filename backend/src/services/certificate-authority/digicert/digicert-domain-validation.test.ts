@@ -16,9 +16,6 @@ vi.mock("@app/lib/delay", () => ({
       setImmediate(resolve);
     })
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: async (connection: unknown) => connection
-}));
 vi.mock("../dns-providers/dns-txt-records", async () => {
   const { AcmeDnsProvider: Provider } = await import("../acme/acme-certificate-authority-enums");
   return {
@@ -73,21 +70,23 @@ const keyStore = {
 
 const onProgress = vi.fn();
 
-const validateDomains = ({
+const validateDomainsWithRecheck = ({
   dnsNames,
   dnsZones = [EXAMPLE_COM_ZONE],
   productNameId = "ssl_basic",
   organizationId = ORGANIZATION_ID,
-  isCancelled = async () => false
+  isCancelled = async () => false,
+  recheckDomainIds
 }: {
   dnsNames: string[];
   dnsZones?: (typeof EXAMPLE_COM_ZONE)[];
   productNameId?: string;
   organizationId?: number;
   isCancelled?: () => Promise<boolean>;
+  recheckDomainIds?: Record<string, number>;
 }) =>
   digiCertDomainValidationFactory({
-    appConnectionDAL: { findById: vi.fn(async (id: string) => ({ id })) },
+    connectionAccessService: { reveal: vi.fn(async (id: string) => ({ id })) },
     kmsDataKeyService: {},
     keyStore
   } as unknown as Parameters<typeof digiCertDomainValidationFactory>[0]).validateDomainsBeforeOrder({
@@ -98,8 +97,12 @@ const validateDomains = ({
     client: client as unknown as TDigiCertApiClient,
     dnsNames,
     onProgress,
-    isCancelled
+    isCancelled,
+    recheckDomainIds
   });
+
+const validateDomains = (args: Parameters<typeof validateDomainsWithRecheck>[0]) =>
+  validateDomainsWithRecheck(args).then(({ failures }) => failures);
 
 describe("DigiCert domain validation before an order", () => {
   beforeEach(() => {
@@ -144,9 +147,7 @@ describe("DigiCert domain validation before an order", () => {
     expect(cloudflareUpsertTxtRecord).toHaveBeenCalledTimes(1);
   });
 
-  test("adds a new domain, writes its persistent DNS TXT record and retries until DigiCert validates it", async () => {
-    client.validateDomainDcv.mockResolvedValueOnce(DigiCertDomainValidationStatus.Pending);
-
+  test("adds a new domain, writes its persistent DNS TXT record and checks once that DigiCert validated it", async () => {
     await expect(validateDomains({ dnsNames: ["www.example.com"] })).resolves.toEqual([]);
     expect(client.addDomain).toHaveBeenCalledWith(expect.objectContaining({ name: "example.com" }));
     expect(cloudflareUpsertTxtRecord).toHaveBeenCalledWith(
@@ -157,7 +158,7 @@ describe("DigiCert domain validation before an order", () => {
       }),
       expect.anything()
     );
-    expect(client.validateDomainDcv).toHaveBeenCalledTimes(2);
+    expect(client.validateDomainDcv).toHaveBeenCalledTimes(1);
     expect(onProgress).toHaveBeenCalledWith(expect.stringContaining("example.com"));
   });
 
@@ -202,6 +203,45 @@ describe("DigiCert domain validation before an order", () => {
     expect(client.setDomainDcvMethod).toHaveBeenCalledWith(5);
     expect(cloudflareUpsertTxtRecord).toHaveBeenCalledTimes(1);
     expect(client.validateDomainDcv).toHaveBeenCalledWith(5);
+  });
+
+  test("returns the domain id DigiCert hasn't confirmed yet, so the order can wait for a recheck", async () => {
+    client.validateDomainDcv.mockResolvedValue(DigiCertDomainValidationStatus.Pending);
+
+    const result = await validateDomainsWithRecheck({ dnsNames: ["example.com"] });
+
+    expect(result.unconfirmedDomainIds).toEqual({ "example.com": NEW_DOMAIN_ID });
+    expect(result.failures).toEqual([
+      "DigiCert hadn't confirmed the persistent DNS TXT record for example.com yet, so the order waits for DigiCert to recheck it"
+    ]);
+  });
+
+  test("on a recheck, only asks DigiCert to check the saved domain again", async () => {
+    digicertDomains = [{ id: 5, name: "example.com", is_active: true, validations: [] }];
+
+    const result = await validateDomainsWithRecheck({
+      dnsNames: ["example.com"],
+      recheckDomainIds: { "example.com": 5 }
+    });
+
+    expect(result).toEqual({ failures: [], unconfirmedDomainIds: {} });
+    expect(client.validateDomainDcv).toHaveBeenCalledWith(5);
+    expect(client.submitDomainValidation).not.toHaveBeenCalled();
+    expect(client.setDomainDcvMethod).not.toHaveBeenCalled();
+    expect(client.addDomain).not.toHaveBeenCalled();
+    expect(cloudflareUpsertTxtRecord).not.toHaveBeenCalled();
+  });
+
+  test("keeps waiting on the saved domain when DigiCert errors during a recheck", async () => {
+    digicertDomains = [{ id: 5, name: "example.com", is_active: true, validations: [] }];
+    client.validateDomainDcv.mockRejectedValue(new Error("DigiCert returned 503"));
+
+    const result = await validateDomainsWithRecheck({
+      dnsNames: ["example.com"],
+      recheckDomainIds: { "example.com": 5 }
+    });
+
+    expect(result.unconfirmedDomainIds).toEqual({ "example.com": 5 });
   });
 
   test("leaves a domain deactivated in CertCentral alone and reports why", async () => {
@@ -451,14 +491,17 @@ describe("DigiCert domain validation before an order", () => {
     );
   });
 
-  test("falls back after the last check when DigiCert still can't see the record", async () => {
+  test("falls back after one check when DigiCert still can't see the record", async () => {
     client.validateDomainDcv.mockResolvedValue(DigiCertDomainValidationStatus.Pending);
 
     const failures = await validateDomains({ dnsNames: ["example.com"] });
 
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("example.com");
-    expect(client.validateDomainDcv).toHaveBeenCalledTimes(6);
+    expect(failures[0], "an unconfirmed record right after writing it is not a failure").not.toContain(
+      "Couldn't validate"
+    );
+    expect(client.validateDomainDcv).toHaveBeenCalledTimes(1);
   });
 
   test("falls back without writing records when DigiCert's domain list can't be read", async () => {

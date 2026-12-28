@@ -1,9 +1,7 @@
 import { Knex } from "knex";
 
+import { TAlertChannelInput, TPreparedAlert } from "@app/domains/platform/alerting/ce/module";
 import { TActorInput } from "@app/lib/types";
-
-import { TAlertChannelInput } from "../alert/alert-channel-service-types";
-import { TPreparedAlert } from "../alert/alert-service";
 
 export type TReminder = {
   id: string;

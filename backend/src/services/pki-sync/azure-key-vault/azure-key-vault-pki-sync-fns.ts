@@ -3,13 +3,12 @@ import { AxiosError } from "axios";
 import * as crypto from "crypto";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import { AzureKeyVaultClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { getAzureConnectionAccessToken } from "@app/services/app-connection/azure-key-vault/azure-key-vault-connection-fns";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -53,7 +52,7 @@ const isInfisicalManagedCertificate = (certificateName: string, pkiSync: TPkiSyn
 };
 
 type TAzureKeyVaultPkiSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -212,8 +211,7 @@ const parseCertificateKeyProps = (certPem: string) => {
 };
 
 export const azureKeyVaultPkiSyncFactory = ({
-  kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
   oidcIssuerService,
@@ -346,13 +344,10 @@ export const azureKeyVaultPkiSyncFactory = ({
   };
 
   const syncCertificates = async (pkiSync: TPkiSyncWithCredentials, certificateMap: TCertificateMap) => {
-    const { accessToken } = await getAzureConnectionAccessToken(
-      pkiSync.connection.id,
-      appConnectionDAL,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: pkiSync.connection.id },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     // Cast destination config to Azure Key Vault config
     const destinationConfig = pkiSync.destinationConfig as TAzureKeyVaultPkiSyncConfig;
@@ -481,7 +476,10 @@ export const azureKeyVaultPkiSyncFactory = ({
         destination: pkiSync.destination
       });
       certificatesToRemove.push(
-        ...[...removalCandidates].filter((certificateName) => !ownedByOtherSync.has(certificateName))
+        ...[...removalCandidates].filter(
+          (certificateName) =>
+            !ownedByOtherSync.has(certificateName) && !pkiSync.retainedDestinationIdentifiers?.has(certificateName)
+        )
       );
     }
 
@@ -764,13 +762,10 @@ export const azureKeyVaultPkiSyncFactory = ({
     certificateNames: string[],
     deps?: { certificateSyncDAL?: TCertificateSyncDALFactory; certificateMap?: TCertificateMap }
   ) => {
-    const { accessToken } = await getAzureConnectionAccessToken(
-      pkiSync.connection.id,
-      appConnectionDAL,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
-    );
+    const { accessToken } = await new AzureKeyVaultClient(
+      { id: pkiSync.connection.id },
+      { connectionAccessService, oidcIssuerService, instanceConfigService }
+    ).getAccessToken();
 
     // Cast destination config to Azure Key Vault config
     const destinationConfig = pkiSync.destinationConfig as TAzureKeyVaultPkiSyncConfig;

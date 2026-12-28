@@ -1,5 +1,6 @@
 import { BadRequestError } from "@app/lib/errors";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
+import { toAsciiSanPattern } from "@app/services/certificate-common/certificate-idn-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 const GODADDY_ALLOWED_KEY_ALGORITHMS = new Set<string>([
@@ -12,7 +13,8 @@ const GODADDY_ALLOWED_KEY_ALGORITHMS = new Set<string>([
 // issued certificate automatically — so both are permitted. Any other domain is out of scope.
 export const isGoDaddyCoveredSan = (value: string, commonName?: string | null): boolean => {
   const san = value.trim().toLowerCase();
-  const cn = (commonName ?? "").trim().toLowerCase();
+  // DNS SANs are converted to punycode before this check, so the common name is compared in that form too.
+  const cn = toAsciiSanPattern(CertSubjectAlternativeNameType.DNS_NAME, (commonName ?? "").trim()).toLowerCase();
   if (!cn || !san) return false;
   if (san === cn) return true;
   // GoDaddy pairs a bare CN with its `www.` host and a `www.` CN with its bare host. Gate each

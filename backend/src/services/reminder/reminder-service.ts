@@ -2,16 +2,20 @@
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  AlertChannelType,
+  AlertPrincipalType,
+  TAlertLifecycleService,
+  TChannelRecipientInput
+} from "@app/domains/platform/alerting/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { isUuidV4 } from "@app/lib/validator";
 
-import { TChannelRecipientInput } from "../alert/alert-channel-service-types";
-import { AlertChannelType } from "../alert/alert-channel-types";
-import { TAlertServiceFactory } from "../alert/alert-service";
-import { AlertPrincipalType } from "../alert/alert-types";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TReminderDALFactory } from "./reminder-dal";
@@ -27,26 +31,27 @@ const REMINDER_ALERT_NAME = "Secret reminder";
 type TReminderServiceFactoryDep = {
   reminderDAL: TReminderDALFactory;
   eventEmitter: TEventEmitter;
-  alertService: Pick<
-    TAlertServiceFactory,
+  alertLifecycleService: Pick<
+    TAlertLifecycleService,
     | "prepareAlertForResource"
-    | "applyPreparedAlert"
-    | "findRecipientsForResources"
+    | "within"
+    | "listRecipientsForResources"
     | "deleteAlertsForDeletedResources"
-    | "moveAlertsToResource"
-    | "copyAlertsToResource"
-    | "findOrphanedResourceIds"
+    | "listResourceIds"
     | "filterRecipientsInScope"
   >;
   secretsPermissionService: TSecretsPermissionService;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId" | "findOneWithTags" | "find">;
+  secretV2BridgeDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "invalidateSecretCacheByProjectId" | "findOneWithTags" | "find" | "findExistingIds"
+  >;
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
 };
 
 export const reminderServiceFactory = ({
   reminderDAL,
   eventEmitter,
-  alertService,
+  alertLifecycleService,
   secretsPermissionService,
   secretV2BridgeDAL,
   folderDAL
@@ -57,16 +62,16 @@ export const reminderServiceFactory = ({
     return result;
   };
 
+  const $lifecycle = (tx?: Knex) =>
+    tx ? alertLifecycleService.within(sealKnexTransaction(tx)) : alertLifecycleService;
+
   const $findReminderRecipientIds = async (secretIds: string[], tx?: Knex): Promise<Map<string, string[]>> => {
-    const rows = await alertService.findRecipientsForResources(
-      {
-        resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-        resourceIds: secretIds,
-        channelType: AlertChannelType.EMAIL,
-        principalType: AlertPrincipalType.USER
-      },
-      tx
-    );
+    const rows = await $lifecycle(tx).listRecipientsForResources({
+      resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+      resourceIds: secretIds,
+      channelType: AlertChannelType.Email,
+      principalType: AlertPrincipalType.User
+    });
     const bySecret = new Map<string, string[]>();
     rows.forEach(({ resourceId, principalId }) => {
       bySecret.set(resourceId, [...(bySecret.get(resourceId) ?? []), principalId]);
@@ -87,9 +92,9 @@ export const reminderServiceFactory = ({
   }): Promise<TChannelRecipientInput[]> => {
     // Reminder recipients were never pruned when someone left the project, so drop them rather than fail.
     const requested = [...new Set(recipients ?? [])];
-    const inScope = await alertService.filterRecipientsInScope(
+    const inScope = await alertLifecycleService.filterRecipientsInScope(
       { orgId, projectId },
-      requested.map((principalId) => ({ principalType: AlertPrincipalType.USER, principalId }))
+      requested.map((principalId) => ({ principalType: AlertPrincipalType.User, principalId }))
     );
     // Falling back to the whole project here would send the secret's key, path and note to people nobody
     // chose, so a list with nobody left in it is refused instead.
@@ -98,7 +103,7 @@ export const reminderServiceFactory = ({
         message: "None of the selected reminder recipients are members of this project. Choose recipients again."
       });
     }
-    return inScope.length ? inScope : [{ principalType: AlertPrincipalType.PROJECT_MEMBERS, principalId: projectId }];
+    return inScope.length ? inScope : [{ principalType: AlertPrincipalType.ProjectMembers, principalId: projectId }];
   };
 
   const $getSecretForPermissionCheck = async (secretId: string) => {
@@ -172,7 +177,7 @@ export const reminderServiceFactory = ({
 
     // Given `channels`, they are the alert's complete channel list. Otherwise the reminder API only knows
     // user ids, so it sets the alert's email recipients and leaves every other channel as the user set it.
-    const alert = await alertService.prepareAlertForResource({
+    const alert = await alertLifecycleService.prepareAlertForResource({
       resourceType: SECRET_REMINDER_RESOURCE_TYPE,
       resourceId: secret.id,
       projectId: secret.projectId,
@@ -182,7 +187,7 @@ export const reminderServiceFactory = ({
         ? { replaceAll: reminder.channels }
         : {
             replaceRecipients: {
-              channelType: AlertChannelType.EMAIL,
+              channelType: AlertChannelType.Email,
               recipients: await $resolveEmailRecipients({
                 orgId: actor.org.id,
                 projectId: secret.projectId,
@@ -203,7 +208,7 @@ export const reminderServiceFactory = ({
 
   // Writes a prepared reminder and its alert in the caller's transaction, so the two land together.
   const applyReminder: TReminderServiceFactory["applyReminder"] = async (prepared, tx) => {
-    await alertService.applyPreparedAlert(prepared.alert, tx);
+    await alertLifecycleService.within(sealKnexTransaction(tx)).applyPreparedAlert(prepared.alert);
 
     const existingReminder = await reminderDAL.findOne({ secretId: prepared.secretId }, tx);
     if (existingReminder) {
@@ -278,19 +283,27 @@ export const reminderServiceFactory = ({
   // (folder, environment or project deletion), which no reminder code sees and which nothing cascades
   // to because alerts.resourceId has no foreign key.
   const reapOrphanedReminderAlerts: TReminderServiceFactory["reapOrphanedReminderAlerts"] = async () => {
-    for (let batch = 0; batch < MAX_ORPHAN_REAP_BATCHES; batch += 1) {
-      const orphanedSecretIds = await alertService.findOrphanedResourceIds({
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      const resourceIds = await alertLifecycleService.listResourceIds({
         resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-        resourceTable: TableName.SecretV2,
+        afterResourceId,
         limit: ORPHAN_REAP_BATCH_SIZE
       });
-      if (orphanedSecretIds.length === 0) return;
+      if (resourceIds.length === 0) return;
 
-      await alertService.deleteAlertsForDeletedResources({
-        resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-        resourceIds: orphanedSecretIds
-      });
-      if (orphanedSecretIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      const existingSecretIds = new Set(await secretV2BridgeDAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedSecretIds = resourceIds.filter((resourceId) => !existingSecretIds.has(resourceId.toLowerCase()));
+      if (orphanedSecretIds.length) {
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+          resourceIds: orphanedSecretIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
     }
     logger.warn(`Stopped reaping orphaned secret reminder alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
   };
@@ -301,10 +314,10 @@ export const reminderServiceFactory = ({
     tx?: Knex
   ) => {
     await reminderDAL.delete({ secretId }, tx);
-    await alertService.deleteAlertsForDeletedResources(
-      { resourceType: SECRET_REMINDER_RESOURCE_TYPE, resourceIds: [secretId] },
-      tx
-    );
+    await $lifecycle(tx).deleteAlertsForDeletedResources({
+      resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+      resourceIds: [secretId]
+    });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
   };
 
@@ -333,10 +346,10 @@ export const reminderServiceFactory = ({
 
     const destinationIds = carried.map((move) => move.toSecretId);
     await reminderDAL.delete({ $in: { secretId: destinationIds } }, tx);
-    await alertService.deleteAlertsForDeletedResources(
-      { resourceType: SECRET_REMINDER_RESOURCE_TYPE, resourceIds: destinationIds },
-      tx
-    );
+    await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+      resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+      resourceIds: destinationIds
+    });
     await reminderDAL.insertMany(
       carried.map((move) => {
         const { message, repeatDays, nextReminderDate, fromDate } = reminderBySecretId.get(move.fromSecretId)!;
@@ -352,14 +365,11 @@ export const reminderServiceFactory = ({
   const moveReminders: TReminderServiceFactory["moveReminders"] = async (moves, tx) => {
     const carried = await $carrySchedules(moves, tx);
     for (const move of carried) {
-      await alertService.moveAlertsToResource(
-        {
-          resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-          fromResourceId: move.fromSecretId,
-          toResourceId: move.toSecretId
-        },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).moveAlertsToResource({
+        resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+        fromResourceId: move.fromSecretId,
+        toResourceId: move.toSecretId
+      });
     }
   };
 
@@ -375,15 +385,12 @@ export const reminderServiceFactory = ({
     );
     const projectIdBySecretId = new Map(secrets.map((secret) => [secret.id, secret.projectId]));
     for (const move of carried) {
-      await alertService.copyAlertsToResource(
-        {
-          resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-          projectId: projectIdBySecretId.get(move.fromSecretId)!,
-          fromResourceId: move.fromSecretId,
-          toResourceId: move.toSecretId
-        },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).copyAlertsToResource({
+        resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+        projectId: projectIdBySecretId.get(move.fromSecretId)!,
+        fromResourceId: move.fromSecretId,
+        toResourceId: move.toSecretId
+      });
     }
   };
 

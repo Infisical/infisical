@@ -14,14 +14,14 @@
     <Step>
         On the host that will run Commander, install Commander and start its shell:
 
-        ```bash
+        ```bash inline
         pip install keepercommander
         keeper shell
         ```
 
         In the Commander shell, sign in once as the Infisical user, approving the device when Keeper prompts you:
 
-        ```bash
+        ```bash inline
         login --config-file infisical-sync@company.com
         this-device register
         this-device persistent-login on
@@ -33,7 +33,7 @@
     <Step>
         Start Commander in Service Mode with Docker, mounting the `config.json` file from the previous step:
 
-        ```bash
+        ```bash inline
         docker run -d --name keeper-service --restart unless-stopped \
           -p 8900:8900 \
           -v $HOME/.keeper/config.json:/home/commander/.keeper/config.json \
@@ -57,7 +57,7 @@
     <Step>
         Find the API key Commander generated in the container logs, on the line that starts with `Generated API key:`:
 
-        ```bash
+        ```bash inline
         docker logs keeper-service
         ```
 

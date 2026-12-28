@@ -1,0 +1,46 @@
+version: v0.167.28
+releasedAt: 2026-12-15T19:57:13-03:00
+sourceTag: v0.167.28
+previousTag: v0.167.27
+impactLevel: medium
+summary: This release has 1 breaking change for self-hosted operators to review
+  before upgrading. Startup runs 1 database migration.
+requiresDbMigration: true
+breakingChanges:
+  - title: Creating an active OIDC config checks SMTP
+    description: POST /api/v1/sso/oidc/config with isActive true now returns a 400
+      when the instance can't send email, unless the organization turns on Skip
+      email verification (trustSsoEmails in PATCH
+      /api/v1/organization/sso-settings). The previous version created the
+      config without checking.
+    action: Before creating an active OIDC config through the API or Terraform, fix
+      the instance's SMTP settings, or first set trustSsoEmails to true if you
+      trust the email addresses your identity provider sends.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10568"
+        url: https://github.com/Infisical/infisical/pull/10568
+        description: "Merge pull request #10568 from
+          Infisical/fix/self-hosted-trust-email-opt-in"
+dbSchemaChanges:
+  - title: Database migrations run at startup
+    description: This release adds 1 database migration.
+    action: No manual action required; Infisical runs migrations during startup.
+      Back up the database before upgrading.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261215120000_oidc-groups-claim-and-sso-email-trust.ts
+        path: backend/src/db/migrations/20261215120000_oidc-groups-claim-and-sso-email-trust.ts
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-15T23:30:05.496Z
+  sourceRange:
+    from: v0.167.27
+    to: v0.167.28

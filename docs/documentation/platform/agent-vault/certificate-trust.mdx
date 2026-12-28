@@ -19,7 +19,7 @@ The proxy decrypts HTTPS traffic to attach the credential, so each agent has to 
       <Step>
         Download the certificate from the proxy:
 
-        ```bash
+        ```bash inline
         curl -s http://<proxy-address>/_agent-vault/ca | jq -r .certificate > ca.pem
         ```
       </Step>
@@ -29,7 +29,7 @@ The proxy decrypts HTTPS traffic to attach the credential, so each agent has to 
       <Step>
         Route the agent through the proxy, with the session token as the password:
 
-        ```bash
+        ```bash inline
         export HTTPS_PROXY="http://x-agent-vault:<session-token>@<proxy-address>"
         export HTTP_PROXY="$HTTPS_PROXY"
         ```
@@ -63,7 +63,7 @@ If the agent runs on a network you don't fully control, pin the proxy's certific
 
 Then pass it with `--ca-fingerprint`:
 
-```bash
+```bash inline
 infisical agent-vault run --session-token <session-token> --proxy <proxy-address> --ca-fingerprint SHA256:9F:2C:... -- claude
 ```
 
@@ -75,7 +75,7 @@ If your agents' machines already trust a CA that your organization runs, the pro
 
 To serve your own CA instead of the one Infisical generates, pass it to the proxy with `--ca-cert` and `--ca-key`, or with the `INFISICAL_AGENT_VAULT_CA_CERT` and `INFISICAL_AGENT_VAULT_CA_KEY` environment variables. Each value can be the PEM text, the PEM encoded as base64, or the path to a PEM file. The key has to be an ECDSA P-256 key.
 
-```bash
+```bash inline
 INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
 infisical agent-vault proxy --ca-cert ./ca.crt --ca-key ./ca.key
 ```

@@ -1,36 +1,10 @@
 import { Knex } from "knex";
 
-import { Plan, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, ResourceLimit, ResourceLimits, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 
-export enum ResourceLimit {
-  ProjectsPerOrg = "projectsPerOrg",
-  TagsPerProject = "tagsPerProject",
-  ImportsPerFolder = "importsPerFolder",
-  SecretSyncsPerProject = "secretSyncsPerProject",
-  SecretRotationsPerProject = "secretRotationsPerProject",
-  WebhooksPerProject = "webhooksPerProject",
-  ServiceTokensPerProject = "serviceTokensPerProject",
-  IntegrationAuthsPerProject = "integrationAuthsPerProject",
-  ApprovalPoliciesPerEnvironment = "approvalPoliciesPerEnvironment",
-  ProjectTemplatesPerOrg = "projectTemplatesPerOrg",
-  SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment"
-}
-
-const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
-  [ResourceLimit.ProjectsPerOrg]: PlanLimit.SecretsProjectsPerOrg,
-  [ResourceLimit.TagsPerProject]: PlanLimit.SecretsTagsPerProject,
-  [ResourceLimit.ImportsPerFolder]: PlanLimit.SecretsImportsPerFolder,
-  [ResourceLimit.SecretSyncsPerProject]: PlanLimit.SecretsSyncsPerProject,
-  [ResourceLimit.SecretRotationsPerProject]: PlanLimit.SecretsRotationsPerProject,
-  [ResourceLimit.WebhooksPerProject]: PlanLimit.SecretsWebhooksPerProject,
-  [ResourceLimit.ServiceTokensPerProject]: PlanLimit.SecretsServiceTokensPerProject,
-  [ResourceLimit.IntegrationAuthsPerProject]: PlanLimit.SecretsIntegrationAuthsPerProject,
-  [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SecretsApprovalPoliciesPerEnvironment,
-  [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SecretsProjectTemplatesPerOrg,
-  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment
-};
+export { ResourceLimit };
 
 export type TResourceLimits = {
   max: (limit: ResourceLimit) => number | null;
@@ -45,13 +19,17 @@ export type TResourceLimits = {
 };
 
 const resourceLimitsFromPlan = (plan: Plan | null): TResourceLimits => {
-  const max = (limit: ResourceLimit) => (plan ? plan.limit(PLAN_LIMITS[limit]) : null);
+  const limits = plan ? ResourceLimits.fromPlan(plan) : ResourceLimits.none();
   return {
-    max,
+    max: (limit) => limits.max(limit),
     assertWithin: ({ limit, used, adding = 1, describe }) => {
-      const cap = max(limit);
-      if (cap !== null && used + adding > cap) {
-        throw new BadRequestError({ name: "ResourceLimitExceeded", message: describe(cap) });
+      const cap = limits.exceededCap(limit, used, adding);
+      if (cap !== null) {
+        throw new BadRequestError({
+          name: "ResourceLimitExceeded",
+          message: describe(cap),
+          details: { limit, max: cap, used, adding }
+        });
       }
     }
   };

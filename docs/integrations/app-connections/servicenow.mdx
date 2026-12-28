@@ -4,6 +4,8 @@ sidebarTitle: "ServiceNow"
 description: "Learn how to configure a ServiceNow connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Info>
   The ServiceNow integration is opt-in and only available on Enterprise plans.
   Contact [sales@infisical.com](mailto:sales@infisical.com) to get access to the
@@ -95,61 +97,63 @@ Next, create the app connection in Infisical.
   endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **ServiceNow**.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **ServiceNow**.
 
-            ![Select ServiceNow Connection](/images/app-connections/servicenow/servicenow-app-connection-option.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select ServiceNow Connection](/images/app-connections/servicenow/servicenow-app-connection-option.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            - **Name**: a name for the connection, such as `servicenow-prod`
-            - **Description** (optional): what the connection is used for
-            - **Method**: **Basic Auth**
-            - **Instance URL**: the base URL you copied in [Step 1](#step-1-create-a-servicenow-integration-user)
-            - **Username**: the **User ID** of the integration user
-            - **Password**: the integration user's password
+                - **Name**: a name for the connection, such as `servicenow-prod`
+                - **Description** (optional): what the connection is used for
+                - **Method**: **Basic Auth**
+                - **Instance URL**: the base URL you copied in [Step 1](#step-1-create-a-servicenow-integration-user)
+                - **Username**: the **User ID** of the integration user
+                - **Password**: the integration user's password
 
-            Then, select **Connect to ServiceNow**.
+                Then, select **Connect to ServiceNow**.
 
-            ![ServiceNow Connection Form](/images/app-connections/servicenow/servicenow-app-connection-form.png)
-        </Step>
-    </Steps>
+                ![ServiceNow Connection Form](/images/app-connections/servicenow/servicenow-app-connection-form.png)
+            </Step>
+        </Steps>
 
-</View>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **ServiceNow**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **ServiceNow**.
 
-            ![Select ServiceNow Connection](/images/app-connections/servicenow/servicenow-app-connection-option.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select ServiceNow Connection](/images/app-connections/servicenow/servicenow-app-connection-option.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            - **Name**: a name for the connection, such as `servicenow-prod`
-            - **Description** (optional): what the connection is used for
-            - **Method**: **Basic Auth**
-            - **Instance URL**: the base URL you copied in [Step 1](#step-1-create-a-servicenow-integration-user)
-            - **Username**: the **User ID** of the integration user
-            - **Password**: the integration user's password
+                - **Name**: a name for the connection, such as `servicenow-prod`
+                - **Description** (optional): what the connection is used for
+                - **Method**: **Basic Auth**
+                - **Instance URL**: the base URL you copied in [Step 1](#step-1-create-a-servicenow-integration-user)
+                - **Username**: the **User ID** of the integration user
+                - **Password**: the integration user's password
 
-            Then, select **Connect to ServiceNow**.
+                Then, select **Connect to ServiceNow**.
 
-            ![ServiceNow Connection Form](/images/app-connections/servicenow/servicenow-app-connection-form.png)
-        </Step>
-    </Steps>
+                ![ServiceNow Connection Form](/images/app-connections/servicenow/servicenow-app-connection-form.png)
+            </Step>
+        </Steps>
 
-</View>
+    </Tab>
+</Tabs>
 
 Before Infisical saves the connection, it checks that the username and password sign in to the instance. It doesn't check the integration user's role or whether the Infisical application is installed. If either one is missing, the first access request sent over the connection shows **Not Submitted** (see [Troubleshooting](#troubleshooting)).
 

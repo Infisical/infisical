@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { AGENT_VAULT } from "@app/lib/api-docs";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { keyPrefixSchema, s3BucketNameSchema } from "@app/services/object-storage/object-storage-path-fns";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 

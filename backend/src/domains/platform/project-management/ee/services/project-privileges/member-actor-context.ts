@@ -3,13 +3,14 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
 
-import { TProjectPrivilegeLookupStore } from "../dependencies";
+import { TPrivilegeIdentityReader, TProjectPrivilegeLookupStore } from "../dependencies";
 
 // Context for the member's own permission. Keeps the requester's delegated OAuth scopes and, for a user target, its
 // sign-in method (the org's sign-in policy checks it). Same org, so the requester's audit config still applies.
 export const memberActorContext = async (
   actorContextService: TActorContextService<TActorContextBase>,
   projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
+  identityReader: TPrivilegeIdentityReader,
   { requester, target }: { requester: TActorContext; target: TPrincipalActor }
 ): Promise<{ actor: TActorContext; userEmail?: string }> => {
   if (requester.principal.type === target.type && requester.principal.id === target.id) {
@@ -36,7 +37,7 @@ export const memberActorContext = async (
       : await actorContextService.forPrincipal({ principal, orgId });
     return { actor: { ...actor, audit: requester.audit }, userEmail: user?.email ?? undefined };
   }
-  const identity = await projectPrivilegeLookupStore.findIdentity(target.id);
+  const identity = await identityReader.findById(target.id);
   const actor = await actorContextService.forPrincipal({
     principal: { type: ActorType.IDENTITY, id: target.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
     orgId

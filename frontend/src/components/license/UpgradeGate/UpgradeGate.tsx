@@ -18,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
   Label,
-  Loader,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -379,8 +378,9 @@ const ProductUpgradeGate = ({
 
   if (overview.isPending || catalog.isPending || checkingBillingReturn) {
     return (
-      <Dialog
-        open
+      <ProductUpgradeDialog
+        loading
+        productName={productName}
         onOpenChange={(open) => {
           if (!open && !hasTrackedView.current) {
             hasTrackedView.current = true;
@@ -388,17 +388,7 @@ const ProductUpgradeGate = ({
           }
           onOpenChange(open);
         }}
-      >
-        <DialogContent
-          key="loading"
-          showCloseButton={false}
-          className="w-auto gap-0 border-0 bg-transparent p-0 shadow-none"
-          aria-describedby={undefined}
-        >
-          <DialogTitle className="sr-only">Loading {productName} plans</DialogTitle>
-          <Loader size="md" label={`Loading plan details for ${productName}`} />
-        </DialogContent>
-      </Dialog>
+      />
     );
   }
 

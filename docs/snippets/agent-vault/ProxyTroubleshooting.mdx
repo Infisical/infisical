@@ -1,0 +1,15 @@
+<AccordionGroup>
+  <Accordion title="Authentication error from the upstream API">
+    The credential wasn't applied. In Infisical, confirm that one of the session's services covers the host you called. If one does, the stored token is likely wrong.
+  </Accordion>
+  <Accordion title="407 from the proxy">
+    The session token was missing from the request. Confirm you passed `--session-token`, or that the token appears as the userinfo in your `HTTPS_PROXY` URL (like `http://x-agent-vault:<session-token>@<proxy-address>`).
+  </Accordion>
+  <Accordion title="403 from the proxy">
+    This could be for a few reasons:
+
+    - The session was revoked or has expired (check the **Sessions** page in Infisical, and create a new one if needed)
+    - Under the proxy's [strict traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), none of the session's services covers the host you called (add a service that does, or use a pass-through service)
+    - The service covers the host, but doesn't allow the request's method or path (check the service's [methods and paths](/documentation/platform/agent-vault/http-apis#methods-and-paths))
+  </Accordion>
+</AccordionGroup>

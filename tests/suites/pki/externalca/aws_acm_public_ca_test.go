@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/aws"
@@ -13,9 +14,14 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+// acmRetryDelay is the fixed delay before Infisical checks a certificate ACM still holds
+// pending validation again.
+const acmRetryDelay = time.Minute
 
 func TestAwsAcmPublicCA_Issue(t *testing.T) {
 	t.Parallel()
@@ -59,7 +65,7 @@ func TestAwsAcmPublicCA_Issue(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `The fake holds the certificate in PENDING_VALIDATION until the test releases it.
 			Infisical checks again only on ACM's fixed 60 second retry, which nothing can trigger,
-			so the wait after release is orderWait: that retry plus the issuance queue the
+			so the wait after release is that retry plus orderWait, the issuance queue the
 			instance shares. Only that retry describes the certificate as ISSUED, so requiring
 			that describe proves the issuance came from the retry and not from an export that
 			raced the release.`)
@@ -78,7 +84,7 @@ func TestAwsAcmPublicCA_Issue(t *testing.T) {
 		r.acct.Seed(t, aws.ReleaseACMValidation())
 
 		// Assert
-		got := r.o.Settled(t, requestID)
+		got := r.o.With(wait.Timeout(acmRetryDelay+orderWait)).Settled(t, requestID)
 		require.Equalf(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
 		r.acct.ACM.ExpectEvent[aws.CertificateDescribed](t, func(e aws.CertificateDescribed) bool {
 			return e.DomainName == name && e.Status == "ISSUED"

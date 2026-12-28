@@ -1,0 +1,317 @@
+---
+title: "MCP gateways"
+description: "Let apps and agents such as Claude, ChatGPT, and Claude Code use your members' MCP services without holding their credentials."
+---
+
+<Info>
+  To connect an app to an MCP gateway, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+</Info>
+
+An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The MCP gateway attaches each service's credential, so the app never holds it.
+
+Every Agent Vault project has a [managed MCP gateway](#managed-mcp-gateway) that Infisical runs, so members can connect apps without any setup. You can also [run your own MCP gateway](#run-your-own-mcp-gateway), the same way you run a [proxy](/documentation/platform/agent-vault/proxies). An MCP gateway and a proxy do different jobs:
+
+- **MCP gateway:** for apps and agents that a member signs in to, such as Claude or Claude Code, which can use the member's MCP services
+- **Proxy:** for [agents that you run](/documentation/platform/agent-vault/how-it-works), which send all their traffic through it with a session token, including their calls to MCP services
+
+## Prerequisites
+
+- An Agent Vault project in the parent organization (sub-organizations can't have MCP gateways)
+- If you self-host Infisical, `SITE_URL` set to the `https://` address of your instance, which apps also have to reach, because members sign in there from the app
+
+## Managed MCP gateway
+
+On the **MCP Gateways** page, the managed MCP gateway is the **Managed by Infisical** row. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
+
+Members copy the MCP URL by selecting their app on **Home**. If the project has more than one MCP gateway, the dialog has an **MCP gateway** picker. To add the MCP URL to an app, follow the guide for the app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+
+The managed MCP gateway connects to MCP servers from Infisical's own network:
+
+- On Infisical Cloud, it reaches only MCP servers on the internet, and its requests come from [Infisical's IP addresses](/documentation/setup/networking)
+- If you self-host Infisical, it reaches MCP servers on private addresses only if [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) is `true`
+
+### Turn the managed MCP gateway off
+
+If members should connect apps only through your own MCP gateway, an admin of the project can turn the managed MCP gateway off.
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **MCP Gateways**.
+  </Step>
+  <Step>
+    Open the menu on the **Managed by Infisical** row and select **Disable**.
+  </Step>
+  <Step>
+    Select **Disable** to confirm.
+  </Step>
+</Steps>
+
+While the managed MCP gateway is off:
+
+- Apps that members already connected stay connected, but each request from those apps fails with "The MCP gateway for this project is turned off. Ask a project admin to turn it on." (Claude shows "The connector's server returned an error." instead)
+- Members can't connect new apps through it, and **Home** shows no MCP URL for it
+
+To turn it back on, select **Enable** on the same menu. If the managed MCP gateway was off for less than your organization's [**Session Length**](/documentation/platform/agent-vault/sessions#app-sessions), connected apps work again without members connecting them again. If it was off for longer, members sign in from the app again.
+
+To remove an app's access for good, [disconnect the app](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
+
+If you self-host Infisical, you can turn the managed MCP gateway off in every project on your instance by setting [`AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED`](/self-hosting/configuration/envars#param-agent-vault-managed-mcp-gateway-enabled) to `false`.
+
+### Limits
+
+The managed MCP gateway limits each tool call:
+
+- **Reply size:** A tool's reply can be up to 2 MB
+- **Time:** A tool call can run for up to 5 minutes
+
+If a call goes over either limit, the app gets an error such as "Couldn't reach the linear MCP server. Try again in a moment." The MCP server may still have run the tool. Check before you repeat a call that changes something.
+
+If the MCP gateway gets too many calls at once, the app gets one of these messages:
+
+- "The MCP gateway is busy. Try again in a moment."
+- "Too many tool calls are running for this sign-in. Try again when one finishes."
+
+On Infisical Cloud, the managed MCP gateway also limits the number of requests it accepts from each organization per minute. If your organization's apps go over that limit, the apps get "Too many requests to this MCP gateway. Try again in a minute."
+
+## Run your own MCP gateway
+
+Run your own MCP gateway with the Infisical CLI if:
+
+- An MCP server is on a private network that Infisical can't reach
+- You don't want tool calls and their results to pass through Infisical
+- An MCP server needs a [protocol session](#services-you-cant-use), which the managed MCP gateway doesn't support
+
+### Prerequisites
+
+- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in the Agent Vault project
+- A domain you control, such as `mcp.acme.com`, that apps can reach over HTTPS from the internet
+
+### Create an MCP gateway
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **MCP Gateways** and select **Create MCP Gateway**.
+  </Step>
+  <Step>
+    Enter a **Name** and the **Public URL** that apps reach the MCP gateway at, such as `https://mcp.acme.com`. Enter `https://` and the host with no path, and include the port if it isn't `443`, such as `https://mcp.acme.com:8443`. Each MCP gateway in the organization needs its own public URL.
+  </Step>
+  <Step>
+    Select **Create**, then copy one of the start commands from the dialog. The dialog shows the MCP gateway's token only once.
+  </Step>
+</Steps>
+
+Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL. Once the MCP gateway has connected to Infisical, members can copy the MCP URL by selecting their app on **Home** and picking the MCP gateway.
+
+### Start the MCP gateway
+
+Start the MCP gateway with [`infisical agent-vault mcp-gateway`](/cli/reference#agent-vault-mcp-gateway) and its token:
+
+```bash inline
+INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> \
+infisical agent-vault mcp-gateway \
+  --domain <your-instance-url> \
+  --tls-enabled=false
+```
+
+The MCP gateway listens on port `17324`. If you run the MCP gateway with Docker or Kubernetes, publish that port from the container. With Kubernetes, expose the port with a Service and your ingress or load balancer as well.
+
+| Flag | Environment variable | Description |
+|---|---|---|
+| `--port` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_PORT` | The port that apps connect to (default `17324`) |
+| `--listen-host` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_LISTEN_HOST` | The host name or IP address the port listens on, such as `127.0.0.1`. Defaults to all interfaces |
+| `--tls-cert` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT` | A certificate for the public URL's host, to serve TLS on the port. Pass it with `--tls-key`. The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file |
+| `--tls-key` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY` | The private key for `--tls-cert`. Prefer the environment variable, which keeps the key off the command line |
+| `--tls-enabled` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED` | Serves TLS on the port (default `true`). Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator. The MCP gateway starts only with `--tls-cert` and `--tls-key`, or with `--tls-enabled=false` |
+| `--mcp-gateway-token` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN` | The MCP gateway's token. Prefer the environment variable, which keeps the token off the command line |
+
+For the MCP gateway's other flags, such as the data directory and logging, check out the [`agent-vault mcp-gateway` CLI reference](/cli/reference#agent-vault-mcp-gateway).
+
+You can run an MCP gateway and a proxy on the same host. Each one needs its own token.
+
+### Make the public URL reachable
+
+Claude and ChatGPT connect to the public URL from Anthropic's and OpenAI's servers, so the public URL has to reach the MCP gateway's port from the internet, over HTTPS. If you start the MCP gateway with `--tls-enabled=false`, the port serves plain HTTP. Put TLS in front of the port in one of these ways:
+
+<Tabs>
+  <Tab title="Your own domain">
+    Point the domain at the machine that runs the MCP gateway, and serve TLS for the domain in one of these ways:
+
+    - Put a reverse proxy or load balancer with a certificate for the domain in front of port `17324` and forward requests to the port over HTTP
+    - Have the MCP gateway serve TLS itself, by starting it with [`--tls-cert` and `--tls-key`](#start-the-mcp-gateway) in place of `--tls-enabled=false`
+
+    If the MCP gateway serves TLS on a port other than `443`, include the port in the public URL, such as `https://mcp.acme.com:8443`. You can also start the MCP gateway with `--port 443`.
+  </Tab>
+  <Tab title="Cloudflare Tunnel">
+    A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) makes the public URL reach the MCP gateway without opening a port on the machine.
+
+    <Steps>
+      <Step>
+        In Cloudflare, create a tunnel and run its connector on the machine that runs the MCP gateway.
+      </Step>
+      <Step>
+        Add a published application route with the public URL's host, such as `mcp.acme.com`, and set **Service URL** to the MCP gateway's port, such as `http://localhost:17324`.
+      </Step>
+      <Step>
+        Start the MCP gateway with `--listen-host 127.0.0.1`, so the port is reachable only through the tunnel. With Docker, publish the port on the host's loopback address instead, such as `-p 127.0.0.1:17324:17324`.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+### Verify the MCP gateway
+
+To check that the public URL reaches the MCP gateway, request the MCP gateway's sign-in details:
+
+```bash inline
+curl https://mcp.acme.com/.well-known/oauth-protected-resource/mcp
+```
+
+The response names the MCP URL and your Infisical instance:
+
+```json inline
+{
+  "authorization_servers": ["https://app.infisical.com/api/v1/agent-vault/mcp/oauth"],
+  "bearer_methods_supported": ["header"],
+  "resource": "https://mcp.acme.com/mcp",
+  "resource_name": "Infisical Agent Vault"
+}
+```
+
+<Check>
+  Members of the project can now copy the MCP URL by selecting their app on **Home** and picking the MCP gateway. To add it to an app, they follow the guide for the app, such as [Claude Code](/documentation/platform/agent-vault/guides/claude-code).
+</Check>
+
+### Settings
+
+To change these settings, select **Edit Settings** on the MCP gateway's menu on the **MCP Gateways** page:
+
+- **Public URL:** the address that apps reach the MCP gateway at
+- **Poll interval:** how often the MCP gateway refreshes its settings from Infisical, in seconds (default `60`)
+
+To revoke an MCP gateway's access or delete it, select **Revoke Access** or **Delete** on its menu on the **MCP Gateways** page.
+
+These changes affect apps that members already connected through the MCP gateway:
+
+- **Changing the public URL:** disconnects the apps, and members connect them again with the new MCP URL
+- **Revoking access:** apps stop working until you [rotate the token](#rotate-the-token) and restart the MCP gateway with it, and then work again without members allowing them again
+- **Deleting the MCP gateway:** disconnects the apps, and members connect them again through another MCP gateway
+
+#### Rotate the token
+
+Select **Rotate MCP Gateway Token** on the MCP gateway's menu, then restart the MCP gateway with the new token. The old token stops working right away.
+
+## Choose which apps can connect
+
+Admins of the project choose which apps members can connect to it. Until an admin turns an app off, members can connect any app.
+
+<Note>
+You can choose which apps can connect only in the new UI. To switch, go to **Personal Settings** > **General** and select **Switch to new UI**. If you stay on the classic UI, use the API.
+</Note>
+
+<Tabs>
+  <Tab title="Dashboard">
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Administration** > **Access control** > **Applications** and select **Allowed apps**.
+      </Step>
+      <Step>
+        Turn each app on or off: Claude, Claude Code, ChatGPT, Codex, VS Code, and **Other apps**, which covers every app that isn't in the list.
+      </Step>
+      <Step>
+        If you turned an app off, select **Turn off** to confirm.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Update allowed apps](/api-reference/endpoints/agent-vault-settings/update-allowed-apps) endpoint with only the apps you want to change. Name each app by its key: `claude`, `claude-code`, `chatgpt`, `codex`, or `vscode`. Set `allowOtherApps` to turn **Other apps** on or off.
+
+    ```bash inline
+    curl -X PATCH "https://app.infisical.com/api/v1/agent-vault/settings/allowed-apps?projectId=<project-id>" \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{"apps": {"chatgpt": false}, "allowOtherApps": false}'
+    ```
+
+    To see whether each app is allowed, call the [Get allowed apps](/api-reference/endpoints/agent-vault-settings/get-allowed-apps) endpoint.
+  </Tab>
+</Tabs>
+
+**Other apps** also covers OAuth applications your organization registered. If Infisical adds an app to the list in a later release, that app follows **Other apps** until an admin turns it on or off.
+
+When you turn an app off:
+
+- Connections of that app stop working: right away through the managed MCP gateway, and within one [poll interval](#settings) through your own MCP gateway
+- Members who try to connect the app see that the project doesn't allow the app
+
+<Note>
+Claude Code, Codex, and VS Code finish signing in on the member's own computer, so Infisical can't confirm which program is signing in. Allowing them means trusting the software your members run. Claude and ChatGPT sign in through their own websites, so Infisical can confirm it's them.
+</Note>
+
+## Services apps can use
+
+An app connected through an MCP gateway gets one list with the tools of all the member's MCP services. The list includes the MCP services in every [access bundle](/documentation/platform/agent-vault/access-bundles) granted to the member, directly or through a group, and services the member gets access to later. For a member with the **Admin** role, the list has every MCP service in the project. Each tool's name is the service's name and the tool's name, joined by two underscores, such as `linear__list_issues`.
+
+Each service's settings still apply:
+
+- [Allowed tools](/documentation/platform/agent-vault/mcp-servers#allowed-tools): the list leaves out tools you didn't allow, and the MCP gateway refuses calls to them (a change applies within a minute, or within one [poll interval](#settings) on your own MCP gateway)
+- [Hooks](/documentation/platform/agent-vault/hooks): the MCP gateway asks the service's hook about each tool call
+- [Member-provided credentials](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials): the app uses the member's own credential, and until the member sets up the credential on the **Services** page:
+  - The managed MCP gateway leaves the service's tools out of the list
+  - Your own MCP gateway lists one tool for the service, such as `linear__connect`, that tells the member how to set up the credential
+
+### Services you can't use
+
+MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through an MCP gateway, and the **Services** page marks them **Not Available to Apps**. HTTP API, database, and SSH services aren't available through an MCP gateway either. Agents that you run can still use all of these services through a proxy.
+
+Some MCP servers need a protocol session: they refuse requests until the client sends `initialize`, then expect the session ID they returned on every request. The managed MCP gateway doesn't support these servers, and apps that connect through it don't get the servers' tools. To use one of these servers from apps, [run your own MCP gateway](#run-your-own-mcp-gateway).
+
+## App sessions
+
+Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app [loses access](/documentation/platform/agent-vault/sessions#access-changes) the same way the member's other sessions do.
+
+To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Applications**:
+
+- Members find the apps they connected under **My resources** > **Applications**
+- Admins find every member's apps under **Administration** > **Access control** > **Applications**
+
+Admins also see each app connection as a session on the **Sessions** page.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="The managed MCP gateway shows Unavailable">
+    Hover over **Unavailable** on the **MCP Gateways** page to see the reason:
+
+    - **"MCP gateways are only available in the parent organization's projects, not in a sub-organization.":** use a project of the parent organization
+    - **"An MCP gateway needs this Infisical instance's public address, which apps sign in at.":** set `SITE_URL` on the Infisical server
+    - **"An MCP gateway needs Infisical to be reachable over HTTPS, since apps sign in there.":** set `SITE_URL` to an `https://` address
+  </Accordion>
+  <Accordion title="Apps report that the MCP gateway for this project is turned off">
+    An admin [turned off the managed MCP gateway](#turn-the-managed-mcp-gateway-off). Select **Enable** on its menu on the **MCP Gateways** page.
+  </Accordion>
+  <Accordion title="Saving your MCP gateway's settings fails">
+    Infisical shows the reason in the dialog:
+
+    - **"Enter only the https address, with no path, such as https://mcp.example.com.":** remove the path, such as `/mcp`, from **Public URL**
+    - **"Each MCP gateway needs its own public URL.":** an MCP gateway in the project that the message names already uses this public URL, so pick a different one
+    - **"An MCP gateway needs this Infisical instance's public address, which apps sign in at.":** set `SITE_URL` on the Infisical server
+    - **"An MCP gateway needs Infisical to be reachable over HTTPS, since apps sign in there.":** set `SITE_URL` to an `https://` address
+    - **"MCP gateways are only available in the parent organization's projects, not in a sub-organization.":** create the MCP gateway in a project of the parent organization
+  </Accordion>
+  <Accordion title="Your MCP gateway won't start">
+    - **"This token belongs to a proxy.":** you passed a proxy's token, so use the MCP gateway's token, or start the proxy with [`infisical agent-vault proxy`](/cli/reference#agent-vault-proxy)
+    - **"Infisical doesn't accept this MCP gateway token.":** the token was rotated or the MCP gateway's access was revoked, or `--domain` points at another Infisical instance. [Rotate the token](#rotate-the-token) and start the MCP gateway with the new one, with `--domain` set to your instance
+    - **The MCP gateway asks for `--tls-cert` and `--tls-key`:** pass a certificate and key, or `--tls-enabled=false` if a TLS terminator serves TLS in front of the port
+  </Accordion>
+  <Accordion title="The public URL returns a 404">
+    If the response is `Not found. The MCP URL is ...`, the MCP gateway is answering and the request used the wrong path, so use the MCP URL it names.
+  </Accordion>
+  <Accordion title="The public URL doesn't answer">
+    Check that the MCP gateway is running and logged that it's listening, and that your reverse proxy, load balancer, or tunnel forwards the public URL's host to its port.
+  </Accordion>
+  <Accordion title="Apps report that your MCP gateway can't serve requests right now">
+    Infisical doesn't accept the MCP gateway's token. [Rotate the token](#rotate-the-token) and restart the MCP gateway with the new one.
+  </Accordion>
+</AccordionGroup>
+
+If a member can't connect an app, the troubleshooting section of the app's guide, such as [the Claude app](/documentation/platform/agent-vault/guides/claude#troubleshooting), lists each message the member can see and how to fix it.

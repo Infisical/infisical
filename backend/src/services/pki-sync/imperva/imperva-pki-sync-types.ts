@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TImpervaConnection } from "@app/services/app-connection/imperva/imperva-connection-types";
+import { TImpervaConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateImpervaPkiSyncSchema,

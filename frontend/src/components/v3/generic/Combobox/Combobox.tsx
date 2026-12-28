@@ -1,6 +1,13 @@
 import * as React from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { CheckIcon, ChevronDownIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  Loader2Icon,
+  PlusIcon,
+  XIcon
+} from "lucide-react";
 
 import { cn } from "../../utils";
 import {
@@ -9,6 +16,7 @@ import {
 } from "../../utils/overlay-layer";
 import { useScrollEdges } from "../../utils/useScrollEdges";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../Dialog";
+import { IconButton } from "../IconButton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../Sheet";
 import { getComboboxInputAriaLabel } from "./combobox-accessibility";
 import {
@@ -69,6 +77,8 @@ type ComboboxDialogCreationConfig<TOption> = ComboboxFormCreationConfig<TOption>
   mode: "dialog";
   title: React.ReactNode;
   description: React.ReactNode;
+  /** A back control before the title, for a form reached from a picker inside the dialog. */
+  back?: { label: string; onClick: () => void; isDisabled?: boolean };
 };
 
 type ComboboxSheetCreationConfig<TOption> = ComboboxFormCreationConfig<TOption> & {
@@ -885,7 +895,22 @@ const ComboboxCreationOverlay = <TOption,>({
         onSubmit={(event) => event.stopPropagation()}
       >
         <DialogHeader>
-          <DialogTitle>{creation.title}</DialogTitle>
+          {creation.back ? (
+            <div className="flex items-center gap-2">
+              <IconButton
+                variant="ghost"
+                size="xs"
+                aria-label={creation.back.label}
+                isDisabled={creation.back.isDisabled}
+                onClick={creation.back.onClick}
+              >
+                <ChevronLeftIcon />
+              </IconButton>
+              <DialogTitle>{creation.title}</DialogTitle>
+            </div>
+          ) : (
+            <DialogTitle>{creation.title}</DialogTitle>
+          )}
           <DialogDescription>{creation.description}</DialogDescription>
         </DialogHeader>
         {creation.renderForm({ initialInput, complete, cancel })}

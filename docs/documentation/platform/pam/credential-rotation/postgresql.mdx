@@ -15,7 +15,7 @@ The rotation account needs permission to change the target role's password:
 
 For example, to create a rotation role and a role for it to rotate:
 
-```sql
+```sql inline
 -- the role that Infisical signs in as to rotate passwords
 CREATE ROLE infisical_rotator WITH LOGIN PASSWORD '<temporary-password>' CREATEROLE;
 
@@ -25,7 +25,7 @@ CREATE ROLE app_user WITH LOGIN PASSWORD '<temporary-password>';
 
 On PostgreSQL 16 and later, a `CREATEROLE` role can only change the password of a role it has `ADMIN OPTION` on. Grant it with:
 
-```sql
+```sql inline
 GRANT app_user TO infisical_rotator WITH ADMIN OPTION;
 ```
 
@@ -35,6 +35,6 @@ Add both roles to Infisical PAM as PostgreSQL accounts with the same host and po
 
 Infisical signs in as the rotation account, using the account's connection details and SSL settings, and runs:
 
-```sql
+```sql inline
 ALTER USER "<target-role>" WITH PASSWORD '<generated-password>';
 ```

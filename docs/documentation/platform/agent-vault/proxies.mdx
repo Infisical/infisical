@@ -3,6 +3,8 @@ title: "Proxies"
 description: "Run the proxy that attaches credentials to your agents' requests."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A proxy intercepts your agents' requests to the APIs they call, then attaches the necessary API credential to each request that matches a [service](/documentation/platform/agent-vault/services). You can run one proxy on its own host that several agents share, or a separate proxy for each agent, such as in a sidecar container.
 
 You create a proxy in an [Agent Vault project](/documentation/platform/agent-vault/projects), start it with the proxy token that Infisical shows you, and change its settings in Infisical afterwards. You can run the same proxy on as many machines as you need with one token, such as several machines behind a [load balancer](#high-availability).
@@ -36,6 +38,8 @@ Over either connection, the proxy attaches credentials to HTTP/1.1 requests, ove
 
 If an API offers both WebSocket connections and plain HTTPS requests, configure the agent to use the HTTPS requests. Many SDKs fall back to HTTPS when a WebSocket connection fails.
 
+Apps that you don't run, such as Claude and ChatGPT, connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) instead of a proxy.
+
 ## Create a proxy and start it
 
 <Steps>
@@ -65,14 +69,14 @@ The commands look like this:
 
 <Tabs>
   <Tab title="CLI">
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
     infisical agent-vault proxy \
       --domain <your-instance-url>
     ```
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker run -d --name agent-vault-proxy \
       -p 17323:17323 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -134,13 +138,13 @@ The commands look like this:
   <Tab title="systemd">
     Save the token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -197,7 +201,7 @@ Use **Service hosts only** if the proxy can reach systems that agents shouldn't 
 
 If the policy blocks a request, the proxy still accepts the connection and completes the TLS handshake, so the agent gets a 403 response instead of a connection error. The response body is JSON with an error code, the reason, and a hint for the agent:
 
-```text
+```text inline
 HTTP/1.1 403 Forbidden
 Content-Type: application/json
 X-Agent-Vault-Decision: blocked
@@ -220,6 +224,8 @@ For an [MCP service that allows only some tools](/documentation/platform/agent-v
 - A call to a tool the service doesn't allow. The agent gets an MCP error that names the tool
 - A request the proxy can't read to check which tools it calls, such as a compressed body, a body in a character set other than UTF-8, or JSON that isn't a valid MCP message or doesn't match its `Mcp-Method` and `Mcp-Name` headers. The proxy also blocks a request with a body that isn't a `POST`. The agent gets a 400
 - A request with a body larger than 32 MiB. The agent gets a 413
+
+For a service with response masking ([HTTP](/documentation/platform/agent-vault/http-apis#response-masking), [MCP](/documentation/platform/agent-vault/mcp-servers#response-masking)), the proxy also withholds a response it can't mask, such as one larger than 32 MiB. The agent gets a 502 with the `response_unmaskable` error code.
 
 ### Exceptions
 

@@ -4,6 +4,8 @@ sidebarTitle: "MySQL"
 description: "Learn how to configure a MySQL Connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical supports connecting to MySQL using a database role.
 
 ## Configure a MySQL role for Infisical
@@ -11,7 +13,7 @@ Infisical supports connecting to MySQL using a database role.
 <Steps>
     <Step title="Create a Role">
         Infisical recommends creating a designated role in your MySQL database for your connection.
-        ```SQL
+        ```SQL inline
         -- create user role
         CREATE USER 'infisical_role'@'%' IDENTIFIED BY 'my-password';
         ```
@@ -24,7 +26,7 @@ Infisical supports connecting to MySQL using a database role.
         <Tabs>
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to alter other users' passwords:
-                ```SQL
+                ```SQL inline
                 -- enable permissions to alter login credentials
                 GRANT CREATE USER ON *.* TO 'infisical_role'@'%';
 

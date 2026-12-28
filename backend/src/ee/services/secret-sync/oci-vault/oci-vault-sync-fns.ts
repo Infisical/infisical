@@ -1,7 +1,7 @@
 import * as secrets from "oci-secrets";
 import * as vault from "oci-vault";
 
-import { getOCIProvider } from "@app/ee/services/app-connections/oci";
+import { OciClient } from "@app/domains/domains";
 import {
   TCreateOCIVaultVariable,
   TDeleteOCIVaultVariable,
@@ -123,7 +123,7 @@ export const OCIVaultSyncFns = {
       destinationConfig: { compartmentOcid, vaultOcid, keyOcid }
     } = secretSync;
 
-    const provider = await getOCIProvider(connection);
+    const provider = await new OciClient(connection).authProvider();
     const variables = await listOCIVaultVariables({ provider, compartmentId: compartmentOcid, vaultId: vaultOcid });
 
     // Throw an error if any keys are updating in OCI vault to prevent skipped updates
@@ -262,7 +262,7 @@ export const OCIVaultSyncFns = {
       destinationConfig: { compartmentOcid, vaultOcid }
     } = secretSync;
 
-    const provider = await getOCIProvider(connection);
+    const provider = await new OciClient(connection).authProvider();
     const variables = await listOCIVaultVariables({
       provider,
       compartmentId: compartmentOcid,
@@ -294,7 +294,7 @@ export const OCIVaultSyncFns = {
       destinationConfig: { compartmentOcid, vaultOcid }
     } = secretSync;
 
-    const provider = await getOCIProvider(connection);
+    const provider = await new OciClient(connection).authProvider();
     return listOCIVaultVariables({ provider, compartmentId: compartmentOcid, vaultId: vaultOcid, onlyActive: true });
   }
 };

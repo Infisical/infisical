@@ -4,6 +4,8 @@ sidebarTitle: "Security"
 description: "Infisical's security model includes many considerations and initiatives."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 As a security infrastructure platform dealing with highly-sensitive data, Infisical follows a robust security model with the goal of ensuring the security and integrity of all its managed data and associated components.
 
 As part of the security model, data at rest and in transit must be secure from eavesdropping or tampering, clients must be authenticated and authorized to access data, and all operations in the platform are audited and can be traced back to their source.
@@ -81,25 +83,6 @@ Infisical employs a multilayer encryption architecture where keys are organized 
 The following diagram illustrates Infisical's key hierarchy, showing how encryption keys are organized and how they protect data at different levels of the platform.
 
 ```mermaid
-%%{init: {
-  'theme': 'base',
-  'themeVariables': {
-    'primaryColor': '#ECF26D',
-    'primaryTextColor': '#000000',
-    'primaryBorderColor': '#000000',
-    'lineColor': '#000000',
-    'secondaryColor': '#F5F5F5',
-    'tertiaryColor': '#FFFFFF',
-    'background': '#FFFFFF',
-    'mainBkg': '#FFFFFF',
-    'nodeBorder': '#000000',
-    'clusterBkg': '#FAFAFA',
-    'clusterBorder': '#000000',
-    'titleColor': '#000000',
-    'edgeLabelBackground': '#FFFFFF'
-  }
-}}%%
-
 flowchart LR
     subgraph INSTANCE["Infisical Instance"]
         direction LR
@@ -216,7 +199,7 @@ Project data keys can optionally be managed by an external KMS instead of the In
 <Tip>
 When a project is configured to use an [External KMS](/documentation/platform/kms-configuration/overview), the encryption flow differs slightly:
 
-Instead of the Internal KMS Root Key decrypting the project data key, the encrypted data key is sent to the external KMS provider (e.g., AWS KMS, GCP KMS) for decryption. The external KMS performs the key unwrapping operation and returns the plaintext data key, which is then used for the AES-256-GCM encryption/decryption of the actual data. This approach ensures that the project's root of trust lies with the external KMS, giving organizations full control over key access policies and audit logging at the KMS level.
+Instead of the Internal KMS Root Key decrypting the project data key, the encrypted data key is sent to the external KMS provider (e.g., AWS KMS, GCP KMS, Azure Key Vault) for decryption. The external KMS performs the key unwrapping operation and returns the plaintext data key, which is then used for the AES-256-GCM encryption/decryption of the actual data. This approach ensures that the project's root of trust lies with the external KMS, giving organizations full control over key access policies and audit logging at the KMS level.
 </Tip>
 
 ### Key generation
@@ -231,6 +214,7 @@ Supported external KMS providers include:
 - [AWS KMS](/documentation/platform/kms-configuration/aws-kms)
 - [AWS CloudHSM](/documentation/platform/kms-configuration/aws-hsm)
 - [GCP KMS](/documentation/platform/kms-configuration/gcp-kms)
+- [Azure Key Vault](/documentation/platform/kms-configuration/azure-key-vault)
 
 For detailed configuration instructions, see the [KMS Configuration documentation](/documentation/platform/kms-configuration/overview).
 

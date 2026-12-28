@@ -13,7 +13,7 @@
             namespace: default
           ```
 
-          ```bash
+          ```bash inline
           kubectl apply -f infisical-reviewer-service-account.yaml
           ```
         </Step>
@@ -37,7 +37,7 @@
               namespace: default
           ```
 
-          ```bash
+          ```bash inline
           kubectl apply -f infisical-reviewer-cluster-role-binding.yaml
           ```
         </Step>
@@ -55,13 +55,13 @@
               kubernetes.io/service-account.name: "infisical-token-reviewer"
           ```
 
-          ```bash
+          ```bash inline
           kubectl apply -f service-account-reviewer-token.yaml
           ```
 
           Link the secret to the reviewer service account:
 
-          ```bash
+          ```bash inline
           kubectl patch serviceaccount infisical-token-reviewer \
             -p '{'{'}"secrets": [{'{'}"name": "infisical-token-reviewer-token"{'}'}]{'}'}' \
             -n default
@@ -69,7 +69,7 @@
 
           Retrieve the token reviewer JWT:
 
-          ```bash
+          ```bash inline
           kubectl get secret infisical-token-reviewer-token \
             -n default \
             -o=jsonpath='{'{'}.data.token{'}'}' | base64 --decode
@@ -126,7 +126,7 @@
             namespace: default
           ```
 
-          ```bash
+          ```bash inline
           kubectl apply -f infisical-service-account.yaml
           ```
         </Step>
@@ -145,13 +145,13 @@
               kubernetes.io/service-account.name: "infisical-service-account"
           ```
 
-          ```bash
+          ```bash inline
           kubectl apply -f infisical-service-account-token.yaml
           ```
 
           Patch the service account with the newly created service account token:
 
-          ```bash
+          ```bash inline
           kubectl patch serviceaccount infisical-service-account \
             -p '{'{'}"secrets": [{'{'}"name": "infisical-service-account-token"{'}'}]{'}'}' \
             -n default

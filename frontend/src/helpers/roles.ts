@@ -1,3 +1,4 @@
+import { Project, ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, TOrgRole } from "@app/hooks/api/roles/types";
 
 export enum OrgMembershipRole {
@@ -16,6 +17,17 @@ export const findOrgMembershipRole = (roles: TOrgRole[], roleIdOrSlug: string) =
   isCustomOrgRole(roleIdOrSlug)
     ? roles.find((r) => r.id === roleIdOrSlug)
     : roles.find((r) => r.slug === roleIdOrSlug);
+
+export const findProjectDefaultRole = <T extends { id: string; slug: string }>(
+  roles: T[],
+  project?: Pick<Project, "type" | "defaultMembershipRole">
+) => {
+  if (project?.type !== ProjectType.SecretManager) return undefined;
+  const { defaultMembershipRole } = project;
+  return isCustomProjectRole(defaultMembershipRole)
+    ? roles.find((r) => r.id === defaultMembershipRole)
+    : roles.find((r) => r.slug === defaultMembershipRole);
+};
 
 // PAM has no externally visible project, so the generic project role copy ("...over a project") does
 // not apply. These describe the product roles in PAM's own terms.
@@ -46,6 +58,29 @@ export const AGENT_VAULT_PRODUCT_ROLE_OPTIONS = [
   }
 ];
 
+export const IAC_PRODUCT_ROLE_OPTIONS = [
+  {
+    value: ProjectMembershipRole.Admin,
+    label: "Admin",
+    description: "Full administrative access over this project"
+  },
+  {
+    value: ProjectMembershipRole.IacOperator,
+    label: "Operator",
+    description: "Start, confirm and cancel runs, and manage Terraform variables and state locks"
+  },
+  {
+    value: ProjectMembershipRole.IacPlanner,
+    label: "Planner",
+    description: "Start plans and read their results, without applying them"
+  },
+  {
+    value: ProjectMembershipRole.Viewer,
+    label: "Viewer",
+    description: "Read runs, state and settings"
+  }
+];
+
 export const formatProjectRoleName = (role: string, customRoleName?: string) => {
   switch (role) {
     case ProjectMembershipRole.Admin:
@@ -60,6 +95,10 @@ export const formatProjectRoleName = (role: string, customRoleName?: string) => 
       return customRoleName ?? role;
     case ProjectMembershipRole.KmsCryptographicOperator:
       return "Cryptographic Operator";
+    case ProjectMembershipRole.IacOperator:
+      return "Operator";
+    case ProjectMembershipRole.IacPlanner:
+      return "Planner";
     default:
       return role;
   }

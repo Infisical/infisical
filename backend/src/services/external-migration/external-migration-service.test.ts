@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { HcVaultClient } from "@app/domains/platform/app-connections/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { SecretProtectionType } from "../secret/secret-types";
@@ -9,21 +10,17 @@ import { externalMigrationServiceFactory } from "./external-migration-service";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 
-vi.mock("../app-connection/hc-vault", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../app-connection/hc-vault")>();
-  return {
-    ...actual,
-    getHCVaultSecretsForPaths: vi.fn((_namespace: string, _mountPath: string, vaultSecretPaths: string[]) =>
-      Promise.resolve(
-        vaultSecretPaths.map((vaultSecretPath) => ({
-          vaultSecretPath,
-          secrets: { [`KEY_${vaultSecretPath.split("/").filter(Boolean).pop()}`]: "value" }
-        }))
-      )
+vi.spyOn(HcVaultClient.prototype, "getSecretsForPaths").mockImplementation(
+  (_namespace: string, _mountPath: string, vaultSecretPaths: string[]) =>
+    Promise.resolve(
+      vaultSecretPaths.map((vaultSecretPath) => ({
+        vaultSecretPath,
+        secrets: { [`KEY_${vaultSecretPath.split("/").filter(Boolean).pop()}`]: "value" }
+      }))
     )
-  };
-});
+);
 
 const PROJECT_ID = "project-1";
 const ENVIRONMENT = "prod";
@@ -61,7 +58,7 @@ const buildService = ({ approvalPaths = [] as string[] } = {}) => {
         .fn()
         .mockResolvedValue({ permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }) })
     },
-    appConnectionService: { validateAppConnectionUsageById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
+    connectionAccessService: { connectForProject: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", slug: ENVIRONMENT, name: "Production" }) },
     folderDAL: {
       transaction: vi.fn((cb: (tx: unknown) => unknown) => Promise.resolve(cb({}))),
@@ -88,9 +85,10 @@ const buildService = ({ approvalPaths = [] as string[] } = {}) => {
     secretService: { createManySecretsRaw },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     externalMigrationQueue: { enqueueVaultImportSideEffects: vi.fn().mockResolvedValue(undefined) },
-    gatewayV2Service: {},
-    gatewayV2DAL: {},
-    gatewayPoolService: {},
+    gatewayConnectionService: {},
+    gatewayReadService: {},
+    gatewayRoutingService: {},
+    gatewayAttachService: {},
     userDAL: {}
   };
 

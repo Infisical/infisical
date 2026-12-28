@@ -1,3 +1,4 @@
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
@@ -126,4 +127,5 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
     TDelegatedApprovalServiceFactory,
     "validateConnection" | "assertPlanAllowsPolicyEdit" | "createPolicy" | "updatePolicy" | "deletePolicyByPolicyId"
   >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

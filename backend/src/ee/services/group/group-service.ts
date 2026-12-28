@@ -1,7 +1,11 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { Membership } from "@app/domains/platform/access-control/ce/module";
+import { Actor, Membership, TGroupMemberService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
@@ -12,8 +16,6 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -21,49 +23,29 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { prepareDeletedGroupAlertRecipientCleanup } from "@app/services/alert/alert-recipient-cleanup-fns";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
-import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
-import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGroupDALFactory } from "./group-dal";
-import {
-  addIdentitiesToGroup,
-  addUsersToGroupByUserIds,
-  removeIdentitiesFromGroup,
-  removeUsersFromGroupByUserIds
-} from "./group-fns";
 import { reapDeletedGroupFolderGrants } from "./group-folder-grant-fns";
 import {
   TAddMachineIdentityToGroupDTO,
-  TAddUserToGroupDTO,
   TDeleteGroupDTO,
   TListGroupMachineIdentitiesDTO,
   TListGroupMembersDTO,
   TListGroupProjectsDTO,
   TListGroupUsersDTO,
-  TRemoveMachineIdentityFromGroupDTO,
-  TRemoveUserFromGroupDTO
+  TRemoveMachineIdentityFromGroupDTO
 } from "./group-types";
 import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "./user-group-membership-dal";
 
 type TGroupServiceFactoryDep = {
-  userDAL: Pick<TUserDALFactory, "find" | "findOne" | "findById" | "findUserEncKeyByUserIdsBatch" | "transaction">;
-  identityDAL: Pick<TIdentityDALFactory, "findOne" | "find" | "transaction">;
-  identityGroupMembershipDAL: Pick<
-    TIdentityGroupMembershipDALFactory,
-    "find" | "delete" | "insertMany" | "filterProjectsByIdentityMembership"
-  >;
+  userDAL: Pick<TUserDALFactory, "findById">;
+  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   groupDAL: Pick<
     TGroupDALFactory,
     | "delete"
@@ -76,71 +58,58 @@ type TGroupServiceFactoryDep = {
     | "listAvailableGroups"
     | "getGroupsReferencingGroup"
     | "findGroupActorsAndOrgs"
-    | "findGroupOrgIds"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "getGroupById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "findOne">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
-  orgDAL: Pick<TOrgDALFactory, "findMembership" | "countAllOrgMembers" | "lockActorsForOrgAccess">;
-  userGroupMembershipDAL: Pick<
-    TUserGroupMembershipDALFactory,
-    "findOne" | "delete" | "filterProjectsByUserMembership" | "transaction" | "insertMany" | "find"
-  >;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "delete" | "findLatestProjectKey" | "insertMany">;
+  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "filterProjectsByUserMembership" | "find">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "bumpIdentityRevocationVersion">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals" | "pruneOutOfScopeRecipients">;
+  accessTokenService: Pick<TAccessTokenService, "bumpRevocationVersion">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   eventEmitter: TEventEmitter;
   membershipGroupService: Pick<TMembershipGroupServiceFactory, "detachGroupFromOrg" | "bumpIdentityRevocationVersions">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
+  groupMemberService: Pick<TGroupMemberService, "within">;
 };
 
 export type TGroupServiceFactory = ReturnType<typeof groupServiceFactory>;
 
 export const groupServiceFactory = ({
-  identityDAL,
   membershipDAL,
   identityGroupMembershipDAL,
   userDAL,
   groupDAL,
-  orgDAL,
   userGroupMembershipDAL,
-  projectDAL,
-  projectBotDAL,
-  projectKeyDAL,
   additionalPrivilegeDAL,
   orgPermissionService,
   licenseService,
   usageMeteringService,
-  oidcConfigDAL,
   membershipGroupDAL,
   pamPermissionService,
-  identityAccessTokenService,
-  alertChannelRecipientDAL,
+  accessTokenService,
+  alertRecipientService,
   eventEmitter,
   membershipGroupService,
   pamAccountDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
-  agentVaultPersonalValueDAL
+  agentVaultPersonalValueDAL,
+  groupMemberService
 }: TGroupServiceFactoryDep) => {
   const pamSessionDeps = {
     pamPermissionService,
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   };
 
@@ -169,11 +138,9 @@ export const groupServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const deletedGroup = await groupDAL.transaction(async (tx) => {
-      const finalizeAlertRecipients = await prepareDeletedGroupAlertRecipientCleanup(
-        { userGroupMembershipDAL, alertChannelRecipientDAL },
-        groupId,
-        tx
-      );
+      const finalizeAlertRecipients = await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .prepareDeletedGroupCleanup(groupId);
 
       await reapDeletedGroupFolderGrants(
         { userGroupMembershipDAL, identityGroupMembershipDAL, membershipGroupDAL, additionalPrivilegeDAL },
@@ -417,78 +384,6 @@ export const groupServiceFactory = ({
     return groupDAL.listAvailableGroups(actor.org.id, rootOrgId);
   };
 
-  const addUserToGroup = async ({ id, username, actor }: TAddUserToGroupDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionGroupActions.Edit, subject: OrgPermissionSubjects.Groups });
-
-    // check if group with slug exists
-    const groupMembership = await membershipGroupDAL.getGroupById({
-      scopeData: {
-        scope: AccessScope.Organization,
-        orgId: actor.org.id
-      },
-      groupId: id
-    });
-
-    if (!groupMembership)
-      throw new NotFoundError({
-        message: `Failed to find group with ID ${id}`
-      });
-
-    if (groupMembership.group.orgId !== actor.org.id) {
-      throw new ForbiddenRequestError({
-        message: `Group '${groupMembership.group.slug}' is owned by a parent organization. Its members must be managed from that organization.`
-      });
-    }
-
-    const oidcConfig = await oidcConfigDAL.findOne({
-      orgId: groupMembership.group.orgId,
-      isActive: true
-    });
-
-    if (oidcConfig?.manageGroupMemberships) {
-      throw new BadRequestError({
-        message:
-          "Cannot add user to group: OIDC group membership mapping is enabled - user must be assigned to this group in your OIDC provider."
-      });
-    }
-
-    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
-    const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: groupRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertOutranks({
-      actions: OrgPermissionGroupActions.AddMembers,
-      subject: OrgPermissionSubjects.Groups,
-      held: rolePermissionDetails,
-      message: "Failed to add user to more privileged group"
-    });
-
-    const user = await userDAL.findOne({
-      username
-    });
-    // akhilmhdh: case sensitive email resolution
-    if (!user) throw new NotFoundError({ message: `Failed to find user with username ${username}` });
-
-    const users = await addUsersToGroupByUserIds({
-      group: groupMembership.group,
-      usageMeteringService,
-      userIds: [user.id],
-      userDAL,
-      userGroupMembershipDAL,
-      orgDAL,
-      membershipGroupDAL,
-      projectKeyDAL,
-      projectDAL,
-      projectBotDAL
-    });
-
-    return { user: users[0], group: groupMembership.group };
-  };
-
   // Joining/leaving this group changes the identity's effective org
   // access only in orgs where the group holds a membership row and the identity
   // has no direct access.
@@ -559,98 +454,28 @@ export const groupServiceFactory = ({
       throw new NotFoundError({ message: `Identity with id ${identityId} is not part of the organization` });
     }
 
-    const identities = await addIdentitiesToGroup({
-      group: groupMembership.group,
-      usageMeteringService,
-      identityIds: [identityId],
-      identityDAL,
-      membershipDAL,
-      identityGroupMembershipDAL,
-      orgDAL
+    const { group } = groupMembership;
+    await groupDAL.transaction(async (tx) => {
+      const added = await groupMemberService.within(sealKnexTransaction(tx)).addMembers({
+        group: { id: group.id, orgId: group.orgId, rootOrgId: actor.org.rootOrgId },
+        members: [{ actor: Actor.identity(identityId), isPending: false }]
+      });
+      if (!added.length) {
+        throw new BadRequestError({ message: `Identity is already part of the group ${group.slug}` });
+      }
     });
+    // This identity may now be in a secret-manager or PAM project through this group.
+    usageMeteringService.emit(group.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(group.orgId, Meter.PamIdentities);
 
     // Gaining a group can restore the identity's effective org access, so cached
     // membership denies must re-check. Skipped when the group grants no org the
     // identity lacks directly.
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
-    return { identity: identities[0], group: groupMembership.group };
-  };
-
-  const removeUserFromGroup = async ({ id, username, actor }: TRemoveUserFromGroupDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionGroupActions.Edit, subject: OrgPermissionSubjects.Groups });
-
-    // check if group with slug exists
-    const groupMembership = await membershipGroupDAL.getGroupById({
-      scopeData: {
-        scope: AccessScope.Organization,
-        orgId: actor.org.id
-      },
-      groupId: id
-    });
-
-    if (!groupMembership)
-      throw new NotFoundError({
-        message: `Failed to find group with ID ${id}`
-      });
-
-    if (groupMembership.group.orgId !== actor.org.id) {
-      throw new ForbiddenRequestError({
-        message: `Group '${groupMembership.group.slug}' is owned by a parent organization. Its members must be managed from that organization.`
-      });
-    }
-
-    const oidcConfig = await oidcConfigDAL.findOne({
-      orgId: groupMembership.group.orgId,
-      isActive: true
-    });
-
-    if (oidcConfig?.manageGroupMemberships) {
-      throw new BadRequestError({
-        message:
-          "Cannot remove user from group: OIDC group membership mapping is enabled - user must be removed from this group in your OIDC provider."
-      });
-    }
-
-    const groupRoles = Membership.boundedSlugsOf(groupMembership.roles);
-    const rolePermissionDetails = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: groupRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertOutranks({
-      actions: OrgPermissionGroupActions.RemoveMembers,
-      subject: OrgPermissionSubjects.Groups,
-      held: rolePermissionDetails,
-      message: "Failed to delete user from more privileged group"
-    });
-
-    const user = await userDAL.findOne({ username });
-    if (!user) throw new NotFoundError({ message: `Failed to find user with username ${username}` });
-
-    const { users, sendPamCancellations } = await removeUsersFromGroupByUserIds({
-      group: groupMembership.group,
-      usageMeteringService,
-      userIds: [user.id],
-      actorId: actor.principal.id,
-      userGroupMembershipDAL,
-      identityGroupMembershipDAL,
-      agentVaultPersonalValueDAL,
-      membershipGroupDAL,
-      groupDAL,
-      projectKeyDAL,
-      additionalPrivilegeDAL,
-      alertChannelRecipientDAL,
-      eventEmitter,
-      ...pamSessionDeps
-    });
-    sendPamCancellations();
-
-    return { user: users[0], group: groupMembership.group };
+    return { identity: { id: identityId }, group: groupMembership.group };
   };
 
   const removeMachineIdentityFromGroup = async ({ id, identityId, actor }: TRemoveMachineIdentityFromGroupDTO) => {
@@ -700,30 +525,26 @@ export const groupServiceFactory = ({
       throw new NotFoundError({ message: `Identity with id ${identityId} is not part of the organization` });
     }
 
-    const { identities, sendPamCancellations } = await removeIdentitiesFromGroup({
-      group: groupMembership.group,
-      usageMeteringService,
-      identityIds: [identityId],
-      actorId: actor.principal.id,
-      identityDAL,
-      membershipDAL,
-      groupDAL,
-      identityGroupMembershipDAL,
-      userGroupMembershipDAL,
-      agentVaultPersonalValueDAL,
-      additionalPrivilegeDAL,
-      eventEmitter,
-      ...pamSessionDeps
+    const { group } = groupMembership;
+    await groupDAL.transaction(async (tx) => {
+      const removed = await groupMemberService
+        .within(sealKnexTransaction(tx))
+        .removeMembers({ groupId: group.id, actors: [Actor.identity(identityId)] });
+      if (!removed.length) {
+        throw new ForbiddenRequestError({ message: `Machine identities are not part of the group ${group.slug}` });
+      }
     });
-    sendPamCancellations();
+    // This identity may have left a secret-manager or PAM project it only reached through this group.
+    usageMeteringService.emit(group.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(group.orgId, Meter.PamIdentities);
 
     // Losing a group can remove the identity's effective org access. Skipped when
     // the group granted no org the identity lacks directly
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
-    return { identity: identities[0], group: groupMembership.group };
+    return { identity: { id: identityId }, group: groupMembership.group };
   };
 
   return {
@@ -733,9 +554,7 @@ export const groupServiceFactory = ({
     listGroupMembers,
     listGroupProjects,
     listAvailableGroups,
-    addUserToGroup,
     addMachineIdentityToGroup,
-    removeUserFromGroup,
     removeMachineIdentityFromGroup
   };
 };

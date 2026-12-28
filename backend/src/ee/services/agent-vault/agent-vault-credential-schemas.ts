@@ -4,6 +4,8 @@ import { z } from "zod";
 import type {
   TAgentVaultOauthConfig,
   TAgentVaultOauthMemberConfig,
+  TAgentVaultOauthServiceConfig,
+  TAgentVaultOauthServiceNotConnectedConfig,
   TAgentVaultOauthVariableCredentialConfig
 } from "../agent-vault-oauth/agent-vault-oauth-types";
 import { AgentVaultCredentialType } from "./agent-vault-enums";
@@ -81,11 +83,13 @@ export const AgentVaultCredentialConfigSchema = z.discriminatedUnion("type", [
   AgentVaultSshKeyConfigSchema.extend({ type: z.literal(AgentVaultCredentialType.SshKey) })
 ]);
 
-// OAuth's config is written whole from a completed authorization (or, when each member signs in, from discovery) and
-// patched by refresh, never parsed from a request, so it has a type rather than a schema.
+// OAuth's config is written whole from a completed authorization, imported tokens or settings checked by the service
+// (or, when each member signs in, from discovery) and patched by refresh, so it has a type rather than a schema.
 export type TAgentVaultCredentialConfig =
   | z.infer<typeof AgentVaultCredentialConfigSchema>
   | TAgentVaultOauthConfig
+  | TAgentVaultOauthServiceConfig
+  | TAgentVaultOauthServiceNotConnectedConfig
   | TAgentVaultOauthMemberConfig
   | TAgentVaultOauthVariableCredentialConfig;
 

@@ -5,33 +5,31 @@ import pLimit from "p-limit";
 import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  APP_CONNECTION_NAME_MAP,
+  toSshExecCredentials,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TCertificateScanRequest,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { asNonSharedBuffer } from "@app/lib/fn";
-import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "@app/services/app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { toSshExecCredentials } from "@app/services/app-connection/ssh/ssh-connection-fns";
-import { TSshConnectionConfig } from "@app/services/app-connection/ssh/ssh-connection-types";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { PKI_SYNC_CONNECTION_LOCK_RETRY } from "@app/services/pki-sync/pki-sync-enums";
@@ -92,12 +90,18 @@ export type THostScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
-  keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
+  >;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 type TResolvedHost = {
@@ -120,7 +124,8 @@ const derToPem = (der: Buffer) => new x509.X509Certificate(asNonSharedBuffer(der
 
 export enum HostScanCapability {
   CertificateScan = "certificateScan",
-  WindowsCertificateScan = "windowsCertificateScan"
+  WindowsCertificateScan = "windowsCertificateScan",
+  KubernetesCertificateScan = "kubernetesCertificateScan"
 }
 
 const hasCapability = (capabilities: unknown, capability: HostScanCapability) =>
@@ -131,7 +136,7 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
     logger.warn(`${logContext} [error=${error.message}]`);
     return "Could not reach the gateway through its relay. Check that the gateway and its relay are running.";
   }
-  if (error instanceof BadRequestError || error instanceof NotFoundError || error instanceof DomainError) {
+  if (isBadRequestError(error) || isNotFoundError(error) || error instanceof DomainError) {
     logger.warn(`${logContext} [error=${error.message}]`);
     return error.message;
   }
@@ -139,26 +144,26 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
   return UNEXPECTED_HOST_SCAN_ERROR;
 };
 
-export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["appConnectionDAL"]["findById"]>>;
+export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["connectionAccessService"]["findById"]>>;
 
 export type TScanGateway = { gatewayId: string; gatewayName: string; fingerprintGatewayKey: string };
 
 export type THostScanType = {
   discoveryType: PkiDiscoveryType;
   label: string;
-  app: AppConnection;
+  app: AppConnectionProvider;
   capability: HostScanCapability;
 };
 
-const connectionKindOf = (app: AppConnection) => APP_CONNECTION_NAME_MAP[app];
+const connectionKindOf = (app: AppConnectionProvider) => APP_CONNECTION_NAME_MAP[app];
 
 const selectScanGateway = async (
-  connection: NonNullable<TAppConnectionRow>,
+  connection: { name: string; gatewayId?: string | null; gatewayPoolId?: string | null },
   type: THostScanType,
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
   if (connection.gatewayPoolId) {
-    const selected = await deps.gatewayPoolService.selectGatewayFromPool({
+    const selected = await deps.gatewayRoutingService.selectGatewayFromPool({
       poolId: connection.gatewayPoolId,
       filter: (gateway) => hasCapability(gateway.capabilities, type.capability),
       unavailableMessage:
@@ -166,7 +171,7 @@ const selectScanGateway = async (
     });
     return { gatewayId: selected.id, gatewayName: selected.name, fingerprintGatewayKey: connection.gatewayPoolId };
   }
-  const gateway = await deps.gatewayV2DAL.findById(connection.gatewayId as string);
+  const gateway = await deps.gatewayReadService.findGatewayById({ gatewayId: connection.gatewayId as string });
   if (!gateway) {
     throw new BadRequestError({
       message: `The gateway of ${connectionKindOf(type.app)} connection '${connection.name}' no longer exists`
@@ -180,41 +185,51 @@ const selectScanGateway = async (
   return { gatewayId: gateway.id, gatewayName: gateway.name, fingerprintGatewayKey: gateway.id };
 };
 
+export const resolveScanConnection = async <TCredentials>(
+  connection: TAppConnectionRow | undefined,
+  orgId: string,
+  type: THostScanType,
+  deps: THostScanDeps
+) => {
+  const isUsable = (c: { orgId: string; app: string } | null | undefined) => c?.orgId === orgId && c.app === type.app;
+  const missingConnection = () =>
+    new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
+  if (!connection || !isUsable(connection)) throw missingConnection();
+
+  // Route and credentials come from one read: the scan's cached row can name a gateway the credentials weren't set for.
+  const revealed = await deps.connectionAccessService.reveal(connection.id);
+  if (!revealed || !isUsable(revealed)) throw missingConnection();
+  if (!revealed.gatewayId && !revealed.gatewayPoolId) {
+    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, revealed.name) });
+  }
+
+  const credentials = revealed.credentials as unknown as TCredentials;
+  const gateway = await selectScanGateway(revealed, type, deps);
+
+  return { connection: revealed, credentials, gateway };
+};
+
 export const resolveHostConnection = async <TCredentials extends { host: string }>(
   connection: TAppConnectionRow | undefined,
   orgId: string,
   type: THostScanType,
   deps: THostScanDeps
 ) => {
-  if (!connection || connection.orgId !== orgId || connection.app !== type.app) {
-    throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
-  }
-  if (!connection.gatewayId && !connection.gatewayPoolId) {
-    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, connection.name) });
-  }
-
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    encryptedCredentials: connection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService,
-    projectId: connection.projectId
-  })) as unknown as TCredentials;
-
-  const gateway = await selectScanGateway(connection, type, deps);
+  const resolved = await resolveScanConnection<TCredentials>(connection, orgId, type, deps);
 
   const [targetHost] = await verifyHostInputValidity({
-    host: credentials.host,
+    host: resolved.credentials.host,
     isGateway: true,
     isDynamicSecret: false
   });
 
-  return { connection, credentials, gateway, targetHost };
+  return { ...resolved, targetHost };
 };
 
 const LINUX_SERVER_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.LinuxServer,
   label: "Linux Server",
-  app: AppConnection.SSH,
+  app: AppConnectionProvider.SSH,
   capability: HostScanCapability.CertificateScan
 };
 
@@ -286,14 +301,14 @@ const admitConnectionScanSlot = async (connectionId: string, deps: THostScanDeps
     // eslint-disable-next-line no-await-in-loop
     if (attempt > 0) await delay(retryDelay + Math.random() * retryJitter);
     // eslint-disable-next-line no-await-in-loop
-    if (await tryAdmitAppConnectionConcurrency(deps.keyStore, connectionId)) return true;
+    if (await deps.connectionAccessService.tryClaimJobSlot(connectionId)) return true;
   }
   return false;
 };
 
 type TGatewayScanTarget = TScanGateway & { connectionId: string; targetHost: string; targetPort: number };
 
-type TGatewayScanFailure = { ok: false; status: number; kind?: GatewayFailureKind | null };
+type TGatewayScanFailure = { ok: false; status: number; kind?: string | null };
 
 export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResult>(
   host: TGatewayScanTarget,
@@ -312,7 +327,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   },
   deps: THostScanDeps
 ): Promise<TResult> => {
-  const connectionDetails = await deps.gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await deps.gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId: host.gatewayId,
     targetHost: host.targetHost,
     targetPort: host.targetPort
@@ -323,7 +338,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
 
   let response: { ok: true; result: unknown } | TFailure;
   try {
-    response = await withGatewayV2Proxy(call, { protocol, longLived: true, ...connectionDetails });
+    response = await deps.gatewayConnectionService.withProxy(call, { protocol, longLived: true, ...connectionDetails });
   } catch (error) {
     if (error instanceof GatewayTransportError) throw error;
     logger.warn(
@@ -336,8 +351,8 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   }
 
   if (!response.ok) {
+    // The gateway's own error text is left out: a gateway can echo back the credentials it was sent.
     logger.warn(
-      { failure: response },
       `${logLabel} RPC failed [connectionId=${host.connectionId}] [gatewayId=${host.gatewayId}] [status=${response.status}] [kind=${response.kind ?? "none"}]`
     );
     throw new BadRequestError({ message: describeFailure(response) });
@@ -362,7 +377,8 @@ const runCertificateScan = (
     host,
     {
       protocol: GatewayProxyProtocol.Discovery,
-      call: (port) => callCertificateScan({ port, credentials: host.credentials, request }),
+      call: (port) =>
+        deps.gatewayConnectionService.agent.certificateScan({ port, credentials: host.credentials, request }),
       describeFailure: (failure) => describeCertificateScanFailure(failure, host.gatewayName),
       schema: CertificateScanResponseSchema,
       logLabel: "Certificate scan"
@@ -372,7 +388,7 @@ const runCertificateScan = (
 
 export const withConnectionScanSlot = async <T>(
   connectionId: string,
-  app: AppConnection,
+  app: AppConnectionProvider,
   deps: THostScanDeps,
   fn: () => Promise<T>
 ): Promise<T> => {
@@ -384,9 +400,11 @@ export const withConnectionScanSlot = async <T>(
   try {
     return await fn();
   } finally {
-    await releaseAppConnectionConcurrency(deps.keyStore, connectionId).catch((error: unknown) =>
-      logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
-    );
+    await deps.connectionAccessService
+      .releaseJobSlot(connectionId)
+      .catch((error: unknown) =>
+        logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
+      );
   }
 };
 
@@ -395,7 +413,9 @@ export const scanHost = (
   request: TCertificateScanRequest,
   deps: THostScanDeps
 ): Promise<TCertificateScanResponse> =>
-  withConnectionScanSlot(host.connectionId, AppConnection.SSH, deps, () => runCertificateScan(host, request, deps));
+  withConnectionScanSlot(host.connectionId, AppConnectionProvider.SSH, deps, () =>
+    runCertificateScan(host, request, deps)
+  );
 
 export type TWriteContext = {
   projectId: string;
@@ -403,7 +423,9 @@ export type TWriteContext = {
   scanTime: Date;
   importStandaloneCaCertificates: boolean;
   kmsEncryptor: TKmsEncryptor;
-  certificateIdsByFingerprint: Map<string, string>;
+  // Null for a certificate that failed to import, so the scan tries each certificate once.
+  certificateIdsByFingerprint: Map<string, string | null>;
+  certificateIdsByLeaf?: WeakMap<Buffer, string | null>;
   targetInstallationId?: string;
 };
 
@@ -430,11 +452,21 @@ export const importCertificateChains = async (
 ) => {
   const certificateIds: string[] = [];
   for (const chain of chains) {
-    const parsed = parseCertificateDer(chain[0]);
-    if (!parsed) continue; // eslint-disable-line no-continue
-    const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
-    if (knownCertificateId) {
-      certificateIds.push(knownCertificateId);
+    const [leaf] = chain;
+    if (ctx.certificateIdsByLeaf?.has(leaf)) {
+      const knownCertificateId = ctx.certificateIdsByLeaf.get(leaf);
+      if (knownCertificateId) certificateIds.push(knownCertificateId);
+      continue; // eslint-disable-line no-continue
+    }
+    const parsed = parseCertificateDer(leaf);
+    if (!parsed) {
+      ctx.certificateIdsByLeaf?.set(leaf, null);
+      continue; // eslint-disable-line no-continue
+    }
+    if (ctx.certificateIdsByFingerprint.has(parsed.fingerprint)) {
+      const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint) ?? null;
+      ctx.certificateIdsByLeaf?.set(leaf, knownCertificateId);
+      if (knownCertificateId) certificateIds.push(knownCertificateId);
       continue; // eslint-disable-line no-continue
     }
     parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
@@ -455,10 +487,9 @@ export const importCertificateChains = async (
         issuerOrganization: parsed.issuerOrganization
       }
     );
-    if (certificateId) {
-      ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
-      certificateIds.push(certificateId);
-    }
+    ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
+    ctx.certificateIdsByLeaf?.set(leaf, certificateId);
+    if (certificateId) certificateIds.push(certificateId);
   }
   return certificateIds;
 };
@@ -469,24 +500,72 @@ export const upsertInstallationWithLinks = async (
     locationType,
     locationDetails,
     name,
+    installationType = PkiInstallationType.Server,
     keystoreStatus,
     certificateIds,
-    refreshOnly
+    refreshOnly,
+    replaceCertificateLinks = false,
+    linksAccumulate = true,
+    isGeneratedName
   }: {
     fingerprint: string;
     locationType: PkiInstallationLocationType;
     locationDetails: TPkiInstallationLocationDetails;
     name: string | null;
+    installationType?: PkiInstallationType;
     keystoreStatus?: PkiKeystoreStatus;
     certificateIds: string[];
     refreshOnly: boolean;
+    // For a location read whole, where certificateIds is everything it holds now.
+    replaceCertificateLinks?: boolean;
+    // Whether the location type keeps every certificate any scan found there (files and stores), rather than only what
+    // the latest scan read (Kubernetes secrets). Unlike replaceCertificateLinks, it doesn't depend on this read.
+    linksAccumulate?: boolean;
+    // Says whether a stored name is one a scan generated, so it is replaced with `name` instead of kept.
+    isGeneratedName?: (stored: {
+      name: string | null;
+      locationDetails: TPkiInstallationLocationDetails | null;
+    }) => boolean;
   },
   ctx: TWriteContext,
   deps: THostScanDeps
 ) =>
   deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+    // Returns false when the job is gone, so the caller reports no installation.
+    const linkToJob = async (installationId: string) =>
+      !ctx.discoveryId ||
+      Boolean(await deps.pkiDiscoveryInstallationDAL.upsertLink(ctx.discoveryId, installationId, ctx.scanTime, tx));
+    const addCertificateLinks = async (installationId: string) => {
+      for (const certificateId of certificateIds) {
+        // eslint-disable-next-line no-await-in-loop
+        await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
+          installationId,
+          certificateId,
+          { lastSeenAt: ctx.scanTime },
+          tx
+        );
+      }
+    };
+    // A scan that started later already wrote this location, and its read is the newer one, so the installation keeps
+    // it. Where links accumulate, this scan still adds the certificates it found, because a job with other settings can
+    // find more. Elsewhere the newer scan's links are kept, even when this scan imported only some certificates.
+    const writeBehindNewerScan = async (installationId: string) => {
+      if (!(await linkToJob(installationId))) return undefined;
+      if (linksAccumulate) await addCertificateLinks(installationId);
+      return installationId;
+    };
+    const isBehindNewerScan = (existing: { lastSeenAt: Date }) => new Date(existing.lastSeenAt) > ctx.scanTime;
+
     let installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
     if (!installation && refreshOnly) return undefined;
+    if (installation && isBehindNewerScan(installation)) return writeBehindNewerScan(installation.id);
+    const refreshedName = (existing: NonNullable<typeof installation>) =>
+      isGeneratedName?.({
+        name: existing.name ?? null,
+        locationDetails: (existing.locationDetails as TPkiInstallationLocationDetails | null) ?? null
+      })
+        ? { name }
+        : {};
     const previousMetadata = (installation?.metadata as TPkiInstallationMetadata | null) ?? {};
     const previousReadAt = previousMetadata.lastReadAt ? new Date(previousMetadata.lastReadAt) : null;
     const supersededByNewerRead = previousReadAt !== null && previousReadAt > ctx.scanTime;
@@ -499,6 +578,14 @@ export const upsertInstallationWithLinks = async (
           lastCheckedAt: new Date().toISOString(),
           lastError: undefined
         };
+    // The read above can be stale by the time of the write, so the update checks again against the row itself.
+    const updateUnlessNewer = (existing: NonNullable<typeof installation>) =>
+      deps.pkiCertificateInstallationDAL.updateUnlessSeenAfter(
+        existing.id,
+        ctx.scanTime,
+        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(existing) },
+        tx
+      );
 
     if (!installation) {
       try {
@@ -510,7 +597,7 @@ export const upsertInstallationWithLinks = async (
               locationDetails,
               locationFingerprint: fingerprint,
               name,
-              type: PkiInstallationType.Server,
+              type: installationType,
               metadata,
               lastSeenAt: ctx.scanTime
             },
@@ -521,38 +608,17 @@ export const upsertInstallationWithLinks = async (
         if (!hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw error;
         installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
         if (!installation) throw error;
-        await deps.pkiCertificateInstallationDAL.updateById(
-          installation.id,
-          { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata },
-          tx
-        );
+        if (!(await updateUnlessNewer(installation))) return writeBehindNewerScan(installation.id);
       }
-    } else {
-      await deps.pkiCertificateInstallationDAL.updateById(
-        installation.id,
-        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata },
-        tx
-      );
+    } else if (!(await updateUnlessNewer(installation))) {
+      return writeBehindNewerScan(installation.id);
     }
 
-    if (ctx.discoveryId) {
-      const link = await deps.pkiDiscoveryInstallationDAL.upsertLink(
-        ctx.discoveryId,
-        installation.id,
-        ctx.scanTime,
-        tx
-      );
-      if (!link) return undefined;
-    }
-
-    for (const certificateId of certificateIds) {
-      // eslint-disable-next-line no-await-in-loop
-      await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
-        installation.id,
-        certificateId,
-        { lastSeenAt: ctx.scanTime },
-        tx
-      );
+    if (!(await linkToJob(installation.id))) return undefined;
+    await addCertificateLinks(installation.id);
+    // The update holds the installation's row lock until commit, so no other scan writes links in between.
+    if (replaceCertificateLinks) {
+      await deps.pkiCertificateInstallationCertDAL.deleteLinksNotIn(installation.id, certificateIds, tx);
     }
     return installation.id;
   });
@@ -618,6 +684,7 @@ export const buildScanRequest = (
 
 export type THostScanRun<TConfig> = {
   discoveryId: string;
+  discoveryName: string;
   projectId: string;
   orgId: string;
   targetConfig: TConfig;
@@ -625,11 +692,12 @@ export type THostScanRun<TConfig> = {
   writeLimit: ReturnType<typeof pLimit>;
   certificateIds: Set<string>;
   installationIds: Set<string>;
+  removedInstallationIds: Set<string>;
 };
 
 export type THostScanOutcome = { issues: string[]; failure?: { label: string; message: string } };
 
-type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates: boolean };
+type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates?: boolean };
 
 export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostScanTargetConfig> = THostScanType & {
   schema: z.ZodTypeAny;
@@ -713,6 +781,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     const hostLimit = pLimit(definition.hostConcurrency ?? HOST_CONCURRENCY);
     const run: THostScanRun<TConfig> = {
       discoveryId,
+      discoveryName: discoveryConfig.name,
       projectId: discoveryConfig.projectId,
       orgId: project.orgId,
       targetConfig,
@@ -720,17 +789,19 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         projectId: discoveryConfig.projectId,
         discoveryId,
         scanTime: startedAt,
-        importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates,
+        importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
-        certificateIdsByFingerprint: new Map()
+        certificateIdsByFingerprint: new Map(),
+        certificateIdsByLeaf: new WeakMap()
       },
       writeLimit: pLimit(1),
       certificateIds: new Set(),
-      installationIds: new Set()
+      installationIds: new Set(),
+      removedInstallationIds: new Set()
     };
 
     const connectionsById = new Map(
-      (await deps.appConnectionDAL.find({ $in: { id: targetConfig.connectionIds } })).map((connection) => [
+      (await deps.connectionAccessService.findByIds(targetConfig.connectionIds)).map((connection) => [
         connection.id,
         connection
       ])
@@ -768,6 +839,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         targetsScannedCount: targetConfig.connectionIds.length,
         certificatesFoundCount: run.certificateIds.size,
         installationsFoundCount: run.installationIds.size,
+        installationsRemovedCount: run.removedInstallationIds.size,
         errorMessage
       },
       deps
@@ -785,7 +857,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     });
 
     logger.info(
-      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}]`
+      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}] [removed=${run.removedInstallationIds.size}]`
     );
   } catch (error) {
     const message = toHostScanErrorMessage(

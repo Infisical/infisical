@@ -1,19 +1,19 @@
 import crypto from "node:crypto";
 
-import { ErrorCode, WebClient } from "@slack/web-api";
-
-import { OrgMembershipStatus, TApprovalRequests } from "@app/db/schemas";
+import { TApprovalRequests } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
+import {
+  ChatMessage,
+  SlackDirectMessageReadiness,
+  TChatDeliveryService
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { logger } from "@app/lib/logger";
 import { TSlackBlock, TSlackPayload } from "@app/lib/slack/slack-webhook";
-import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
-import { hasSlackDirectMessageScopes } from "@app/services/slack/slack-scopes";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ApprovalRequestStatus } from "../approval-policy-enums";
+import { isActiveOrgMember } from "../approval-request-fns";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 
 export const SLACK_DECISION_BLOCK_ID = "approval_decision";
@@ -29,53 +29,14 @@ export type TApprovalSlackDirectMessage = {
   message: TSlackPayload;
 };
 
-export type TApprovalSlackDmStores = {
+// What sending approver DMs needs, on top of the notification deps every approval type has.
+export type TApprovalSlackDmDeps = {
+  chatDeliveryService: Pick<TChatDeliveryService, "slackDirectMessageReadiness" | "sendSlackDirectMessage">;
   approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "create" | "findRequestStatus">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
-};
-
-export type TApprovalSlackDmDeps = {
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
+  // Encrypts the stored copy of each DM, which the close rewrite edits later.
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  userDAL: Pick<TUserDALFactory, "find">;
-  slackDirectMessageStores?: TApprovalSlackDmStores;
 };
-
-const slackErrorOf = (err: unknown) => {
-  const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
-  return code === ErrorCode.PlatformError ? data?.error : undefined;
-};
-
-// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
-export const isActiveOrgMember = async (
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
-  userId: string,
-  orgId: string
-) => {
-  const membership = await orgDAL.findEffectiveOrgMembership({
-    actorType: ActorType.USER,
-    actorId: userId,
-    orgId,
-    status: OrgMembershipStatus.Accepted
-  });
-  if (!membership?.isActive) return false;
-
-  const org = await orgDAL.findById(orgId);
-  if (!org) return false;
-  if (!org.rootOrgId || org.rootOrgId === org.id) return true;
-  // Signing in to a sub-org also needs an active membership in its root org.
-  const rootMembership = await orgDAL.findEffectiveOrgMembership({
-    actorType: ActorType.USER,
-    actorId: userId,
-    orgId: org.rootOrgId,
-    acceptAnyStatus: true
-  });
-  return Boolean(rootMembership?.isActive);
-};
-
-const SLACK_AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"]);
-
-export const isSlackAuthError = (err: unknown) => SLACK_AUTH_ERRORS.has(slackErrorOf(err) ?? "");
 
 const decisionBlock = (messageId: string): TSlackBlock => ({
   type: "actions",
@@ -120,19 +81,6 @@ export const withoutDecisionButtons = (message: TSlackPayload): TSlackPayload =>
   };
 };
 
-export const lookUpSlackUserIdByEmail = async (client: WebClient, email: string): Promise<string | null> => {
-  try {
-    const { user } = await client.users.lookupByEmail({ email });
-    if (!user?.id || user.deleted || user.is_bot) return null;
-    // Guests and unconfirmed emails don't prove the account belongs to the approver.
-    if (user.is_restricted || user.is_ultra_restricted || user.is_email_confirmed !== true) return null;
-    return user.id;
-  } catch (err) {
-    if (slackErrorOf(err) === "users_not_found") return null;
-    throw err;
-  }
-};
-
 export const sendApprovalSlackDirectMessages = async (
   {
     request,
@@ -145,34 +93,34 @@ export const sendApprovalSlackDirectMessages = async (
     directMessage: TApprovalSlackDirectMessage;
     requestCloseRewrite: () => Promise<void>;
   },
-  { slackIntegrationDAL, kmsDataKeyService, userDAL, slackDirectMessageStores }: TApprovalSlackDmDeps
+  {
+    chatDeliveryService,
+    approvalRequestSlackMessageDAL,
+    orgDAL,
+    kmsDataKeyService,
+    userDAL
+  }: TApprovalSlackDmDeps & { userDAL: Pick<TUserDALFactory, "find"> }
 ) => {
-  if (recipientUserIds.size === 0 || !slackDirectMessageStores) return;
-  const { approvalRequestSlackMessageDAL, orgDAL } = slackDirectMessageStores;
+  if (recipientUserIds.size === 0) return;
   const orgId = request.organizationId;
+  const { workflowIntegrationId } = directMessage;
 
-  const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-    directMessage.workflowIntegrationId
-  );
-  if (!slackIntegration || slackIntegration.orgId !== orgId) {
-    logger.warn(
-      `Skipped Slack approver DMs: the Slack integration is gone [requestId=${request.id}] [workflowIntegrationId=${directMessage.workflowIntegrationId}]`
-    );
-    return;
-  }
-  if (!hasSlackDirectMessageScopes(slackIntegration.botScopes)) {
-    logger.warn(
-      `Skipped Slack approver DMs: the Slack integration needs reconnecting to send DMs [requestId=${request.id}] [workflowIntegrationId=${directMessage.workflowIntegrationId}]`
-    );
-    return;
-  }
-
-  const client = await createSlackAppClient(
-    { slackIntegrationDAL, kmsDataKeyService },
+  const readiness = await chatDeliveryService.slackDirectMessageReadiness({
     orgId,
-    directMessage.workflowIntegrationId
-  );
-  if (!client) return;
+    integrationId: workflowIntegrationId
+  });
+  if (!readiness) {
+    logger.warn(
+      `Skipped Slack approver DMs: the Slack integration is gone [requestId=${request.id}] [workflowIntegrationId=${workflowIntegrationId}]`
+    );
+    return;
+  }
+  if (readiness !== SlackDirectMessageReadiness.Ready) {
+    logger.warn(
+      `Skipped Slack approver DMs: the Slack integration needs reconnecting to send DMs [requestId=${request.id}] [workflowIntegrationId=${workflowIntegrationId}]`
+    );
+    return;
+  }
 
   const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
   const users = await userDAL.find({ $in: { id: [...recipientUserIds] } });
@@ -188,28 +136,26 @@ export const sendApprovalSlackDirectMessages = async (
     try {
       // eslint-disable-next-line no-await-in-loop
       if (!(await isActiveOrgMember(orgDAL, user.id, orgId))) continue;
-      // eslint-disable-next-line no-await-in-loop -- one approver at a time keeps us under Slack's per-workspace rate limit
-      const slackUserId = await lookUpSlackUserIdByEmail(client, user.email);
-      if (!slackUserId) continue;
-
-      // eslint-disable-next-line no-await-in-loop
-      const opened = await client.conversations.open({ users: slackUserId });
-      const slackChannelId = opened.channel?.id;
-      if (!slackChannelId) continue;
 
       const messageId = crypto.randomUUID();
       const message = directMessage.allowDecisions
         ? withDecisionButtons(directMessage.message, messageId)
         : directMessage.message;
 
-      // eslint-disable-next-line no-await-in-loop
-      const posted = await client.chat.postMessage({
-        channel: slackChannelId,
-        text: message.text,
-        blocks: message.blocks,
-        attachments: message.attachments
+      // eslint-disable-next-line no-await-in-loop -- one approver at a time keeps us under Slack's per-workspace rate limit
+      const sent = await chatDeliveryService.sendSlackDirectMessage({
+        orgId,
+        integrationId: workflowIntegrationId,
+        email: user.email,
+        message: ChatMessage.slack(message)
       });
-      if (!posted.ts) continue;
+      if (sent.status === "refused") {
+        logger.error(
+          `Failed to send a Slack approver DM [requestId=${request.id}] [userId=${user.id}] [failure=${sent.refusal.failure}] [slackError=${sent.refusal.providerError ?? "none"}]`
+        );
+        continue;
+      }
+      if (sent.status !== "sent") continue;
 
       // eslint-disable-next-line no-await-in-loop
       await approvalRequestSlackMessageDAL.create({
@@ -218,10 +164,10 @@ export const sendApprovalSlackDirectMessages = async (
         orgId,
         approvalRequestId: request.id,
         userId: user.id,
-        workflowIntegrationId: directMessage.workflowIntegrationId,
-        slackUserId,
-        slackChannelId: posted.channel ?? slackChannelId,
-        messageTs: posted.ts,
+        workflowIntegrationId,
+        slackUserId: sent.slackUserId,
+        slackChannelId: sent.message.channelId,
+        messageTs: sent.message.messageId,
         encryptedMessage: encryptor({ plainText: Buffer.from(JSON.stringify(message)) }).cipherTextBlob
       });
 
@@ -233,10 +179,7 @@ export const sendApprovalSlackDirectMessages = async (
         return;
       }
     } catch (err) {
-      logger.error(
-        err,
-        `Failed to send a Slack approver DM [requestId=${request.id}] [userId=${user.id}] [slackError=${slackErrorOf(err) ?? "none"}]`
-      );
+      logger.error(err, `Failed to send a Slack approver DM [requestId=${request.id}] [userId=${user.id}]`);
     }
   }
 };

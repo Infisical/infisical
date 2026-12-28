@@ -1,14 +1,13 @@
 import RE2 from "re2";
 
-import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
-  getIncidentIoErrorMessage,
-  listIncidentIoSchedules,
-  listIncidentIoShiftsAt,
+  AppConnectionProvider,
+  IncidentIoClient,
+  incidentIoErrorMessage,
   TIncidentIoConnection,
   TIncidentIoSchedule
-} from "@app/services/app-connection/incident-io";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 
 import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
 import {
@@ -56,16 +55,16 @@ const getNamedSchedules = <T extends { id: string; name: string }>(
 
 const readSchedules = async (conn: TIncidentIoConnection, signal?: AbortSignal) => {
   try {
-    return await listIncidentIoSchedules(conn, signal);
+    return await new IncidentIoClient(conn).listSchedules(signal);
   } catch (error) {
     throw new BadRequestError({
-      message: `Couldn't read schedules from incident.io: ${getIncidentIoErrorMessage(error)}`
+      message: `Couldn't read schedules from incident.io: ${incidentIoErrorMessage(error)}`
     });
   }
 };
 
 export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncidentIoConnection> = {
-  app: AppConnection.IncidentIo,
+  app: AppConnectionProvider.IncidentIo,
   subjects: {
     [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
       label: "Requester",
@@ -92,7 +91,7 @@ export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncident
         const schedules = await Promise.all(
           named.map(async ({ id, name }) => {
             try {
-              const shifts = await listIncidentIoShiftsAt(conn, id, now, deps.signal);
+              const shifts = await new IncidentIoClient(conn).listShiftsAt(id, now, deps.signal);
               const onCall = shifts.some((shift) => shift.user?.email?.trim().toLowerCase() === email);
               return { id, name, onCall, error: null };
             } catch (error) {
@@ -100,7 +99,7 @@ export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncident
                 id,
                 name,
                 onCall: false,
-                error: `Couldn't read who is on call in ${name}: ${getIncidentIoErrorMessage(error)}`
+                error: `Couldn't read who is on call in ${name}: ${incidentIoErrorMessage(error)}`
               };
             }
           })

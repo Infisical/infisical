@@ -1,5 +1,13 @@
+import { webcrypto } from "node:crypto";
+
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+
+import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import {
   assertCrossSignedCertsAllowSubCa,
@@ -263,6 +271,125 @@ describe("validateCrossSignedCertificate", () => {
     });
 
     expect(crossSignedCertChainPem.match(/BEGIN CERTIFICATE/g)).toHaveLength(2);
+  });
+
+  it("refuses a copy whose outer signature algorithm differs from the signed one", async () => {
+    const crossSigned = new x509.X509Certificate(
+      await crossSignRoot(legacyIntermediateKeys.privateKey, "CN=Legacy Issuing CA")
+    );
+    const asn = AsnConvert.parse(crossSigned.rawData, Certificate);
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+
+    await expect(
+      validate({
+        certificate: new x509.X509Certificate(AsnConvert.serialize(asn)).toString("pem"),
+        certificateChain: `${legacyIntermediate}\n${legacyRoot}`,
+        subCaDepth: 1
+      })
+    ).rejects.toThrow("names a different signature algorithm inside its signed content than outside it");
+  });
+
+  it("refuses a classical cross-signature of a composite CA", async ({ skip }) => {
+    if (!(await verifyPqcOpenSSLAvailability())) skip();
+    await initializePqcSupport();
+    try {
+      const compositeAlgorithm = { name: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 };
+      const compositeKeys = (await getPqcCrypto().subtle.generateKey(compositeAlgorithm, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const createCompositeRootCert = (issuer: string, signingKey: CryptoKey, signingAlgorithm: Algorithm) =>
+        x509.X509CertificateGenerator.create({
+          serialNumber: "02",
+          subject: "CN=Composite Root CA",
+          issuer,
+          notBefore: new Date(Date.now() - 60 * 1000),
+          notAfter: new Date(Date.now() + 12 * 60 * 60 * 1000),
+          publicKey: compositeKeys.publicKey,
+          signingKey,
+          signingAlgorithm,
+          extensions: [
+            new x509.BasicConstraintsExtension(true, undefined, true),
+            new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign, true)
+          ]
+        });
+      const compositeRoot = await createCompositeRootCert(
+        "CN=Composite Root CA",
+        compositeKeys.privateKey,
+        compositeAlgorithm
+      );
+      const crossSigned = await createCompositeRootCert(
+        "CN=Legacy Root CA",
+        legacyRootKeys.privateKey,
+        SIGNING_ALGORITHM
+      );
+
+      await expect(
+        validate({ caCertificate: compositeRoot.toString("pem"), certificate: crossSigned.toString("pem") })
+      ).rejects.toThrow("A composite certificate authority can't use this cross-signed certificate");
+
+      const otherCompositeKeys = (await getPqcCrypto().subtle.generateKey(compositeAlgorithm, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const otherCompositeRoot = await x509.X509CertificateGenerator.create({
+        serialNumber: "03",
+        subject: "CN=Other Composite Root CA",
+        issuer: "CN=Other Composite Root CA",
+        notBefore: new Date(Date.now() - 60 * 1000),
+        notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        publicKey: otherCompositeKeys.publicKey,
+        signingKey: otherCompositeKeys.privateKey,
+        signingAlgorithm: compositeAlgorithm,
+        extensions: [
+          new x509.BasicConstraintsExtension(true, undefined, true),
+          new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign, true)
+        ]
+      });
+      const compositeCrossSigned = await createCompositeRootCert(
+        "CN=Other Composite Root CA",
+        otherCompositeKeys.privateKey,
+        compositeAlgorithm
+      );
+
+      await expect(
+        validate({
+          caCertificate: compositeRoot.toString("pem"),
+          certificate: compositeCrossSigned.toString("pem"),
+          certificateChain: otherCompositeRoot.toString("pem")
+        })
+      ).resolves.toBeDefined();
+
+      const compositeIssuerUnderRsaRoot = await x509.X509CertificateGenerator.create({
+        serialNumber: "04",
+        subject: "CN=Composite Issuing CA",
+        issuer: "CN=Legacy Root CA",
+        notBefore: new Date(Date.now() - 60 * 1000),
+        notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        publicKey: otherCompositeKeys.publicKey,
+        signingKey: legacyRootKeys.privateKey,
+        signingAlgorithm: SIGNING_ALGORITHM,
+        extensions: [
+          new x509.BasicConstraintsExtension(true, undefined, true),
+          new x509.KeyUsagesExtension(x509.KeyUsageFlags.keyCertSign, true)
+        ]
+      });
+      const crossSignedByThatIssuer = await createCompositeRootCert(
+        "CN=Composite Issuing CA",
+        otherCompositeKeys.privateKey,
+        compositeAlgorithm
+      );
+
+      await expect(
+        validate({
+          caCertificate: compositeRoot.toString("pem"),
+          certificate: crossSignedByThatIssuer.toString("pem"),
+          certificateChain: `${compositeIssuerUnderRsaRoot.toString("pem")}\n${legacyRoot}`
+        })
+      ).rejects.toThrow("'Legacy Root CA' in its chain uses");
+    } finally {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    }
   });
 });
 

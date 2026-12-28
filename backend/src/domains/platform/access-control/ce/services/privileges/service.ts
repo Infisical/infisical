@@ -5,10 +5,14 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
 
+// Folder grants don't count toward it.
+export type TPrivilegeCountCap = { assertWithin: (used: number) => void };
+
 export type TPrivilegeService = {
-  createPrivilege(input: TNewPrivilege): Promise<Privilege>;
+  createPrivilege(input: TNewPrivilege & { countCap?: TPrivilegeCountCap }): Promise<Privilege>;
+  // The cap is checked only when the change brings an expired privilege back, since only then does it take a slot.
   changePrivilege(
-    input: TActorPrivilegeScope & { privilegeId: string; changes: TPrivilegeChanges }
+    input: TActorPrivilegeScope & { privilegeId: string; changes: TPrivilegeChanges; countCap?: TPrivilegeCountCap }
   ): Promise<Privilege>;
   deletePrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege>;
   getPrivilege(input: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege>;
@@ -34,7 +38,15 @@ export class PrivilegeService implements TPrivilegeService {
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>
   ) {}
 
-  async createPrivilege(input: TNewPrivilege): Promise<Privilege> {
+  async createPrivilege({ countCap, ...input }: TNewPrivilege & { countCap?: TPrivilegeCountCap }): Promise<Privilege> {
+    if (countCap) {
+      countCap.assertWithin(
+        await this.privilegeStore.countForActor(
+          { projectId: input.projectId, actor: input.actor },
+          { readFrom: ReadFrom.Primary }
+        )
+      );
+    }
     const taken = await this.privilegeStore.findForActor({
       projectId: input.projectId,
       actor: input.actor,
@@ -48,15 +60,25 @@ export class PrivilegeService implements TPrivilegeService {
   async changePrivilege({
     privilegeId,
     changes,
+    countCap,
     ...scope
-  }: TActorPrivilegeScope & { privilegeId: string; changes: TPrivilegeChanges }): Promise<Privilege> {
+  }: TActorPrivilegeScope & {
+    privilegeId: string;
+    changes: TPrivilegeChanges;
+    countCap?: TPrivilegeCountCap;
+  }): Promise<Privilege> {
     // From the primary: save writes back every field, so a lagging replica's copy would undo a change just made.
     const privilege = await this.privilegeStore.findForActor(
       { ...scope, id: privilegeId },
       { readFrom: ReadFrom.Primary }
     );
     if (!privilege) throw notFoundById(privilegeId);
-    return this.privilegeStore.save(privilege.change(changes));
+    const changed = privilege.change(changes);
+    const now = new Date();
+    if (countCap && privilege.hasExpired(now) && !changed.hasExpired(now)) {
+      countCap.assertWithin(await this.privilegeStore.countForActor(scope, { readFrom: ReadFrom.Primary }));
+    }
+    return this.privilegeStore.save(changed);
   }
 
   async deletePrivilege({ privilegeId, ...scope }: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege> {

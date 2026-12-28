@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -42,7 +42,7 @@ export const UpdateSupabaseSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const SupabaseSyncListItemSchema = z
   .object({
     name: z.literal("Supabase"),
-    connection: z.literal(AppConnection.Supabase),
+    connection: z.literal(AppConnectionProvider.Supabase),
     destination: z.literal(SecretSync.Supabase),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

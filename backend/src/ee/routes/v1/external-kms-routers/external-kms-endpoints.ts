@@ -4,8 +4,7 @@ import { ExternalKmsSchema, KmsKeysSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   KmsProviders,
-  SanitizedExternalKmsAwsSchema,
-  SanitizedExternalKmsGcpSchema,
+  SanitizedExternalKmsConfigurationSchema,
   TExternalKmsInputSchema,
   TExternalKmsInputUpdateSchema
 } from "@app/ee/services/external-kms/providers/model";
@@ -23,7 +22,7 @@ const sanitizedExternalSchema = KmsKeysSchema.extend({
     statusDetails: true,
     provider: true
   }).extend({
-    configuration: z.union([SanitizedExternalKmsAwsSchema, SanitizedExternalKmsGcpSchema]),
+    configuration: SanitizedExternalKmsConfigurationSchema,
     credentialsHash: z.string().optional(),
     hasLegacyExternalId: z
       .boolean()
@@ -114,8 +113,8 @@ export const registerExternalKmsEndpoints = <
     schema: {
       operationId: `create${providerNameForOpId}ExternalKms`,
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase(),
+        description: z.string().trim().max(255).optional(),
         configuration: createSchema
       }),
       response: {
@@ -183,8 +182,8 @@ export const registerExternalKmsEndpoints = <
         id: z.string().trim().min(1)
       }),
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase().optional(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase().optional(),
+        description: z.string().trim().max(255).optional(),
         configuration: updateSchema.optional()
       }),
       response: {
@@ -260,15 +259,9 @@ export const registerExternalKmsEndpoints = <
     handler: async (req) => {
       const externalKms = await server.services.externalKms.deleteById({
         actor: req.actor,
-        id: req.params.id
+        id: req.params.id,
+        expectedProvider: provider
       });
-
-      // Validate that the KMS is of the expected provider type
-      if (externalKms.external.provider !== provider) {
-        throw new BadRequestError({
-          message: `KMS provider mismatch. Expected ${provider}, got ${externalKms.external.provider}`
-        });
-      }
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

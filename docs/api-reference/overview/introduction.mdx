@@ -5,6 +5,8 @@ sidebarTitle: "API"
 icon: "book-open"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 The Infisical API is a REST API served over HTTPS. It supports every action available in the Infisical dashboard: reading and writing secrets, managing projects and machine identities, reading audit logs, and configuring the other resources in an organization.
 
 <Card title="Quickstart" icon="rocket" href="/api-reference/overview/quickstart">
@@ -44,7 +46,7 @@ Every running Infisical instance serves its OpenAPI specification at `/api/docs/
 
 ## Get started
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Authentication" icon="key" href="/api-reference/overview/authentication">
     Authenticate as a machine identity and use the returned access token on every request.
   </Card>
@@ -57,4 +59,4 @@ Every running Infisical instance serves its OpenAPI specification at `/api/docs/
   <Card title="Errors" icon="triangle-exclamation" href="/api-reference/overview/errors">
     The format of an error response, the common HTTP status codes, and the `reqId` field.
   </Card>
-</CardGroup>
+</Columns>

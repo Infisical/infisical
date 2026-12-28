@@ -375,49 +375,6 @@ export const projectDALFactory = (db: TDbClient) => {
     return projects;
   };
 
-  // Lightweight variant of findUserProjects/findIdentityProjects that returns only the
-  // project IDs the actor has direct or group-based project membership on. Skips the
-  // Project/Environment joins + sqlNestRelationships hydration used by the full variants,
-  // for hot paths that need permission scoping but don't need the project rows themselves.
-  const findActorAccessibleProjectIds = async (
-    actorId: string,
-    actorType: ActorType,
-    orgId: string,
-    tx?: Knex
-  ): Promise<string[]> => {
-    try {
-      if (actorType !== ActorType.USER && actorType !== ActorType.IDENTITY) {
-        return [];
-      }
-      const isUser = actorType === ActorType.USER;
-      const groupMembershipTable = isUser ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
-      const groupMembershipActorColumn = isUser ? "userId" : "identityId";
-      const actorColumn = isUser ? "actorUserId" : "actorIdentityId";
-
-      const groupSubquery = (tx || db.replicaNode())(TableName.Groups)
-        .leftJoin(groupMembershipTable, `${groupMembershipTable}.groupId`, `${TableName.Groups}.id`)
-        .where(`${groupMembershipTable}.${groupMembershipActorColumn}`, actorId)
-        .select(db.ref("id").withSchema(TableName.Groups));
-
-      const rows = await (tx || db.replicaNode())(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .whereNotNull(`${TableName.Membership}.scopeProjectId`)
-        .join(TableName.Project, `${TableName.Membership}.scopeProjectId`, `${TableName.Project}.id`)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .andWhere((qb) => {
-          void qb
-            .where(`${TableName.Membership}.${actorColumn}`, actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, groupSubquery);
-        })
-        .distinct<{ scopeProjectId: string }[]>(`${TableName.Membership}.scopeProjectId`);
-
-      return rows.map((r) => r.scopeProjectId);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find actor accessible project ids" });
-    }
-  };
-
   /**
    * Resolves effective project membership for many users/groups in one lookup entrypoint.
    * Users are considered members if they are directly added or inherit access via a project group membership.
@@ -790,7 +747,6 @@ export const projectDALFactory = (db: TDbClient) => {
     countActiveByTypeInOrgTree,
     findUserProjects,
     findIdentityProjects,
-    findActorAccessibleProjectIds,
     findEffectiveProjectSubjectsMembership,
     findProjectTypesByIds,
     findOrgProjectIds,

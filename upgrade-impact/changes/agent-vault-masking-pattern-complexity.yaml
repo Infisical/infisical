@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Agent Vault refuses heavy response masking patterns
+description: Creating an Agent Vault service, or adding a response masking pattern to one, now refuses a pattern with a counted repeat on a broad Unicode class, such as `\pL{1,40}`. Patterns already saved on a service keep working.
+action: Write the pattern with `+` instead of a counted repeat, for example `\pL+` instead of `\pL{1,40}`.

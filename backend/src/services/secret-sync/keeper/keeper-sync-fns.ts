@@ -1,13 +1,12 @@
 /* eslint-disable no-await-in-loop */
-import { logger } from "@app/lib/logger";
 import {
-  executeKeeperCommand,
   isAddressableKeeperUid,
   KEEPER_UID_PATTERN,
+  KeeperClient,
   quoteKeeperArg,
-  syncDownKeeperVault,
   TKeeperCredentials
-} from "@app/services/app-connection/keeper";
+} from "@app/domains/platform/app-connections/ce/module";
+import { logger } from "@app/lib/logger";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -46,9 +45,11 @@ const listKeeperLoginRecords = async (credentials: TKeeperCredentials, folderUid
     });
   }
 
-  await syncDownKeeperVault(credentials);
+  const client = new KeeperClient({ credentials });
 
-  const listing = await executeKeeperCommand<TKeeperListResponse>(credentials, `ls --format=json ${folderUid}`);
+  await client.syncDown();
+
+  const listing = await client.executeCommand<TKeeperListResponse>(`ls --format=json ${folderUid}`);
 
   const listedUids = getListedRecordUids(listing);
   const unaddressableUids = listedUids.filter((uid) => !isAddressableKeeperUid(uid));
@@ -62,7 +63,7 @@ const listKeeperLoginRecords = async (credentials: TKeeperCredentials, folderUid
   const duplicates: TKeeperLoginRecord[] = [];
 
   for (const uid of listedUids.filter(isAddressableKeeperUid)) {
-    const record = await executeKeeperCommand<TKeeperRecord>(credentials, `get --format=json ${uid}`);
+    const record = await client.executeCommand<TKeeperRecord>(`get --format=json ${uid}`);
 
     if (record?.type !== KEEPER_LOGIN_RECORD_TYPE || typeof record.title !== "string") {
       // eslint-disable-next-line no-continue
@@ -93,8 +94,7 @@ const getPasswordFieldArg = (value: string) => {
 const createKeeperLoginRecord = (credentials: TKeeperCredentials, folderUid: string, title: string, value: string) => {
   const { arg, sensitiveValues } = getPasswordFieldArg(value);
 
-  return executeKeeperCommand(
-    credentials,
+  return new KeeperClient({ credentials }).executeCommand(
     `record-add -f --folder=${folderUid} --record-type=${KEEPER_LOGIN_RECORD_TYPE} --title=${quoteKeeperArg(title)} ${arg}`,
     { sensitiveValues }
   );
@@ -103,13 +103,13 @@ const createKeeperLoginRecord = (credentials: TKeeperCredentials, folderUid: str
 const updateKeeperLoginRecordValue = (credentials: TKeeperCredentials, recordUid: string, value: string) => {
   const { arg, sensitiveValues } = getPasswordFieldArg(value);
 
-  return executeKeeperCommand(credentials, `record-update -f --record=${recordUid} ${arg}`, {
+  return new KeeperClient({ credentials }).executeCommand(`record-update -f --record=${recordUid} ${arg}`, {
     sensitiveValues
   });
 };
 
 const deleteKeeperRecord = (credentials: TKeeperCredentials, recordUid: string) =>
-  executeKeeperCommand(credentials, `rm -f --purge ${recordUid}`);
+  new KeeperClient({ credentials }).executeCommand(`rm -f --purge ${recordUid}`);
 
 export const KeeperSyncFns = {
   async syncSecrets(secretSync: TKeeperSyncWithCredentials, payload: TSecretSyncPayload) {

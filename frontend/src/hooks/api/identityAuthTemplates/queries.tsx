@@ -40,6 +40,11 @@ export const useGetIdentityAuthTemplates = (dto: GetIdentityAuthTemplatesDTO) =>
       });
       return data;
     },
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey.at(-1) as GetIdentityAuthTemplatesDTO | undefined)
+        ?.organizationId === dto.organizationId
+        ? previous
+        : undefined,
     enabled: Boolean(dto.organizationId && !dto.isDisabled)
   });
 };

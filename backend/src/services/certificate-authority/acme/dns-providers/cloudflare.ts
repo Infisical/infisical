@@ -2,9 +2,7 @@
 
 import { isAxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
-import { TCloudflareConnectionConfig } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
+import { CloudflareClient, TCloudflareConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 
 export const cloudflareInsertTxtRecord = async (
   connection: TCloudflareConnectionConfig,
@@ -12,28 +10,14 @@ export const cloudflareInsertTxtRecord = async (
   domain: string,
   value: string
 ) => {
-  const {
-    credentials: { apiToken }
-  } = connection;
-
   try {
-    await request.post(
-      `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(hostedZoneId)}/dns_records`,
-      {
-        type: "TXT",
-        name: domain,
-        content: value,
-        ttl: 60,
-        proxied: false
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        }
-      }
-    );
+    await new CloudflareClient(connection).createDnsRecord(hostedZoneId, {
+      type: "TXT",
+      name: domain,
+      content: value,
+      ttl: 60,
+      proxied: false
+    });
   } catch (error) {
     if (isAxiosError(error)) {
       const firstErrorMessage = (
@@ -55,9 +39,7 @@ export const cloudflareDeleteTxtRecord = async (
   domain: string,
   value: string
 ) => {
-  const {
-    credentials: { apiToken }
-  } = connection;
+  const client = new CloudflareClient(connection);
 
   const maxRetries = 3;
   const initialDelay = 3000;
@@ -66,22 +48,11 @@ export const cloudflareDeleteTxtRecord = async (
 
   while (retryCount < maxRetries) {
     try {
-      const listRecordsResponse = await request.get<{
-        result: { id: string; type: string; name: string; content: string }[];
-      }>(`${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(hostedZoneId)}/dns_records`, {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        },
-        params: {
-          type: "TXT",
-          name: domain,
-          content: value
-        }
+      const dnsRecords = await client.listDnsRecordsFirstPage(hostedZoneId, {
+        type: "TXT",
+        name: domain,
+        content: value
       });
-
-      const dnsRecords = listRecordsResponse.data?.result;
 
       if (Array.isArray(dnsRecords) && dnsRecords.length > 0) {
         const recordToDelete = dnsRecords.find(
@@ -89,16 +60,7 @@ export const cloudflareDeleteTxtRecord = async (
         );
 
         if (recordToDelete) {
-          await request.delete(
-            `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(hostedZoneId)}/dns_records/${recordToDelete.id}`,
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`,
-                "Content-Type": "application/json",
-                Accept: "application/json"
-              }
-            }
-          );
+          await client.deleteDnsRecordWithJsonHeaders(hostedZoneId, recordToDelete.id);
           // Successfully deleted the record
           return;
         }

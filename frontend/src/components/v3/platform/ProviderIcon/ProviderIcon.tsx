@@ -1,6 +1,7 @@
 import * as React from "react";
 
-import { useTheme } from "../ThemeProvider";
+import { useTheme } from "@app/context/ThemeContext";
+
 import { getProviderIconPath } from "./provider-icon-assets";
 
 export type ProviderIconProps = Omit<React.ComponentPropsWithoutRef<"img">, "alt" | "src"> & {

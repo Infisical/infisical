@@ -1,6 +1,6 @@
+import { OctopusDeployClient } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { safeRequest } from "@app/lib/validator";
-import { getOctopusDeployInstanceUrl } from "@app/services/app-connection/octopus-deploy";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
 import { TSecretMap } from "@app/services/secret-sync/secret-sync-types";
@@ -40,7 +40,7 @@ export const OctopusDeploySyncFns = {
       environment,
       syncOptions: { disableSecretDeletion, keySchema }
     } = secretSync;
-    const instanceUrl = await getOctopusDeployInstanceUrl(connection);
+    const instanceUrl = await new OctopusDeployClient(connection).resolveInstanceUrl();
     const { apiKey } = connection.credentials;
 
     const { spaceId, projectId, scope } = secretSync.destinationConfig;
@@ -121,7 +121,7 @@ export const OctopusDeploySyncFns = {
       destinationConfig: { spaceId, projectId, scope }
     } = secretSync;
 
-    const instanceUrl = await getOctopusDeployInstanceUrl(connection);
+    const instanceUrl = await new OctopusDeployClient(connection).resolveInstanceUrl();
     const { apiKey } = connection.credentials;
 
     const url = this.buildVariableUrl(instanceUrl, spaceId, projectId, scope);

@@ -1,10 +1,10 @@
-import { TableName, TIdentities, TUsers } from "@app/db/schemas";
+import { TableName, TUsers } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { TProjectPrivilegeLookupStore } from "../services/dependencies";
 
-// Declared exception: User Accounts and Machine Identities don't expose users and identities yet.
+// Declared exception: User Accounts doesn't expose users yet.
 export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -25,18 +25,6 @@ export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore
         : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindPrivilegeUser" });
-    }
-  }
-
-  async findIdentity(identityId: string, options?: TReadOptions) {
-    try {
-      const row = await this.connection
-        .reader(options)<TIdentities>(TableName.Identity)
-        .where({ id: identityId })
-        .first("name");
-      return row ? { name: row.name } : null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindPrivilegeIdentity" });
     }
   }
 }

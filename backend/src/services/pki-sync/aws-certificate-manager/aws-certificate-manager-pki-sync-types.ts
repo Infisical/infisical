@@ -1,7 +1,7 @@
 import { type CertificateDetail, type Tag } from "@aws-sdk/client-acm";
 import { z } from "zod";
 
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
+import { TAwsConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AwsCertificateManagerPkiSyncConfigSchema,

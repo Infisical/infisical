@@ -1,0 +1,13 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { InfraAuditLogsPage } from "../AuditLogsPage";
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/projects/infra-management/$projectId/audit-logs"
+)({
+  component: InfraAuditLogsPage,
+  validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
+  errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
+});

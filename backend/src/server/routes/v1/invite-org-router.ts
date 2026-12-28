@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
+import type {
+  TInvitationResendService,
+  TInvitationService,
+  TInvitationVerificationService
+} from "@app/domains/platform/org-management/ce/module";
 import { auditActorFields } from "@app/ee/services/agent-vault/agent-vault-actor-name-fns";
 import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -14,7 +19,18 @@ import { emitAgentVaultTelemetry, getTelemetryDistinctId } from "@app/server/lib
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
+export const registerInviteOrgRouter = async (
+  server: FastifyZodProvider,
+  {
+    invitationService,
+    invitationResendService,
+    invitationVerificationService
+  }: {
+    invitationService: TInvitationService;
+    invitationResendService: TInvitationResendService;
+    invitationVerificationService: TInvitationVerificationService;
+  }
+) => {
   server.route({
     url: "/signup",
     config: {
@@ -33,7 +49,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
           .transform((val) => unique(val.map((el) => sanitizeEmail(el)))),
         organizationId: z.string().trim(),
         organizationRoleSlug: z.string().default(OrgMembershipRole.Member),
-        // Signup-created projects the invitees get member access to.
+        // Signup-created projects the invitees join, each with that project's default role.
         projectIds: z.string().trim().array().max(5).optional(),
         // Grants membership on the org's consolidated PAM project (PAM has no signup-created project).
         grantPamAccess: z.boolean().optional()
@@ -63,16 +79,10 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       if (req.auth.actorType !== ActorType.USER) return;
 
-      const { signUpTokens: completeInviteLinks } = await server.services.membershipUser.createMembership({
+      const { signUpTokens: completeInviteLinks } = await invitationService.inviteToOrg({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          usernames: req.body.inviteeEmails,
-          roles: [{ isTemporary: false, role: req.body.organizationRoleSlug }]
-        }
+        usernames: req.body.inviteeEmails,
+        role: req.body.organizationRoleSlug
       });
 
       const projects = req.body.projectIds?.length
@@ -139,7 +149,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
               continue;
             }
 
-            const { memberships } = await server.services.membershipUser.createMembership({
+            const { memberships, roles } = await server.services.membershipUser.createMembership({
               actor: req.actor,
               scopeData: {
                 scope: AccessScope.Project,
@@ -148,7 +158,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
               },
               data: {
                 usernames: req.body.inviteeEmails,
-                roles: [{ isTemporary: false, role: ProjectMembershipRole.Member }]
+                roles: []
               }
             });
 
@@ -164,7 +174,8 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
                       userId: actorUserId || "",
                       membershipId: id,
                       email: ""
-                    }))
+                    })),
+                    roles: roles.map(({ role }) => role)
                   }
                 }
               });
@@ -266,7 +277,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return server.services.org.resendOrgMemberInvitation({
+      return invitationResendService.resendInvitation({
         orgId: req.actor.orgId,
         actor: req.actor,
         membershipId: req.body.membershipId
@@ -300,7 +311,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { token, organizationName } = await server.services.org.verifyUserToOrg({
+      const { token, organizationName } = await invitationVerificationService.verifyInvitation({
         orgId: req.body.organizationId,
         code: req.body.code,
         email: req.body.email

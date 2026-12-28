@@ -1,0 +1,66 @@
+commands:
+  - id: proxy
+    command: proxy
+    body: Run the [Infisical Proxy](/integrations/platforms/infisical-proxy), which sits between your applications and Infisical and caches secret responses, so applications keep getting secrets when Infisical is unreachable.
+  - id: proxy-start
+    command: proxy start
+    usage: "[flags]"
+    body: Start the Infisical Proxy. Point your applications at its `--listen-address` instead of your Infisical instance. They call the same API endpoints with the same credentials, and the proxy forwards requests, caches the responses, and refreshes the cache.
+    flags:
+      - name: --access-token-check-interval
+        value: <string>
+        type: string
+        default: 5m
+        description: How often to check that cached access tokens are still valid, such as `5m` or `1h`.
+      - name: --client-id
+        value: <string>
+        type: string
+        description: A universal auth machine identity's client ID. Required with `--enable-event-subscriptions`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The machine identity's client secret. Required with `--enable-event-subscriptions`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to forward requests to, such as `https://app.infisical.com`.
+      - name: --enable-event-subscriptions
+        type: bool
+        description: Invalidate cached secrets in real time from Infisical events instead of refreshing them on a timer. Falls back to polling when events are unavailable. Requires `--client-id` and `--client-secret`.
+      - name: --eviction-strategy
+        value: <string>
+        type: string
+        default: optimistic
+        description: How to handle the cache when Infisical is unreachable. `optimistic`, the only strategy, keeps serving cached data.
+      - name: --listen-address
+        value: <string>
+        type: string
+        default: localhost:8081
+        description: The address to listen on.
+      - name: --polling-fallback-interval
+        value: <string>
+        type: string
+        default: 10m
+        description: How often to poll for secret changes when event subscriptions are unavailable, such as `1m`. Used only with `--enable-event-subscriptions`.
+      - name: --static-secrets-refresh-interval
+        value: <string>
+        type: string
+        default: 1h
+        description: How often to refresh cached secrets, such as `30m` or `1h`. Not used with `--enable-event-subscriptions`.
+      - name: --tls-cert-file
+        value: <string>
+        type: string
+        description: The proxy's TLS certificate file. Required while `--tls-enabled` is on.
+      - name: --tls-enabled
+        type: bool
+        default: "true"
+        description: Serve the proxy over TLS. Pass `--tls-enabled=false` to serve plain HTTP.
+      - name: --tls-key-file
+        value: <string>
+        type: string
+        description: The proxy's TLS private key file. Required while `--tls-enabled` is on.
+    examples:
+      - title: Start the proxy with TLS
+        code: infisical proxy start --domain=https://app.infisical.com --tls-cert-file=./proxy.crt --tls-key-file=./proxy.key
+      - title: Start the proxy locally without TLS
+        code: infisical proxy start --domain=https://app.infisical.com --tls-enabled=false

@@ -40,7 +40,8 @@ export enum KmsType {
 
 export enum ExternalKmsProvider {
   Aws = "aws",
-  Gcp = "gcp"
+  Gcp = "gcp",
+  Azure = "azure"
 }
 
 export const INTERNAL_KMS_KEY_ID = "internal";
@@ -52,6 +53,10 @@ export enum KmsAwsCredentialType {
 // Google uses snake_case for their enum values and we need to match that
 export enum KmsGcpCredentialType {
   ServiceAccount = "service_account"
+}
+
+export enum KmsAzureCredentialType {
+  ClientSecret = "client-secret"
 }
 
 export const ExternalKmsAwsSchema = z.object({
@@ -117,9 +122,96 @@ export const ExternalKmsGcpSchema = z.object({
 });
 export type ExternalKmsGcpSchemaType = z.infer<typeof ExternalKmsGcpSchema>;
 
+const AZURE_VAULT_BASE_URL_EXAMPLE = "https://my-vault.vault.azure.net";
+const AZURE_VAULT_BASE_URL_SHAPE = `Vault base URL must look like ${AZURE_VAULT_BASE_URL_EXAMPLE}.`;
+const AZURE_KEY_VAULT_HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.vault\.azure\.net$/;
+const AZURE_MANAGED_HSM_HOST = /\.managedhsm\./;
+const AZURE_SOVEREIGN_VAULT_HOST = /\.vault\.(usgovcloudapi\.net|azure\.cn|microsoftazure\.de)$/;
+
+// Same checks and wording as the backend's getAzureVaultBaseUrlProblem, so the message lands on the field
+// instead of coming back from the server as a toast.
+export const getAzureVaultBaseUrlProblem = (value: string): string | null => {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return AZURE_VAULT_BASE_URL_SHAPE;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isVaultHost = AZURE_KEY_VAULT_HOST.test(host);
+  const isBareOrigin =
+    !parsed.username &&
+    !parsed.password &&
+    !parsed.port &&
+    !parsed.search &&
+    !parsed.hash &&
+    (parsed.pathname === "/" || parsed.pathname === "");
+  if (parsed.protocol === "https:" && isVaultHost && isBareOrigin) return null;
+
+  if (AZURE_MANAGED_HSM_HOST.test(host)) {
+    return `Managed HSM isn't supported. Use an Azure Key Vault URL, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}. Premium vaults hold HSM-backed keys.`;
+  }
+  if (AZURE_SOVEREIGN_VAULT_HOST.test(host)) {
+    return `Azure Government, Azure China and Azure Germany vaults aren't supported. Use a vault in the Azure public cloud, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}.`;
+  }
+  const hasPath = parsed.pathname !== "/" && parsed.pathname !== "";
+  if (parsed.protocol === "https:" && isVaultHost && hasPath) {
+    return `Enter only the vault URL, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}, and put the key name in the key name field.`;
+  }
+  return AZURE_VAULT_BASE_URL_SHAPE;
+};
+
+// Each field reports at most one issue: the forms key errors by field and keep the last one.
+export const ExternalKmsAzureSchema = z.object({
+  credential: z
+    .object({
+      type: z.literal(KmsAzureCredentialType.ClientSecret),
+      data: z.object({
+        tenantId: z
+          .string()
+          .trim()
+          .uuid("Tenant ID must be a UUID.")
+          .describe("Directory (tenant) ID of the Microsoft Entra ID tenant"),
+        clientId: z
+          .string()
+          .trim()
+          .uuid("Client ID must be a UUID.")
+          .describe("Application (client) ID of the app registration"),
+        clientSecret: z
+          .string()
+          .trim()
+          .min(1, "Client secret is required.")
+          .max(256, "Client secret can't be longer than 256 characters.")
+          .describe("Value of a client secret of the app registration")
+      })
+    })
+    .describe("Credential Infisical signs in to Microsoft Entra ID with"),
+  vaultBaseUrl: z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      let problem: string | null;
+      if (!value) problem = "Vault base URL is required.";
+      else if (value.length > 255) problem = "Vault base URL can't be longer than 255 characters.";
+      else problem = getAzureVaultBaseUrlProblem(value);
+      if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    })
+    .describe("URL of the Azure Key Vault that holds the key"),
+  keyName: z
+    .string()
+    .trim()
+    .min(1, "Key name is required.")
+    .max(127, "Key name can't be longer than 127 characters.")
+    .regex(/^[0-9a-zA-Z-]*$/, "Key name can only contain letters, digits and hyphens.")
+    .describe("Name of an RSA key in the vault")
+});
+export type ExternalKmsAzureSchemaType = z.infer<typeof ExternalKmsAzureSchema>;
+
 export const ExternalKmsInputSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal(ExternalKmsProvider.Aws), inputs: ExternalKmsAwsSchema }),
-  z.object({ type: z.literal(ExternalKmsProvider.Gcp), inputs: ExternalKmsGcpSchema })
+  z.object({ type: z.literal(ExternalKmsProvider.Gcp), inputs: ExternalKmsGcpSchema }),
+  z.object({ type: z.literal(ExternalKmsProvider.Azure), inputs: ExternalKmsAzureSchema })
 ]);
 
 export const AddExternalKmsSchema = z.object({
@@ -136,6 +228,10 @@ export const ExternalKmsUpdateInputSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal(ExternalKmsProvider.Gcp),
     inputs: ExternalKmsGcpSchema.partial()
+  }),
+  z.object({
+    type: z.literal(ExternalKmsProvider.Azure),
+    inputs: ExternalKmsAzureSchema.partial()
   })
 ]);
 

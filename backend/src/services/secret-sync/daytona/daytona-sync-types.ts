@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TDaytonaConnection } from "@app/services/app-connection/daytona";
+import { TDaytonaConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateDaytonaSyncSchema, DaytonaSyncListItemSchema, DaytonaSyncSchema } from "./daytona-sync-schemas";
 

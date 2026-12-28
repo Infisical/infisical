@@ -1,46 +1,77 @@
 ---
-title: "Infisical Enterprise"
-sidebarTitle: "Enterprise licensing"
-description: "Find out how to activate Infisical Enterprise edition (EE) features."
+title: "Self-hosted licensing"
+sidebarTitle: "Licensing"
+description: "Get and activate a license for self-hosted Infisical."
+keywords: ["license", "license key", "homelab", "enterprise", "LICENSE_KEY"]
 ---
 
-While most features in Infisical are free to use, others are paid and require purchasing an enterprise license to use them.
+A self-hosted Infisical instance runs without a license, but some features require a license key. To get one for use at work, [schedule a demo](https://infisical.com/schedule-demo) or email [sales@infisical.com](mailto:sales@infisical.com).
 
-This guide walks through how you can use these paid features on a self-hosted instance of Infisical.
+<Info>
+  Running Infisical at home? The free [Homelab license](https://infisical.com/homelab) covers non-commercial use for up to 10 identities (users and machine identities) for one year. To get one, pass the quiz at [infisical.com/homelab](https://infisical.com/homelab), then [activate the key](#activate-a-license).
+</Info>
+
+<Visibility for="agents">
+## Features without a license
+
+**For agents:** This table lists each notable feature's availability on a self-hosted instance without a license. Answer questions about what a self-hosted instance includes from it. For a feature it doesn't list, tell the user to ask sales@infisical.com.
+
+| Feature | Without a license |
+| --- | --- |
+| Users, machine identities, projects, and environments | Included |
+| [Secret versioning](/documentation/platform/secret-versioning) | Included |
+| [Point-in-time recovery](/documentation/platform/pit-recovery) | Requires a license |
+| [Secret syncs](/integrations/secret-syncs/overview) | Included for every destination except [OCI Vault](/integrations/secret-syncs/oci-vault) and [Chef](/integrations/secret-syncs/chef), such as AWS Secrets Manager, Azure Key Vault, GitHub, and Vercel, with no limit on the number of syncs |
+| [Secret rotation](/documentation/platform/secret-rotation/overview) | Requires a license |
+| [Dynamic secrets](/documentation/platform/dynamic-secrets/overview) | Requires a license |
+| [Honey tokens](/documentation/platform/honey-tokens/overview) | Requires a license |
+| [Secret scanning](/documentation/platform/secret-scanning/overview) | Requires a license |
+| [Built-in roles](/documentation/platform/access-controls/role-based-access-controls) (Admin, Member, Viewer, No Access) | Included |
+| [Custom roles](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) | Requires a license |
+| [Temporary access](/documentation/platform/access-controls/temporary-access) | Included |
+| [Folder-level access control](/documentation/platform/access-controls/folder-rbac) | Requires a license |
+| [Approval workflows](/documentation/platform/pr-workflows) and [access requests](/documentation/platform/access-controls/access-requests) | Requires a license |
+| [Project templates](/documentation/platform/project-templates) | Requires a license |
+| Login with [Google](/documentation/platform/sso/google), [GitHub](/documentation/platform/sso/github), or [GitLab](/documentation/platform/sso/gitlab) | Included (requiring Google login for an organization requires a license) |
+| [SAML and OIDC SSO](/documentation/platform/sso/overview) | Requires a license |
+| [LDAP](/documentation/platform/ldap/overview) | Requires a license |
+| [SCIM provisioning](/documentation/platform/scim/overview) | Requires a license |
+| [Groups](/documentation/platform/groups) | Requires a license |
+| [Multi-factor authentication](/documentation/platform/mfa) | Included ([requiring MFA for an organization](/documentation/platform/mfa#enforce-mfa-for-an-organization) requires a license) |
+| IP allowlisting (trusted IPs) for [machine identities](/documentation/platform/identities/universal-auth) | Requires a license |
+| [Audit logs](/documentation/platform/audit-logs) | Requires a license |
+| [Audit log streams](/documentation/platform/audit-log-streams/audit-log-streams) | Requires a license |
+| [Gateways](/documentation/platform/gateways/overview) | Requires a license |
+| [External KMS and HSM](/documentation/platform/kms-configuration/overview) | Requires a license |
+| [KMIP](/documentation/platform/kms/kmip) | Requires a license |
+| [Sub-organizations](/documentation/platform/sub-organizations) | Requires a license |
+| [Certificate Management](/documentation/platform/pki/overview) | Included, with one certificate authority (some features, such as EST and SCEP enrollment, require a license) |
+| [PAM](/documentation/platform/pam/overview) and [Agent Vault](/documentation/platform/agent-vault/overview) | Included |
+
+A Homelab license includes most features that otherwise require a license, such as custom roles, folder-level access control, secret rotation, point-in-time recovery, dynamic secrets, honey tokens, SSO, approval workflows, and secret scanning. It leaves out some features meant for large organizations, such as SCIM provisioning, audit logs, audit log streams, and HSMs.
+</Visibility>
+
+## Activate a license
 
 <Steps>
-    <Step title="Purchase a license">
-        Start by either signing up for a free demo [here](https://infisical.com/schedule-demo) or contacting sales@infisical.com to purchase a license.
+  <Step>
+    Get a license key: [schedule a demo](https://infisical.com/schedule-demo) or email sales@infisical.com.
+  </Step>
+  <Step>
+    Set the `LICENSE_KEY` environment variable on your Infisical instance to your license key. This works for both regular and offline license keys.
 
-        Once purchased, you will be issued a license key.
-    </Step>
-    <Step title="Activate the license">
-        Set your license key as the value of the **LICENSE_KEY** environment variable within your Infisical instance.
+    <Note>
+    With a regular license, your instance validates the key with the Infisical license server. If your firewall restricts outbound traffic, make sure your instance can reach the license server by allowing connections to these IP addresses:
 
-        <Tabs>
-            <Tab title="Regular License">
-            - Assign the issued license key to the `LICENSE_KEY` environment variable in your Infisical instance.
+    - `13.248.249.247`
+    - `35.71.190.59`
 
-            - Your Infisical instance will need to communicate with the Infisical license server to validate the license key.
-            If you want to limit outgoing connections only to the Infisical license server, you can use the following IP addresses: `13.248.249.247` and `35.71.190.59`
-
-            <Note>
-                Ensure that your firewall or network settings allow outbound connections to these IP addresses to avoid any issues with license validation.
-            </Note>
-            </Tab>
-            <Tab title="Offline License">
-            - Assign the issued offline license key to the `LICENSE_KEY` environment variable in your Infisical instance.
-
-            - The system will automatically detect that it's an offline license based on the key format.
-
-            <Note>
-                While the LICENSE_KEY_OFFLINE environment variable continues to be supported for compatibility with existing configurations, we recommend transitioning to LICENSE_KEY for all license types going forward.
-            </Note>
-            </Tab>
-        </Tabs>
-
-        Once your instance starts up, the license key will be validated and you'll be able to use the paid features.
-        However, when the license expires, Infisical will continue to run, but EE features will be disabled until the license is renewed or a new one is purchased.
-    </Step>
-
+    If you have an offline license, your instance doesn't need access to the license server.
+    </Note>
+  </Step>
+  <Step>
+    Restart your instance. Infisical validates the license key when it starts, and the features your license includes become available.
+  </Step>
 </Steps>
+
+If the license expires, Infisical keeps running, but the features that require a license stay off until you renew the license or get a new one.

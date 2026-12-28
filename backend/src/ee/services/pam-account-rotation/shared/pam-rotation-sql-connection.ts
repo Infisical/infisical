@@ -1,10 +1,9 @@
 import { Knex } from "knex";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { executeWithPotentialGateway } from "@app/services/app-connection/shared/sql";
-import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
+import { SqlClient, TSqlConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
+import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
+import { getPamPlatformConnectionDetails } from "../../pam/pam-gateway-fns";
 import { PAM_ROTATION_APP_MAP, TSqlRotatableType } from "../pam-rotation-fns";
 
 // Must stay well under the per-account rotation lock TTL so a hung query can't let the lock expire mid-rotation.
@@ -20,11 +19,14 @@ export type TPamSqlConnectionDetails = {
 };
 
 export type TPamRotationGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-// Delegates to executeWithPotentialGateway so rotation reuses the one gateway/SSRF path every other SQL path uses.
+// Reuse SqlClient.execute so rotation goes through the same gateway/SSRF path as everything else.
 export const withPamSqlClient = async <T>(
   input: {
     accountType: TSqlRotatableType;
@@ -33,7 +35,7 @@ export const withPamSqlClient = async <T>(
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
   },
-  { gatewayV2Service, gatewayPoolService }: TPamRotationGatewayDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TPamRotationGatewayDeps,
   operation: (client: Knex) => Promise<T>
 ): Promise<T> => {
   const { accountType, connectionDetails, auth, gatewayId, gatewayPoolId } = input;
@@ -54,5 +56,15 @@ export const withPamSqlClient = async <T>(
     gatewayPoolId
   } as TSqlConnectionConfig;
 
-  return executeWithPotentialGateway(config, gatewayV2Service, operation, gatewayPoolService);
+  const pamGatewayConnectionService = {
+    getPlatformConnectionDetailsByGatewayId: (
+      details: Parameters<TGatewayConnectionService["getPlatformConnectionDetailsByGatewayId"]>[0]
+    ) => getPamPlatformConnectionDetails(gatewayConnectionService, details),
+    withProxy: gatewayConnectionService.withProxy.bind(gatewayConnectionService)
+  };
+
+  return new SqlClient(config, {
+    gatewayConnectionService: pamGatewayConnectionService,
+    gatewayRoutingService
+  }).execute(operation);
 };

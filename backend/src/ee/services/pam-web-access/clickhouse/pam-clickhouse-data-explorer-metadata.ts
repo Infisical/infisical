@@ -11,6 +11,18 @@ export const TABLES_QUERY = `SELECT
   WHERE database = {schema:String}
   ORDER BY name`;
 
+export const TABLE_LIST_QUERY = `SELECT database AS schemaName, name AS tableName
+  FROM system.tables
+  WHERE database NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema')
+  ORDER BY database != {schema:String}, database, name
+  LIMIT {limit:UInt32}`;
+
+export const COLUMNS_FOR_TABLES_QUERY = `SELECT database AS schemaName, table AS tableName, name AS name, type AS type
+  FROM system.columns
+  WHERE has(arrayZip({schemas:Array(String)}, {tables:Array(String)}), (database, table))
+  ORDER BY database, table, position
+  LIMIT {limit:UInt32}`;
+
 // Nullability lives in the type itself (Nullable(T)), and the sorting key columns are what ClickHouse
 // calls the primary key -- an index, not a unique constraint, which is why the grid stays read-only.
 export const COLUMNS_QUERY = `SELECT

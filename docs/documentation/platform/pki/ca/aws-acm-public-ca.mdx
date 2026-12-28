@@ -24,7 +24,7 @@ Each certificate has a fixed 198-day validity and is generated and stored by AWS
 
 **ACM connection** — needs the following on certificates in your account:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -50,7 +50,7 @@ Each certificate has a fixed 198-day validity and is generated and stored by AWS
 
 **Route 53 connection** — needs the following on your hosted zone so Infisical can write the ACM validation CNAME records:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [

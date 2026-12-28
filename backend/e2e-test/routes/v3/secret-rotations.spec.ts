@@ -695,6 +695,9 @@ describe("Secret Rotations", async () => {
     } else {
       test.concurrent(
         `Create secret rotation for ${name}`,
+        {
+          timeout: 300_000
+        },
         async () => {
           const appConnectionId = await createAppConnectionMap[type](dbCredentials);
 
@@ -731,9 +734,6 @@ describe("Secret Rotations", async () => {
 
           const finalSecretValue = await getSecretValue(secretMapping.password);
           expect(finalSecretValue).not.toBe(startSecretValue);
-        },
-        {
-          timeout: 300_000
         }
       );
     }

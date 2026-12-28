@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TNorthflankConnection } from "@app/services/app-connection/northflank";
+import { TNorthflankConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateNorthflankSyncSchema,

@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TExternalInfisicalConnection } from "@app/services/app-connection/external-infisical";
+import { TExternalInfisicalConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateExternalInfisicalSyncSchema,

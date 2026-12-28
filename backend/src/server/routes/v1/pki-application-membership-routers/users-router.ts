@@ -19,11 +19,12 @@ const UserParamsSchema = z.object({
 
 const AddUsersBodySchema = z
   .object({
-    userIds: z.string().uuid().array().default([]),
+    userIds: z.string().uuid().array().max(100).default([]),
     emails: z
       .string()
       .email()
       .array()
+      .max(100)
       .default([])
       .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
     role: z.string().min(1).default("operator")

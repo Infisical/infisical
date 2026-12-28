@@ -145,11 +145,12 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
       tags: [ApiDocsTags.PamMemberships],
       body: z
         .object({
-          userIds: z.string().uuid().array().default([]).describe("User IDs to add"),
+          userIds: z.string().uuid().array().max(100).default([]).describe("User IDs to add"),
           emails: z
             .string()
             .email()
             .array()
+            .max(100)
             .default([])
             .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase")
             .describe("User emails to resolve and add"),
@@ -498,6 +499,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -594,6 +596,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -711,6 +714,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -854,6 +858,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -950,6 +955,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -1067,6 +1073,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")

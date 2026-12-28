@@ -1,0 +1,125 @@
+---
+title: "ZeroSSL CA"
+sidebarTitle: "ZeroSSL"
+description: "Issue, renew, cancel, and revoke Domain Validated certificates using the ZeroSSL REST API."
+---
+
+Issue Domain Validated (DV) TLS certificates directly through the [ZeroSSL REST API](https://zerossl.com/documentation/api/) with a [ZeroSSL connection](/integrations/app-connections/zerossl). You can optionally link DNS zones to automate DNS CNAME domain validation on both 90-day and 200-day certificates.
+
+<Note>
+  If you prefer ACME DNS-01 validation with EAB credentials for 90-day certificates, use the [ACME CA](/documentation/platform/pki/ca/acme-ca) with `https://acme.zerossl.com/v2/DV90`.
+</Note>
+
+## Prerequisites
+
+- A validated [ZeroSSL connection](/integrations/app-connections/zerossl)
+- Available certificate quota on your ZeroSSL plan (wildcards and 200-day certificates require a paid ZeroSSL plan)
+- A [certificate policy](/documentation/platform/pki/settings/policies) configured with an allowed key algorithm and validity of `90d` or `200d`
+- Optional: one or more DNS App Connections (such as [AWS Route 53](/integrations/app-connections/aws) or [Cloudflare](/integrations/app-connections/cloudflare)) if you want automated DNS CNAME domain validation
+
+## Supported certificate constraints
+
+Requests are validated before an order is sent to ZeroSSL:
+
+- **Validity (TTL)**: must be exact `90d` or `200d`
+- **Key algorithms**: `RSA_2048`, `RSA_4096`, `EC_prime256v1`, or `EC_secp384r1`
+- **SAN types**: DNS names and IPv4 addresses only (IPv6, email, and URI SANs aren't supported)
+- **Wildcards**: wildcard domains can't be combined with additional domains in a multi-domain certificate
+- **Enrollment**: only API enrollment profiles are supported
+
+## Create a ZeroSSL certificate authority
+
+<Tabs>
+  <Tab title="UI">
+    <Steps>
+      <Step>
+        Set up a [ZeroSSL connection](/integrations/app-connections/zerossl) with your API access key.
+      </Step>
+      <Step>
+        In **Certificate Manager**, go to **Certificate Authorities**, select **Create External CA** under External Certificate Authorities, and select **ZeroSSL**.
+      </Step>
+      <Step>
+        Enter a **Name** and select your **ZeroSSL Connection**.
+      </Step>
+      <Step>
+        Optional: under **Domain Validation**, select **Add DNS Zone** to link the DNS zones that host your domains for automated CNAME validation.
+      </Step>
+      <Step>
+        Select **Create**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Create](/api-reference/endpoints/certificate-authorities/zerossl/create) endpoint to create a ZeroSSL Certificate Authority. Pass `dnsZones` in `configuration` to enable automated DNS CNAME validation, or leave `dnsZones` out to validate orders manually in ZeroSSL.
+
+    ```bash Request
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/cert-manager/ca/zerossl \
+      --header 'Authorization: Bearer <YOUR_TOKEN>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "zerossl-dv",
+        "status": "active",
+        "configuration": {
+          "appConnectionId": "<YOUR_ZEROSSL_CONNECTION_ID>",
+          "dnsZones": [
+            {
+              "provider": "cloudflare",
+              "appConnectionId": "<YOUR_CLOUDFLARE_CONNECTION_ID>",
+              "hostedZoneId": "<YOUR_CLOUDFLARE_ZONE_ID>"
+            }
+          ]
+        }
+      }'
+    ```
+  </Tab>
+</Tabs>
+
+Then create a [certificate profile](/documentation/platform/pki/settings/profiles) with API enrollment that references this CA and your policy.
+
+## Automated DNS CNAME domain validation
+
+ZeroSSL requires domain control validation on every certificate order and renewal. When you link DNS zones to a ZeroSSL CA, CNAME validation runs automatically for orders whose domains all match those zones:
+
+1. The draft order is placed with ZeroSSL, which returns a CNAME validation record for each domain.
+2. The temporary CNAME records are created in the most specific linked zone for each domain, and ZeroSSL CNAME verification is triggered.
+3. If DNS hasn't propagated yet, verification is retried automatically on the next poll or when you select **Trigger Validation**.
+4. Once the certificate is issued, fails, times out, or is cancelled, the temporary CNAME records are removed.
+
+You can link up to 20 zones, across different DNS providers if needed. Each DNS App Connection needs permission to read the zone and to create and delete CNAME records in it. You can't delete an App Connection while a ZeroSSL CA links a zone through it.
+
+When updating a ZeroSSL CA through the [Update](/api-reference/endpoints/certificate-authorities/zerossl/update) endpoint, leaving out `dnsZones` keeps the linked zones unchanged, while sending an empty list removes them all.
+
+### Manual validation fallback
+
+ZeroSSL applies one validation method to every domain on a certificate. An order still gets placed and waits in **Pending Validation** for manual validation in ZeroSSL in any of these cases:
+
+- No DNS zones are linked to the CA
+- One or more domains on the order aren't inside a linked zone
+- The order includes an IPv4 address SAN (ZeroSSL validates IPv4 certificates through HTTP or HTTPS file upload)
+- The DNS provider rejects creating a CNAME record
+
+## Domain validation workflow
+
+Each certificate request moves through these states:
+
+| State | Description |
+| --- | --- |
+| **Pending Validation** | ZeroSSL created the order. If every domain matches a linked DNS zone, the temporary CNAME records are written and verification is triggered automatically. Otherwise, complete validation in your ZeroSSL dashboard using the details in the request status message. |
+| **Issued** | ZeroSSL is checked every 15 minutes. The issued certificate and chain are downloaded automatically, and any temporary CNAME records are removed. Select **Trigger Validation** on the request to check immediately. |
+| **Failed** | Set if the ZeroSSL order is cancelled, revoked, expired, or remains unissued past 24 hours (25 hours once ZeroSSL has validated the domains). If ZeroSSL issues the certificate after the request fails, revoke it in ZeroSSL. Any temporary CNAME records are removed. |
+
+<Note>
+  Cancelling a **Pending Validation** request cancels the order at ZeroSSL and removes any temporary CNAME records. Once ZeroSSL has validated the domains and started issuing, the order can't be cancelled: wait for the certificate to be issued, then revoke it. Renewals place a fresh ZeroSSL order and validate automatically when every domain matches a linked DNS zone.
+</Note>
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Why is my request rejected with a validity error?">
+    The ZeroSSL REST API only accepts `90` or `200` day certificates. Set the order TTL or profile default TTL to `90d` or `200d` and submit again.
+  </Accordion>
+  <Accordion title="How do IPv4 certificates get validated?">
+    ZeroSSL only supports HTTP or HTTPS file upload validation for IPv4 certificates, even when DNS zones are linked. Place the verification file at the URL shown in the request status message and trigger verification in ZeroSSL.
+  </Accordion>
+</AccordionGroup>

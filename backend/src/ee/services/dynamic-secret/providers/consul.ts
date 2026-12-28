@@ -8,8 +8,8 @@ import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { buildUrlForValidatedHost, safeRequest } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretConsulSchema, TDynamicProviderFns, TDynamicProviderValidateMetadata } from "./models";
 import { generateUsername } from "./templateUtils";
 

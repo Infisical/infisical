@@ -1,4 +1,3 @@
-import { TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
@@ -10,12 +9,7 @@ describe("ProjectPrivilegeLookupStore on Postgres", () => {
 
   projectPrivilegeLookupStoreContract("ProjectPrivilegeLookupStore", async () => ({
     store: new ProjectPrivilegeLookupStore(poolStoreConnection(h.db, () => h.db)),
-    newOrg: async () => (await h.factories.organization()).id,
     addUser: async ({ username, email, superAdmin, firstName, lastName }) =>
-      (await h.factories.user({ username, email, superAdmin, firstName, lastName })).id,
-    addIdentity: async ({ orgId, name }) => {
-      const [identity] = await h.db(TableName.Identity).insert({ orgId, name }).returning("id");
-      return identity.id as string;
-    }
+      (await h.factories.user({ username, email, superAdmin, firstName, lastName })).id
   }));
 });

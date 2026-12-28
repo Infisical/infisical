@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 export const AwsIamUserSecretRotationGeneratedCredentialsSchema = z
   .object({
@@ -62,7 +62,7 @@ export const UpdateAwsIamUserSecretRotationSchema = BaseUpdateSecretRotationSche
 
 export const AwsIamUserSecretRotationListItemSchema = z.object({
   name: z.literal("AWS IAM User Secret"),
-  connection: z.literal(AppConnection.AWS),
+  connection: z.literal(AppConnectionProvider.AWS),
   type: z.literal(SecretRotation.AwsIamUserSecret),
   template: AwsIamUserSecretRotationTemplateSchema
 });

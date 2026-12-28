@@ -2,10 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
+import { parsePathFromReplicatedPath } from "@app/lib/fn/string";
 
 import { dashboardKeys } from "../dashboard/queries";
 import { commitKeys } from "../folderCommits/queries";
-import { secretKeys } from "../secrets/queries";
+import { ReservedFolders } from "../secretFolders/types";
+import { invalidateProjectSecrets } from "../secrets/queries";
 import { secretApprovalRequestKeys } from "./queries";
 import {
   ApprovalStatus,
@@ -102,17 +104,20 @@ export const usePerformSecretApprovalRequestMerge = () => {
         queryKey: secretApprovalRequestKeys.listAllForProject({ projectId })
       });
       queryClient.invalidateQueries({ queryKey: secretApprovalRequestKeys.count({ projectId }) });
-      queryClient.invalidateQueries({
-        queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
+      const folderPaths = secretPath.includes(ReservedFolders.SecretReplication)
+        ? [secretPath, parsePathFromReplicatedPath(secretPath).replace(/(.)\/$/, "$1")]
+        : [secretPath];
+      folderPaths.forEach((folderPath) => {
+        queryClient.invalidateQueries({
+          queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath: folderPath })
+        });
+        invalidateProjectSecrets(queryClient, { projectId, environment, secretPath: folderPath });
       });
       queryClient.invalidateQueries({
         predicate: (query) =>
           (query.queryKey[0] as { projectId?: string })?.projectId === projectId &&
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
-      });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
       });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })

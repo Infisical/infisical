@@ -14,7 +14,7 @@ export class InMemoryAccessControlLocks implements TAccessControlLocks {
 
   constructor(private readonly locks: TStoreLocks) {}
 
-  async lastAdmin(scope: "org" | "project", scopeId: string): Promise<void> {
+  async lastAdmin(scope: "org" | "project" | "resource", scopeId: string): Promise<void> {
     await this.take(`last-admin-guard:${scope}:${scopeId}`);
   }
 

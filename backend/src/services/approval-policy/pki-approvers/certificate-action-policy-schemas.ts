@@ -5,6 +5,12 @@ import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate
 
 const ProfileSlugSchema = z.string().trim().min(1).max(255);
 
+const PkiApprovalPolicyStepSchema = BaseCreateApprovalPolicySchema.shape.steps.element.extend({
+  approvers: BaseCreateApprovalPolicySchema.shape.steps.element.shape.approvers.max(100)
+});
+
+export const PkiApprovalPolicyStepsSchema = PkiApprovalPolicyStepSchema.array().max(10);
+
 // Certificate actions are rare and destructive, so no actor skips their approval. A literal, unlike a refine, shows the
 // only accepted value in the API docs.
 export const buildNoMachineIdentityBypassSchema = (policyType: TCertificateActionPolicyType) =>
@@ -17,7 +23,7 @@ export const buildNoMachineIdentityBypassSchema = (policyType: TCertificateActio
 // These policies have no auto-approval rules and no bypass, so a policy without a step would hold every request it
 // matches with nobody able to approve it.
 export const buildCertificateActionStepsSchema = (policyType: TCertificateActionPolicyType) =>
-  BaseCreateApprovalPolicySchema.shape.steps.min(
+  PkiApprovalPolicyStepsSchema.min(
     1,
     `A ${CERTIFICATE_ACTIONS[policyType].noun} approval policy needs at least one approval step`
   );

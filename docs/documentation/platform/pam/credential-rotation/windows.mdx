@@ -38,14 +38,14 @@ If the network between the Gateway and the host isn't trusted, turn on WinRM ove
   <Tab title="Windows (local)">
     Infisical connects to the account's host over WinRM as the rotation account and runs:
 
-    ```powershell
+    ```powershell inline
     Set-LocalUser -Name '<target-user>' -Password (ConvertTo-SecureString '<generated-password>' -AsPlainText -Force)
     ```
   </Tab>
   <Tab title="Windows AD (domain)">
     Infisical connects to the account's domain controller over WinRM as the rotation account and runs:
 
-    ```powershell
+    ```powershell inline
     Import-Module ActiveDirectory
     Set-ADAccountPassword -Identity '<target-user>' -Reset -NewPassword (ConvertTo-SecureString '<generated-password>' -AsPlainText -Force)
     ```

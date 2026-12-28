@@ -12,10 +12,13 @@ import {
 } from "@app/hooks/api/agentVault";
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
+import { BLANK_OAUTH_VARIABLE_FORM } from "../oauthVariableForm";
 import {
+  BLANK_OAUTH_SETTINGS,
   buildServiceSchema,
   certificateAuthorityError,
   credentialLabel,
+  defaultNativePorts,
   isOAuthAuthorizationMissing,
   MAX_ALLOWED_TOOLS,
   McpToolScope,
@@ -24,7 +27,13 @@ import {
   nativeHostError,
   newOAuthAuthorizationId,
   OAUTH_CLIENT_VARIABLES_MESSAGE,
+  oauthFormSettingsOf,
+  oauthProviderHostOf,
+  isMemberSwitchBackToSaved,
+  oauthSettingsAfterMemberSwitch,
+  oauthSettingsFingerprint,
   oauthStatusLabel,
+  REDIS_PASSWORD_REQUIRED_MESSAGE,
   serverUrlError,
   serviceHookDraftOf,
   storedOAuthCredential,
@@ -33,6 +42,14 @@ import {
 } from "./serviceSchema";
 
 const SERVER_URL = "https://mcp.linear.app/mcp";
+const OTHER_SERVER_URL = "https://mcp.notion.com/mcp";
+// What a sign-in started from a blank MCP form records: its settings and the server URL it was for.
+const authorizedFor = (serverUrl: string, settings = BLANK_OAUTH_VARIABLE_FORM) =>
+  oauthSettingsFingerprint(settings, serverUrl);
+const AUTHORIZED = {
+  oauthAuthorizationId: "auth-1",
+  oauthAuthorizedSettings: authorizedFor(SERVER_URL)
+};
 
 const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   serviceType: AgentVaultServiceType.Mcp,
@@ -43,6 +60,7 @@ const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   hosts: [],
   host: "",
   port: "",
+  nativePort: "",
   database: "",
   tlsEnabled: true,
   tlsVerify: true,
@@ -60,7 +78,8 @@ const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   username: "",
   secret: "",
   oauthAuthorizationId: "",
-  oauthAuthorizedUrl: "",
+  oauthSettings: BLANK_OAUTH_VARIABLE_FORM,
+  oauthAuthorizedSettings: "",
   oauthScopes: [],
   oauthUsesVariable: false,
   oauthVariableKey: "",
@@ -69,6 +88,11 @@ const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf(null),
   ...overrides
 });
@@ -83,6 +107,7 @@ const storedOAuthService = (serverUrl = SERVER_URL) =>
     serverUrl,
     transport: AgentVaultMcpTransport.StreamableHttp,
     allowedTools: null,
+    responseMasking: null,
     credential: {
       type: AgentVaultCredentialType.OAuth,
       source: "service",
@@ -100,6 +125,11 @@ const storedOAuthService = (serverUrl = SERVER_URL) =>
     updatedAt: "2026-10-15T00:00:00.000Z"
   }) satisfies TAgentVaultService;
 
+const issuesOf = (form: TServiceForm) => {
+  const result = buildServiceSchema().safeParse(form);
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+};
+
 describe("serverUrlError", () => {
   it("rejects a query string", () => {
     expect(serverUrlError("https://mcp.example.com/mcp?token=abc")).toMatch(/query string/);
@@ -112,28 +142,51 @@ describe("serverUrlError", () => {
 });
 
 describe("isOAuthAuthorizationMissing", () => {
-  it("requires an authorization for a new OAuth service", () => {
-    expect(isOAuthAuthorizationMissing(mcpForm())).toBe(true);
+  it("lets a new OAuth service save before it is authorized", () => {
+    expect(isOAuthAuthorizationMissing(mcpForm())).toBe(false);
   });
 
   it("is satisfied by an authorization made for the current server URL", () => {
+    expect(isOAuthAuthorizationMissing(mcpForm(AUTHORIZED))).toBe(false);
+  });
+
+  it("asks a connected service moved to another server URL to authorize the new one", () => {
+    const moved = { serverUrl: OTHER_SERVER_URL, oauthAuthorizationId: "auth-1" };
     expect(
       isOAuthAuthorizationMissing(
-        mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL })
+        mcpForm({ ...moved, oauthAuthorizedSettings: authorizedFor(SERVER_URL) }),
+        storedOAuthService()
+      )
+    ).toBe(true);
+    expect(
+      isOAuthAuthorizationMissing(
+        mcpForm({ ...moved, oauthAuthorizedSettings: authorizedFor(OTHER_SERVER_URL) }),
+        storedOAuthService()
       )
     ).toBe(false);
   });
 
-  it("asks again once the server URL changes after authorizing", () => {
+  it("lets a service that isn't connected move to another server URL", () => {
+    const service = storedOAuthService();
+    const notConnected = {
+      ...service,
+      credential: { ...service.credential, status: AgentVaultOauthStatus.NotConnected }
+    } satisfies TAgentVaultService;
+    expect(
+      isOAuthAuthorizationMissing(mcpForm({ serverUrl: OTHER_SERVER_URL }), notConnected)
+    ).toBe(false);
+  });
+
+  it("asks nothing of a service each member signs in to", () => {
     expect(
       isOAuthAuthorizationMissing(
         mcpForm({
-          serverUrl: "https://mcp.notion.com/mcp",
-          oauthAuthorizationId: "auth-1",
-          oauthAuthorizedUrl: SERVER_URL
-        })
+          serverUrl: OTHER_SERVER_URL,
+          memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+        }),
+        storedOAuthService()
       )
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("keeps a stored authorization while the server URL is unchanged", () => {
@@ -155,27 +208,35 @@ describe("isOAuthAuthorizationMissing", () => {
 
 describe("newOAuthAuthorizationId", () => {
   it("returns the authorization made for the current server URL", () => {
-    expect(
-      newOAuthAuthorizationId(
-        mcpForm({
-          serverUrl: ` ${SERVER_URL} `,
-          oauthAuthorizationId: "auth-1",
-          oauthAuthorizedUrl: SERVER_URL
-        })
-      )
-    ).toBe("auth-1");
+    expect(newOAuthAuthorizationId(mcpForm({ ...AUTHORIZED, serverUrl: ` ${SERVER_URL} ` }))).toBe(
+      "auth-1"
+    );
   });
 
   it("drops an authorization made for another server URL", () => {
     expect(
-      newOAuthAuthorizationId(
-        mcpForm({
-          serverUrl: "https://mcp.notion.com/mcp",
-          oauthAuthorizationId: "auth-1",
-          oauthAuthorizedUrl: SERVER_URL
-        })
-      )
+      newOAuthAuthorizationId(mcpForm({ ...AUTHORIZED, serverUrl: OTHER_SERVER_URL }))
     ).toBeUndefined();
+  });
+
+  it("drops an MCP server's authorization once its settings change", () => {
+    const settings = { ...BLANK_OAUTH_VARIABLE_FORM, clientId: "app", scopes: "read" };
+    const authorized = mcpForm({
+      oauthSettings: settings,
+      oauthAuthorizationId: "auth-1",
+      oauthAuthorizedSettings: authorizedFor(SERVER_URL, settings)
+    });
+    expect(newOAuthAuthorizationId(authorized)).toBe("auth-1");
+    expect(
+      newOAuthAuthorizationId({
+        ...authorized,
+        oauthSettings: { ...settings, scopes: "read write" }
+      })
+    ).toBeUndefined();
+    // The secret isn't part of what was authorized, so typing it again keeps the authorization.
+    expect(
+      newOAuthAuthorizationId({ ...authorized, oauthSettings: { ...settings, clientSecret: "s" } })
+    ).toBe("auth-1");
   });
 
   it("returns nothing before authorizing", () => {
@@ -208,6 +269,43 @@ describe("storedOAuthCredential", () => {
   });
 });
 
+describe("oauthSettingsAfterMemberSwitch", () => {
+  const CALLBACK = "https://app.example.com/oauth/callback";
+  const saved = {
+    ...storedOAuthService(),
+    credential: {
+      ...storedOAuthService().credential,
+      settings: { ...BLANK_OAUTH_SETTINGS, clientId: "app", redirectUri: CALLBACK }
+    }
+  } satisfies TAgentVaultService;
+
+  it("drops the admin's callback URL once members sign in, and restores it when switched back", () => {
+    const memberOn = oauthSettingsAfterMemberSwitch(saved, true, oauthFormSettingsOf(saved));
+    expect(memberOn.redirectUri).toBe("");
+    expect(oauthSettingsAfterMemberSwitch(saved, false, memberOn)).toEqual(
+      oauthFormSettingsOf(saved)
+    );
+  });
+
+  it("keeps what was typed for a service that isn't saved yet", () => {
+    const typed = { ...oauthFormSettingsOf(saved), clientId: "typed" };
+    expect(oauthSettingsAfterMemberSwitch(undefined, false, typed)).toEqual(typed);
+    expect(oauthSettingsAfterMemberSwitch(undefined, true, typed)).toEqual({
+      ...typed,
+      redirectUri: ""
+    });
+  });
+});
+
+describe("isMemberSwitchBackToSaved", () => {
+  it("is true only when the switch returns a saved service to the mode it was saved in", () => {
+    const service = storedOAuthService();
+    expect(isMemberSwitchBackToSaved(service, false)).toBe(true);
+    expect(isMemberSwitchBackToSaved(service, true)).toBe(false);
+    expect(isMemberSwitchBackToSaved(undefined, false)).toBe(false);
+  });
+});
+
 describe("memberFieldsAfterTypeSwitch", () => {
   const memberProvided = {
     ...storedOAuthService(),
@@ -233,12 +331,55 @@ describe("memberFieldsAfterTypeSwitch", () => {
   });
 });
 
-describe("oauthStatusLabel", () => {
-  const authorized = { oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL };
+describe("oauthProviderHostOf", () => {
+  const httpService = (credential: Partial<TAgentVaultService["credential"]>) =>
+    ({
+      ...storedOAuthService(),
+      name: "gdrive",
+      type: AgentVaultServiceType.Http,
+      hostPattern: "www.googleapis.com",
+      allowedMethods: null,
+      allowedPathPrefixes: null,
+      substitutions: [],
+      serverUrl: undefined,
+      credential: { ...storedOAuthService().credential, source: "member", ...credential }
+    }) as TAgentVaultService;
 
+  it("names the sign-in provider an admin set, not the API's host", () => {
+    const service = httpService({
+      issuer: "https://oauth2.googleapis.com",
+      settings: {
+        serverUrl: "https://accounts.google.com",
+        issuer: null,
+        authorizationEndpoint: null,
+        tokenEndpoint: null,
+        clientId: "client-123",
+        registration: "manual",
+        tokenEndpointAuthMethod: null,
+        scopes: [],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
+    } as Partial<TAgentVaultService["credential"]>);
+    expect(oauthProviderHostOf(service)).toBe("accounts.google.com");
+  });
+
+  it("falls back to the issuer for a member, who gets no settings", () => {
+    expect(oauthProviderHostOf(httpService({ issuer: "https://accounts.google.com" }))).toBe(
+      "accounts.google.com"
+    );
+  });
+
+  it("uses the API's host when there is nothing else", () => {
+    expect(oauthProviderHostOf(httpService({ issuer: undefined }))).toBe("www.googleapis.com");
+  });
+});
+
+describe("oauthStatusLabel", () => {
   it("labels a new authorization", () => {
-    expect(oauthStatusLabel(mcpForm(authorized))).toBe("Authorized");
-    expect(oauthStatusLabel(mcpForm(authorized), storedOAuthService())).toBe("Reauthorized");
+    expect(oauthStatusLabel(mcpForm(AUTHORIZED))).toBe("Authorized");
+    expect(oauthStatusLabel(mcpForm(AUTHORIZED), storedOAuthService())).toBe("Reauthorized");
   });
 
   it("falls back to the stored status, then to not authorized", () => {
@@ -257,51 +398,73 @@ describe("oauthStatusLabel", () => {
 });
 
 describe("buildServiceSchema with OAuth", () => {
-  it("blocks an unauthorized OAuth service on the authorization field only", () => {
-    const result = buildServiceSchema().safeParse(mcpForm());
-    expect(result.success).toBe(false);
-    const paths = result.error?.issues.map((issue) => issue.path.join(".")) ?? [];
-    expect(paths).toEqual(["oauthAuthorizationId"]);
+  it("saves a new OAuth service before it is authorized", () => {
+    expect(buildServiceSchema().safeParse(mcpForm()).success).toBe(true);
   });
 
   it("accepts an authorized OAuth service without a token", () => {
-    const result = buildServiceSchema().safeParse(
-      mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL })
-    );
-    expect(result.success).toBe(true);
+    expect(buildServiceSchema().safeParse(mcpForm(AUTHORIZED)).success).toBe(true);
+  });
+
+  const withClient = (clientId: string, clientSecret: string) => ({
+    oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, clientId, clientSecret }
   });
 
   it("validates manual client credentials in the service form", () => {
     const result = buildServiceSchema(storedOAuthService()).safeParse(
-      mcpForm({ oauthClientId: "x".repeat(2049), oauthClientSecret: "x".repeat(4097) })
+      mcpForm(withClient("x".repeat(2049), "x".repeat(4097)))
     );
     expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
-      "oauthClientId",
-      "oauthClientSecret"
+      "oauthSettings.clientId",
+      "oauthSettings.clientSecret"
     ]);
   });
 
   it("refuses a variable reference in the client ID or secret, which are sent as typed", () => {
     const result = buildServiceSchema(storedOAuthService()).safeParse(
-      mcpForm({
-        oauthClientId: "{{GITHUB_CLIENT_ID}}",
-        oauthClientSecret: "{{GITHUB_CLIENT_SECRET}}"
-      })
+      mcpForm(withClient("{{GITHUB_CLIENT_ID}}", "{{GITHUB_CLIENT_SECRET}}"))
     );
     expect(result.error?.issues.map(({ path, message }) => [path.join("."), message])).toEqual([
-      ["oauthClientId", OAUTH_CLIENT_VARIABLES_MESSAGE],
-      ["oauthClientSecret", OAUTH_CLIENT_VARIABLES_MESSAGE]
+      ["oauthSettings.clientId", OAUTH_CLIENT_VARIABLES_MESSAGE],
+      ["oauthSettings.clientSecret", OAUTH_CLIENT_VARIABLES_MESSAGE]
     ]);
   });
 
   it("refuses a client ID or secret the API would refuse, such as one with a pasted smart quote", () => {
     const result = buildServiceSchema(storedOAuthService()).safeParse(
-      mcpForm({ oauthClientId: "\u201cclient-1\u201d", oauthClientSecret: "line\nbreak" })
+      mcpForm(withClient("\u201cclient-1\u201d", "line\nbreak"))
     );
     expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
-      "oauthClientId",
-      "oauthClientSecret"
+      "oauthSettings.clientId",
+      "oauthSettings.clientSecret"
     ]);
+  });
+
+  it("checks the client the members sign in with too", () => {
+    const result = buildServiceSchema().safeParse(
+      mcpForm({
+        ...withClient("{{GITHUB_CLIENT_ID}}", ""),
+        memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+      })
+    );
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "oauthSettings.clientId"
+    ]);
+  });
+
+  it("checks an MCP server's own sign-in settings, which take its server URL", () => {
+    expect(issuesOf(mcpForm())).toEqual([]);
+    expect(
+      issuesOf(
+        mcpForm({
+          oauthSettings: {
+            ...BLANK_OAUTH_VARIABLE_FORM,
+            authorizationEndpoint: "https://auth.example.com/authorize",
+            tokenEndpoint: "https://auth.example.com/token"
+          }
+        })
+      )
+    ).toEqual(["oauthSettings.clientId", "oauthSettings.scopes"]);
   });
 
   it("ignores leftover client values once the service switches to a bearer token", () => {
@@ -309,8 +472,7 @@ describe("buildServiceSchema with OAuth", () => {
       mcpForm({
         credentialType: AgentVaultCredentialType.Bearer,
         secret: "token",
-        oauthClientId: "{{GITHUB_CLIENT_ID}}",
-        oauthClientSecret: "\u201csecret\u201d"
+        ...withClient("{{GITHUB_CLIENT_ID}}", "\u201csecret\u201d")
       })
     );
     expect(result.success).toBe(true);
@@ -333,14 +495,41 @@ describe("buildServiceSchema with OAuth", () => {
         mcpForm({
           oauthAuthorizationRejection: "This authorization expired before the service was saved.",
           oauthAuthorizationId: "auth-2",
-          oauthAuthorizedUrl: SERVER_URL
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL)
         })
       ).success
     ).toBe(true);
   });
 
+  it("refuses an HTTP service's refused sign-in only while its saved login could stand in for it", () => {
+    const REFUSED = "This authorization expired before the service was saved.";
+    const storedHttp = (status: AgentVaultOauthStatus) =>
+      ({
+        ...storedOAuthService(),
+        type: AgentVaultServiceType.Http,
+        serverUrl: null,
+        credential: { ...storedOAuthService().credential, status }
+      }) as unknown as TAgentVaultService;
+    const httpForm = mcpForm({
+      serviceType: AgentVaultServiceType.Http,
+      serverUrl: "",
+      oauthSettings: {
+        ...BLANK_OAUTH_VARIABLE_FORM,
+        serverUrl: "https://sso.example.com/realms/acme"
+      },
+      oauthAuthorizationRejection: REFUSED
+    });
+    const refusalsOf = (service: TAgentVaultService) =>
+      (buildServiceSchema(service).safeParse(httpForm).error?.issues ?? [])
+        .filter(({ path }) => path.join(".") === "oauthAuthorizationId")
+        .map(({ message }) => message);
+
+    expect(refusalsOf(storedHttp(AgentVaultOauthStatus.Connected))).toEqual([REFUSED]);
+    expect(refusalsOf(storedHttp(AgentVaultOauthStatus.NotConnected))).toEqual([]);
+  });
+
   it("ignores the bearer header fields and reserves Authorization for the token", () => {
-    const authorized = { oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL };
+    const authorized = AUTHORIZED;
     expect(
       buildServiceSchema().safeParse(mcpForm({ ...authorized, headerName: "Host" })).success
     ).toBe(true);
@@ -375,7 +564,7 @@ describe("buildServiceSchema with OAuth", () => {
 });
 
 describe("buildServiceSchema with allowed tools", () => {
-  const authorized = { oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL };
+  const authorized = AUTHORIZED;
   const toolIssues = (overrides: Partial<TServiceForm>) =>
     buildServiceSchema()
       .safeParse(mcpForm({ ...authorized, toolScope: McpToolScope.Selected, ...overrides }))
@@ -444,9 +633,11 @@ const nativeForm = (overrides: Partial<TServiceForm> = {}): TServiceForm =>
     ...overrides
   });
 
-const issuesOf = (form: TServiceForm) => {
+const messageOf = (form: TServiceForm, path: string) => {
   const result = buildServiceSchema().safeParse(form);
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+  return result.success
+    ? undefined
+    : result.error.issues.find((issue) => issue.path.join(".") === path)?.message;
 };
 
 describe("buildServiceSchema with a database or SSH service", () => {
@@ -501,6 +692,75 @@ describe("buildServiceSchema with a database or SSH service", () => {
     ).toEqual(["username"]);
   });
 
+  it("checks a Redis service's TLS but not a database", () => {
+    const corrupt = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
+    const redis = {
+      serviceType: AgentVaultServiceType.Redis,
+      database: "",
+      username: "default"
+    };
+    expect(issuesOf(nativeForm(redis))).toEqual([]);
+    expect(issuesOf(nativeForm({ ...redis, tlsCa: corrupt }))).toEqual(["tlsCa"]);
+  });
+
+  it("asks for a password when a Redis user isn't default", () => {
+    const redis = (overrides: Partial<TServiceForm>) =>
+      nativeForm({
+        serviceType: AgentVaultServiceType.Redis,
+        database: "",
+        port: "6379",
+        ...overrides
+      });
+    expect(messageOf(redis({ username: "reader", secret: "" }), "secret")).toBe(
+      REDIS_PASSWORD_REQUIRED_MESSAGE
+    );
+    expect(issuesOf(redis({ username: "{{REDIS_USER}}", secret: "" }))).toEqual(["secret"]);
+    expect(issuesOf(redis({ username: "reader", secret: "pw" }))).toEqual([]);
+    expect(issuesOf(redis({ username: "default", secret: "" }))).toEqual([]);
+    expect(
+      issuesOf(
+        redis({
+          username: "reader",
+          secret: "",
+          memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+        })
+      )
+    ).toEqual([]);
+    expect(issuesOf(redis({ username: UNCHANGED_SECRET, secret: "" }))).toEqual([]);
+    expect(issuesOf(redis({ username: "reader", secret: UNCHANGED_SECRET }))).toEqual([]);
+    expect(
+      issuesOf(
+        redis({
+          username: "",
+          secret: "",
+          memberProvidedFields: [AgentVaultVariableReferenceField.CredentialUsername]
+        })
+      )
+    ).toEqual(["secret"]);
+    expect(
+      issuesOf(
+        redis({
+          username: "",
+          secret: "pw",
+          memberProvidedFields: [AgentVaultVariableReferenceField.CredentialUsername]
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it("checks a ClickHouse native port only when set, and keeps it apart from the HTTP port", () => {
+    const clickhouse = {
+      serviceType: AgentVaultServiceType.Clickhouse,
+      port: "8443"
+    };
+    expect(issuesOf(nativeForm({ ...clickhouse, nativePort: "" }))).toEqual([]);
+    expect(issuesOf(nativeForm({ ...clickhouse, nativePort: "9440" }))).toEqual([]);
+    expect(issuesOf(nativeForm({ ...clickhouse, nativePort: "70000" }))).toEqual(["nativePort"]);
+    expect(messageOf(nativeForm({ ...clickhouse, nativePort: "8443" }), "nativePort")).toBe(
+      "The native port must differ from the HTTP port."
+    );
+  });
+
   it("refuses an SSH key for a database service", () => {
     expect(
       issuesOf(
@@ -520,13 +780,6 @@ m6vnMTAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCICdfpO1XCFqQ
 WA+1sWlXd7ldriRKlXd1JDYUpvWV/NU4AiEAlzyBy0Tu2alxzI+D9KCEXd6Mm3gI
 WiB0v7UEiIl2WqA=
 -----END CERTIFICATE-----`;
-
-const messageOf = (form: TServiceForm, path: string) => {
-  const result = buildServiceSchema().safeParse(form);
-  return result.success
-    ? undefined
-    : result.error.issues.find((issue) => issue.path.join(".") === path)?.message;
-};
 
 describe("nativeHostError, which mirrors the API's host rule", () => {
   it("accepts host names, underscores in a label, IPv4, IPv6 and a bracketed IPv6", () => {
@@ -675,11 +928,7 @@ describe("credentialLabel", () => {
 
 describe("buildServiceSchema with a description", () => {
   const descriptionIssues = (description: string) =>
-    (
-      buildServiceSchema().safeParse(
-        mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL, description })
-      ).error?.issues ?? []
-    )
+    (buildServiceSchema().safeParse(mcpForm({ ...AUTHORIZED, description })).error?.issues ?? [])
       .filter((issue) => issue.path.join(".") === "description")
       .map((issue) => issue.message);
 
@@ -706,11 +955,7 @@ describe("buildServiceSchema with a description", () => {
 
 describe("buildServiceSchema with a hook", () => {
   const hookIssues = (hook: TServiceForm["hook"]) =>
-    (
-      buildServiceSchema().safeParse(
-        mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL, hook })
-      ).error?.issues ?? []
-    )
+    (buildServiceSchema().safeParse(mcpForm({ ...AUTHORIZED, hook })).error?.issues ?? [])
       .filter((issue) => issue.path[0] === "hook")
       .map((issue) => ({ path: issue.path.join("."), message: issue.message }));
 
@@ -738,9 +983,64 @@ describe("buildServiceSchema with an OAuth variable", () => {
       ...overrides
     });
 
-  it("asks an HTTP API with OAuth for a variable", () => {
-    expect(issuesOf(httpOAuthForm())).toEqual(["oauthVariableKey"]);
-    expect(issuesOf(httpOAuthForm({ oauthVariableKey: "GDRIVE" }))).toEqual([]);
+  it("asks an HTTP API that uses a variable to pick one", () => {
+    expect(issuesOf(httpOAuthForm({ oauthUsesVariable: true }))).toEqual(["oauthVariableKey"]);
+    expect(
+      issuesOf(httpOAuthForm({ oauthUsesVariable: true, oauthVariableKey: "GDRIVE" }))
+    ).toEqual([]);
+  });
+
+  it("checks an HTTP API's own sign-in settings, and saves them before it is authorized", () => {
+    expect(issuesOf(httpOAuthForm())).toEqual(["oauthSettings.serverUrl"]);
+    expect(
+      issuesOf(
+        httpOAuthForm({
+          oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, serverUrl: "https://api.example.com" }
+        })
+      )
+    ).toEqual([]);
+    expect(
+      issuesOf(
+        httpOAuthForm({
+          oauthSettings: {
+            ...BLANK_OAUTH_VARIABLE_FORM,
+            authorizationEndpoint: "https://auth.example.com/authorize",
+            tokenEndpoint: "https://auth.example.com/token"
+          }
+        })
+      )
+    ).toEqual(["oauthSettings.clientId", "oauthSettings.scopes"]);
+  });
+
+  it("asks an HTTP API whose members sign in for the provider they sign in to", () => {
+    const member: Partial<TServiceForm> = {
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+    };
+    expect(issuesOf(httpOAuthForm(member))).toEqual(["oauthSettings.serverUrl"]);
+    expect(
+      issuesOf(
+        httpOAuthForm({
+          ...member,
+          oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, serverUrl: "https://api.example.com" }
+        })
+      )
+    ).toEqual([]);
+    expect(oauthStatusLabel(httpOAuthForm(member))).toBe("Each member connects their own account");
+  });
+
+  it("counts an HTTP API's authorization only for the settings it was made with", () => {
+    const settings = { ...BLANK_OAUTH_VARIABLE_FORM, serverUrl: "https://api.example.com" };
+    const authorized = httpOAuthForm({
+      oauthSettings: settings,
+      oauthAuthorizationId: "authorization-1",
+      oauthAuthorizedSettings: oauthSettingsFingerprint(settings)
+    });
+    expect(newOAuthAuthorizationId(authorized)).toBe("authorization-1");
+    expect(
+      newOAuthAuthorizationId({ ...authorized, oauthSettings: { ...settings, scopes: "read" } })
+    ).toBeUndefined();
+    expect(oauthStatusLabel(authorized)).toBe("Authorized");
+    expect(oauthStatusLabel(httpOAuthForm({ oauthSettings: settings }))).toBe("Not authorized");
   });
 
   it("needs no sign-in for an MCP server that uses a variable", () => {
@@ -783,5 +1083,23 @@ describe("buildServiceSchema with an OAuth variable", () => {
         SERVER_URL
       )
     ).toBeNull();
+  });
+});
+
+describe("defaultNativePorts", () => {
+  it("moves ClickHouse to its TLS ports and leaves other types on one port", () => {
+    expect(defaultNativePorts(AgentVaultServiceType.Clickhouse, true)).toEqual({
+      port: "8443",
+      nativePort: "9440"
+    });
+    expect(defaultNativePorts(AgentVaultServiceType.Clickhouse, false)).toEqual({
+      port: "8123",
+      nativePort: "9000"
+    });
+    expect(defaultNativePorts(AgentVaultServiceType.Redis, true)).toEqual({
+      port: "6379",
+      nativePort: ""
+    });
+    expect(defaultNativePorts(AgentVaultServiceType.Cockroachdb, true).port).toBe("26257");
   });
 });

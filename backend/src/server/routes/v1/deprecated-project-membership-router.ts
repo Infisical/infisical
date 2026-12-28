@@ -290,18 +290,22 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
           .array(
             z.union([
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .min(1)
           .refine((data) => data.some(({ isTemporary }) => !isTemporary), "At least one long lived role is required")
           .describe(PROJECT_USERS.UPDATE_USER_MEMBERSHIP.roles)

@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
+import { TCloudflareConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CloudflareSecretsStoreSyncListItemSchema,
@@ -16,13 +16,4 @@ export type TCloudflareSecretsStoreSyncInput = z.infer<typeof CreateCloudflareSe
 
 export type TCloudflareSecretsStoreSyncWithCredentials = TCloudflareSecretsStoreSync & {
   connection: TCloudflareConnection;
-};
-
-export type TCloudflareSecretsStoreSecret = {
-  id: string;
-  name: string;
-};
-
-export type TCloudflareSecretsStoreQuotaResponse = {
-  result: { secrets: { quota: number; usage: number } };
 };

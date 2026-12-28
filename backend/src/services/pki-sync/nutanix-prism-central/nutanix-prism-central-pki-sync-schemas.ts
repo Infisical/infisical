@@ -1,11 +1,12 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   HostCommandSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -42,7 +43,7 @@ export const CreateNutanixPrismCentralPkiSyncSchema = z.object({
   connectionId: z.string(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -59,7 +60,7 @@ export const UpdateNutanixPrismCentralPkiSyncSchema = z.object({
 
 export const NutanixPrismCentralPkiSyncListItemSchema = z.object({
   name: z.literal("Nutanix Prism Central"),
-  connection: z.literal(AppConnection.NutanixPrismCentral),
+  connection: z.literal(AppConnectionProvider.NutanixPrismCentral),
   destination: z.literal(PkiSync.NutanixPrismCentral),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(false)

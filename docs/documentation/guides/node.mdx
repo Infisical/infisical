@@ -35,19 +35,19 @@ For this demonstration, we use a minimal Express application. However, the same 
 
 Initialize a new Node.js project with a default `package.json` file.
 
-```console
+```console inline
 npm init -y
 ```
 
 Install `express` and [@infisical/sdk](https://www.npmjs.com/package/@infisical/sdk), the client Node SDK for Infisical.
 
-```console
+```console inline
 npm install express @infisical/sdk
 ```
 
 Finally, create an index.js file containing the application code.
 
-```js
+```js inline
 const express = require('express');
 const { InfisicalSDK } = require("@infisical/sdk");
 
@@ -103,7 +103,7 @@ project in Infisical that we created earlier.
 
 Finally, start the app and head to `http://localhost:3000` to see the message **Hello, Your Name**.
 
-```console
+```console inline
 node index.js
 ```
 

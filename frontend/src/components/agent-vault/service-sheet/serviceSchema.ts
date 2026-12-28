@@ -8,12 +8,19 @@ import {
 import { agentVaultServiceDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostIssues, hostError } from "@app/helpers/agentVaultHostPattern";
 import { addPathPrefixIssues, pathPrefixError } from "@app/helpers/agentVaultPathPrefix";
+import {
+  maskingJsonKeyError,
+  maskingPatternError,
+  responseMaskingDraftOf
+} from "@app/helpers/agentVaultResponseMasking";
 import { variableReferenceError } from "@app/helpers/agentVaultVariables";
 import {
+  AGENT_VAULT_NATIVE_DEFAULT_PORTS,
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField,
@@ -22,6 +29,8 @@ import {
   TAgentVaultNativeServiceType
 } from "@app/hooks/api/agentVault";
 import {
+  TAgentVaultOauthServiceSettings,
+  TAgentVaultResponseMasking,
   TAgentVaultService,
   TAgentVaultServiceHook,
   TAgentVaultSessionInlineService,
@@ -35,12 +44,30 @@ import {
   hookNarrowingDraftOf,
   THookNarrowingDraft
 } from "../hooks/hookSchema";
+import {
+  OAUTH_CLIENT_VARIABLES_MESSAGE,
+  oauthClientIdSchema,
+  oauthClientSecretSchema
+} from "../oauthClientSchemas";
+import {
+  buildOAuthVariableSettings,
+  isOAuthVariableSignInChanged,
+  oauthVariableFormIssues,
+  oauthVariableFormValuesOf,
+  TOAuthVariableFormValues
+} from "../oauthVariableForm";
+
+export { OAUTH_CLIENT_VARIABLES_MESSAGE, oauthClientIdSchema, oauthClientSecretSchema };
 
 /**
  * Seeded into a secret field on edit so the box can show that something is stored without the server
  * returning it. Never sent: the sheet maps it back to an omitted key.
  */
 export const UNCHANGED_SECRET = "__INFISICAL_UNCHANGED__";
+
+// The proxy sends AUTH only with a password, so a named user without one would connect as "default".
+export const REDIS_PASSWORD_REQUIRED_MESSAGE =
+  'A Redis user other than "default" needs a password. Without one the proxy can\'t log in as that user and the agent would run as "default".';
 
 /** The type of a save error on `oauthAuthorizationId` that the OAuth card answers by showing its own-app fields. */
 export const OAUTH_OWN_APP_REQUIRED_ERROR = "own-app-required";
@@ -139,6 +166,9 @@ export const NATIVE_CREDENTIAL_TYPES: Record<
 > = {
   [AgentVaultServiceType.Postgres]: [AgentVaultCredentialType.Basic],
   [AgentVaultServiceType.Mysql]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Cockroachdb]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Clickhouse]: [AgentVaultCredentialType.Basic],
+  [AgentVaultServiceType.Redis]: [AgentVaultCredentialType.Basic],
   [AgentVaultServiceType.Ssh]: [AgentVaultCredentialType.Basic, AgentVaultCredentialType.SshKey]
 };
 
@@ -161,7 +191,10 @@ export const SERVICE_TYPE_LABELS: Record<AgentVaultServiceType, string> = {
   [AgentVaultServiceType.Mcp]: "MCP Server",
   [AgentVaultServiceType.Postgres]: "PostgreSQL",
   [AgentVaultServiceType.Mysql]: "MySQL",
-  [AgentVaultServiceType.Ssh]: "SSH"
+  [AgentVaultServiceType.Ssh]: "SSH",
+  [AgentVaultServiceType.Redis]: "Redis",
+  [AgentVaultServiceType.Cockroachdb]: "CockroachDB",
+  [AgentVaultServiceType.Clickhouse]: "ClickHouse"
 };
 
 export type TServiceKind = "http" | "mcp" | "native";
@@ -173,7 +206,32 @@ export const serviceKindOf = (serviceType: AgentVaultServiceType): TServiceKind 
 };
 
 export const hasDatabase = (serviceType: AgentVaultServiceType) =>
-  serviceType === AgentVaultServiceType.Postgres || serviceType === AgentVaultServiceType.Mysql;
+  serviceType === AgentVaultServiceType.Postgres ||
+  serviceType === AgentVaultServiceType.Mysql ||
+  serviceType === AgentVaultServiceType.Cockroachdb ||
+  serviceType === AgentVaultServiceType.Clickhouse;
+
+export const hasTls = (serviceType: AgentVaultServiceType) =>
+  hasDatabase(serviceType) || serviceType === AgentVaultServiceType.Redis;
+
+// ClickHouse serves TLS on other ports than plain HTTP and TCP, so its defaults follow the TLS setting.
+const CLICKHOUSE_PORTS = {
+  plain: { port: "8123", nativePort: "9000" },
+  tls: { port: "8443", nativePort: "9440" }
+};
+
+export const defaultNativePorts = (
+  serviceType: TAgentVaultNativeServiceType,
+  tlsEnabled: boolean
+): { port: string; nativePort: string } => {
+  if (serviceType === AgentVaultServiceType.Clickhouse) {
+    return CLICKHOUSE_PORTS[tlsEnabled ? "tls" : "plain"];
+  }
+  return {
+    port: String(AGENT_VAULT_NATIVE_DEFAULT_PORTS[serviceType]),
+    nativePort: ""
+  };
+};
 
 // The agent reaches a database or SSH service at `<name>.svc.agent-vault`, and a DNS label stops at 63 bytes.
 export const MAX_NATIVE_SERVICE_NAME_LENGTH = 63;
@@ -378,31 +436,9 @@ export const SURFACE_LABELS: Record<AgentVaultSubstitutionSurface, string> = {
 };
 
 // Double braces wrap a variable reference, and neither a prefix nor a placeholder takes one.
-// The client ID and secret go to the provider as typed, unlike the credential fields that take `{{KEY}}`.
-export const OAUTH_CLIENT_VARIABLES_MESSAGE = "Variables aren't supported here. Paste the value.";
-
-// RFC 6749's VSCHAR, which the API requires, so a pasted smart quote is caught here rather than as a 422.
-const OAUTH_CLIENT_CHARS_RE = /^[\x20-\x7e]*$/;
-const OAUTH_CLIENT_CHARS_MESSAGE = "Use printable ASCII characters without line breaks or accents.";
-
-// Shared with the Authorize card, which checks them before it opens the sign-in window.
-export const oauthClientIdSchema = z
-  .string()
-  .trim()
-  .max(2048, "A client ID can be at most 2048 characters.")
-  .regex(OAUTH_CLIENT_CHARS_RE, OAUTH_CLIENT_CHARS_MESSAGE)
-  .refine((value) => !value.includes("{{"), OAUTH_CLIENT_VARIABLES_MESSAGE);
-
-export const oauthClientSecretSchema = z
-  .string()
-  .max(4096, "A client secret can be at most 4096 characters.")
-  .regex(OAUTH_CLIENT_CHARS_RE, OAUTH_CLIENT_CHARS_MESSAGE)
-  .refine((value) => !value.includes("{{"), OAUTH_CLIENT_VARIABLES_MESSAGE);
-
 const hasDoubleBraces = (text: string) => text.includes("{{") || text.includes("}}");
 
-const PREFIX_BRACES_MESSAGE =
-  "A prefix can't contain {{ or }}. Put a variable reference in the value instead.";
+const PREFIX_BRACES_MESSAGE = "A prefix can't contain {{ or }}.";
 
 // Set by the proxy on every request, so naming one here would either be dropped or corrupt the request.
 const RESERVED_HEADER_NAMES = new Set([
@@ -424,6 +460,7 @@ export enum ServiceStep {
   Details = "details",
   Credential = "credential",
   Tools = "tools",
+  Masking = "masking",
   Hook = "hook",
   Review = "review"
 }
@@ -435,6 +472,14 @@ export const serviceHookDraftOf = (hook?: TAgentVaultServiceHook | null): TServi
   hook
     ? { hookId: hook.id, hookName: hook.name, ...hookNarrowingDraftOf(hook) }
     : { hookId: "", hookName: "", ...blankHookNarrowing() };
+
+const MASKING_STEP_FIELDS = [
+  "maskPresets",
+  "maskPatterns",
+  "maskPatternDraft",
+  "maskJsonKeys",
+  "maskJsonKeyDraft"
+];
 
 export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
   [ServiceStep.Template]: [],
@@ -454,11 +499,14 @@ export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "username",
     "secret",
     "memberProvidedFields",
+    "oauthAuthorizationId",
+    "oauthSettings",
     "oauthVariableKey",
     "customHeaders",
     "substitutions"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -470,6 +518,7 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "description",
     "host",
     "port",
+    "nativePort",
     "database",
     "tlsEnabled",
     "tlsVerify",
@@ -484,6 +533,7 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "sshCertificate"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: [],
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -498,25 +548,26 @@ export const MCP_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "secret",
     "memberProvidedFields",
     "oauthAuthorizationId",
-    "oauthClientId",
-    "oauthClientSecret",
+    "oauthSettings",
     "oauthVariableKey",
     "customHeaders"
   ],
   [ServiceStep.Tools]: ["toolScope", "allowedTools"],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
 
 // Spelled out rather than picked from TServiceForm, which is inferred from the schema that calls these.
 type TOAuthFormState = {
+  serviceType: AgentVaultServiceType;
   serverUrl: string;
   oauthAuthorizationId: string;
-  oauthAuthorizedUrl: string;
+  oauthSettings: TOAuthVariableFormValues;
+  oauthAuthorizedSettings: string;
   memberProvidedFields: TAgentVaultMemberProvidedField[];
 };
 
-/** For an MCP service, credential-value stands for the whole credential: the bearer token or the OAuth sign-in. */
 /**
  * Who provides the credential after the credential type switches: the stored setting of the new type, or off. An OAuth
  * variable's sign-in is shared, so a switch back to OAuth while one is chosen stays off, and saving then asks before it
@@ -547,10 +598,7 @@ export const storedOAuthVariableKey = (service?: TAgentVaultService | null) =>
     ? (service.credential.variable?.key ?? "")
     : "";
 
-/**
- * Whether the form's OAuth credential is an OAuth variable. An HTTP API has no sign-in of its own, so its OAuth
- * credential always is one; an MCP server's is one when the admin chose it over connecting here.
- */
+/** Whether the form's OAuth credential is an OAuth variable, chosen over the service signing in itself. */
 export const isOAuthVariableCredential = (form: {
   serviceType: AgentVaultServiceType;
   credentialType: AgentVaultCredentialType;
@@ -558,33 +606,210 @@ export const isOAuthVariableCredential = (form: {
 }) =>
   form.credentialType === AgentVaultCredentialType.OAuth &&
   (form.serviceType === AgentVaultServiceType.Http ||
-    (form.serviceType === AgentVaultServiceType.Mcp && form.oauthUsesVariable));
+    form.serviceType === AgentVaultServiceType.Mcp) &&
+  form.oauthUsesVariable;
 
-// Reusing an authorization after the server URL changes could attach its tokens to another host.
-export const newOAuthAuthorizationId = (
-  form: Pick<TOAuthFormState, "serverUrl" | "oauthAuthorizationId" | "oauthAuthorizedUrl">
+/**
+ * Whether the form's OAuth credential is set up with the OAuth settings in the form: an HTTP or MCP service's own
+ * sign-in, or the one each member makes.
+ */
+export const isOAuthSettingsCredential = (form: {
+  serviceType: AgentVaultServiceType;
+  credentialType: AgentVaultCredentialType;
+  oauthUsesVariable: boolean;
+}) =>
+  (form.serviceType === AgentVaultServiceType.Http ||
+    form.serviceType === AgentVaultServiceType.Mcp) &&
+  form.credentialType === AgentVaultCredentialType.OAuth &&
+  !form.oauthUsesVariable;
+
+/**
+ * What a service's sign-in was made with, so an edit after it asks for a new one. An MCP service's sign-in is also for
+ * its server URL.
+ */
+export const oauthSettingsFingerprint = (settings: TOAuthVariableFormValues, mcpServerUrl = "") =>
+  JSON.stringify([buildOAuthVariableSettings(settings), mcpServerUrl.trim()]);
+
+const fingerprintOfForm = (
+  form: Pick<TOAuthFormState, "serviceType" | "serverUrl" | "oauthSettings">
 ) =>
-  form.oauthAuthorizationId && form.oauthAuthorizedUrl === form.serverUrl.trim()
+  oauthSettingsFingerprint(
+    form.oauthSettings,
+    form.serviceType === AgentVaultServiceType.Mcp ? form.serverUrl : ""
+  );
+
+/** The fingerprint a sign-in started from this form records, for newOAuthAuthorizationId to compare. */
+export const oauthAuthorizedSettingsOf = fingerprintOfForm;
+
+// Reusing an authorization after the server URL or the settings change could attach its tokens to another provider.
+export const newOAuthAuthorizationId = (
+  form: Pick<
+    TOAuthFormState,
+    | "serviceType"
+    | "serverUrl"
+    | "oauthAuthorizationId"
+    | "oauthSettings"
+    | "oauthAuthorizedSettings"
+  >
+) =>
+  form.oauthAuthorizationId && form.oauthAuthorizedSettings === fingerprintOfForm(form)
     ? form.oauthAuthorizationId
     : undefined;
 
-// The admin's own sign-in. A service that leaves the sign-in to each member stores none.
+// The admin's own sign-in, connected or not. A service that leaves the sign-in to each member stores none, and an MCP
+// service's is for its server URL alone.
 export const storedOAuthCredential = (
   service: TAgentVaultService | null | undefined,
   serverUrl: string
-): TAgentVaultSharedOauthCredentialSummary | null =>
-  service?.type === AgentVaultServiceType.Mcp &&
-  service.credential.type === AgentVaultCredentialType.OAuth &&
-  service.credential.status !== undefined &&
-  !isMemberProvidedOAuthService(service) &&
-  !isOAuthVariableService(service) &&
-  service.serverUrl === serverUrl.trim()
-    ? (service.credential as TAgentVaultSharedOauthCredentialSummary)
-    : null;
+): TAgentVaultSharedOauthCredentialSummary | null => {
+  if (
+    service?.credential.type !== AgentVaultCredentialType.OAuth ||
+    service.credential.status === undefined ||
+    isMemberProvidedOAuthService(service) ||
+    isOAuthVariableService(service)
+  ) {
+    return null;
+  }
+  if (service.type === AgentVaultServiceType.Mcp && service.serverUrl !== serverUrl.trim()) {
+    return null;
+  }
+  if (service.type !== AgentVaultServiceType.Mcp && service.type !== AgentVaultServiceType.Http) {
+    return null;
+  }
+  return service.credential as TAgentVaultSharedOauthCredentialSummary;
+};
 
+/** Why a save needs a choice after a sign-in that didn't finish, as both UIs offer to keep the current login. */
+export const OAUTH_SIGN_IN_FAILED_REJECTION =
+  "The sign-in didn't finish, so saving would keep the current login. Authorize again, or keep the current login.";
+
+/**
+ * A sign-in for the service itself that expired, was refused, or didn't finish while its saved login could stand in
+ * for it. Saving then would keep the old account without saying so, so the admin authorizes again or keeps the current
+ * login. A service with no login yet just stays not connected, and so does one whose sign-in settings changed, since
+ * saving those signs it out anyway.
+ */
+export const isOAuthAuthorizationRejected = (
+  form: Pick<
+    TServiceForm,
+    | "serviceType"
+    | "serverUrl"
+    | "credentialType"
+    | "oauthUsesVariable"
+    | "memberProvidedFields"
+    | "oauthAuthorizationId"
+    | "oauthAuthorizationRejection"
+    | "oauthSettings"
+  >,
+  service: TAgentVaultService | null | undefined
+) => {
+  if (
+    !isOAuthSettingsCredential(form) ||
+    isCredentialMemberProvided(form) ||
+    !form.oauthAuthorizationRejection ||
+    form.oauthAuthorizationId
+  ) {
+    return false;
+  }
+  const stored = storedOAuthCredential(
+    service,
+    form.serviceType === AgentVaultServiceType.Mcp ? form.serverUrl : ""
+  );
+  return Boolean(
+    stored &&
+    stored.status !== AgentVaultOauthStatus.NotConnected &&
+    !(stored.settings && isOAuthVariableSignInChanged(stored.settings, form.oauthSettings))
+  );
+};
+
+/** The settings an HTTP or MCP service signs itself in with, as saved. */
+export const storedOAuthSettings = (service: TAgentVaultService | null | undefined) =>
+  storedOAuthCredential(
+    service,
+    service?.type === AgentVaultServiceType.Mcp ? service.serverUrl : ""
+  )?.settings ?? null;
+
+/** A provider with nothing set, as the API stores one. */
+export const BLANK_OAUTH_SETTINGS: TAgentVaultOauthServiceSettings = {
+  serverUrl: null,
+  issuer: null,
+  authorizationEndpoint: null,
+  tokenEndpoint: null,
+  clientId: null,
+  registration: "dynamic",
+  tokenEndpointAuthMethod: null,
+  scopes: [],
+  resource: null,
+  clientName: null,
+  redirectUri: null
+};
+
+/**
+ * The settings every member signs in with, as saved, for a service that leaves the sign-in to members. An MCP service
+ * saved without any has only its client, and its members discover the rest from its server.
+ */
+export const storedMemberOAuthSettings = (
+  service: TAgentVaultService | null | undefined
+): TAgentVaultOauthServiceSettings | null => {
+  if (
+    !isMemberProvidedOAuthService(service) ||
+    service?.credential.type !== AgentVaultCredentialType.OAuth
+  ) {
+    return null;
+  }
+  if (service.credential.settings) return service.credential.settings;
+  return { ...BLANK_OAUTH_SETTINGS, clientId: service.credential.clientId ?? null };
+};
+
+/**
+ * The host a service's OAuth sign-in goes to, to name it in messages: an MCP service's server, or an HTTP service's
+ * provider, or its API's hosts for a caller who can't see the provider.
+ */
+export const oauthProviderHostOf = (service?: TAgentVaultService | null) => {
+  if (!service) return "";
+  if (service.type === AgentVaultServiceType.Mcp) return hostOf(service.serverUrl);
+  const credential =
+    service.credential.type === AgentVaultCredentialType.OAuth ? service.credential : null;
+  // Members get no settings, only the issuer.
+  const url =
+    credential?.settings?.serverUrl ||
+    credential?.settings?.authorizationEndpoint ||
+    credential?.issuer;
+  if (url) return hostOf(url);
+  const hostPattern = hostPatternOf(service);
+  return hostPattern ? displayHostPattern(hostPattern) : service.name;
+};
+
+/** The form values a service's OAuth sign-in opens with: its own settings, or the ones its members sign in with. */
+export const oauthFormSettingsOf = (service: TAgentVaultService | null | undefined) =>
+  oauthVariableFormValuesOf(storedOAuthSettings(service) ?? storedMemberOAuthSettings(service));
+
+/** Whether flipping the member switch puts the service back in the mode it was saved in. */
+export const isMemberSwitchBackToSaved = (
+  service: TAgentVaultService | null | undefined,
+  isOn: boolean
+): service is TAgentVaultService =>
+  service ? isOn === isMemberProvidedOAuthService(service) : false;
+
+/**
+ * The sign-in settings once the member switch flips: back in the mode the service was saved in, the ones it was saved
+ * with, or else the current ones less the admin's callback URL when members start signing in for themselves.
+ */
+export const oauthSettingsAfterMemberSwitch = (
+  service: TAgentVaultService | null | undefined,
+  isOn: boolean,
+  settings: TOAuthVariableFormValues
+): TOAuthVariableFormValues =>
+  isMemberSwitchBackToSaved(service, isOn)
+    ? oauthFormSettingsOf(service)
+    : { ...settings, redirectUri: isOn ? "" : settings.redirectUri };
+
+/**
+ * Tokens are bound to the MCP server they were authorized for, so a connected service moved to another server URL
+ * has to be authorized again before it saves. One that isn't connected moves freely.
+ */
 export const isOAuthAuthorizationMissing = (
   form: TOAuthFormState & {
-    serviceType: AgentVaultServiceType;
     credentialType: AgentVaultCredentialType;
     oauthUsesVariable: boolean;
   },
@@ -592,13 +817,20 @@ export const isOAuthAuthorizationMissing = (
 ) => {
   if (
     form.serviceType !== AgentVaultServiceType.Mcp ||
+    service?.type !== AgentVaultServiceType.Mcp ||
     form.credentialType !== AgentVaultCredentialType.OAuth ||
     form.oauthUsesVariable ||
-    isCredentialMemberProvided(form)
+    isCredentialMemberProvided(form) ||
+    newOAuthAuthorizationId(form)
   ) {
     return false;
   }
-  return !newOAuthAuthorizationId(form) && !storedOAuthCredential(service, form.serverUrl);
+  const stored = storedOAuthCredential(service, service.serverUrl);
+  return Boolean(
+    stored &&
+    stored.status !== AgentVaultOauthStatus.NotConnected &&
+    service.serverUrl !== form.serverUrl.trim()
+  );
 };
 
 export const oauthStatusLabel = (
@@ -607,6 +839,8 @@ export const oauthStatusLabel = (
     credentialType: AgentVaultCredentialType;
     oauthUsesVariable: boolean;
     oauthVariableKey: string;
+    oauthSettings?: TOAuthVariableFormValues;
+    oauthAuthorizedSettings?: string;
   },
   service?: TAgentVaultService | null
 ) => {
@@ -616,8 +850,54 @@ export const oauthStatusLabel = (
   }
   if (isCredentialMemberProvided(form)) return "Each member connects their own account";
   const stored = storedOAuthCredential(service, form.serverUrl);
-  if (newOAuthAuthorizationId(form)) return stored ? "Reauthorized" : "Authorized";
+  const isStoredConnected = stored && stored.status !== AgentVaultOauthStatus.NotConnected;
+  if (newOAuthAuthorizationId(form)) return isStoredConnected ? "Reauthorized" : "Authorized";
+  if (
+    stored &&
+    form.oauthSettings &&
+    stored.settings &&
+    isOAuthVariableSignInChanged(stored.settings, form.oauthSettings)
+  ) {
+    return OAUTH_STATUS_LABELS[AgentVaultOauthStatus.NotConnected];
+  }
   return stored ? OAUTH_STATUS_LABELS[stored.status] : "Not authorized";
+};
+
+export const maskingFormOf = (masking?: TAgentVaultResponseMasking | null) => {
+  const draft = responseMaskingDraftOf(masking);
+  return {
+    maskPresets: draft.presets,
+    maskPatterns: draft.patterns,
+    maskPatternDraft: "",
+    maskJsonKeys: draft.jsonKeys,
+    maskJsonKeyDraft: ""
+  };
+};
+
+// Each entry is checked against the ones before it, so a stored list over a limit or with a duplicate points at the entry
+// to remove. A typed entry that was never added is refused, so it isn't silently dropped on save.
+const addMaskingIssues = (
+  data: {
+    maskPatterns: string[];
+    maskPatternDraft: string;
+    maskJsonKeys: string[];
+    maskJsonKeyDraft: string;
+  },
+  issue: (path: string, message: string) => void
+) => {
+  (
+    [
+      ["maskPatterns", data.maskPatterns, data.maskPatternDraft, maskingPatternError],
+      ["maskJsonKeys", data.maskJsonKeys, data.maskJsonKeyDraft, maskingJsonKeyError]
+    ] as const
+  ).forEach(([path, values, rawDraft, entryError]) => {
+    values.forEach((value, index) => {
+      const message = entryError(value, values.slice(0, index));
+      if (message) issue(path, `"${value}": ${message}`);
+    });
+    const draft = rawDraft.trim();
+    if (draft) issue(path, entryError(draft, values) ?? `Add "${draft}" or clear it.`);
+  });
 };
 
 /**
@@ -641,6 +921,8 @@ export const buildServiceSchema = (
       // A database or SSH service's server. The port stays text so a half-typed value can be shown and refused.
       host: z.string(),
       port: z.string(),
+      // ClickHouse's native protocol port, beside its HTTP one in `port`. Empty leaves it unset.
+      nativePort: z.string(),
       database: z.string(),
       tlsEnabled: z.boolean(),
       tlsVerify: z.boolean(),
@@ -663,17 +945,16 @@ export const buildServiceSchema = (
       username: z.string().trim().max(256).optional(),
       secret: z.string().max(8192).optional(),
       oauthAuthorizationId: z.string(),
-      // The server URL the authorization was made for, so editing the URL afterwards asks for a new one.
-      oauthAuthorizedUrl: z.string(),
+      // An HTTP or MCP service's OAuth settings, its own or its members', checked in the refine below only while
+      // OAuth is selected without a variable.
+      oauthSettings: z.custom<TOAuthVariableFormValues>(),
+      // The settings, and an MCP service's server URL, the authorization was made with, as oauthAuthorizedSettingsOf
+      // gives them, so editing either afterwards asks for a new one.
+      oauthAuthorizedSettings: z.string(),
       oauthScopes: z.array(z.string()),
       // Why a new authorization was dropped (expired, or refused on save). While set, the stored login doesn't
       // count, so the save can't quietly keep the old one.
       oauthAuthorizationRejection: z.string().optional(),
-      // Checked in the refine below, only while OAuth is selected: switching to Bearer keeps these values.
-      oauthClientId: z.string().optional(),
-      oauthClientSecret: z.string().optional(),
-      // The admin chose automatic setup over the service's own OAuth app. Kept in the form so it survives Back.
-      oauthAutomaticSetup: z.boolean().optional(),
       // An MCP server's OAuth credential comes from an OAuth variable rather than a sign-in here. Kept while the
       // admin switches, so going back restores the pick.
       oauthUsesVariable: z.boolean(),
@@ -710,6 +991,12 @@ export const buildServiceSchema = (
           })
         )
         .max(MAX_SUBSTITUTIONS, `You can add at most ${MAX_SUBSTITUTIONS} substitutions.`),
+      // In the form for every type because the form has one shape. Only HTTP and MCP send them.
+      maskPresets: z.array(z.nativeEnum(AgentVaultResponseMaskingPreset)),
+      maskPatterns: z.array(z.string()),
+      maskPatternDraft: z.string(),
+      maskJsonKeys: z.array(z.string()),
+      maskJsonKeyDraft: z.string(),
       hook: z.custom<TServiceHookDraft>()
     })
     .superRefine((data, ctx) => {
@@ -730,9 +1017,18 @@ export const buildServiceSchema = (
         if (hostIssue) issue("host", hostIssue);
         const portIssue = nativePortError(data.port);
         if (portIssue) issue("port", portIssue);
+        if (data.serviceType === AgentVaultServiceType.Clickhouse && data.nativePort.trim()) {
+          const nativePortIssue = nativePortError(data.nativePort);
+          if (nativePortIssue) issue("nativePort", nativePortIssue);
+          else if (!portIssue && Number(data.nativePort.trim()) === Number(data.port.trim())) {
+            issue("nativePort", "The native port must differ from the HTTP port.");
+          }
+        }
         if (hasDatabase(data.serviceType)) {
           const databaseIssue = nativeDatabaseError(data.database);
           if (databaseIssue) issue("database", databaseIssue);
+        }
+        if (hasTls(data.serviceType)) {
           // The CA field is hidden unless the proxy verifies the certificate, and nothing sends it then.
           const caIssue =
             data.tlsEnabled && data.tlsVerify ? certificateAuthorityError(data.tlsCa) : null;
@@ -746,6 +1042,12 @@ export const buildServiceSchema = (
               : "A database service takes a username and password."
           );
         }
+      }
+      if (isOAuthSettingsCredential(data)) {
+        oauthVariableFormIssues(data.oauthSettings, { serverUrlOfService: isMcp }).forEach(
+          ({ field, message }) =>
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["oauthSettings", field], message })
+        );
       }
       if (isOAuthVariableCredential(data) && !data.oauthVariableKey) {
         // A variable the caller can't see is kept as it is.
@@ -768,44 +1070,27 @@ export const buildServiceSchema = (
             message: "An MCP server takes OAuth or a bearer token."
           });
         }
-        if (data.credentialType === AgentVaultCredentialType.OAuth && !data.oauthUsesVariable) {
-          if (isCredentialMemberProvided(data)) {
-            if (data.oauthClientSecret && !data.oauthClientId?.trim()) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["oauthClientId"],
-                message: "Enter the client ID this secret belongs to."
-              });
-            }
-          } else if (data.oauthAuthorizationRejection && !data.oauthAuthorizationId) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["oauthAuthorizationId"],
-              message: data.oauthAuthorizationRejection
-            });
-          } else if (isOAuthAuthorizationMissing(data, service)) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["oauthAuthorizationId"],
-              message: "Authorize the server to continue."
-            });
-          }
-          (
-            [
-              ["oauthClientId", oauthClientIdSchema, data.oauthClientId],
-              ["oauthClientSecret", oauthClientSecretSchema, data.oauthClientSecret]
-            ] as const
-          ).forEach(([field, fieldSchema, value]) => {
-            const result = fieldSchema.safeParse(value ?? "");
-            if (!result.success) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: [field],
-                message: result.error.issues[0].message
-              });
-            }
+        if (
+          data.credentialType === AgentVaultCredentialType.OAuth &&
+          !data.oauthUsesVariable &&
+          !isCredentialMemberProvided(data) &&
+          !isOAuthAuthorizationRejected(data, service) &&
+          isOAuthAuthorizationMissing(data, service)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["oauthAuthorizationId"],
+            message:
+              "The server URL changed, so authorize the server again. Its sign-in is for the old URL."
           });
         }
+      }
+      if (isOAuthAuthorizationRejected(data, service)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["oauthAuthorizationId"],
+          message: data.oauthAuthorizationRejection!
+        });
       }
 
       if (isMcp && data.toolScope === McpToolScope.Selected) {
@@ -834,6 +1119,8 @@ export const buildServiceSchema = (
           }
         });
       }
+
+      if (isMcp || isHttp) addMaskingIssues(data, issue);
 
       if (isHttp) addHostIssues(data.hosts, ctx, ["hosts"]);
       const hostDraft = isHttp ? data.hostDraft.trim() : "";
@@ -1098,11 +1385,26 @@ export const buildServiceSchema = (
 
       // Every database and SSH login names its user, so a password alone isn't enough.
       if (isNativeServiceType(data.serviceType)) {
-        if (isUsernameMemberProvided) return;
         const hasUsername =
-          data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username);
+          isUsernameMemberProvided ||
+          (data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username));
         if (!hasUsername) {
           issue("username", "Enter the username to log in as, or leave it to each member.");
+          return;
+        }
+        // A username left to members may name any user. A stored username or password is unknown on edit, so the
+        // API checks those cases on save.
+        const isNamedUser =
+          isUsernameMemberProvided ||
+          (data.username !== UNCHANGED_SECRET && data.username?.trim() !== "default");
+        if (
+          data.serviceType === AgentVaultServiceType.Redis &&
+          !isSecretMemberProvided &&
+          isNamedUser &&
+          !isUnchanged &&
+          !data.secret
+        ) {
+          issue("secret", REDIS_PASSWORD_REQUIRED_MESSAGE);
         }
         return;
       }

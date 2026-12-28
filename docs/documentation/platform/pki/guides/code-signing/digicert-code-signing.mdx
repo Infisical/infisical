@@ -64,7 +64,7 @@ If the key doesn't match the certificate, the request fails and nothing changes.
   <Tab title="API">
     To create a signer that uses the certificate, call [the endpoint that creates a signer](/api-reference/endpoints/code-signing/signers/create) with `externalConfiguration.importFromExternalOrderId` set to the order ID and `certificate.hsmKeyLabel` set to the key's label. If more than one private key in the slot has that label, also set `certificate.hsmKeyId` to the key's hex-encoded `CKA_ID`:
 
-    ```json
+    ```json inline
     {
       "certificate": {
         "keySource": "hsm",
@@ -123,7 +123,7 @@ Deleting a DigiCert code-signing signer revokes the signer's certificate on Digi
 
 Once your signer is **Active**, you can use it to sign artifacts through the Infisical [PKCS#11 module](/documentation/platform/pki/code-signing/pkcs11-module). The signing workflow is the same as any other Infisical signer—only the certificate backing it comes from DigiCert.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sign Windows Executables" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/code-signing/osslsigncode">
     Sign `.exe`, `.dll`, `.msi`, and other Windows artifacts with osslsigncode
   </Card>
@@ -136,4 +136,4 @@ Once your signer is **Active**, you can use it to sign artifacts through the Inf
   <Card title="Sign with OpenSSL" icon="lock" href="/documentation/platform/pki/guides/code-signing/openssl">
     General-purpose signing with OpenSSL
   </Card>
-</CardGroup>
+</Columns>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TLiteLLMConnection } from "@app/services/app-connection/litellm";
+import { TLiteLLMConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateLiteLLMApiKeyRotationSchema,

@@ -1,7 +1,7 @@
+import { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
 import { evaluateDevicePosture } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAiJudgeResult } from "@app/services/ai/ai-types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {

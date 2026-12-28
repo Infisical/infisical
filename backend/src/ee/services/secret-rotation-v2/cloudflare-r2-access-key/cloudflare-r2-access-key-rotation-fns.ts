@@ -1,3 +1,4 @@
+import { CloudflareClient, cloudflareErrorMessage } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -16,10 +17,6 @@ import {
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  getCloudflareErrorMessage,
-  listCloudflarePermissionGroups
-} from "@app/services/app-connection/cloudflare/cloudflare-connection-fns";
 
 import {
   CLOUDFLARE_R2_ACCESS_LEVEL_PERMISSION_GROUPS,
@@ -65,10 +62,10 @@ export const cloudflareR2AccessKeyRotationFactory: TRotationFactory<
 
   const $listPermissionGroups = async () => {
     try {
-      return await listCloudflarePermissionGroups(connection);
+      return await new CloudflareClient(connection).listPermissionGroups();
     } catch (error: unknown) {
       throw new BadRequestError({
-        message: `Failed to list Cloudflare permission groups: ${getCloudflareErrorMessage(error)}`
+        message: `Failed to list Cloudflare permission groups: ${cloudflareErrorMessage(error)}`
       });
     }
   };

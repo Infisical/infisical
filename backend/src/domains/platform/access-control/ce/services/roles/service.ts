@@ -17,12 +17,19 @@ export type TResolveRolesInput = {
   ignoreUnresolvedRoles?: boolean;
 };
 
+// `used` is the org tree's org roles, or the project's roles.
+export type TRoleCountCap = {
+  counting: { rootOrgId: string } | { projectId: string };
+  assertWithin: (used: number) => void;
+};
+
 export type TCreateRoleInput = {
   owner: TRoleOwner;
   name: string;
   slug: string;
   description?: string | null;
   rules: unknown[];
+  countCap?: TRoleCountCap;
 };
 
 export type TUpdateRoleInput = { owner: TRoleOwner; roleId: string; changes: TRoleChanges };
@@ -80,7 +87,15 @@ export class RoleService implements TRoleService {
     });
   }
 
-  async createRole({ owner, name, slug, description, rules }: TCreateRoleInput): Promise<Role> {
+  async createRole({ owner, name, slug, description, rules, countCap }: TCreateRoleInput): Promise<Role> {
+    if (countCap) {
+      const { counting } = countCap;
+      countCap.assertWithin(
+        "rootOrgId" in counting
+          ? await this.roleStore.countOrgRolesInOrgTree(counting.rootOrgId, { readFrom: ReadFrom.Primary })
+          : await this.roleStore.countProjectRoles(counting.projectId, { readFrom: ReadFrom.Primary })
+      );
+    }
     if (await this.roleStore.findBySlug(owner, slug)) throw slugTaken(slug);
     return this.roleStore.insert(Role.create({ owner, name, slug, description, rules }));
   }

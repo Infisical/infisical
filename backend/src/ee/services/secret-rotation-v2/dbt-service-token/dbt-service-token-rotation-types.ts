@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TDbtConnection, TDbtStatusResponse } from "@app/services/app-connection/dbt";
+import { TDbtConnection, TDbtStatusResponse } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateDbtServiceTokenRotationSchema,

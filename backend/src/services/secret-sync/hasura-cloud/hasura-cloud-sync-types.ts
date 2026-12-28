@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { THasuraCloudConnection } from "@app/services/app-connection/hasura-cloud";
+import { THasuraCloudConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateHasuraCloudSyncSchema,

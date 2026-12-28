@@ -20,6 +20,11 @@ const MFA_METHOD_OPTIONS: { value: MfaMethod; label: string; icon: LucideIcon }[
   }
 ];
 
+// What a successful enrollment hands back: the activation proof lets enabling MFA skip a second challenge
+export type TMfaEnrollResult =
+  | { method: MfaMethod.TOTP; activationMfaSessionId: string; totpCode: string }
+  | { method: MfaMethod.WEBAUTHN; activationMfaSessionId: string };
+
 export const MFA_METHOD_LABELS = MFA_METHOD_OPTIONS.reduce(
   (acc, option) => ({ ...acc, [option.value]: option.label }),
   {} as Record<MfaMethod, string>

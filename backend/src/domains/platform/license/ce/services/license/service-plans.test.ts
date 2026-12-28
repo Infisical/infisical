@@ -1,6 +1,7 @@
 import { ExternalSystemError } from "@app/domains/lib/errors";
 
 import { InstanceType } from "../../models/instance-entitlements";
+import { ResourceLimit } from "../../models/resource-limits";
 import { buildLicense, OTHER_ROOT, ROOT, SUB_ORG_ID } from "../../testing/build-license";
 import { FakeLicenseServer } from "../../testing/fake-license-server";
 import { enterprisePlan, testFeatures } from "../../testing/test-features";
@@ -320,6 +321,37 @@ describe("LicenseService.getPlan", () => {
   });
 });
 
+describe("LicenseService.getResourceLimits", () => {
+  test("should serve the root org's plan caps to a sub-org on cloud", async () => {
+    // Setup
+    const licenseServer = new FakeLicenseServer();
+    licenseServer.plans.set(ROOT.id, { ...enterprisePlan(), platformGroupsPerOrgLimit: 7 });
+    const { licenseService } = await buildLicense({ licenseServer });
+
+    // Action
+    const limits = await licenseService.getResourceLimits(SUB_ORG_ID);
+
+    // Assert
+    expect(limits.max(ResourceLimit.GroupsPerOrg)).toBe(7);
+  });
+
+  test("should cap nothing on self-hosted, whatever the license says", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.instance = {
+      ...licenseServer.instance,
+      features: { ...licenseServer.instance.features, platformGroupsPerOrgLimit: 7 }
+    };
+    const { licenseService } = await buildLicense({ licenseServer });
+
+    // Action
+    const limits = await licenseService.getResourceLimits(ROOT.id);
+
+    // Assert
+    expect(limits.max(ResourceLimit.GroupsPerOrg)).toBeNull();
+  });
+});
+
 describe("LicenseService.refreshPlan", () => {
   test("should fetch the plan again on cloud", async () => {
     // Setup
@@ -505,6 +537,37 @@ describe("LicenseService.refreshInstanceEntitlements", () => {
 
     // Assert
     await expect(result).rejects.toThrow("License Server unreachable");
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
+  });
+});
+
+describe("LicenseService.bindInstanceLicense", () => {
+  test("should exchange the key again and serve the refreshed license", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.instance = { ...licenseServer.instance, features: { ...enterprisePlan(), slug: "pro" } };
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
+    expect(licenseServer.renewedTokens).toBe(1);
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("pro");
+  });
+
+  test("should not throw and keep the current license when the License Server fails", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.refreshFailure = new Error("License Server unreachable");
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
     expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
   });
 });

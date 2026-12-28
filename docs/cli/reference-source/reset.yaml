@@ -1,0 +1,19 @@
+commands:
+  - id: reset
+    command: reset
+    usage: "[flags]"
+    body: |-
+      Delete all the data the CLI stores on your machine and return it to its default state. Use it when a problem persists and you want a clean start.
+
+      The command revokes the session of every profile on the server, then deletes every profile's credentials from your system keyring and deletes the `~/.infisical` directory. That directory also holds cached secrets and the credentials that gateways, relays, and KMIP servers saved when you ran them as a non-root user, so those are deleted too. A session that can't be revoked stays valid until it expires, and the command prints a warning for it. `.infisical.yaml` and `.infisical.json` files in your projects aren't touched.
+
+      Log in again with [infisical login](/cli/reference#login) afterwards. Directory bindings are deleted with the rest of the configuration, and terminals pinned with [infisical profile pin](/cli/reference#profile-pin) point to a profile that no longer exists.
+    flags:
+      - name: --local-only
+        type: bool
+        description: Delete local data without revoking the sessions on the server. The sessions stay valid until they expire.
+    examples:
+      - title: Reset the CLI
+        code: infisical reset
+      - title: Reset without contacting the server
+        code: infisical reset --local-only

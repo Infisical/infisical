@@ -3,6 +3,8 @@ title: "Connect KMIP clients"
 description: "Connect a KMIP client to the keys in a KMS project."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Each KMIP client is registered in one KMS project, and can use only that project's Encrypt/Decrypt [keys](/documentation/platform/kms/keys). The client authenticates to the [KMIP server](/documentation/platform/kms/kmip-server) with a certificate that Infisical issues for it.
 
 <Tip>
@@ -60,7 +62,7 @@ The settings differ between clients, but most clients need the following:
 
 For example, a [PyKMIP](https://pykmip.readthedocs.io/) client configuration looks like this:
 
-```ini
+```ini inline
 [client]
 host=kmip.example.com
 port=5696
@@ -82,7 +84,7 @@ To check the connection, run a simple operation from the client, such as creatin
 
     To see the details of the TLS connection, run the following command from the client's machine:
 
-    ```bash
+    ```bash inline
     openssl s_client -connect kmip.example.com:5696 \
       -cert client-cert.pem -key client-key.pem \
       -CAfile cert-chain.pem -tls1_2 -showcerts

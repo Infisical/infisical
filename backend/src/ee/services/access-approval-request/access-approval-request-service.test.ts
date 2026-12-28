@@ -16,6 +16,7 @@ import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-po
 import { DelegatedApprovalRequestStatus } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { externallyReviewedAccessRequestMessage } from "./access-approval-request-constants";
+import { SecretAccessRequestEvent } from "./access-approval-request-events";
 import { secretAccessApprovalRequestServiceFactory } from "./access-approval-request-service";
 import { ApprovalStatus } from "./access-approval-request-types";
 
@@ -246,6 +247,7 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
   const findByIdForShare = vi.fn().mockResolvedValue({ id: "policy-1", updatedAt: lockedUpdatedAt });
   const create = vi.fn().mockResolvedValue({ id: "req-1" });
   const createRequest = vi.fn().mockResolvedValue({ id: "delegated-1" });
+  const emit = vi.fn().mockResolvedValue(undefined);
 
   const service = secretAccessApprovalRequestServiceFactory({
     approvalRequestDAL: {
@@ -293,10 +295,11 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", slug: "dev", name: "Development" }) },
     secretsPermissionService: { getSecretsPermission: vi.fn().mockResolvedValue({ permission: canEditPolicies }) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
-    licenseService: { getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), secretApproval: true })) }
+    licenseService: { getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), secretApproval: true })) },
+    eventEmitter: { emit }
   } as never);
 
-  return { service, findByIdForShare, create, createRequest };
+  return { service, findByIdForShare, create, createRequest, emit };
 };
 
 const submitAccessRequest = (
@@ -315,7 +318,7 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
   test("creates a delegated request while holding the lock on the unchanged policy", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-28T12:00:00.000Z"));
-    const { service, findByIdForShare, create, createRequest } = createRequestService({
+    const { service, findByIdForShare, create, createRequest, emit } = createRequestService({
       lockedUpdatedAt: new Date(snapshotPolicy.updatedAt.getTime())
     });
 
@@ -332,6 +335,10 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
       expect(createRequest).toHaveBeenCalledTimes(1);
       expect(createRequest.mock.calls[0][1]).toBe("tx");
       expect(createRequest.mock.calls[0][0]).toMatchObject({ approvalRequest: { id: "req-1" } });
+      expect(emit.mock.calls[0][1]).toBe("tx");
+      expect(emit.mock.calls[0][0]).toMatchObject([
+        { type: SecretAccessRequestEvent.Requested, data: { resourceId: "policy-1", targetIds: ["req-1"] } }
+      ]);
     } finally {
       vi.useRealTimers();
     }

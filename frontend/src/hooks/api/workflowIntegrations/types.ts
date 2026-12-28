@@ -20,11 +20,19 @@ export type MicrosoftTeamsIntegrationTeam = {
   }[];
 };
 
+export enum SlackSlashCommandReadiness {
+  Ready = "ready",
+  NeedsReconnect = "needs-reconnect",
+  InstanceNotConfigured = "instance-not-configured"
+}
+
 export type SlackIntegration = {
   id: string;
   slug: string;
   description: string;
   teamName: string;
+  slashCommandsEnabled: boolean;
+  slashCommandsReadiness: SlackSlashCommandReadiness;
 };
 
 export enum WorkflowIntegrationStatus {
@@ -50,6 +58,7 @@ export type TUpdateSlackIntegrationDTO = {
   orgId: string;
   slug?: string;
   description?: string;
+  slashCommandsEnabled?: boolean;
 };
 
 export type TUpdateMicrosoftTeamsIntegrationDTO = {

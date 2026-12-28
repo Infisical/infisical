@@ -9,6 +9,7 @@ import {
   TCreateProjectIdentityDTO,
   TDeleteProjectIdentityDTO,
   TProjectIdentity,
+  TSetProjectIdentityDisabledDTO,
   TUpdateProjectIdentityDTO
 } from "./types";
 
@@ -49,6 +50,32 @@ export const useUpdateProjectIdentity = () => {
       queryClient.invalidateQueries({ queryKey: projectIdentityQuery.allKey() });
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectIdentityMembershipDetails(projectId, identityId)
+      });
+      queryClient.invalidateQueries({
+        queryKey: projectKeys.getProjectIdentityMemberships(projectId)
+      });
+      queryClient.invalidateQueries({ queryKey: identitiesKeys.searchIdentitiesRoot });
+    }
+  });
+};
+
+export const useSetProjectIdentityDisabled = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ projectId, identityId, isDisabled }: TSetProjectIdentityDisabledDTO) => {
+      const { data } = await apiRequest.patch<{ identity: TProjectIdentity }>(
+        `/api/v1/projects/${projectId}/identities/${identityId}/status`,
+        { isDisabled }
+      );
+      return data.identity;
+    },
+    onSuccess: (_, { projectId, identityId }) => {
+      queryClient.invalidateQueries({ queryKey: projectIdentityQuery.allKey() });
+      queryClient.invalidateQueries({
+        queryKey: projectKeys.getProjectIdentityMembershipDetails(projectId, identityId)
+      });
+      queryClient.invalidateQueries({
+        queryKey: projectKeys.getProjectIdentityMemberships(projectId)
       });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.searchIdentitiesRoot });
     }

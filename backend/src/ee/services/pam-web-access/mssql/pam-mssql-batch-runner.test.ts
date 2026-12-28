@@ -1,4 +1,5 @@
-import { EventEmitter } from "events";
+import { EventEmitter } from "node:events";
+
 import { describe, expect, test, vi } from "vitest";
 
 import { DATA_EXPLORER_MAX_RESULT_BYTES } from "../pam-web-access-fns";

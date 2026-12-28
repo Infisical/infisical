@@ -1,8 +1,10 @@
 import { z } from "zod";
 
+import {
+  AppConnectionProvider,
+  BuildkiteOrganizationSlugSchema
+} from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { BuildkiteOrganizationSlugSchema } from "@app/services/app-connection/buildkite/buildkite-connection-schemas";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -78,7 +80,7 @@ export const UpdateBuildkiteSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const BuildkiteSyncListItemSchema = z
   .object({
     name: z.literal("Buildkite"),
-    connection: z.literal(AppConnection.Buildkite),
+    connection: z.literal(AppConnectionProvider.Buildkite),
     destination: z.literal(SecretSync.Buildkite),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

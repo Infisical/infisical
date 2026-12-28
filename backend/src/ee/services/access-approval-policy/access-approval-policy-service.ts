@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -12,6 +13,7 @@ import { insertApprovalRequestSteps } from "@app/services/approval-policy/approv
 import { assertDelegatedApprovalPolicyConstraints } from "@app/services/delegated-approval/delegated-approval-fns";
 import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 
+import { SECRET_ACCESS_POLICY_RESOURCE_TYPE } from "../access-approval-request/access-approval-request-events";
 import {
   approvalPolicyMembershipVerifierFactory,
   buildSecretAccessPolicySteps,
@@ -67,7 +69,8 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   approvalRequestGrantsDAL,
   additionalPrivilegeDAL,
   delegatedApprovalService,
-  licenseService
+  licenseService,
+  alertLifecycleService
 }: TSecretAccessApprovalPolicyServiceFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
 
@@ -741,6 +744,9 @@ export const secretAccessApprovalPolicyServiceFactory = ({
         tx
       );
 
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE, resourceId: policy.id });
       await approvalPolicyDAL.deleteById(policy.id, tx);
     });
 

@@ -142,7 +142,7 @@ describe("ActorGrantsService listings", () => {
     const members = await service.getProjectMemberGrants({ orgId, projectId });
     const folderGrants = await service.listFolderGrants({ actor, projectId });
     const projectFolderGrants = await service.listProjectFolderGrants({ projectId });
-    const resources = await service.listResourceMemberships({ actor, projectId, resourceType: "pam-folder" });
+    const resources = await service.listResourceMemberships({ actor, projectId, resourceTypes: ["pam-folder"] });
 
     // Assert
     expect(members.directMembers().map(({ actor: member }) => member.id)).toEqual([userId]);

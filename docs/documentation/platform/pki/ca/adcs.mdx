@@ -15,7 +15,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
 <Note>
   Enter the certificate authority name (for example `corp-ca01-CA`). To find it, run this on the AD CS server:
 
-  ```powershell
+  ```powershell inline
   certutil -getreg CA\CommonName
   ```
 
@@ -201,7 +201,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
   <Accordion title="The certificate was issued without a custom extension">
     AD CS copies a custom extension out of a request only when its OID is listed in the CA's `EnableRequestExtensionList`, which lists none by default. Add the OID and restart the service:
 
-    ```powershell
+    ```powershell inline
     certutil -setreg policy\EnableRequestExtensionList +1.3.6.1.4.1.311.25.2
     net stop certsvc && net start certsvc
     ```
@@ -222,7 +222,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
 
     To list the SPNs registered for the CA server, run the following on a domain-joined machine, replacing `ca01` with the CA server's computer name:
 
-    ```powershell
+    ```powershell inline
     setspn -L ca01
     ```
 
@@ -231,7 +231,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
   <Accordion title="The Gateway can't reach or find a domain controller">
     A Kerberos connection needs TCP 88 open from the Gateway host to your domain controllers. Open the port, then check that the Gateway host's DNS can find a domain controller. On the Gateway host, run the following, replacing `CORP.EXAMPLE.COM` with your realm:
 
-    ```bash
+    ```bash inline
     nslookup -type=SRV _kerberos._tcp.CORP.EXAMPLE.COM
     ```
 

@@ -1,13 +1,18 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   OrgPermissionKmipServerActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import {
+  ResourceAuthMethodType,
+  ResourceType,
+  TResourceAuthMethodService
+} from "@app/domains/platform/resource-auth/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
-import { TResourceAuthMethodServiceFactory } from "../resource-auth-method/resource-auth-method-service";
 import { TKmipServerDALFactory } from "./kmip-server-dal";
 
 export type TKmipServerServiceFactory = ReturnType<typeof kmipServerServiceFactory>;
@@ -19,7 +24,7 @@ export const kmipServerServiceFactory = ({
 }: {
   kmipServerDAL: TKmipServerDALFactory;
   orgPermissionService: TOrgPermissionService;
-  resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate">;
+  resourceAuthMethodService: Pick<TResourceAuthMethodService, "within">;
 }) => {
   const $checkPermission = async (actor: TActorContext, action: OrgPermissionKmipServerActions) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -39,8 +44,8 @@ export const kmipServerServiceFactory = ({
     ttl?: string;
     keyAlgorithm?: string;
     authMethod:
-      | { method: "aws"; config: { allowedPrincipalArns: string; allowedAccountIds: string } }
-      | { method: "token" };
+      | { method: ResourceAuthMethodType.Aws; config: { allowedPrincipalArns: string; allowedAccountIds: string } }
+      | { method: ResourceAuthMethodType.Token };
     actor: TActorContext;
   }) => {
     await $checkPermission(actor, OrgPermissionKmipServerActions.CreateKmipServers);
@@ -51,7 +56,9 @@ export const kmipServerServiceFactory = ({
           { name, orgId: actor.org.id, hostnamesOrIps, ttl, keyAlgorithm },
           tx
         );
-        await resourceAuthMethodService.initAtCreate({ resource: { type: "kmip", id: created.id }, authMethod }, tx);
+        await resourceAuthMethodService
+          .within(sealKnexTransaction(tx))
+          .bind({ resource: { type: ResourceType.Kmip, id: created.id }, authMethod });
         return created;
       });
     } catch (err) {

@@ -1,8 +1,12 @@
+import RE2 from "re2";
 import { z } from "zod";
+
+import { isValidAzureKeyVaultUrl } from "@app/lib/validator";
 
 export enum KmsProviders {
   Aws = "aws",
-  Gcp = "gcp"
+  Gcp = "gcp",
+  Azure = "azure"
 }
 
 export enum KmsAwsCredentialType {
@@ -17,6 +21,10 @@ export enum KmsGcpCredentialType {
 export enum KmsGcpKeyFetchAuthType {
   Credential = "credential",
   Kms = "kmsId"
+}
+
+export enum KmsAzureCredentialType {
+  ClientSecret = "client-secret"
 }
 
 const AwsConnectionAssumeRoleCredentialsSchema = z.object({
@@ -109,16 +117,120 @@ export const ExternalKmsGcpClientSchema = ExternalKmsGcpSchema.pick({ gcpRegion:
 });
 export type TExternalKmsGcpClientSchema = z.infer<typeof ExternalKmsGcpClientSchema>;
 
+const AZURE_VAULT_BASE_URL_EXAMPLE = "https://my-vault.vault.azure.net";
+const AZURE_MANAGED_HSM_HOST = new RE2("\\.managedhsm\\.");
+const AZURE_SOVEREIGN_VAULT_HOST = new RE2("\\.vault\\.(usgovcloudapi\\.net|azure\\.cn|microsoftazure\\.de)$");
+const AZURE_KEY_NAME = new RE2("^[0-9a-zA-Z-]+$");
+
+// What is wrong with a vault base URL, in the terms of the mistake made. The accept decision is isValidAzureKeyVaultUrl.
+export const getAzureVaultBaseUrlProblem = (value: string): string | null => {
+  if (isValidAzureKeyVaultUrl(value)) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return `Vault base URL must look like ${AZURE_VAULT_BASE_URL_EXAMPLE}.`;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (AZURE_MANAGED_HSM_HOST.test(host)) {
+    return `Managed HSM isn't supported. Use an Azure Key Vault URL, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}. Premium vaults hold HSM-backed keys.`;
+  }
+  if (AZURE_SOVEREIGN_VAULT_HOST.test(host)) {
+    return `Azure Government, Azure China and Azure Germany vaults aren't supported. Use a vault in the Azure public cloud, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}.`;
+  }
+  const hasPath = parsed.pathname !== "/" && parsed.pathname !== "";
+  if (hasPath && parsed.protocol === "https:" && isValidAzureKeyVaultUrl(`https://${host}`)) {
+    return `Enter only the vault URL, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}, and put the key name in the key name field.`;
+  }
+  return `Vault base URL must look like ${AZURE_VAULT_BASE_URL_EXAMPLE}.`;
+};
+
+const AzureClientSecretCredentialSchema = z.object({
+  tenantId: z
+    .string()
+    .trim()
+    .uuid("Tenant ID must be a UUID")
+    .describe("Directory (tenant) ID of the Microsoft Entra ID tenant that holds the app registration"),
+  clientId: z
+    .string()
+    .trim()
+    .uuid("Client ID must be a UUID")
+    .describe("Application (client) ID of the app registration Infisical signs in as"),
+  clientSecret: z
+    .string()
+    .trim()
+    .min(1, "Client secret is required")
+    .max(256)
+    .describe("Value of a client secret of the app registration, not its secret ID")
+});
+
+// Also the stored format: these inputs are parsed again every time the key is used, so a rule added here must
+// keep accepting what is already stored. Kept a plain object so .partial() works for updates.
+export const ExternalKmsAzureSchema = z.object({
+  credential: z
+    .object({
+      type: z.literal(KmsAzureCredentialType.ClientSecret),
+      data: AzureClientSecretCredentialSchema
+    })
+    .describe(
+      "Credential Infisical signs in to Microsoft Entra ID with. To change any part of it, send the whole credential, client secret included."
+    ),
+  vaultBaseUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .superRefine((value, ctx) => {
+      const problem = getAzureVaultBaseUrlProblem(value);
+      if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    })
+    .transform((value) => new URL(value).origin)
+    .describe(
+      `URL of the Azure Key Vault that holds the key, for example ${AZURE_VAULT_BASE_URL_EXAMPLE}. Changing it requires sending the credential in the same request.`
+    ),
+  keyName: z
+    .string()
+    .trim()
+    .min(1, "Key name is required")
+    .max(127)
+    .regex(AZURE_KEY_NAME, "Key name can only contain letters, digits and hyphens")
+    .describe(
+      "Name of an RSA key in the vault, used to wrap and unwrap project keys. Cannot be changed after creation."
+    )
+});
+export type TExternalKmsAzureSchema = z.infer<typeof ExternalKmsAzureSchema>;
+
+export const SanitizedExternalKmsAzureSchema = z.object({
+  credential: z.object({
+    type: z.literal(KmsAzureCredentialType.ClientSecret),
+    data: z.object({ tenantId: z.string(), clientId: z.string() })
+  }),
+  vaultBaseUrl: z.string(),
+  keyName: z.string()
+});
+
+// What a read returns as an external KMS's configuration. A union takes the first member that parses and strips the
+// rest, so this is what keeps credentials out of responses. Each member needs a required field the others lack.
+export const SanitizedExternalKmsConfigurationSchema = z.union([
+  SanitizedExternalKmsAwsSchema,
+  SanitizedExternalKmsGcpSchema,
+  SanitizedExternalKmsAzureSchema
+]);
+
 // The root schema of the JSON
 export const ExternalKmsInputSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal(KmsProviders.Aws), inputs: ExternalKmsAwsSchema }),
-  z.object({ type: z.literal(KmsProviders.Gcp), inputs: ExternalKmsGcpSchema })
+  z.object({ type: z.literal(KmsProviders.Gcp), inputs: ExternalKmsGcpSchema }),
+  z.object({ type: z.literal(KmsProviders.Azure), inputs: ExternalKmsAzureSchema })
 ]);
 export type TExternalKmsInputSchema = z.infer<typeof ExternalKmsInputSchema>;
 
 export const ExternalKmsInputUpdateSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal(KmsProviders.Aws), inputs: ExternalKmsAwsSchema.partial() }),
-  z.object({ type: z.literal(KmsProviders.Gcp), inputs: ExternalKmsGcpSchema.partial() })
+  z.object({ type: z.literal(KmsProviders.Gcp), inputs: ExternalKmsGcpSchema.partial() }),
+  z.object({ type: z.literal(KmsProviders.Azure), inputs: ExternalKmsAzureSchema.partial() })
 ]);
 export type TExternalKmsInputUpdateSchema = z.infer<typeof ExternalKmsInputUpdateSchema>;
 

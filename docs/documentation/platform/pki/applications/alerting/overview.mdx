@@ -1,25 +1,31 @@
 ---
 title: "Certificate alerts"
 sidebarTitle: "Alerts"
-description: "Get notified when certificates expire, are issued, renewed, or revoked, across your organization or in one application."
+description: "Get notified when certificates expire, are issued, renewed, or revoked, or when a certificate sync fails, across your organization or in one application."
 ---
 
-An alert notifies your team when a certificate is about to expire, or when a certificate is issued, renewed, or revoked. Each alert watches for one of these events and sends a notification to up to 10 channels. To create an alert, follow the guide for the channel you want to notify:
+An alert notifies your team when a certificate is about to expire, when a certificate is issued, renewed, or revoked, or when a certificate sync fails. Each alert watches for one of these events and sends a notification to up to 10 channels. To create an alert, follow the guide for the channel you want to notify:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Email" icon="mail" href="/documentation/platform/pki/applications/alerting/email-alerts">
     Email organization members or addresses on your verified domains.
   </Card>
   <Card title="Slack" icon="slack" iconType="brands" href="/documentation/platform/pki/applications/alerting/slack-alerts">
     Post to Slack channels through your Slack integration or an incoming webhook.
   </Card>
+  <Card title="Microsoft Teams" icon="microsoft" iconType="brands" href="/documentation/platform/pki/applications/alerting/microsoft-teams-alerts">
+    Post to a Microsoft Teams channel through an incoming webhook.
+  </Card>
   <Card title="PagerDuty" icon="radio-tower" href="/documentation/platform/pki/applications/alerting/pagerduty-alerts">
     Open PagerDuty incidents through the Events API.
+  </Card>
+  <Card title="incident.io" icon="siren" href="/documentation/platform/pki/applications/alerting/incident-io-alerts">
+    Send alerts to an incident.io HTTP alert source.
   </Card>
   <Card title="Webhook" icon="webhook" href="/documentation/platform/pki/applications/alerting/webhook-alerts">
     Send a request to your own endpoint, optionally signed.
   </Card>
-</CardGroup>
+</Columns>
 
 Infisical checks for expiring certificates once a day, and sends issuance, renewal, and revocation alerts within seconds of the event. Importing a certificate into an application doesn't trigger an issuance alert, but the application's other alerts still cover the imported certificate.
 
@@ -29,10 +35,10 @@ You can create an organization-wide alert, which covers all of Infisical Certifi
 
 | | Organization-wide alert | Application alert |
 | --- | --- | --- |
-| Covers | Every certificate in Infisical Certificate Management, or the ones that match its [filters](#filter-an-organization-wide-alert) | Every certificate in the application |
+| Covers | Every certificate in Infisical Certificate Management, or the ones that match its [filters](#filter-an-organization-wide-alert), and every certificate sync or the ones that match its [filters](#certificate-sync-failure) | Every certificate in the application, and every certificate sync in it or the ones that match its [filters](#certificate-sync-failure) |
 | Created in | **Certificate Manager** > **Settings** > **Alerts** | The application's **Settings** tab |
 | Who can create it | The Certificate Management **Admin** role | The **Admin** [application role](/documentation/platform/pki/applications/overview#application-roles) |
-| Events | Certificate events, plus [signer certificate expiration](#signer-certificate-expiration) for code signing | Certificate events |
+| Events | Certificate events, [certificate sync failure](#certificate-sync-failure), [signer certificate expiration](#signer-certificate-expiration) for code signing, and [CA certificate expiration](#ca-certificate-expiration) | Certificate events and [certificate sync failure](#certificate-sync-failure) |
 
 Use an application alert when one team owns the certificates and wants its own notifications. Use an organization-wide alert to cover several applications at once, or certificates that don't belong to an application, such as imported or discovered certificates.
 
@@ -73,3 +79,26 @@ Without filters, the alert covers every active signer under **Code Signing** > *
 - When you reissue a signer's certificate, the alert follows the new certificate and stops alerting on the one it replaced
 - If several signers share a certificate, the notification names only the ones the filter selects
 - If you delete a signer that the filter lists, the **Filters** step shows it as **Unknown signer** when you edit the alert, so you can remove it
+
+## CA certificate expiration
+
+A **CA Certificate Expiration** alert, in the **Certificate Authorities** group, warns you before an internal [CA's](/documentation/platform/pki/ca/overview) certificate expires. You can only create it as an organization-wide alert. Otherwise, it works like a certificate expiration alert.
+
+Without filters, the alert covers every internal CA that has a certificate. To cover only some CAs, add a **Certificate Authorities** filter in the **Filters** step and select up to 100 CAs. CA alerts also differ from certificate alerts in these ways:
+
+- The alert doesn't cover external CAs, such as AWS Private CA, Active Directory Certificate Services, or DigiCert, because Infisical doesn't store when their certificates expire
+- A CA with no certificate isn't covered until you install one
+- The alert doesn't cover a CA's [cross-signed certificate](/documentation/platform/pki/ca/cross-signed-certificates#replace-the-cross-signed-certificate-before-it-expires), but the CA's **Cross-Signed Certificate** card shows a warning from 30 days before it expires
+- When you renew a CA, the alert follows its new certificate
+
+If you delete the last remaining CA in an alert's **Certificate Authorities** filter, Infisical deletes the alert, even if the filter still lists CAs you deleted earlier. If the filter lists another CA that still exists, the deleted CA stays in the filter. When you edit the alert, the **Filters** step shows it as **Unknown CA**, so you can remove it.
+
+## Certificate sync failure
+
+A **Certificate sync failure** alert, in the **Certificate syncs** group, notifies you when a [certificate sync](/documentation/platform/pki/applications/certificate-syncs/overview) fails a sync, removal, or scheduled health check (after any retries for transient errors). Manual health check runs don't trigger this alert. You can create it as an organization-wide alert or on an individual application.
+
+Without filters, an organization-wide alert covers every certificate sync in Certificate Management, and an application alert covers every sync in that application. You can narrow an organization-wide alert by **Applications** and **Certificate syncs** (up to 100 each; when both are set, a sync must match both), or narrow an application alert by **Certificate syncs** (up to 100).
+
+- Deleting the last remaining matching application or sync in a filter deletes the alert too
+- Deleting one sync or application while a live matching entry still remains leaves the deleted entry as **Unknown certificate sync** or **Unknown application** when you edit the alert
+- Application admins still receive in-app notifications for failed sync executions and failed scheduled health check command results even when no alert is configured, while configured alerts also cover lock exhaustion and pre-command health check errors

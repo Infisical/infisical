@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 export enum F5BigIpProfileType {
@@ -26,7 +26,7 @@ export const F5_BIG_IP_DEFAULT_PARTITION = "Common";
 
 export const F5_BIG_IP_PKI_SYNC_LIST_OPTION = {
   name: "F5 BIG-IP" as const,
-  connection: AppConnection.F5BigIp,
+  connection: AppConnectionProvider.F5BigIp,
   destination: PkiSync.F5BigIp,
   canImportCertificates: false,
   canRemoveCertificates: true,

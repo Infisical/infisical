@@ -11,6 +11,7 @@ export const mockSmtpServer = (): TTestSmtpService => {
   return {
     sendMail: async (data) => {
       storage.push(data);
+      return { rejected: [] };
     },
     verify: async () => {
       return true;

@@ -1,5 +1,10 @@
+import {
+  TConnectionAccessService,
+  GitLabClient,
+  TGitLabConnection,
+  TGitLabRequestAuth
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -10,9 +15,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { deepEqual } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { getGitLabConnectionRequestAuth } from "@app/services/app-connection/gitlab/gitlab-connection-fns";
-import { TGitLabConnection, TGitLabRequestAuth } from "@app/services/app-connection/gitlab/gitlab-connection-types";
 
 import {
   assertGitLabConnectionCanCreateTokens,
@@ -34,8 +36,7 @@ export const gitLabTokenRotationFactory = ({
   connection,
   rotationInterval,
   secretsMapping,
-  appConnectionDAL,
-  kmsDataKeyService,
+  connectionAccessService,
   instanceConfigService,
   tokensPath,
   resourceLabel,
@@ -46,8 +47,7 @@ export const gitLabTokenRotationFactory = ({
   connection: TGitLabConnection;
   rotationInterval: number;
   secretsMapping: { tokenId: string; token: string };
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
   /** a GitLab token collection, e.g. `/groups/:id/access_tokens` */
   tokensPath: string;
@@ -66,12 +66,7 @@ export const gitLabTokenRotationFactory = ({
 }) => {
   const $getAuth = () => {
     assertGitLabConnectionCanCreateTokens(connection);
-    return getGitLabConnectionRequestAuth({
-      appConnection: connection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      instanceConfigService
-    });
+    return new GitLabClient(connection, { connectionAccessService, instanceConfigService }).getRequestAuth();
   };
 
   const $getTokenCreationAuth = async () => {

@@ -1,13 +1,12 @@
 /* eslint-disable no-await-in-loop */
 import { isAxiosError } from "axios";
 
-import { logger } from "@app/lib/logger";
 import {
-  buildkiteRequest,
-  getBuildkiteErrorMessage,
-  listBuildkiteItems,
+  BuildkiteClient,
+  buildkiteErrorMessage,
   TBuildkiteRequestOptions
-} from "@app/services/app-connection/buildkite";
+} from "@app/domains/platform/app-connections/ce/module";
+import { logger } from "@app/lib/logger";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -64,7 +63,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 
   // Retrying a request Buildkite refused only delays the failure
   return new SecretSyncError({
-    message: `${message}: ${getBuildkiteErrorMessage(error)}`,
+    message: `${message}: ${buildkiteErrorMessage(error)}`,
     secretKey,
     shouldRetry: !(status && [400, 401, 403, 404, 422].includes(status))
   });
@@ -72,8 +71,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 
 const listBuildkiteSecrets = async (secretSync: TBuildkiteSyncWithCredentials, options: TBuildkiteRequestOptions) => {
   try {
-    return await listBuildkiteItems<TBuildkiteSecret>(
-      secretSync.connection.credentials.apiToken,
+    return await new BuildkiteClient(secretSync.connection).listItems<TBuildkiteSecret>(
       getSecretsPath(secretSync),
       options
     );
@@ -88,8 +86,7 @@ const deleteBuildkiteSecret = async (
   secret: TBuildkiteSecret
 ) => {
   try {
-    await buildkiteRequest(
-      secretSync.connection.credentials.apiToken,
+    await new BuildkiteClient(secretSync.connection).request(
       { method: "DELETE", path: `${getSecretsPath(secretSync)}/${encodeURIComponent(secret.id)}` },
       options
     );
@@ -111,8 +108,7 @@ const writeBuildkiteSecret = async (
   const secretsPath = getSecretsPath(secretSync);
 
   try {
-    await buildkiteRequest(
-      secretSync.connection.credentials.apiToken,
+    await new BuildkiteClient(secretSync.connection).request(
       existing
         ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
         : { method: "POST", path: secretsPath, data: { key, value, policy } },
@@ -134,8 +130,7 @@ const applyBuildkiteSecretPolicy = async (
   if (!policy || secret.policy?.trim() === policy) return;
 
   try {
-    await buildkiteRequest(
-      secretSync.connection.credentials.apiToken,
+    await new BuildkiteClient(secretSync.connection).request(
       { method: "PUT", path: `${getSecretsPath(secretSync)}/${encodeURIComponent(secret.id)}`, data: { policy } },
       options
     );

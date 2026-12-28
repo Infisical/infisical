@@ -15,6 +15,11 @@ export type TRetainRole = {
   role: string;
   scope: TAdminCountScope;
   holders: TRoleHolderRule;
+  // For an owner whose holders also need something Access Control doesn't know about (PKI resource Admins need a live
+  // Product role), judged before the write. Only holders judged able to act keep the role held, and a changing holder
+  // counts as lost unless judged unable to act, so a holder promoted after the judgement can only refuse a change,
+  // never allow one.
+  judgedHolders?: { canAct: string[]; cannotAct: string[] };
   // "always": the scope must have a holder after the change. "when-losing-a-holder": a change that touches no live
   // holder passes even if the scope already has none.
   enforced: "always" | "when-losing-a-holder";
@@ -30,6 +35,8 @@ export type TAddMembersInput = {
   status?: OrgMembershipStatus | null;
   // By actor id, for invited users.
   inviteEmails?: ReadonlyMap<string, string>;
+  // False adds the new memberships deactivated. Existing ones are left as they are.
+  isActive?: boolean;
   // For an actor already in the scope. Defaults to skip.
   ifAlreadyMember?: "skip" | "refuse";
   // Project and resource scopes: rechecks active org access under the org-access locks, so a concurrent removal is
@@ -89,17 +96,24 @@ export const assertParentAccess = async (
   if (lost.length) throw new RuleViolationError({ message: lostAccessMessage(lost) });
 };
 
+const lastAdminLockKey = (scope: TAdminCountScope): string => {
+  if (scope.scope === "org") return scope.orgId;
+  if (scope.scope === "project") return scope.projectId;
+  return `${scope.resourceType}:${scope.resourceId}`;
+};
+
 const assertWillRetainRole = async (
   stores: TAccessControlStores,
-  { role, scope, holders, enforced, refusal }: TRetainRole,
+  { role, scope, holders, judgedHolders, enforced, refusal }: TRetainRole,
   changingMembershipIds: string[]
 ) => {
-  await stores.accessControlLocks.lastAdmin(scope.scope, scope.scope === "org" ? scope.orgId : scope.projectId);
+  await stores.accessControlLocks.lastAdmin(scope.scope, lastAdminLockKey(scope));
   const remaining = await stores.membershipStore.countLiveRoleHolders({
     scope,
     role,
     holders,
-    excludeMembershipIds: changingMembershipIds
+    excludeMembershipIds: changingMembershipIds,
+    onlyMembershipIds: judgedHolders?.canAct
   });
   if (remaining > 0) return;
   if (enforced === "when-losing-a-holder") {
@@ -107,6 +121,7 @@ const assertWillRetainRole = async (
       scope,
       role,
       holders,
+      excludeMembershipIds: judgedHolders?.cannotAct,
       onlyMembershipIds: changingMembershipIds
     });
     if (!changing) return;
@@ -123,6 +138,7 @@ export const addMembers = async (
     customRoleIds,
     status,
     inviteEmails,
+    isActive,
     ifAlreadyMember = "skip",
     parentAccess
   }: TAddMembersInput
@@ -147,7 +163,8 @@ export const addMembers = async (
       roles,
       customRoleIds,
       status,
-      inviteEmail: inviteEmails?.get(actor.id) ?? null
+      inviteEmail: inviteEmails?.get(actor.id) ?? null,
+      isActive
     });
     // eslint-disable-next-line no-await-in-loop
     await stores.membershipStore.insert(membership);
@@ -164,7 +181,7 @@ export const changeMembership = async (
 ): Promise<TChangeMembershipResult> => {
   if (mustRetainRole) {
     const { scope } = mustRetainRole;
-    await stores.accessControlLocks.lastAdmin(scope.scope, scope.scope === "org" ? scope.orgId : scope.projectId);
+    await stores.accessControlLocks.lastAdmin(scope.scope, lastAdminLockKey(scope));
   }
   const [present] = await stores.membershipStore.lockByIds([membershipId]);
   const membership = present ? await stores.membershipStore.findById(membershipId) : null;

@@ -15,7 +15,7 @@ Infisical Audit Log Streaming enables you to transmit your organization's audit 
 
 If you're using audit log streams as your primary log destination and don't need audit logs stored in PostgreSQL, you can disable PostgreSQL audit log storage by setting the following environment variable:
 
-```bash
+```bash inline
 DISABLE_POSTGRES_AUDIT_LOG_STORAGE=true
 ```
 
@@ -118,7 +118,7 @@ A stream can also send the commands, queries, and requests run in PAM sessions a
 
                 On the **Schema and transformation** page, you'll be prompted to upload a **Log Sample**. Create a `.json` file with the following content and upload it:
 
-                ```json
+                ```json inline
                 {
                 "id": "00000000-0000-0000-0000-000000000000",
                 "actor": "user",
@@ -140,7 +140,7 @@ A stream can also send the commands, queries, and requests run in PAM sessions a
 
                 Optionally, you can add **Transformations** to further destructure the data. For example, to extract actor email and userId:
 
-                ```
+                ```text inline
                 source
                 | extend
                     ActorEmail = tostring(actorMetadata.email),
@@ -409,13 +409,13 @@ Audit log delivery is decoupled from the action that produced the event. When so
 
 ### What happens when an event fails to be pushed to a stream?
 
-If a delivery attempt to your destination fails, the event is **not** discarded immediately. Instead:
+If a delivery attempt to your destination fails, the event **isn't** discarded immediately. Instead:
 
 1. **Automatic retries with backoff.** The event is retried automatically up to **5 attempts**. Retries use exponential backoff with jitter (starting at 30 seconds and capping at roughly 4 minutes between attempts) so a struggling or rate-limiting destination isn't hammered.
 2. **Exhaustion.** If all 5 attempts fail, the event is dropped from the stream. Infisical marks the stream as failing and records the drop in logs and metrics. If you've set up a [delivery failure alert](#get-alerted-when-a-stream-starts-dropping-events), Infisical also notifies your team.
 
 <Note>
-    Dropping an event from a **stream** after exhausting retries does **not** remove it from Infisical's own audit log storage. The event remains queryable in Infisical (see backfilling below) as long as audit log storage is enabled.
+    Dropping an event from a **stream** after exhausting retries **doesn't** remove it from Infisical's own audit log storage. The event remains queryable in Infisical (see backfilling below) as long as audit log storage is enabled.
 </Note>
 
 ### Get alerted when a stream starts dropping events
@@ -467,7 +467,7 @@ Infisical streams audit logs to your destination in **batches**. Rather than sen
 
 For **Custom** streams, each request is an HTTP `POST` with a body containing a **JSON array** of audit log events:
 
-```json
+```json inline
 [
   { "id": "...", "eventType": "create-secret", "...": "..." },
   { "id": "...", "eventType": "get-secrets", "...": "..." }
@@ -484,7 +484,7 @@ Your endpoint must be able to accept a JSON array. Batches are bounded — your 
 
 The example below shows a single audit log event. For Custom streams using batch delivery, this object appears as an element inside the JSON array described above.
 
-```created-secret.json
+```created-secret.json inline
 {
   "id": "7dc1713b-d787-4147-9e21-770be01cc992",
   "actor": "user",

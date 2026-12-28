@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { webcrypto } from "node:crypto";
+import nodeCrypto, { webcrypto } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import {
   opensslSign,
   verifyPqcOpenSSLAvailability
 } from "@app/lib/crypto/pqc/pqc-openssl";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { hsmCaKeySourceFactory } from "./hsm-ca-key-source";
@@ -60,6 +60,37 @@ const fakeMlDsaHsm = async (algorithm: string) => {
   return { hsmConnectorService, generateCalls, signCalls };
 };
 
+type TGenerateArgs = { keyLabel: string; keyAlgorithm: string; requiresMlDsaContext?: boolean };
+type TCompositeSignArgs = { keyLabel: string; mechanism: string; data: Buffer; context?: string };
+
+const fakeCompositeHsm = async () => {
+  const mlDsaPrivateKeyDer = await opensslGenpkey("ML-DSA-65");
+  const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const mlDsaPublicKeySpki = await opensslDerivePublicKey(mlDsaPrivateKeyDer);
+  const classicalPublicKeySpki = publicKey.export({ format: "der", type: "spki" });
+  const generateCalls: TGenerateArgs[] = [];
+  const signCalls: Omit<TCompositeSignArgs, "data">[] = [];
+  const hsmConnectorService = {
+    assertAttachPermission: vi.fn(),
+    generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+      generateCalls.push(args);
+      const isMlDsa = args.keyAlgorithm.startsWith("ML_DSA");
+      return {
+        keyLabel: args.keyLabel,
+        keyId: isMlDsa ? "0a" : "0b",
+        publicKeySpkiDer: isMlDsa ? mlDsaPublicKeySpki : classicalPublicKeySpki
+      };
+    }),
+    sign: vi.fn(async ({ keyLabel, mechanism, data, context }: TCompositeSignArgs) => {
+      signCalls.push({ keyLabel, mechanism, context });
+      return mechanism === "CKM_ML_DSA"
+        ? opensslSign(mlDsaPrivateKeyDer, data, context)
+        : nodeCrypto.sign("sha256", data, { key: privateKey, dsaEncoding: "ieee-p1363" });
+    })
+  };
+  return { hsmConnectorService, generateCalls, signCalls };
+};
+
 describe("HSM CA key source", () => {
   let isOpensslAvailable = false;
 
@@ -88,6 +119,102 @@ describe("HSM CA key source", () => {
         input: { hsmConnectorId: "connector" }
       })
     ).rejects.toThrow(/slot does not support ML-DSA-44 keys/);
+  });
+
+  test("names the ML-DSA key left on the HSM when the classical half of a composite key fails", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new BadRequestError({ message: "The HSM refused the ECDSA key." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    await expect(
+      provider.createKey({
+        projectId: "project",
+        caName: "root",
+        keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+        input: { hsmConnectorId: "connector" }
+      })
+    ).rejects.toThrow(
+      /The HSM refused the ECDSA key\. .*label 'ca-root-\w+-pq'\. Delete that key on the HSM, and also any key with the label 'ca-root-\w+' if the HSM created it/
+    );
+  });
+
+  test("names the classical key with the HSM Connector's key name prefix in the cleanup instruction", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: `team-a-${args.keyLabel}`, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new BadRequestError({ message: "The HSM refused the ECDSA key." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    await expect(
+      provider.createKey({
+        projectId: "project",
+        caName: "root",
+        keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+        input: { hsmConnectorId: "connector" }
+      })
+    ).rejects.toThrow(
+      /label 'team-a-ca-root-\w+-pq'\. Delete that key on the HSM, and also any key with the label 'team-a-ca-root-\w+' if/
+    );
+  });
+
+  test("keeps a missing connector a not-found error with the cleanup instruction", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new NotFoundError({ message: "HSM Connector not found." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    const failure = provider.createKey({
+      projectId: "project",
+      caName: "root",
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      input: { hsmConnectorId: "connector" }
+    });
+    await expect(failure).rejects.toBeInstanceOf(NotFoundError);
+    await expect(failure).rejects.toThrow(/HSM Connector not found\. .*Delete that key on the HSM/);
+  });
+
+  test("keeps the cleanup instruction when the classical half fails with an internal error", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new TypeError("connection reset");
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    const failure = provider.createKey({
+      projectId: "project",
+      caName: "root",
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      input: { hsmConnectorId: "connector" }
+    });
+    await expect(failure).rejects.toBeInstanceOf(InternalServerError);
+    await expect(failure).rejects.toThrow(/couldn't create the classical half.*Delete that key on the HSM/);
   });
 
   test("ML-DSA certificates signed through the HSM with CKM_ML_DSA verify against the HSM public key", async ({
@@ -129,6 +256,53 @@ describe("HSM CA key source", () => {
         { "cert.pem": certificate.toString("pem") }
       ).toString();
       expect(verified).toContain("OK");
+    } finally {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    }
+  });
+
+  test("a composite CA keeps an ML-DSA key and an ECDSA key on the HSM and signs with both", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    await initializePqcSupport();
+    try {
+      const { hsmConnectorService, generateCalls, signCalls } = await fakeCompositeHsm();
+      const provider = hsmCaKeySourceFactory({
+        hsmConnectorService: hsmConnectorService as never,
+        hsmConnectorDAL: { findById: vi.fn() } as never
+      });
+      const keyAlgorithm = CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512;
+
+      const reference = await provider.createKey({
+        projectId: "project",
+        caName: "root",
+        keyAlgorithm,
+        input: { hsmConnectorId: "connector" }
+      });
+      const signer = await provider.buildSigner({ projectId: "project", keyAlgorithm, reference });
+      const certificate = await signer.createCertificate({
+        subject: "CN=Root CA",
+        issuer: "CN=Root CA",
+        serialNumber: "01",
+        notBefore: new Date(),
+        notAfter: new Date(Date.now() + 86_400_000),
+        publicKey: signer.caPublicKey
+      });
+
+      expect(generateCalls.map(({ keyAlgorithm: hsmAlgorithm }) => hsmAlgorithm)).toEqual(["ML_DSA_65", "ECC_P256"]);
+      expect(generateCalls.every(({ requiresMlDsaContext }) => requiresMlDsaContext === true)).toBe(true);
+      expect(reference.postQuantumExternalKeyId).toBe(`${reference.externalKeyId}-pq`);
+      expect(reference).toMatchObject({ hsmKeyId: "0b", postQuantumHsmKeyId: "0a" });
+      expect(signCalls).toEqual(
+        expect.arrayContaining([
+          {
+            keyLabel: reference.postQuantumExternalKeyId,
+            mechanism: "CKM_ML_DSA",
+            context: "COMPSIG-MLDSA65-ECDSA-P256-SHA512"
+          },
+          { keyLabel: reference.externalKeyId, mechanism: "CKM_ECDSA_SHA256", context: undefined }
+        ])
+      );
+      expect(await certificate.verify({ publicKey: signer.caPublicKey, signatureOnly: true })).toBe(true);
     } finally {
       x509.cryptoProvider.set(webcrypto as unknown as Crypto);
     }

@@ -25,6 +25,32 @@ export const getTablesQuery = (schema: string) => ({
   params: { schema }
 });
 
+export const getTableListQuery = (schema: string, limit: number) => ({
+  sql: `
+    SELECT TOP (${Math.trunc(limit)}) TABLE_SCHEMA AS schemaName, TABLE_NAME AS tableName
+    FROM INFORMATION_SCHEMA.TABLES
+    WHERE TABLE_SCHEMA NOT IN ('sys', 'INFORMATION_SCHEMA')
+    ORDER BY CASE WHEN TABLE_SCHEMA = @schema THEN 0 ELSE 1 END, TABLE_SCHEMA, TABLE_NAME
+  `,
+  params: { schema }
+});
+
+export const getColumnsForTablesQuery = (tables: { schemaName: string; tableName: string }[], limit: number) => ({
+  sql: `
+    SELECT TOP (${Math.trunc(limit)})
+      TABLE_SCHEMA AS schemaName, TABLE_NAME AS tableName, COLUMN_NAME AS name, DATA_TYPE AS type
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE ${tables.map((_, i) => `(TABLE_SCHEMA = @s${i} AND TABLE_NAME = @t${i})`).join(" OR ")}
+    ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION
+  `,
+  params: Object.fromEntries(
+    tables.flatMap((t, i) => [
+      [`s${i}`, t.schemaName],
+      [`t${i}`, t.tableName]
+    ])
+  )
+});
+
 // Alias types resolve to their base type; identity/computed/rowversion/temporal period columns are ALWAYS; hidden and column-set sparse columns are skipped
 export const getColumnsQuery = (schema: string, table: string) => ({
   sql: `

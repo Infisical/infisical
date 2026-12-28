@@ -257,6 +257,16 @@ export type TokenVersion = {
   updatedAt: string;
 };
 
+export type TListMySessionsDTO = {
+  offset: number;
+  limit: number;
+};
+
+export type TMySessionsPage = {
+  sessions: TokenVersion[];
+  totalCount: number;
+};
+
 export type TUserDeletionEligibility = {
   canDelete: boolean;
   isOnlyServerAdmin: boolean;

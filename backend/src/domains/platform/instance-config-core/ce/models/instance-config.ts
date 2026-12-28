@@ -19,7 +19,9 @@ export const INSTANCE_CONFIG_ID = "00000000-0000-0000-0000-000000000000";
 
 // The super_admin row with the default auth org fields its read joins in. Those three are read-only here: they belong
 // to the org and its SSO configs, which no domain owns yet.
-export type TInstanceConfigRecord = TSuperAdmin & {
+// slackCommandsEnabled is optional because a row cached by the previous release lacks it.
+export type TInstanceConfigRecord = Omit<TSuperAdmin, "slackCommandsEnabled"> & {
+  slackCommandsEnabled?: boolean | null;
   defaultAuthOrgSlug?: string | null;
   defaultAuthOrgAuthEnforced?: boolean | null;
   defaultAuthOrgAuthMethod?: string | null;
@@ -41,6 +43,7 @@ export type TInstanceConfigSettings = {
   fipsEnabled: boolean;
   onboardingCompleted: boolean;
   allowedStorageHostnames: string[] | null;
+  slackCommandsEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
   defaultAuthOrgSlug: string | null;
@@ -61,6 +64,7 @@ export class InstanceConfig {
     private pageFrameContent: string | null,
     private allowedStorageHostnames: string[] | null,
     private slack: EncryptedSlackCredentials,
+    private slackCommandsEnabled: boolean,
     private microsoftTeams: EncryptedMicrosoftTeamsCredentials,
     private gitHubApp: EncryptedGitHubAppCredentials,
     private readonly fipsEnabled: boolean,
@@ -96,6 +100,7 @@ export class InstanceConfig {
       record.pageFrameContent ?? null,
       record.allowedStorageHostnames ?? null,
       EncryptedSlackCredentials.restore(record),
+      Boolean(record.slackCommandsEnabled),
       EncryptedMicrosoftTeamsCredentials.restore(record),
       EncryptedGitHubAppCredentials.restore(record),
       record.fipsEnabled,
@@ -172,6 +177,15 @@ export class InstanceConfig {
     this.slack = this.slack.change(input, encrypt);
   }
 
+  // Only once the instance's Slack app has the /infisical command: installs then ask Slack for the commands scope.
+  changeSlackCommandsEnabled(enabled: boolean): void {
+    this.slackCommandsEnabled = enabled;
+  }
+
+  isSlackCommandsEnabled(): boolean {
+    return this.slackCommandsEnabled;
+  }
+
   changeMicrosoftTeamsCredentials(
     input: { appId?: string; clientSecret?: string; botId?: string },
     encrypt: TEncrypt
@@ -234,6 +248,7 @@ export class InstanceConfig {
       fipsEnabled: this.fipsEnabled,
       onboardingCompleted: setup.onboardingCompleted,
       allowedStorageHostnames: this.allowedStorageHostnames,
+      slackCommandsEnabled: this.slackCommandsEnabled,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
       defaultAuthOrgSlug: login.defaultAuthOrgSlug,

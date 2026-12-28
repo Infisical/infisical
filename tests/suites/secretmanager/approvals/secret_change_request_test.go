@@ -8,7 +8,6 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/license"
-	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
@@ -341,14 +340,15 @@ func TestSecretApprovalRequest_Notify(t *testing.T) {
 		reviewers := fixture.NewGroup(t, tn)
 		reviewers.AddUser(t, grouped)
 		proj.GrantGroup(t, reviewers)
-		newPolicy(t, proj, []policyMember{userMember(reviewer), groupMember(reviewers)})
+		policyID := newPolicy(t, proj, []policyMember{userMember(reviewer), groupMember(reviewers)})
+		approversAlert(t, tn, proj, policyID, changeRequestedEvent)
 
 		// Action
 		heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
 
 		// Assert
-		tn.Mail(t).Expect(t, reviewer.Email, smtp.Subject("Infisical Secret Change Request"))
-		tn.Mail(t).Expect(t, grouped.Email, smtp.Subject("Infisical Secret Change Request"))
+		expectAlertEmail(t, tn, reviewer.Email, changeRequestedSubject)
+		expectAlertEmail(t, tn, grouped.Email, changeRequestedSubject)
 	})
 }
 

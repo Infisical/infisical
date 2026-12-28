@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import type { KeyObject } from "crypto";
@@ -6,10 +8,15 @@ import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
 
+import { CertificateFingerprint, CertificateSerialNumber } from "@app/domains/certificates/cert-manager/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
+import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
   parseExternallyIssuedCustomExtensions,
@@ -39,24 +46,9 @@ import {
   TParsedCertificateBody
 } from "./certificate-types";
 
-const STORED_SERIAL_NUMBER_HEX_LENGTH = 40;
+export const toMinimalSerialNumber = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).minimal;
 
-export const toMinimalSerialNumber = (serialNumber: string) => serialNumber.toLowerCase().replace(/^0+(?=.)/, "");
-
-export const getSerialNumberSpellings = (serialNumber: string) => {
-  const minimal = toMinimalSerialNumber(serialNumber);
-  const byteAligned = minimal.length % 2 === 0 ? minimal : `0${minimal}`;
-  const withSignByte = /^[89a-f]/.test(byteAligned) ? [`00${byteAligned}`] : [];
-  return [
-    ...new Set([
-      serialNumber,
-      minimal,
-      byteAligned,
-      ...withSignByte,
-      minimal.padStart(STORED_SERIAL_NUMBER_HEX_LENGTH, "0")
-    ])
-  ];
-};
+export const getSerialNumberSpellings = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).spellings();
 
 export const keySizeToAlgorithms = (keySize: number): string[] => {
   const map: Record<number, string[]> = {
@@ -154,23 +146,6 @@ export const normalizePemText = (pemText: string) => {
   return blocks.length && blocks.length === beginMarkerCount ? blocks.join("\n") : pemText.trim();
 };
 
-export const splitPemChain = (pemText: string) => {
-  const re2Pattern = new RE2("-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----", "g");
-
-  return re2Pattern.match(pemText) || [];
-};
-
-export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {
-  const chainBlocks = splitPemChain(chainPem);
-  if (chainBlocks.length !== (chainPem.match(/-----BEGIN /g) ?? []).length) return null;
-
-  try {
-    return chainBlocks.map((pem) => new x509.X509Certificate(pem));
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Return the public and private key of certificate
  * Note: credentials are returned as PEM strings
@@ -228,18 +203,26 @@ const PKCS12_ITERATION_COUNT = 2048;
 // Remove-Item -DeleteKey with "Keyset does not exist".
 const PKCS12_SALT_BYTES = 8;
 
+export enum Pkcs12KeyEncryption {
+  Aes256 = "aes256",
+  // pbeWithSHAAnd3-KeyTripleDES-CBC: Windows Server 2016 and earlier can't import a key encrypted with AES.
+  TripleDes = "3des"
+}
+
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
   privateKey,
   password,
-  alias
+  alias,
+  keyEncryption = Pkcs12KeyEncryption.Aes256
 }: {
   certificate: string;
   certificateChain: string;
   privateKey: string;
   password: string;
   alias: string;
+  keyEncryption?: Pkcs12KeyEncryption;
 }): Promise<Buffer> => {
   try {
     if (!password || password.trim() === "") {
@@ -301,7 +284,7 @@ export const generatePkcs12FromCertificate = async ({
     const encryptedKeyInfo = forge.pki.encryptPrivateKeyInfo(
       forge.asn1.fromDer(keyObject.export({ format: "der", type: "pkcs8" }).toString("binary")),
       password,
-      { algorithm: "aes256", saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
+      { algorithm: keyEncryption, saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
     );
     const shroudedKey = pkijs.PKCS8ShroudedKeyBag.fromBER(
       toArrayBuffer(Buffer.from(forge.asn1.toDer(encryptedKeyInfo).getBytes(), "binary"))
@@ -363,11 +346,7 @@ export const generatePkcs12FromCertificate = async ({
   }
 };
 
-/**
- * Format a raw hex digest as an upper-cased, colon-delimited fingerprint (e.g., "1A:2F:73:...").
- */
-export const formatFingerprint = (hash: string) =>
-  new RE2(".{2}", "g").match(hash.toUpperCase())?.join(":") ?? hash.toUpperCase();
+export const formatFingerprint = (hash: string) => CertificateFingerprint.fromHexDigest(hash).toJSON();
 
 export enum CertificateThumbprintAlgorithm {
   SHA1 = "sha1",
@@ -473,7 +452,7 @@ const RSA_KEY_ALGORITHMS: Record<number, CertKeyAlgorithm> = {
   4096: CertKeyAlgorithm.RSA_4096
 };
 
-const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
+export const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
   "SHA-256": CertSignatureAlgorithm.RSA_SHA256,
   "SHA-384": CertSignatureAlgorithm.RSA_SHA384,
   "SHA-512": CertSignatureAlgorithm.RSA_SHA512
@@ -483,6 +462,19 @@ export const ECDSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> 
   "SHA-256": CertSignatureAlgorithm.ECDSA_SHA256,
   "SHA-384": CertSignatureAlgorithm.ECDSA_SHA384,
   "SHA-512": CertSignatureAlgorithm.ECDSA_SHA512
+};
+
+// PQC names come from the OIDs because @peculiar/x509 only knows them once the PQC OpenSSL has loaded.
+const getPqcAlgorithmNames = (certObj: x509.X509Certificate) => {
+  try {
+    const cert = AsnConvert.parse(certObj.rawData, Certificate);
+    return {
+      keyAlgorithm: pqcOidToName(cert.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm),
+      signatureAlgorithm: pqcOidToName(cert.signatureAlgorithm.algorithm)
+    };
+  } catch {
+    return { keyAlgorithm: null, signatureAlgorithm: null };
+  }
 };
 
 // Import accepts certificates the issuance enums do not cover, such as Ed25519 and secp256k1, so an
@@ -496,6 +488,8 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     return {};
   }
 
+  const pqc = getPqcAlgorithmNames(certObj);
+
   const publicKeyAlgorithm = certObj.publicKey.algorithm as {
     name: string;
     modulusLength?: number;
@@ -505,7 +499,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   const hashName = signature.hash?.name ?? "";
 
   let keyAlgorithm: string = publicKeyAlgorithm.name;
-  if (publicKeyAlgorithm.name.startsWith("RSA")) {
+  if (pqc.keyAlgorithm) {
+    keyAlgorithm = pqc.keyAlgorithm;
+  } else if (publicKeyAlgorithm.name.startsWith("RSA")) {
     const bits = publicKeyAlgorithm.modulusLength;
     keyAlgorithm = (bits && RSA_KEY_ALGORITHMS[bits]) || (bits ? `RSA_${bits}` : "RSA");
   } else if (publicKeyAlgorithm.name === "ECDSA") {
@@ -514,7 +510,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   }
 
   let signatureAlgorithm: string = signature.name;
-  if (signature.name === "RSASSA-PKCS1-v1_5") {
+  if (pqc.signatureAlgorithm) {
+    signatureAlgorithm = pqc.signatureAlgorithm;
+  } else if (signature.name === "RSASSA-PKCS1-v1_5") {
     signatureAlgorithm = RSA_SIGNATURE_ALGORITHMS[hashName] ?? `RSA-${hashName || "UNKNOWN"}`;
   } else if (signature.name === "ECDSA") {
     signatureAlgorithm = ECDSA_SIGNATURE_ALGORITHMS[hashName] ?? `ECDSA-${hashName || "UNKNOWN"}`;
@@ -522,6 +520,22 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
 
   return { keyAlgorithm, signatureAlgorithm };
 };
+
+export const findNonCompositeCertificate = (certObjs: x509.X509Certificate[]) => {
+  for (const certObj of certObjs) {
+    const { keyAlgorithm } = extractCertificateAlgorithms(certObj);
+    if (!isCompositeAlgorithm(keyAlgorithm)) return { certObj, keyAlgorithm };
+  }
+  return undefined;
+};
+
+export const containsCompositeCertificate = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap((pemText) => (pemText ? splitPemChain(pemText) : []))
+    .some((certificatePem) => {
+      const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(Buffer.from(certificatePem));
+      return isCompositeAlgorithm(keyAlgorithm) || isCompositeAlgorithm(signatureAlgorithm);
+    });
 
 /**
  * Extract certificate fields including subject attributes, fingerprints, and basic constraints.
@@ -705,7 +719,19 @@ export const assertCertificateMaterialAvailable = (certificate: TDeletableCertif
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 
 export const softDeleteCertificates = async (
-  { certificateIds, actorType, actorId }: { certificateIds: string[]; actorType: string; actorId?: string | null },
+  {
+    certificateIds,
+    actorType,
+    actorId,
+    actorName,
+    via
+  }: {
+    certificateIds: string[];
+    actorType: string;
+    actorId?: string | null;
+    actorName?: string | null;
+    via: CertificateChangeVia;
+  },
   {
     certificateDAL,
     certificateBodyDAL,
@@ -727,7 +753,13 @@ export const softDeleteCertificates = async (
 
   const deletedCertificates = await certificateDAL.update(
     { $in: { id: certificateIds }, deletedAt: null },
-    { deletedAt: new Date(), deletedByActorType: actorType, deletedByActorId: actorId ?? null },
+    {
+      deletedAt: new Date(),
+      deletedByActorType: actorType,
+      deletedByActorId: actorId ?? null,
+      deletedByActorName: actorName ?? null,
+      deletedVia: via
+    },
     tx
   );
   const deletedIds = deletedCertificates.map((cert) => cert.id);
@@ -796,4 +828,26 @@ export const linkRenewedCertificate = async (
 
   await certificateDAL.updateById(latestCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
   return latestCertificateId;
+};
+
+export const assertSignatureAlgorithmsMatch = (certificates: x509.X509Certificate[]) => {
+  for (const certificate of certificates) {
+    const { tbsCertificate, signatureAlgorithm } = AsnConvert.parse(certificate.rawData, Certificate);
+    if (!tbsCertificate.signature.isEqual(signatureAlgorithm)) {
+      throw new BadRequestError({
+        message: `Certificate '${certificate.subject}' names a different signature algorithm inside its signed content than outside it, so its signature can't be trusted. Import the certificate exactly as its issuer produced it.`
+      });
+    }
+    const invalidCompositeIdentifier = [
+      tbsCertificate.signature,
+      signatureAlgorithm,
+      tbsCertificate.subjectPublicKeyInfo.algorithm
+    ].find(({ algorithm, parameters }) => isCompositeAlgorithm(pqcOidToName(algorithm)) && parameters !== undefined);
+    if (invalidCompositeIdentifier) {
+      const compositeAlgorithm = pqcOidToName(invalidCompositeIdentifier.algorithm);
+      throw new BadRequestError({
+        message: `Certificate '${certificate.subject}' has parameters on its ${compositeAlgorithm} key or signature algorithm, which composite algorithms don't allow. Import a certificate generated by a tool that supports RFC 10073 composite keys.`
+      });
+    }
+  }
 };

@@ -36,7 +36,7 @@ This guide shows you how to create approval policies that require changes to sec
 
     By default, every change matching the policy requires full approval before it can be merged.
 
-    Enable the **Bypass Approvals** toggle to allow certain users to bypass the approval requirement in break-glass situations. If a change request is bypassed, all approvers are notified via email.
+    Enable the **Bypass Approvals** toggle to allow certain users to bypass the approval requirement in break-glass situations. If someone bypasses a change request, the policy's **Merged Without Approval** [alert](#alerts) emails the approvers.
 
     When bypass approvals are enabled, you can select specific users or groups allowed to bypass the policy. If you do not select any users or groups, anyone can bypass.
 
@@ -61,7 +61,7 @@ This guide shows you how to create approval policies that require changes to sec
     If the policy has auto-approval rules, the requester can [request auto-approval on the change request](/documentation/platform/secrets-mgmt/auto-approval#request-auto-approval-for-a-change) to have the request approved without a review.
   </Step>
   <Step title="Review and act on a change request">
-    Approvers are notified by email, [Slack](/documentation/platform/workflow-integrations/slack-integration), or [Microsoft Teams](/documentation/platform/workflow-integrations/microsoft-teams-integration) when a new change request is submitted.
+    Approvers are notified through the policy's [alerts](#alerts), [Slack](/documentation/platform/workflow-integrations/slack-integration), or [Microsoft Teams](/documentation/platform/workflow-integrations/microsoft-teams-integration) when a new change request is submitted.
 
     In the Infisical dashboard, an approver can take the following actions:
 
@@ -76,6 +76,25 @@ This guide shows you how to create approval policies that require changes to sec
     After a change request is merged, the updated secrets are automatically synced to connected applications (for example, through the [Infisical Kubernetes Operator](https://infisical.com/docs/integrations/platforms/kubernetes)).
   </Step>
 </Steps>
+
+## Alerts
+
+An alert notifies your team about change requests under a policy through email, Slack, a webhook, or PagerDuty. Each alert watches one of the following events:
+
+| Event | Event type in the API | When the alert fires |
+|-------|-----------------------|----------------------|
+| **Change Requested** | `secret.change-policy.change-requested` | Someone opens a change request under the policy |
+| **Request Approved** | `secret.change-policy.change-request-approved` | A change request gets the last approval it needs, or an [auto-approval rule](/documentation/platform/secrets-mgmt/auto-approval) approves it |
+| **Request Rejected** | `secret.change-policy.change-request-rejected` | An approver rejects a change request |
+| **Merged Without Approval** | `secret.change-policy.change-request-bypassed` | Someone [bypasses the approvals](#configure-bypass-approvals) to merge a change request |
+
+Approvers are emailed only through alerts. A new policy starts with a **Change Requested** alert and a **Merged Without Approval** alert that email **All Approvers**.
+
+To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
+
+If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.change-policy` as the resource type and the policy's ID as the resource ID.
+
+If you create a policy through the API or Terraform, the policy has no alerts, so its approvers get no email until you add one. To email the approvers, give the alert an email channel with a recipient that has `approvers` as the principal type and the project's ID as the principal ID.
 
 ## Verify the result
 

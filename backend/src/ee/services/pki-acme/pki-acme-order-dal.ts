@@ -2,9 +2,12 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
+import { daysToMillisecond } from "@app/lib/dates";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
+
+const ACME_ORDER_REQUEST_CLOCK_SKEW_MS = daysToMillisecond(7);
 
 export type TPkiAcmeOrderDALFactory = ReturnType<typeof pkiAcmeOrderDALFactory>;
 
@@ -22,12 +25,20 @@ export const pkiAcmeOrderDALFactory = (db: TDbClient) => {
 
   const findWithCertificateRequestForSync = async (id: string, tx?: Knex) => {
     try {
+      const lockedOrder = await (tx || db)(TableName.PkiAcmeOrder).forUpdate().where({ id }).first("createdAt");
+      if (!lockedOrder) {
+        return null;
+      }
       const order = await (tx || db)(TableName.PkiAcmeOrder)
-        .leftJoin(
-          TableName.CertificateRequests,
-          `${TableName.PkiAcmeOrder}.id`,
-          `${TableName.CertificateRequests}.acmeOrderId`
-        )
+        .leftJoin(TableName.CertificateRequests, (join) => {
+          join
+            .on(`${TableName.PkiAcmeOrder}.id`, `${TableName.CertificateRequests}.acmeOrderId`)
+            .andOnVal(
+              `${TableName.CertificateRequests}.createdAt`,
+              ">=",
+              new Date(lockedOrder.createdAt.getTime() - ACME_ORDER_REQUEST_CLOCK_SKEW_MS)
+            );
+        })
         .select(
           selectAllTableCols(TableName.PkiAcmeOrder),
           db.ref("id").withSchema(TableName.CertificateRequests).as("certificateRequestId"),

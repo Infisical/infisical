@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -48,7 +48,7 @@ export const UpdateFlyioSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const FlyioSyncListItemSchema = z
   .object({
     name: z.literal("Fly.io"),
-    connection: z.literal(AppConnection.Flyio),
+    connection: z.literal(AppConnectionProvider.Flyio),
     destination: z.literal(SecretSync.Flyio),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

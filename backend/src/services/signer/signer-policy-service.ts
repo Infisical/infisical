@@ -6,12 +6,14 @@ import {
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { dispatchApprovalNotification } from "../approval-policy/approval-notification-fns";
 import {
@@ -41,10 +43,8 @@ import {
   TCodeSigningRequestScopeInput,
   TCodeSigningScope
 } from "../approval-policy/code-signing/code-signing-policy-types";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TSlackIntegrationDALFactory } from "../slack/slack-integration-dal";
 import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TSignerDALFactory } from "./signer-dal";
@@ -80,15 +80,15 @@ type TSignerPolicyServiceFactoryDep = {
   membershipDAL: Pick<TMembershipDALFactory, "find" | "transaction">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: TKmsDataKeyService;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
   approvalResources: TApprovalResourceRegistry;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   signerPermissionService: TSignerPermissionService;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
 };
 
 export type TSignerPolicyServiceFactory = ReturnType<typeof signerPolicyServiceFactory>;
@@ -152,15 +152,15 @@ export const signerPolicyServiceFactory = ({
   membershipDAL,
   membershipRoleDAL,
   userGroupMembershipDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
+  chatDeliveryService,
   approvalResources,
   identityGroupMembershipDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   signerPermissionService,
   inAppNotificationService,
-  smtpService
+  smtpService,
+  orgDAL
 }: TSignerPolicyServiceFactoryDep) => {
   const $assertResourcePermission = async (
     signerId: string,
@@ -191,7 +191,7 @@ export const signerPolicyServiceFactory = ({
       return { name: userId, email: "" };
     }
     if (identityId) {
-      const i = await identityDAL.findById(identityId);
+      const i = await machineIdentityService.findById(identityId);
       return { name: i?.name || identityId, email: "" };
     }
     return { name: "", email: "" };
@@ -642,7 +642,7 @@ export const signerPolicyServiceFactory = ({
         resource: approvalResources[ApprovalPolicyType.CertCodeSigning]!,
         approvers: requestWithSteps.steps[0]?.approvers ?? []
       },
-      { userGroupMembershipDAL, userDAL, inAppNotificationService, smtpService, slackIntegrationDAL, kmsDataKeyService }
+      { userGroupMembershipDAL, userDAL, orgDAL, inAppNotificationService, smtpService, chatDeliveryService }
     );
 
     return requestWithSteps;

@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Classic web UI removed
+description: The Classic web UI is gone, and users who had switched back to it now open the new UI. Pages that lived under /v4 during the rollout now live at their root paths, and old /v4 links redirect there.
+action: No action required. OAuth callback URLs registered with providers keep working unchanged.

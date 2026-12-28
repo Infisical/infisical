@@ -33,7 +33,7 @@ If the SDK can't reach Infisical, it raises an `Infisical::RequestError` after i
 
 This example creates a secret if it doesn't exist yet:
 
-```ruby
+```ruby inline
 begin
   client.secrets.get("SESSION_KEY", project_id: "<project-id>", environment: "dev")
 rescue Infisical::NotFoundError

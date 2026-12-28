@@ -8,6 +8,7 @@ import {
   CertSubjectAlternativeNameType,
   TAltNameType
 } from "@app/services/certificate-common/certificate-constants";
+import { hasNonAscii, IA5_SAN_TYPES, nonAsciiSanError } from "@app/services/certificate-common/certificate-idn-fns";
 import { TImportExternalMetadata } from "@app/services/certificate-common/external-metadata-schemas";
 
 import { TCertificateSecretDALFactory } from "./certificate-secret-dal";
@@ -41,7 +42,13 @@ export enum CertKeyAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertKeyType {
@@ -72,7 +79,13 @@ export enum CertSignatureAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertKeyUsage {
@@ -267,7 +280,14 @@ export type TAltNameMapping = {
 
 export const toAltNameMappings = (
   entries: { type: CertSubjectAlternativeNameType; value: string }[]
-): TAltNameMapping[] => entries.map(({ type, value }) => ({ type: mapSanTypeToX509Type(type), value }));
+): TAltNameMapping[] =>
+  entries.map(({ type, value }) => {
+    // IA5String keeps only the low byte of each character, so "Ī" would be written as "*".
+    if (IA5_SAN_TYPES.has(type) && hasNonAscii(value)) {
+      throw nonAsciiSanError(type, value);
+    }
+    return { type: mapSanTypeToX509Type(type), value };
+  });
 
 export enum ACMESANType {
   DNS = "dns",

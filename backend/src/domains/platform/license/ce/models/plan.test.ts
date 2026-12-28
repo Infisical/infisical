@@ -1,5 +1,5 @@
 import { testFeatures } from "../testing/test-features";
-import { Plan, PlanFeature, PlanLimit, PlanProduct } from "./plan";
+import { Plan, PlanFeature, PlanLimit, PlanProduct, TPlanFeatures } from "./plan";
 
 describe("Plan.assert", () => {
   test.each(Object.values(PlanFeature))(
@@ -15,6 +15,17 @@ describe("Plan.assert", () => {
       expect(result).toThrow(`Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan`);
     }
   );
+
+  test("should refuse with the caller's message when one is given", () => {
+    // Setup
+    const plan = Plan.restore({ ...testFeatures(), externalKms: false });
+
+    // Action
+    const result = () => plan.assert(PlanFeature.ExternalKms, "External KMS needs an upgrade.");
+
+    // Assert
+    expect(result).toThrow("External KMS needs an upgrade.");
+  });
 
   test("should allow a feature the plan includes", () => {
     // Setup
@@ -91,6 +102,25 @@ describe("Plan.limit", () => {
 
     // Assert
     expect(limit).toBeNull();
+  });
+
+  test("should keep 50 discovery jobs when the plan has no value for them, and lift the cap only on null", () => {
+    // Setup
+    const plans = [
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: undefined }),
+      Plan.restore(
+        JSON.parse(JSON.stringify({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: undefined })) as TPlanFeatures
+      ),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: null }),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: 250 }),
+      Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: false as unknown as null })
+    ];
+
+    // Action
+    const limits = plans.map((plan) => plan.limit(PlanLimit.PkiDiscoveryJobsPerOrg));
+
+    // Assert
+    expect(limits).toEqual([50, 50, null, 250, null]);
   });
 });
 

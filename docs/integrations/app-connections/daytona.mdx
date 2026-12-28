@@ -6,6 +6,7 @@ description: "Learn how to configure a Daytona connection for Infisical."
 
 import CreateApiKey from "/snippets/app-connections/daytona/create-api-key.mdx";
 import ConnectionFormFields from "/snippets/app-connections/daytona/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Daytona connection authenticates Infisical to [Daytona](https://www.daytona.io/) using an API key.
 
@@ -31,47 +32,49 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the [Create Daytona Connection](/api-reference/endpoints/app-connections/daytona/create) endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **+ Add Connection** and choose **Daytona Connection**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **+ Add Connection** and choose **Daytona Connection**.
 
-            ![Select Daytona Connection](/images/app-connections/daytona/daytona-app-connection-option.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Daytona Connection](/images/app-connections/daytona/daytona-app-connection-option.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Daytona**.
+                Then, select **Connect to Daytona**.
 
-            ![Daytona Connection Modal](/images/app-connections/daytona/daytona-app-connection-form.png)
-        </Step>
-    </Steps>
-</View>
+                ![Daytona Connection Modal](/images/app-connections/daytona/daytona-app-connection-form.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Daytona Connection**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Daytona Connection**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Daytona**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Daytona**.
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 Infisical checks the key against Daytona and records the organization the key belongs to.
 

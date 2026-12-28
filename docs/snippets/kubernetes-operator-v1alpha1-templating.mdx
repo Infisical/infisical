@@ -19,7 +19,7 @@ Each secret is available in the template context as `.SECRET_KEY`, which is an o
 
 ### Example template configuration
 
-```yaml
+```yaml inline
 managedKubeSecretReferences:
   - secretName: managed-secret
     secretNamespace: default
@@ -34,7 +34,7 @@ managedKubeSecretReferences:
 
 For this example, assume the following secrets exist in your Infisical project:
 
-```bash
+```bash inline
 DB_PASSWORD="secret123"
 COMPANY_NAME="acme"
 REGION="us-east-1"
@@ -43,7 +43,7 @@ API_URL="old-url"
 
 The resulting managed Kubernetes resource will contain:
 
-```bash
+```bash inline
 # Original secrets from includeAllSecrets: true
 DB_PASSWORD="secret123"
 COMPANY_NAME="acme"

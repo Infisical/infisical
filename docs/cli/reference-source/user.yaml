@@ -1,0 +1,46 @@
+commands:
+  - id: user
+    command: user
+    body: Print a profile's session token, pick the default profile from a list, or move a profile to another instance. For everything else, use [infisical profile](/cli/reference#profile).
+  - id: user-get
+    command: user get
+    body: Print details of a login profile. The only subcommand is [infisical user get token](/cli/reference#user-get-token).
+  - id: user-get-token
+    command: user get token
+    usage: "[flags]"
+    body: |-
+      Print the access token of the profile in effect, along with its session ID, expiry time, and remaining lifetime. Pass `--profile` to read another profile's token, or `--org` to get a token for a different organization. See [infisical profile](/cli/reference#profile) for how the profile in effect is chosen.
+
+      If the session has expired, or you have no profile yet, the CLI runs `infisical login` first.
+    flags:
+      - name: --plain
+        type: bool
+        description: Print only the access token, with no labels, session ID, or expiry.
+    examples:
+      - title: Show the session token and its expiry
+        code: infisical user get token
+      - title: Capture the token in a variable
+        code: TOKEN=$(infisical user get token --plain)
+      - title: Get the token of a specific profile
+        code: infisical user get token --profile acme --plain
+  - id: user-switch
+    command: user switch
+    body: |-
+      Pick the machine's default profile from a list of your profiles, each shown with its account, organization, and instance. This does the same as [infisical profile use](/cli/reference#profile-use), which takes the profile name instead of asking.
+
+      A terminal pinned with [infisical profile pin](/cli/reference#profile-pin) or a directory bound with [infisical profile bind](/cli/reference#profile-bind) keeps using its own profile.
+    examples:
+      - title: Pick the default profile from a list
+        code: infisical user switch
+  - id: user-update
+    command: user update
+    body: Change a login profile. The only subcommand is [infisical user update domain](/cli/reference#user-update-domain).
+  - id: user-update-domain
+    command: user update domain
+    body: |-
+      Point a profile at a different Infisical instance, such as moving it from Infisical Cloud to your self-hosted instance. The command asks which profile to change, then for the new instance's URL. Only the profile you pick changes, even when other profiles use the same account and instance.
+
+      A session issued by the old instance isn't valid on the new one, so the CLI clears the profile's stored credentials and its organization. Sign in again with `infisical login --profile <name> --domain <url>`.
+    examples:
+      - title: Move a profile to another instance
+        code: infisical user update domain

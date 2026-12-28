@@ -6,6 +6,7 @@ description: "Learn how to configure a Buildkite connection for Infisical."
 
 import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Buildkite connection authenticates Infisical to Buildkite with an [API access token](https://buildkite.com/docs/apis/managing-api-tokens), so Infisical can list your organizations and clusters and manage the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) in a cluster.
 
@@ -34,51 +35,53 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the Buildkite [Create](/api-reference/endpoints/app-connections/buildkite/create) endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Buildkite**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Buildkite**.
 
-            ![Select Buildkite Connection](/images/app-connections/buildkite/buildkite-app-connection-option.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Buildkite Connection](/images/app-connections/buildkite/buildkite-app-connection-option.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Buildkite**.
+                Then, select **Connect to Buildkite**.
 
-            ![Buildkite Connection Form](/images/app-connections/buildkite/buildkite-app-connection-form.png)
-        </Step>
-    </Steps>
-</View>
+                ![Buildkite Connection Form](/images/app-connections/buildkite/buildkite-app-connection-form.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Buildkite**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Buildkite**.
 
-            ![Select Buildkite Connection](/images/app-connections/buildkite/buildkite-app-connection-option-project.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Buildkite Connection](/images/app-connections/buildkite/buildkite-app-connection-option-project.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Buildkite**.
+                Then, select **Connect to Buildkite**.
 
-            ![Buildkite Connection Form](/images/app-connections/buildkite/buildkite-app-connection-form-project.png)
-        </Step>
-    </Steps>
-</View>
+                ![Buildkite Connection Form](/images/app-connections/buildkite/buildkite-app-connection-form-project.png)
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you submit the form, Infisical checks that Buildkite accepts the token and that the token has the `read_organizations`, `read_clusters`, `read_pipelines`, `read_secrets_details`, and `write_secrets` scopes.
 

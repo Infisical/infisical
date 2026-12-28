@@ -310,7 +310,8 @@ describe("ProjectManagementService hard delete on Postgres", () => {
 });
 
 describe("ProjectManagementService on Postgres", () => {
-  const h = setupIntegration();
+  // Its 65,600 projects would slow every instance-wide read in the worker's shared database for the files after it.
+  const h = setupIntegration({ freshDatabase: true });
 
   test("should list, search and page a member's projects in an org with more projects than a query may bind", async () => {
     // Setup

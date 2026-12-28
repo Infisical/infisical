@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { GitLabDataSourceScope } from "@app/ee/services/secret-scanning-v2/gitlab/gitlab-secret-scanning-enums";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
@@ -11,7 +12,6 @@ import {
   SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const GitLabDataSourceConfigSchema = z.discriminatedUnion("scope", [
   SecretScanningSharedConfigSchema.extend({
@@ -68,7 +68,7 @@ export const UpdateGitLabDataSourceSchema = BaseUpdateSecretScanningDataSourceSc
 export const GitLabDataSourceListItemSchema = z
   .object({
     name: z.literal("GitLab"),
-    connection: z.literal(AppConnection.GitLab),
+    connection: z.literal(AppConnectionProvider.GitLab),
     type: z.literal(SecretScanningDataSource.GitLab)
   })
   .describe(

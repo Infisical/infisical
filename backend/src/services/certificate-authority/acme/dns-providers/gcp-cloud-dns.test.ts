@@ -1,19 +1,22 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
+import { TGcpClientDeps, TGcpConnection } from "@app/domains/platform/app-connections/ce/module";
 
 const { getMock, postMock } = vi.hoisted(() => ({
   getMock: vi.fn<(url: string, config?: unknown) => Promise<unknown>>(),
   postMock: vi.fn<(url: string, body?: unknown, config?: unknown) => Promise<unknown>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: getMock, post: postMock }
 }));
-vi.mock("@app/services/app-connection/gcp/gcp-connection-fns", () => ({
-  getGcpConnectionAuthToken: vi.fn().mockResolvedValue("gcp-token")
-}));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
+  vi.spyOn(actual.GcpClient.prototype, "getAccessToken").mockResolvedValue("gcp-token");
+  return actual;
+});
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -25,7 +28,7 @@ import { TDnsRecordLockKeyStore } from "./dns-record-lock";
 import { gcpCloudDnsDeleteTxtRecord, gcpCloudDnsInsertTxtRecord, validateGcpCloudDnsZone } from "./gcp-cloud-dns";
 
 const connection = { id: "connection-id" } as TGcpConnection;
-const authDeps = {} as TGcpConnectionAuthDeps;
+const authDeps = {} as TGcpClientDeps;
 const keyStore = {
   acquireLock: vi.fn().mockResolvedValue({ release: vi.fn().mockResolvedValue(undefined) })
 } as unknown as TDnsRecordLockKeyStore;

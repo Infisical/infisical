@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -18,7 +19,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/shared/gitlab-token";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const GitLabGroupAccessTokenRotationGeneratedCredentialsSchema = GitLabTokenGeneratedCredentialsSchema;
 
@@ -81,7 +81,7 @@ export const UpdateGitLabGroupAccessTokenRotationSchema = BaseUpdateSecretRotati
 
 export const GitLabGroupAccessTokenRotationListItemSchema = z.object({
   name: z.literal("GitLab Group Access Token"),
-  connection: z.literal(AppConnection.GitLab),
+  connection: z.literal(AppConnectionProvider.GitLab),
   type: z.literal(SecretRotation.GitLabGroupAccessToken),
   template: GitLabGroupAccessTokenRotationTemplateSchema
 });

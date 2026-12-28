@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
 import { isValidAzureKeyVaultUrl } from "@app/lib/validator";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -63,7 +63,7 @@ export const UpdateAzureKeyVaultSyncSchema = GenericUpdateSecretSyncFieldsSchema
 export const AzureKeyVaultSyncListItemSchema = z
   .object({
     name: z.literal("Azure Key Vault"),
-    connection: z.literal(AppConnection.AzureKeyVault),
+    connection: z.literal(AppConnectionProvider.AzureKeyVault),
     destination: z.literal(SecretSync.AzureKeyVault),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

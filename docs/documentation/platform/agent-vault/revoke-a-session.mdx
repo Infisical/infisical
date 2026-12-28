@@ -32,13 +32,13 @@ These people and machine identities can revoke a session:
 
     To revoke any other session, run [`infisical agent-vault sessions revoke`](/cli/reference#agent-vault-sessions-revoke) with the session's ID, as your user or as a machine identity:
 
-    ```bash
+    ```bash inline
     infisical agent-vault sessions revoke <session-id>
     ```
 
     To revoke a session by its token instead, without logging in, leave out the ID. The CLI revokes the session whose token is in `INFISICAL_AGENT_VAULT_SESSION_TOKEN`, or in `--session-token`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault sessions revoke
     ```
 
@@ -47,7 +47,7 @@ These people and machine identities can revoke a session:
   <Tab title="API">
     Call the [Revoke session](/api-reference/endpoints/agent-vault-sessions/revoke) endpoint with the session's ID:
 
-    ```bash
+    ```bash inline
     curl -X POST https://app.infisical.com/api/v1/agent-vault/sessions/<session-id>/revoke \
       -H "Authorization: Bearer <access-token>"
     ```
@@ -56,7 +56,7 @@ These people and machine identities can revoke a session:
 
     To revoke a session with its session token instead of an access token, such as from the agent itself, call the [Revoke session by token](/api-reference/endpoints/agent-vault-sessions/revoke-by-token) endpoint:
 
-    ```bash
+    ```bash inline
     curl -X POST https://app.infisical.com/api/v1/agent-vault/session/revoke \
       -H "Authorization: Bearer <session-token>"
     ```
@@ -64,7 +64,7 @@ These people and machine identities can revoke a session:
   <Tab title="Python SDK">
     Call `agent_vault.sessions.revoke` with the session's ID. To revoke the session even if the agent fails, call it in a `finally` block:
 
-    ```python
+    ```python inline
     session = client.agent_vault.sessions.create(project_id="<project-id>", access_bundle="<access-bundle-name>", ttl="1h")
     try:
         run_agent(session.token)
@@ -77,7 +77,7 @@ These people and machine identities can revoke a session:
   <Tab title="Node.js SDK">
     Call `agentVault().sessions.revoke` with the session's ID. To revoke the session even if the agent fails, call it in a `finally` block:
 
-    ```typescript
+    ```typescript inline
     const session = await client.agentVault().sessions.create({
       projectId: "<project-id>",
       accessBundle: "<access-bundle-name>",
@@ -92,6 +92,29 @@ These people and machine identities can revoke a session:
     ```
 
     The SDK doesn't renew the client's access token. If the agent can run longer than the access token lasts, log in again before you revoke the session. See the [Node.js SDK reference](/sdks/languages/node/agent-vault/overview#sessions) for every method.
+  </Tab>
+</Tabs>
+
+## App sessions
+
+If a member connected an app, such as Claude or ChatGPT, through an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), revoking the app's session disconnects the app. The app's next request fails, and the member has to connect the app again to use it.
+
+The member who connected the app and admins of the project can disconnect it:
+
+<Tabs>
+  <Tab title="New UI">
+    - **Members:** go to **My resources** > **Applications**, open the menu on the app, and select **Disconnect**
+    - **Admins:** go to **Administration** > **Access control** > **Applications**, open the menu on the app's connection, and select **Revoke**
+  </Tab>
+  <Tab title="Classic UI">
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Sessions**.
+      </Step>
+      <Step>
+        Open the menu on the app's session, and select **Revoke Session**.
+      </Step>
+    </Steps>
   </Tab>
 </Tabs>
 

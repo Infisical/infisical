@@ -7,6 +7,10 @@ description: "Learn how to configure a Snowflake sync for Infisical."
 
 import CreateUserAndToken from "/snippets/app-connections/snowflake/create-user-and-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/snowflake/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
+
+<SyncDeletionAgentNote />
 
 A Snowflake Secret Sync pushes secrets from Infisical into a Snowflake schema, where your functions and procedures can reference them as [Snowflake secrets](https://docs.snowflake.com/en/sql-reference/sql/create-secret). Each Infisical secret becomes a `GENERIC_STRING` secret in the schema, with the same name unless you customize key names to add a prefix or suffix.
 
@@ -50,7 +54,7 @@ Infisical needs a Snowflake user with a programmatic access token, a network pol
         - **Include secrets from all subfolders**: When enabled, also syncs secrets from every folder under the secret path (secret names must be unique across those folders)
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         ![Configure Source](/images/secret-syncs/snowflake/sync-source.png)
@@ -135,11 +139,11 @@ Infisical needs a Snowflake user with a programmatic access token, a network pol
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Secret syncs overview" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how syncs run, how key schemas work, and how to sync subfolders.
     </Card>
     <Card title="Snowflake user key pair rotation" icon="key" href="/documentation/platform/secret-rotation/snowflake-user-key-pair">
         Rotate the RSA key pair of a Snowflake user with the same app connection.
     </Card>
-</CardGroup>
+</Columns>

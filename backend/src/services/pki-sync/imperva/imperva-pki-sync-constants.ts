@@ -1,4 +1,4 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 export enum ImpervaCertificateAuthType {
@@ -8,7 +8,7 @@ export enum ImpervaCertificateAuthType {
 
 export const IMPERVA_PKI_SYNC_LIST_OPTION = {
   name: "Imperva" as const,
-  connection: AppConnection.Imperva,
+  connection: AppConnectionProvider.Imperva,
   destination: PkiSync.Imperva,
   canImportCertificates: false,
   canRemoveCertificates: true,

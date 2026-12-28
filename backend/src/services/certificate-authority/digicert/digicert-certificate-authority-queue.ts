@@ -23,7 +23,7 @@ type TDigiCertCertificateAuthorityQueueServiceFactoryDep = Omit<
   cronJob: TCronJobFactory;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findPendingValidationByCaType" | "setPendingMessage"
+    "updateById" | "findPendingValidationByCaType" | "setPendingMessage" | "attachCertificateIfUnlinked"
   >;
 };
 

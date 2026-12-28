@@ -1,7 +1,10 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
+import { PkiSyncExportFormat } from "@app/services/pki-sync/pki-sync-export-fns";
+
+export const LINUX_SERVER_DEFAULT_EXPORT_FORMAT = PkiSyncExportFormat.Pem;
 
 /**
  * Linux Server file-name constraints. The certificate name schema produces the file's base name
@@ -18,7 +21,7 @@ export const LINUX_SERVER_NAMING = {
 
 export const LINUX_SERVER_PKI_SYNC_LIST_OPTION = {
   name: "Linux Server" as const,
-  connection: AppConnection.SSH,
+  connection: AppConnectionProvider.SSH,
   destination: PkiSync.LinuxServer,
   canImportCertificates: false,
   canRemoveCertificates: true,

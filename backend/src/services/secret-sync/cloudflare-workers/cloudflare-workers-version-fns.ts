@@ -1,7 +1,10 @@
+import {
+  CloudflareClient,
+  TCloudflareWorkersVersion,
+  WORKERS_REQUEST_TIMEOUT_MS
+} from "@app/domains/platform/app-connections/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
-import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { TSecretMap, TSyncSecretsResult } from "@app/services/secret-sync/secret-sync-types";
 
@@ -9,48 +12,30 @@ import { planSyncBindings, TBindingPlan, toEnvPatch } from "./cloudflare-workers
 import { throwOnCloudflareRequestError, validateCloudflareResponse } from "./cloudflare-workers-errors";
 import { TCloudflareWorkersSyncWithCredentials } from "./cloudflare-workers-types";
 
-const REQUEST_TIMEOUT_MS = 30 * 1000;
 // Outlives the three requests made under the lock at their longest.
-const WORKER_LOCK_DURATION_MS = 3 * REQUEST_TIMEOUT_MS + 60 * 1000;
+const WORKER_LOCK_DURATION_MS = 3 * WORKERS_REQUEST_TIMEOUT_MS + 60 * 1000;
 
-type TVersionBinding = { type: string; name: string };
-type TWorkerVersion = { id: string; bindings?: TVersionBinding[] };
+type TVersionBinding = NonNullable<TCloudflareWorkersVersion["bindings"]>[number];
 
 type TFallbackContext = {
   scriptId: string;
-  accountUrl: string;
-  headers: Record<string, string>;
+  client: CloudflareClient;
 };
 
 const $getVersion = async (ctx: TFallbackContext, versionRef: string) => {
   try {
-    const { data } = await request.get<{ result: TWorkerVersion }>(
-      `${ctx.accountUrl}/workers/workers/${ctx.scriptId}/versions/${versionRef}`,
-      { headers: ctx.headers, timeout: REQUEST_TIMEOUT_MS }
-    );
-    return data.result;
+    return await ctx.client.getWorkersVersion(ctx.scriptId, versionRef);
   } catch (err) {
     return throwOnCloudflareRequestError(err);
   }
 };
 
-// Cloudflare copies the latest version, code and all, and merges `env` into its bindings by name: an entry creates or
-// replaces that binding, and null deletes it. The new version isn't deployed.
 const $patchLatestVersion = async (ctx: TFallbackContext, env: Record<string, unknown>) => {
   try {
-    const { data } = await request.patch<{ result?: TWorkerVersion; success?: boolean }>(
-      `${ctx.accountUrl}/workers/workers/${ctx.scriptId}/versions/latest`,
-      {
-        env,
-        annotations: { "workers/message": "Infisical secret sync", "workers/tag": "infisical-sync" }
-      },
-      {
-        headers: { ...ctx.headers, "Content-Type": "application/merge-patch+json" },
-        timeout: REQUEST_TIMEOUT_MS,
-        // A retry would create a second version on top of the first.
-        "axios-retry": { retries: 0 }
-      }
-    );
+    const data = await ctx.client.updateWorkersLatestVersion(ctx.scriptId, {
+      env,
+      annotations: { "workers/message": "Infisical secret sync", "workers/tag": "infisical-sync" }
+    });
     validateCloudflareResponse(data);
     if (!data.result?.id) {
       throw new SecretSyncError({
@@ -134,16 +119,14 @@ export const applySecretsWithVersionFallback = async (
 ) => {
   const {
     id: syncId,
-    connection: {
-      credentials: { apiToken, accountId }
-    },
+    connection,
     destinationConfig: { scriptId }
   } = secretSync;
+  const { accountId } = connection.credentials;
 
   const ctx: TFallbackContext = {
     scriptId,
-    accountUrl: `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}`,
-    headers: { Authorization: `Bearer ${apiToken}`, Accept: "application/json" }
+    client: new CloudflareClient(connection)
   };
 
   logger.info(

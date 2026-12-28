@@ -87,7 +87,7 @@ To successfully deploy an Infisical Relay for use, follow these steps in order.
 
         <Tabs>
           <Tab title="Linux (Production)">
-            ```bash
+            ```bash inline
             sudo infisical relay systemd install <relay-name> \
               --enroll-method=token \
               --token=<enrollment-token> \
@@ -96,7 +96,7 @@ To successfully deploy an Infisical Relay for use, follow these steps in order.
             ```
           </Tab>
           <Tab title="Foreground">
-            ```bash
+            ```bash inline
             infisical relay start \
               --name=<relay-name> \
               --enroll-method=token \
@@ -111,7 +111,7 @@ To successfully deploy an Infisical Relay for use, follow these steps in order.
 
         <Tabs>
           <Tab title="Linux (Production)">
-            ```bash
+            ```bash inline
             sudo infisical relay systemd install <relay-name> \
               --enroll-method=aws \
               --relay-id=<relay-id> \
@@ -120,7 +120,7 @@ To successfully deploy an Infisical Relay for use, follow these steps in order.
             ```
           </Tab>
           <Tab title="Foreground">
-            ```bash
+            ```bash inline
             infisical relay start \
               --name=<relay-name> \
               --enroll-method=aws \
@@ -194,7 +194,7 @@ For detailed troubleshooting:
 
 **Test network connectivity:**
 
-```bash
+```bash inline
 # Test outbound API access from relay. Replace URL with your Infisical instance if self-hosted
 curl -I https://app.infisical.com
 

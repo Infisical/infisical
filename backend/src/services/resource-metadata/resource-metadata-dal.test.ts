@@ -6,6 +6,8 @@ import { TDbClient } from "@app/db";
 import { resourceMetadataDALFactory } from "./resource-metadata-dal";
 import { SecretMetadataSearchLogicalOperator, SecretMetadataSearchOperator } from "./resource-metadata-types";
 
+type TKnexClientQuery = { query: (connection: unknown, statement: unknown) => Promise<unknown> };
+
 describe("metadata candidate SQL scope", () => {
   test.each(["searchSecretMetadata", "searchSecretMetadataWithEncryptedValues"] as const)(
     "%s scopes root searches by project and environment without a folder ID list",
@@ -13,10 +15,12 @@ describe("metadata candidate SQL scope", () => {
       const db = knex({ client: "pg" });
       vi.spyOn(db.client, "acquireConnection").mockResolvedValue({});
       vi.spyOn(db.client, "releaseConnection").mockResolvedValue(undefined);
-      const query = vi.spyOn(db.client, "query").mockImplementation(async (_connection, statement) => ({
-        ...(statement as object),
-        response: { rows: [], command: "SELECT" }
-      }));
+      const query = vi
+        .spyOn(db.client as TKnexClientQuery, "query")
+        .mockImplementation(async (_connection, statement) => ({
+          ...(statement as object),
+          response: { rows: [], command: "SELECT" }
+        }));
       await resourceMetadataDALFactory(db as TDbClient)[method](
         {
           orgId: "org",
@@ -49,10 +53,12 @@ describe("metadata candidate SQL scope", () => {
       const db = knex({ client: "pg" });
       vi.spyOn(db.client, "acquireConnection").mockResolvedValue({});
       vi.spyOn(db.client, "releaseConnection").mockResolvedValue(undefined);
-      const query = vi.spyOn(db.client, "query").mockImplementation(async (_connection, statement) => ({
-        ...(statement as object),
-        response: { rows: [], command: "SELECT" }
-      }));
+      const query = vi
+        .spyOn(db.client as TKnexClientQuery, "query")
+        .mockImplementation(async (_connection, statement) => ({
+          ...(statement as object),
+          response: { rows: [], command: "SELECT" }
+        }));
       const dal = resourceMetadataDALFactory(db as TDbClient);
       await dal[method](
         {

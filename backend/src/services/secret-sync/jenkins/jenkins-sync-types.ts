@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TJenkinsConnection } from "@app/services/app-connection/jenkins";
+import { TJenkinsConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateJenkinsSyncSchema, JenkinsSyncListItemSchema, JenkinsSyncSchema } from "./jenkins-sync-schemas";
 

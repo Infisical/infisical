@@ -29,11 +29,11 @@ export type TActorGrantsService = {
   getProjectMemberGrants(input: { orgId: string; projectId: string }): Promise<ProjectMemberGrants>;
   listFolderGrants(input: { actor: TPrincipalActor; projectId: string }): Promise<Privilege[]>;
   listProjectFolderGrants(input: { projectId: string }): Promise<Privilege[]>;
-  listResourceMemberships(input: {
-    actor: TPrincipalActor;
-    projectId: string;
-    resourceType: string;
-  }): Promise<Membership[]>;
+  // Direct or via groups, active or not, on any of the resource types.
+  listResourceMemberships(
+    input: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] },
+    options?: TReadOptions
+  ): Promise<Membership[]>;
   // Includes memberships through groups and inactive ones, each paired with its actor.
   listResourceMembershipsForActors(input: TResourceMembershipsForActorsInput): Promise<TActorMembership[]>;
   within(tx: TTransaction): TActorGrantsTransaction;
@@ -93,8 +93,11 @@ export class ActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectFolderGrants(input, { readFrom: ReadFrom.Primary });
   }
 
-  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceType: string }) {
-    return this.grantStore.findResourceMembershipsForActor(input);
+  listResourceMemberships(
+    input: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] },
+    options?: TReadOptions
+  ) {
+    return this.grantStore.findResourceMembershipsForActor(input, options);
   }
 
   listResourceMembershipsForActors(input: TResourceMembershipsForActorsInput) {

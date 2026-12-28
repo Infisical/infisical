@@ -1,0 +1,10 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { SigningOperationDetailPage } from "./SigningOperationDetailPage";
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/cert-manager/code-signing/$signerId/operations/$operationId"
+)({
+  component: SigningOperationDetailPage,
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

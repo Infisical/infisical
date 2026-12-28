@@ -194,6 +194,27 @@ describe("a service's hook", () => {
       service: { name: "warehouse", type: AgentVaultServiceType.Postgres },
       message:
         "'warehouse' is a PostgreSQL service, and only an HTTP service can be narrowed by methods or paths. Leave them out to check every request to it."
+    },
+    {
+      why: "methods on a Redis service",
+      narrowing: { methods: [AgentVaultHttpMethod.Get] },
+      service: { name: "cache", type: AgentVaultServiceType.Redis },
+      message:
+        "'cache' is a Redis service, and only an HTTP service can be narrowed by methods or paths. Leave them out to check every request to it."
+    },
+    {
+      why: "tools on a CockroachDB service",
+      narrowing: { tools: ["x"] },
+      service: { name: "crdb", type: AgentVaultServiceType.Cockroachdb },
+      message:
+        "'crdb' is a CockroachDB service, and only an MCP service can be narrowed by tools. Leave them out to check every request to it."
+    },
+    {
+      why: "paths on a ClickHouse service",
+      narrowing: { paths: ["/"] },
+      service: { name: "events", type: AgentVaultServiceType.Clickhouse },
+      message:
+        "'events' is a ClickHouse service, and only an HTTP service can be narrowed by methods or paths. Leave them out to check every request to it."
     }
   ])("refuses $why for the service's type", ({ narrowing, service, message }) => {
     expect(() => assertHookNarrowingFitsService(narrowing, service)).toThrow(message);

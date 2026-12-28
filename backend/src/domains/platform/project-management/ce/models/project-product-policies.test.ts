@@ -64,6 +64,22 @@ describe("ProjectProductPolicy", () => {
     expect(() => policyOf(ProjectType.SecretManager).assertUpdatableBy({ isAdmin: false })).not.toThrow();
   });
 
+  test("should let only Secrets Management projects set a default membership role", () => {
+    const withDefaultRole = Object.values(ProjectType).filter((type) => {
+      try {
+        policyOf(type).assertHasDefaultMembershipRole();
+        return true;
+      } catch {
+        return false;
+      }
+    });
+
+    expect(withDefaultRole).toEqual([ProjectType.SecretManager]);
+    expect(() => policyOf(ProjectType.KMS).assertHasDefaultMembershipRole()).toThrow(
+      refusal("A default role can only be set on Secrets Management projects.")
+    );
+  });
+
   test("should give only Secrets Management a grace period, the plan's project limit and paid temporary access", () => {
     const flags = Object.entries(ProjectProductPolicy.byType).filter(
       ([, policy]) => policy.hasDeletionGracePeriod || policy.countsTowardPlanLimit || policy.temporaryAccessNeedsPlan

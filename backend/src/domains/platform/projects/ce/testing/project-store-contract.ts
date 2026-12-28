@@ -118,5 +118,132 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       expect(second).toBeNull();
       expect(await store.findIncludingDeleted(project.id)).toBeNull();
     });
+
+    test("should find the org's newest project of a type, one scheduled for deletion included", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const [orgId, otherOrgId] = [await newOrg(), await newOrg()];
+      const pam = (slug: string, owner = orgId) =>
+        store.insert(Project.create({ orgId: owner, name: slug, slug, type: ProjectType.PAM }));
+      await pam("older");
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+      const newest = await pam("newest");
+      await store.insert(Project.create({ orgId, name: "Secrets", slug: "secrets", type: ProjectType.SecretManager }));
+      await pam("elsewhere", otherOrgId);
+      newest.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(newest);
+
+      // Action
+      const found = await store.findNewestIdOfType({ orgId, type: ProjectType.PAM });
+      const none = await store.findNewestIdOfType({ orgId, type: ProjectType.KMS });
+
+      // Assert
+      expect(found).toBe(newest.id);
+      expect(none).toBeNull();
+    });
+
+    test("should find the org's newest live project of a type, skipping one scheduled for deletion", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const orgId = await newOrg();
+      const now = Date.now();
+      const pam = (slug: string, createdAt: number) =>
+        store.insert(Project.create({ orgId, name: slug, slug, type: ProjectType.PAM }, new Date(createdAt)));
+      await pam("older-live", now - 2000);
+      const live = await pam("live", now - 1000);
+      const deleting = await pam("deleting", now);
+      deleting.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(deleting);
+
+      // Action
+      const found = await store.findNewestLiveIdOfType({ orgId, type: ProjectType.PAM });
+      const none = await store.findNewestLiveIdOfType({ orgId, type: ProjectType.KMS });
+
+      // Assert
+      expect(found).toBe(live.id);
+      expect(none).toBeNull();
+    });
+
+    test("should find the labels of projects in any org, deleted projects included, skipping unknown ids", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const [orgId, otherOrgId] = [await newOrg(), await newOrg()];
+      const live = await store.insert(
+        Project.create({ orgId, name: "Live", slug: `live-${randomUUID()}`, type: ProjectType.SecretManager })
+      );
+      const elsewhere = await store.insert(
+        Project.create({
+          orgId: otherOrgId,
+          name: "Elsewhere",
+          slug: `elsewhere-${randomUUID()}`,
+          type: ProjectType.PAM
+        })
+      );
+      const deleting = await store.insert(
+        Project.create({ orgId, name: "Going", slug: `going-${randomUUID()}`, type: ProjectType.KMS })
+      );
+      deleting.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(deleting);
+
+      // Action
+      const labels = await store.findLabelsIncludingDeleted([live.id, elsewhere.id, deleting.id, randomUUID()]);
+      const none = await store.findLabelsIncludingDeleted([]);
+
+      // Assert
+      expect(labels.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+        { id: elsewhere.id, name: "Elsewhere", type: ProjectType.PAM, orgId: otherOrgId },
+        { id: deleting.id, name: "Going", type: ProjectType.KMS, orgId },
+        { id: live.id, name: "Live", type: ProjectType.SecretManager, orgId }
+      ]);
+      expect(none).toEqual([]);
+    });
+
+    test("should find the names of live projects in any org, skipping deleted projects and unknown ids", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const [orgId, otherOrgId] = [await newOrg(), await newOrg()];
+      const live = await store.insert(
+        Project.create({ orgId, name: "Live", slug: `live-${randomUUID()}`, type: ProjectType.SecretManager })
+      );
+      const otherOrgLive = await store.insert(
+        Project.create({
+          orgId: otherOrgId,
+          name: "Elsewhere",
+          slug: `elsewhere-${randomUUID()}`,
+          type: ProjectType.SecretManager
+        })
+      );
+      const deleting = await store.insert(
+        Project.create({ orgId, name: "Going", slug: `going-${randomUUID()}`, type: ProjectType.SecretManager })
+      );
+      deleting.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(deleting);
+
+      // Action
+      const names = await store.findProjectNames([live.id, otherOrgLive.id, deleting.id, randomUUID()]);
+      const none = await store.findProjectNames([]);
+
+      // Assert
+      expect(names.map(({ id }) => id).sort()).toEqual([live.id, otherOrgLive.id].sort());
+      expect(none).toEqual([]);
+    });
   });
 };

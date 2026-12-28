@@ -20,7 +20,8 @@ export const SlackIntegrationsSchema = z.object({
   slackBotUserId: z.string(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  botScopes: z.string().array().nullable().optional()
+  botScopes: z.string().array().nullable().optional(),
+  slashCommandsEnabled: z.boolean().default(false)
 });
 
 export type TSlackIntegrations = z.infer<typeof SlackIntegrationsSchema>;

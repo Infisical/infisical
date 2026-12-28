@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -59,5 +61,37 @@ func TestPollOnce(t *testing.T) {
 		require.True(t, stop)
 		require.ErrorContains(t, err, `reading the request returned an unexpected 200`)
 		require.ErrorContains(t, err, `{"status":`)
+	})
+}
+
+func TestWaitDescribed(t *testing.T) {
+	t.Run("names the last request read when a later read fails before the deadline", func(t *testing.T) {
+		calls := 0
+		c, err := api.NewClientWithResponses("http://pki.test", api.WithHTTPClient(doerFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			status, body := http.StatusOK, `{"status":"pending","pendingMessage":"AWS ACM is validating DNS records"}`
+			if calls > 1 {
+				status, body = http.StatusServiceUnavailable, `{"message":"try again"}`
+			}
+			return &http.Response{
+				StatusCode: status,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		})))
+		require.NoError(t, err)
+		read := func(ctx context.Context) (*api.GetCertificateRequestResponse, int, []byte, error) {
+			return ReadResponse(ctx, func(ctx context.Context) (*api.GetCertificateRequestResponse, error) {
+				return c.GetCertificateRequestWithResponse(ctx, uuid.New())
+			})
+		}
+
+		_, err = waitDescribed(t.Context(), "reading the request", read, func(*api.GetCertificateRequestResponse) bool { return false }, describeRequest,
+			wait.Timeout(200*time.Millisecond), wait.Interval(10*time.Millisecond))
+
+		require.Greater(t, calls, 1)
+		require.ErrorContains(t, err, `last read still pending`)
+		require.ErrorContains(t, err, `pending message "AWS ACM is validating DNS records"`)
+		require.ErrorContains(t, err, `returned 503`)
 	})
 }

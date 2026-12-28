@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -65,7 +65,7 @@ export const UpdateWindmillSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const WindmillSyncListItemSchema = z
   .object({
     name: z.literal("Windmill"),
-    connection: z.literal(AppConnection.Windmill),
+    connection: z.literal(AppConnectionProvider.Windmill),
     destination: z.literal(SecretSync.Windmill),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -5,8 +5,8 @@ import { TDynamicSecrets } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { ConsulProvider } from "./consul";
 import { DynamicSecretConsulSchema, DynamicSecretProviderSchema, DynamicSecretProviders } from "./models";
 
@@ -48,7 +48,7 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("../dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async ({ host }: { host: string }) => [host])
 }));
 
@@ -361,7 +361,9 @@ describe("ConsulProvider", () => {
 
   describe("requests go to the addresses the host check approved", () => {
     const useRealHostCheck = async () => {
-      const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+      const actual = await vi.importActual<typeof import("@app/lib/validator/validate-host")>(
+        "@app/lib/validator/validate-host"
+      );
       mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
       return actual;
     };
@@ -496,7 +498,9 @@ describe("ConsulProvider", () => {
   });
 
   test("rejects a host name that resolves to a private address", async () => {
-    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    const actual = await vi.importActual<typeof import("@app/lib/validator/validate-host")>(
+      "@app/lib/validator/validate-host"
+    );
     mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
     dnsAnswers.set("consul.example.com", ["10.0.0.5"]);
 
@@ -532,7 +536,9 @@ describe("ConsulProvider", () => {
   });
 
   test("checks an IPv6 literal host without its brackets", async () => {
-    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    const actual = await vi.importActual<typeof import("@app/lib/validator/validate-host")>(
+      "@app/lib/validator/validate-host"
+    );
     mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
 
     const ipv6Inputs = { ...inputs, url: "https://[2606:4700:4700::1111]:8501" };
@@ -545,7 +551,9 @@ describe("ConsulProvider", () => {
   });
 
   test("rejects a private IPv6 literal host", async () => {
-    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    const actual = await vi.importActual<typeof import("@app/lib/validator/validate-host")>(
+      "@app/lib/validator/validate-host"
+    );
     mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
 
     await expect(

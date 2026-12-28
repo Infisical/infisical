@@ -49,7 +49,7 @@ The cache keeps one copy of each secret, whatever `version`, `view_secret_value`
 
 The cache runs a background thread. To stop the thread when you're done with the client, call `client.close()`, or create the client in a `with` statement:
 
-```python
+```python inline
 with InfisicalSDKClient(host="https://app.infisical.com") as client:
     ...
 ```
@@ -60,7 +60,7 @@ The client logs in with one of the machine identity's [authentication methods](/
 
 ### Universal Auth
 
-```python
+```python inline
 import os
 
 client.auth.universal_auth.login(
@@ -83,7 +83,7 @@ client.auth.universal_auth.login(
 
 If your application runs on AWS, it can log in through [AWS Auth](/documentation/platform/identities/aws-auth) with the AWS credentials it already has:
 
-```python
+```python inline
 client.auth.aws_auth.login(identity_id="<machine-identity-id>")
 ```
 
@@ -102,7 +102,7 @@ The SDK gets the details it needs from the AWS environment:
 
 If your identity provider issues OIDC tokens to your application, such as Okta or Auth0, the application can log in through [OIDC Auth](/documentation/platform/identities/oidc-auth/general):
 
-```python
+```python inline
 client.auth.oidc_auth.login(
     identity_id="<machine-identity-id>",
     jwt="<oidc-token>",
@@ -123,7 +123,7 @@ client.auth.oidc_auth.login(
 
 To log in with an LDAP username and password through [LDAP Auth](/documentation/platform/identities/ldap-auth/general):
 
-```python
+```python inline
 import os
 
 client.auth.ldap_auth.login(
@@ -151,7 +151,7 @@ client.auth.ldap_auth.login(
 
 If your application gets an access token some other way, such as through [Token Auth](/documentation/platform/identities/token-auth), give the token to the client:
 
-```python
+```python inline
 client.auth.token_auth.login(token="<access-token>")
 ```
 
@@ -169,7 +169,7 @@ The SDK doesn't renew the access token. The token expires after the **Access Tok
 
 The `login` methods except `token_auth.login` return the token's details, including its lifetime in seconds in `expiresIn`:
 
-```python
+```python inline
 response = client.auth.universal_auth.login(client_id=..., client_secret=...)
 print(response.expiresIn)
 ```

@@ -1,10 +1,9 @@
 /* eslint-disable no-bitwise */
 import type { KeyObject, webcrypto } from "node:crypto";
 
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
-
-import { splitPemChain } from "./certificate-fns";
 
 const JKS_MAGIC = 0xfeedfeed;
 const JKS_VERSION = 2;

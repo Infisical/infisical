@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TNetScalerConnection } from "@app/services/app-connection/netscaler/netscaler-connection-types";
+import { TNetScalerConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateNetScalerPkiSyncSchema,

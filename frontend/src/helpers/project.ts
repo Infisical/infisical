@@ -1,6 +1,7 @@
 import {
   FileKeyIcon,
   KeyIcon,
+  LayersIcon,
   LockIcon,
   LucideIcon,
   RadarIcon,
@@ -99,7 +100,8 @@ const VALID_PROJECT_SLUGS = new Set<string>([
   ProjectType.KMS,
   ProjectType.SecretScanning,
   ProjectType.PAM,
-  ProjectType.AgentVault
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
 ]);
 
 export const urlSlugToProjectType = (slug: string): ProjectType | null => {
@@ -120,7 +122,8 @@ export const parseProjectSlugFromPath = (pathname: string): string | undefined =
 const PROJECT_TYPES_WITH_INTERMEDIATE_VIEW = new Set<ProjectType>([
   ProjectType.SecretManager,
   ProjectType.KMS,
-  ProjectType.AgentVault
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
 ]);
 
 export const hasIntermediateProjectsView = (type: ProjectType) =>
@@ -157,7 +160,10 @@ export const hidesProjects = (type?: ProjectType) =>
 export const getProjectLabel = (type?: ProjectType) =>
   (type && PROJECTLESS_PRODUCT_NAMES[type]) || "Project";
 
-const PRODUCTS_WITHOUT_ASSUME_PRIVILEGES = new Set<ProjectType>([ProjectType.AgentVault]);
+const PRODUCTS_WITHOUT_ASSUME_PRIVILEGES = new Set<ProjectType>([
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
+]);
 
 export const supportsAssumePrivileges = (type: ProjectType) =>
   !PRODUCTS_WITHOUT_ASSUME_PRIVILEGES.has(type);
@@ -243,7 +249,8 @@ export const getProjectTitle = (type: ProjectType) => {
     [ProjectType.CertificateManager]: "Certificate Manager",
     [ProjectType.SecretScanning]: "Secret Scanning",
     [ProjectType.PAM]: "Privileged Access Manager",
-    [ProjectType.AgentVault]: "Agent Vault"
+    [ProjectType.AgentVault]: "Agent Vault",
+    [ProjectType.InfraManager]: "Infrastructure Management"
   };
   return titleConvert[type] || type;
 };
@@ -271,7 +278,8 @@ export const getProjectDescription = (type: ProjectType) => {
     [ProjectType.PAM]:
       "Connect to databases and servers securely with session brokering, recording, and credential vaulting.",
     [ProjectType.AgentVault]:
-      "Run AI agents with the access, context, and capabilities they need to do work, wherever they operate."
+      "Run AI agents with the access, context, and capabilities they need to do work, wherever they operate.",
+    [ProjectType.InfraManager]: "Provision and manage infrastructure as code"
   };
   return descriptions[type] ?? "";
 };
@@ -308,7 +316,8 @@ export const getProjectLucideIcon = (type: ProjectType): LucideIcon => {
     [ProjectType.CertificateManager]: FileKeyIcon,
     [ProjectType.SecretScanning]: RadarIcon,
     [ProjectType.PAM]: UsersIcon,
-    [ProjectType.AgentVault]: VaultIcon
+    [ProjectType.AgentVault]: VaultIcon,
+    [ProjectType.InfraManager]: LayersIcon
   };
   return iconConvert[type] || KeyIcon;
 };

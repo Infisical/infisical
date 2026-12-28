@@ -15,12 +15,6 @@ const REFERENCE_RE = /\{\{([^{}]*)\}\}/g;
 
 const REFERENCE_ONLY_RE = /^\{\{[A-Z][A-Z0-9_]*\}\}$/;
 
-// An opened reference the caret is still inside, so the suggestions can follow what is typed.
-const OPEN_REFERENCE_RE = /\{\{([A-Za-z0-9_]*)$/;
-
-// The rest of that reference's key after the caret, and its closing braces if it has them.
-const REFERENCE_TAIL_RE = /^([A-Za-z0-9_]*)(\}\})?/;
-
 export const toVariableReference = (key: string) => `{{${key}}}`;
 
 export const findVariableReferences = (text: string) =>
@@ -57,21 +51,6 @@ export const splitVariableReferences = (text: string): TVariableSegment[] => {
 };
 
 /**
- * The reference the caret is in: its whole key, the part after the caret included, and where it starts and ends,
- * closing braces and all. Null when the caret isn't in one.
- */
-export const findVariableReferenceAtCaret = (text: string, caret: number) => {
-  const open = OPEN_REFERENCE_RE.exec(text.slice(0, caret));
-  if (!open) return null;
-  const tail = REFERENCE_TAIL_RE.exec(text.slice(caret));
-  return {
-    start: open.index,
-    query: open[1] + (tail?.[1] ?? ""),
-    end: caret + (tail?.[0].length ?? 0)
-  };
-};
-
-/**
  * The first problem with the references in a field, or null. A key counts as unknown only once it is in
  * `missingKeys`, so one still being looked up passes. `oauthKeys` are keys of OAuth variables, which text can't use.
  */
@@ -83,7 +62,7 @@ export const variableReferenceError = (
   const refs = findVariableReferences(text);
 
   if (refs.length > MAX_REFERENCES_PER_FIELD) {
-    return `A value can use at most ${MAX_REFERENCES_PER_FIELD} variable references, and a reference that repeats counts each time. Combine some into one variable to use fewer.`;
+    return `A value can use at most ${MAX_REFERENCES_PER_FIELD} variable references, and a reference that repeats counts each time. Enter some of the values directly instead.`;
   }
 
   const malformed = refs.find((ref) => !VARIABLE_KEY_RE.test(ref));
@@ -99,8 +78,8 @@ export const variableReferenceError = (
   const missing = refs.find((ref) => missingKeys?.has(ref));
   if (missing) {
     return isPersonal
-      ? `You have no personal variable named '${missing}'. Add it as a personal variable, or correct the name.`
-      : `There's no global variable named '${missing}'. Add it under Variables, or correct the name.`;
+      ? `You have no personal variable named '${missing}'. Correct the name, or enter the value itself.`
+      : `There's no global variable named '${missing}'. Correct the name, or enter the value itself.`;
   }
 
   return null;

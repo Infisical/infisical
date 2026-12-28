@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TPortainerConnection } from "@app/services/app-connection/portainer";
+import { TPortainerConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreatePortainerSyncSchema, PortainerSyncListItemSchema, PortainerSyncSchema } from "./portainer-sync-schemas";
 

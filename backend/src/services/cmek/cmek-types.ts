@@ -1,10 +1,11 @@
 import { KmsKeyUsage } from "@app/domains/platform/kms-core/ce/module";
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
+import { KemAlgorithm } from "@app/lib/crypto/kem";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 import { OrderByDirection } from "@app/lib/types";
 
-export type TCmekKeyEncryptionAlgorithm = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm;
+export type TCmekKeyEncryptionAlgorithm = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
 
 export type TCreateCmekDTO = {
   orgId: string;
@@ -110,4 +111,23 @@ export type TCmekVerifyMacDTO = {
   keyId: string;
   data: string;
   mac: string;
+};
+
+export type TCmekEncapsulateDTO = {
+  keyId: string;
+};
+
+export type TCmekDecapsulateDTO = {
+  keyId: string;
+  ciphertext: string;
+};
+
+export type TCmekWrapKeyDTO = {
+  keyId: string;
+  plaintext: string;
+};
+
+export type TCmekUnwrapKeyDTO = {
+  keyId: string;
+  wrappedKey: string;
 };

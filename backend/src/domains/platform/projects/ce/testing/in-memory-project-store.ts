@@ -8,6 +8,7 @@ import { Project, TProjectRecord } from "../models/project";
 import {
   TDeletedProjectView,
   TOrgProjectPage,
+  TProjectLabel,
   TProjectName,
   TProjectSearch,
   TProjectSearchHit,
@@ -139,6 +140,33 @@ export class InMemoryProjectStore implements TProjectStore {
   async findSlugHolder(orgId: string, slug: string): Promise<{ deleteAfter: Date | null } | null> {
     const holder = [...this.projects.values()].find((project) => project.orgId === orgId && project.slug === slug);
     return holder ? { deleteAfter: holder.deleteAfter ?? null } : null;
+  }
+
+  async findNewestIdOfType({ orgId, type }: { orgId: string; type: ProjectType }): Promise<string | null> {
+    const newest = [...this.projects.values()]
+      .filter((project) => project.orgId === orgId && project.type === type)
+      .reduce<TStoredProject | null>(
+        (latest, project) => (!latest || project.createdAt >= latest.createdAt ? project : latest),
+        null
+      );
+    return newest?.id ?? null;
+  }
+
+  async findNewestLiveIdOfType({ orgId, type }: { orgId: string; type: ProjectType }): Promise<string | null> {
+    const newest = [...this.projects.values()]
+      .filter((project) => project.orgId === orgId && project.type === type && !project.deleteAfter)
+      .reduce<TStoredProject | null>(
+        (latest, project) => (!latest || project.createdAt >= latest.createdAt ? project : latest),
+        null
+      );
+    return newest?.id ?? null;
+  }
+
+  async findLabelsIncludingDeleted(projectIds: string[]): Promise<TProjectLabel[]> {
+    return projectIds
+      .map((id) => this.projects.get(id))
+      .filter((project): project is TStoredProject => Boolean(project))
+      .map(({ id, name, type, orgId }) => ({ id, name, type, orgId }));
   }
 
   async insert(project: Project): Promise<Project> {

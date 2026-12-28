@@ -35,7 +35,7 @@ Every key in Infisical KMS belongs to a KMS project. To see a project's keys, op
   <Tab title="API">
     Call [the create key endpoint](/api-reference/endpoints/kms/keys/create) with the project ID, a name, the key usage, and the algorithm:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys \
       --header 'Authorization: Bearer <access-token>' \
@@ -67,11 +67,15 @@ Each key usage supports the following algorithms:
 | Encrypt/Decrypt | `encrypt-decrypt` | AES-256-GCM (default), AES-128-GCM |
 | Sign/Verify | `sign-verify` | RSA-2048, RSA-4096 (default), ECC-NIST-P256, ECC-NIST-P384, ECC-NIST-P521, ED25519, ML-DSA-44, ML-DSA-65, ML-DSA-87 |
 | Generate/Verify MAC | `generate-verify-mac` | HMAC-SHA-256 (default), HMAC-SHA-384, HMAC-SHA-512, HMAC-SHA-1, HMAC-SHA-224 |
+| Encapsulate/Decapsulate | `encapsulate-decapsulate` | ML-KEM-512, ML-KEM-768 (UI default), ML-KEM-1024 |
 
 - RSA-2048 is weaker than RSA-4096, so use it only if another system requires it, such as GitHub, which issues 2048-bit RSA keys for GitHub Apps
 - ECC-NIST-P384 and ECC-NIST-P521 are available only through the API
-- ML-DSA is a post-quantum signature algorithm, and is available under Infisical's [Enterprise](https://infisical.com/pricing) plan
+- Creating or importing ML-DSA and ML-KEM post-quantum keys requires the [Enterprise](https://infisical.com/pricing) plan
+- When creating an `encapsulate-decapsulate` key through the API, pass `algorithm` explicitly (for example, `ML_KEM_768`)
 - HMAC-SHA-1 and HMAC-SHA-224 are marked **Legacy** in Infisical, so use them only if another system requires them
+
+Existing ML-DSA and ML-KEM keys continue to work after a plan downgrade.
 
 ## Who can use a key
 
@@ -82,7 +86,7 @@ A project's roles decide what each member and machine identity can do with its k
 | **Admin** | Everything, including exporting key material and publishing public keys |
 | **Member** | Everything except exporting key material and publishing public keys |
 | **Viewer** | See keys, but not use them |
-| **Cryptographic Operator** | Use keys for encryption, signing, and MACs through the API, but not see, create, or change them |
+| **Cryptographic Operator** | Use enabled keys for encryption, signing, MACs, key encapsulation, and retrieving asymmetric public keys by ID through the API, but not list, create, or change keys |
 
 Give an application's [machine identity](/documentation/platform/identities/machine-identities) the **Cryptographic Operator** role, so the application can use your keys but can't change them. To set up your own permissions, create a [custom role](/documentation/platform/access-controls/role-based-access-controls).
 
@@ -97,7 +101,7 @@ If you disable a key, Infisical rejects every operation with the key, and you ca
 ## Delete a key
 
 <Warning>
-  If you delete a key, you can't decrypt data that was encrypted with it, or verify data that was signed with it. You can't recover a deleted key.
+  If you delete a key, you can't decrypt data that was encrypted with it, verify data that was signed with it, or decapsulate or unwrap data keys wrapped with it. You can't recover a deleted key.
 </Warning>
 
 <Steps>

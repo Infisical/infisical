@@ -152,7 +152,99 @@ describe("cloud plan Secrets Management resource caps", () => {
     expect(cloudPlan({}).secretsProjectsPerOrgLimit).toBeUndefined();
   });
 
+  test("reads the folders-per-environment cap from secrets_folders_per_environment_limit", () => {
+    expect(
+      cloudPlan({ secrets_folders_per_environment_limit: { value: 25000 } }).secretsFoldersPerEnvironmentLimit
+    ).toBe(25000);
+    expect(
+      cloudPlan({ secrets_folders_per_environment_limit: { value: null } }).secretsFoldersPerEnvironmentLimit
+    ).toBe(null);
+  });
+
   test("are absent in the stand-in plan used while the License Server can't be reached", () => {
     expect(cloudPlanFeatures(null).secretsWebhooksPerProjectLimit).toBeUndefined();
+  });
+});
+
+describe("cloud plan PAM resource caps", () => {
+  const PAM_CAPS = [
+    ["pam_folders_per_org_limit", "pamFoldersPerOrgLimit"],
+    ["pam_accounts_per_folder_limit", "pamAccountsPerFolderLimit"],
+    ["pam_account_templates_per_org_limit", "pamAccountTemplatesPerOrgLimit"],
+    ["pam_discovery_sources_per_org_limit", "pamDiscoverySourcesPerOrgLimit"],
+    ["pam_members_per_folder_limit", "pamMembersPerFolderLimit"],
+    ["pam_members_per_account_limit", "pamMembersPerAccountLimit"],
+    ["pam_pending_access_requests_per_user_limit", "pamPendingAccessRequestsPerUserLimit"],
+    ["pam_postgres_recording_storage_gb_per_org_limit", "pamPostgresRecordingStorageGbPerOrgLimit"],
+    ["pam_active_postgres_recording_sessions_per_org_limit", "pamActivePostgresRecordingSessionsPerOrgLimit"],
+    ["pam_discovered_accounts_per_source_limit", "pamDiscoveredAccountsPerSourceLimit"],
+    ["pam_dependencies_per_account_limit", "pamDependenciesPerAccountLimit"],
+    ["pam_cli_sessions_per_user_limit", "pamCliSessionsPerUserLimit"]
+  ] as const;
+
+  test.each(PAM_CAPS)("%s takes the org's value from the License Server", (key, field) => {
+    expect(cloudPlan({ [key]: { value: 250 } })[field]).toBe(250);
+  });
+
+  test.each(PAM_CAPS)("%s is lifted when the License Server sends null", (key, field) => {
+    expect(cloudPlan({ [key]: { value: null } })[field]).toBeNull();
+  });
+
+  test.each(PAM_CAPS)("%s is absent when the License Server doesn't send it", (_key, field) => {
+    expect(cloudPlan({})[field]).toBeUndefined();
+    expect(cloudPlanFeatures(null)[field]).toBeUndefined();
+  });
+});
+
+describe("cloud plan platform resource caps", () => {
+  test("take the org's value from the License Server", () => {
+    expect(cloudPlan({ platform_groups_per_org_limit: { value: 1000 } }).platformGroupsPerOrgLimit).toBe(1000);
+  });
+
+  test("are lifted when the License Server sends null", () => {
+    expect(
+      cloudPlan({ platform_app_connections_per_org_limit: { value: null } }).platformAppConnectionsPerOrgLimit
+    ).toBeNull();
+  });
+
+  test("are absent when the License Server doesn't send the key", () => {
+    expect(cloudPlan({}).platformGroupsPerOrgLimit).toBeUndefined();
+  });
+});
+
+describe("cloud plan PKI resource caps", () => {
+  const PKI_CAPS = [
+    ["pki_applications_per_org_limit", "pkiApplicationsPerOrgLimit"],
+    ["pki_certificate_profiles_per_org_limit", "pkiCertificateProfilesPerOrgLimit"],
+    ["pki_certificate_policies_per_org_limit", "pkiCertificatePoliciesPerOrgLimit"],
+    ["pki_syncs_per_org_limit", "pkiSyncsPerOrgLimit"],
+    ["pki_signers_per_org_limit", "pkiSignersPerOrgLimit"],
+    ["pki_approval_policies_per_org_limit", "pkiApprovalPoliciesPerOrgLimit"],
+    ["pki_members_per_application_limit", "pkiMembersPerApplicationLimit"],
+    ["pki_pending_certificate_requests_per_org_limit", "pkiPendingCertificateRequestsPerOrgLimit"],
+    ["pki_certificates_per_application_limit", "pkiCertificatesPerApplicationLimit"]
+  ] as const;
+
+  test.each(PKI_CAPS)("%s takes the org's value from the License Server", (key, field) => {
+    expect(cloudPlan({ [key]: { value: 250 } })[field]).toBe(250);
+  });
+
+  test.each(PKI_CAPS)("%s is lifted when the License Server sends null", (key, field) => {
+    expect(cloudPlan({ [key]: { value: null } })[field]).toBeNull();
+  });
+
+  test.each(PKI_CAPS)("%s is absent when the License Server doesn't send it", (_key, field) => {
+    expect(cloudPlan({})[field]).toBeUndefined();
+    expect(cloudPlanFeatures(null)[field]).toBeUndefined();
+  });
+
+  test("discovery jobs take the org's value or null from the License Server", () => {
+    expect(cloudPlan({ pki_discovery_jobs_per_org_limit: { value: 250 } }).pkiDiscoveryJobsPerOrgLimit).toBe(250);
+    expect(cloudPlan({ pki_discovery_jobs_per_org_limit: { value: null } }).pkiDiscoveryJobsPerOrgLimit).toBeNull();
+  });
+
+  test("discovery jobs keep the cloud cap of 50 when the License Server doesn't send it", () => {
+    expect(cloudPlan({}).pkiDiscoveryJobsPerOrgLimit).toBe(50);
+    expect(cloudPlanFeatures(null).pkiDiscoveryJobsPerOrgLimit).toBe(50);
   });
 });

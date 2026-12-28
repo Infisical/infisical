@@ -220,6 +220,22 @@ func TestPamRotation_Rotate(t *testing.T) {
 		require.True(t, strings.HasPrefix(apierr.Message(res.Body), "Rotation failed: "), apierr.Body(res.Body))
 		require.Equal(t, "failed", *rotation(t, admin, acct.ID).JSON200.Rotation.RotationStatus)
 	})
+
+	t.Run("should say the gateway could not be reached when a rotation runs on an offline gateway", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := setupOffline(t)
+		acct := e.account(t)
+		mustSetRotationAccount(t, e.tn.Admin, acct.ID, acct.ID)
+
+		// Action
+		res := rotate(t, e.tn.Admin, acct.ID)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "Rotation failed: The gateway could not be reached", apierr.Message(res.Body))
+	})
 }
 
 // An account's password is checked against its template's requirements when saved.

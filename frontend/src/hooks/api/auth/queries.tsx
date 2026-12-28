@@ -247,6 +247,8 @@ export const getMfaMethods = async () => {
     challengeMethod: MfaMethod;
     usableMethods: MfaMethod[];
     enrollableMethods: MfaMethod[];
+    // Missing when a pod of the previous release answers during a rolling deploy.
+    hasRecoveryCodes?: boolean;
   }>("/api/v2/auth/mfa/methods");
 
   return data;

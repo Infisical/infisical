@@ -18,24 +18,29 @@ export type TWebAccessHandler = (
 type TSessionHandlerEntry = {
   gatewayAccountType: PamAccountType;
   handler: TWebAccessHandler;
+  hasAiQueryAssist?: boolean;
 };
 
 export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEntry>> = {
   [PamAccountType.Postgres]: {
     gatewayAccountType: PamAccountType.Postgres,
-    handler: handlePostgresSession
+    handler: handlePostgresSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.CockroachDB]: {
     gatewayAccountType: PamAccountType.Postgres,
-    handler: handleCockroachdbSession
+    handler: handleCockroachdbSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.MySQL]: {
     gatewayAccountType: PamAccountType.MySQL,
-    handler: handleMysqlSession
+    handler: handleMysqlSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.MsSQL]: {
     gatewayAccountType: PamAccountType.MsSQL,
-    handler: handleMssqlSession
+    handler: handleMssqlSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.Redis]: {
     gatewayAccountType: PamAccountType.Redis,
@@ -43,11 +48,13 @@ export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEnt
   },
   [PamAccountType.Snowflake]: {
     gatewayAccountType: PamAccountType.Snowflake,
-    handler: handleSnowflakeSession
+    handler: handleSnowflakeSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.ClickHouse]: {
     gatewayAccountType: PamAccountType.ClickHouse,
-    handler: handleClickhouseSession
+    handler: handleClickhouseSession,
+    hasAiQueryAssist: true
   },
   [PamAccountType.SSH]: {
     gatewayAccountType: PamAccountType.SSH,

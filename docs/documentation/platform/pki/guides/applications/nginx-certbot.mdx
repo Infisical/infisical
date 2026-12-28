@@ -41,7 +41,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         After installation, you can verify that Certbot has been installed correctly by running:
 
-        ```bash
+        ```bash inline
         certbot --version
         ```
     </Step>
@@ -49,7 +49,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
     <Step title="Request Certificate Using Certbot">
         Run the following command to request a certificate from Infisical:
 
-        ```bash
+        ```bash inline
         sudo certbot certonly \
           --nginx \
           --server "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" \
@@ -79,7 +79,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         Here's how you can configure your server block:
 
-        ```nginx
+        ```nginx inline
         server {
             listen 443 ssl;
             server_name example.infisical.com;
@@ -94,7 +94,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         After updating the server block, you should test and reload NGINX to apply the changes:
 
-        ```bash
+        ```bash inline
         sudo nginx -t
         sudo systemctl reload nginx
         ```
@@ -109,7 +109,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         Check that the certificate files were created by Certbot:
 
-        ```bash
+        ```bash inline
         sudo ls -la /etc/letsencrypt/live/example.infisical.com/
         ```
 
@@ -125,7 +125,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         Note that Certbot automatically renews certificates when they are within 30 days of expiration; renewal settings can be adjusted in `/etc/letsencrypt/renewal/{domain-name}.conf`.
 
-        ```ini
+        ```ini inline
         # ... your existing configuration ...
 
         renew_before_expiry = 30 days
@@ -133,7 +133,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         To test the renewal process, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --dry-run
         ```
 
@@ -141,13 +141,13 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         To trigger an actual renewal immediately, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --force-renewal
         ```
 
         Note that after a certificate is renewed, NGINX must be reloaded so it can begin using the new certificate. To do this, run the following command:
 
-        ```bash
+        ```bash inline
         systemctl reload nginx
         ```
 
@@ -155,14 +155,14 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
         Inside `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh`, add the following:
 
-        ```bash
+        ```bash inline
         #!/bin/sh
         systemctl reload nginx
         ```
 
         Then make the hook executable:
 
-        ```bash
+        ```bash inline
         sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
         ```
 
@@ -172,7 +172,7 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Apache with Certbot" icon="server" href="/documentation/platform/pki/guides/applications/apache-certbot">
     Set up ACME for Apache web servers.
   </Card>
@@ -185,4 +185,4 @@ Set up automatic TLS certificates for your [NGINX](https://nginx.org/) server us
   <Card title="ACME Enrollment" icon="bot" href="/documentation/platform/pki/applications/enrollment-methods/acme">
     Learn more about ACME enrollment configuration.
   </Card>
-</CardGroup>
+</Columns>

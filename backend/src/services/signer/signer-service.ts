@@ -12,7 +12,8 @@ import {
   TCertificates,
   TPkiSignerCertificateRevocations,
   TPkiSigners,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   SignerPermissionActions,
@@ -25,6 +26,7 @@ import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module"
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
@@ -49,12 +51,12 @@ import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, N
 import { groupBy } from "@app/lib/fn";
 import { fillActivityPeriods } from "@app/lib/knex/activity-periods";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { OrderByDirection } from "@app/lib/types";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { findUsersWithOrgAccess } from "../alert/alert-principal-scope-fns";
 import {
   TApprovalPolicyDALFactory,
   TApprovalPolicyStepApproversDALFactory,
@@ -81,6 +83,7 @@ import {
   TCodeSigningGrantAttributes,
   TCodeSigningRequestData
 } from "../approval-policy/code-signing/code-signing-policy-types";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { assertAdcsRevocationReasonSupported } from "../certificate-authority/adcs/adcs-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
@@ -92,6 +95,12 @@ import {
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
 import { MAX_CS_VALIDITY_DAYS } from "../certificate-authority/digicert/digicert-code-signing-fns";
 import { TInternalCertificateAuthorityServiceFactory } from "../certificate-authority/internal/internal-certificate-authority-service";
+import {
+  attributeChangeToActor,
+  CertificateChangeVia,
+  toStoredCertificateChange,
+  TStoredCertificateChange
+} from "../certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "../certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -105,6 +114,7 @@ import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
+import { findUsersWithOrgAccess } from "../membership/org-access-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { isBuiltInSignerRole, unknownSignerRoleMessage } from "../signer-membership/signer-membership-service";
 import { TUserDALFactory } from "../user/user-dal";
@@ -314,7 +324,8 @@ type TSignerServiceFactoryDep = {
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
-  userDAL: Pick<TUserDALFactory, "find">;
+  userDAL: Pick<TUserDALFactory, "find" | "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: TLicenseService;
 };
@@ -503,8 +514,21 @@ export const signerServiceFactory = ({
   userGroupMembershipDAL,
   inAppNotificationService,
   userDAL,
+  machineIdentityService,
   auditLogService
 }: TSignerServiceFactoryDep) => {
+  // Who asked for a revocation, recorded on it so one DigiCert approves later still names them. A revocation opened
+  // before this was recorded has none.
+  const $requesterOfRevocation = (revocation: TPkiSignerCertificateRevocations): TStoredCertificateChange | null =>
+    revocation.requestedByActorType && revocation.requestedVia
+      ? {
+          actorType: revocation.requestedByActorType as ActorType,
+          actorId: revocation.requestedByActorId ?? null,
+          actorName: revocation.requestedByActorName ?? null,
+          via: revocation.requestedVia as CertificateChangeVia
+        }
+      : null;
+
   const hsmCertIssuanceDeps = {
     certificateAuthorityDAL,
     internalCertificateAuthorityService,
@@ -786,6 +810,25 @@ export const signerServiceFactory = ({
         message: "Failed to create code signer due to plan restriction. Upgrade plan to access PKI code signing."
       });
     }
+
+    const signerWithSameName = await signerDAL.transaction((tx) =>
+      signerDAL.findOne({ projectId: dto.projectId, name: dto.name }, tx)
+    );
+    if (signerWithSameName) {
+      throw new BadRequestError({
+        message: `A signer with the name '${dto.name}' already exists in this organization`
+      });
+    }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: signerDAL,
+      orgId: dto.actor.org.id,
+      limit: ResourceLimit.PkiSignersPerOrg,
+      table: TableName.PkiSigners,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} code signers. Delete signers you no longer use before creating another.`
+    });
 
     const usingExistingCert = Boolean(dto.certificateId);
     const usingCa = Boolean(dto.caId);
@@ -2096,7 +2139,8 @@ export const signerServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason: revocation.revocationReason as CrlReason,
-        orgId: project.orgId
+        orgId: project.orgId,
+        revokedBy: $requesterOfRevocation(revocation)
       });
     }
     const settledSigner = await $settleRevocation(
@@ -2196,7 +2240,15 @@ export const signerServiceFactory = ({
       : null;
   };
 
-  const revokeWithCertificate = async (certificateId: string, revokeCertificate: (tx: Knex) => Promise<boolean>) => {
+  // pendingRevocation is a signer revocation still waiting at DigiCert that recorded who asked, so a revocation found by
+  // the sync before the signer's own approval check is still credited to them, with the reason they picked.
+  const revokeWithCertificate = async (
+    certificateId: string,
+    revokeCertificate: (
+      tx: Knex,
+      context: { pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null }
+    ) => Promise<boolean>
+  ) => {
     const signerIds = (await signerDAL.transaction((tx) => signerDAL.find({ certificateId }, { tx })))
       .map((signer) => signer.id)
       .sort();
@@ -2215,7 +2267,17 @@ export const signerServiceFactory = ({
               lockedSigners.push(lockedSigner);
             }
           }
-          if (!(await revokeCertificate(tx))) return { isCertificateRevoked: false, revokedSigners: [] };
+          let pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null = null;
+          for (const signer of lockedSigners) {
+            const unsettled = await signerRevocationDAL.findUnsettledForSigner(signer.id, tx);
+            const requester = unsettled?.caRequestId ? $requesterOfRevocation(unsettled) : null;
+            if (unsettled && requester) {
+              pendingRevocation ??= { requester, revocationReason: unsettled.revocationReason as CrlReason };
+            }
+          }
+          if (!(await revokeCertificate(tx, { pendingRevocation }))) {
+            return { isCertificateRevoked: false, revokedSigners: [] };
+          }
           const currentSigners = await signerDAL.find({ certificateId }, { tx });
           if (currentSigners.some(({ id }) => !signerIds.includes(id))) throw new SignerAttachedDuringRevocationError();
 
@@ -2343,6 +2405,16 @@ export const signerServiceFactory = ({
     }
     if (signer.caType === CaType.ADCS) assertAdcsRevocationReasonSupported(dto.revocationReason);
     const keepOrderId = isRetry ? undefined : await signerIssuanceService.cancelPendingDigiCertReissue(signer.id);
+    const requestedBy = await toStoredCertificateChange(
+      { userDAL, machineIdentityService },
+      attributeChangeToActor(dto.actor)
+    );
+    const requester = {
+      requestedByActorType: requestedBy.actorType,
+      requestedByActorId: requestedBy.actorId,
+      requestedByActorName: requestedBy.actorName,
+      requestedVia: requestedBy.via
+    };
 
     return signerDAL.transaction(async (tx) => {
       const lockedSigner = await signerDAL.findByIdForUpdate(signer.id, tx);
@@ -2364,8 +2436,10 @@ export const signerServiceFactory = ({
             unsettledRevocation.id,
             {
               status: SignerRevocationStatus.Submitting,
-              revocationReason: dto.revocationReason,
-              failureReason: null
+              failureReason: null,
+              // A retry that resumes the request already at DigiCert keeps that request's requester and reason;
+              // $submitRevocation replaces both if it has to send a new request instead.
+              ...(unsettledRevocation.caRequestId ? {} : { revocationReason: dto.revocationReason, ...requester })
             },
             tx
           )
@@ -2375,7 +2449,8 @@ export const signerServiceFactory = ({
               certificateId: lockedSigner.certificateId,
               status: SignerRevocationStatus.Submitting,
               revocationReason: dto.revocationReason,
-              previousSignerStatus: lockedSigner.status
+              previousSignerStatus: lockedSigner.status,
+              ...requester
             },
             tx
           );
@@ -2389,16 +2464,23 @@ export const signerServiceFactory = ({
       return {
         revocation: openedRevocation as TPkiSignerCertificateRevocations,
         certificate: lockedCertificate,
-        isRetryOfUnknownOutcome: Boolean(unsettledRevocation)
+        isRetryOfUnknownOutcome: Boolean(unsettledRevocation),
+        requester
       };
     });
   };
 
   const $submitRevocation = async (
     signer: TSignerWithCertificate,
-    { revocation, certificate, isRetryOfUnknownOutcome }: Awaited<ReturnType<typeof $openRevocation>>,
+    {
+      revocation: openedRevocation,
+      certificate,
+      isRetryOfUnknownOutcome,
+      requester
+    }: Awaited<ReturnType<typeof $openRevocation>>,
     dto: TRevokeSignerCertificateDTO
   ) => {
+    let revocation = openedRevocation;
     if (certificate.status === CertStatus.REVOKED) {
       await $settleRevocation(revocation, { status: SignerRevocationStatus.Completed });
       return $buildRevokeResponse(signer, certificate);
@@ -2408,11 +2490,21 @@ export const signerServiceFactory = ({
       const resumed = await $resumeDigiCertRevocation(revocation, revocation.caRequestId, certificate);
       if (resumed === DigiCertRevocationRequestStatus.Approved) return $buildRevokeResponse(signer, certificate);
       if (resumed) return $buildRevokeResponse(signer, certificate, { caRequestId: revocation.caRequestId });
+      revocation =
+        (await signerRevocationDAL.updateIfUnsettled(revocation.id, {
+          revocationReason: dto.revocationReason,
+          ...requester
+        })) ?? revocation;
     }
 
     let revokeResult: Awaited<ReturnType<typeof signerIssuanceService.revokeAtCa>>;
     try {
-      revokeResult = await signerIssuanceService.revokeAtCa(certificate, dto.revocationReason, dto.actor.org.id);
+      revokeResult = await signerIssuanceService.revokeAtCa(
+        certificate,
+        dto.revocationReason,
+        dto.actor.org.id,
+        attributeChangeToActor(dto.actor)
+      );
     } catch (err) {
       const recheckedCertificate = await signerDAL.transaction((tx) => certificateDAL.findById(certificate.id, tx));
       if (recheckedCertificate?.status === CertStatus.REVOKED) {

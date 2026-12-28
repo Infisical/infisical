@@ -21,10 +21,7 @@ import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
-import {
-  ResourceMetadataWithEncryptionSchema,
-  SecretMetadataInputSchema
-} from "@app/services/resource-metadata/resource-metadata-schema";
+import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { limitSecretBatchSize, SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import {
   PersonalOverridesBehavior,
@@ -645,7 +642,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
           .optional()
           .default("")
           .describe(RAW_SECRETS.CREATE.secretComment),
-        secretMetadata: SecretMetadataInputSchema.optional(),
+        secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
         tagIds: z.string().array().optional().describe(RAW_SECRETS.CREATE.tagIds),
         skipMultilineEncoding: z.boolean().nullish().describe(RAW_SECRETS.CREATE.skipMultilineEncoding),
         type: z.nativeEnum(SecretType).default(SecretType.Shared).describe(RAW_SECRETS.CREATE.type),
@@ -799,7 +796,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         type: z.nativeEnum(SecretType).default(SecretType.Shared).describe(RAW_SECRETS.UPDATE.type),
         tagIds: z.string().array().optional().describe(RAW_SECRETS.UPDATE.tagIds),
         metadata: z.record(z.string()).optional(),
-        secretMetadata: SecretMetadataInputSchema.optional(),
+        secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
         secretReminderNote: z
           .string()
           .max(1024, "Secret reminder note cannot exceed 1024 characters")
@@ -2033,7 +2030,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
                 .describe(RAW_SECRETS.CREATE.secretComment),
               skipMultilineEncoding: z.boolean().nullish().describe(RAW_SECRETS.CREATE.skipMultilineEncoding),
               metadata: z.record(z.string()).optional(),
-              secretMetadata: SecretMetadataInputSchema.optional(),
+              secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
               tagIds: z.string().array().optional().describe(RAW_SECRETS.CREATE.tagIds)
             })
             .array()
@@ -2196,7 +2193,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
                 .optional()
                 .nullable()
                 .describe(RAW_SECRETS.UPDATE.secretReminderNote),
-              secretMetadata: SecretMetadataInputSchema.optional(),
+              secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
               secretReminderRepeatDays: z
                 .number()
                 .optional()

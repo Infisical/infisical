@@ -4,6 +4,8 @@ import { apiRequest } from "@app/config/request";
 import { pkiApplicationKeys } from "@app/hooks/api/pkiApplications/queries";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
+import { pkiResourceAccessKeys } from "../pkiResourceAccess/queries";
+import { PkiResourceType } from "../pkiResourceAccess/types";
 import { certificateProfileKeys } from "./queries";
 import {
   TCertificateProfile,
@@ -28,6 +30,9 @@ export const useCreateCertificateProfile = () => {
         queryKey: certificateProfileKeys.lists()
       });
       queryClient.invalidateQueries({ queryKey: pkiApplicationKeys.all });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(PkiResourceType.CertificateProfile)
+      });
     }
   });
 };

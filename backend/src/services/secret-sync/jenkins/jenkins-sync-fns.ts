@@ -2,18 +2,16 @@
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
-import { escapeXml } from "@app/lib/xml";
 import {
-  getJenkinsErrorMessage,
-  jenkinsRequest,
-  paginateJenkins,
+  JenkinsClient,
+  jenkinsErrorMessage,
   TJenkinsConnection,
-  TJenkinsGatewayDeps
-} from "@app/services/app-connection/jenkins";
+  TGatewayRequestDeps
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayTransportError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { escapeXml } from "@app/lib/xml";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -23,7 +21,7 @@ import { TSecretMap } from "../secret-sync-types";
 import { JenkinsSyncScope } from "./jenkins-sync-enums";
 import { TJenkinsCredential, TJenkinsSyncWithCredentials } from "./jenkins-sync-types";
 
-// The listing only exposes the type's display name, which jenkinsRequest pins to English
+// The listing only exposes the type's display name, which JenkinsClient.request pins to English
 const JENKINS_SECRET_TEXT_TYPE_NAME = "Secret text";
 const JENKINS_CREDENTIAL_DESCRIPTION = "Managed by Infisical";
 // The rule Jenkins' own credential form enforces; the REST endpoints accept anything, including
@@ -59,10 +57,7 @@ export const buildJenkinsSecretTextCredentialXml = (id: string, secret: string) 
 const toSyncError = (error: unknown, message: string, secretKey?: string) => {
   // A gateway that is missing or not allowed is a configuration problem a retry will not fix, while a
   // tunnel that could not be opened never reached Jenkins and is left to the queue's retries
-  if (
-    (error instanceof BadRequestError && !(error instanceof GatewayTransportError)) ||
-    error instanceof RuleViolationError
-  ) {
+  if (isBadRequestError(error) && !(error instanceof GatewayTransportError)) {
     return new SecretSyncError({ message: error.message, secretKey, shouldRetry: false });
   }
 
@@ -70,7 +65,7 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 
   // Jenkins answers errors with an HTML page, so the readable message is passed instead of the raw error
   return new SecretSyncError({
-    message: `${message}: ${getJenkinsErrorMessage(error, "unknown error")}`,
+    message: `${message}: ${jenkinsErrorMessage(error, "unknown error")}`,
     secretKey,
     shouldRetry: !(status && [401, 403, 404].includes(status))
   });
@@ -79,10 +74,10 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 // Resolved once so every request in a run goes through the same pool member
 const resolveGatewayConnection = async (
   connection: TJenkinsConnection,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<TJenkinsConnection> => {
   try {
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
@@ -96,14 +91,14 @@ const resolveGatewayConnection = async (
 const listJenkinsCredentials = async (
   connection: TJenkinsConnection,
   storePath: string,
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ): Promise<TJenkinsCredential[]> => {
   try {
-    const credentials = await paginateJenkins<TJenkinsCredential>(
-      connection,
-      { path: `${storePath}/api/json`, field: "credentials", tree: "credentials[id,typeName]" },
-      deps
-    );
+    const credentials = await new JenkinsClient(connection, deps).paginate<TJenkinsCredential>({
+      path: `${storePath}/api/json`,
+      field: "credentials",
+      tree: "credentials[id,typeName]"
+    });
 
     // Infisical only writes IDs that pass this check, and an ID goes into the request path, where one
     // such as `..` would retarget an update or delete at the store's domain instead of a credential
@@ -117,20 +112,14 @@ const writeJenkinsCredential = async (
   connection: TJenkinsConnection,
   storePath: string,
   { key, value, exists }: { key: string; value: string; exists: boolean },
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   try {
-    await jenkinsRequest(
-      connection,
-      {
-        method: "POST",
-        path: exists
-          ? `${storePath}/credential/${encodeURIComponent(key)}/config.xml`
-          : `${storePath}/createCredentials`,
-        data: buildJenkinsSecretTextCredentialXml(key, value)
-      },
-      deps
-    );
+    await new JenkinsClient(connection, deps).request({
+      method: "POST",
+      path: exists ? `${storePath}/credential/${encodeURIComponent(key)}/config.xml` : `${storePath}/createCredentials`,
+      data: buildJenkinsSecretTextCredentialXml(key, value)
+    });
   } catch (error) {
     throw toSyncError(error, `Failed to ${exists ? "update" : "create"} Jenkins credential '${key}'`, key);
   }
@@ -140,14 +129,13 @@ const deleteJenkinsCredential = async (
   connection: TJenkinsConnection,
   storePath: string,
   key: string,
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   try {
-    await jenkinsRequest(
-      connection,
-      { method: "DELETE", path: `${storePath}/credential/${encodeURIComponent(key)}/config.xml` },
-      deps
-    );
+    await new JenkinsClient(connection, deps).request({
+      method: "DELETE",
+      path: `${storePath}/credential/${encodeURIComponent(key)}/config.xml`
+    });
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 404) return;
 
@@ -163,8 +151,8 @@ export const JenkinsSyncFns = {
   async syncSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
     const {
@@ -182,8 +170,8 @@ export const JenkinsSyncFns = {
       });
     }
 
-    const connection = await resolveGatewayConnection(secretSync.connection, gatewayPoolService);
-    const deps = { gatewayV2Service };
+    const connection = await resolveGatewayConnection(secretSync.connection, gatewayRoutingService);
+    const deps = { gatewayConnectionService };
     const storePath = getJenkinsCredentialStorePath(destinationConfig);
 
     const credentials = await listJenkinsCredentials(connection, storePath, deps);
@@ -226,12 +214,12 @@ export const JenkinsSyncFns = {
   async removeSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
-    const connection = await resolveGatewayConnection(secretSync.connection, gatewayPoolService);
-    const deps = { gatewayV2Service };
+    const connection = await resolveGatewayConnection(secretSync.connection, gatewayRoutingService);
+    const deps = { gatewayConnectionService };
     const storePath = getJenkinsCredentialStorePath(secretSync.destinationConfig);
 
     const credentials = await listJenkinsCredentials(connection, storePath, deps);

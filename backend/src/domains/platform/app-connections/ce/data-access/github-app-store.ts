@@ -1,0 +1,102 @@
+import { TableName, TGithubApps } from "@app/db/schemas";
+import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { DatabaseError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+
+import { GitHubApp } from "../models/github-app";
+import { TGitHubAppStore } from "../services/dependencies";
+
+const fromRow = (row: TGithubApps) =>
+  GitHubApp.restore({
+    id: row.id,
+    orgId: row.orgId,
+    projectId: row.projectId ?? null,
+    name: row.name,
+    appId: row.appId,
+    clientId: row.clientId,
+    encryptedClientSecret: row.encryptedClientSecret,
+    encryptedPrivateKey: row.encryptedPrivateKey,
+    slug: row.slug,
+    owner: row.owner ?? null,
+    host: row.host ?? null,
+    instanceType: GitHubApp.parseInstanceType(row.instanceType),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  });
+
+export class GitHubAppStore implements TGitHubAppStore {
+  constructor(private readonly connection: TStoreConnection) {}
+
+  async findById(id: string, orgId: string, options?: TReadOptions): Promise<GitHubApp | null> {
+    try {
+      const row = await this.connection.reader(options)(TableName.GitHubApp).where({ id, orgId }).first();
+      return row ? fromRow(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GitHubApp: findById" });
+    }
+  }
+
+  async findByName(
+    { orgId, projectId, name }: { orgId: string; projectId: string | null; name: string },
+    options?: TReadOptions
+  ): Promise<GitHubApp | null> {
+    try {
+      const row = await this.connection.reader(options)(TableName.GitHubApp).where({ orgId, projectId, name }).first();
+      return row ? fromRow(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GitHubApp: findByName" });
+    }
+  }
+
+  async listByScope(
+    { orgId, projectId }: { orgId: string; projectId: string | null },
+    options?: TReadOptions
+  ): Promise<GitHubApp[]> {
+    try {
+      const rows = await this.connection.reader(options)(TableName.GitHubApp).where({ orgId, projectId });
+      return rows.map(fromRow);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GitHubApp: listByScope" });
+    }
+  }
+
+  async lockForUpdate(id: string, orgId: string): Promise<GitHubApp | null> {
+    try {
+      const row = await this.connection.writer()(TableName.GitHubApp).where({ id, orgId }).forUpdate().first();
+      return row ? fromRow(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GitHubApp: lockForUpdate" });
+    }
+  }
+
+  async insertIfNameFree(app: GitHubApp): Promise<GitHubApp | null> {
+    try {
+      // Let the DB set timestamps so they use its clock, not the pod's.
+      const { createdAt, updatedAt, ...columns } = app.toJSON();
+      // No conflict target on purpose: it also catches the partial index on org app names, which the
+      // (orgId, projectId, name) constraint misses since projectId is null.
+      const [row] = await this.connection
+        .writer()(TableName.GitHubApp)
+        .insert(columns)
+        .onConflict()
+        .ignore()
+        .returning("*");
+      return row ? fromRow(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GitHubApp: insertIfNameFree" });
+    }
+  }
+
+  async delete(app: GitHubApp): Promise<void> {
+    try {
+      await this.connection.writer()(TableName.GitHubApp).where({ id: app.id, orgId: app.orgId }).delete();
+    } catch (error) {
+      // A connection got linked after the caller counted links.
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) {
+        throw GitHubApp.inUseError(app.name, undefined, error);
+      }
+      throw new DatabaseError({ error, name: "GitHubApp: delete" });
+    }
+  }
+}

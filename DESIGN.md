@@ -1,13 +1,14 @@
-# Infisical Design System (v3)
+# Infisical Design System
 
-This document captures the v3 visual language and product voice used across
-Infisical. It is the single reference for engineers, designers, and AI coding
-agents producing new UI or user-visible copy.
+This document captures Infisical's product voice (§8), which applies to all
+user-visible copy, and the visual system of the `frontend/src/components/v3`
+modules that shared frontend code still imports. Pages are built on Cipher
+(`@infisical/cipher`) under `frontend/src/pages/v4`; follow the
+[app conventions](frontend/AGENTS.md#app-srcpagesv4) for new UI.
 
 **Source of truth for tokens and themes:** [`frontend/src/index.css`](frontend/src/index.css) (`@theme` blocks and theme overrides).
-**Canonical semantic reference:** [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx).
-**Canonical page references:** [`OverviewPage`](frontend/src/pages/secret-manager/OverviewPage) and [`AccessControlPage`](frontend/src/pages/project/AccessControlPage).
-**Component usage reference:** Start with the sibling story in [`v3/generic`](frontend/src/components/v3/generic) or [`v3/platform`](frontend/src/components/v3/platform) when one exists, then check source and consumers. Some exports, including `CopyButton`, `DataGrid`, and `Sidebar`, have no sibling story; the [generic](frontend/src/components/v3/generic/index.ts) and [platform](frontend/src/components/v3/platform/index.ts) barrels are the complete export catalogs.
+**Canonical semantic reference:** [`Badge.tsx`](frontend/src/components/v3/generic/Badge/Badge.tsx).
+**Component usage reference:** Start with the component source in [`v3/generic`](frontend/src/components/v3/generic) or [`v3/platform`](frontend/src/components/v3/platform), then check representative consumers. The [generic](frontend/src/components/v3/generic/index.ts) and [platform](frontend/src/components/v3/platform/index.ts) barrels are the complete export catalogs.
 
 ---
 
@@ -26,7 +27,7 @@ action is destructive, not because red is the accent. A project-colored button
 signals project scope, not visual variety. Designers pick intent; hex values
 follow.
 
-Depth is drawn primarily with borders and surface tones; the shared v3 `Card`
+Depth is drawn primarily with borders and surface tones; the shared `Card`
 adds a subtle `shadow-xs`. Motion is restrained and clarifies state changes;
 control and collapse transitions often use 200ms, while overlays own their
 entry/exit timing. Respect reduced-motion behavior rather than assuming all
@@ -149,6 +150,23 @@ Typography uses three intentional families:
 | Badge                   | `text-xs` (auto, via `Badge`)                                             | Never override                                                     |
 | Button                  | `text-sm` (md/sm/lg), `text-xs` (xs)                                      | Auto via `Button` sizing                                           |
 
+### Cipher type families
+
+Cipher (`@infisical/cipher`) uses Archivo as the sans and
+Geist Mono as the mono, through its type role tokens. Mono is only for
+machine-readable values a person copies or compares character by character:
+secret keys, IDs and UUIDs, hashes, fingerprints, serials, IPs and hosts, paths,
+env var names, code and CLI snippets, key IDs, and optionally tabular numbers
+whose digits must align. Names people chose stay in the sans: project,
+organization, environment display name, role, group, identity, user, folder,
+key, certificate common name and connection names, including the crumbs,
+switcher options, titles and table primaries built from them. A slug takes mono
+only where it is shown or edited as the slug (a slug field, column or inline
+code reference), never as the display name. Never set a font family on html,
+body, `V4Scope`, the shell or a theme; reach mono only through a primitive's
+`mono` prop or the mono type role on a machine value. See
+rule/mono-machine-values and the `mono-named-entity` v4:lint check.
+
 On brand-forward surfaces, a short phrase may use the `text-highlight`
 utility to create the solid project-yellow text block. Keep the phrase short,
 use it as typographic emphasis rather than status or scope, and do not apply it
@@ -160,32 +178,17 @@ labels, and dropdown menu items. See §8 for voice rules on copy itself.
 
 ## 4. Component Stylings
 
-Use v3 components from [`frontend/src/components/v3/`](frontend/src/components/v3)
-for all UI. A deprecated API carries an `@deprecated` tag that names its
-replacement.
+The components below live in [`frontend/src/components/v3/`](frontend/src/components/v3)
+and serve the shared modules that still import them; new UI uses Cipher. A
+deprecated API carries an `@deprecated` tag that names its replacement.
 
-For exact tokens, classes, and supported variants, read component source and
-the story when present; stories may not enumerate every implemented variant.
-
-### Reading the stories
-
-Where present, stories may use these conventions:
-
-- **`Variant: X`** stories — one per prop-driven variant (e.g. `Variant: Outline`).
-- **`Example: X`** stories — composition recipes (e.g. `Example: With Header`,
-  `Example: Inside Card / Sheet / Dialog`).
-- Story descriptions or component-level metadata may explain when to use a composition.
-
-Use the closest example as a starting point, not a mandatory composition.
-Some stories use other names or omit descriptions; check component props,
-exports, and representative consumers when guidance is absent.
-
-Run Storybook with `cd frontend && npm run storybook` (port 6006) to preview.
+For exact tokens, classes, and supported variants, read the component source
+and its representative consumers.
 
 ### Component inventory
 
 Use these tables to find the component for a given intent. For props,
-variants, sizes, and class lists, open the source and any available story.
+variants, sizes, and class lists, open the source.
 The [generic](frontend/src/components/v3/generic/index.ts) and
 [platform](frontend/src/components/v3/platform/index.ts) barrels also expose
 specialized primitives not listed here (for example `CodeBlock`, `CopyButton`,
@@ -223,7 +226,7 @@ specialized primitives not listed here (for example `CodeBlock`, `CopyButton`,
 | Component                                                                       | Reach for this when…                                                                                                         |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | [`Card`](frontend/src/components/v3/generic/Card/Card.tsx)                      | Default section container — tables, filters, forms, empty states all live in a Card.                                         |
-| [`Sheet`](frontend/src/components/v3/generic/Sheet/Sheet.tsx)                   | Panel for larger forms or workspaces; right is the usual side. Choose `size="form"`, `"wide"`, or `"workspace"` by content, using the [size examples](frontend/src/components/v3/generic/Sheet/Sheet.stories.tsx); other sides serve specific flows. |
+| [`Sheet`](frontend/src/components/v3/generic/Sheet/Sheet.tsx)                   | Panel for larger forms or workspaces; right is the usual side. Choose `size="form"`, `"wide"`, or `"workspace"` by content; other sides serve specific flows. |
 | [`Dialog`](frontend/src/components/v3/generic/Dialog/Dialog.tsx)                | Centered modal — **use for small create/edit forms** (1–2 fields, single confirmation prompt) and short interactive prompts. |
 | [`AlertDialog`](frontend/src/components/v3/generic/AlertDialog/AlertDialog.tsx) | Confirm an action (destructive included). Replaces `confirm()`.                                                              |
 | [`Popover`](frontend/src/components/v3/generic/Popover/Popover.tsx)             | Anchored floating panel — filters, pickers, contextual UI.                                                                   |
@@ -289,19 +292,19 @@ host component; don't override unless necessary.
 ## 5. Layout Principles
 
 - **Page container** — `max-w-8xl` (88rem) centered, `bg-page`.
-- **Page header** — v3 `PageHeader` with scope/product icon + underlined `h1` + description. Import it from `@app/components/v3` and set `scope` to `org`, `namespace`, `instance`, or the applicable `ProjectType`. See [`PageHeader.tsx`](frontend/src/components/v3/platform/PageHeader/PageHeader.tsx).
-- **Header boundary** — `PageHeader` owns the normal 40px bottom margin (`mb-10`). Do not repeat that margin at ordinary callers or add a parent row gap between the header and body. Keep independent card/section spacing in the body layout. Use `className` for genuine compact/responsive cases, such as `mb-6 md:mb-10` for Overview; see the header's spacing stories.
+- **Page header** — `PageHeader` with scope/product icon + underlined `h1` + description. Import it from `@app/components/v3` and set `scope` to `org`, `namespace`, `instance`, or the applicable `ProjectType`. See [`PageHeader.tsx`](frontend/src/components/v3/platform/PageHeader/PageHeader.tsx).
+- **Header boundary** — `PageHeader` owns the normal 40px bottom margin (`mb-10`). Do not repeat that margin at ordinary callers or add a parent row gap between the header and body. Keep independent card/section spacing in the body layout. Use `className` for genuine compact/responsive cases, such as `mb-6 md:mb-10` for Overview.
 - **Section** — one `Card` per logical section. Title + optional `DocumentationLinkBadge` in `CardHeader`; primary action in `CardAction` (top-right).
 - **Tables inside Cards** — filters and search sit in the `CardHeader` above the table; pagination sits in the `CardFooter` or bottom of `CardContent`. **Empty state** — when the table has no rows (and isn't loading), hide the `Table` entirely and render `Empty` in its place; never leave a column header floating above a blank body. Add `className="border"` to `Empty` whenever it's nested in a `Card`, `Sheet`, or `Dialog` so the dashed frame is visible against the parent surface (the component ships dashed-but-borderless on purpose for page-level use).
 - **Forms inside Sheets/Dialog** — create / edit flows open in a Sheet or Dialog, never inline, never as a full-page route. **Pick by form size:** small forms (1–2 fields, e.g. "Add domain", "Rename") go in a centered `Dialog`; large or multi-step forms (multiple fields, scrollable detail, file uploads, wizard steps) go in a right-side `Sheet`. When in doubt, default to Dialog — Sheet is for cases where Dialog feels cramped.
 - **Authentication form stacks** — use `CardContent className="flex flex-col gap-4"` for the major vertical rhythm between fields, validation groups, and primary actions. Use a nested `flex flex-col gap-2` only for compact sets of equivalent actions such as social or SSO provider buttons. Use `FieldSeparator` between alternate authentication paths. Do not recreate sibling spacing with `mt-*`, `mb-*`, or `py-*`; keep a wrapper only when it owns animation, responsive visibility, conditional grouping, or tightly coupled control/error content.
 - **Spacing rhythm** — `gap-1.5` (intra-element), `gap-2 / gap-3` (adjacent elements), `p-4 / p-5` (section padding). Card = `p-5 gap-5`; Sheet header/footer = `p-4`.
-- **Sheet and Dialog footers** — actions sit right-aligned with the primary action last: `SheetFooter className="justify-end border-t"` (`DialogFooter` is right-aligned by default), then Cancel (`ghost`), then the primary button. Back navigation in a multi-step flow sits on the left with `mr-auto`, and wizard footers with status text on the left use `justify-between`. A single full-width action needs no alignment class.
+- **Sheet and Dialog footers** — actions sit right-aligned with the primary action last: `SheetFooter className="justify-end border-t"` (`DialogFooter` is right-aligned by default), then Cancel (`ghost`), then the primary button. Back to a previous step of a multi-step flow sits on the left with `mr-auto`, and wizard footers with status text on the left use `justify-between`. A destructive action such as Delete sits on the left too, never after the primary. Going back to the picker an item was chosen from (an app or provider list) is not a step: put a ghost chevron `IconButton` with an `aria-label` before the `SheetTitle` or `DialogTitle`, never a Back link in the body or footer. A single full-width action needs no alignment class.
 
 ## 6. Depth & Elevation
 
 Depth is conveyed primarily by layered surface tones and borders. The shared
-v3 `Card` includes `shadow-xs` by default; stronger shadows are reserved for
+`Card` includes `shadow-xs` by default; stronger shadows are reserved for
 elements that float (Popover, DropdownMenu, Sheet, SelectedActionBar).
 
 | Layer           | Surface                                  | Border                              |
@@ -380,6 +383,10 @@ and the voice reflects that.
   "Could not rotate secret — token lacks `secrets:write` permission."
 - **Destructive confirmation** — name the resource and the consequence "Delete "API_KEY" — this cannot be undone."
 - **Success toasts** — past tense, specific: "Secret "API_KEY" created".
+- **Action feedback**: report what an action did (copied, saved, deleted, moved,
+  uploaded, or failed) with a toast, always. Never put it in a table footer or a
+  status line; those show only state that must stay visible, such as "Showing 5
+  of 120 after filter".
 
 ### Secrets & sensitive values
 
@@ -394,13 +401,14 @@ Use `DocumentationLinkBadge` (info variant, external-link icon). Label it
 
 ## 9. Agent Prompt Guide
 
-Pasteable prompt fragments for AI coding agents producing new UI.
+Pasteable prompt fragments for AI coding agents changing the remaining
+`components/v3` modules. New UI uses Cipher; see
+[frontend/AGENTS.md](frontend/AGENTS.md#app-srcpagesv4).
 
 **Before generating UI for any component:**
 
-1. Find the export in the v3 generic or platform barrel and read its source.
-2. If a sibling story exists, consult its examples and use-when guidance.
-3. Pick a supported variant by intent and current scope/product, not color preference.
+1. Find the export in the `components/v3` generic or platform barrel and read its source.
+2. Pick a supported variant by intent and current scope/product, not color preference.
 
 **Adding a section to an existing page:**
 
@@ -452,23 +460,16 @@ Pasteable prompt fragments for AI coding agents producing new UI.
 
 **Refer to:**
 
-- [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx) — canonical semantic reference for variant choice.
-- [`OverviewPage`](frontend/src/pages/secret-manager/OverviewPage) — full-page composition reference (v3 PageHeader, Card-with-table, Create Secret Sheet, filters, DropdownMenu + ButtonGroup).
-- [`AccessControlPage`](frontend/src/pages/project/AccessControlPage) — full-page reference (permission-gated actions, `DocumentationLinkBadge`, role badges with `ClockAlertIcon` for expired access).
+- [`Badge.tsx`](frontend/src/components/v3/generic/Badge/Badge.tsx) — canonical semantic reference for variant choice.
 - §8 above for any user-visible copy.
 
 ## Appendix: Iteration Guide
 
-1. **Run Storybook** — `cd frontend && npm run storybook` (port 6006). Open
-   Badge, Button, Card, Table, Sheet first.
-2. **Read the two reference pages** — `OverviewPage` and `AccessControlPage`
-   render the full v3 vocabulary in production.
-3. **Tokens live in `index.css`** — `@theme` blocks and theme overrides. Never
+1. **Tokens live in `index.css`**: `@theme` blocks and theme overrides. Never
    introduce a hex that is not here.
-4. **Adding a variant** — extend the `cva()` block in the component and add
-   a story when appropriate. Match the existing variant family rather than
-   imposing a tint recipe on neutral, outline, or product variants.
-5. **Use v3.** Don't reach for an API marked `@deprecated`; use the
-   replacement it names.
-6. **Before merging** — `make reviewable-ui` (lint + type-check).
-7. **When in doubt** — mirror `OverviewPage`.
+2. **Adding a variant**: extend the `cva()` block in the component. Match the
+   existing variant family rather than imposing a tint recipe on neutral,
+   outline, or product variants.
+3. **Follow deprecations.** Don't reach for an API marked `@deprecated`; use
+   the replacement it names.
+4. **Before merging**: `make reviewable-ui` (lint + type-check).

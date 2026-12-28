@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TClickHouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
+import type { TAuditLogAnalyticsService } from "@app/domains/domains";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TInsightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import {
@@ -10,7 +10,10 @@ import {
   toUtcDateString,
   VALUE_EVENT_TYPES
 } from "@app/ee/services/insights/insights-fns";
-import { TIdentityOrgDALFactory } from "@app/services/identity/identity-org-dal";
+import {
+  countSecretManagerProjectIdentities,
+  TSecretManagerIdentityCountDeps
+} from "@app/ee/services/insights/secret-manager-identity-count-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { applyRowCap, NoInputsSchema } from "./audit-report-generators";
@@ -23,10 +26,10 @@ export type TOrgAuditReportGeneratorDALs = {
   >;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "countLeasesForOrg">;
   orgDAL: Pick<TOrgDALFactory, "countSecretManagerProjectMembers">;
-  identityOrgMembershipDAL: Pick<TIdentityOrgDALFactory, "countSecretManagerProjectIdentities">;
-  // Undefined when the instance has no ClickHouse configured. Reports that need it are rejected at
-  // request time; the run-time throw below is a defensive fallback for config changes in between.
-  clickhouseAuditLogDAL?: Pick<TClickHouseAuditLogDALFactory, "countByDateForOrg" | "countByIdentityAuthMethodForOrg">;
+  secretManagerIdentityCount: TSecretManagerIdentityCountDeps;
+  // Reports that need ClickHouse are rejected at request time when it isn't configured; the run-time check below is
+  // a defensive fallback for config changes in between.
+  auditLogAnalyticsService: TAuditLogAnalyticsService;
 };
 
 export type TOrgReportGenerationContext = {
@@ -57,7 +60,7 @@ const usageSummaryReport: TOrgReportDefinition = {
     const [activeLeases, users, machineIdentities] = await Promise.all([
       dal.dynamicSecretLeaseDAL.countLeasesForOrg(orgId),
       dal.orgDAL.countSecretManagerProjectMembers(orgId),
-      dal.identityOrgMembershipDAL.countSecretManagerProjectIdentities(orgId)
+      countSecretManagerProjectIdentities(dal.secretManagerIdentityCount, orgId)
     ]);
 
     return {
@@ -118,10 +121,10 @@ const authMethodsReport: TOrgReportDefinition = {
   inputsSchema: NoInputsSchema,
   requiresClickhouse: true,
   run: async ({ orgId, dal }) => {
-    if (!dal.clickhouseAuditLogDAL) throw missingClickhouseError(authMethodsReport.label);
+    if (!dal.auditLogAnalyticsService.supportsOrgWideCounts()) throw missingClickhouseError(authMethodsReport.label);
 
     const { startDate, endDate } = buildAccessVolumeWindow();
-    const rows = await dal.clickhouseAuditLogDAL.countByIdentityAuthMethodForOrg({
+    const rows = await dal.auditLogAnalyticsService.countOrgIdentityEventsByAuthMethod({
       orgId,
       eventTypes: VALUE_EVENT_TYPES,
       startDate: startDate.toISOString(),
@@ -175,10 +178,12 @@ const secretAccessVolumeReport: TOrgReportDefinition = {
   inputsSchema: NoInputsSchema,
   requiresClickhouse: true,
   run: async ({ orgId, dal }) => {
-    if (!dal.clickhouseAuditLogDAL) throw missingClickhouseError(secretAccessVolumeReport.label);
+    if (!dal.auditLogAnalyticsService.supportsOrgWideCounts()) {
+      throw missingClickhouseError(secretAccessVolumeReport.label);
+    }
 
     const { dates, startDate, endDate } = buildAccessVolumeWindow();
-    const rows = await dal.clickhouseAuditLogDAL.countByDateForOrg({
+    const rows = await dal.auditLogAnalyticsService.countOrgEventsByDate({
       orgId,
       eventTypes: VALUE_EVENT_TYPES,
       startDate: startDate.toISOString(),

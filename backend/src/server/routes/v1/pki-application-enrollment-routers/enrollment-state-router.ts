@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
-import { ApiDocsTags, MICROSOFT_AUTOENROLLMENT } from "@app/lib/api-docs";
+import { ApiDocsTags, MICROSOFT_AUTOENROLLMENT, PKI_APPLICATIONS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -67,6 +67,7 @@ const EnrollmentStateSchema = z.object({
     .string()
     .nullable()
     .describe(MICROSOFT_AUTOENROLLMENT.STATE.unsupportedReason),
+  scepUnsupportedReason: z.string().nullable().describe(PKI_APPLICATIONS.ENROLLMENT_STATE.scepUnsupportedReason),
   estConfigured: z.boolean(),
   acmeConfigured: z.boolean(),
   scepConfigured: z.boolean(),

@@ -19,20 +19,20 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { ProjectType, TCertificateSyncs } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  AwsConnectionMethod,
+  buildAwsConnectionConfig,
+  AwsClient,
+  AwsConnectionAccessTokenCredentialsSchema,
+  AwsConnectionAssumeRoleCredentialsSchema,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { AwsConnectionMethod } from "@app/services/app-connection/aws/aws-connection-enums";
-import { buildAwsConnectionConfig, getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import {
-  AwsConnectionAccessTokenCredentialsSchema,
-  AwsConnectionAssumeRoleCredentialsSchema
-} from "@app/services/app-connection/aws/aws-connection-schemas";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -161,8 +161,7 @@ const generateCertificateName = (certificateName: string, pkiSync: TPkiSyncWithC
 };
 
 type TAwsCertificateManagerPkiSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
     | "removeCertificates"
@@ -179,31 +178,25 @@ type TAwsCertificateManagerPkiSyncFactoryDeps = {
 const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">,
-  kmsDataKeyService: TKmsDataKeyService,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: `Connection '${connectionId}' is not an AWS connection (found: ${appConnection.app})`
     });
   }
 
-  const decryptedCredentials = await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  });
+  const decryptedCredentials = appConnection.credentials;
 
   let awsConnectionConfig: TAwsConnectionConfig;
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AwsConnectionMethod.AssumeRole:
       awsConnectionConfig = buildAwsConnectionConfig(appConnection, decryptedCredentials as TAwsAssumeRoleCredentials);
       break;
@@ -216,18 +209,16 @@ const getAwsAcmClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMClient(awsConfig);
 };
 
 export const awsCertificateManagerPkiSyncFactory = ({
-  kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
   instanceConfigService
@@ -401,8 +392,7 @@ export const awsCertificateManagerPkiSyncFactory = ({
     const acm = await getAwsAcmClient(
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     );
 
@@ -599,7 +589,11 @@ export const awsCertificateManagerPkiSyncFactory = ({
 
     if (canRemoveCertificates) {
       existingSyncRecords.forEach((syncRecord) => {
-        if (syncRecord.externalIdentifier && !activeExternalIdentifiers.has(syncRecord.externalIdentifier)) {
+        if (
+          syncRecord.externalIdentifier &&
+          !activeExternalIdentifiers.has(syncRecord.externalIdentifier) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier)
+        ) {
           const acmCert = acmCertificatesByArn.get(syncRecord.externalIdentifier);
           if (acmCert?.arn) {
             certificatesToRemove.push(acmCert.arn);
@@ -618,7 +612,13 @@ export const awsCertificateManagerPkiSyncFactory = ({
               (record) => record.externalIdentifier === acmCert.arn
             );
             const isInActiveSet = activeExternalIdentifiers.has(acmCert.arn);
-            if (!isTrackedInSyncRecords && !isInActiveSet && !certificatesToRemove.includes(acmCert.arn)) {
+            const isRetained = Boolean(pkiSync.retainedDestinationIdentifiers?.has(acmCert.arn));
+            if (
+              !isTrackedInSyncRecords &&
+              !isInActiveSet &&
+              !isRetained &&
+              !certificatesToRemove.includes(acmCert.arn)
+            ) {
               certificatesToRemove.push(acmCert.arn);
             }
           }
@@ -817,8 +817,7 @@ export const awsCertificateManagerPkiSyncFactory = ({
     const acm = await getAwsAcmClient(
       pkiSync.connection.id,
       destinationConfig.region as AWSRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     );
 

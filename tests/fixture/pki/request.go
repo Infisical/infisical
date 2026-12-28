@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/harness"
@@ -45,7 +46,7 @@ func WaitRequest(tt *testing.T, as *harness.Principal, requestID string, want []
 	tt.Helper()
 	reqID, err := uuid.Parse(requestID)
 	require.NoError(tt, err)
-	res := Poll(tt, "reading the certificate request", func(ctx context.Context) (*api.GetCertificateRequestResponse, int, []byte, error) {
+	res := pollDescribed(tt, "reading the certificate request", func(ctx context.Context) (*api.GetCertificateRequestResponse, int, []byte, error) {
 		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*api.GetCertificateRequestResponse, error) {
 			return as.API.GetCertificateRequestWithResponse(ctx, reqID)
 		})
@@ -55,7 +56,7 @@ func WaitRequest(tt *testing.T, as *harness.Principal, requestID string, want []
 		return res, status, body, err
 	}, func(res *api.GetCertificateRequestResponse) bool {
 		return slices.Contains(want, res.JSON200.Status) || slices.Contains(finalRequestStatuses, res.JSON200.Status)
-	}, opts...)
+	}, describeRequest, opts...)
 	if status := res.JSON200.Status; !slices.Contains(want, status) {
 		msg := "<none>"
 		if res.JSON200.ErrorMessage != nil {
@@ -64,4 +65,17 @@ func WaitRequest(tt *testing.T, as *harness.Principal, requestID string, want []
 		require.FailNowf(tt, "the certificate request ended in the wrong status", "want %v, got %s: %s", want, status, msg)
 	}
 	return res
+}
+
+func describeRequest(res *api.GetCertificateRequestResponse) string {
+	r := res.JSON200
+	return fmt.Sprintf("%s (state %q, pending message %q, last updated %s)",
+		r.Status, deref(r.State), deref(r.PendingMessage), r.UpdatedAt.Format(time.RFC3339))
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

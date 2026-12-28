@@ -273,7 +273,7 @@ export const CertificateEnterpriseAlertingUpgradeIntent = {
   upgradeLabel: "Unlock Enterprise Alert Channels",
   title: "Add Enterprise Alert Channel",
   description:
-    "Webhook, Slack, and PagerDuty certificate alert channels are included with the Enterprise plan. Review the plan to continue."
+    "Webhook, Slack, Microsoft Teams, and PagerDuty certificate alert channels are included with the Enterprise plan. Review the plan to continue."
 } satisfies UpgradeIntent;
 
 export const CertificateAuthoritiesUpgradeIntent = {
@@ -372,7 +372,7 @@ export const PamEnterpriseAlertingUpgradeIntent = {
   upgradeLabel: "Unlock Enterprise Alert Channels",
   title: "Add Enterprise Alert Channel",
   description:
-    "Webhook, Slack, and PagerDuty PAM alert channels are included with the Enterprise plan. Review the plan to continue."
+    "Webhook, Slack, Microsoft Teams, and PagerDuty PAM alert channels are included with the Enterprise plan. Review the plan to continue."
 } satisfies UpgradeIntent;
 
 export const EnterprisePamAccountsUpgradeIntent = {

@@ -8,7 +8,7 @@ PAM for AI agents covers an agent that you start yourself, such as a coding agen
 
 With PAM, the agent runs the same [Infisical CLI](/cli/reference#pam) commands you do, logged in as you. It can reach the accounts you can reach, and Infisical records its sessions under your name. The [gateway](/documentation/platform/gateways/overview) adds each account's credential to the connection, so the credential never reaches the agent's machine. The one exception is an AWS IAM account without a gateway.
 
-```bash
+```bash inline
 infisical pam accounts get
 infisical pam access prod/orders-db -- psql -c "select count(*) from orders where status = 'stuck'"
 ```
@@ -42,7 +42,7 @@ Windows accounts open a remote desktop, so they don't run a command after `--`. 
 
 A command after `--` reaches one account. When a task needs two database, Redis, or SSH accounts at the same time, such as copying rows from one database to another, the agent starts a proxy for each account in the background, each on its own port:
 
-```bash
+```bash inline
 infisical pam access prod/orders-db --port 15432 < /dev/null > orders-db.log 2>&1 &
 infisical pam access staging/orders-db --port 15433 < /dev/null > staging-db.log 2>&1 &
 ```
@@ -65,7 +65,7 @@ If an account's [template](/documentation/platform/pam/templates/overview) requi
 
 If an agent reads [`infisical pam --help`](/cli/reference#pam), it learns the commands from the help text. To make sure an agent uses PAM instead of looking for credentials, add a note like this to its instructions, such as `AGENTS.md` or `CLAUDE.md`:
 
-```markdown
+```markdown inline
 Reach databases, servers, and clusters only through Infisical PAM. Never ask for or
 look for credentials.
 - List the accounts you can use: infisical pam accounts get

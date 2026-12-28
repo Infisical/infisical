@@ -1,8 +1,8 @@
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import { AppConnectionProvider, APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
+import type { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 
+import { hasPamGatewayNeverConnected, pamGatewayNeverConnectedMessage } from "../pam/pam-gateway-fns";
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 
 export type TPamExternalRecordingBackend = Exclude<PamRecordingStorageBackend, PamRecordingStorageBackend.Postgres>;
@@ -13,20 +13,20 @@ export const PAM_RECORDING_BACKEND_DETAILS: Record<
     name: string;
     locationName: string;
     settingsKey: "recordingS3Config" | "recordingAzureBlobConfig";
-    connectionApps: AppConnection[];
+    connectionApps: AppConnectionProvider[];
   }
 > = {
   [PamRecordingStorageBackend.AwsS3]: {
     name: "S3",
     locationName: "bucket",
     settingsKey: "recordingS3Config",
-    connectionApps: [AppConnection.AWS, AppConnection.S3Compatible]
+    connectionApps: [AppConnectionProvider.AWS, AppConnectionProvider.S3Compatible]
   },
   [PamRecordingStorageBackend.AzureBlob]: {
     name: "Azure Blob Storage",
     locationName: "container",
     settingsKey: "recordingAzureBlobConfig",
-    connectionApps: [AppConnection.AzureBlobStorage]
+    connectionApps: [AppConnectionProvider.AzureBlobStorage]
   }
 };
 
@@ -64,13 +64,16 @@ export const recordingGatewayOptions = (account: { templateSettings?: unknown })
     : {};
 
 export const assertGatewaySupportsRecording = async (
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">,
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">,
   gatewayId: string,
   account: { templateSettings?: unknown }
 ) => {
   const { filter } = recordingGatewayOptions(account);
   if (!filter) return;
-  const gateway = await gatewayV2DAL.findById(gatewayId);
+  const gateway = await gatewayReadService.findGatewayById({ gatewayId });
+  if (gateway && hasPamGatewayNeverConnected(gateway)) {
+    throw new BadRequestError({ message: pamGatewayNeverConnectedMessage(gateway.name) });
+  }
   if (!gateway || !filter(gateway)) {
     throw new BadRequestError({
       message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can record this account's sessions to Azure Blob Storage`

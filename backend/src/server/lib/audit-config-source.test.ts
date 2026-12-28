@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { AUDIT_LOG_EVENT_CLASS_DEFAULTS, AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditRecordingSettings } from "@app/domains/domains";
+import {
+  AUDIT_LOG_EVENT_CLASS_DEFAULTS,
+  AuditLogEventClass,
+  getAuditLogEventClass
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 
 import { AuditConfigSource, type TProjectAuditConfigWithOrg } from "./audit-config-source";
@@ -27,10 +32,20 @@ const fakeSettingsService = () => {
   const fake = {
     settings: {} as TSettings | null,
     calls: [] as { orgId: string; projectId?: string | null }[],
-    getEffectiveSettings: async (orgId: string, projectId?: string | null) => {
+    getEffectiveSettings: async (orgId: string, projectId?: string | null): Promise<TAuditRecordingSettings | null> => {
       fake.calls.push({ orgId, projectId });
-      return fake.settings;
-    }
+      const { settings } = fake;
+      if (!settings) return null;
+      const scope = (projectId ? settings.project : settings.org) ?? {};
+      const isEventClassEnabled = (eventClass: AuditLogEventClass) =>
+        scope[eventClass] ?? AUDIT_LOG_EVENT_CLASS_DEFAULTS[eventClass];
+      return {
+        shouldUseNewPrivilegeSystem: true,
+        isEventClassEnabled,
+        isEventEnabled: (eventType) => isEventClassEnabled(getAuditLogEventClass(eventType))
+      };
+    },
+    invalidateOrgSettings: async () => {}
   };
   return fake;
 };
@@ -40,7 +55,7 @@ const setup = () => {
   const projectDAL = fakeProjectDAL();
   const settingsService = fakeSettingsService();
   const accessed = new Map<string, TProjectAuditConfigWithOrg>();
-  const source = new AuditConfigSource(license, projectDAL as never, settingsService as never, (projectId) =>
+  const source = new AuditConfigSource(license, projectDAL as never, settingsService, (projectId) =>
     accessed.get(projectId)
   );
   const addProject = (overrides: Partial<TProjectRow> = {}) => {

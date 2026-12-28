@@ -54,7 +54,7 @@ The client doesn't renew its access token. If your application runs longer than 
 
 Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method.
 
-```java
+```java inline
 sdk.Auth().UniversalAuthLogin("<client-id>", "<client-secret>");
 ```
 
@@ -90,7 +90,7 @@ implementation group: 'software.amazon.awssdk', name: 'auth', version: '2.34.8'
 
 Then log in:
 
-```java
+```java inline
 sdk.Auth().AwsAuthLogin("<machine-identity-id>");
 ```
 
@@ -102,7 +102,7 @@ sdk.Auth().AwsAuthLogin("<machine-identity-id>");
 
 To log in with other AWS credentials, sign the login request with `AwsAuthProvider` and pass the result to `AwsAuthLogin`:
 
-```java
+```java inline
 import com.infisical.sdk.auth.AwsAuthProvider;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 
@@ -118,7 +118,7 @@ sdk.Auth().AwsAuthLogin(
 
 Log in with the credentials of an LDAP user, through the machine identity's [LDAP Auth](/documentation/platform/identities/ldap-auth/general) method.
 
-```java
+```java inline
 import com.infisical.sdk.models.LdapAuthLoginInput;
 
 sdk.Auth().LdapAuthLogin(
@@ -149,7 +149,7 @@ sdk.Auth().LdapAuthLogin(
 
 If you already have an access token for a machine identity, set it on the client instead of logging in.
 
-```java
+```java inline
 sdk.Auth().SetAccessToken("<access-token>");
 ```
 
@@ -157,12 +157,12 @@ sdk.Auth().SetAccessToken("<access-token>");
 
 When your application no longer needs the access token, revoke it so that no one else can use it.
 
-```java
+```java inline
 sdk.Auth().RevokeToken();
 ```
 
 To revoke a different access token, pass it to `RevokeToken`:
 
-```java
+```java inline
 sdk.Auth().RevokeToken("<access-token>");
 ```

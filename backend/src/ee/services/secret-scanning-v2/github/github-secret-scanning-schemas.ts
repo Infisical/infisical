@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   BaseCreateSecretScanningDataSourceSchema,
@@ -10,7 +11,6 @@ import {
   SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningFindings } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 // Which repositories are scanned is the data source's resources, so a GitHub data source has only the shared config.
 export const GitHubDataSourceConfigSchema = SecretScanningSharedConfigSchema;
@@ -54,7 +54,7 @@ export const UpdateGitHubDataSourceSchema = BaseUpdateSecretScanningDataSourceSc
 export const GitHubDataSourceListItemSchema = z
   .object({
     name: z.literal("GitHub"),
-    connection: z.literal(AppConnection.GitHubRadar),
+    connection: z.literal(AppConnectionProvider.GitHubRadar),
     type: z.literal(SecretScanningDataSource.GitHub)
   })
   .describe(

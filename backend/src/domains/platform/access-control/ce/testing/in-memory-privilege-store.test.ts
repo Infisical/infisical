@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 import { InMemoryPrivilegeStore } from "./in-memory-privilege-store";
 import { privilegeStoreContract } from "./privilege-store-contract";
@@ -13,6 +14,7 @@ privilegeStoreContract("InMemoryPrivilegeStore", async () => {
   store.useProjects(() => [...projects.values()]);
   return {
     store,
+    seed: new InMemoryGrantSeeder(grantStore),
     newProject: async ({ orgId = randomUUID() } = {}) => {
       const projectId = randomUUID();
       projects.set(projectId, { id: projectId, orgId });

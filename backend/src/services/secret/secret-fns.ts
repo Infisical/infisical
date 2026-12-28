@@ -238,7 +238,7 @@ export const interpolateSecrets = ({
           }
           const cacheKey = getCacheUniqueKey(environment, secretPath);
           secretCache[cacheKey][secretKey] = referenceValue;
-          expandedValue = expandedValue.replaceAll(interpolationSyntax, referenceValue);
+          expandedValue = expandedValue.replaceAll(interpolationSyntax, () => referenceValue);
         }
 
         if (entities.length > 1) {
@@ -259,7 +259,7 @@ export const interpolateSecrets = ({
           }
           const cacheKey = getCacheUniqueKey(secretReferenceEnvironment, secretReferencePath);
           secretCache[cacheKey][secretReferenceKey] = referenceValue;
-          expandedValue = expandedValue.replaceAll(interpolationSyntax, referenceValue);
+          expandedValue = expandedValue.replaceAll(interpolationSyntax, () => referenceValue);
         }
       }
     }

@@ -85,7 +85,7 @@ export type TCertificateProfileInsert = Omit<
 
 export type TCertificateProfileUpdate = Omit<
   TPkiCertificateProfilesUpdate,
-  "enrollmentType" | "issuerType" | "externalConfigs" | "defaults"
+  "enrollmentType" | "issuerType" | "externalConfigs" | "defaults" | "caId" | "certificatePolicyId"
 > & {
   enrollmentType?: EnrollmentType;
   issuerType?: IssuerType;

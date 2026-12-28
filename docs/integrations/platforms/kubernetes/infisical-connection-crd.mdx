@@ -31,7 +31,7 @@ spec:
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-connection.yaml
 ```
 
@@ -56,7 +56,7 @@ kubectl apply -f infisical-connection.yaml
   - `namespace`: Namespace of the Kubernetes secret containing the CA certificate.
   - `key`: The key within the secret that holds the CA certificate value.
 
-  ```yaml
+  ```yaml inline
   tls:
     caCertificate:
       name: secret-containing-ca-certificate
@@ -69,7 +69,7 @@ kubectl apply -f infisical-connection.yaml
 
 You can check the status of your `InfisicalConnection` resource by inspecting its conditions:
 
-```bash
+```bash inline
 kubectl get infisicalconnection my-infisical-connection -o jsonpath='{.status.conditions}' | jq
 ```
 

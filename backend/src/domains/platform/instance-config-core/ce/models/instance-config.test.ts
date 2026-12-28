@@ -25,6 +25,7 @@ const distinctRecord = (): TInstanceConfigRecord => ({
   encryptedSlackClientId: Buffer.from("slack-client-id"),
   encryptedSlackClientSecret: Buffer.from("slack-client-secret"),
   encryptedSlackSigningSecret: Buffer.from("slack-signing-secret"),
+  slackCommandsEnabled: true,
   encryptedMicrosoftTeamsAppId: Buffer.from("teams-app-id"),
   encryptedMicrosoftTeamsClientSecret: Buffer.from("teams-client-secret"),
   encryptedMicrosoftTeamsBotId: Buffer.from("teams-bot-id"),
@@ -104,7 +105,7 @@ describe("InstanceConfig.toSettings", () => {
 
     // Assert
     expect(keys.filter((key) => key.startsWith("encrypted"))).toEqual([]);
-    expect(keys).toHaveLength(19);
+    expect(keys).toHaveLength(20);
   });
 });
 

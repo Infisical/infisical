@@ -81,6 +81,7 @@ describe("getWebhookPayload: honey-token.triggered", () => {
         ...projectFields,
         type: WebhookType.GENERAL,
         honeyTokenName: "decoy-key",
+        honeyTokenType: "aws",
         eventName: "GetCallerIdentity",
         sourceIp: "203.0.113.4",
         awsRegion: "us-east-1"
@@ -89,10 +90,80 @@ describe("getWebhookPayload: honey-token.triggered", () => {
 
     expect(result.honeyToken).toEqual({
       name: "decoy-key",
+      type: "aws",
       eventName: "GetCallerIdentity",
       sourceIp: "203.0.113.4",
       awsRegion: "us-east-1"
     });
+  });
+
+  test("general payload keeps the AWS-named fields for an OpenAI token", () => {
+    const result = getWebhookPayload({
+      type: WebhookEvents.HoneyTokenTriggered,
+      payload: {
+        ...projectFields,
+        type: WebhookType.GENERAL,
+        honeyTokenName: "decoy-openai-key",
+        honeyTokenType: "openai",
+        eventName: "API key used",
+        sourceIp: "Unknown",
+        awsRegion: ""
+      }
+    }) as { honeyToken: Record<string, unknown> };
+
+    expect(result.honeyToken).toEqual({
+      name: "decoy-openai-key",
+      type: "openai",
+      eventName: "API key used",
+      sourceIp: "Unknown",
+      awsRegion: ""
+    });
+  });
+
+  test("Slack message for an OpenAI token leaves out the AWS fields", () => {
+    const result = getWebhookPayload({
+      type: WebhookEvents.HoneyTokenTriggered,
+      payload: {
+        ...projectFields,
+        type: WebhookType.SLACK,
+        honeyTokenName: "decoy-openai-key",
+        honeyTokenType: "openai",
+        eventName: "API key used",
+        sourceIp: "Unknown",
+        awsRegion: ""
+      }
+    }) as { attachments: { fields: { title: string }[] }[] };
+
+    const titles = result.attachments[0].fields.map((field) => field.title);
+    expect(titles).toContain("Action");
+    expect(titles).not.toContain("AWS Event");
+    expect(titles).not.toContain("AWS Region");
+    expect(titles).not.toContain("Source IP");
+  });
+
+  test("Slack message shows the provider's own details after the action", () => {
+    const result = getWebhookPayload({
+      type: WebhookEvents.HoneyTokenTriggered,
+      payload: {
+        ...projectFields,
+        type: WebhookType.SLACK,
+        honeyTokenName: "decoy-key",
+        honeyTokenType: "aws",
+        eventName: "GetCallerIdentity",
+        sourceIp: "203.0.113.4",
+        awsRegion: "us-east-1",
+        details: [
+          { label: "Source IP", value: "203.0.113.4" },
+          { label: "Region", value: "us-east-1" }
+        ]
+      }
+    }) as { attachments: { fields: { title: string; value: string }[] }[] };
+
+    expect(result.attachments[0].fields.slice(-3)).toEqual([
+      { title: "Action", value: "GetCallerIdentity", short: false },
+      { title: "Source IP", value: "203.0.113.4", short: false },
+      { title: "Region", value: "us-east-1", short: false }
+    ]);
   });
 });
 

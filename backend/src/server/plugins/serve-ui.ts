@@ -108,8 +108,7 @@ export const registerServeUI = async (
           "https://js.hsforms.net",
           "https://js.hs-banner.com",
           "https://js.hs-analytics.net",
-          "https://js.usemessages.com",
-          "https://js.hscollectedforms.net"
+          "https://js.usemessages.com"
         ],
         "frame-src": [
           "https://www.googletagmanager.com",

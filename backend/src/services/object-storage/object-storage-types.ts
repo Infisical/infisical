@@ -1,5 +1,5 @@
 import { ProjectType } from "@app/db/schemas";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 
 export enum ObjectStorageType {
   Default = "default",

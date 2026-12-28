@@ -55,6 +55,7 @@ export const registerIdentityProjectPrivilegeV2Router = async (
         projectId: z.string().min(1).describe(IDENTITY_ADDITIONAL_PRIVILEGE_V2.CREATE.projectId),
         slug: slugSchema({ min: 1, max: 60 }).optional().describe(IDENTITY_ADDITIONAL_PRIVILEGE_V2.CREATE.slug),
         permissions: ProjectPermissionV2Schema.array()
+          .max(500)
           .describe(IDENTITY_ADDITIONAL_PRIVILEGE_V2.CREATE.permission)
           .refine(checkForInvalidPermissionCombination),
         type: z.discriminatedUnion("isTemporary", [
@@ -127,6 +128,7 @@ export const registerIdentityProjectPrivilegeV2Router = async (
       body: z.object({
         slug: slugSchema({ min: 1, max: 60 }).describe(IDENTITY_ADDITIONAL_PRIVILEGE_V2.UPDATE.slug),
         permissions: ProjectPermissionV2Schema.array()
+          .max(500)
           .optional()
           .describe(IDENTITY_ADDITIONAL_PRIVILEGE_V2.UPDATE.privilegePermission)
           .refine(checkForInvalidPermissionCombination),

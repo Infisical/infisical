@@ -25,18 +25,18 @@ For high-volume audit log workloads, ClickHouse provides significant advantages 
 
 Set the `CLICKHOUSE_URL` environment variable in your Infisical backend configuration:
 
-```bash
+```bash inline
 CLICKHOUSE_URL=http(s)://username:password@host:port/database
 ```
 
 Example:
-```bash
+```bash inline
 CLICKHOUSE_URL=http://infisical:mypassword@clickhouse.internal:8123/audit_logs
 ```
 
 That's all that's needed — ClickHouse audit log writes are enabled by default once the URL is set. To customize the table name (default: `audit_logs`):
 
-```bash
+```bash inline
 CLICKHOUSE_AUDIT_LOG_TABLE_NAME=custom_audit_logs
 ```
 

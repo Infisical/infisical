@@ -45,10 +45,21 @@ To be more specific:
   that is set as an [environment variable](/self-hosting/configuration/envars#param-identity-tls-cert-auth-client-certificate-header-key).
 </Accordion>
 
-<Note>
-  Infisical US/EU and dedicated instances are deployed with AWS ALB. TLS Certificate Auth must flow through our ALB mTLS pass-through in order to authenticate.
-  When you're authenticating with TLS Certificate Auth, you must use the port `8443` instead of the default `443`. Example: `https://app.infisical.com:8443/api/v1/auth/tls-cert-auth/login`
-</Note>
+### Base URL for TLS certificate auth
+
+If you use Infisical Cloud or a dedicated instance, your usual Infisical URL doesn't accept client certificates. Send TLS Certificate Auth requests to one of these base URLs instead:
+
+| Instance | Base URL |
+| --- | --- |
+| US Cloud | `https://mtls-us.infisical.com` |
+| EU Cloud | `https://mtls-eu.infisical.com` |
+| Dedicated instance | Your instance's URL with port `8443` |
+
+For example, the login URL on US Cloud is `https://mtls-us.infisical.com/api/v1/auth/tls-cert-auth/login`.
+
+<Warning>
+  TLS Certificate Auth no longer works on port `8443` on US Cloud or EU Cloud. If your client uses port `8443`, change its URL to the base URL for your region. You don't need to change your certificates or the identity's settings.
+</Warning>
 
 ## Guide
 
@@ -102,10 +113,10 @@ Here's some information about each field:
   - **Bare entries** (no prefix) are treated as **DNS** names, e.g. `svc.example.com`. DNS and email matching is case-insensitive; URI and IP values are matched exactly.
 
   When both Allowed Common Names and Allowed Subject Alternative Names are set, the certificate must satisfy both checks. Leave empty to skip SAN validation.
-- **Access Token TTL (default is `2592000` equivalent to 30 days):** The lifetime for an access token in seconds. This value will be referenced at renewal time.
-- **Access Token Max TTL (default is `2592000` equivalent to 30 days):** The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.
-- **Access Token Max Number of Uses (default is `0`):** The maximum number of times that an access token can be used; a value of `0` implies an infinite number of uses.
-- **Access Token Trusted IPs:** The IPs or CIDR ranges that access tokens can be used from. By default, each token is given the `0.0.0.0/0`, allowing usage from any network address.
+- **Access Token TTL** (default is 30 days): The time an access token stays valid after it's issued or renewed
+- **Access Token Max TTL** (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued
+- **Access Token Max Number of Uses** (default is `0`): The maximum number of times that an access token can be used; a value of `0` implies an infinite number of uses
+- **Access Token Trusted IPs**: The IPs or CIDR ranges that access tokens can be used from (by default `0.0.0.0/0`, which allows any network address)
 
 <Note>
   If your CA restricts the namespace it may certify through the X.509 **name constraints** extension,
@@ -141,7 +152,7 @@ To access the Infisical API as the identity, you need to send a TLS request to `
 
 Below is an example of how you can authenticate with Infisical using NodeJS.
 
-```javascript
+```javascript inline
 const fs = require("fs");
 const https = require("https");
 const axios = require("axios");
@@ -150,7 +161,7 @@ try {
   const clientCertificate = fs.readFileSync("client-cert.pem", "utf8");
   const clientKeyCertificate = fs.readFileSync("client-key.pem", "utf8");
 
-  const infisicalUrl = "https://app.infisical.com:8443"; // or your self-hosted Infisical URL
+  const infisicalUrl = "https://mtls-us.infisical.com"; // For EU Cloud, use https://mtls-eu.infisical.com. If you self-host Infisical, use your instance's URL.
   const identityId = "<your-identity-id>";
 
   // Create HTTPS agent with client certificate and key
@@ -195,7 +206,7 @@ With binding enabled:
 
 The client must present its certificate on every API call, not only on login. A custom client using the [login example](#accessing-the-infisical-api-with-the-identity) must reuse the same HTTPS agent for its later API calls. The [Infisical Issuer for cert-manager](/documentation/platform/pki/guides/applications/k8s-cert-manager-issuer) supports this through the `tlsCert` method.
 
-On Infisical Cloud, send every API request made with a bound token to port `8443`, for example `https://app.infisical.com:8443`. Requests on port `443` carry no client certificate and are rejected.
+If you use Infisical Cloud or a dedicated instance, send every API request made with a bound token to the [base URL for TLS Certificate Auth](#base-url-for-tls-certificate-auth). Your usual Infisical URL rejects bound tokens because it doesn't accept client certificates.
 
 Turning the setting on revokes the identity's existing TLS Certificate Auth tokens, which were issued without a binding. Tokens issued while the setting was on stay bound until they expire, even after it's turned off.
 
@@ -212,7 +223,7 @@ ALL TLS cert [login](/api-reference/endpoints/tls-cert-auth/login) requests **MU
 
 When **Bind Access Tokens to Client Certificate** is enabled on any identity, the proxy must set the header on **every** API request, not only on the login endpoint. Otherwise bound tokens are rejected on every request after login.
 
-```nginx
+```nginx inline
 server {
     listen 443 ssl;
     ssl_certificate /etc/nginx/tls/server.crt;

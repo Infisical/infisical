@@ -5,12 +5,14 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField
 } from "@app/hooks/api/agentVault";
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
+import { BLANK_OAUTH_VARIABLE_FORM, oauthVariableFormValuesOf } from "../oauthVariableForm";
 import {
   buildCreateServiceRequest,
   buildListMcpToolsRequest,
@@ -18,14 +20,20 @@ import {
   membersClearedNotice
 } from "./serviceRequest";
 import {
+  BLANK_OAUTH_SETTINGS,
   HTTP_METHODS,
   McpToolScope,
+  oauthSettingsFingerprint,
   serviceHookDraftOf,
   TServiceForm,
   UNCHANGED_SECRET
 } from "./serviceSchema";
 
 const SERVER_URL = "https://mcp.linear.app/mcp";
+const OTHER_SERVER_URL = "https://other.example/mcp";
+// What a sign-in started from an MCP form records: its settings and the server URL it was for.
+const authorizedFor = (serverUrl: string, settings = BLANK_OAUTH_VARIABLE_FORM) =>
+  oauthSettingsFingerprint(settings, serverUrl);
 
 const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   serviceType: AgentVaultServiceType.Http,
@@ -36,6 +44,7 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   hosts: ["api.stripe.com"],
   host: "",
   port: "",
+  nativePort: "",
   database: "",
   tlsEnabled: true,
   tlsVerify: true,
@@ -53,7 +62,8 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   username: "",
   secret: "sk_test",
   oauthAuthorizationId: "",
-  oauthAuthorizedUrl: "",
+  oauthSettings: BLANK_OAUTH_VARIABLE_FORM,
+  oauthAuthorizedSettings: "",
   oauthScopes: [],
   oauthUsesVariable: false,
   oauthVariableKey: "",
@@ -62,6 +72,11 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf(null),
   ...overrides
 });
@@ -114,7 +129,8 @@ describe("buildCreateServiceRequest", () => {
       customHeaders: [{ name: "X-Org", prefix: "", value: "acme" }],
       substitutions: [
         { placeholder: "ACCOUNT", value: "acct_1", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -159,14 +175,18 @@ describe("buildCreateServiceRequest", () => {
   });
 
   it("builds an MCP service with the authorization made for its URL", () => {
+    const settings = {
+      ...BLANK_OAUTH_VARIABLE_FORM,
+      clientId: "client-id",
+      clientSecret: "client-secret"
+    };
     expect(
       buildCreateServiceRequest(
         "bundle-1",
         mcpForm({
           oauthAuthorizationId: "auth-1",
-          oauthAuthorizedUrl: SERVER_URL,
-          oauthClientId: "client-id",
-          oauthClientSecret: "client-secret"
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL, settings),
+          oauthSettings: settings
         })
       )
     ).toEqual({
@@ -177,6 +197,7 @@ describe("buildCreateServiceRequest", () => {
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
       customHeaders: [],
+      responseMasking: null,
       credential: { type: AgentVaultCredentialType.OAuth, authorizationId: "auth-1" }
     });
   });
@@ -205,12 +226,36 @@ describe("buildCreateServiceRequest", () => {
     ).not.toHaveProperty("allowedTools");
   });
 
-  it("sends an empty authorization when it was made for another URL", () => {
+  it("saves the settings, to sign in later, rather than an authorization made for another URL", () => {
     const request = buildCreateServiceRequest(
       "bundle-1",
-      mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: "https://other.example/mcp" })
+      mcpForm({
+        oauthAuthorizationId: "auth-1",
+        oauthAuthorizedSettings: authorizedFor(OTHER_SERVER_URL)
+      })
     );
-    expect(request.credential).toMatchObject({ authorizationId: "" });
+    expect(request.credential).toEqual({ type: AgentVaultCredentialType.OAuth });
+  });
+
+  it("saves an MCP server's own sign-in settings without a server URL, which is the service's", () => {
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        mcpForm({
+          oauthSettings: {
+            ...BLANK_OAUTH_VARIABLE_FORM,
+            scopes: "read",
+            clientId: " app ",
+            clientSecret: "s"
+          }
+        })
+      ).credential
+    ).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      clientId: "app",
+      scopes: ["read"],
+      clientSecret: "s"
+    });
   });
 
   it("builds an MCP bearer credential", () => {
@@ -244,6 +289,7 @@ const storedMcp = (credential: TStoredMcp["credential"]): TStoredMcp => ({
   allowedTools: null,
   credential,
   customHeaders: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 });
@@ -267,7 +313,8 @@ const sharedOAuth = storedMcp({
   status: AgentVaultOauthStatus.Connected,
   issuer: "https://mcp.linear.app",
   grantedScopes: [],
-  requiredScopes: []
+  requiredScopes: [],
+  settings: BLANK_OAUTH_SETTINGS
 });
 
 const storedHttp = {
@@ -286,6 +333,7 @@ const storedHttp = {
   },
   customHeaders: [],
   substitutions: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 } satisfies TAgentVaultService;
@@ -326,7 +374,8 @@ describe("buildUpdateServiceRequest", () => {
       customHeaders: [{ id: "h-1", name: "X-Org", prefix: "" }],
       substitutions: [
         { id: "s-1", placeholder: "ACCOUNT", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -357,6 +406,28 @@ describe("buildUpdateServiceRequest", () => {
     });
   });
 
+  it("sends the masking rules, and null once they are all removed", () => {
+    expect(
+      buildUpdateServiceRequest(
+        storedHttp,
+        form({ maskPresets: [AgentVaultResponseMaskingPreset.Email], maskJsonKeys: ["serial"] })
+      ).responseMasking
+    ).toEqual({
+      presets: [AgentVaultResponseMaskingPreset.Email],
+      patterns: [],
+      jsonKeys: ["serial"]
+    });
+    expect(
+      buildUpdateServiceRequest(
+        {
+          ...storedHttp,
+          responseMasking: { presets: [], patterns: ["a+"], jsonKeys: [] }
+        },
+        form()
+      ).responseMasking
+    ).toBeNull();
+  });
+
   it("leaves the OAuth credential out unless a new authorization matches the URL", () => {
     expect(buildUpdateServiceRequest(sharedOAuth, mcpForm())).toEqual({
       serviceId: "service-1",
@@ -366,20 +437,36 @@ describe("buildUpdateServiceRequest", () => {
       serverUrl: SERVER_URL,
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
-      customHeaders: []
+      customHeaders: [],
+      responseMasking: null
     });
     expect(
       buildUpdateServiceRequest(
         sharedOAuth,
-        mcpForm({ oauthAuthorizationId: "auth-2", oauthAuthorizedUrl: "https://other.example/mcp" })
+        mcpForm({
+          oauthAuthorizationId: "auth-2",
+          oauthAuthorizedSettings: authorizedFor(OTHER_SERVER_URL)
+        })
       )
     ).not.toHaveProperty("credential");
     expect(
       buildUpdateServiceRequest(
         sharedOAuth,
-        mcpForm({ oauthAuthorizationId: "auth-2", oauthAuthorizedUrl: SERVER_URL })
+        mcpForm({
+          oauthAuthorizationId: "auth-2",
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL)
+        })
       ).credential
     ).toEqual({ type: AgentVaultCredentialType.OAuth, authorizationId: "auth-2" });
+  });
+
+  it("sends only the MCP sign-in settings an edit changes", () => {
+    expect(
+      buildUpdateServiceRequest(
+        sharedOAuth,
+        mcpForm({ oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, scopes: "read" } })
+      ).credential
+    ).toEqual({ type: AgentVaultCredentialType.OAuth, scopes: ["read"] });
   });
 
   it("clears allowed tools with null, sends a changed list, and never sends them for HTTP", () => {
@@ -417,7 +504,7 @@ describe("buildUpdateServiceRequest", () => {
           headerName: "X-Api-Key",
           headerPrefix: "Token",
           oauthAuthorizationId: "auth-2",
-          oauthAuthorizedUrl: SERVER_URL
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL)
         })
       ).credential
     ).toEqual({ type: AgentVaultCredentialType.OAuth, authorizationId: "auth-2" });
@@ -493,7 +580,10 @@ describe("buildListMcpToolsRequest", () => {
       buildListMcpToolsRequest(
         "project-1",
         undefined,
-        mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL })
+        mcpForm({
+          oauthAuthorizationId: "auth-1",
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL)
+        })
       ).credential
     ).toEqual({ type: AgentVaultCredentialType.OAuth, authorizationId: "auth-1" });
     expect(buildListMcpToolsRequest("project-1", bearerMcp, mcpForm())).not.toHaveProperty(
@@ -542,7 +632,10 @@ describe("member-provided MCP credentials", () => {
     expect(
       buildCreateServiceRequest(
         "bundle-1",
-        mcpForm({ memberProvidedFields: MEMBER, oauthClientId: " app ", oauthClientSecret: "s" })
+        mcpForm({
+          memberProvidedFields: MEMBER,
+          oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, clientId: " app ", clientSecret: "s" }
+        })
       ).credential
     ).toEqual({
       type: AgentVaultCredentialType.OAuth,
@@ -565,24 +658,31 @@ describe("member-provided MCP credentials", () => {
     });
   });
 
-  it("leaves a member-provided OAuth credential out unless its client changes", () => {
+  it("leaves a member-provided OAuth credential out unless its sign-in changes", () => {
     const service = memberOAuth("app");
-    const update = (overrides: Partial<TServiceForm>) =>
+    const update = (settings: Partial<TServiceForm["oauthSettings"]>) =>
       buildUpdateServiceRequest(
         service,
-        mcpForm({ memberProvidedFields: MEMBER, oauthClientId: "app", ...overrides })
+        mcpForm({
+          memberProvidedFields: MEMBER,
+          oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, clientId: "app", ...settings }
+        })
       ).credential;
     expect(update({})).toBeUndefined();
-    expect(update({ oauthClientSecret: "new" })).toEqual({
+    expect(update({ clientSecret: "new" })).toEqual({
       type: AgentVaultCredentialType.OAuth,
       memberProvidedFields: MEMBER,
-      clientId: "app",
       clientSecret: "new"
     });
-    expect(update({ oauthClientId: "" })).toEqual({
+    expect(update({ clientId: "" })).toEqual({
       type: AgentVaultCredentialType.OAuth,
       memberProvidedFields: MEMBER,
-      registration: "dynamic"
+      clientId: null
+    });
+    expect(update({ scopes: "read" })).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      memberProvidedFields: MEMBER,
+      scopes: ["read"]
     });
   });
 
@@ -590,7 +690,10 @@ describe("member-provided MCP credentials", () => {
     expect(
       buildUpdateServiceRequest(
         memberOAuth(),
-        mcpForm({ oauthAuthorizationId: "auth-1", oauthAuthorizedUrl: SERVER_URL })
+        mcpForm({
+          oauthAuthorizationId: "auth-1",
+          oauthAuthorizedSettings: authorizedFor(SERVER_URL)
+        })
       ).credential
     ).toEqual({
       type: AgentVaultCredentialType.OAuth,
@@ -631,7 +734,10 @@ describe("membersClearedNotice", () => {
     );
     expect(
       membersClearedNotice(
-        mcpForm({ memberProvidedFields: MEMBER, oauthClientId: "other-app" }),
+        mcpForm({
+          memberProvidedFields: MEMBER,
+          oauthSettings: { ...BLANK_OAUTH_VARIABLE_FORM, clientId: "other-app" }
+        }),
         memberOAuth("admin-app")
       )?.description
     ).toBe("Every member's connection will be removed. Each member has to connect again.");
@@ -695,6 +801,20 @@ const postgresForm = (overrides: Partial<TServiceForm> = {}) =>
     secret: "pw",
     ...overrides
   });
+
+const storedClickhouse = {
+  ...storedNativeBase,
+  type: AgentVaultServiceType.Clickhouse,
+  host: "ch.internal",
+  port: 8443,
+  nativePort: 9440,
+  database: "default",
+  tls: { enabled: true, verify: true, ca: null },
+  credential: {
+    type: AgentVaultCredentialType.Basic,
+    memberProvidedFields: []
+  }
+} satisfies TAgentVaultService;
 
 const sshKeyForm = (overrides: Partial<TServiceForm> = {}) =>
   form({
@@ -848,6 +968,314 @@ describe("native service requests", () => {
       tls: { enabled: true, verify: true, ca: "PEM" }
     });
   });
+
+  it("builds a Redis service with TLS and no database", () => {
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        postgresForm({
+          serviceType: AgentVaultServiceType.Redis,
+          name: "cache",
+          port: "6379",
+          database: "ignored",
+          username: "default"
+        })
+      )
+    ).toEqual({
+      accessBundleIds: ["bundle-1"],
+      type: AgentVaultServiceType.Redis,
+      name: "cache",
+      host: "db.internal",
+      port: 6379,
+      tls: { enabled: true, verify: true, ca: null },
+      credential: {
+        type: AgentVaultCredentialType.Basic,
+        username: "default",
+        password: "pw",
+        memberProvidedFields: []
+      }
+    });
+  });
+
+  it("builds a CockroachDB service like a PostgreSQL one", () => {
+    expect(
+      buildCreateServiceRequest(
+        "bundle-1",
+        postgresForm({
+          serviceType: AgentVaultServiceType.Cockroachdb,
+          port: "26257"
+        })
+      )
+    ).toMatchObject({
+      type: AgentVaultServiceType.Cockroachdb,
+      port: 26257,
+      database: "orders",
+      tls: { enabled: true, verify: true, ca: null }
+    });
+  });
+
+  const clickhouseForm = (overrides: Partial<TServiceForm> = {}) =>
+    postgresForm({
+      serviceType: AgentVaultServiceType.Clickhouse,
+      host: "ch.internal",
+      port: "8443",
+      nativePort: " 9440 ",
+      database: "default",
+      ...overrides
+    });
+
+  it("sends a ClickHouse native port on create only when set", () => {
+    expect(buildCreateServiceRequest("bundle-1", clickhouseForm())).toMatchObject({
+      type: AgentVaultServiceType.Clickhouse,
+      port: 8443,
+      nativePort: 9440,
+      database: "default"
+    });
+    expect(
+      buildCreateServiceRequest("bundle-1", clickhouseForm({ nativePort: "" }))
+    ).not.toHaveProperty("nativePort");
+  });
+
+  it("sends a ClickHouse native port on update only when it changed", () => {
+    expect(buildUpdateServiceRequest(storedClickhouse, clickhouseForm())).not.toHaveProperty(
+      "nativePort"
+    );
+    expect(
+      buildUpdateServiceRequest(storedClickhouse, clickhouseForm({ nativePort: "9441" }))
+    ).toMatchObject({ nativePort: 9441 });
+    expect(
+      buildUpdateServiceRequest(storedClickhouse, clickhouseForm({ nativePort: "" }))
+    ).toMatchObject({ nativePort: null });
+    expect(
+      buildUpdateServiceRequest(
+        { ...storedClickhouse, nativePort: null },
+        clickhouseForm({ nativePort: "" })
+      )
+    ).not.toHaveProperty("nativePort");
+    expect(buildUpdateServiceRequest(storedPostgres, postgresForm())).not.toHaveProperty(
+      "nativePort"
+    );
+  });
+});
+
+describe("an HTTP service's own OAuth sign-in", () => {
+  const ownOAuth = (overrides: Partial<TServiceForm> = {}) =>
+    form({
+      credentialType: AgentVaultCredentialType.OAuth,
+      oauthSettings: {
+        ...BLANK_OAUTH_VARIABLE_FORM,
+        serverUrl: "https://api.example.com",
+        scopes: "read write",
+        clientId: "client-1",
+        clientSecret: "secret-1"
+      },
+      ...overrides
+    });
+  const authorized = (data: TServiceForm) => ({
+    ...data,
+    oauthAuthorizationId: "authorization-1",
+    oauthAuthorizedSettings: oauthSettingsFingerprint(data.oauthSettings)
+  });
+  const storedSettings = {
+    serverUrl: "https://api.example.com",
+    issuer: null,
+    authorizationEndpoint: null,
+    tokenEndpoint: null,
+    clientId: "client-1",
+    registration: "manual" as const,
+    tokenEndpointAuthMethod: null,
+    scopes: ["read", "write"],
+    resource: null,
+    clientName: null,
+    redirectUri: null
+  };
+  const storedOwnHttp = {
+    ...storedHttp,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.Connected,
+      issuer: "https://api.example.com",
+      grantedScopes: ["read", "write"],
+      requiredScopes: [],
+      settings: storedSettings
+    }
+  } satisfies TAgentVaultService;
+
+  it("saves the settings and client secret, to sign in later, when it isn't authorized yet", () => {
+    expect(buildCreateServiceRequest(undefined, ownOAuth()).credential).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      serverUrl: "https://api.example.com",
+      clientId: "client-1",
+      scopes: ["read", "write"],
+      clientSecret: "secret-1"
+    });
+  });
+
+  it("sends only the authorization once it is authorized, since it holds the settings it was made with", () => {
+    expect(buildCreateServiceRequest(undefined, authorized(ownOAuth())).credential).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      authorizationId: "authorization-1"
+    });
+  });
+
+  it("drops an authorization made before the settings changed", () => {
+    const stale = {
+      ...authorized(ownOAuth()),
+      oauthSettings: { ...ownOAuth().oauthSettings, scopes: "read" }
+    };
+    expect(buildCreateServiceRequest(undefined, stale).credential).not.toHaveProperty(
+      "authorizationId"
+    );
+  });
+
+  it("keeps the secret out for an app that finishes its own sign-in", () => {
+    const appRedirect = ownOAuth({
+      oauthSettings: {
+        ...ownOAuth().oauthSettings,
+        redirectUri: "https://app.example.com/callback"
+      }
+    });
+    expect(buildCreateServiceRequest(undefined, appRedirect).credential).not.toHaveProperty(
+      "clientSecret"
+    );
+  });
+
+  it("sends only the settings an edit changes, with null for a cleared one", () => {
+    const unchanged = ownOAuth({
+      oauthSettings: { ...oauthVariableFormValuesOf(storedSettings), clientSecret: "" }
+    });
+    expect(buildUpdateServiceRequest(storedOwnHttp, unchanged)).not.toHaveProperty("credential");
+    expect(
+      buildUpdateServiceRequest(storedOwnHttp, {
+        ...unchanged,
+        oauthSettings: { ...unchanged.oauthSettings, scopes: "read", clientId: "" }
+      }).credential
+    ).toEqual({ type: AgentVaultCredentialType.OAuth, clientId: null, scopes: ["read"] });
+  });
+
+  it("sends every setting when a service switches to its own sign-in", () => {
+    expect(buildUpdateServiceRequest(storedHttp, ownOAuth()).credential).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      serverUrl: "https://api.example.com",
+      clientId: "client-1",
+      scopes: ["read", "write"],
+      clientSecret: "secret-1"
+    });
+  });
+});
+
+describe("an HTTP service whose members each sign in", () => {
+  const providerSettings = {
+    ...BLANK_OAUTH_VARIABLE_FORM,
+    serverUrl: "https://api.example.com",
+    scopes: "read"
+  };
+  const memberHttpForm = (overrides: Partial<TServiceForm> = {}) =>
+    form({
+      credentialType: AgentVaultCredentialType.OAuth,
+      secret: "",
+      memberProvidedFields: MEMBER,
+      oauthSettings: providerSettings,
+      ...overrides
+    });
+  const storedMemberHttp = {
+    ...storedHttp,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "member",
+      memberProvidedFields: MEMBER,
+      grantedScopes: [],
+      requiredScopes: [],
+      registration: "dynamic",
+      clientId: null,
+      settings: { ...BLANK_OAUTH_SETTINGS, serverUrl: "https://api.example.com", scopes: ["read"] }
+    }
+  } satisfies TAgentVaultService;
+  const storedOwnHttp = {
+    ...storedHttp,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.Connected,
+      grantedScopes: ["read"],
+      requiredScopes: [],
+      settings: { ...BLANK_OAUTH_SETTINGS, serverUrl: "https://api.example.com", scopes: ["read"] }
+    }
+  } satisfies TAgentVaultService;
+
+  it("creates it with the whole provider and no authorization", () => {
+    expect(buildCreateServiceRequest(undefined, memberHttpForm()).credential).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      memberProvidedFields: MEMBER,
+      serverUrl: "https://api.example.com",
+      scopes: ["read"]
+    });
+  });
+
+  it("never sends a custom redirect URI, and sends a typed client secret", () => {
+    expect(
+      buildCreateServiceRequest(
+        undefined,
+        memberHttpForm({
+          oauthSettings: {
+            ...providerSettings,
+            clientId: "app",
+            clientSecret: "s",
+            redirectUri: "https://app.example.com/callback"
+          }
+        })
+      ).credential
+    ).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      memberProvidedFields: MEMBER,
+      serverUrl: "https://api.example.com",
+      clientId: "app",
+      scopes: ["read"],
+      clientSecret: "s"
+    });
+  });
+
+  it("leaves the credential out of an edit that keeps the members' sign-in, and sends only what changed", () => {
+    expect(buildUpdateServiceRequest(storedMemberHttp, memberHttpForm())).not.toHaveProperty(
+      "credential"
+    );
+    expect(
+      buildUpdateServiceRequest(
+        storedMemberHttp,
+        memberHttpForm({ oauthSettings: { ...providerSettings, scopes: "read write" } })
+      ).credential
+    ).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      memberProvidedFields: MEMBER,
+      scopes: ["read", "write"]
+    });
+  });
+
+  it("sends the whole provider when the admin's own sign-in is handed to the members, and back", () => {
+    expect(buildUpdateServiceRequest(storedOwnHttp, memberHttpForm()).credential).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      memberProvidedFields: MEMBER,
+      serverUrl: "https://api.example.com",
+      scopes: ["read"]
+    });
+    expect(
+      buildUpdateServiceRequest(storedMemberHttp, memberHttpForm({ memberProvidedFields: [] }))
+        .credential
+    ).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      serverUrl: "https://api.example.com",
+      scopes: ["read"],
+      memberProvidedFields: []
+    });
+  });
+
+  it("warns that handing the sign-in to the members removes the admin's connection", () => {
+    expect(membersClearedNotice(memberHttpForm(), storedOwnHttp)).not.toBeNull();
+    expect(membersClearedNotice(memberHttpForm(), storedMemberHttp)).toBeNull();
+  });
 });
 
 describe("OAuth variable credentials", () => {
@@ -866,7 +1294,11 @@ describe("OAuth variable credentials", () => {
     expect(
       buildCreateServiceRequest(
         undefined,
-        form({ credentialType: AgentVaultCredentialType.OAuth, oauthVariableKey: "GDRIVE" })
+        form({
+          credentialType: AgentVaultCredentialType.OAuth,
+          oauthUsesVariable: true,
+          oauthVariableKey: "GDRIVE"
+        })
       ).credential
     ).toEqual({ type: AgentVaultCredentialType.OAuth, variable: "GDRIVE" });
   });
@@ -897,7 +1329,11 @@ describe("OAuth variable credentials", () => {
     expect(
       buildUpdateServiceRequest(
         { ...storedHttp, credential: variableMcp.credential },
-        form({ credentialType: AgentVaultCredentialType.OAuth, oauthVariableKey: "LINEAR" })
+        form({
+          credentialType: AgentVaultCredentialType.OAuth,
+          oauthUsesVariable: true,
+          oauthVariableKey: "LINEAR"
+        })
       )
     ).not.toHaveProperty("credential");
   });
@@ -912,7 +1348,11 @@ describe("OAuth variable credentials", () => {
     expect(
       buildUpdateServiceRequest(
         storedHttp,
-        form({ credentialType: AgentVaultCredentialType.OAuth, oauthVariableKey: "LINEAR" })
+        form({
+          credentialType: AgentVaultCredentialType.OAuth,
+          oauthUsesVariable: true,
+          oauthVariableKey: "LINEAR"
+        })
       ).credential
     ).toEqual({ type: AgentVaultCredentialType.OAuth, variable: "LINEAR" });
     expect(

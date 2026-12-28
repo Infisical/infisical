@@ -14,7 +14,13 @@ export enum PkiSync {
   Imperva = "imperva",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
+  WindowsCertificateStore = "windows-certificate-store",
   NutanixPrismCentral = "nutanix-prism-central"
+}
+
+export enum WindowsCertificateStoreName {
+  My = "My",
+  WebHosting = "WebHosting"
 }
 
 export enum PkiSyncExportFormat {
@@ -43,7 +49,8 @@ export enum HostCommandVariable {
   CertificateFiles = "certificateFiles",
   CommonName = "commonName",
   ExportPassword = "exportPassword",
-  Pkcs12Password = "pkcs12Password"
+  Pkcs12Password = "pkcs12Password",
+  Thumbprint = "thumbprint"
 }
 
 export enum WindowsFileAccess {

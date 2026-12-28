@@ -4,7 +4,9 @@ export enum ProjectMembershipRole {
   Custom = "custom",
   Viewer = "viewer",
   NoAccess = "no-access",
-  KmsCryptographicOperator = "cryptographic-operator"
+  KmsCryptographicOperator = "cryptographic-operator",
+  IacOperator = "iac-operator",
+  IacPlanner = "iac-planner"
 }
 
 export type TGetProjectRolesDTO = {
@@ -35,6 +37,7 @@ export type TOrgRole = {
 
 export type TPermission = {
   conditions?: Record<string, any>;
+  inverted?: boolean;
   action: string | string[];
   subject: string;
 };

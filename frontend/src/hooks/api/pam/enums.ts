@@ -122,7 +122,13 @@ export enum PamPolicyType {
   MaxAccessDuration = "max-access-duration",
   CommandBlocking = "command-blocking",
   OutputMasking = "output-masking",
+  MaxRowsReturned = "max-rows-returned",
   DevicePosture = "device-posture"
+}
+
+export enum PamColumnMaskingMode {
+  MaskListed = "deny",
+  ShowOnlyListed = "allow"
 }
 
 export enum PamOutputMaskingPreset {

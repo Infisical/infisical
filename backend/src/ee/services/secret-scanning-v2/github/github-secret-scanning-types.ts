@@ -1,8 +1,8 @@
 import { PushEvent, Repository } from "@octokit/webhooks-types";
 import { z } from "zod";
 
+import { TGitHubRadarConnection } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
-import { TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
 
 import { GitHubPullRequestEvent } from "./github-secret-scanning-enums";
 import {

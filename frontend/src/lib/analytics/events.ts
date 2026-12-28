@@ -1,3 +1,5 @@
+import type { FeedbackSurveySentProperties } from "./feedback";
+
 export const AnalyticsEvent = {
   SecretsOverviewViewed: "Secrets Overview Viewed",
   SecretsOverviewLoaded: "Secrets Overview Loaded",
@@ -15,13 +17,23 @@ export const AnalyticsEvent = {
   SecretsAddResourceMenuOpened: "Secrets Add Resource Menu Opened",
   SecretsAddResourceActionSelected: "Secrets Add Resource Action Selected",
   ThemePreferenceChanged: "Theme Preference Changed",
-  SignupFlowCompleted: "Signup Flow Completed",
   BillingCancellationReasonSubmitted: "Billing Cancellation Reason Submitted",
   OnboardingResourceClicked: "Onboarding Resource Clicked",
   OnboardingDocumentationClicked: "Onboarding Documentation Clicked",
+  SignupMfaPromptViewed: "Signup MFA Prompt Viewed",
+  SignupMfaPromptResolved: "Signup MFA Prompt Resolved",
   SecretScanningOpened: "Secret Scanning Opened",
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
-  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted"
+  NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
+  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  FeedbackSurveySent: "survey sent",
+  V4SwitchedOn: "V4 Switched On",
+  V4SwitchedOff: "V4 Switched Off",
+  V4DailySession: "V4 Daily Session",
+  V4ShoutViewed: "V4 Shout Viewed",
+  V4ShoutDismissed: "V4 Shout Dismissed",
+  V4WelcomeViewed: "V4 Welcome Viewed",
+  V4WelcomeDismissed: "V4 Welcome Dismissed"
 } as const;
 
 export type OverviewCountBucket = "0" | "1" | "2-5" | "6-20" | "21-100" | "101+";
@@ -103,6 +115,8 @@ export type OverviewFlowProperties = {
   provenance?: "committed" | "pending";
   destination?: "clipboard" | "download" | "environment";
   commitKind?: "single" | "batch";
+  copyTarget?: "name" | "value";
+  copyEntryPoint?: "cell-icon" | "row-menu";
 };
 
 export type OverviewAnnotationType = "comment" | "tags" | "reminder" | "metadata";
@@ -131,7 +145,8 @@ export type SecretsActivationProperties = {
     | "kms"
     | "secret-scanning"
     | "pam"
-    | "agent-vault";
+    | "agent-vault"
+    | "infra-management";
   presentation: "modal" | "card";
   experiment_variant: "control" | "card" | null;
   "$feature/secrets-activation-presentation": "control" | "card" | null;
@@ -233,6 +248,11 @@ type AgentVaultRedirectClickedProperties = {
   action: AgentVaultRedirectAction;
 };
 
+type NativeIntegrationCreationBlockedModalViewedProperties = {
+  projectId: string;
+  projectType: string;
+};
+
 export type SecretApprovalReviewSubmittedProperties = {
   projectId: string;
   mode: "bulk" | "single";
@@ -240,6 +260,24 @@ export type SecretApprovalReviewSubmittedProperties = {
   requestCount: number;
   entryPoint: "request-detail" | "bulk-review-sheet";
   mergeRequested: boolean;
+};
+
+export type V4ExposureReason = "rollout" | "flag" | "rollout-and-flag";
+
+export type V4ShoutProperties = {
+  rolloutBucket: number;
+  rolloutPercentage: number;
+  exposure: V4ExposureReason;
+};
+
+export type SignupMfaPromptEntry = "org-created" | "joined-org";
+
+export type SignupMfaPromptViewedProperties = { entry: SignupMfaPromptEntry };
+
+export type SignupMfaPromptResolvedProperties = {
+  entry: SignupMfaPromptEntry;
+  outcome: "enabled" | "skipped" | "failed";
+  method: "totp" | "webauthn" | "none";
 };
 
 export type OrganizationAnalyticsEventMap = {
@@ -267,20 +305,36 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsAddResourceActionSelected]: SecretsAddResourceActionSelectedProperties;
   [AnalyticsEvent.BillingCancellationReasonSubmitted]: BillingCancellationReasonSubmittedProperties;
   [AnalyticsEvent.OnboardingResourceClicked]: OnboardingResourceClickedProperties;
+  [AnalyticsEvent.SignupMfaPromptViewed]: SignupMfaPromptViewedProperties;
+  [AnalyticsEvent.SignupMfaPromptResolved]: SignupMfaPromptResolvedProperties;
   [AnalyticsEvent.SecretScanningOpened]: SecretScanningOpenedProperties;
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
+  [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
   [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.FeedbackSurveySent]: FeedbackSurveySentProperties;
+  [AnalyticsEvent.V4SwitchedOn]: V4SwitchedProperties;
+  [AnalyticsEvent.V4SwitchedOff]: V4SwitchedProperties;
+  [AnalyticsEvent.V4DailySession]: Record<string, never>;
+  [AnalyticsEvent.V4ShoutViewed]: V4ShoutProperties;
+  [AnalyticsEvent.V4ShoutDismissed]: V4ShoutProperties;
+  [AnalyticsEvent.V4WelcomeViewed]: Record<string, never>;
+  [AnalyticsEvent.V4WelcomeDismissed]: Record<string, never>;
 };
 
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
 
-export type ThemePreferenceChangedProperties = {
-  source: "command-menu" | "navbar-toggle" | "profile-menu";
-  theme: "dark" | "light" | "system";
-  resolvedTheme: "dark" | "light";
+export type UiVersion = "v4";
+
+export type V4SwitchSource = "settings-card" | "account-menu" | "top-bar" | "shout" | "other";
+
+export type V4SwitchedProperties = {
+  source: V4SwitchSource;
+  // True when the person had not chosen a UI and the default-to-v4 cohort was showing them v4.
+  defaulted: boolean;
 };
 
-export type SignupFlowCompletedProperties = {
-  signupMethod: "email" | "sso";
-  signupFlowVariant: "control" | "test" | "unassigned";
+export type ThemePreferenceChangedProperties = {
+  source: "command-menu" | "navbar-toggle" | "personal-settings" | "profile-menu";
+  theme: "dark" | "light" | "system";
+  resolvedTheme: "dark" | "light";
 };

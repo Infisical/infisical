@@ -99,6 +99,19 @@ const claimConflict = (what: string) =>
     message: `The ${what} was set by another request while this one was running. Retry the request.`
   });
 
+// An update can replace an external key's provider inputs (an Azure vault change) after a data key was wrapped under
+// the old ones, and it is only proven on the project keys stored before it. Call before storing such a data key: the
+// row lock makes the two take turns, and the one that comes second sees the other and gives up.
+const assertWrappedUnderStoredInputs = async (stores: TKmsCoreStores, wrappedBy: KmsKey) => {
+  if (!wrappedBy.isExternal) return;
+  const stored = await stores.kmsKeyStore.findForUpdate(wrappedBy.id);
+  if (!stored?.hasSameProviderInputsAs(wrappedBy)) {
+    throw new StateConflictError({
+      message: `The external KMS with ID '${wrappedBy.id}' was changed while this request was running. Retry the request.`
+    });
+  }
+};
+
 const claimedKeyId = (keyId: string | null, what: string): string => {
   if (!keyId) throw claimConflict(what);
   return keyId;
@@ -228,6 +241,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
     return this.transactionRunner.run(async ({ stores, tx }) => {
       this.evictAfterCommit(tx, projectId);
       if (isNewKey) await stores.kmsKeyStore.insert(target);
+      else await assertWrappedUnderStoredInputs(stores, target);
       const expectedKmsKeyId = projectKey.switchTo(target.id, sealed);
       if (!(await stores.projectKeyStore.switchKey(projectKey, expectedKmsKeyId))) {
         throw new StateConflictError({
@@ -427,6 +441,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
       };
       const fresh = await access.find(stores);
       if (fresh.hasDataKey()) return adopt(fresh);
+      await assertWrappedUnderStoredInputs(stores, kmsKey);
       fresh.assignDataKey(sealed);
       if (await access.claimDataKey(stores, fresh)) return { owner: fresh, wrappedBy: kmsKey, adopted: false };
 

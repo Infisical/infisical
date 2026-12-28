@@ -1,7 +1,6 @@
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnectionAuthDeps, TGcpConnectionForAuth } from "@app/services/app-connection/gcp/gcp-connection-types";
+import { GcpClient, TGcpClientDeps, TGcpConnectionForAuth } from "@app/domains/platform/app-connections/ce/module";
 
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
 
-export const getGcpAccessToken = async (pkiSync: TPkiSyncWithCredentials, authDeps: TGcpConnectionAuthDeps) =>
-  getGcpConnectionAuthToken(pkiSync.connection as unknown as TGcpConnectionForAuth, authDeps);
+export const getGcpAccessToken = async (pkiSync: TPkiSyncWithCredentials, authDeps: TGcpClientDeps) =>
+  new GcpClient(pkiSync.connection as unknown as TGcpConnectionForAuth, authDeps).getAccessToken();

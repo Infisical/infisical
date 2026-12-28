@@ -12,6 +12,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/aws"
 	"github.com/Infisical/infisical/tests/fakes/cloudflare"
 	"github.com/Infisical/infisical/tests/fakes/dnsmadeeasy"
+	"github.com/Infisical/infisical/tests/fakes/oauth"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
@@ -173,6 +174,30 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 		issued := up.State(t).Issued
 		require.Len(t, issued, 1)
 		require.Equal(t, pki.ParseLeaf(t, issued[0].PEM).Raw, cert.Raw)
+	})
+
+	t.Run("should issue from a Google Cloud CA Service pool for the CSR's key", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca := pki.NewGcpCasCA(t, proj, oauth.GCPCaPool{})
+		p := newAcmeProfileFrom(t, tn, proj, ca.CA, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
+		site := siteName{newSite(t, tn)}
+		name := site.Name("www")
+		c, o := readyOrder(t, p, site, name)
+
+		// Action
+		cert := issue(t, c, o, newCSR(t, name, name), upstreamIssuance)
+
+		// Assert
+		require.Equal(t, []string{name}, cert.DNSNames)
+		state := ca.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		require.Equal(t, http.StatusOK, state.Creates[0].Status)
+		require.Equal(t, []string{name}, state.Creates[0].Config.SubjectConfig.SubjectAltName.DNSNames)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[0].Certificate].PemCertificate).Raw, cert.Raw)
 	})
 
 	t.Run("should refuse a CSR whose names the policy does not allow, before ordering upstream", func(t *testing.T) {

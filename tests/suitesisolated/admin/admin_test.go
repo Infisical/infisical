@@ -166,9 +166,9 @@ func TestAdminOrganizations_Delete(t *testing.T) {
 
 func TestAdminConfig_Read(t *testing.T) {
 	h := harness.From(t)
-	private := []string{"instanceId", "adminIdentityIds", "fipsEnabled"}
+	private := []string{"instanceId", "adminIdentityIds"}
 
-	t.Run("should hide private config fields from a tenant admin", func(t *testing.T) {
+	t.Run("should hide private config fields from a tenant admin but show whether FIPS is on", func(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 
@@ -177,12 +177,13 @@ func TestAdminConfig_Read(t *testing.T) {
 
 		// Assert
 		require.Contains(t, got, "enabledLoginMethods")
+		require.Contains(t, got, "fipsEnabled")
 		for _, field := range private {
 			require.NotContains(t, got, field)
 		}
 	})
 
-	t.Run("should hide private config fields from an anonymous caller", func(t *testing.T) {
+	t.Run("should hide private config fields and whether FIPS is on from an anonymous caller", func(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 
@@ -191,12 +192,13 @@ func TestAdminConfig_Read(t *testing.T) {
 
 		// Assert
 		require.Contains(t, got, "allowSignUp")
+		require.NotContains(t, got, "fipsEnabled")
 		for _, field := range private {
 			require.NotContains(t, got, field)
 		}
 	})
 
-	t.Run("should show private config fields to the instance admin", func(t *testing.T) {
+	t.Run("should show private config fields and whether FIPS is on to the instance admin", func(t *testing.T) {
 		// Setup
 		admin := h.InstanceAdmin(t)
 
@@ -204,6 +206,7 @@ func TestAdminConfig_Read(t *testing.T) {
 		got := config(t, admin.API)
 
 		// Assert
+		require.Contains(t, got, "fipsEnabled")
 		for _, field := range private {
 			require.Contains(t, got, field)
 		}

@@ -6,6 +6,22 @@ description: "Learn how to configure a Cloudflare Connection for Infisical."
 
 Infisical supports connecting to Cloudflare using API tokens and Account ID for secure access to your Cloudflare services.
 
+## API token permissions
+
+The API token needs **Account** - **Account Settings** - **Read** for Infisical to validate the connection, plus the permissions for each integration you'll use the connection for:
+
+| Integration | Permissions to add |
+| --- | --- |
+| [Cloudflare Workers sync](/integrations/secret-syncs/cloudflare-workers) | **Account** - **Workers Scripts** - **Edit** |
+| [Cloudflare Pages sync](/integrations/secret-syncs/cloudflare-pages) | **Account** - **Cloudflare Pages** - **Edit** |
+| [Cloudflare Secrets Store sync](/integrations/secret-syncs/cloudflare-secrets-store) | **Account** - **Secrets Store** - **Edit** |
+| [ACME DNS verification](/documentation/platform/pki/ca/acme-ca) | **Zone** - **DNS** - **Edit** |
+| [Certificate sync (Custom SSL)](/documentation/platform/pki/applications/certificate-syncs/cloudflare-custom-certificate) | **Zone** - **SSL and Certificates** - **Edit** |
+| [Cloudflare API Token rotation](/documentation/platform/secret-rotation/cloudflare-api-token) | **Account** - **API Tokens** - **Edit** |
+| [Cloudflare R2 Access Key rotation](/documentation/platform/secret-rotation/cloudflare-r2-access-key) | **Account** - **API Tokens** - **Edit** and **Account** - **Workers R2 Storage** - **Read** |
+
+The connection also needs your Cloudflare Account ID. The [steps that follow](#configure-api-token-and-account-id-for-infisical) show where to add each permission and where to find the Account ID.
+
 ## Configure API token and account ID for Infisical
 
 <Steps>

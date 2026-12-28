@@ -53,13 +53,13 @@ People can open a terminal in the browser or connect through the CLI. To learn h
 
 The CLI opens a shell on the server:
 
-```bash
+```bash inline
 infisical pam access <folder>/<account>
 ```
 
 To run one command instead of opening a shell, put the command after `--`:
 
-```bash
+```bash inline
 infisical pam access <folder>/<account> -- systemctl status nginx
 ```
 
@@ -67,8 +67,8 @@ To use your own SSH client, or to copy files with `scp`, `sftp`, or `rsync`, add
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="SSH certificate auth" icon="key" href="/documentation/platform/pam/guides/ssh-certificate-auth">
     Let people connect to SSH servers with short-lived certificates instead of stored credentials.
   </Card>
-</CardGroup>
+</Columns>

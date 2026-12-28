@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TGitLabConnection } from "@app/services/app-connection/gitlab";
+import { TGitLabConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateGitLabSyncSchema, GitLabSyncListItemSchema, GitLabSyncSchema } from "./gitlab-sync-schemas";
 

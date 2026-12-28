@@ -1,5 +1,5 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import type { TRotatableType, TSqlRotatableType, TWindowsRotatableType } from "../pam-account/pam-account-schemas";
 import {
@@ -71,13 +71,16 @@ export const withGatewayRetry = async (
 // PamAccountType -> AppConnection, so we can reuse the per-dialect ALTER statement map keyed by AppConnection.
 export const PAM_ROTATION_APP_MAP: Record<
   TSqlRotatableType,
-  AppConnection.Postgres | AppConnection.MySql | AppConnection.MsSql | AppConnection.OracleDB
+  | AppConnectionProvider.Postgres
+  | AppConnectionProvider.MySql
+  | AppConnectionProvider.MsSql
+  | AppConnectionProvider.OracleDB
 > = {
-  [PamAccountType.Postgres]: AppConnection.Postgres,
-  [PamAccountType.CockroachDB]: AppConnection.Postgres,
-  [PamAccountType.MySQL]: AppConnection.MySql,
-  [PamAccountType.MsSQL]: AppConnection.MsSql,
-  [PamAccountType.OracleDB]: AppConnection.OracleDB
+  [PamAccountType.Postgres]: AppConnectionProvider.Postgres,
+  [PamAccountType.CockroachDB]: AppConnectionProvider.Postgres,
+  [PamAccountType.MySQL]: AppConnectionProvider.MySql,
+  [PamAccountType.MsSQL]: AppConnectionProvider.MsSql,
+  [PamAccountType.OracleDB]: AppConnectionProvider.OracleDB
 };
 
 export enum PamRotationReadinessIssue {

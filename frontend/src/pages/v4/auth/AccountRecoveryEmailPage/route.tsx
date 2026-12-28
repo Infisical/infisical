@@ -1,0 +1,9 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { AccountRecoveryEmailPage } from "./AccountRecoveryEmailPage";
+
+export const Route = createFileRoute("/_v4-auth/account-recovery")({
+  component: AccountRecoveryEmailPage,
+  pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

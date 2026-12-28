@@ -211,6 +211,18 @@ export type TFnSecretBulkInsert = {
   folderId: string;
   orgId: string;
   tx?: Knex;
+  // Only for values a provider generated after it already changed the credential (secret rotation): refusing them
+  // for folder size would leave the provider and the stored secret out of sync with nothing to undo it, so the folder
+  // limit is skipped and the value limit never goes below PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES.
+  providerGeneratedValues?: boolean;
+  // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
+  // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
+  deferFolderSizeCheck?: boolean;
+  // Only for secret replication, whose values are copies of secrets already stored in their own folders and checked
+  // there. A replica holds a folder plus everything it imports, so it can pass the folder limit while every source is
+  // within it, and refusing a sync would also roll back its deletes and updates, leaving a secret deleted or rotated
+  // at the source readable through the replica. Skips the value and the folder limit.
+  replicatedValues?: boolean;
   commitChanges?: TCommitResourceChangeDTO[];
   inputSecrets: Array<
     Omit<TSecretsV2Insert, "folderId" | "metadata" | "secretValueBlindIndex" | "secretValueOrgBlindIndex"> & {
@@ -222,7 +234,10 @@ export type TFnSecretBulkInsert = {
     }
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany">;
-  secretDAL: Pick<TSecretV2BridgeDALFactory, "insertMany" | "upsertSecretReferences" | "find">;
+  secretDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "insertMany" | "upsertSecretReferences" | "find" | "sumSecretBytesInFolder"
+  >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "find">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
@@ -259,7 +274,10 @@ export type TFnSecretBulkUpdate = {
     };
   }[];
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
-  secretDAL: Pick<TSecretV2BridgeDALFactory, "bulkUpdate" | "upsertSecretReferences" | "find"> &
+  secretDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "bulkUpdate" | "upsertSecretReferences" | "find" | "sumSecretBytesInFolder"
+  > &
     Partial<Pick<TSecretV2BridgeDALFactory, "bulkUpdateById">>;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
@@ -271,8 +289,21 @@ export type TFnSecretBulkUpdate = {
     type: string;
     actorId?: string;
   };
-  tx?: Knex;
+  // Required because the folder size check runs after the update and relies on the rollback to undo it.
+  tx: Knex;
   commitChanges?: TCommitResourceChangeDTO[];
+  // Only for values a provider generated after it already changed the credential (secret rotation): refusing them
+  // for folder size would leave the provider and the stored secret out of sync with nothing to undo it, so the folder
+  // limit is skipped and the value limit never goes below PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES.
+  providerGeneratedValues?: boolean;
+  // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
+  // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
+  deferFolderSizeCheck?: boolean;
+  // Only for secret replication, whose values are copies of secrets already stored in their own folders and checked
+  // there. A replica holds a folder plus everything it imports, so it can pass the folder limit while every source is
+  // within it, and refusing a sync would also roll back its deletes and updates, leaving a secret deleted or rotated
+  // at the source readable through the replica. Skips the value and the folder limit.
+  replicatedValues?: boolean;
 };
 
 export type TFnSecretBulkDelete = {
@@ -327,6 +358,7 @@ export type TFnSecretMove = {
     | "bulkUpdate"
     | "bulkUpdateById"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "updateById"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"
@@ -349,6 +381,8 @@ export type TFnSecretMoveResult = {
   isDestinationUpdated: boolean;
   sourceFolder: TMoveSecretResolvedFolder;
   destinationFolder: TMoveSecretResolvedFolder;
+  // Syncs for folders whose references the move rewrote, sent with the other side effects after commit.
+  referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
 };
 
 export type TFnSecretMoveInTransaction = Omit<TFnSecretMove, "permission" | "actor" | "actorId" | "actorOrgId"> &

@@ -1,10 +1,13 @@
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import forge from "node-forge";
 import * as pkijs from "pkijs";
 
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
@@ -13,8 +16,11 @@ import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   assertCertificateNotRevoked,
+  assertSignatureAlgorithmsMatch,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
+  containsCompositeCertificate,
+  extractCertificateAlgorithms,
   extractCertificateFields,
   extractExternallyIssuedCertificateFields,
   generatePkcs12FromCertificate,
@@ -24,11 +30,17 @@ import {
   normalizePemText,
   normalizeThumbprint,
   parseCertificateBody,
-  parsePemCertificateChain,
+  Pkcs12KeyEncryption,
   resolveCertificateStatus,
   resolveCurrentCertificateStatus
 } from "./certificate-fns";
-import { CertExtendedKeyUsage, CertKeyUsage, CertStatus } from "./certificate-types";
+import {
+  CertExtendedKeyUsage,
+  CertKeyAlgorithm,
+  CertKeyUsage,
+  CertSignatureAlgorithm,
+  CertStatus
+} from "./certificate-types";
 
 describe("normalizeThumbprint", () => {
   const sha1Hex = "a".repeat(40);
@@ -794,6 +806,66 @@ describe("generatePkcs12FromCertificate", () => {
     await expect(readWithPkijs(pfx, "Wrong-Password-1")).rejects.toThrow();
   });
 
+  test("encrypts the key with 3DES when asked, for Windows Server 2016 and earlier, and changes nothing else", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+    const params = {
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    };
+
+    const pfxBytes = await generatePkcs12FromCertificate({ ...params, keyEncryption: Pkcs12KeyEncryption.TripleDes });
+
+    const legacy = await readWithPkijs(pfxBytes, PASSWORD);
+    expect(legacy.shroudedKey.encryptionAlgorithm.algorithmId, "pbeWithSHAAnd3-KeyTripleDES-CBC").toBe(
+      "1.2.840.113549.1.12.1.3"
+    );
+    const pbeParams = legacy.shroudedKey.encryptionAlgorithm.algorithmParams as asn1js.Sequence;
+    const [salt, iterations] = pbeParams.valueBlock.value as [asn1js.OctetString, asn1js.Integer];
+    expect(salt.valueBlock.valueHexView.byteLength).toBe(8);
+    expect(iterations.valueBlock.valueDec).toBe(2048);
+    expect(legacy.pfx.macData?.mac.digestAlgorithm.algorithmId).toBe(pkijs.id_sha1);
+    expect(legacy.pfx.macData?.iterations).toBe(2048);
+    expect(legacy.decryptKeyWithOpenSsl()).toEqual(leaf.pkcs8);
+
+    const current = await readWithPkijs(await generatePkcs12FromCertificate(params), PASSWORD);
+    expect(current.shroudedKey.encryptionAlgorithm.algorithmId).toBe("1.2.840.113549.1.5.13");
+    expect(legacy.certificateDers).toEqual([derOf(leaf.pem), derOf(ca.pem)]);
+    expect(legacy.certificateDers).toEqual(current.certificateDers);
+    expect(legacy.keyLocalKeyId).toEqual(current.keyLocalKeyId);
+    expect(legacy.keyFriendlyName).toBe("leaf");
+  });
+
+  test("a 3DES key bag and its MAC both take the password from node-forge, so a password UTF-8 can't carry still opens it", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+    const password = "Passw0rd-\ud800-€";
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: "",
+      privateKey: leaf.privateKey,
+      password,
+      alias: "",
+      keyEncryption: Pkcs12KeyEncryption.TripleDes
+    });
+
+    const p12 = forge.pkcs12.pkcs12FromAsn1(
+      forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary"))),
+      true,
+      password
+    );
+    const forgeKey = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[
+      forge.pki.oids.pkcs8ShroudedKeyBag
+    ]?.[0].key as forge.pki.rsa.PrivateKey;
+    expect(createPrivateKey(forge.pki.privateKeyToPem(forgeKey)).export({ format: "der", type: "pkcs8" })).toEqual(
+      leaf.pkcs8
+    );
+  });
+
   test("can be read by node-forge when the password has an unpaired surrogate, which UTF-8 can't carry", async () => {
     const ca = await makeCa("rsa");
     const leaf = await issueRsaLeaf(ca);
@@ -960,5 +1032,86 @@ describe("generatePkcs12FromCertificate", () => {
         alias: "leaf"
       })
     ).rejects.toThrow("Password is required for PKCS12 keystore generation");
+  });
+});
+
+describe("assertSignatureAlgorithmsMatch", () => {
+  test("refuses a certificate whose outer signature algorithm differs from the signed one", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=Signer",
+      serialNumber: "01",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(certificate.rawData, Certificate);
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const relabelled = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(() => assertSignatureAlgorithmsMatch([certificate])).not.toThrow();
+    expect(() => assertSignatureAlgorithmsMatch([certificate, relabelled])).toThrow(BadRequestError);
+  });
+
+  test("refuses a certificate with NULL parameters on matching composite signature algorithms or composite public key", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const base = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=Composite",
+      serialNumber: "02",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asnNull = new Uint8Array([0x05, 0x00]).buffer;
+
+    const withSigParams = AsnConvert.parse(base.rawData, Certificate);
+    withSigParams.tbsCertificate.signature = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    withSigParams.signatureAlgorithm = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    expect(() =>
+      assertSignatureAlgorithmsMatch([new x509.X509Certificate(AsnConvert.serialize(withSigParams))])
+    ).toThrow(BadRequestError);
+
+    const withSpkiParams = AsnConvert.parse(base.rawData, Certificate);
+    withSpkiParams.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    expect(() =>
+      assertSignatureAlgorithmsMatch([new x509.X509Certificate(AsnConvert.serialize(withSpkiParams))])
+    ).toThrow(BadRequestError);
+  });
+
+  test("identifies composite key and signature algorithms by OID without PQC OpenSSL registration", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const base = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=CompositeOID",
+      serialNumber: "03",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(base.rawData, Certificate);
+    asn.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.tbsCertificate.signature = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const compositeCert = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(extractCertificateAlgorithms(compositeCert)).toEqual({
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+    expect(containsCompositeCertificate(compositeCert.toString("pem"))).toBe(true);
   });
 });

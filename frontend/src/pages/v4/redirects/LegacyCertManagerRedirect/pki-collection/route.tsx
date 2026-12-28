@@ -1,0 +1,10 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { LegacyPkiCollectionRedirect } from "../LegacyCertManagerRedirect";
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/cert-manager/pki-collections/$collectionId"
+)({
+  component: LegacyPkiCollectionRedirect,
+  errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
+});

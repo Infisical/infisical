@@ -12,14 +12,14 @@ Infisical Cloud operates from multiple regions. If your infrastructure has stric
 
 <Tabs>
   <Tab title="US Region">
-    ```
+    ```text inline
     3.215.209.139
     100.55.172.40
     ```
   </Tab>
   
   <Tab title="EU Region">
-    ```
+    ```text inline
     3.72.169.163
     51.102.78.137
     ```
@@ -36,6 +36,8 @@ These IP addresses are static and managed by Infisical. Any changes will be comm
 
 ## What connects from these addresses
 
-Anything Infisical Cloud reaches over the internet: app connections, dynamic secrets, secret rotation, and secret syncs. Allowing these addresses is what lets those features reach a target that would otherwise refuse the connection.
+Anything Infisical Cloud reaches over the internet: app connections, dynamic secrets, secret rotation, secret syncs, and the Agent Vault [managed MCP gateway](/documentation/platform/agent-vault/mcp-gateways#managed-mcp-gateway), which calls MCP servers and [hooks](/documentation/platform/agent-vault/hooks). Allowing these addresses is what lets those features reach a target that would otherwise refuse the connection.
+
+Every Infisical Cloud customer shares these addresses. Don't trust a request only because it comes from one of them. Check the credential or signature the request carries as well, such as a hook request's [signature](/documentation/platform/agent-vault/hooks#verify-the-signature).
 
 Features that run work on your side of the network need a [gateway](/documentation/platform/gateways/overview) instead, and allowing these addresses does nothing for them. That covers PAM sessions, HSM, ADCS, and discovery.

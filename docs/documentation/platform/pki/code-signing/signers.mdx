@@ -14,7 +14,7 @@ You'll typically have one Signer per real-world signing concern, such as `mobile
 
 ## What's in a signer?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Certificate" icon="award">
     The X.509 code-signing certificate the Signer uses, backed by an internal or external CA.
   </Card>
@@ -27,7 +27,7 @@ You'll typically have one Signer per real-world signing concern, such as `mobile
   <Card title="Activity" icon="history">
     Audit trail of every successful, failed, and denied signing operation.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Signer roles
 
@@ -253,7 +253,7 @@ To sign with a Signer, pick the integration that matches your tooling:
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="DigiCert" icon="shield-check" href="/documentation/platform/pki/guides/code-signing/digicert-code-signing">
     Issue a signer's certificate from DigiCert CertCentral with an HSM-backed key.
   </Card>
@@ -269,4 +269,4 @@ To sign with a Signer, pick the integration that matches your tooling:
   <Card title="Windows KSP" icon="windows" iconType="brands" href="/documentation/platform/pki/code-signing/windows-ksp">
     Sign with native `signtool` on Windows.
   </Card>
-</CardGroup>
+</Columns>

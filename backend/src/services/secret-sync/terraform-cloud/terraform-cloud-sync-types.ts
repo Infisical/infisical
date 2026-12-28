@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TTerraformCloudConnection } from "@app/services/app-connection/terraform-cloud";
+import { TTerraformCloudConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateTerraformCloudSyncSchema,

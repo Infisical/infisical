@@ -1,13 +1,12 @@
 import * as x509 from "@peculiar/x509";
 
-import { ProjectType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
+import {
+  PkiResourcePermissionActions,
+  TPkiResourcePermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  TProjectPermissionService
-} from "@app/domains/platform/projects/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -28,6 +27,7 @@ import {
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TCertificateAuthorityCrlServiceFactory } from "./certificate-authority-crl-types";
@@ -44,7 +44,7 @@ type TCertificateAuthorityCrlServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
   licenseService: TLicenseService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
@@ -60,7 +60,7 @@ export const certificateAuthorityCrlServiceFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  projectPermissionService,
+  pkiResourcePermissionService,
   licenseService,
   caKeySourceService,
   keyStore,
@@ -106,15 +106,14 @@ export const certificateAuthorityCrlServiceFactory = ({
     });
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action: PkiResourcePermissionActions.Read
     });
 
     const caCrls = await certificateAuthorityCrlDAL.find({ caId: ca.id }, { sort: [["createdAt", "desc"]] });
@@ -157,16 +156,14 @@ export const certificateAuthorityCrlServiceFactory = ({
       throw caNotFoundError(caId);
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await assertPkiResourceAccess({
+      pkiResourcePermissionService,
       actor,
       projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Edit,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action: PkiResourcePermissionActions.Edit
     });
 
     if (!(await isCaCrlAllowed({ orgId: project.orgId, licenseService }))) {

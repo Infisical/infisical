@@ -69,4 +69,5 @@ export type TListAccessibleAccountsDTO = {
   search?: string;
   folderId?: string;
   accountType?: string;
+  accountId?: string;
 };

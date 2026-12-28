@@ -31,7 +31,7 @@ Each account assumes one IAM role. The role's trust policy lets Infisical assume
   <Step>
     In AWS, create an IAM role, such as `infisical-pam-readonly`, with the following trust policy:
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [{
@@ -102,7 +102,7 @@ AWS limits the credentials that Infisical gets for the role to one hour. A sessi
 
 To learn how to launch a session, see [Connect to an account](/documentation/platform/pam/accounts/connect). In the browser, the session opens the AWS Management Console, signed in as the role. In the CLI, the command for the account is:
 
-```bash
+```bash inline
 infisical pam access <folder>/<account>
 ```
 
@@ -110,7 +110,7 @@ infisical pam access <folder>/<account>
   <Tab title="Without a Gateway">
     The CLI writes temporary credentials to `~/.aws/credentials` as a profile named `infisical-pam/<folder>/<account>`. Pass the profile to the AWS CLI, or set `AWS_PROFILE` to use it for every command:
 
-    ```bash
+    ```bash inline
     export AWS_PROFILE="infisical-pam/<folder>/<account>"
     aws sts get-caller-identity
     ```
@@ -120,7 +120,7 @@ infisical pam access <folder>/<account>
   <Tab title="Through a Gateway">
     The CLI opens a new shell whose AWS CLI requests go through the Gateway. The CLI doesn't change your own AWS credentials or configuration. Run `aws` commands in that shell:
 
-    ```bash
+    ```bash inline
     aws sts get-caller-identity
     ```
 

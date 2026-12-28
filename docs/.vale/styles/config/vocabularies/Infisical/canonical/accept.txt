@@ -35,6 +35,7 @@ Amazon
 Microsoft
 Google
 Google Workspace
+Google Cloud CA Service
 Kubernetes
 Docker
 Docker Compose
@@ -183,6 +184,7 @@ DNSCache
 Dataplane
 Dataplane V2
 Cloud SQL
+Cloud Load Balancing
 Cloud Run
 Cloud 66
 
@@ -318,6 +320,7 @@ Sigstore
 Fortanix
 Thales
 Luna
+Luna Cloud HSM
 SunPKCS11
 SEKM
 NGINX
@@ -381,6 +384,9 @@ Fireworks
 Cohere
 Cursor
 Cursor Cloud Agents
+VS Code
+# ChatGPT plan name
+Edu
 Superserve
 DeepSeek
 Gemini
@@ -473,6 +479,7 @@ AMI(?:s)?
 Auto Mode
 Nitro Sandbox(?:es)?
 Nitro Enclaves
+AWS Nitro
 ELB
 ALB
 EST
@@ -582,6 +589,8 @@ VPN(?:s)?
 vCPU(?:s)?
 
 booleans
+[Dd]ecapsulat(?:e|es|ed|ing|ion)
+[Pp]seudorandom
 walkthrough
 walkthroughs
 
@@ -594,6 +603,7 @@ PKCS#11
 PKCS12
 RSA-PSS
 ML-DSA
+ML-KEM
 SHA-256
 SHA-384
 SHA-512
@@ -729,3 +739,7 @@ SOCKS5
 # --- Surfaced by the Agent Vault guide catalog ---
 Ashby
 Droplet
+ZeroSSL
+
+# --- Surfaced by the Vercel sandbox guide ---
+nftables

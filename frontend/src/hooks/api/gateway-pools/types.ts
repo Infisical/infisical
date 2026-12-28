@@ -40,6 +40,7 @@ export type TGatewayPoolConnectedResources = {
     projectName: string;
     environmentSlug: string;
   }[];
+  iacProjects: { id: string; name: string }[];
 };
 
 export type TGatewayPoolMember = {

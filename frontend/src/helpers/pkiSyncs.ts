@@ -111,6 +111,13 @@ export const PKI_SYNC_MAP: Record<
     category: "Infrastructure",
     description: "Push certificate files to a Windows server over WinRM."
   },
+  [PkiSync.WindowsCertificateStore]: {
+    name: "Windows Server Certificate Store",
+    image: "Windows.png",
+    category: "Infrastructure",
+    description:
+      "Bind certificates to IIS sites, or import them into the Windows certificate store for other services."
+  },
   [PkiSync.NutanixPrismCentral]: {
     name: "Nutanix Prism Central",
     image: "Nutanix.png",
@@ -162,12 +169,14 @@ export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnection> = {
   [PkiSync.Imperva]: AppConnection.Imperva,
   [PkiSync.LinuxServer]: AppConnection.SSH,
   [PkiSync.WindowsServer]: AppConnection.WinRM,
+  [PkiSync.WindowsCertificateStore]: AppConnection.WinRM,
   [PkiSync.NutanixPrismCentral]: AppConnection.NutanixPrismCentral
 };
 
 const PKI_SYNC_ADDITIONAL_CONNECTION_MAP: Partial<Record<PkiSync, AppConnection[]>> = {
   [PkiSync.LinuxServer]: [AppConnection.LDAP],
-  [PkiSync.WindowsServer]: [AppConnection.LDAP]
+  [PkiSync.WindowsServer]: [AppConnection.LDAP],
+  [PkiSync.WindowsCertificateStore]: [AppConnection.LDAP]
 };
 
 export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnection[] => [
@@ -212,15 +221,31 @@ export const CERTIFICATE_NAME_SCHEMA_UNSUPPORTED_DESTINATIONS: PkiSync[] = [
   PkiSync.Imperva
 ];
 
+export const WINDOWS_CERTIFICATE_STORE_LABELS: Record<string, string> = {
+  My: "Personal (LocalMachine\\My)",
+  WebHosting: "Web Hosting (LocalMachine\\WebHosting)"
+};
+
 export const INCLUDE_ROOT_CA_UNSUPPORTED_DESTINATIONS: PkiSync[] = [
   PkiSync.CloudflareCustomCertificate,
   PkiSync.NutanixPrismCentral,
   PkiSync.PaloAltoNetworks,
-  PkiSync.PaloAltoNetworksSslTlsProfile
+  PkiSync.PaloAltoNetworksSslTlsProfile,
+  PkiSync.WindowsCertificateStore
 ];
 
 export const PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE =
   "Palo Alto Networks needs each certificate's private key. Certificates without one, such as those issued from a CSR generated outside Infisical, are skipped.";
+
+export const WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP =
+  "Choose whether revoked, expired and removed certificates are deleted from the server, whether the private key can be exported and who can read it, how certificates are named in the store, and whether changes sync automatically.";
+
+// Shown beside the IIS Bindings step in every form that edits a Windows Server Certificate Store sync.
+export const IIS_BINDINGS_STEP_HELP = {
+  subtitle: "Choose the IIS bindings that should serve this certificate.",
+  rightDescription:
+    "On each renewal, Infisical switches every binding listed here to the new certificate, then checks each one serves it. If one doesn't, the bindings go back to how they were. Bindings not listed here keep their certificate, and removing a binding from this list doesn't change it in IIS. With Remove certificates on, the old certificate is deleted once no SSL certificate entry serves it.\n\nBindings without SNI on one IP address and port share one certificate. List every one of them, or turn on SNI, or the sync stops before changing anything.\n\nA sync with bindings holds one certificate. Leave this empty if IIS doesn't use the certificate, for example for Remote Desktop or SQL Server."
+};
 
 export const isPaloAltoNetworksPkiSync = (destination?: PkiSync) =>
   destination === PkiSync.PaloAltoNetworks || destination === PkiSync.PaloAltoNetworksSslTlsProfile;
@@ -277,6 +302,18 @@ export const getUnusedExportOptionKeys = (exportFormat?: PkiSyncExportFormat): S
   ]);
 };
 
+// Decided by the connection, so a new destination that reaches its host over WinRM gets the WinRM port
+// hint and SSL fields without being listed here.
+export const isWinRMPkiSync = (destination: PkiSync) =>
+  PKI_SYNC_CONNECTION_MAP[destination] === AppConnection.WinRM;
+
+// A Windows Server Certificate Store sync writes no files, so the variables that name files or a keystore
+// password have no value (the backend rejects them).
+export const getHostCommandVariables = (destination: PkiSync): HostCommandVariable[] | undefined =>
+  destination === PkiSync.WindowsCertificateStore
+    ? [HostCommandVariable.CommonName, HostCommandVariable.Thumbprint]
+    : undefined;
+
 export const POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS: Record<HostCommandVariable, string> = {
   [HostCommandVariable.CertificatePath]: "Full path of the certificate file delivered this run",
   [HostCommandVariable.CertificateDirectory]: "The destination directory",
@@ -284,7 +321,9 @@ export const POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS: Record<HostCommandVariable
   [HostCommandVariable.CommonName]: "The certificate's common name",
   [HostCommandVariable.ExportPassword]: "The PKCS#12 or JKS export password",
   [HostCommandVariable.Pkcs12Password]:
-    "The PKCS#12 or JKS export password (older name for exportPassword)"
+    "The PKCS#12 or JKS export password (older name for exportPassword)",
+  [HostCommandVariable.Thumbprint]:
+    "The certificate's SHA-1 thumbprint, as Windows shows it, for a service that picks its certificate by thumbprint"
 };
 
 export const HEALTH_CHECK_COMMAND_VARIABLE_DESCRIPTIONS: Record<HostCommandVariable, string> = {
@@ -294,12 +333,14 @@ export const HEALTH_CHECK_COMMAND_VARIABLE_DESCRIPTIONS: Record<HostCommandVaria
   [HostCommandVariable.CommonName]: "The certificate's common name",
   [HostCommandVariable.ExportPassword]: "The PKCS#12 or JKS export password",
   [HostCommandVariable.Pkcs12Password]:
-    "The PKCS#12 or JKS export password (older name for exportPassword)"
+    "The PKCS#12 or JKS export password (older name for exportPassword)",
+  [HostCommandVariable.Thumbprint]: "The SHA-1 thumbprint of the certificate this run will deliver"
 };
 
 const SINGLE_CERTIFICATE_HOST_COMMAND_VARIABLES = [
   HostCommandVariable.CertificatePath,
-  HostCommandVariable.CommonName
+  HostCommandVariable.CommonName,
+  HostCommandVariable.Thumbprint
 ];
 
 export const buildHostCommandTooltipDescriptions = (

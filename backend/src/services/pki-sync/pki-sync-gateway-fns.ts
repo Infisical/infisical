@@ -1,4 +1,4 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 
 type TGatewayBinding = {
   connection: { gatewayId?: string | null; gatewayPoolId?: string | null };
@@ -7,11 +7,11 @@ type TGatewayBinding = {
 // The gateway named on the connection, or whichever one its pool hands out.
 export const resolveEffectiveSyncGatewayId = async (
   pkiSync: TGatewayBinding,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<string | null> => {
-  if (!gatewayPoolService) return pkiSync.connection.gatewayId ?? null;
+  if (!gatewayRoutingService) return pkiSync.connection.gatewayId ?? null;
 
-  return gatewayPoolService.resolveEffectiveGatewayId({
+  return gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: pkiSync.connection.gatewayId,
     gatewayPoolId: pkiSync.connection.gatewayPoolId
   });

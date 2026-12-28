@@ -41,3 +41,31 @@ export function addAuthOriginDomainCookie(res: FastifyReply) {
     logger.error(error, "Failed to set auth origin domain cookie");
   }
 }
+
+export const setRefreshTokenCookie = (res: FastifyReply, refreshToken: string, secure: boolean) => {
+  void res.setCookie("jid", refreshToken, { httpOnly: true, path: "/api", sameSite: "strict", secure });
+};
+
+export const clearRefreshTokenCookie = (res: FastifyReply, secure: boolean, { expire }: { expire: boolean }) => {
+  void res.cookie("jid", "", {
+    httpOnly: true,
+    path: "/api",
+    sameSite: "strict",
+    secure,
+    ...(expire ? { maxAge: 0 } : {})
+  });
+};
+
+export const clearAssumedPrivilegesCookie = (res: FastifyReply, secure: boolean) => {
+  void res.cookie("infisical-project-assume-privileges", "", {
+    httpOnly: true,
+    path: "/api",
+    sameSite: "strict",
+    secure,
+    maxAge: 0
+  });
+};
+
+export const clearAuthOriginDomainCookie = (res: FastifyReply, secure: boolean) => {
+  void res.cookie("aod", "", { httpOnly: false, path: "/api", sameSite: "lax", secure, maxAge: 0 });
+};

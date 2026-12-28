@@ -157,6 +157,195 @@ describe("ProjectRoleService", () => {
     expect(await service.listRoles({ actor: actor(), projectId: project.id })).toHaveLength(4);
   });
 
+  test("should refuse to delete the project's default role and keep it", async () => {
+    // Setup
+    const { service, actor, project, projectStore } = await arrange();
+    const role = await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    projectStore.add({ ...project.toJSON(), defaultMembershipRole: role.id });
+
+    // Action
+    const result = service.deleteRole({ actor: actor(), projectId: project.id, roleId: role.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message: "This role is the project's default role. Set a different default role before deleting it."
+      })
+    );
+    expect((await service.listRoles({ actor: actor(), projectId: project.id })).map((r) => r.slug)).toContain("reader");
+  });
+
+  test("should store a built-in default role by its slug, with or without the plan's RBAC", async () => {
+    // Setup
+    const { service, project } = await arrange({ rbac: false });
+
+    // Action
+    const stored = await service.resolveDefaultRole({ projectId: project.id, slug: "viewer" });
+
+    // Assert
+    expect(stored).toBe("viewer");
+  });
+
+  test("should store a custom default role by its id", async () => {
+    // Setup
+    const { service, actor, project } = await arrange();
+    const role = await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+
+    // Action
+    const stored = await service.resolveDefaultRole({ projectId: project.id, slug: "reader" });
+
+    // Assert
+    expect(stored).toBe(role.id);
+  });
+
+  test("should refuse a custom default role without the plan's RBAC", async () => {
+    // Setup
+    const { service, actor, project, org, licenseService } = await arrange();
+    await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    licenseService.setPlan(org.id, { rbac: false });
+
+    // Action
+    const result = service.resolveDefaultRole({ projectId: project.id, slug: "reader" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default project membership role."
+      })
+    );
+  });
+
+  test("should refuse a custom default role that belongs to another project", async () => {
+    // Setup
+    const { service, actor, project, org, projectStore } = await arrange();
+    await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    const other = projectStore.add({ orgId: org.id, type: ProjectType.SecretManager });
+
+    // Action
+    const result = service.resolveDefaultRole({ projectId: other.id, slug: "reader" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: "Project role with slug 'reader' not found" })
+    );
+  });
+
+  test.each(["custom", "cryptographic-operator"])(
+    "should refuse the reserved slug '%s' as a default, which a Secrets Management project doesn't list",
+    async (slug) => {
+      // Setup
+      const { service, project } = await arrange();
+
+      // Action
+      const result = service.resolveDefaultRole({ projectId: project.id, slug });
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        new RuleViolationError({ message: `Role '${slug}' cannot be set as the project's default role.` })
+      );
+    }
+  );
+
+  test("should refuse a default role on a project that isn't Secrets Management", async () => {
+    // Setup
+    const { service, project } = await arrange({ type: ProjectType.KMS });
+
+    // Action
+    const result = service.resolveDefaultRole({ projectId: project.id, slug: "member" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({ message: "A default role can only be set on Secrets Management projects." })
+    );
+  });
+
+  test("should give a built-in default role as it is stored", async () => {
+    // Setup
+    const { service, actor, project } = await arrange();
+
+    // Action
+    const slug = await service.getDefaultRoleSlug({ actor: actor(), projectId: project.id });
+
+    // Assert
+    expect(slug).toBe("member");
+  });
+
+  test("should give a custom default role's current slug", async () => {
+    // Setup
+    const { service, actor, project, projectStore } = await arrange();
+    const role = await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    projectStore.add({ ...project.toJSON(), defaultMembershipRole: role.id });
+    await service.updateRole({ actor: actor(), projectId: project.id, roleId: role.id, changes: { slug: "auditor" } });
+
+    // Action
+    const slug = await service.getDefaultRoleSlug({ actor: actor(), projectId: project.id });
+
+    // Assert
+    expect(slug).toBe("auditor");
+  });
+
+  test("should refuse with a readable error when the custom default role no longer exists", async () => {
+    // Setup
+    const { service, actor, project, projectStore } = await arrange();
+    projectStore.add({ ...project.toJSON(), defaultMembershipRole: randomUUID() });
+
+    // Action
+    const result = service.getDefaultRoleSlug({ actor: actor(), projectId: project.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({
+        message:
+          "The project's default role no longer exists. Set a new default role under Access Control > Roles, or choose a role for the new member."
+      })
+    );
+  });
+
+  test("should answer another org's project as not found when asked for its default role", async () => {
+    // Setup
+    const { service, actor, projectStore } = await arrange();
+    const foreign = projectStore.add({ orgId: randomUUID(), type: ProjectType.SecretManager });
+
+    // Action
+    const result = service.getDefaultRoleSlug({ actor: actor(), projectId: foreign.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Project with ID '${foreign.id}' not found` })
+    );
+  });
+
   test("should answer a built-in slug from the project type's roles and an unknown one with a 400", async () => {
     // Setup
     const { service, actor, project } = await arrange();
@@ -198,5 +387,56 @@ describe("ProjectRoleService", () => {
     await expect(result).rejects.toThrow(
       new EntityNotFoundError({ message: `Role with id ${foreignRole.id} not found` })
     );
+  });
+});
+
+describe("ProjectRoleService.createRole project role cap", () => {
+  const create = (service: ProjectRoleService, actor: ReturnType<typeof actorContext>, projectId: string) =>
+    service.createRole({ actor, projectId, slug: "reader", name: "Reader", rules: readSecrets });
+
+  test("should refuse a role past the cap, counting only the project's roles", async () => {
+    // Setup
+    const { service, actor, project, org, licenseService, seed, projectStore } = await arrange();
+    licenseService.setPlan(org.id, { rbac: true, platformProjectRolesPerProjectLimit: 2 });
+    const otherProject = projectStore.add({ orgId: org.id, type: ProjectType.SecretManager });
+    await seed.role({ owner: { projectId: project.id }, slug: "first" });
+    await seed.role({ owner: { projectId: project.id }, slug: "second" });
+    await seed.role({ owner: { projectId: otherProject.id }, slug: "elsewhere" });
+
+    // Action
+    const result = create(service, actor(), project.id);
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "This project already has the maximum of 2 custom roles. Delete roles you no longer use before creating another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a role up to the cap", async () => {
+    // Setup
+    const { service, actor, project, org, licenseService, seed } = await arrange();
+    licenseService.setPlan(org.id, { rbac: true, platformProjectRolesPerProjectLimit: 2 });
+    await seed.role({ owner: { projectId: project.id }, slug: "first" });
+
+    // Action
+    const created = await create(service, actor(), project.id);
+
+    // Assert
+    expect(created.slug).toBe("reader");
+  });
+
+  test("should not count roles when the plan has no cap", async () => {
+    // Setup
+    const { service, actor, project, roleStore } = await arrange();
+    const count = vi.spyOn(roleStore, "countProjectRoles");
+
+    // Action
+    await create(service, actor(), project.id);
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
   });
 });

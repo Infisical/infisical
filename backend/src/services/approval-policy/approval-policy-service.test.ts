@@ -25,6 +25,9 @@ import { TCreatePolicyDTO } from "./approval-policy-types";
 import { certRequestApprovalResourceFactory } from "./cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation";
 
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ SITE_URL: "https://app.example.com", isSmtpConfigured: true })
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/lib/request-context/oauth-delegation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/request-context/oauth-delegation")>()),
@@ -131,6 +134,10 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
       approvalRequestDAL,
       inAppNotificationService,
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      orgDAL: {
+        findEffectiveOrgMembership: vi.fn().mockResolvedValue({ isActive: true }),
+        findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      },
       resources: { [ApprovalPolicyType.CertRevocation]: revocationResource }
     } as unknown as TDeps);
     const notified = () =>
@@ -238,7 +245,8 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       replicaMemberships = applicationMemberships,
       groupIds = [],
       replicaGroupIds = groupIds,
-      completeDecision = false
+      completeDecision = false,
+      queueHangs = false
     }: {
       type?: ApprovalPolicyType;
       status?: ApprovalRequestStatus;
@@ -249,6 +257,8 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       replicaGroupIds?: string[];
       // Runs the decision's transaction, after which the primary has the rejected request and a replica doesn't yet.
       completeDecision?: boolean;
+      // The requester is told, and queuing their in-app notice never finishes, as while Redis is down.
+      queueHangs?: boolean;
     } = {}
   ) => {
     const primaryDb = { node: "primary" };
@@ -264,9 +274,12 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
       expiresAt,
       currentStep: 1,
       scopeType: ApprovalPolicyScope.PkiApplication,
-      scopeId: "app-1"
+      scopeId: "app-1",
+      requesterId: queueHangs ? "requester" : undefined,
+      requestData: { requestData: { commonName: "api.example.com" } }
     };
     const rejected = { ...request, status: ApprovalRequestStatus.Rejected };
+    const inAppNotificationService = { createUserNotifications: vi.fn(() => new Promise<void>(() => {})) };
     const approvalRequestDAL = {
       findById: vi.fn(async (_id: string, db?: unknown) =>
         completeDecision ? fromNode(db, rejected, request) : request
@@ -331,10 +344,61 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
         )
       },
       userGroupMembershipDAL,
+      ...(queueHangs && {
+        inAppNotificationService,
+        orgDAL: {
+          findEffectiveOrgMembership: vi.fn().mockResolvedValue({ isActive: true }),
+          findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+        },
+        userDAL: { find: vi.fn().mockResolvedValue([]) }
+      }),
       resources: { [ApprovalPolicyType.CertRevocation]: { ...revocationResource, postRejectionRoutine } }
     } as unknown as TDeps);
-    return { service, approvalRequestDAL, certificateService, userGroupMembershipDAL, primaryDb, postRejectionRoutine };
+    return {
+      service,
+      approvalRequestDAL,
+      certificateService,
+      userGroupMembershipDAL,
+      primaryDb,
+      postRejectionRoutine,
+      inAppNotificationService
+    };
   };
+
+  it("rejects and returns while the requester's notice can't be queued", async () => {
+    const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], {
+      completeDecision: true,
+      queueHangs: true
+    });
+
+    const result = await ctx.service.rejectRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
+
+    expect(result.request.status).toBe(ApprovalRequestStatus.Rejected);
+    expect(ctx.postRejectionRoutine).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+        expect.objectContaining({ userId: "requester" })
+      ])
+    );
+  });
+
+  it("tells the requester their request was rejected when the post-rejection routine fails", async () => {
+    const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], {
+      completeDecision: true,
+      queueHangs: true
+    });
+    ctx.postRejectionRoutine.mockRejectedValue(new Error("connection terminated"));
+
+    await expect(
+      ctx.service.rejectRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation)
+    ).rejects.toThrow("connection terminated");
+
+    await vi.waitFor(() =>
+      expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+        expect.objectContaining({ userId: "requester" })
+      ])
+    );
+  });
 
   it("hands the post-rejection routine and the response the rejected request while a replica still shows it pending", async () => {
     const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], { completeDecision: true });
@@ -520,6 +584,151 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
     } finally {
       vi.mocked(isScopeNarrowedRequest).mockReturnValue(false);
     }
+  });
+});
+
+describe("approvalPolicyService approval of a request's last step", () => {
+  const approver = toApprovalActorContext(
+    actorContext({ principal: userPrincipal({ id: "approver-1" }), org: actorOrg({ id: "org-1" }) })
+  );
+
+  const buildApprovingService = ({ queueHangs = false } = {}) => {
+    const request = {
+      id: "revocation-1",
+      type: ApprovalPolicyType.CertRevocation,
+      projectId: "project-1",
+      organizationId: "org-1",
+      status: ApprovalRequestStatus.Pending,
+      expiresAt: null,
+      currentStep: 1,
+      requesterId: "requester",
+      scopeType: ApprovalPolicyScope.PkiApplication,
+      scopeId: "app-1",
+      requestData: { requestData: { commonName: "api.example.com" } }
+    };
+    const approved = { ...request, status: ApprovalRequestStatus.Approved };
+    const steps = [
+      {
+        id: "step-1",
+        stepNumber: 1,
+        requiredApprovals: 1,
+        approvers: [{ type: ApproverType.User, id: "approver-1" }],
+        approvals: []
+      }
+    ];
+    const memberships = [{ id: "membership-0", actorUserId: "approver-1", isActive: true }];
+    const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
+    const inAppNotificationService = {
+      createUserNotifications: vi.fn(() => (queueHangs ? new Promise<void>(() => {}) : Promise.resolve()))
+    };
+    const revoke = vi.fn().mockResolvedValue(undefined);
+    const revocationResource = certRevocationApprovalResourceFactory({
+      approvalPolicyDAL: { findByProjectId: vi.fn(), primaryNode: vi.fn() },
+      certificateService: { revokeApprovedCertificate: vi.fn() },
+      membershipDAL: { find: vi.fn().mockResolvedValue(memberships) },
+      membershipRoleDAL: {
+        find: vi.fn().mockResolvedValue([{ membershipId: "membership-0", role: "operator" }])
+      },
+      userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      orgDAL: {
+        findMembership: vi.fn().mockResolvedValue([]),
+        findActorsWithActiveOrgAccess: vi.fn(),
+        findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      },
+      userDAL: { find: vi.fn().mockResolvedValue([]) }
+    } as never);
+    const service = approvalPolicyServiceFactory({
+      approvalRequestDAL: {
+        findById: vi.fn().mockResolvedValueOnce(request).mockResolvedValue(approved),
+        findStepsByRequestId: vi.fn().mockResolvedValue(steps),
+        find: vi.fn().mockResolvedValue([request]),
+        findStepsByRequestIds: vi.fn().mockResolvedValue({ [request.id]: steps }),
+        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
+        findByIdForUpdate: vi.fn().mockResolvedValue(request),
+        updateById: vi.fn().mockResolvedValue(approved)
+      },
+      approvalPolicyDAL: { findByProjectId: vi.fn(), primaryNode: vi.fn() },
+      approvalRequestApprovalsDAL: { create: vi.fn(), find: vi.fn().mockResolvedValue([]) },
+      approvalRequestStepsDAL: { updateById: vi.fn() },
+      eventEmitter: { emit: vi.fn() },
+      orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue(Permission.none()) },
+      applicationPermissionService: {
+        getApplicationPermission: vi.fn().mockResolvedValue(
+          Permission.fromRules({
+            rules: [
+              {
+                action: ProjectPermissionApprovalRequestActions.Read,
+                subject: ApplicationPermissionSub.ApprovalRequests
+              }
+            ]
+          })
+        )
+      },
+      userGroupMembershipDAL: {
+        find: vi.fn().mockResolvedValue([]),
+        findGroupMembershipsByUserIdInOrg: vi.fn().mockResolvedValue([])
+      },
+      userDAL: {
+        find: vi.fn(async (filter: { id?: string; $in?: { id: string[] } }) => {
+          const ids = filter.$in?.id ?? [filter.id];
+          return [
+            { id: "approver-1", email: "approver@example.com", username: "a" },
+            { id: "requester", email: "requester@example.com", username: "r" }
+          ].filter((user) => ids.includes(user.id));
+        })
+      },
+      orgDAL: {
+        findEffectiveOrgMembership: vi.fn().mockResolvedValue({ isActive: true }),
+        findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      },
+      inAppNotificationService,
+      smtpService,
+      resources: {
+        [ApprovalPolicyType.CertRevocation]: {
+          ...revocationResource,
+          postApprovalRoutine: revoke
+        }
+      }
+    } as unknown as TDeps);
+    return { service, smtpService, inAppNotificationService, revoke };
+  };
+
+  it("runs the approved action and returns while the requester's notice can't be queued", async () => {
+    const ctx = buildApprovingService({ queueHangs: true });
+
+    await ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
+
+    expect(ctx.revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the requester their request was approved when the approved action fails", async () => {
+    const ctx = buildApprovingService();
+    ctx.revoke.mockRejectedValue(new Error("connection terminated"));
+
+    await expect(
+      ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation)
+    ).rejects.toThrow("connection terminated");
+
+    await vi.waitFor(() =>
+      expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+        expect.objectContaining({ userId: "requester" })
+      ])
+    );
+  });
+
+  it("tells the requester their request was approved", async () => {
+    const ctx = buildApprovingService();
+
+    await ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
+
+    await vi.waitFor(() =>
+      expect(ctx.smtpService.sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ recipients: ["requester@example.com"] })
+      )
+    );
+    expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+      expect.objectContaining({ userId: "requester" })
+    ]);
   });
 });
 

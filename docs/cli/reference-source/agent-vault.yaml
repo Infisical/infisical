@@ -1,0 +1,700 @@
+commands:
+  - id: agent-vault
+    command: agent-vault
+    body: |-
+      Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](/cli/reference#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](/cli/reference#agent-vault-run). For apps that you don't run, such as Claude and ChatGPT, run an MCP gateway with [infisical agent-vault mcp-gateway](/cli/reference#agent-vault-mcp-gateway). Create and revoke sessions on their own with [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](/cli/reference#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](/cli/reference#agent-vault-connect).
+
+      `av` is an alias, so `infisical av run` works wherever `infisical agent-vault run` does.
+
+      Agent Vault commands don't read `domain` from [the project config file](/cli/project-config#set-the-infisical-instance). To connect them to an instance other than US Cloud, pass `--domain`, set `INFISICAL_DOMAIN`, or log in to that instance.
+  - id: agent-vault-proxy
+    command: agent-vault proxy
+    usage: "[flags]"
+    body: |-
+      Run an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) in the foreground. For each request, the proxy decides whether the agent's session allows the host and attaches the real credential on the way out, so the agent never holds a secret.
+
+      Start the proxy with its proxy token. You can run the proxy on as many machines as you need with the same token. Each time the proxy starts, it loads its settings and certificate authority from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
+
+      To accept SOCKS5 connections from sandbox providers such as E2B, pass `--socks5-port` and `--socks5-tls-name`. Learn more about [the SOCKS5 port](/documentation/platform/agent-vault/socks5).
+
+      You set the proxy's traffic policy, exceptions, and poll interval in Infisical, not with flags.
+    flags:
+      - name: --ca-cert
+        value: <string>
+        type: string
+        description: Your own certificate authority to serve instead of the one Infisical generates, as PEM text, PEM encoded as base64, or the path to a PEM file. Pass it with `--ca-key`. Can also be set with `INFISICAL_AGENT_VAULT_CA_CERT`.
+      - name: --ca-key
+        value: <string>
+        type: string
+        description: The ECDSA P-256 private key for `--ca-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_CA_KEY`, which keeps the key off the command line.
+      - name: --data-dir
+        value: <string>
+        type: string
+        description: The directory where the proxy keeps a cache of its settings and certificate authority, if the directory is writable. The proxy starts from the cache if it can't reach Infisical. Defaults to `~/.infisical/agent-vault`, or `/etc/infisical/agent-vault` when run as root. Can also be set with `INFISICAL_AGENT_VAULT_DATA_DIR`.
+      - name: --listen-host
+        value: <string>
+        type: string
+        description: The host name or IP address the HTTP proxy listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Can also be set with `INFISICAL_AGENT_VAULT_LISTEN_HOST`.
+      - name: --log-file
+        value: <string>
+        type: string
+        description: A file to also write logs to, as JSON lines. The file is appended to.
+      - name: --log-format
+        value: <string>
+        type: string
+        default: console
+        description: "The format of the logs written to stderr: `console` or `json`."
+      - name: --port
+        value: <int>
+        type: int
+        default: "17323"
+        description: The port for the HTTP proxy, on the address `--listen-host` sets. `0` picks any free port, which the startup line reports. Can also be set with `INFISICAL_AGENT_VAULT_PORT`.
+      - name: --proxy-token
+        value: <string>
+        type: string
+        description: The proxy token, which Infisical shows once when you create the proxy or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_PROXY_TOKEN`, which keeps it off the command line.
+      - name: --socks5-allow-private-destinations
+        type: bool
+        description: Turns off the SOCKS5 port's refusal of private and internal addresses, such as loopback, link-local, and the proxy's own network interfaces. Without this flag, the SOCKS5 port refuses those addresses for hosts that no service in the session's access bundle covers. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_ALLOW_PRIVATE_DESTINATIONS`.
+      - name: --socks5-port
+        value: <int>
+        type: int
+        description: Turns on SOCKS5 over TLS on this port, on all interfaces. The port can be from `1` to `65535`, and has to differ from `--port`. Needs `--socks5-tls-name`, or `--socks5-tls-cert` and `--socks5-tls-key`. Off by default. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_PORT`.
+      - name: --socks5-tls-cert
+        value: <string>
+        type: string
+        description: Your own certificate for the SOCKS5 port, as PEM text, PEM encoded as base64, or the path to a PEM file. Pass it with `--socks5-tls-key`, and not with `--socks5-tls-name`. The proxy reads it when it starts, so restart the proxy after you renew it. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_TLS_CERT`.
+      - name: --socks5-tls-key
+        value: <string>
+        type: string
+        description: The private key for `--socks5-tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_TLS_KEY`, which keeps the key off the command line.
+      - name: --socks5-tls-name
+        value: <string>
+        type: string
+        description: The DNS name or IP address clients reach the SOCKS5 port by. The proxy makes the port's certificate for this name from its certificate authority, and renews it. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_TLS_NAME`.
+    examples:
+      - title: Start a proxy
+        code: INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy
+      - title: Serve your own certificate authority
+        code: INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --ca-cert=./ca.crt --ca-key=./ca.key
+      - title: Log JSON to a file on a custom port
+        code: INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --port=18000 --log-format=json --log-file=/var/log/infisical/agent-vault.log
+      - title: Accept SOCKS5 over TLS and keep the HTTP port local
+        code: INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --listen-host=127.0.0.1 --socks5-port=1080 --socks5-tls-name=proxy.example.com
+  - id: agent-vault-mcp-gateway
+    command: agent-vault mcp-gateway
+    usage: "[flags]"
+    body: |-
+      Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each MCP service's credential, so the app never holds it.
+
+      Start the MCP gateway with its token. Each time it starts, it loads its settings from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
+
+      You set the MCP gateway's public URL and poll interval in Infisical, not with flags.
+    flags:
+      - name: --data-dir
+        value: <string>
+        type: string
+        description: The directory where the MCP gateway keeps a cache of its settings, if the directory is writable. The MCP gateway starts from the cache if it can't reach Infisical. Defaults to `~/.infisical/agent-vault-mcp-gateway`, or `/etc/infisical/agent-vault-mcp-gateway` when run as root. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_DATA_DIR`.
+      - name: --listen-host
+        value: <string>
+        type: string
+        description: The host name or IP address the MCP gateway listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_LISTEN_HOST`.
+      - name: --log-file
+        value: <string>
+        type: string
+        description: A file to also write logs to, as JSON lines. The file is appended to.
+      - name: --log-format
+        value: <string>
+        type: string
+        default: console
+        description: "The format of the logs written to stderr: `console` or `json`."
+      - name: --mcp-gateway-token
+        value: <string>
+        type: string
+        description: The MCP gateway's token, which Infisical shows once when you create the MCP gateway or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN`, which keeps it off the command line.
+      - name: --port
+        value: <int>
+        type: int
+        default: "17324"
+        description: The port that apps connect to, on the address `--listen-host` sets. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_PORT`.
+      - name: --tls-cert
+        value: <string>
+        type: string
+        description: A certificate for the public URL's host, to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Required unless you pass `--tls-enabled=false`. Pass it with `--tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT`.
+      - name: --tls-enabled
+        type: bool
+        default: "true"
+        description: Serves TLS on the port. Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator, such as a reverse proxy or a tunnel. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED`.
+      - name: --tls-key
+        value: <string>
+        type: string
+        description: The private key for `--tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY`, which keeps the key off the command line.
+    examples:
+      - title: Start an MCP gateway behind a TLS terminator
+        code: INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> infisical agent-vault mcp-gateway --tls-enabled=false
+      - title: Serve TLS with your own certificate
+        code: INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY=./mcp-key.pem infisical agent-vault mcp-gateway --port=443 --tls-cert=./mcp.pem
+  - id: agent-vault-run
+    command: agent-vault run
+    usage: "[flags] -- <command>"
+    body: |-
+      Launch an agent with its HTTP traffic routed through an Agent Vault proxy.
+
+      The agent needs a [session](/documentation/platform/agent-vault/sessions). You can provide one in either of the following ways:
+
+      - Pass `--session-token` (or set [`INFISICAL_AGENT_VAULT_SESSION_TOKEN`](#agent-vault-run--env-infisical-agent-vault-session-token)), to use an existing session that already exists in Infisical
+      - Pass `--access-bundle` (or set [`INFISICAL_AGENT_VAULT_ACCESS_BUNDLE`](#agent-vault-run--env-infisical-agent-vault-access-bundle)), to create a session with that [access bundle](/documentation/platform/agent-vault/access-bundles)
+
+      If you pass `--access-bundle`, the command also needs the Agent Vault project that holds the access bundle. It reads the project in this order, and stops with an error if none is set:
+
+      1. `--project-id`
+      2. [`INFISICAL_AGENT_VAULT_PROJECT_ID`](#agent-vault-run--env-infisical-agent-vault-project-id)
+      3. [`INFISICAL_PROJECT_ID`](#agent-vault-run--env-infisical-project-id)
+
+      A session token already belongs to a project, so the command doesn't need a project if you pass `--session-token`.
+
+      <Note>
+      The CLI gives flags precedence over environment variables. If you pass either a session token or access bundle as a flag, the CLI will ignore any session token or access bundle that you've set as an environment variable.
+      </Note>
+
+      The command also needs the proxy's address. You can provide it either by passing `--proxy` or by setting [`INFISICAL_AGENT_VAULT_PROXY_ADDRESS`](#agent-vault-run--env-infisical-agent-vault-proxy-address).
+
+      The command starts the agent with `HTTP_PROXY` and `HTTPS_PROXY` set to the proxy's address, and sets the [variables that make the agent's HTTP clients trust the proxy's certificate](/documentation/platform/agent-vault/certificate-trust). It also sets `INFISICAL_AGENT_VAULT_URL` to the URL of the Infisical instance that the proxy connects to, so the agent can [list the services its session can use](/documentation/platform/agent-vault/service-discovery#get-the-list) through the proxy. The agent inherits the rest of your environment, and the command exits with the agent's exit code. It also gives the agent `INFISICAL_AGENT_VAULT_SESSION_TOKEN`, `INFISICAL_AGENT_VAULT_PROXY_ADDRESS`, `INFISICAL_AGENT_VAULT_CA_FILE` (unless you pass `--no-ca-trust`), and `INFISICAL_DOMAIN` (unless it's already set), so the agent can run [infisical agent-vault connect](/cli/reference#agent-vault-connect).
+
+      Before the agent starts, the command gets the session's [skills](/documentation/platform/agent-vault/skills) through the proxy (the access bundle's, the ones picked from the project, and the ones sent with it), installs them in `~/.agents/skills`, and links them for Claude Code and Hermes. It also installs Agent Vault's [built-in skill](/documentation/platform/agent-vault/service-discovery#the-built-in-skill), `infisical-agent-vault`, which tells the agent how to work behind the proxy. The installed skills stay after the agent exits.
+
+      - To install the skills in another folder, pass `--skills-dir`
+      - To leave out only the built-in skill, pass `--no-agent-vault-skill`
+      - To start the agent without any skills, pass `--no-skills`
+      - To pick up skills that changed while the agent runs, restart the agent
+
+      If the agent's command is `claude`, the command also adds the session's [MCP servers](/documentation/platform/agent-vault/mcp-servers#connect-your-agent) that are ready to Claude Code with `--mcp-config`, on top of any you pass, so Claude Code has their tools from the start. To leave them out, pass `--no-mcp-servers`.
+
+      For the folders the command links and replaces, see [Skill folders](/documentation/platform/agent-vault/skills#skill-folders).
+    args:
+      - name: command
+        usage: <command>
+        required: true
+        description: The agent's command, after `--`. Everything after `--` is passed to it unchanged.
+    flags:
+      - name: --access-bundle
+        value: <stringArray>
+        type: stringArray
+        description: The access bundle to create a session with, by name, such as `coding-agent`. A session holds one access bundle, so pass the flag only once. Can't be combined with `--session-token`. Can also be set with `INFISICAL_AGENT_VAULT_ACCESS_BUNDLE`.
+      - name: --ca-file
+        value: <string>
+        type: string
+        description: Where to write the certificate authority fetched from the proxy. This is an output path, not a certificate to trust. Defaults to `ca-<proxy-id>.pem` in `~/.infisical/agent-vault`, or `/etc/infisical/agent-vault` when run as root, one file per proxy.
+      - name: --ca-fingerprint
+        value: <string>
+        type: string
+        description: The SHA256 fingerprint of the proxy's certificate authority, from the **Proxies** page. The command stops before writing anything or starting the agent if the proxy serves a different one. Accepted with or without the `SHA256:` prefix and colons.
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity that creates the session, for `--access-bundle`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity that creates the session, for `--access-bundle`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --keep-session
+        type: bool
+        description: Leave a session created with `--access-bundle` active when the agent exits, instead of revoking it. Can't be combined with `--session-token`.
+      - name: --label
+        value: <string>
+        type: string
+        description: A short description of what a session created with `--access-bundle` is for, shown on the **Sessions** page, such as `nightly deploy`. Up to 128 characters, without line breaks, tabs, or invisible characters. Can't be combined with `--session-token`.
+      - name: --metadata
+        value: <stringArray>
+        type: stringArray
+        description: A key and value to attach to a session created with `--access-bundle`, as `key=value`, such as `runId=8812`. Pass the flag once for each key. The value is everything after the first `=`, so it can contain `=` but the key can't. The value can't be empty. Up to 20 keys. A key can be up to 255 characters and a value up to 1020, and neither can contain line breaks, tabs, or invisible characters. Can't be combined with `--session-token`.
+      - name: --no-agent-vault-skill
+        type: bool
+        description: Start the agent without Agent Vault's [built-in skill](/documentation/platform/agent-vault/service-discovery#the-built-in-skill), `infisical-agent-vault`, which tells the agent how to work behind the proxy and how to list its services. The session's other skills are still installed. `--no-skills` leaves out the built-in skill too.
+      - name: --no-ca-trust
+        type: bool
+        description: Skip writing the certificate authority, setting the trust variables, and adding it to the macOS keychain, for a machine that already trusts this proxy. `--ca-fingerprint` is still checked.
+      - name: --no-mcp-servers
+        type: bool
+        description: Start Claude Code without the session's MCP servers. By default, if the agent's command is `claude`, the command adds the session's [MCP servers](/documentation/platform/agent-vault/mcp-servers#connect-your-agent) that are ready to it with `--mcp-config`.
+      - name: --no-proxy
+        value: <string>
+        type: string
+        description: More hosts for the agent to reach directly instead of through the proxy, separated by commas. Always merged with `localhost,127.0.0.1` and any `NO_PROXY` in your environment.
+      - name: --no-skills
+        type: bool
+        description: Start the agent without installing any [skills](/documentation/platform/agent-vault/skills), including the built-in `infisical-agent-vault` skill. Can't be combined with `--skills-dir`.
+      - name: --project-id
+        value: <string>
+        type: string
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) to create the session in, for `--access-bundle`. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`. Can't be combined with `--session-token`.
+      - name: --proxy
+        value: <string>
+        type: string
+        description: The Agent Vault proxy's address as `host:port`, such as `10.0.1.5:17323`. A leading `http://` or `https://` is dropped. Required unless `INFISICAL_AGENT_VAULT_PROXY_ADDRESS` is set.
+      - name: --session-token
+        value: <string>
+        type: string
+        description: A session token created in Infisical. The command never revokes this session. Can't be combined with `--access-bundle`. Can also be set with `INFISICAL_AGENT_VAULT_SESSION_TOKEN`, which keeps it off the command line.
+      - name: --skills-dir
+        value: <string>
+        type: string
+        description: The folder to install the session's [skills](/documentation/platform/agent-vault/skills) in, instead of `~/.agents/skills`. The CLI doesn't link skills in this folder for Claude Code or Hermes. Can't be empty, and can't be combined with `--no-skills`.
+      - name: --ttl
+        value: <string>
+        type: string
+        default: never
+        description: "How long a session created with `--access-bundle` lasts: one number and one unit, such as `30m`, `8h`, or `7d` (not `2h30m`), or `never`. Defaults to `never` because the session is revoked when the agent exits, so an expiry only governs one that outlives the command. Can't be combined with `--session-token`."
+    env:
+      - name: INFISICAL_AGENT_VAULT_ACCESS_BUNDLE
+        description: The access bundle to create a session with, by name. Used if neither `--access-bundle` nor `--session-token` is passed.
+      - name: INFISICAL_AGENT_VAULT_PROJECT_ID
+        description: The ID of the Agent Vault project to create the session in. Used if `--project-id` isn't passed.
+      - name: INFISICAL_AGENT_VAULT_PROXY_ADDRESS
+        description: The Agent Vault proxy's address as `host:port`. Used if `--proxy` isn't passed.
+      - name: INFISICAL_AGENT_VAULT_SESSION_TOKEN
+        description: A session token created in Infisical, which keeps the token off the command line. Used if neither `--session-token` nor `--access-bundle` is passed.
+      - name: INFISICAL_PROJECT_ID
+        description: The ID of the Agent Vault project to create the session in. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity that creates the session. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity that creates the session. Used if `--client-secret` isn't passed.
+    examples:
+      - title: Run an agent with a session token
+        code: infisical agent-vault run --session-token=<session-token> --proxy=10.0.1.5:17323 -- claude
+      - title: Create a session from an access bundle
+        code: infisical agent-vault run --project-id=<project-id> --access-bundle=code-review --ttl=8h --label="review PR 123" --proxy=10.0.1.5:17323 -- claude
+      - title: Pin the proxy's certificate authority
+        code: infisical agent-vault run --session-token=<session-token> --proxy=10.0.1.5:17323 --ca-fingerprint=SHA256:9F:2C:... -- claude
+      - title: Create the session as a machine identity
+        code: |-
+          infisical agent-vault run \
+            --project-id=<project-id> \
+            --access-bundle=code-review \
+            --client-id=<client-id> \
+            --client-secret=<client-secret> \
+            --proxy=10.0.1.5:17323 \
+            -- claude
+      - title: Read the settings from environment variables
+        code: |-
+          export INFISICAL_AGENT_VAULT_PROXY_ADDRESS=10.0.1.5:17323
+          export INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token>
+          infisical agent-vault run -- claude
+  - id: agent-vault-connect
+    command: agent-vault connect
+    usage: "[service...] [flags]"
+    body: |-
+      Open a port on `127.0.0.1` for each [database or SSH service](/documentation/platform/agent-vault/databases-and-ssh) you name, or for every one in the session with `--all`. Connect a client such as `psql`, `mysql`, `redis-cli`, `clickhouse-client`, `curl`, or `ssh` to the port with any username and no password. Each connection goes to the Agent Vault proxy over TLS, and the proxy logs in with the service's account. The command keeps running. Once the ports are open, it prints each service's address and an example command, and the ports stay open until you stop the command with Ctrl+C.
+
+      Before it opens any port, the command checks each service with the proxy. If the proxy refuses a service you named, the command stops with the proxy's reason. With `--all`, it skips each refused service and prints its name and the reason. It stops only if the proxy refuses every service.
+
+      Under [infisical agent-vault run](/cli/reference#agent-vault-run), the command reads the session token, the proxy's address, and the proxy's certificate authority from the variables `run` sets, so it needs no flags. Before it sends the session token to the proxy, it checks the proxy's certificate authority. If you pass `--ca-fingerprint`, it checks against that fingerprint only. Otherwise, it checks against the file `run` wrote, then against the fingerprints Infisical lists for the session's proxies. If none of them matches, it refuses to connect.
+    args:
+      - name: service
+        usage: "[service...]"
+        required: false
+        description: The names of the database or SSH services to open ports for. Required unless you pass `--all`.
+    flags:
+      - name: --all
+        type: bool
+        description: Open a port for every database and SSH service in the session, skipping any the proxy refuses. Can't be combined with service names.
+      - name: --ca-fingerprint
+        value: <string>
+        type: string
+        description: The SHA256 fingerprint of the proxy's certificate authority, from the **Certificate Authority** column on the **Proxies** page. The command trusts the proxy only if it serves this certificate authority, and checks nothing else. Accepted with or without the `SHA256:` prefix and colons.
+      - name: --port
+        value: <int>
+        type: int
+        description: The local port to open. Works only with one named service. Without it, the command picks a free port.
+      - name: --proxy
+        value: <string>
+        type: string
+        description: The Agent Vault proxy's address as `host:port`, such as `10.0.1.5:17323`. A leading `http://` or `https://` is dropped. Required unless `INFISICAL_AGENT_VAULT_PROXY_ADDRESS` is set.
+      - name: --session-token
+        value: <string>
+        type: string
+        description: The session token. Can also be set with `INFISICAL_AGENT_VAULT_SESSION_TOKEN`. Prefer the variable, because other users on the machine can read anything on a command line.
+    env:
+      - name: INFISICAL_AGENT_VAULT_CA_FILE
+        description: The proxy's certificate authority file that `infisical agent-vault run` wrote. The command trusts the proxy if it serves a certificate authority in this file.
+      - name: INFISICAL_AGENT_VAULT_PROXY_ADDRESS
+        description: The Agent Vault proxy's address as `host:port`. Used if `--proxy` isn't passed.
+      - name: INFISICAL_AGENT_VAULT_SESSION_TOKEN
+        description: The session token. Used if `--session-token` isn't passed.
+    examples:
+      - title: Open ports for two services
+        code: infisical agent-vault connect analytics bastion
+      - title: Open ports for every database and SSH service in the session
+        code: infisical agent-vault connect --all
+      - title: Open a service on a fixed local port
+        code: infisical agent-vault connect analytics --port 5432
+      - title: Connect outside infisical agent-vault run
+        code: infisical agent-vault connect analytics --session-token=<session-token> --proxy=10.0.1.5:17323 --ca-fingerprint=SHA256:9F:2C:...
+  - id: agent-vault-sessions
+    command: agent-vault sessions
+    body: Create and revoke Agent Vault [sessions](/documentation/platform/agent-vault/sessions) from a script, for example to create a session in one step of a job and start the agent with [infisical agent-vault run](/cli/reference#agent-vault-run) in another.
+  - id: agent-vault-sessions-create
+    command: agent-vault sessions create
+    usage: --access-bundle <name> [flags]
+    body: |-
+      Create a [session](/documentation/platform/agent-vault/sessions) with an [access bundle](/documentation/platform/agent-vault/access-bundles) and print its session token. The command prints only the token, so you can save it in a variable and pass it to [infisical agent-vault run](/cli/reference#agent-vault-run) or to an agent. Pass `-o json` or `-o yaml` to also print the session's ID, project ID, access bundle, label, metadata, and expiry.
+
+      The command reads the Agent Vault project in this order, and stops with an error if none is set:
+
+      1. `--project-id`
+      2. [`INFISICAL_AGENT_VAULT_PROJECT_ID`](#agent-vault-sessions-create--env-infisical-agent-vault-project-id)
+      3. [`INFISICAL_PROJECT_ID`](#agent-vault-sessions-create--env-infisical-project-id)
+
+      If the project doesn't come from `--project-id`, the command prints the project's ID and where it came from to stderr, unless you pass `--silent` or `-o`.
+
+      The session stays active until it expires or you revoke it with [infisical agent-vault sessions revoke](/cli/reference#agent-vault-sessions-revoke). Because `--ttl` defaults to `never`, set a `--ttl` unless you always revoke the session.
+    flags:
+      - name: --access-bundle
+        value: <stringArray>
+        type: stringArray
+        required: true
+        description: The access bundle to create the session with, by name, such as `coding-agent`. A session holds one access bundle, so pass the flag only once. Can also be set with `INFISICAL_AGENT_VAULT_ACCESS_BUNDLE`.
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity that creates the session. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity that creates the session. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --label
+        value: <string>
+        type: string
+        description: A short description of what the session is for, shown on the **Sessions** page, such as `nightly deploy`. Up to 128 characters.
+      - name: --metadata
+        value: <stringArray>
+        type: stringArray
+        description: A key and value to attach to the session, as `key=value`, such as `runId=8812`. Pass the flag once for each key. The value is everything after the first `=`, so it can contain `=` but the key can't. The value can't be empty. Up to 20 keys. A key can be up to 255 characters and a value up to 1020, and neither can contain line breaks, tabs, or invisible characters.
+      - name: --output
+        short: -o
+        value: <string>
+        type: string
+        description: Print the session's ID, token, project ID, access bundle, label, metadata, and expiry as `json` or `yaml`, instead of only the token.
+      - name: --project-id
+        value: <string>
+        type: string
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) to create the session in. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+      - name: --ttl
+        value: <string>
+        type: string
+        default: never
+        description: "How long the session lasts: one number and one unit, such as `30m`, `8h`, or `7d` (not `2h30m`), or `never`."
+    env:
+      - name: INFISICAL_AGENT_VAULT_ACCESS_BUNDLE
+        description: The access bundle to create the session with, by name. Used if `--access-bundle` isn't passed.
+      - name: INFISICAL_AGENT_VAULT_PROJECT_ID
+        description: The ID of the Agent Vault project to create the session in. Used if `--project-id` isn't passed.
+      - name: INFISICAL_PROJECT_ID
+        description: The ID of the Agent Vault project to create the session in. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity that creates the session. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity that creates the session. Used if `--client-secret` isn't passed.
+      - name: INFISICAL_TOKEN
+        description: A machine identity access token to create the session as. Used if no client ID and client secret are set.
+    examples:
+      - title: Create a session and keep its token in a variable
+        code: |-
+          export INFISICAL_AGENT_VAULT_SESSION_TOKEN=$(infisical agent-vault sessions create \
+            --project-id=<project-id> \
+            --access-bundle=code-review \
+            --ttl=8h)
+      - title: Print the session's details as JSON
+        code: infisical agent-vault sessions create --project-id=<project-id> --access-bundle=code-review --label="nightly deploy" -o json
+  - id: agent-vault-sessions-revoke
+    command: agent-vault sessions revoke
+    usage: "[session-id] [flags]"
+    body: |-
+      Revoke an Agent Vault [session](/documentation/platform/agent-vault/sessions), so the proxy stops attaching credentials to the agent's requests within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval). The command doesn't ask for confirmation.
+
+      Name the session in one of two ways:
+
+      - Pass the session's ID to revoke it as your logged-in user or as a machine identity that has access to the session
+      - Pass `--session-token` with the session token to revoke the session without logging in, such as from the agent that holds the token
+
+      If you pass neither, the command revokes the session whose token is in [`INFISICAL_AGENT_VAULT_SESSION_TOKEN`](#agent-vault-sessions-revoke--env-infisical-agent-vault-session-token). If you pass a session ID, the command ignores that variable.
+
+      If the session is already revoked or expired, the command still succeeds.
+    args:
+      - name: session-id
+        usage: "[session-id]"
+        description: The ID of the session to revoke, as shown on the **Sessions** page. Leave it out to revoke by session token.
+    flags:
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity to revoke the session as, when you revoke by ID. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity to revoke the session as, when you revoke by ID. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --session-token
+        value: <string>
+        type: string
+        description: The session token of the session to revoke, instead of its ID. Can't be combined with a session ID. Can also be set with `INFISICAL_AGENT_VAULT_SESSION_TOKEN`.
+    env:
+      - name: INFISICAL_AGENT_VAULT_SESSION_TOKEN
+        description: The session token of the session to revoke. Used if neither a session ID nor `--session-token` is passed.
+    examples:
+      - title: Revoke a session by its ID
+        code: infisical agent-vault sessions revoke <session-id>
+      - title: Revoke the session in INFISICAL_AGENT_VAULT_SESSION_TOKEN
+        code: infisical agent-vault sessions revoke
+  - id: agent-vault-skills
+    command: agent-vault skills
+    body: |-
+      Manage the [skills](/documentation/platform/agent-vault/skills) that Agent Vault installs for agents:
+
+      - [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push) adds a skill from a folder or publishes a new version of it
+      - [infisical agent-vault skills get](/cli/reference#agent-vault-skills-get) lists the skills in a project, or shows one skill and its files
+      - [infisical agent-vault skills pull](/cli/reference#agent-vault-skills-pull) downloads a skill's files to a folder, so you can edit them and push them again
+      - [infisical agent-vault skills delete](/cli/reference#agent-vault-skills-delete) deletes a skill
+  - id: agent-vault-skills-push
+    command: agent-vault skills push
+    usage: <folder> [flags]
+    body: |-
+      Upload a skill folder to an Agent Vault project. Each command pushes one folder, and the `name` in the folder's `SKILL.md` decides which skill in the project the folder updates:
+
+      - If no skill has that name, the command creates the skill
+      - If a skill has that name, the command publishes the folder as the skill's next version
+      - If the files match the skill's latest version, the command prints `unchanged` and doesn't create a version
+
+      The command skips hidden files and folders, such as `.DS_Store`, and refuses a folder that holds a symbolic link. To push as a machine identity from a script or CI, pass `--client-id` and `--client-secret`, or set `INFISICAL_TOKEN` to the identity's access token. The user or machine identity needs the Admin role in the Agent Vault project.
+
+      The command reads the project the same way as [infisical agent-vault sessions create](/cli/reference#agent-vault-sessions-create): from `--project-id`, then `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`. It stops with an error if none is set.
+    args:
+      - name: folder
+        usage: <folder>
+        required: true
+        description: The folder that holds one skill, with `SKILL.md` at its root.
+    flags:
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity to push as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity to push as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --project-id
+        value: <string>
+        type: string
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) to push the skill to. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+    env:
+      - name: INFISICAL_AGENT_VAULT_PROJECT_ID
+        description: The ID of the Agent Vault project to push the skill to. Used if `--project-id` isn't passed.
+      - name: INFISICAL_PROJECT_ID
+        description: The ID of the Agent Vault project to push the skill to. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity to push as. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity to push as. Used if `--client-secret` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+        description: A machine identity access token to push as. Used if no client ID and client secret are set.
+      - name: INFISICAL_TOKEN
+        description: A machine identity access token to push as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set.
+    examples:
+      - title: Push a skill as the logged-in user
+        code: infisical agent-vault skills push ./skills/code-review --project-id=<project-id>
+      - title: Push a skill as a machine identity
+        code: |-
+          infisical agent-vault skills push ./skills/code-review \
+            --project-id=<project-id> \
+            --client-id=<client-id> \
+            --client-secret=<client-secret>
+  - id: agent-vault-skills-get
+    command: agent-vault skills get
+    usage: "[name] [flags]"
+    body: |-
+      List the skills in an Agent Vault project, or pass a skill's name to show one skill. Without a name, the command prints each skill's name, its latest version, and the access bundles it's in (for a member, only the ones granted to them):
+
+      ```text
+      NAME             VERSION  ACCESS BUNDLES
+      code-review      v4       code-review, release
+      incident-triage  v1       -
+      ```
+
+      With a name, the command prints the same details for that skill, followed by the paths of the files in its latest version:
+
+      ```text
+      NAME         VERSION  ACCESS BUNDLES
+      code-review  v4       code-review, release
+
+      FILES
+        SKILL.md
+        checklist.md
+      ```
+
+      To download the files, run [infisical agent-vault skills pull](/cli/reference#agent-vault-skills-pull).
+
+      An admin of the project sees every skill. A member sees only the skills granted to them, directly or in an access bundle. To run as a machine identity from a script or CI, pass `--client-id` and `--client-secret`, or set `INFISICAL_TOKEN` to the identity's access token. Without them, the command runs as your logged-in user.
+
+      The command reads the project the same way as [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push): from `--project-id`, then `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The name of the skill to show. Without it, the command lists every skill in the project.
+    flags:
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity to get the skills as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity to get the skills as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --output
+        short: -o
+        value: <string>
+        type: string
+        description: Print the skills, or the one skill and its files, as `json` or `yaml` instead of a table.
+      - name: --project-id
+        value: <string>
+        type: string
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skills. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+    env:
+      - name: INFISICAL_AGENT_VAULT_PROJECT_ID
+        description: The ID of the Agent Vault project that holds the skills. Used if `--project-id` isn't passed.
+      - name: INFISICAL_PROJECT_ID
+        description: The ID of the Agent Vault project that holds the skills. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity to get the skills as. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity to get the skills as. Used if `--client-secret` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+        description: A machine identity access token to get the skills as. Used if no client ID and client secret are set.
+      - name: INFISICAL_TOKEN
+        description: A machine identity access token to get the skills as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set.
+    examples:
+      - title: List the skills in a project
+        code: infisical agent-vault skills get --project-id=<project-id>
+      - title: Show one skill as JSON
+        code: infisical agent-vault skills get code-review --project-id=<project-id> --output=json
+  - id: agent-vault-skills-pull
+    command: agent-vault skills pull
+    usage: <name> [folder] [flags]
+    body: |-
+      Download a skill's files to a folder, so you can edit them and upload them again with [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push). The command downloads the latest version unless you pass `--version`, and prints the version and the folder:
+
+      ```text
+      code-review: v4 -> ./skills/code-review
+      ```
+
+      If the folder already exists, the command stops without downloading anything, unless you pass `--force`.
+
+      `pull` and `push` skip hidden files, so a skill's hidden files are lost if you pull it and push it again.
+
+      <Warning>
+      `--force` deletes everything in the folder that isn't part of the skill, including hidden files and folders such as `.git`.
+      </Warning>
+
+      An admin of the project can pull any version of any skill. A member can pull only the latest version of the skills granted to them, directly or in an access bundle. To pull a skill, edit it, and push it again, you need the Admin role, because `skills push` needs it. To run as a machine identity from a script or CI, pass `--client-id` and `--client-secret`, or set `INFISICAL_TOKEN` to the identity's access token. Without them, the command runs as your logged-in user.
+
+      The command reads the project the same way as [infisical agent-vault skills push](/cli/reference#agent-vault-skills-push): from `--project-id`, then `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The name of the skill to download.
+      - name: folder
+        usage: "[folder]"
+        description: The folder to save the skill's files in. Defaults to a folder with the skill's name in the current directory.
+    flags:
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity to pull as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity to pull as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --force
+        type: bool
+        description: Replace the folder if it already exists. The folder then holds only the skill's files, so the command deletes every other file in it, including hidden files such as `.git`.
+      - name: --project-id
+        value: <string>
+        type: string
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skill. If you leave it out, the CLI reads `INFISICAL_AGENT_VAULT_PROJECT_ID`, then `INFISICAL_PROJECT_ID`.
+      - name: --version
+        value: <int>
+        type: int
+        description: The version of the skill to download, instead of the latest. Only an admin of the project can download a version other than the latest.
+    env:
+      - name: INFISICAL_AGENT_VAULT_PROJECT_ID
+        description: The ID of the Agent Vault project that holds the skill. Used if `--project-id` isn't passed.
+      - name: INFISICAL_PROJECT_ID
+        description: The ID of the Agent Vault project that holds the skill. Used if `--project-id` and `INFISICAL_AGENT_VAULT_PROJECT_ID` aren't set.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity to pull as. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity to pull as. Used if `--client-secret` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+        description: A machine identity access token to pull as. Used if no client ID and client secret are set.
+      - name: INFISICAL_TOKEN
+        description: A machine identity access token to pull as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set.
+    examples:
+      - title: Pull the latest version of a skill
+        code: infisical agent-vault skills pull code-review ./skills/code-review --project-id=<project-id>
+      - title: Pull an earlier version over an existing folder
+        code: |-
+          infisical agent-vault skills pull code-review ./skills/code-review \
+            --project-id=<project-id> \
+            --version=3 \
+            --force
+  - id: agent-vault-skills-delete
+    command: agent-vault skills delete
+    usage: <name> [flags]
+    body: |-
+      Delete a skill and every version of it from an Agent Vault project. Infisical removes the skill from every access bundle, so agents don't get the skill the next time they start. Copies of the skill that the CLI already installed on agents' hosts stay until you delete them. The user or machine identity needs the Admin role in the Agent Vault project.
+
+      The command asks you to type the skill's name before it deletes anything. To skip the question, pass `--yes`. If there's no terminal to ask in, such as in a script or an agent, and you don't pass `--yes`, the command deletes nothing, fails with `confirmation_required`, and prints the command to run again with `--yes`.
+
+      The command needs `--project-id`, even if you've set the project in an environment variable.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The name of the skill to delete.
+    flags:
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of the machine identity to delete as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of the machine identity to delete as. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --output
+        short: -o
+        value: <string>
+        type: string
+        description: Print the deleted skill as `json` or `yaml`.
+      - name: --project-id
+        value: <string>
+        type: string
+        required: true
+        description: The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects) that holds the skill.
+      - name: --yes
+        short: -y
+        type: bool
+        description: Delete without asking for confirmation. Required when there's no terminal to ask in, such as in a script or an agent.
+    env:
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+        description: The client ID of the machine identity to delete as. Used if `--client-id` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+        description: The client secret of the machine identity to delete as. Used if `--client-secret` isn't passed.
+      - name: INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+        description: A machine identity access token to delete as. Used if no client ID and client secret are set.
+      - name: INFISICAL_TOKEN
+        description: A machine identity access token to delete as. Used if no client ID and client secret are set and `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` isn't set.
+    examples:
+      - title: Delete a skill
+        code: infisical agent-vault skills delete code-review --project-id=<project-id>
+      - title: Delete a skill from a script
+        code: infisical agent-vault skills delete code-review --project-id=<project-id> --yes

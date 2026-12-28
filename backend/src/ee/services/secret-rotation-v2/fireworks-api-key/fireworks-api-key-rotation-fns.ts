@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { FIREWORKS_API_BASE_URL } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryGetSecretsPayload,
@@ -9,8 +10,8 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { FIREWORKS_API_BASE_URL } from "@app/services/app-connection/fireworks/fireworks-connection-fns";
 
 import {
   TFireworksApiKeyRotationGeneratedCredential,
@@ -50,7 +51,7 @@ const $createApiKey = async (
       apiKey: data.key
     };
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     throw new BadRequestError({
       message: `Failed to create Fireworks API key: ${error instanceof AxiosError ? error.message : "Unknown error"}`
     });

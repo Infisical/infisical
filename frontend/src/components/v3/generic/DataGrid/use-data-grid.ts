@@ -20,6 +20,8 @@ import {
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { toast } from "sonner";
 
+import { copyToClipboard } from "@app/helpers/clipboard";
+
 import type {
   CellPosition,
   CellUpdate,
@@ -586,7 +588,7 @@ function useDataGrid<TData>({
       .join("\n");
 
     try {
-      await navigator.clipboard.writeText(tsvData);
+      await copyToClipboard(tsvData);
 
       const currentState = store.getState();
       if (currentState.cutCells.size > 0) {
@@ -685,7 +687,7 @@ function useDataGrid<TData>({
       .join("\n");
 
     try {
-      await navigator.clipboard.writeText(tsvData);
+      await copyToClipboard(tsvData);
 
       store.setState("cutCells", new Set(selectedCellsArray));
 

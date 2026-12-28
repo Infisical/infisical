@@ -15,7 +15,7 @@ description: "Prevent secrets from getting committed with a pre-commit hook that
 
 To scan the changes you've staged for your next commit, run:
 
-```bash
+```bash inline
 infisical scan git-changes --staged --verbose
 ```
 
@@ -23,7 +23,7 @@ infisical scan git-changes --staged --verbose
 
 To scan your staged changes before every commit, run this command in your repository:
 
-```bash
+```bash inline
 infisical scan install --pre-commit-hook
 ```
 
@@ -35,7 +35,7 @@ To turn the hook off in a repository, run `git config hooks.infisical-scan false
 
 If a hook manager such as [Husky](https://typicode.github.io/husky/) runs your Git hooks, add the scan to the hook manager's pre-commit script, such as `.husky/pre-commit`, instead of running `infisical scan install`:
 
-```bash
+```bash inline
 infisical scan git-changes --staged --verbose
 ```
 

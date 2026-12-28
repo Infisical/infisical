@@ -151,6 +151,10 @@ export const buildRedisFromConfig = (cfg: TRedisConfigKeys, name = "unknown") =>
       sentinelUsername: cfg.REDIS_SENTINEL_USERNAME,
       sentinelPassword: cfg.REDIS_SENTINEL_PASSWORD,
       enableTLSForSentinelMode: cfg.REDIS_SENTINEL_ENABLE_TLS,
+      // ioredis ignores enableTLSForSentinelMode unless `tls` is set, and takes the Sentinel connections' TLS
+      // only from `sentinelTLS`. Without both, every connection falls back to plaintext.
+      tls: cfg.REDIS_SENTINEL_ENABLE_TLS ? {} : undefined,
+      sentinelTLS: cfg.REDIS_SENTINEL_ENABLE_TLS ? {} : undefined,
       username: cfg.REDIS_USERNAME,
       password: cfg.REDIS_PASSWORD,
       reconnectOnError(err) {

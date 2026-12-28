@@ -61,7 +61,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your AWS connection has the following minimum permissions for Route53 DNS validation:
 
-                ```json
+                ```json inline
                 {
                   "Version": "2012-10-17",
                   "Statement": [
@@ -113,7 +113,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your Cloudflare token has the following minimum permissions for DNS validation:
 
-                ```
+                ```text inline
                 Account:Account Settings:Read
                 Zone:DNS:Edit
                 ```
@@ -166,7 +166,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 3. Enable the Google Cloud APIs that Infisical uses on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable \
                     dns.googleapis.com \
                     cloudresourcemanager.googleapis.com \
@@ -328,7 +328,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
 Now that your ACME-compatible CA is configured, set up the infrastructure to issue certificates:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Certificate Profiles" icon="file-badge" href="/documentation/platform/pki/settings/profiles">
     Create a profile that references your ACME CA.
   </Card>
@@ -341,4 +341,4 @@ Now that your ACME-compatible CA is configured, set up the infrastructure to iss
   <Card title="Quick Start" icon="rocket" href="/documentation/platform/pki/quick-starts/issue-first-certificate">
     Issue your first certificate end-to-end.
   </Card>
-</CardGroup>
+</Columns>

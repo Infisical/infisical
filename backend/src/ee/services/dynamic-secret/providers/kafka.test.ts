@@ -19,8 +19,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TDynamicSecrets } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { KafkaProvider } from "./kafka";
 import {
   DynamicSecretKafkaSchema,
@@ -70,7 +70,7 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("../dynamic-secret-fns", () => ({ verifyHostInputValidity: vi.fn() }));
+vi.mock("@app/lib/validator/validate-host", () => ({ verifyHostInputValidity: vi.fn() }));
 
 const mockedVerifyHost = vi.mocked(verifyHostInputValidity);
 const apiVersions = vi.spyOn(apiVersionsV3.api, "async");

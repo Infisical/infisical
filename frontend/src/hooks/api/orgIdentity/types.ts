@@ -5,6 +5,7 @@ export type TOrgIdentity = TIdentity;
 export type TCreateOrgIdentityDTO = {
   name: string;
   hasDeleteProtection?: boolean;
+  isDisabled?: boolean;
   metadata?: TMetadata;
 };
 

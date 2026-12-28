@@ -4,7 +4,7 @@ import { Certificate, CertificateList } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
 import { crypto } from "@app/lib/crypto/cryptography";
-import { getPqcCrypto } from "@app/lib/crypto/pqc";
+import { compositeSign, getPqcCrypto, TCompositeCombination, TCompositeComponentSigners } from "@app/lib/crypto/pqc";
 import { bufferToArrayBuffer, ecdsaRawRsToDer } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
@@ -236,6 +236,24 @@ export const buildPqcExternalCaSigner = async ({
     signTbs
   });
 };
+
+export const buildCompositeExternalCaSigner = ({
+  combination,
+  publicKeySpki,
+  ephemeralKeys,
+  signers
+}: {
+  combination: TCompositeCombination;
+  publicKeySpki: Buffer;
+  ephemeralKeys: TEphemeralKeyCache;
+  signers: TCompositeComponentSigners;
+}): Promise<TCaSigner> =>
+  buildPqcExternalCaSigner({
+    keyAlgCfg: { name: combination.algorithm },
+    publicKeySpki,
+    ephemeralKeys,
+    signTbs: async (tbs) => bufferToArrayBuffer(await compositeSign(combination, tbs, signers))
+  });
 
 export const buildHsmCaSigner = ({
   caPublicKey,

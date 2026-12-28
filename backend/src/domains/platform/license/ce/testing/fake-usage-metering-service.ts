@@ -7,6 +7,9 @@ export class FakeUsageMeteringService implements TUsageMeteringService {
   // Org id and meter of each emit, in order.
   emitted: [string, Meter][] = [];
 
+  // Org id of each emitAll, in order.
+  emittedAll: string[] = [];
+
   meteringEvents: { orgId: string; events: TMeteringEventInput[] }[] = [];
 
   seatSyncs: string[] = [];
@@ -35,6 +38,10 @@ export class FakeUsageMeteringService implements TUsageMeteringService {
 
   emit = (orgId: string, meter: Meter) => {
     this.emitted.push([orgId, meter]);
+  };
+
+  emitAll = (orgId: string) => {
+    this.emittedAll.push(orgId);
   };
 
   recordMeteringEvents = (orgId: string, events: TMeteringEventInput[]) => {

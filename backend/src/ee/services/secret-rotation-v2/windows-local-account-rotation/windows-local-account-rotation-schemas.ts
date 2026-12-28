@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -15,7 +16,6 @@ import {
   validateWindowsUsername
 } from "@app/lib/validator/validate-smb";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export enum WindowsLocalAccountRotationMethod {
   LoginAsTarget = "login-as-target",
@@ -131,7 +131,7 @@ export const UpdateWindowsLocalAccountRotationSchema = BaseUpdateSecretRotationS
 
 export const WindowsLocalAccountRotationListItemSchema = z.object({
   name: z.literal("Windows Local Account"),
-  connection: z.literal(AppConnection.SMB),
+  connection: z.literal(AppConnectionProvider.SMB),
   type: z.literal(SecretRotation.WindowsLocalAccount),
   template: WindowsLocalAccountRotationTemplateSchema
 });

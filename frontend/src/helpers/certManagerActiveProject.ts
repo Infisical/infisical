@@ -44,6 +44,8 @@ export const setTabCertManagerProjectId = (projectId: string | null) => {
   tabCertManagerProjectId = projectId;
 };
 
+export const getTabCertManagerProjectId = () => tabCertManagerProjectId;
+
 const CERT_MANAGER_API_PREFIXES = ["/api/v1/cert-manager/", "/api/v1/pki/", "/api/v2/pki/"];
 const CERT_MANAGER_PAGE_RE = /^\/organizations\/[^/]+\/cert-manager(\/|$)/;
 
