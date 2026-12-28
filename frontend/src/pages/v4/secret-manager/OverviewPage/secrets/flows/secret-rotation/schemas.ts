@@ -1376,7 +1376,11 @@ export const SECRET_ROTATION_MAP: Record<
     image: "GitLab.png",
     size: 50
   },
-  [SecretRotation.HcpTerraformTeamToken]: { name: "HCP Terraform Team Token", image: "Terraform Cloud.png", size: 50 },
+  [SecretRotation.HcpTerraformTeamToken]: {
+    name: "HCP Terraform Team Token",
+    image: "Terraform Cloud.png",
+    size: 50
+  },
   [SecretRotation.GitLabGroupAccessToken]: {
     name: "GitLab Group Access Token",
     image: "GitLab.png",
