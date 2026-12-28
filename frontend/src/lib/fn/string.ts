@@ -36,6 +36,16 @@ export const formatSessionUserAgent = (userAgent: string) => {
   if (userAgent.includes("Windows")) {
     result.os = "Windows";
   } else if (
+    userAgent.includes("iPhone") ||
+    userAgent.includes("iPad") ||
+    userAgent.includes("iPod") ||
+    userAgent.includes("iOS")
+  ) {
+    // iPhone and iPad agents carry a "like Mac OS X" substring, so this has to
+    // run before the macOS check below or they report as a Mac desktop.
+    result.os = "iOS";
+    result.device = userAgent.includes("iPad") ? "Tablet" : "Mobile";
+  } else if (
     userAgent.includes("Mac OS") ||
     userAgent.includes("Macintosh") ||
     userAgent.includes("macOS")
@@ -46,13 +56,6 @@ export const formatSessionUserAgent = (userAgent: string) => {
   } else if (userAgent.includes("Android")) {
     result.os = "Android";
     result.device = "Mobile";
-  } else if (
-    userAgent.includes("iOS") ||
-    userAgent.includes("iPhone") ||
-    userAgent.includes("iPad")
-  ) {
-    result.os = "iOS";
-    result.device = userAgent.includes("iPad") ? "Tablet" : "Mobile";
   }
 
   // Browser detection
