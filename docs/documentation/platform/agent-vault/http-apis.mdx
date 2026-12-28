@@ -71,10 +71,20 @@ Pass-through is the right choice when the proxy's strict [traffic policy](/docum
 
 Use a [GitHub App connection](/integrations/app-connections/github) installed on a personal GitHub.com account. The installation must already have access to the repositories and the **Contents** permission you want to grant.
 
-1. Select the **GitHub App** template and choose a connection.
-2. Select the repositories and set **Contents** to **Read only** or **Read and write**. Write access lets the agent change code.
-3. Set **Maximum session length (minutes)** to a value from 1 to 60. The session ends sooner if the agent requests a shorter duration or the GitHub installation token expires first.
-4. Save the service, add it to an [access bundle](/documentation/platform/agent-vault/access-bundles), and grant the bundle directly to a user or machine identity.
+<Steps>
+  <Step>
+    Select the **GitHub App** template and choose a connection.
+  </Step>
+  <Step>
+    Select the repositories and set **Contents** to **Read only** or **Read and write**. Write access lets the agent change code.
+  </Step>
+  <Step>
+    Set **Maximum session length (minutes)** to a value from 1 to 60. The session ends sooner if the agent requests a shorter duration or the GitHub installation token expires first.
+  </Step>
+  <Step>
+    Save the service, add it to an [access bundle](/documentation/platform/agent-vault/access-bundles), and grant the bundle directly to a user or machine identity.
+  </Step>
+</Steps>
 
 For example, give a release agent write access to one repository and a documentation agent read access to another. Create a separate service and bundle for each agent. Both services can use the same connection.
 
