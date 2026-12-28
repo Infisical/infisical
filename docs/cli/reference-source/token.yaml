@@ -1,0 +1,21 @@
+commands:
+  - id: token
+    command: token
+    body: Manage machine identity access tokens. The only subcommand is [infisical token renew](/cli/reference#token-renew).
+  - id: token-renew
+    command: token renew
+    usage: <token>
+    body: |-
+      Renew a machine identity access token, such as one printed by `infisical login --method=universal-auth`, and print the renewed token. How long a token can be renewed for is set by the machine identity's **Access Token TTL** and **Access Token Max TTL**. Service tokens, which start with `st.`, can't be renewed.
+
+      The command doesn't use your login profile, so for any instance other than US Cloud, pass `--domain` or set `INFISICAL_DOMAIN`.
+    args:
+      - name: token
+        usage: <token>
+        required: true
+        description: The machine identity access token to renew.
+    examples:
+      - title: Renew an access token
+        code: infisical token renew <access-token>
+      - title: Renew a token on another instance
+        code: infisical token renew <access-token> --domain=https://eu.infisical.com

@@ -11,7 +11,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -84,31 +83,8 @@ func TestSigner_PublicKey(t *testing.T) {
 		require.NotContains(t, string(res.Body), base64.StdEncoding.EncodeToString(pki.SignerCertificate(t, tn, s.ID).RawSubjectPublicKeyInfo))
 	})
 
-	t.Run("should refuse another organization's admin and return none of the key", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		s, _ := newSigner(t, tn, "auditor")
-		stranger := h.NewTenant(t).Admin
-
-		// Action
-		res := publicKey(t, stranger, s.ID)
-
-		// Assert
-		require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.NotContains(t, string(res.Body), base64.StdEncoding.EncodeToString(pki.SignerCertificate(t, tn, s.ID).RawSubjectPublicKeyInfo))
-	})
-}
-
-func TestSigner_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
 	t.Run("should answer another organization's signer id with the same 404 as an unknown id", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] Another organization's signer id answers 403, while an unknown id answers
-			404, which tells a caller the id exists.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -129,8 +105,6 @@ func TestSigner_KnownIssues(t *testing.T) {
 
 	t.Run("should report the key algorithm the signer was created with", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `getKeyAlgorithmFamily (signer-service.ts) answers RSA_4096 for every RSA key,
-			so a client choosing a verifier from the algorithm is told the wrong key size.`)
 
 		// Setup
 		tn := h.NewTenant(t)

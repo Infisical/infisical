@@ -39,6 +39,13 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     resourceId,
     actor,
     isActive = true,
+    status,
+    lastLoginAuthMethod,
+    lastLoginTime,
+    inviteEmail,
+    lastInvitedAt,
+    createdAt,
+    updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
     const now = new Date();
@@ -53,8 +60,13 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
       actorIdentityId: "identityId" in actor ? actor.identityId : null,
       actorGroupId: "groupId" in actor ? actor.groupId : null,
       isActive,
-      createdAt: now,
-      updatedAt: now
+      ...(status ? { status } : {}),
+      ...(lastLoginAuthMethod ? { lastLoginAuthMethod } : {}),
+      ...(lastLoginTime ? { lastLoginTime } : {}),
+      ...(inviteEmail ? { inviteEmail } : {}),
+      ...(lastInvitedAt ? { lastInvitedAt } : {}),
+      createdAt: createdAt ?? now,
+      updatedAt: updatedAt ?? now
     };
     this.store.rows.memberships.set(membership.id, membership);
     const assignments = roles.map(({ role, customRoleId, temporaryAccessEndTime }): TMembershipRoles => {
@@ -97,15 +109,22 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async group({ orgId }: { orgId: string }) {
+  async group({ orgId, name, slug }: Parameters<TGrantSeeder["group"]>[0]) {
     const id = randomUUID();
     const now = new Date();
-    const row: TGroups = { id, orgId, name: `group-${id}`, slug: `group-${id}`, createdAt: now, updatedAt: now };
+    const row: TGroups = {
+      id,
+      orgId,
+      name: name ?? `group-${id}`,
+      slug: slug ?? `group-${id}`,
+      createdAt: now,
+      updatedAt: now
+    };
     this.store.rows.groups.set(id, row);
     return row;
   }
 
-  async groupMember({ groupId, ...actor }: { groupId: string } & TSeedActor) {
+  async groupMember({ groupId, isPending = false, ...actor }: { groupId: string; isPending?: boolean } & TSeedActor) {
     const now = new Date();
     const id = randomUUID();
     if ("userId" in actor) {
@@ -113,7 +132,7 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
         id,
         groupId,
         userId: actor.userId,
-        isPending: false,
+        isPending,
         createdAt: now,
         updatedAt: now
       });

@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { RateLimitConfig } from "@app/services/connection-queue";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
@@ -74,7 +74,7 @@ export const GCP_OPERATION_POLL_MAX_DELAY_MS = 5000;
 
 export const GCP_CERTIFICATE_MANAGER_PKI_SYNC_LIST_OPTION = {
   name: "GCP Certificate Manager" as const,
-  connection: AppConnection.GCP,
+  connection: AppConnectionProvider.GCP,
   destination: PkiSync.GcpCertificateManager,
   canImportCertificates: false,
   canRemoveCertificates: true,

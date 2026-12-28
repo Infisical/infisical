@@ -29,9 +29,9 @@ import { sanitizeString } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { getTlsServerNameOptions } from "@app/lib/tls";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretKafkaSchema, TDynamicProviderFns } from "./models";
 import { generateUsername } from "./templateUtils";
 

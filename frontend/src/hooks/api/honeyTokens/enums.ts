@@ -1,11 +1,13 @@
 export enum HoneyTokenType {
-  AWS = "aws"
+  AWS = "aws",
+  OpenAI = "openai"
 }
 
 export enum HoneyTokenStatus {
   Active = "active",
   Triggered = "triggered",
-  Revoked = "revoked"
+  Revoked = "revoked",
+  Unavailable = "unavailable"
 }
 
 export enum HoneyTokenManagedBy {

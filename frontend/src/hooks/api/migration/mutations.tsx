@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 import { folderQueryKeys } from "@app/hooks/api/secretFolders/queries";
-import { secretKeys } from "@app/hooks/api/secrets/queries";
+import { invalidateProjectSecrets } from "@app/hooks/api/secrets/queries";
 
 import { projectKeys } from "../projects";
 import {
@@ -87,12 +87,10 @@ export const useImportVaultSecrets = () => {
     },
     onSuccess: (_, { projectId, environment, secretPath }) => {
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({
-          projectId,
-          environment,
-          secretPath
-        })
+      invalidateProjectSecrets(queryClient, {
+        projectId,
+        environment,
+        secretPath
       });
       queryClient.invalidateQueries({
         queryKey: folderQueryKeys.getSecretFolders({
@@ -118,12 +116,10 @@ export const useImportDopplerSecrets = () => {
     },
     onSuccess: (_, { targetProjectId, targetEnvironment, targetSecretPath }) => {
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({
-          projectId: targetProjectId,
-          environment: targetEnvironment,
-          secretPath: targetSecretPath
-        })
+      invalidateProjectSecrets(queryClient, {
+        projectId: targetProjectId,
+        environment: targetEnvironment,
+        secretPath: targetSecretPath
       });
     }
   });

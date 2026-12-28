@@ -1,13 +1,17 @@
 import { z } from "zod";
 
+import {
+  AppConnectionProvider,
+  GCP_GLOBAL_LOCATION,
+  GCP_PROJECT_ID_PATTERN
+} from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { GCP_GLOBAL_LOCATION, GCP_PROJECT_ID_PATTERN } from "@app/services/app-connection/gcp/gcp-connection-constants";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   BasePkiSyncOptionsSchema,
   buildDestinationCertificateNameSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -184,7 +188,7 @@ export const CreateGcpCertificateManagerPkiSyncSchema = z
     connectionId: z.string().uuid(),
     projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
     applicationId: z.string().uuid().optional(),
-    certificateIds: z.array(z.string().uuid()).optional(),
+    certificateIds: PkiSyncCertificateIdsSchema.optional(),
     filters: PkiSyncFiltersField
   })
   .superRefine((value, ctx) => {
@@ -218,7 +222,7 @@ export const UpdateGcpCertificateManagerPkiSyncSchema = z.object({
 
 export const GcpCertificateManagerPkiSyncListItemSchema = z.object({
   name: z.literal("GCP Certificate Manager"),
-  connection: z.literal(AppConnection.GCP),
+  connection: z.literal(AppConnectionProvider.GCP),
   destination: z.literal(PkiSync.GcpCertificateManager),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

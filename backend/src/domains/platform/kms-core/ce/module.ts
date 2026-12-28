@@ -20,6 +20,7 @@ import { KmsRootKeyService, TKmsCoreEnv, TKmsRootKeyService } from "./services/r
 
 export type { TCipherPair } from "./models/data-key";
 export { KmsCiphertextUndecryptableError } from "./models/kms-ciphertext-undecryptable-error";
+export { KmsWrappedKeyInvalidError } from "./models/kms-wrapped-key-invalid-error";
 export { KmsKeyUsage } from "./models/kms-key";
 export type { TKmsKeyDetails } from "./models/kms-key";
 export { RootKeyEncryptionStrategy } from "./models/root-key-config";

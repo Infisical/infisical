@@ -25,6 +25,28 @@ export const getTablesQuery = (schema: string) => ({
   values: [schema]
 });
 
+export const getTableListQuery = (schema: string, limit: number) => ({
+  sql: `
+    SELECT TABLE_SCHEMA AS schemaName, TABLE_NAME AS tableName
+    FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
+    ORDER BY TABLE_SCHEMA <> ?, TABLE_SCHEMA, TABLE_NAME
+    LIMIT ${Math.trunc(limit)}
+  `,
+  values: [schema]
+});
+
+export const getColumnsForTablesQuery = (tables: { schemaName: string; tableName: string }[], limit: number) => ({
+  sql: `
+    SELECT TABLE_SCHEMA AS schemaName, TABLE_NAME AS tableName, COLUMN_NAME AS name, COLUMN_TYPE AS type
+    FROM information_schema.COLUMNS
+    WHERE (TABLE_SCHEMA, TABLE_NAME) IN (${tables.map(() => "(?, ?)").join(", ")})
+    ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION
+    LIMIT ${Math.trunc(limit)}
+  `,
+  values: tables.flatMap((t) => [t.schemaName, t.tableName])
+});
+
 export const getTableDetailQuery = (schema: string, table: string) => ({
   sql: `
     SELECT JSON_OBJECT(

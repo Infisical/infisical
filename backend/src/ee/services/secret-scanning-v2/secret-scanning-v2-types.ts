@@ -9,8 +9,9 @@ import {
   TSecretScanningResourcesInsert,
   TSecretScanningScans
 } from "@app/db/schemas";
+import { TAlertChannelInput } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TBitbucketDataSource,
@@ -52,8 +53,6 @@ import {
   GitRepositoryScanFindingDetailsSchema,
   SecretScanningFindingLocationSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { TAlertChannelInput } from "@app/services/alert/alert-channel-service-types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 export type TSecretScanningDataSource = TGitHubDataSource | TBitbucketDataSource | TGitLabDataSource;
 
@@ -211,6 +210,15 @@ export type TSecretScanningFactoryListRawResources<T extends TSecretScanningData
   dataSource: T
 ) => Promise<Pick<TSecretScanningResources, "externalId" | "name">[]>;
 
+// One provider call for one resource. Returns undefined when the provider no longer has it or the connection can't
+// see it. With `applyListFilters`, also when `listRawResources` would not return it (GitLab: archived, or outside
+// the data source's group or the user's memberships).
+export type TSecretScanningFactoryGetResourceName<T extends TSecretScanningDataSourceWithConnection> = (
+  dataSource: T,
+  externalId: string,
+  applyListFilters: boolean
+) => Promise<string | undefined>;
+
 export type TSecretScanningFactoryGetDiffScanResourcePayload<
   P extends TQueueSecretScanningResourceDiffScan["payload"]
 > = (payload: P) => Pick<TSecretScanningResources, "externalId" | "name">;
@@ -223,6 +231,8 @@ export type TSecretScanningFactoryGetFullScanPath<T extends TSecretScanningDataS
 
 // What a provider learned about the scanned changes beyond the findings, for the scan's report.
 export type TSecretScanningRealtimeScanDetails = TGitHubRealtimeScanDetails;
+
+export type TSecretScanningCoveredCommits = NonNullable<TSecretScanningRealtimeScanDetails["covered"]>;
 
 export type TSecretScanningRealtimeScanFindings = {
   findings: TFindingsPayload;
@@ -325,8 +335,7 @@ export type TSecretScanningFactoryUpdateWebhook<
 >;
 
 export type TSecretScanningFactoryParams = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -338,6 +347,7 @@ export type TSecretScanningFactory<
   E extends TQueueSecretScanningDataSourceEvent["event"] = TQueueSecretScanningDataSourceEvent["event"]
 > = (params: TSecretScanningFactoryParams) => {
   listRawResources: TSecretScanningFactoryListRawResources<T>;
+  getResourceName: TSecretScanningFactoryGetResourceName<T>;
   getFullScanPath: TSecretScanningFactoryGetFullScanPath<T>;
   initialize: TSecretScanningFactoryInitialize<I, T["connection"] | undefined, C>;
   postInitialization: TSecretScanningFactoryPostInitialization<I, T["connection"] | undefined, C>;

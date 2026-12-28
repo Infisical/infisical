@@ -28,7 +28,8 @@ export const useCreateSecretApprovalPolicy = () => {
       enforcementLevel,
       allowedSelfApprovals,
       bypassForMachineIdentities,
-      enforceOnSecretImports
+      enforceOnSecretImports,
+      autoApproval
     }) => {
       const { data } = await apiRequest.post("/api/v2/secret-approvals", {
         environments,
@@ -41,7 +42,8 @@ export const useCreateSecretApprovalPolicy = () => {
         enforcementLevel,
         allowedSelfApprovals,
         bypassForMachineIdentities,
-        enforceOnSecretImports
+        enforceOnSecretImports,
+        autoApproval
       });
       return data;
     },
@@ -83,7 +85,8 @@ export const useUpdateSecretApprovalPolicy = () => {
       allowedSelfApprovals,
       bypassForMachineIdentities,
       enforceOnSecretImports,
-      environments
+      environments,
+      autoApproval
     }) => {
       const { data } = await apiRequest.patch(`/api/v2/secret-approvals/${id}`, {
         approvals,
@@ -95,7 +98,8 @@ export const useUpdateSecretApprovalPolicy = () => {
         allowedSelfApprovals,
         bypassForMachineIdentities,
         enforceOnSecretImports,
-        environments
+        environments,
+        autoApproval
       });
       return data;
     },

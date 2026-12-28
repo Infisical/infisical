@@ -361,6 +361,12 @@ export const SECRET_SYNC_MAP: Record<
     image: "Coolify.png",
     category: "HOSTING",
     description: "Environment variables for Coolify applications, services and databases."
+  },
+  [SecretSync.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Secrets in a Buildkite cluster."
   }
 };
 
@@ -439,7 +445,8 @@ export const SECRET_SYNC_CONNECTION_MAP: Record<SecretSync, AppConnection> = {
   [SecretSync.DenoDeploy]: AppConnection.DenoDeploy,
   [SecretSync.Keeper]: AppConnection.Keeper,
   [SecretSync.Jenkins]: AppConnection.Jenkins,
-  [SecretSync.Coolify]: AppConnection.Coolify
+  [SecretSync.Coolify]: AppConnection.Coolify,
+  [SecretSync.Buildkite]: AppConnection.Buildkite
 };
 
 export const SECRET_SYNC_INITIAL_SYNC_BEHAVIOR_MAP: Record<

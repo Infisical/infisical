@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import {
@@ -82,7 +82,7 @@ export const UpdateSpaceliftSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const SpaceliftSyncListItemSchema = z
   .object({
     name: z.literal("Spacelift"),
-    connection: z.literal(AppConnection.Spacelift),
+    connection: z.literal(AppConnectionProvider.Spacelift),
     destination: z.literal(SecretSync.Spacelift),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

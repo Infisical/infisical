@@ -8,30 +8,33 @@ import { ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { Actor, Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { logger } from "@app/lib/logger";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import {
+  assertRewrittenSecretsWithinSizeLimits,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
   fnSecretBulkInsert,
   fnSecretBulkUpdate,
   fnUpdateMovedSecretReferences,
-  fnUpdateSecretLinkedReferences
+  fnUpdateSecretLinkedReferences,
+  queueDeferredReferenceSyncs
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretOperations } from "@app/services/secret/secret-types";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ProjectEvents, TProjectEventPayload } from "../project-events/project-events-types";
@@ -46,6 +49,7 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -67,7 +71,6 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
   validateSecrets: TSecretApprovalRequestCommitFnsFactory["validateSecrets"];
   userDAL: Pick<TUserDALFactory, "find" | "findOne">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  smtpService: Pick<TSmtpService, "sendMail">;
 };
 
 export type TSecretApprovalRequestMergeFnsFactory = ReturnType<typeof secretApprovalRequestMergeFnsFactory>;
@@ -260,8 +263,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
   secretChangeRequestDAL,
   validateSecrets,
   userDAL,
-  inAppNotificationService,
-  smtpService
+  inAppNotificationService
 }: TSecretApprovalRequestMergeFnsFactoryDep) => {
   const detectSecretApprovalCommitConflicts = async ({
     folderId,
@@ -334,7 +336,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
     creates,
     updates,
     deletes,
-    tx
+    tx,
+    deferredReferenceSyncs,
+    isReplicated = false
   }: {
     projectId: string;
     folderId: string;
@@ -351,6 +355,10 @@ export const secretApprovalRequestMergeFnsFactory = ({
     updates: TSecretApprovalBridgeCommit[];
     deletes: TSecretApprovalBridgeCommit[];
     tx: Knex;
+    // Syncs for folders whose references the merge rewrote; the caller sends them once the merge commits.
+    deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // A request the replication worker opened: its values skip the size limits, see replicatedValues.
+    isReplicated?: boolean;
   }): Promise<TMergedSecretsV2Bridge> => {
     const { decryptor: secretManagerDecryptor, encryptor: secretManagerEncryptor } = cipher;
 
@@ -376,6 +384,14 @@ export const secretApprovalRequestMergeFnsFactory = ({
     if (secretsToValidate.length) {
       await validateSecrets({ projectId, environment, envId, secretPath, secrets: secretsToValidate }, permission, tx);
     }
+
+    const referenceRewrites = new Map<string, TRewrittenSecret>();
+    const finishFolderSizeCheck = isReplicated
+      ? async () => {}
+      : await startDeferredFolderSizeCheck(() => secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx), {
+          environment,
+          secretPath
+        });
 
     const creationBlindIndexes = await Promise.all(
       creates.map((el) =>
@@ -413,7 +429,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretVersionDAL: secretVersionV2BridgeDAL,
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 
@@ -458,7 +476,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
-          tx
+          tx,
+          deferredSyncs: deferredReferenceSyncs,
+          collectRewrites: referenceRewrites
         });
       }
     }
@@ -526,7 +546,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
           resourceMetadataDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 
@@ -555,9 +577,17 @@ export const secretApprovalRequestMergeFnsFactory = ({
         encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
-        tx
+        tx,
+        deferredSyncs: deferredReferenceSyncs,
+        collectRewrites: referenceRewrites
       });
     }
+
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: referenceRewrites.values(),
+      deferredFolderIds: [folderId],
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+    });
 
     const deleted = deletes.length
       ? await fnSecretBulkDelete({
@@ -576,6 +606,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
         })
       : [];
 
+    await finishFolderSizeCheck();
+
     return { created, updated, deleted };
   };
 
@@ -593,7 +625,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actor,
     actorId,
     folder,
-    secrets
+    secrets,
+    referenceSyncs = []
   }: {
     projectId: string;
     actorOrgId: string;
@@ -601,7 +634,10 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actorId: string;
     folder: TMergedFolder;
     secrets: TMergedSecretsV2Bridge;
+    referenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
   }) => {
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
+
     const events: TProjectEventPayload[] = [];
     if (secrets.created.length > 0) {
       events.push({
@@ -650,17 +686,14 @@ export const secretApprovalRequestMergeFnsFactory = ({
     environmentName,
     secretPath,
     actorId,
-    approverUserIds,
-    bypassReason
+    approverUserIds
   }: {
     project: { id: string; name: string; orgId: string };
     environmentName: string;
     secretPath: string;
     actorId: string;
     approverUserIds: string[];
-    bypassReason?: string;
   }) => {
-    const cfg = getConfig();
     const requestedByUser = await userDAL.findOne({ id: actorId });
     const approverUsers = await userDAL.find({ $in: { id: approverUserIds } });
 
@@ -671,35 +704,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
         type: NotificationType.SECRET_CHANGE_POLICY_BYPASSED,
         title: "Secret Change Policy Bypassed",
         body: `**${requestedByUser.firstName} ${requestedByUser.lastName}** (${requestedByUser.email}) has merged a secret to **${secretPath}** in the **${environmentName}** environment for project **${project.name}** without obtaining the required approval.`,
-        link: `/projects/secret-management/${project.id}/approval`
+        link: `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval`
       }))
     );
-
-    const recipients = approverUsers.filter((approver) => approver.email).map((approver) => approver.email!);
-
-    if (recipients?.length) {
-      try {
-        await smtpService.sendMail({
-          recipients,
-          subjectLine: "Infisical Secret Change Policy Bypassed",
-          substitutions: {
-            projectName: project.name,
-            requesterFullName: `${requestedByUser.firstName} ${requestedByUser.lastName}`,
-            requesterEmail: requestedByUser.email,
-            bypassReason,
-            secretPath,
-            environment: environmentName,
-            approvalUrl: `${cfg.SITE_URL}/organizations/${project.orgId}/projects/secret-management/${project.id}/approval`
-          },
-          template: SmtpTemplates.AccessSecretRequestBypassed
-        });
-      } catch (error) {
-        logger.error(
-          error,
-          `Failed to send secret change policy bypass email [projectId=${project.id}] [actorId=${actorId}]`
-        );
-      }
-    }
   };
 
   return {

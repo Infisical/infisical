@@ -2,6 +2,13 @@
 import snowflake from "snowflake-sdk";
 
 import {
+  escapeSnowflakeStringLiteral,
+  executeSnowflakeSql,
+  quoteSnowflakeIdent,
+  sanitizeSnowflakeError,
+  SnowflakeClient
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -11,12 +18,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  executeSnowflakeSql,
-  quoteSnowflakeIdent,
-  sanitizeSnowflakeError,
-  withSnowflakeClient
-} from "@app/services/app-connection/snowflake";
 
 import {
   TSnowflakeUserKeyPairRotationGeneratedCredentials,
@@ -86,7 +87,7 @@ export const snowflakeUserKeyPairRotationFactory: TRotationFactory<
 
   const runSnowflake = async <T>(fn: (client: snowflake.Connection) => Promise<T>, errorPrefix: string): Promise<T> => {
     try {
-      return await withSnowflakeClient(connection.credentials, fn);
+      return await new SnowflakeClient(connection).execute(fn);
     } catch (error) {
       throw sanitizeSnowflakeError(error, connection.credentials, errorPrefix);
     }
@@ -117,8 +118,10 @@ export const snowflakeUserKeyPairRotationFactory: TRotationFactory<
   };
 
   const resolveSnowflakeUsername = async (client: snowflake.Connection): Promise<string | null> => {
-    const escapedUsername = username.replace(/'/g, "''");
-    const rows = await executeSnowflakeSql<Record<string, unknown>>(client, `SHOW USERS LIKE '${escapedUsername}'`);
+    const rows = await executeSnowflakeSql<Record<string, unknown>>(
+      client,
+      `SHOW USERS LIKE '${escapeSnowflakeStringLiteral(username)}'`
+    );
     const names = rows.map((row) => String(row.name ?? row.NAME ?? ""));
     const matches = names.filter((name) => name.toUpperCase() === username.toUpperCase());
 

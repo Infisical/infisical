@@ -1,4 +1,4 @@
-import { PkiSync, PkiSyncExportFormat } from "@app/hooks/api/pkiSyncs";
+import { PkiSync, PkiSyncExportFormat, WindowsCertificateStoreName } from "@app/hooks/api/pkiSyncs";
 
 import { TAwsCertificateManagerPkiSync } from "./aws-certificate-manager-sync";
 import { TAwsElasticLoadBalancerPkiSync } from "./aws-elastic-load-balancer-sync";
@@ -25,6 +25,7 @@ import {
   TPaloAltoNetworksPkiSync,
   TPaloAltoNetworksSslTlsProfilePkiSync
 } from "./palo-alto-networks-sync";
+import { TWindowsCertificateStorePkiSync } from "./windows-certificate-store-sync";
 import { TWindowsServerPkiSync } from "./windows-server-sync";
 
 export type TPkiSyncOption = {
@@ -60,6 +61,7 @@ export type TPkiSync =
   | TImpervaPkiSync
   | TLinuxServerPkiSync
   | TWindowsServerPkiSync
+  | TWindowsCertificateStorePkiSync
   | TNutanixPrismCentralPkiSync;
 
 export type TListPkiSyncs = { pkiSyncs: TPkiSync[] };
@@ -132,6 +134,7 @@ export type TCreatePkiSyncDTO = TCreatePkiSyncDTOBase & {
     siteId?: string;
     siteName?: string;
     destinationPath?: string;
+    store?: WindowsCertificateStoreName;
     gcpProjectId?: string;
     location?: string;
     scope?: GcpCertificateManagerScope;
@@ -190,4 +193,5 @@ export * from "./linux-server-sync";
 export * from "./netscaler-sync";
 export * from "./nutanix-prism-central-sync";
 export * from "./palo-alto-networks-sync";
+export * from "./windows-certificate-store-sync";
 export * from "./windows-server-sync";

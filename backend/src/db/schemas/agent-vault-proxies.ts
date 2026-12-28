@@ -25,7 +25,11 @@ export const AgentVaultProxiesSchema = z.object({
   updatedAt: z.date(),
   rootCaCertificate: z.string().nullable().optional(),
   encryptedRootCaPrivateKey: zodBuffer.nullable().optional(),
-  description: z.string().nullable().optional()
+  description: z.string().nullable().optional(),
+  type: z.string().default("proxy"),
+  publicUrl: z.string().nullable().optional(),
+  hosting: z.string().default("self-hosted"),
+  enabled: z.boolean().default(true)
 });
 
 export type TAgentVaultProxies = z.infer<typeof AgentVaultProxiesSchema>;

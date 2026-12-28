@@ -2,7 +2,7 @@
 
 Owns the in-app inbox: the `user_notifications` table, the `user-notification` queue and
 `/api/v1/notifications`. Email, Slack, webhooks and "notify me when X happens" rules are Alerting
-(`src/services/alert/`), not this domain.
+(`src/domains/platform/alerting/`), not this domain.
 
 - **Sending:** call `inAppNotificationService.createUserNotifications([...])` (`domains.inAppNotifications`) after your own
   commit. It only enqueues; the worker registered in `InAppNotificationsModule.start()` builds each `UserNotification`

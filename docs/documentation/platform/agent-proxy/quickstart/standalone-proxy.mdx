@@ -12,7 +12,7 @@ A standalone proxy runs as a long-lived process on a machine of its own, and you
 
 The agent is on a different host from the proxy, so it has no access at all to the process holding the real credentials. The two authenticate as **two separate machine identities with opposite access**: the proxy can read your secrets, the agent never can. That split is the security model, and it's why this page creates two identities rather than one.
 
-```text
+```text inline
         agent host          proxy host
      +--------------+    +--------------+         +----------------+
      |  your agent  |--->|    proxy     |-------->| api.github.com |
@@ -68,7 +68,7 @@ Add a **Client Secret** under Universal Auth exactly as before, and save this id
 
 On the proxy machine, authenticate as the proxy identity from step 1 and start it. It listens on port `17322`:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<agent-proxy-client-id>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<agent-proxy-client-secret>
 # export INFISICAL_DOMAIN=https://eu.infisical.com   # EU Cloud, or your self-hosted URL
@@ -86,7 +86,7 @@ Leave it running and note this host's address; the next step points the agent at
 
 On the agent machine, authenticate as the agent identity from step 2, point it at the proxy, and scope it to the folder holding your secret and proxied service:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<agent-client-id>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<agent-client-secret>
 # export INFISICAL_DOMAIN=https://eu.infisical.com   # EU Cloud, or your self-hosted URL
@@ -116,7 +116,7 @@ Each check below makes the same `GET /user` call to `api.github.com`, and the cl
   <Tab title="gh CLI">
     Not driving an interactive agent? Run the check directly, in the shell where you set the variables above:
 
-    ```bash
+    ```bash inline
     infisical secrets-manager agent-proxy connect -- gh api user
     ```
 
@@ -125,7 +125,7 @@ Each check below makes the same `GET /user` call to `api.github.com`, and the cl
   <Tab title="curl">
     No `gh`? Any HTTP client works the same way:
 
-    ```bash
+    ```bash inline
     infisical secrets-manager agent-proxy connect -- \
       sh -c 'curl -sS https://api.github.com/user -H "Authorization: Bearer $GITHUB_TOKEN"'
     ```

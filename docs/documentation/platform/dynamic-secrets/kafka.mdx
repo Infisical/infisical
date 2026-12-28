@@ -118,7 +118,7 @@ Lease users log in with SCRAM-SHA-256 or SCRAM-SHA-512. To learn how leases work
   <Step>
     Configure your Kafka client to log in with the credentials. For example, in a Java client's properties file:
 
-    ```properties
+    ```properties inline
     security.protocol=SASL_SSL
     sasl.mechanism=SCRAM-SHA-512
     sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="<username>" password="<password>";

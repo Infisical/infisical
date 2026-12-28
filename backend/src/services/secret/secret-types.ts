@@ -454,14 +454,6 @@ export type TFnSecretBlindIndexCheck = {
   secretDAL: Pick<TSecretDALFactory, "findByBlindIndexes">;
 };
 
-// when blind index is already present
-export type TFnSecretBlindIndexCheckV2 = {
-  secretDAL: Pick<TSecretDALFactory, "findByBlindIndexes">;
-  folderId: string;
-  userId?: string;
-  inputSecrets: Array<{ secretBlindIndex: string; type?: SecretType }>;
-};
-
 export type THandleReminderDTO = {
   newSecret: TPartialInputSecret;
   oldSecret: TPartialSecret;
@@ -493,7 +485,13 @@ export type TCreateManySecretsRawFnFactory = {
   kmsDataKeyService: TKmsDataKeyService;
   secretV2BridgeDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "insertMany" | "upsertSecretReferences" | "findBySecretKeys" | "bulkUpdate" | "deleteMany" | "find"
+    | "insertMany"
+    | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
+    | "findBySecretKeys"
+    | "bulkUpdate"
+    | "deleteMany"
+    | "find"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "findLatestVersionMany">;
   secretVersionTagV2BridgeDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
@@ -532,7 +530,13 @@ export type TUpdateManySecretsRawFnFactory = {
   kmsDataKeyService: TKmsDataKeyService;
   secretV2BridgeDAL: Pick<
     TSecretV2BridgeDALFactory,
-    "insertMany" | "upsertSecretReferences" | "findBySecretKeys" | "bulkUpdate" | "deleteMany" | "find"
+    | "insertMany"
+    | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
+    | "findBySecretKeys"
+    | "bulkUpdate"
+    | "deleteMany"
+    | "find"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "insertMany" | "findLatestVersionMany">;
   secretVersionTagV2BridgeDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;

@@ -1,0 +1,15 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { SelectIntegrationAuthRedirect } from "../LegacyIntegrationRedirect/LegacyIntegrationRedirect";
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth"
+)({
+  component: SelectIntegrationAuthRedirect,
+  validateSearch: zodValidator(
+    z.object({ integrationSlug: z.string().optional().catch(undefined) })
+  ),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

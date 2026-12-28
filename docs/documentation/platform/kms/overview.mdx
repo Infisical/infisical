@@ -5,6 +5,8 @@ sidebarTitle: "Key Management Service (KMS)"
 icon: "lock"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Key Management Service (KMS) stores cryptographic keys and runs operations with them, such as encryption and signing, so your applications never have access to the keys themselves.
 
 You can use your keys from the Infisical UI, the [API](/api-reference/endpoints/kms/keys/list), KMIP clients, Kubernetes, and Sigstore Cosign.
@@ -17,7 +19,7 @@ To learn how Infisical KMS protects your keys, check out the [Concepts](/documen
 
 Create keys in a KMS project, then use them to process your data:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create and manage keys" icon="key-round" href="/documentation/platform/kms/keys">
     Create the keys that your applications use.
   </Card>
@@ -30,19 +32,22 @@ Create keys in a KMS project, then use them to process your data:
   <Card title="Generate and verify MACs" icon="fingerprint" href="/documentation/platform/kms/mac">
     Use message authentication codes to check that data hasn't changed.
   </Card>
+  <Card title="Encapsulate and decapsulate" icon="shield" href="/documentation/platform/kms/encapsulate-decapsulate">
+    Establish post-quantum shared secrets and wrap data keys with ML-KEM.
+  </Card>
   <Card title="Rotate keys" icon="rotate-cw" href="/documentation/platform/kms/key-rotation">
     Replace a key's key material without changing your applications.
   </Card>
   <Card title="Export and import keys" icon="arrow-left-right" href="/documentation/platform/kms/export-import">
     Move key material in and out of Infisical KMS.
   </Card>
-</CardGroup>
+</Columns>
 
 ## KMIP
 
 Let storage arrays, databases, and other KMIP clients manage their keys in Infisical:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Overview" icon="network" href="/documentation/platform/kms/kmip">
     Let devices and software that support KMIP manage their keys.
   </Card>
@@ -55,17 +60,17 @@ Let storage arrays, databases, and other KMIP clients manage their keys in Infis
   <Card title="Dell PowerEdge SEKM" icon="hard-drive" href="/documentation/platform/kms/kmip-dell-poweredge">
     Encrypt the drives in Dell PowerEdge servers with keys from Infisical KMS.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Integrations
 
 Use your keys from tools that support Infisical KMS:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Kubernetes encryption" icon="container" href="/documentation/platform/kms/kubernetes-encryption">
     Encrypt Kubernetes secrets at rest with a key in Infisical KMS.
   </Card>
   <Card title="Sigstore Cosign" icon="badge-check" href="/documentation/platform/kms/sigstore-cosign">
     Sign container images with a key in Infisical KMS.
   </Card>
-</CardGroup>
+</Columns>

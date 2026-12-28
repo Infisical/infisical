@@ -8,25 +8,17 @@ import {
   TemporaryPermissionMode
 } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { FakePamPermissionService } from "@app/domains/pam/pam/ce/testing/fake-pam-permission-service";
-import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
-import { groupDALFactory } from "@app/ee/services/group/group-dal";
-import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { identityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { userGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { pamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { pamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { alertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { projectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { userDALFactory } from "@app/services/user/user-dal";
+
+import { settleGroupMembershipConsumers } from "../../testUtils/groups";
 
 const projectId = seedData1.project.id;
 const orgId = seedData1.organization.id;
@@ -254,10 +246,17 @@ describe("User folder access CRUD", () => {
     let pendingReapUserId: string;
     let firstGroup: { id: string; name: string; slug: string; orgId: string };
     let secondGroup: { id: string; name: string; slug: string; orgId: string };
-    let removalDeps: Omit<
-      Parameters<typeof removeUsersFromGroupByUserIds>[0],
-      "group" | "userIds" | "tx" | "shouldFailOnMissingMembers"
-    >;
+    const usernames = new Map<string, string>();
+
+    const removeFromGroup = async (group: { id: string }, userId: string) => {
+      const res = await testServer.inject({
+        method: "DELETE",
+        url: `/api/v1/groups/${group.id}/users/${encodeURIComponent(usernames.get(userId) as string)}`,
+        headers: authHeaders()
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      await settleGroupMembershipConsumers();
+    };
 
     const createProjectGroup = async () => {
       const slug = `folder-reap-grp-${alphaNumericNanoId(8)}`.toLowerCase();
@@ -284,29 +283,12 @@ describe("User folder access CRUD", () => {
     };
 
     beforeAll(async () => {
-      removalDeps = {
-        usageMeteringService: new FakeUsageMeteringService(),
-        userDAL: userDALFactory(testDb),
-        userGroupMembershipDAL: userGroupMembershipDALFactory(testDb),
-        identityGroupMembershipDAL: identityGroupMembershipDALFactory(testDb),
-        agentVaultPersonalValueDAL: agentVaultPersonalValueDALFactory(testDb),
-        membershipGroupDAL: membershipGroupDALFactory(testDb),
-        groupDAL: groupDALFactory(testDb),
-        projectKeyDAL: projectKeyDALFactory(testDb),
-        additionalPrivilegeDAL: additionalPrivilegeDALFactory(testDb),
-        alertChannelRecipientDAL: alertChannelRecipientDALFactory(testDb),
-        eventEmitter: { emit: async () => {} },
-        pamPermissionService: new FakePamPermissionService(),
-        pamAccountDAL: pamAccountDALFactory(testDb),
-        pamSessionDAL: pamSessionDALFactory(testDb),
-        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
-      };
-
       const username = `folder-reap-${alphaNumericNanoId(8)}@example.com`;
       const [user] = await testDb(TableName.Users)
         .insert({ username, email: username, isGhost: false, isAccepted: true, authMethods: [AuthMethod.EMAIL] })
         .returning("*");
       reapUserId = user.id;
+      usernames.set(reapUserId, username);
 
       const [orgMembership] = await testDb(TableName.Membership)
         .insert({
@@ -340,6 +322,7 @@ describe("User folder access CRUD", () => {
         })
         .returning("*");
       pendingReapUserId = pendingUser.id;
+      usernames.set(pendingReapUserId, pendingUsername);
 
       const [pendingOrgMembership] = await testDb(TableName.Membership)
         .insert({
@@ -381,12 +364,12 @@ describe("User folder access CRUD", () => {
       expect(createRes.statusCode).toBe(200);
       const grantId = createRes.json().folderAccess.id;
 
-      await removeUsersFromGroupByUserIds({ ...removalDeps, group: firstGroup, userIds: [reapUserId] });
+      await removeFromGroup(firstGroup, reapUserId);
 
       // still reaches the project through the second group, so the grant survives untouched
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toHaveLength(1);
 
-      await removeUsersFromGroupByUserIds({ ...removalDeps, group: secondGroup, userIds: [reapUserId] });
+      await removeFromGroup(secondGroup, reapUserId);
 
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toEqual([]);
     });
@@ -401,11 +384,11 @@ describe("User folder access CRUD", () => {
       expect(createRes.statusCode).toBe(200);
       const grantId = createRes.json().folderAccess.id;
 
-      await removeUsersFromGroupByUserIds({ ...removalDeps, group: firstGroup, userIds: [pendingReapUserId] });
+      await removeFromGroup(firstGroup, pendingReapUserId);
 
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toHaveLength(1);
 
-      await removeUsersFromGroupByUserIds({ ...removalDeps, group: secondGroup, userIds: [pendingReapUserId] });
+      await removeFromGroup(secondGroup, pendingReapUserId);
 
       expect(await testDb(TableName.AdditionalPrivilege).where({ id: grantId })).toEqual([]);
     });

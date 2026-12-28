@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
 import { isValidAzureAppConfigurationUrl } from "@app/lib/validator";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -62,7 +62,7 @@ export const UpdateAzureAppConfigurationSyncSchema = GenericUpdateSecretSyncFiel
 export const AzureAppConfigurationSyncListItemSchema = z
   .object({
     name: z.literal("Azure App Configuration"),
-    connection: z.literal(AppConnection.AzureAppConfiguration),
+    connection: z.literal(AppConnectionProvider.AzureAppConfiguration),
     destination: z.literal(SecretSync.AzureAppConfiguration),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -1,0 +1,60 @@
+---
+title: "Get a project by slug"
+description: "Fetch a project by its slug with the Java SDK."
+---
+
+`sdk.Projects().GetBySlug()` fetches a project by its slug, such as to get the project ID that the other methods take. The machine identity must be a member of the project.
+
+## Parameters
+
+<ResponseField name="slug" type="String" required>
+  The slug of the project.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="project" type="Project">
+  The project. Read its properties with methods such as `getId()`.
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="id" type="String">
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="name" type="String">
+      The name of the project.
+    </ResponseField>
+    <ResponseField name="slug" type="String">
+      The slug of the project.
+    </ResponseField>
+    <ResponseField name="description" type="String">
+      The description of the project.
+    </ResponseField>
+    <ResponseField name="orgId" type="String">
+      The ID of the organization.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```java Basic
+import com.infisical.sdk.models.Project;
+
+Project project = sdk.Projects().GetBySlug("<project-slug>");
+String projectId = project.getId();
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+  "name": "Payments",
+  "slug": "payments-a1b2",
+  "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+  "description": "Secrets for the payments service"
+}
+```
+
+</ResponseExample>

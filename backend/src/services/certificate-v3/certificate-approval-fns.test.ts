@@ -1,7 +1,10 @@
 import * as x509 from "@peculiar/x509";
-import { beforeEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, test, vi } from "vitest";
 
+import { CaType } from "../certificate-authority/certificate-authority-enums";
+import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
+import { assertCertificatesPerApplicationLimit } from "../certificate-common/certificate-quota-fns";
 import { TCertificateRequest, TPolicyValidationOptions } from "../certificate-policy/certificate-policy-types";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
@@ -10,6 +13,7 @@ import {
   certificateApprovalServiceFactory,
   TIssueCertificateFromApprovedRequestDeps
 } from "./certificate-approval-fns";
+import { TAltNameEntry } from "./certificate-v3-types";
 
 vi.mock("../certificate-common/certificate-issuance-utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../certificate-common/certificate-issuance-utils")>()),
@@ -18,13 +22,20 @@ vi.mock("../certificate-common/certificate-issuance-utils", async (importOrigina
   resolveEffectiveApiConfig: vi.fn().mockResolvedValue(undefined)
 }));
 
-vi.mock("../certificate-common/certificate-quota-fns", () => ({
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
+vi.mock("../certificate-common/certificate-quota-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../certificate-common/certificate-quota-fns")>()),
   assertCertificateQuotaForProject: vi.fn().mockResolvedValue({
     quotaOrgId: null,
     isNewQuotaKey: false,
     isWildcard: false
   }),
-  recordNewCertificateQuotaKey: vi.fn()
+  recordNewCertificateQuotaKey: vi.fn(),
+  assertCertificatesPerApplicationLimit: vi.fn()
 }));
 
 vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (importOriginal) => ({
@@ -54,7 +65,7 @@ const buildCsrPem = async (commonName?: string) => {
 };
 
 describe("certificateApprovalService issuing an approved request", () => {
-  let deps: Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+  let deps: Record<string, Record<string, Mock<(...args: never[]) => unknown>>>;
 
   const profile = {
     id: "profile-id",
@@ -87,13 +98,18 @@ describe("certificateApprovalService issuing an approved request", () => {
 
   const signInput = () =>
     deps.internalCaService.signCertFromCa.mock.calls[0][0] as {
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       altNames?: string;
+      altNameEntries?: TAltNameEntry[];
+      ttl: string;
+      notBefore?: string;
+      notAfter?: string;
       customExtensions: { oid: string; value: string }[];
     };
 
   beforeEach(() => {
     deps = {
+      projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-id", orgId: "org-id" }) },
       certificateRequestDAL: { findById: vi.fn(), updateById: vi.fn() },
       certificateDAL: { primaryNode: vi.fn() },
       certificateProfileDAL: { findByIdWithConfigs: vi.fn().mockResolvedValue(profile) },
@@ -112,11 +128,58 @@ describe("certificateApprovalService issuing an approved request", () => {
     };
   });
 
+  const policyCheckedRequest = () =>
+    deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
+
   const issue = async (request: Record<string, unknown>, renewalOfCertificateId?: string) => {
     deps.certificateRequestDAL.findById.mockResolvedValue(request);
     const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
     await expect(service.issueCertificate("request-id", renewalOfCertificateId)).rejects.toThrow(SIGNING_STOPPED);
   };
+
+  test("counts an approved request with no application against its profile", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+
+    await issue(storedRequest({ csr: await buildCsrPem("a.example.com") }));
+
+    expect(assertCertificatesPerApplicationLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", applicationId: null, profileId: "profile-id" })
+    );
+  });
+
+  const renewalOf = (notAfter: Date) => ({
+    id: "original-certificate-id",
+    status: CertStatus.ACTIVE,
+    revokedAt: null,
+    renewedByCertificateId: null,
+    notAfter
+  });
+
+  test("never counts an approved renewal of a certificate that still counts", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+    deps.certificateDAL.findById = vi.fn().mockResolvedValue(renewalOf(new Date(Date.now() + 86_400_000)));
+
+    await issue(
+      storedRequest({ applicationId: "app-id", csr: await buildCsrPem("a.example.com") }),
+      "original-certificate-id"
+    );
+
+    expect(assertCertificatesPerApplicationLimit).not.toHaveBeenCalled();
+  });
+
+  test("counts an approved renewal whose original expired while the approval was pending", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+    deps.certificateDAL.findById = vi.fn().mockResolvedValue(renewalOf(new Date(Date.now() - 1000)));
+
+    await issue(
+      storedRequest({ applicationId: "app-id", csr: await buildCsrPem("a.example.com") }),
+      "original-certificate-id"
+    );
+
+    expect(assertCertificatesPerApplicationLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: "app-id", profileId: "profile-id" })
+    );
+  });
 
   test("signs an approved Microsoft Autoenrollment request for the Active Directory name, not the request's", async () => {
     await issue(
@@ -128,8 +191,12 @@ describe("certificateApprovalService issuing an approved request", () => {
       })
     );
 
-    expect(signInput().subjectOverride).toBe(`CN=${AD_NAME}`);
-    expect(signInput().altNames).toBe(AD_NAME);
+    expect(signInput().subjectOverride?.toString()).toBe(`CN=${AD_NAME}`);
+    expect(signInput().altNameEntries).toEqual([{ type: CertSubjectAlternativeNameType.DNS_NAME, value: AD_NAME }]);
+    const validationOptions = deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][2] as
+      | TPolicyValidationOptions
+      | undefined;
+    expect(validationOptions?.encodedNames).toBeUndefined();
   });
 
   test("signs the extensions policy validation returns, which carry the issuer's", async () => {
@@ -171,7 +238,7 @@ describe("certificateApprovalService issuing an approved request", () => {
     expect(deps.certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
       "policy-id",
       expect.anything(),
-      { issuerAddedExtensions: [sidExtension] }
+      expect.objectContaining({ issuerAddedExtensions: [sidExtension] })
     );
   });
 
@@ -206,6 +273,176 @@ describe("certificateApprovalService issuing an approved request", () => {
 
     await expect(service.issueCertificate("request-id")).rejects.toThrow(/is denied by this policy/);
     expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
+  });
+
+  test("refuses an approved Google Cloud CA Service request with a UPN name without queueing it", async () => {
+    deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: "ca-id",
+      projectId: "project-id",
+      externalCa: { id: "external-ca-id", type: CaType.GCP_CAS }
+    });
+    deps.certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
+    deps.certificateRequestDAL.findById.mockResolvedValue(
+      storedRequest({
+        ttl: "30d",
+        commonName: "example.com",
+        enrollmentType: EnrollmentType.API,
+        altNames: [{ type: "upn", value: "alice@corp.example" }]
+      })
+    );
+    const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+    await expect(service.issueCertificate("request-id")).rejects.toThrow(
+      "can't request a UPN subject alternative name from Google Cloud CA Service"
+    );
+    expect(deps.certificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { caType: CaType.ADCS, checkedTtl: undefined },
+    { caType: CaType.AWS_PCA, checkedTtl: "1y" }
+  ])(
+    "checks and queues an approved $caType request with no TTL with TTL $checkedTtl",
+    async ({ caType, checkedTtl }) => {
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        projectId: "project-id",
+        externalCa: { id: "external-ca-id", type: caType }
+      });
+      deps.certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({ ttl: null, commonName: "example.com", enrollmentType: EnrollmentType.API })
+      );
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+      await service.issueCertificate("request-id");
+
+      expect(policyCheckedRequest().validity?.ttl).toBe(checkedTtl);
+      expect(deps.certificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+        expect.objectContaining({ ttl: checkedTtl })
+      );
+    }
+  );
+
+  describe("an approved request with validity dates", () => {
+    const approvedAt = new Date("2027-01-01T00:00:00Z");
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: approvedAt, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("signs with a TTL worked out from the dates, not one stored at submission", async () => {
+      await issue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: "7d",
+          notBefore: approvedAt,
+          notAfter: new Date("2027-01-31T00:00:00Z")
+        })
+      );
+
+      expect(signInput().ttl).toBe("30d");
+    });
+
+    test("measures a request with only notAfter from approval, since that is when it is signed", async () => {
+      await issue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: null,
+          notAfter: new Date("2027-01-10T00:00:00Z")
+        })
+      );
+
+      expect(signInput().ttl).toBe("9d");
+    });
+
+    test.each([
+      ["with notBefore", { notBefore: new Date("2026-12-01T00:00:00Z") }],
+      ["without notBefore", {}]
+    ])("refuses a request whose notAfter passed while it waited for approval, %s", async (_label, dates) => {
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({
+          csr: await buildCsrPem("service.example.com"),
+          ttl: null,
+          notAfter: new Date("2026-12-31T00:00:00Z"),
+          ...dates
+        })
+      );
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+      await expect(service.issueCertificate("request-id")).rejects.toThrow(
+        "passed while the request was waiting for approval"
+      );
+      expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
+      expect(deps.certificateRequestDAL.updateById).toHaveBeenCalledWith(
+        "request-id",
+        expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+      );
+    });
+
+    test("checks and signs a CSR with only notBefore over the same span, from notBefore to now plus the TTL", async () => {
+      const notBefore = new Date("2026-12-30T00:00:00Z");
+      await issue(storedRequest({ csr: await buildCsrPem("service.example.com"), ttl: "30d", notBefore }));
+
+      const validated = deps.certificatePolicyService.validateCertificateRequest.mock
+        .calls[0][1] as TCertificateRequest;
+      expect(validated.validity).toBeUndefined();
+      expect(validated.notBefore).toEqual(notBefore);
+      expect(validated.notAfter).toEqual(new Date("2027-01-31T00:00:00Z"));
+      expect(signInput().notBefore).toBe("2026-12-30T00:00:00.000Z");
+      expect(signInput().notAfter).toBe("2027-01-31T00:00:00.000Z");
+    });
+  });
+
+  describe("checking a request without a CSR against the policy", () => {
+    const validatedRequest = async (overrides: Record<string, unknown>) => {
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({ commonName: "app.example.com", ttl: "240h", ...overrides })
+      );
+      deps.internalCaService.issueCertFromCa.mockRejectedValue(SIGNING_STOPPED);
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+      await expect(service.issueCertificate("request-id")).rejects.toThrow(SIGNING_STOPPED);
+      return deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
+    };
+
+    test("checks the stored dates alone, since the policy refuses a TTL alongside them", async () => {
+      const notAfter = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+      const request = await validatedRequest({ ttl: null, notAfter });
+
+      expect(request.validity).toBeUndefined();
+      expect(request.notAfter).toEqual(notAfter);
+    });
+
+    test("checks and signs a request with only notBefore from notBefore to now plus the TTL", async () => {
+      vi.useFakeTimers({ now: new Date("2027-01-01T00:00:00Z"), toFake: ["Date"] });
+      try {
+        const notBefore = new Date("2027-01-01T01:00:00Z");
+        const request = await validatedRequest({ notBefore });
+
+        expect(request.validity).toBeUndefined();
+        expect(request.notBefore).toEqual(notBefore);
+        expect(request.notAfter).toEqual(new Date("2027-01-11T00:00:00Z"));
+        const signed = deps.internalCaService.issueCertFromCa.mock.calls[0][0] as {
+          notBefore?: unknown;
+          notAfter?: unknown;
+        };
+        expect(new Date(signed.notBefore as string)).toEqual(notBefore);
+        expect(new Date(signed.notAfter as string)).toEqual(new Date("2027-01-11T00:00:00Z"));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("checks the TTL when the request has no dates", async () => {
+      const request = await validatedRequest({});
+
+      expect(request.validity).toEqual({ ttl: "240h" });
+      expect(request.notAfter).toBeUndefined();
+    });
   });
 
   describe("persisting the issued certificate", () => {
@@ -359,9 +596,7 @@ describe("certificateApprovalService issuing an approved request", () => {
   });
 
   describe("signature algorithm checked against the policy", () => {
-    const validatedSignatureAlgorithm = () =>
-      (deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest)
-        .signatureAlgorithm;
+    const validatedSignatureAlgorithm = () => policyCheckedRequest().signatureAlgorithm;
 
     test("checks the signature algorithm resolved for the CA when the request was submitted, as direct signing does", async () => {
       await issue(
@@ -456,8 +691,9 @@ describe("certificateApprovalService issuing an approved request", () => {
       })
     );
 
-    expect(signInput().subjectOverride).toContain("CN=service.example.com");
+    expect(signInput().subjectOverride?.toString()).toContain("CN=service.example.com");
     expect(signInput().altNames).toBeUndefined();
+    expect(signInput().altNameEntries).toBeUndefined();
   });
 });
 

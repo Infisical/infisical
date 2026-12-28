@@ -1,26 +1,23 @@
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
-  getLinearErrorMessage,
-  getLinearIssue,
-  getLinearIssueHistory,
+  AppConnectionProvider,
   isLinearNotFoundError,
   LINEAR_ISSUE_IDENTIFIER_REGEX,
   LINEAR_SITE_HOST,
-  listLinearLabels,
-  listLinearStatuses,
-  listLinearTeams,
-  listLinearUsers,
+  LinearClient,
+  linearErrorMessage,
   TLinearConnection,
   TLinearHistoryEntry,
   TLinearIssue,
   TLinearWorkflowState
-} from "@app/services/app-connection/linear";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
 
 import {
   anyOf,
   AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
@@ -31,16 +28,7 @@ import {
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
 } from "../auto-approval-types";
-
-export const LINEAR_SUBMITTED_ISSUE_SUBJECT = "submitted-issue";
-
-export enum LinearIssueConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Status = "status",
-  Team = "team",
-  Label = "label",
-  StatusSetBy = "status-set-by"
-}
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
 
 export type TLinearIssueFacts = {
   // Stays the same when the issue moves to another team and gets a new identifier
@@ -52,6 +40,7 @@ export type TLinearIssueFacts = {
   statusNames: Record<string, string>;
   teamKey: string | null;
   labels: string[];
+  createdAt: string | null;
   assignee: { matchesRequester: boolean; reason: string | null } | null;
   statusSetter: { email: string | null; reason: string | null } | null;
 };
@@ -61,7 +50,7 @@ const MAX_STORED_LABELS = 100;
 
 const ISSUE_FORMAT_MESSAGE = "Enter a Linear issue ID like ENG-123, or a link to the issue";
 
-const withOptionsError = createOptionsErrorWrapper("Linear", getLinearErrorMessage);
+const withOptionsError = createOptionsErrorWrapper("Linear", linearErrorMessage);
 
 const decodeSegment = (segment: string) => {
   try {
@@ -151,10 +140,10 @@ const readStatusSetter = async (
 
   let history;
   try {
-    history = await getLinearIssueHistory(conn, issue.id || identifier, deps.signal);
+    history = await new LinearClient(conn).getIssueHistory(issue.id || identifier, deps.signal);
   } catch (error) {
     logger.warn({ err: error }, `Couldn't read Linear issue history [identifier=${identifier}]`);
-    return fail(`Couldn't read the history of ${identifier}: ${getLinearErrorMessage(error)}`);
+    return fail(`Couldn't read the history of ${identifier}: ${linearErrorMessage(error)}`);
   }
 
   const { entries, complete } = history;
@@ -212,7 +201,7 @@ const describeStatus = ({ name, team }: TLinearWorkflowState) => (team?.key ? `$
 const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAutoApprovalProviderDeps) => {
   if (!ids.length) return {};
   try {
-    const states = await listLinearStatuses(conn, { ids }, deps.signal);
+    const states = await new LinearClient(conn).listStatuses({ ids }, deps.signal);
     return Object.fromEntries(states.map((state) => [state.id, describeStatus(state)]));
   } catch (error) {
     logger.warn({ err: error }, "Couldn't read the names of Linear statuses");
@@ -223,10 +212,16 @@ const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAu
 const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
   values.map((value) => facts.statusNames?.[value] ?? value);
 
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinearIssueFacts>({
+  appName: "Linear",
+  noun: "issue",
+  getRecord: ({ identifier, createdAt }) => ({ id: identifier, createdAt })
+});
+
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
 export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnection> = {
-  app: AppConnection.Linear,
+  app: AppConnectionProvider.Linear,
   subjects: {
     [LINEAR_SUBMITTED_ISSUE_SUBJECT]: {
       label: "Linear issue",
@@ -244,16 +239,16 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
 
         let issue: TLinearIssue;
         try {
-          issue = await getLinearIssue(conn, id, { signal: deps.signal });
+          issue = await new LinearClient(conn).getIssue(id, { signal: deps.signal });
         } catch (error) {
           if (isLinearNotFoundError(error)) {
             throw new BadRequestError({
               message: `Linear issue ${id} doesn't exist, or the Linear connection can't see it`
             });
           }
-          if (error instanceof BadRequestError) throw error;
+          if (isBadRequestError(error)) throw error;
           logger.warn({ err: error }, `Couldn't read Linear issue [identifier=${id}]`);
-          throw new BadRequestError({ message: `Couldn't read Linear issue ${id}: ${getLinearErrorMessage(error)}` });
+          throw new BadRequestError({ message: `Couldn't read Linear issue ${id}: ${linearErrorMessage(error)}` });
         }
 
         const identifier = issue.identifier || id;
@@ -270,6 +265,7 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
             : {},
           teamKey: issue.team?.key ?? null,
           labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
+          createdAt: issue.createdAt ?? null,
           assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
             ? matchAssigneeToRequester({ ...issue, identifier }, ctx)
             : null,
@@ -295,8 +291,10 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
             const teamKeys = siblings[LinearIssueConstraint.Team] ?? [];
             const [states, picked] = await withOptionsError("statuses", () =>
               Promise.all([
-                listLinearStatuses(conn, { search, teamKeys }, deps.signal),
-                selected.length ? listLinearStatuses(conn, { ids: selected }, deps.signal) : Promise.resolve([])
+                new LinearClient(conn).listStatuses({ search, teamKeys }, deps.signal),
+                selected.length
+                  ? new LinearClient(conn).listStatuses({ ids: selected }, deps.signal)
+                  : Promise.resolve([])
               ])
             );
             const byId = new Map([...picked, ...states].map((state) => [state.id, state]));
@@ -316,9 +314,9 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
           listOptions: async (conn, { search, selected }, deps) => {
             const [teams, picked] = await withOptionsError("teams", () =>
               Promise.all([
-                listLinearTeams(conn, { search }, deps.signal),
+                new LinearClient(conn).listTeams({ search }, deps.signal),
                 selected.length
-                  ? listLinearTeams(conn, { keys: selected.map((key) => key.toUpperCase()) }, deps.signal)
+                  ? new LinearClient(conn).listTeams({ keys: selected.map((key) => key.toUpperCase()) }, deps.signal)
                   : Promise.resolve([])
               ])
             );
@@ -333,7 +331,9 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
           label: "has label",
           value: AutoApprovalConstraintValue.Many,
           listOptions: async (conn, { search }, deps) => {
-            const labels = await withOptionsError("labels", () => listLinearLabels(conn, { search }, deps.signal));
+            const labels = await withOptionsError("labels", () =>
+              new LinearClient(conn).listLabels({ search }, deps.signal)
+            );
             return toNameOptions(labels);
           },
           test: (facts: TLinearIssueFacts, values) => {
@@ -354,8 +354,10 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
           listOptions: async (conn, { search, selected }, deps) => {
             const [users, picked] = await withOptionsError("users", () =>
               Promise.all([
-                listLinearUsers(conn, { search }, deps.signal),
-                selected.length ? listLinearUsers(conn, { emails: selected }, deps.signal) : Promise.resolve([])
+                new LinearClient(conn).listUsers({ search }, deps.signal),
+                selected.length
+                  ? new LinearClient(conn).listUsers({ emails: selected }, deps.signal)
+                  : Promise.resolve([])
               ])
             );
             const byEmail = new Map(
@@ -373,7 +375,9 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
               ? { pass: true }
               : { pass: false, reason: `status wasn't set by ${anyOf(values)}` };
           }
-        }
+        },
+        [LinearIssueConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [LinearIssueConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

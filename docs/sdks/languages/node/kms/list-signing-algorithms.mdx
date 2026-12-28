@@ -1,0 +1,46 @@
+---
+title: "List a key's signing algorithms"
+sidebarTitle: "List signing algorithms"
+description: "List the signing algorithms that a KMS key supports with the Node.js SDK."
+---
+
+`client.kms().signing().listSigningAlgorithms()` lists the algorithms that a signing key can [sign](/sdks/languages/node/kms/sign) with.
+
+## Parameters
+
+<ResponseField name="options" type="KmsListSigningAlgorithmsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="keyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="algorithms" type="SigningAlgorithm[]">
+  The signing algorithms that the key supports.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const algorithms = await client.kms().signing().listSigningAlgorithms({ keyId: "<key-id>" });
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  "RSASSA_PSS_SHA_512",
+  "RSASSA_PSS_SHA_384",
+  "RSASSA_PSS_SHA_256",
+  "RSASSA_PKCS1_V1_5_SHA_512",
+  "RSASSA_PKCS1_V1_5_SHA_384",
+  "RSASSA_PKCS1_V1_5_SHA_256"
+]
+```
+
+</ResponseExample>

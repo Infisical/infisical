@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -58,7 +58,7 @@ export const UpdateQoverySyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const QoverySyncListItemSchema = z
   .object({
     name: z.literal("Qovery"),
-    connection: z.literal(AppConnection.Qovery),
+    connection: z.literal(AppConnectionProvider.Qovery),
     destination: z.literal(SecretSync.Qovery),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

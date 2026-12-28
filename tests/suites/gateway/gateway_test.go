@@ -6,6 +6,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/kubernetes"
+	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/google/uuid"
@@ -136,12 +137,13 @@ func TestGateway_Create(t *testing.T) {
 		require.Equal(t, "token", getGateway(t, tn, first.ID).AuthMethod.Method)
 	})
 
-	t.Run("should refuse a 51st gateway in the organization", func(t *testing.T) {
+	t.Run("should refuse a gateway past the plan's gateway limit", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t)
-		for range 50 {
+		tn.SetPlan(t, license.Enterprise().With(license.PlatformGatewaysPerOrgLimit, 2))
+		for range 2 {
 			newGateway(t, tn)
 		}
 
@@ -150,8 +152,8 @@ func TestGateway_Create(t *testing.T) {
 
 		// Assert
 		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
-		require.Contains(t, string(res.Body), "maximum limit of 50 gateways")
-		require.Len(t, gatewayIDs(t, tn.Admin.API), 50)
+		require.Contains(t, string(res.Body), "maximum of 2 gateways")
+		require.Len(t, gatewayIDs(t, tn.Admin.API), 2)
 	})
 }
 

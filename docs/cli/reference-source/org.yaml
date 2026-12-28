@@ -1,0 +1,35 @@
+commands:
+  - id: org
+    command: org
+    body: |-
+      List organizations, and change the one your profile uses.
+
+      The organization is a setting on your login profile, not a separate login. Run [infisical profile current](/cli/reference#profile-current) to see the profile and organization in effect, and pass `--org` to any command to use a different organization for that command only.
+  - id: org-list
+    command: org list
+    body: List the organizations that the current profile's account can use. The organization the profile uses is marked.
+    examples:
+      - title: List your organizations
+        code: infisical org list
+  - id: org-switch
+    command: org switch
+    usage: "[organization] [flags]"
+    body: |-
+      Change the current profile's organization. This is the same command as [infisical profile set-org](/cli/reference#profile-set-org).
+
+      To use a different organization for a single command, pass `--org` to that command instead. To keep a second organization available at the same time, give it its own profile with [infisical profile create](/cli/reference#profile-create).
+    args:
+      - name: organization
+        usage: "[organization]"
+        description: The organization to use, by name, slug, or ID. Without it, the CLI asks you to pick one.
+    flags:
+      - name: --org-id
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: pass the organization as an argument instead. The ID of the organization to use."
+    examples:
+      - title: Pick an organization from a list
+        code: infisical org switch
+      - title: Switch to an organization by name
+        code: infisical org switch acme

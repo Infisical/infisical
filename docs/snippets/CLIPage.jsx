@@ -5,7 +5,7 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
     const root = rootRef.current;
     if (!root) return undefined;
 
-    const navbar = document.getElementById("navbar");
+    const navbar = document.querySelector('[data-layout-item="header"]');
     const top = navbar ? navbar.getBoundingClientRect().height : 64;
     root.style.setProperty("--cli-top", `${Math.round(top)}px`);
 

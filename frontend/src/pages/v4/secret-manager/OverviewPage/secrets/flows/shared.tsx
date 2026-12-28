@@ -1,0 +1,53 @@
+import type { ReactNode } from "react";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
+
+import { environments, type Resource, type Secret } from "../../secrets-model";
+
+import styles from "./flows.module.css";
+
+export const environmentLabel = (value: string) =>
+  environments.find((environment) => environment.value === value)?.label ?? value;
+
+export const childPath = (path: string, name: string) => `${path === "/" ? "" : path}/${name}`;
+
+export const folderExists = (
+  resources: readonly Resource[],
+  project: string,
+  environment: string,
+  path: string
+) => {
+  if (path === "/") return true;
+  const segments = path.split("/").filter(Boolean);
+  const parent = `/${segments.slice(0, -1).join("/")}`;
+  return resources.some(
+    (resource) =>
+      resource.kind === "folder" &&
+      resource.project === project &&
+      resource.environment === environment &&
+      resource.path === parent &&
+      resource.name === segments.at(-1)
+  );
+};
+
+export const secretsAt = (
+  resources: readonly Resource[],
+  project: string,
+  environment: string,
+  path: string
+) =>
+  resources.filter(
+    (resource): resource is Secret =>
+      resource.kind === "secret" &&
+      resource.project === project &&
+      resource.environment === environment &&
+      resource.path === path
+  );
+
+export function Gate({ reason, children }: { reason?: string; children: ReactNode }) {
+  if (!reason) return children;
+  return (
+    <Tooltip content={reason}>
+      <span className={styles.gate}>{children}</span>
+    </Tooltip>
+  );
+}

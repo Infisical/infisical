@@ -3,11 +3,29 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionAppConnectionActions,
+  ProjectPermissionApplicationActions,
+  ProjectPermissionAuditLogsActions,
+  ProjectPermissionCertificateActions,
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionCertificatePolicyActions,
+  ProjectPermissionCertificateProfileActions,
+  ProjectPermissionDynamicSecretActions,
+  ProjectPermissionHsmConnectorActions,
+  ProjectPermissionInsightsActions,
+  ProjectPermissionPkiSyncActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "./project-permission-set";
 
 const CASL_ALL_SUBJECT = "all";
+
+// Despite its name, this action only lists dynamic secrets and their settings. Their stored inputs also need
+// EditRootCredential, and come back redacted even then.
+const LIST_DYNAMIC_SECRETS_RULE = {
+  subject: ProjectPermissionSub.DynamicSecrets,
+  actions: [ProjectPermissionDynamicSecretActions.ReadRootCredential]
+};
 
 // A delegated OAuth token keeps the user's rules only where a granted scope covers them.
 export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPermissionSub; actions: string[] }[]> = {
@@ -15,7 +33,13 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     // Not the legacy combined "read" action, which also grants secret values.
     { subject: ProjectPermissionSub.Secrets, actions: [ProjectPermissionSecretActions.DescribeSecret] },
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
-    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] }
+    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
+    // The MCP environment tools look an environment up by slug, which needs read.
+    { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] },
+    // Insights and audit logs show metadata about secrets, never their values.
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsRead]: [
     {
@@ -27,7 +51,10 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
       ]
     },
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
-    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] }
+    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsWrite]: [
     {
@@ -38,7 +65,73 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
         ProjectPermissionSecretActions.Delete
       ]
     },
-    { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Create] }
+    { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Create] },
+    {
+      subject: ProjectPermissionSub.SecretImports,
+      actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
+    },
+    {
+      subject: ProjectPermissionSub.Environments,
+      actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
+    },
+    // Lease is one action for creating, renewing and revoking leases, and creating one makes a new user at the
+    // provider, so it is a write.
+    {
+      subject: ProjectPermissionSub.DynamicSecrets,
+      actions: [
+        ProjectPermissionDynamicSecretActions.CreateRootCredential,
+        ProjectPermissionDynamicSecretActions.EditRootCredential,
+        ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+        ProjectPermissionDynamicSecretActions.Lease
+      ]
+    }
+  ],
+  [OauthScope.CertificateManagerRead]: [
+    { subject: ProjectPermissionSub.Certificates, actions: [ProjectPermissionCertificateActions.Read] },
+    {
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      actions: [ProjectPermissionCertificateAuthorityActions.Read]
+    },
+    { subject: ProjectPermissionSub.CertificateProfiles, actions: [ProjectPermissionCertificateProfileActions.Read] },
+    { subject: ProjectPermissionSub.CertificatePolicies, actions: [ProjectPermissionCertificatePolicyActions.Read] },
+    { subject: ProjectPermissionSub.PkiSyncs, actions: [ProjectPermissionPkiSyncActions.Read] },
+    { subject: ProjectPermissionSub.Application, actions: [ProjectPermissionApplicationActions.List] }
+  ],
+  [OauthScope.CertificateManagerWrite]: [
+    {
+      subject: ProjectPermissionSub.Certificates,
+      actions: [
+        ProjectPermissionCertificateActions.Edit,
+        ProjectPermissionCertificateActions.Delete,
+        ProjectPermissionCertificateActions.ReadPrivateKey
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificateProfiles,
+      actions: [
+        ProjectPermissionCertificateProfileActions.Create,
+        ProjectPermissionCertificateProfileActions.Delete,
+        ProjectPermissionCertificateProfileActions.IssueCert,
+        ProjectPermissionCertificateProfileActions.ManageApplicationAttachments
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      actions: [
+        ProjectPermissionCertificateAuthorityActions.Create,
+        ProjectPermissionCertificateAuthorityActions.Delete,
+        ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
+        ProjectPermissionCertificateAuthorityActions.SignIntermediate
+      ]
+    },
+    {
+      subject: ProjectPermissionSub.CertificatePolicies,
+      actions: [ProjectPermissionCertificatePolicyActions.Create, ProjectPermissionCertificatePolicyActions.Delete]
+    },
+    { subject: ProjectPermissionSub.PkiSyncs, actions: [ProjectPermissionPkiSyncActions.Delete] },
+    { subject: ProjectPermissionSub.Application, actions: [ProjectPermissionApplicationActions.Create] },
+    { subject: ProjectPermissionSub.AppConnections, actions: [ProjectPermissionAppConnectionActions.Connect] },
+    { subject: ProjectPermissionSub.HsmConnectors, actions: [ProjectPermissionHsmConnectorActions.Attach] }
   ]
 };
 

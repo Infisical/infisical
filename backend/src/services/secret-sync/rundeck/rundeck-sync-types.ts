@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TRundeckConnection } from "@app/services/app-connection/rundeck";
+import { TRundeckConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateRundeckSyncSchema, RundeckSyncListItemSchema, RundeckSyncSchema } from "./rundeck-sync-schemas";
 

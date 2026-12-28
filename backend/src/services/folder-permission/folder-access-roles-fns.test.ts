@@ -2,13 +2,13 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { packRules } from "@casl/ability/extra";
 
 import { ProjectMembershipRole, ProjectType, TAdditionalPrivileges } from "@app/db/schemas";
+import { getPredefinedProjectRoles } from "@app/domains/platform/project-management/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { FOLDER_SCOPED_DENY_RULES } from "@app/domains/secrets-manager/secrets/ce/module";
-import { getPredefinedRoles } from "@app/services/project-role/project-role-fns";
 
 import {
   buildFolderAccess,
@@ -168,7 +168,7 @@ describe("roleGrantsFolderAccess", () => {
 describe("BUILT_IN_PROJECT_ROLE_NAMES", () => {
   test("matches the predefined role names", () => {
     [ProjectType.SecretManager, ProjectType.KMS].forEach((projectType) => {
-      getPredefinedRoles({ projectId: "project-id", projectType }).forEach(({ slug, name }) => {
+      getPredefinedProjectRoles({ projectId: "project-id", projectType }).forEach(({ slug, name }) => {
         expect(BUILT_IN_PROJECT_ROLE_NAMES[slug]).toBe(name);
       });
     });

@@ -1,12 +1,12 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { PkiSync } from "./pki-sync-enums";
 import { assertTargetHostMatchesConnection } from "./pki-sync-target-host-fns";
 
-const sshConnection = { app: AppConnection.SSH, name: "prod-web-01" };
-const winrmConnection = { app: AppConnection.WinRM, name: "prod-dc-01" };
-const ldapConnection = { app: AppConnection.LDAP, name: "corp-directory", gatewayId: "gateway-id" };
-const ldapConnectionWithoutGateway = { app: AppConnection.LDAP, name: "corp-directory" };
+const sshConnection = { app: AppConnectionProvider.SSH, name: "prod-web-01" };
+const winrmConnection = { app: AppConnectionProvider.WinRM, name: "prod-dc-01" };
+const ldapConnection = { app: AppConnectionProvider.LDAP, name: "corp-directory", gatewayId: "gateway-id" };
+const ldapConnectionWithoutGateway = { app: AppConnectionProvider.LDAP, name: "corp-directory" };
 
 describe("assertTargetHostMatchesConnection", () => {
   test("accepts an SSH connection with no target host", () => {
@@ -114,7 +114,7 @@ describe("assertTargetHostMatchesConnection", () => {
       expect(() =>
         assertTargetHostMatchesConnection({
           destination: PkiSync.WindowsServer,
-          connection: { app: AppConnection.WinRM, name: "prod-web-01" },
+          connection: { app: AppConnectionProvider.WinRM, name: "prod-web-01" },
           destinationConfig: { [field]: field === "port" ? 5986 : false }
         })
       ).toThrow(`${field} cannot be set when using the 'prod-web-01' connection`);
@@ -125,7 +125,7 @@ describe("assertTargetHostMatchesConnection", () => {
     expect(() =>
       assertTargetHostMatchesConnection({
         destination: PkiSync.WindowsServer,
-        connection: { app: AppConnection.WinRM, name: "prod-web-01" },
+        connection: { app: AppConnectionProvider.WinRM, name: "prod-web-01" },
         destinationConfig: { destinationPath: "C:\\certs" }
       })
     ).not.toThrow();

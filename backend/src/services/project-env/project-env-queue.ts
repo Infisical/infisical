@@ -1,3 +1,4 @@
+import { Project } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -9,8 +10,7 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 import { TProjectEnvDALFactory } from "./project-env-dal";
 
-export const SOFT_DELETE_GRACE_DAYS = 14;
-export const SOFT_DELETE_GRACE_MS = SOFT_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000;
+export const { SOFT_DELETE_GRACE_DAYS, SOFT_DELETE_GRACE_MS } = Project;
 
 const DISCOVERY_BATCH = 200;
 const WORKER_CONCURRENCY = 3;

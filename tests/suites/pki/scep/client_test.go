@@ -213,6 +213,23 @@ func (p scepProfile) csrRequest(t *testing.T, msgType scep.MessageType, signer d
 	return request{msg: message(t, msgType, ra, signer, csr), ra: ra, key: key}
 }
 
+// pkcsReqWithExtension is pkcsReq for a CSR that also carries ext, built byte for byte.
+// Go's x509 refuses to parse a CSR whose extension it would not write itself, such as a
+// UTF-8 DNS name, so the message is built from the CSR's bytes and key alone.
+func (p scepProfile) pkcsReqWithExtension(t *testing.T, signer device, commonName, password string, ext pkix.Extension) request {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509util.CreateCertificateRequest(rand.Reader, &x509util.CertificateRequest{
+		CertificateRequest: x509.CertificateRequest{Subject: pkix.Name{CommonName: commonName}, ExtraExtensions: []pkix.Extension{ext}},
+		ChallengePassword:  password,
+	}, key)
+	require.NoError(t, err)
+	ra := p.caCerts(t)[0]
+	csr := &x509.CertificateRequest{Raw: der, PublicKey: &key.PublicKey}
+	return request{msg: message(t, scep.PKCSReq, ra, signer, csr), ra: ra, key: key}
+}
+
 // message wraps a CSR in a message of msgType encrypted to the RA, signed by signer. Its
 // transaction ID is derived from the CSR's key, so the same CSR names the same
 // transaction.
@@ -318,8 +335,7 @@ func (p scepProfile) enroll(t *testing.T, signer device, commonName, password st
 // reads its outcome, decrypting the issued certificate for the signer.
 //
 // The signature is checked over the signed attributes as sent, the way sscep checks
-// it, rather than over their DER re-encoding: Infisical does not sort them, which
-// TestScepCertRep_KnownIssues pins.
+// it; TestScepCertRep_StrictVerifier checks it over their DER re-encoding.
 func readCertRep(t *testing.T, raw []byte, req request, signer device) enrollment {
 	t.Helper()
 	require.NoError(t, verifyAsSent(raw, req.ra), "the CertRep is not signed by the RA")
@@ -437,8 +453,6 @@ func (p scepProfile) mustChallenge(t *testing.T, as *harness.Principal) string {
 
 // certificates maps the serial of each certificate the profile issued to its ID, as the
 // tenant admin finds them through the profile's certificate requests.
-// ListCertificateProfileCertificates would be the direct read, but it fails
-// (TestCertificateProfile_KnownIssues).
 func (p scepProfile) certificates(t *testing.T) map[string]uuid.UUID {
 	t.Helper()
 	out := map[string]uuid.UUID{}

@@ -17,6 +17,7 @@ import {
   registerPaloAltoNetworksPkiSyncRouter,
   registerPaloAltoNetworksSslTlsProfilePkiSyncRouter
 } from "./palo-alto-networks-pki-sync-router";
+import { registerWindowsCertificateStorePkiSyncRouter } from "./windows-certificate-store-pki-sync-router";
 import { registerWindowsServerPkiSyncRouter } from "./windows-server-pki-sync-router";
 
 export * from "./pki-sync-router";
@@ -40,5 +41,6 @@ export const PKI_SYNC_REGISTER_ROUTER_MAP: Record<
   [PkiSync.Imperva]: registerImpervaPkiSyncRouter,
   [PkiSync.LinuxServer]: registerLinuxServerPkiSyncRouter,
   [PkiSync.WindowsServer]: registerWindowsServerPkiSyncRouter,
+  [PkiSync.WindowsCertificateStore]: registerWindowsCertificateStorePkiSyncRouter,
   [PkiSync.NutanixPrismCentral]: registerNutanixPrismCentralPkiSyncRouter
 };

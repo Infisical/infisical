@@ -1,1 +1,0 @@
-export { LegacyProjectsSection } from "./LegacyProjectsSection";

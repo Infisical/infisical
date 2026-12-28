@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TTravisCIConnection } from "@app/services/app-connection/travis-ci";
+import { TTravisCIConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateTravisCISyncSchema, TravisCISyncListItemSchema, TravisCISyncSchema } from "./travis-ci-sync-schemas";
 

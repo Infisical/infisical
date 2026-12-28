@@ -1,4 +1,14 @@
 import {
+  STRIPE_API_KEYS_URL,
+  stripeAppRequestConfig,
+  StripeClient,
+  stripeErrorMessage,
+  stripeErrorStatus,
+  stripeMerchantRequestConfig,
+  throwStripeApiKeyManagementError,
+  withIdempotencyKey
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -8,16 +18,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { assertStripeConnectionAuthorized } from "@app/services/app-connection/stripe/stripe-connection-fns";
-import {
-  getStripeAppRequestConfig,
-  getStripeErrorMessage,
-  getStripeErrorStatus,
-  getStripeMerchantRequestConfig,
-  STRIPE_API_KEYS_URL,
-  throwStripeApiKeyManagementError,
-  withIdempotencyKey
-} from "@app/services/app-connection/stripe/stripe-connection-public-client";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { generateStripeEncryptionKeyPair, readStripeSecret } from "./stripe-api-key-jwe";
@@ -34,10 +34,9 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
   TStripeApiKeyRotationGeneratedCredentials
 > = (
   secretRotation,
-  appConnectionDAL,
-  kmsDataKeyService,
-  _gatewayV2Service,
-  _gatewayPoolService,
+  connectionAccessService,
+  _gatewayConnectionService,
+  _gatewayRoutingService,
   keyStore,
   instanceConfigService
 ) => {
@@ -56,15 +55,14 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
   // Runs once at the start of each operation, not per request, so the cleanup a failed operation
   // does (expiring a key it just created) never fails on authorization half way through.
   const $assertAuthorized = () =>
-    assertStripeConnectionAuthorized(connection.id, {
-      appConnectionDAL,
-      kmsDataKeyService,
+    new StripeClient(connection, {
+      connectionAccessService,
       keyStore,
       instanceConfigService
-    });
+    }).assertAuthorized();
   const $appRequestConfig = async () => {
     const { INF_APP_CONNECTION_STRIPE_SECRET_KEY } = await instanceConfigService.getOverridableEnv();
-    return getStripeAppRequestConfig(accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
+    return stripeAppRequestConfig(accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
   };
 
   /** No 404 on a double expire has ever been observed, so a non-404 failure on retiring a key that
@@ -78,7 +76,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
       await request.get(`${STRIPE_API_KEYS_URL}/${keyId}`, await $appRequestConfig());
       return true;
     } catch (error) {
-      if (getStripeErrorStatus(error) === 404) return false;
+      if (stripeErrorStatus(error) === 404) return false;
 
       throw error;
     }
@@ -89,7 +87,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
       await request.post(`${STRIPE_API_KEYS_URL}/${keyId}/expire`, {}, withIdempotencyKey(await $appRequestConfig()));
       return { retired: true };
     } catch (expireError) {
-      if (getStripeErrorStatus(expireError) === 404) return { retired: true };
+      if (stripeErrorStatus(expireError) === 404) return { retired: true };
 
       // The expire failed for some other reason. It might still be that the key was already
       // retired and a repeat expire doesn't return 404 the way a first one would, so check
@@ -129,7 +127,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
         await $retireKey(keyId);
       } catch (cleanupError) {
         throw new BadRequestError({
-          message: `${getStripeErrorMessage(actionError)} The newly created Stripe API key ${keyId} could not be expired and may need to be removed manually: ${getStripeErrorMessage(cleanupError)}`
+          message: `${stripeErrorMessage(actionError)} The newly created Stripe API key ${keyId} could not be expired and may need to be removed manually: ${stripeErrorMessage(cleanupError)}`
         });
       }
 
@@ -221,7 +219,7 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
 
         if (!cleanupResult.retired) {
           throw new BadRequestError({
-            message: `Stripe API key ${credentialsToRevoke.keyId} could not be retired (${getStripeErrorMessage(retireResult.error)}), and the newly created key ${newCredentials.keyId} could not be cleaned up either (${getStripeErrorMessage(cleanupResult.error)}). Both may need to be removed manually from the Stripe dashboard.`
+            message: `Stripe API key ${credentialsToRevoke.keyId} could not be retired (${stripeErrorMessage(retireResult.error)}), and the newly created key ${newCredentials.keyId} could not be cleaned up either (${stripeErrorMessage(cleanupResult.error)}). Both may need to be removed manually from the Stripe dashboard.`
           });
         }
 
@@ -240,17 +238,14 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
     TStripeApiKeyRotationGeneratedCredentials
   > = async ({ apiKey }) => {
     try {
-      await request.get(
-        `${IntegrationUrls.STRIPE_API_URL}/v1/customers?limit=1`,
-        getStripeMerchantRequestConfig(apiKey)
-      );
+      await request.get(`${IntegrationUrls.STRIPE_API_URL}/v1/customers?limit=1`, stripeMerchantRequestConfig(apiKey));
     } catch (error) {
       // 403 means the key authenticated and simply lacks customer_read, which is a healthy narrow
       // key. Only 401 means the key is gone.
-      if (getStripeErrorStatus(error) === 403) return;
+      if (stripeErrorStatus(error) === 403) return;
 
       throw new BadRequestError({
-        message: `Stripe API key verification failed: ${getStripeErrorMessage(error)}`
+        message: `Stripe API key verification failed: ${stripeErrorMessage(error)}`
       });
     }
   };

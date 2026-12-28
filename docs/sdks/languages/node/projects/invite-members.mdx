@@ -1,0 +1,67 @@
+---
+title: "Invite users to a project"
+sidebarTitle: "Invite users"
+description: "Add users to a project with the Node.js SDK."
+---
+
+`client.projects().inviteMembers()` adds users to a project with the roles that you choose.
+
+## Parameters
+
+<ResponseField name="options" type="InviteMemberToProjectOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="emails" type="string[]">
+      The email addresses of the users to invite. Set `emails`, `usernames`, or both, or the method throws an error.
+    </ResponseField>
+    <ResponseField name="usernames" type="string[]">
+      The usernames of the users to invite.
+    </ResponseField>
+    <ResponseField name="roleSlugs" type="string[]" default={`["member"]`}>
+      The slugs of the [roles](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) to give the users in the project.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="memberships" type="Membership[]">
+  One membership for each invited user, with its `id` and the user's `userId`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript By email
+const memberships = await client.projects().inviteMembers({
+  projectId: "<project-id>",
+  emails: ["dana@example.com"],
+});
+```
+
+```typescript With roles
+const memberships = await client.projects().inviteMembers({
+  projectId: "<project-id>",
+  usernames: ["dana"],
+  roleSlugs: ["viewer"],
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  {
+    "id": "7f6e5d4c-3b2a-4f1e-9d8c-7b6a5f4e3d2c",
+    "userId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+    "createdAt": "2026-12-02T10:44:31.067Z",
+    "updatedAt": "2026-12-02T10:44:31.067Z"
+  }
+]
+```
+
+</ResponseExample>

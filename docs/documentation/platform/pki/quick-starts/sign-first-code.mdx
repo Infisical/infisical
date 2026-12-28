@@ -42,7 +42,7 @@ Sign a Java JAR file using Infisical-managed keys in about 10 minutes. You'll is
     
     Create a PKCS#11 config file (`pkcs11.cfg`):
     
-    ```
+    ```text inline
     name = Infisical
     library = /path/to/infisical-pkcs11.so
     ```
@@ -50,7 +50,7 @@ Sign a Java JAR file using Infisical-managed keys in about 10 minutes. You'll is
   <Step title="Sign with jarsigner">
     Run jarsigner with the PKCS#11 provider:
 
-    ```bash
+    ```bash inline
     jarsigner -keystore NONE -storetype PKCS11 \
       -providerClass sun.security.pkcs11.SunPKCS11 \
       -providerArg pkcs11.cfg \
@@ -65,7 +65,7 @@ Your JAR file is now signed with your Infisical-managed key.
 
 **Verify the signature:**
 
-```bash
+```bash inline
 jarsigner -verify -verbose your-app.jar
 ```
 

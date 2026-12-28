@@ -35,6 +35,14 @@ export type TGrantSeeder = {
     resourceId?: string;
     actor: TSeedActor | { groupId: string };
     isActive?: boolean;
+    // An org membership's invitation status. Unset leaves the column as the insert defaults it.
+    status?: string;
+    lastLoginAuthMethod?: string;
+    lastLoginTime?: Date;
+    inviteEmail?: string;
+    lastInvitedAt?: Date;
+    createdAt?: Date;
+    updatedAt?: Date;
     roles?: TSeedRole[];
   }): Promise<TSeededMembership>;
   // Folder grant when `folder` is set, otherwise a project or org privilege.
@@ -45,8 +53,10 @@ export type TGrantSeeder = {
     permissions?: unknown;
     folder?: { id: string; role: string };
   }): Promise<TAdditionalPrivileges>;
-  group(input: { orgId: string }): Promise<TGroups>;
-  groupMember(input: { groupId: string } & TSeedActor): Promise<void>;
+  // Name and slug default to group-<id>.
+  group(input: { orgId: string; name?: string; slug?: string }): Promise<TGroups>;
+  // A user may be pending (invited to the group's org but not yet accepted).
+  groupMember(input: { groupId: string; isPending?: boolean } & TSeedActor): Promise<void>;
   attribute(input: { orgId: string; actor: TSeedActor; key: string; value: string }): Promise<TIdentityMetadata>;
   renameIdentity(identityId: string, name: string): Promise<void>;
   removeMembership(membershipId: string): Promise<void>;

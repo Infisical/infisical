@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { extractCommand, nextTransactionState, splitSnowflakeStatements } from "./pam-snowflake-data-explorer-fns";
+import {
+  extractCommand,
+  nextTransactionState,
+  rowCapMessages,
+  splitSnowflakeStatements
+} from "./pam-snowflake-data-explorer-fns";
 
 describe("splitSnowflakeStatements", () => {
   test("single statement with and without a trailing semicolon", () => {
@@ -105,5 +110,22 @@ describe("nextTransactionState", () => {
     expect(nextTransactionState("CREATE", true)).toBe(false);
     expect(nextTransactionState("SELECT", true)).toBe(true);
     expect(nextTransactionState("COMMIT", true)).toBe(false);
+  });
+});
+
+describe("rowCapMessages", () => {
+  test("names the cap once a result reaches it, in the notice the data explorer pages by", () => {
+    expect(rowCapMessages(10, 10)).toEqual([
+      "Infisical: returned 10 rows, the most this account gets from a query (Max Rows Returned)"
+    ]);
+    expect(rowCapMessages(1, 1)).toEqual([
+      "Infisical: returned 1 row, the most this account gets from a query (Max Rows Returned)"
+    ]);
+  });
+
+  test("says nothing under the cap or without one", () => {
+    expect(rowCapMessages(9, 10)).toBeUndefined();
+    expect(rowCapMessages(50, null)).toBeUndefined();
+    expect(rowCapMessages(50, undefined)).toBeUndefined();
   });
 });

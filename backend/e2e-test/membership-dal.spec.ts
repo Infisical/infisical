@@ -1,21 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
-import { FakePamPermissionService } from "@app/domains/pam/pam/ce/testing/fake-pam-permission-service";
-import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
-import { groupDALFactory } from "@app/ee/services/group/group-dal";
-import { removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
-import { identityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
-import { userGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { pamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
-import { pamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { alertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
+import { Actor } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { membershipDALFactory } from "@app/services/membership/membership-dal";
-import { projectKeyDALFactory } from "@app/services/project-key/project-key-dal";
-import { userDALFactory } from "@app/services/user/user-dal";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
 import { createProjectGroup } from "./testUtils/groups";
@@ -23,24 +12,7 @@ import { waitUntilBlockedBy } from "./testUtils/poll";
 import { addUserMembership, createUser, deleteUsers } from "./testUtils/users";
 
 const membershipDAL = membershipDALFactory(testDb);
-
-const removalDeps = {
-  usageMeteringService: new FakeUsageMeteringService(),
-  userDAL: userDALFactory(testDb),
-  userGroupMembershipDAL: userGroupMembershipDALFactory(testDb),
-  identityGroupMembershipDAL: identityGroupMembershipDALFactory(testDb),
-  agentVaultPersonalValueDAL: agentVaultPersonalValueDALFactory(testDb),
-  membershipGroupDAL: membershipGroupDALFactory(testDb),
-  projectKeyDAL: projectKeyDALFactory(testDb),
-  additionalPrivilegeDAL: additionalPrivilegeDALFactory(testDb),
-  alertChannelRecipientDAL: alertChannelRecipientDALFactory(testDb),
-  groupDAL: groupDALFactory(testDb),
-  eventEmitter: { emit: async () => {} },
-  pamPermissionService: new FakePamPermissionService(),
-  pamAccountDAL: pamAccountDALFactory(testDb),
-  pamSessionDAL: pamSessionDALFactory(testDb),
-  gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
-};
+const { groupMemberService } = accessControlServices(testDb);
 
 describe("membershipDAL.lockUserProjectMemberships", () => {
   let fixture: Awaited<ReturnType<typeof createIsolatedOrgAndProject>>;
@@ -58,7 +30,9 @@ describe("membershipDAL.lockUserProjectMemberships", () => {
     const grant = await testDb.transaction();
     try {
       const { rows } = await removal.raw("select pg_backend_pid() as pid");
-      await removeUsersFromGroupByUserIds({ ...removalDeps, group, userIds: [userId], tx: removal });
+      await groupMemberService
+        .within(sealKnexTransaction(removal))
+        .removeMembers({ groupId: group.id, actors: [Actor.user(userId)] });
 
       const isMember = membershipDAL.lockUserProjectMemberships({ projectId: fixture.projectId, userId }, grant);
       await waitUntilBlockedBy(rows[0].pid as number);

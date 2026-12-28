@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const OpenAIServiceAccountRotationGeneratedCredentialsSchema = z
   .object({
@@ -72,7 +72,7 @@ export const UpdateOpenAIServiceAccountRotationSchema = BaseUpdateSecretRotation
 
 export const OpenAIServiceAccountRotationListItemSchema = z.object({
   name: z.literal("OpenAI Service Account"),
-  connection: z.literal(AppConnection.OpenAI),
+  connection: z.literal(AppConnectionProvider.OpenAI),
   type: z.literal(SecretRotation.OpenAIServiceAccount),
   template: OpenAIServiceAccountRotationTemplateSchema
 });

@@ -1,0 +1,27 @@
+commands:
+  - id: vault
+    command: vault
+    body: |-
+      Show where the CLI stores your login credentials, and list the vaults you can switch to with [infisical vault set](/cli/reference#vault-set).
+
+      There are two vaults. `auto`, the default, uses your system keyring: the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. If the CLI can't write to the system keyring the first time it stores credentials, it switches to `file` on its own. `file` stores credentials encrypted in `~/infisical-keyring`, with a random passphrase kept in the CLI's config file, `~/.infisical/infisical-config.json`.
+    examples:
+      - title: Show the vault in use
+        code: infisical vault
+  - id: vault-set
+    command: vault set
+    usage: <vault>
+    body: |-
+      Change where the CLI stores your login credentials. See [infisical vault](/cli/reference#vault) for what each vault is.
+
+      Credentials in the previous vault can't be read from the new one, so switching removes every profile, the default profile, and every directory binding. Log in again with [infisical login](/cli/reference#login) afterwards. Credentials already in the previous vault aren't deleted.
+    args:
+      - name: vault
+        usage: <vault>
+        required: true
+        description: "The vault to store credentials in: `auto` for the system keyring, or `file` for an encrypted file."
+    examples:
+      - title: Store credentials in an encrypted file
+        code: infisical vault set file
+      - title: Go back to the system keyring
+        code: infisical vault set auto

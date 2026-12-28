@@ -10,7 +10,7 @@ import AgentProxyMovedCallout from "/snippets/agent-proxy-moved-callout.mdx";
 
 A local proxy runs an agent on your own computer. `agent-proxy run` starts a proxy alongside your agent and stops it when the agent exits. It all happens on the one machine, with the agent sandboxed away from your credentials:
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run --projectId=<project-id> --env=dev --path=/coding-agent -- claude
 ```
 
@@ -20,7 +20,7 @@ This page is the reference for that setup: what the sandbox allows and denies, h
 
 There are only two moving parts:
 
-```text
+```text inline
    +------------------------------+          +--------------------+
    |        your computer         |          |      Infisical     |
    |                              | <------> |                    |
@@ -72,22 +72,22 @@ flowchart LR
 
     <Tabs>
       <Tab title="Debian / Ubuntu">
-        ```bash
+        ```bash inline
         sudo apt install bubblewrap
         ```
       </Tab>
       <Tab title="Fedora / RHEL">
-        ```bash
+        ```bash inline
         sudo dnf install bubblewrap
         ```
       </Tab>
       <Tab title="Arch">
-        ```bash
+        ```bash inline
         sudo pacman -S bubblewrap
         ```
       </Tab>
       <Tab title="Alpine">
-        ```bash
+        ```bash inline
         apk add bubblewrap
         ```
       </Tab>
@@ -113,7 +113,7 @@ Every option resolves the same way: **the flag → an environment variable → `
 
 Everything after `--` is your agent's own command, run as-is. From a project directory:
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run -e dev -- claude
 infisical secrets-manager agent-proxy run -e dev -- codex
 
@@ -131,7 +131,7 @@ infisical secrets-manager agent-proxy run -e dev -- \
 
 A per-run `0700` temporary directory holds the only things that touch disk:
 
-```text
+```text inline
   /tmp/infisical-agent-proxy-run-XXXXXX/     mode 0700, removed on exit
   |
   |-- local-ca.pem      public CA cert, the agent's HTTP clients point here
@@ -145,7 +145,7 @@ A per-run `0700` temporary directory holds the only things that touch disk:
 
 The sandbox is on by default, and it's what makes brokering safe when the proxy and the agent share a machine. `run` applies it to the agent process before the agent starts, and the operating system extends it to every command the agent runs, so nothing inside the agent can lift it, including an agent's own sandbox settings. Its restrictions are deliberate, and a few are surprising the first time, so this is the part worth reading before you use `run` for real work.
 
-```text
+```text inline
                                   |
         the agent asks for ...    |    ... and gets
                                   |
@@ -202,7 +202,7 @@ Two consequences for local servers are worth knowing, since the fence applies to
 
 Reads are allowed nearly everywhere, which is what keeps agents useful. Writes are limited to the working directory, the per-run temporary directory, `/tmp`, and the state directories of the agents `run` knows about (`~/.claude`, `~/.claude.json`, `~/.codex`), so interactive sessions keep their history and settings. Any other directory an agent writes to needs `--allow-write`. Carved out of the broad read is everywhere credentials live:
 
-```text
+```text inline
   $HOME
   |
   |-- code/my-project/          read + WRITE     <- your working directory
@@ -233,7 +233,7 @@ Credential paths deny **writes** as well as reads. That matters when you launch 
 
 If your agent genuinely needs a denied path, re-open exactly that path instead of disabling the sandbox:
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run -e dev --allow-read ~/.aws/config -- claude
 ```
 
@@ -259,7 +259,7 @@ In their place `run` sets the proxy variables, the CA trust variables, and a pla
 
 Add back what the sweep took, one variable at a time:
 
-```bash
+```bash inline
 --pass-env ANTHROPIC_API_KEY     # let one of your real variables through
 --set-env  GH_CONFIG_DIR=/tmp/gh # set a literal value in the agent
 ```
@@ -299,7 +299,7 @@ That is deliberate. You're running an agent as yourself, on your own machine, ag
 
 Nothing is logged unless you ask for it. Pass `--log-file` and the proxy writes a record per request to that path, which you can follow in another terminal:
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run -e dev --log-file=/tmp/broker.log -- claude
 
 # in another terminal
@@ -330,7 +330,7 @@ Without `--log-file` you still see problems: warnings and errors print to your t
 
     Point the tool at a throwaway config location so it never touches the denied path and picks up the placeholder from the environment instead:
 
-    ```bash
+    ```bash inline
     infisical secrets-manager agent-proxy run -e dev --set-env GH_CONFIG_DIR=/tmp/gh-cfg -- claude
     ```
 
@@ -359,7 +359,7 @@ Without `--log-file` you still see problems: warnings and errors print to your t
 
 ## Turning the sandbox off
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run -e dev --no-sandbox -- claude
 ```
 
@@ -369,8 +369,8 @@ Brokering still works and the environment is still scrubbed, but the agent is un
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Proxied Services" icon="arrow-right-left" href="/documentation/platform/agent-proxy/proxied-services">
     Host patterns, header rewrites, and secret substitution in depth.
   </Card>
-</CardGroup>
+</Columns>

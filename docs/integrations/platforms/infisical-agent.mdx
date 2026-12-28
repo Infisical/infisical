@@ -3,6 +3,8 @@ title: "Infisical Agent"
 description: "This page describes how to manage secrets using Infisical Agent."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Agent is a client daemon that simplifies the adoption of Infisical by providing a more scalable and user-friendly approach for applications to interact with Infisical.
 It eliminates the need to modify application logic by enabling clients to decide how they want their secrets rendered through the use of templates.
 
@@ -48,7 +50,7 @@ The secret template functions is what you'll use to fetch resources such as stat
 
 <AccordionGroup>
   <Accordion title="listSecrets">
-    ```bash
+    ```bash inline
       listSecrets "<project-id>" "environment-slug" "<secret-path>" "<optional-modifier>"
     ```
       ```bash example-template-usage-1
@@ -84,7 +86,7 @@ The secret template functions is what you'll use to fetch resources such as stat
   </Accordion>
 
     <Accordion title="listSecretsByProjectSlug">
-    ```bash
+    ```bash inline
       listSecretsByProjectSlug "<project-slug>" "environment-slug" "<secret-path>" "<optional-modifier>"
     ```
       ```bash example-template-usage-1
@@ -121,7 +123,7 @@ The secret template functions is what you'll use to fetch resources such as stat
 
 
   <Accordion title="getSecretByName">
-    ```bash
+    ```bash inline
     getSecretByName "<project-id>" "<environment-slug>" "<secret-path>" "<secret-name>"
     ```
 
@@ -142,7 +144,7 @@ The secret template functions is what you'll use to fetch resources such as stat
   </Accordion>
 
   <Accordion title="dynamicSecret">
-    ```bash
+    ```bash inline
     dynamicSecret "<project-slug>" "<environment-slug>" "<secret-path>" "<dynamic-secret-name>" "<lease-ttl>" "<optional-principals>"
     ```
 
@@ -525,7 +527,7 @@ This function takes the following arguments: `listSecrets "<project-id>" "<envir
 
 After defining the agent configuration file, run the command below pointing to the path where the agent configuration file is located.
 
-```bash
+```bash inline
 infisical agent --config example-agent-config-file.yaml
 ```
 
@@ -537,7 +539,7 @@ To keep the agent running after you close the terminal, and start it again when 
   <Tab title="Linux">
     The service can't read `/home`, and it doesn't share `/tmp` or `/var/tmp` with the rest of the machine. Keep the config, and the files the agent reads and writes, in another directory, such as `/etc/infisical/agents`.
 
-    ```bash
+    ```bash inline
     sudo infisical agent service install my-agent --config=/etc/infisical/agents/my-agent.yaml
     sudo infisical agent service start my-agent
     ```
@@ -547,7 +549,7 @@ To keep the agent running after you close the terminal, and start it again when 
   <Tab title="Windows">
     Open PowerShell with **Run as administrator**, then run:
 
-    ```powershell
+    ```powershell inline
     infisical agent service install my-agent --config=C:\infisical\agent-config.yaml
     infisical agent service start my-agent
     ```

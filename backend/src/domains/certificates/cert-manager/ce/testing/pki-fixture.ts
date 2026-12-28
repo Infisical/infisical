@@ -43,7 +43,11 @@ export const seedPkiOrgs = async (db: TDbClient, factories: TPlatformFactories) 
   const certificate = async (
     projectId: string,
     name: string,
-    { expired = false, revoked = false }: { expired?: boolean; revoked?: boolean } = {}
+    {
+      expired = false,
+      revoked = false,
+      hasWildcard = name.startsWith("*.")
+    }: { expired?: boolean; revoked?: boolean; hasWildcard?: boolean } = {}
   ) => {
     const [cert] = await db(TableName.Certificate)
       .insert({
@@ -55,7 +59,7 @@ export const seedPkiOrgs = async (db: TDbClient, factories: TPlatformFactories) 
         notBefore: new Date(Date.now() - DAY),
         notAfter: new Date(Date.now() + (expired ? -1 : 30) * DAY),
         quotaKey: name,
-        hasWildcard: name.startsWith("*.")
+        hasWildcard
       })
       .returning("*");
     return cert;

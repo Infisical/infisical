@@ -1,6 +1,14 @@
 import { LightMyRequestResponse } from "fastify";
 
+import type { TDomains } from "@app/domains/domains";
+
+import { eventOutbox } from "e2e-test/fakes/events-module";
+
 import { request } from "./request";
+
+// Delivers the alert events emitted so far rather than leaving that to the outbox relay's next tick.
+export const drainAlertEvents = () =>
+  eventOutbox.drain((globalThis as unknown as { testDomains: TDomains }).testDomains.alerting.alertEventConsumer.name);
 
 type TAlertRecord = {
   id: string;

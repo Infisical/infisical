@@ -11,13 +11,11 @@ import {
 import { CaStatus } from "../ca/enums";
 import { TCertificateAuthority } from "../ca/types";
 import { TCertificate } from "../certificates/types";
-import { TCertificateTemplate } from "../certificateTemplates/types";
 import { TGroupMembership } from "../groups/types";
 import { TIntegration } from "../integrations/types";
 import { TPkiAlert } from "../pkiAlerts/types";
 import { pkiApplicationKeys } from "../pkiApplications/queries";
 import { TPkiCollection } from "../pkiCollections/types";
-import { TPkiSubscriber } from "../pkiSubscriber/types";
 import { userKeys } from "../users/query-keys";
 import { TAvailableProjectUser, TWorkspaceUser } from "../users/types";
 import {
@@ -39,7 +37,6 @@ import {
   RestoreProjectDTO,
   TGetIdentityPermissionAuditResponse,
   TGetMembershipPermissionAuditResponse,
-  TGetUpgradeProjectStatusDTO,
   TMyPendingProjectAccessRequestsResponse,
   TProjectNavigation,
   TSearchProjectsDTO,
@@ -55,52 +52,6 @@ export const fetchProjectById = async (projectId: string) => {
   return data.project;
 };
 
-const fetchWorkspaceIndexStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<boolean>(
-    `/api/v3/projects/${projectId}/secrets/blind-index-status`
-  );
-
-  return data;
-};
-
-const fetchProjectUpgradeStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<{ status: string }>(
-    `/api/v1/projects/${projectId}/upgrade/status`
-  );
-
-  return data;
-};
-
-export const useUpgradeProject = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<object, object, { projectId: string; privateKey: string }>({
-    mutationFn: ({ projectId, privateKey }) => {
-      return apiRequest.post(`/api/v1/projects/${projectId}/upgrade`, {
-        userPrivateKey: privateKey
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.getAllUserProjects()
-      });
-    }
-  });
-};
-
-export const useGetUpgradeProjectStatus = ({
-  projectId,
-  enabled,
-  refetchInterval
-}: TGetUpgradeProjectStatusDTO) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectUpgradeStatus(projectId),
-    queryFn: () => fetchProjectUpgradeStatus(projectId),
-    enabled,
-    refetchInterval
-  });
-};
-
 export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: ProjectType | "all") => {
   const { data } = await apiRequest.get<{ projects: Project[] }>("/api/v1/projects", {
     params: {
@@ -109,14 +60,6 @@ export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: Project
     }
   });
   return data.projects;
-};
-
-export const useGetWorkspaceIndexStatus = (projectId: string) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectIndexStatus(projectId),
-    queryFn: () => fetchWorkspaceIndexStatus(projectId),
-    enabled: true
-  });
 };
 
 export const useGetWorkspaceById = (
@@ -175,6 +118,10 @@ export const useSearchProjects = ({ options, ...dto }: TSearchProjectsDTO) =>
 
       return data;
     },
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey.at(-1) as TSearchProjectsDTO | undefined)?.type === dto.type
+        ? previous
+        : undefined,
     ...options
   });
 
@@ -270,7 +217,8 @@ export const useUpdateProject = () => {
       showSnapshotsLegacy,
       secretDetectionIgnoreValues,
       autoCapitalization,
-      pitVersionLimit
+      pitVersionLimit,
+      defaultMembershipRoleSlug
     }) => {
       const { data } = await apiRequest.patch<{ project: Project }>(
         `/api/v1/projects/${projectID}`,
@@ -284,7 +232,8 @@ export const useUpdateProject = () => {
           autoCapitalization,
           pitVersionLimit,
           hasDeleteProtection,
-          enforceEncryptedSecretManagerSecretMetadata
+          enforceEncryptedSecretManagerSecretMetadata,
+          defaultMembershipRoleSlug
         }
       );
       return data.project;
@@ -699,6 +648,7 @@ export const useListWorkspaceCertificates = ({
   metadataFilter,
   extendedKeyUsage,
   keyAlgorithm,
+  excludeKeyAlgorithm,
   signatureAlgorithm,
   keySizes,
   caIds,
@@ -728,6 +678,7 @@ export const useListWorkspaceCertificates = ({
   metadataFilter?: Array<{ key: string; value?: string }>;
   extendedKeyUsage?: string;
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   signatureAlgorithm?: string;
   keySizes?: number[];
   caIds?: string[];
@@ -759,6 +710,7 @@ export const useListWorkspaceCertificates = ({
       metadataFilter,
       extendedKeyUsage,
       keyAlgorithm,
+      excludeKeyAlgorithm,
       signatureAlgorithm,
       keySizes,
       caIds,
@@ -793,6 +745,7 @@ export const useListWorkspaceCertificates = ({
           ...(metadataFilter && metadataFilter.length > 0 && { metadata: metadataFilter }),
           ...(extendedKeyUsage && { extendedKeyUsage }),
           ...(keyAlgorithm && { keyAlgorithm }),
+          ...(excludeKeyAlgorithm && excludeKeyAlgorithm.length > 0 && { excludeKeyAlgorithm }),
           ...(signatureAlgorithm && { signatureAlgorithm }),
           ...(keySizes && keySizes.length > 0 && { keySizes }),
           ...(caIds && caIds.length > 0 && { caIds }),
@@ -841,37 +794,6 @@ export const useListWorkspacePkiCollections = ({ projectId }: { projectId: strin
       );
 
       return { collections };
-    },
-    enabled: Boolean(projectId)
-  });
-};
-
-export const useListWorkspaceCertificateTemplates = ({ projectId }: { projectId: string }) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectCertificateTemplates(projectId),
-    queryFn: async () => {
-      const {
-        data: { certificateTemplates }
-      } = await apiRequest.get<{ certificateTemplates: TCertificateTemplate[] }>(
-        `/api/v1/projects/${projectId}/certificate-templates`
-      );
-
-      return { certificateTemplates };
-    },
-    enabled: Boolean(projectId)
-  });
-};
-
-export const useListWorkspacePkiSubscribers = (projectId: string) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectPkiSubscribers(projectId),
-    queryFn: async () => {
-      const {
-        data: { subscribers }
-      } = await apiRequest.get<{ subscribers: TPkiSubscriber[] }>(
-        `/api/v1/projects/${projectId}/pki-subscribers`
-      );
-      return subscribers;
     },
     enabled: Boolean(projectId)
   });

@@ -496,8 +496,17 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findCommitSummariesBySecretChangeId = async (secretChangeId: string, tx?: Knex) => {
+    const rows = await commitOrm.find({ secretChangeId }, { tx });
+    return rows.map(({ key, op }) => ({ secretKey: key, operation: op }));
+  };
+
+  const primaryNode = () => db.primaryNode();
+
   return {
     ...orm,
+    primaryNode,
+    findCommitSummariesBySecretChangeId,
     findByProjectId,
     countByProjectId,
     findFolderIdsWithOpenRequests,

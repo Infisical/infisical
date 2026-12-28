@@ -134,7 +134,7 @@ Automatic renewal always places a new order. To reissue on the existing order, r
   <Tab title="API">
     Renew a certificate and change the properties you want in the same request. Everything you leave out is copied from the current certificate.
 
-    ```bash
+    ```bash inline
     curl -X POST "https://app.infisical.com/api/v1/cert-manager/certificates/<certificate-id>/renew" \
       -H "Authorization: Bearer <your-access-token>" \
       -H "Content-Type: application/json" \
@@ -172,7 +172,7 @@ If an **Issuance** or **Renewal** [approval policy](/documentation/platform/pki/
 
 The renewal produces a new certificate with its own serial number, linked to the one it replaced.
 
-- The previous certificate reports a status of **Renewed** rather than **Active**, and links to its replacement under **Renewed by**. The replacement links back under **Renewed from**.
+- The previous certificate reports a status of **Renewed** rather than **Active**, and links to its replacement under **Replaced by**. The replacement links back under **Renewed from**.
 - The previous certificate stays valid until its own expiry, so you can roll over on your own schedule. The exception is a [DigiCert reissue](#reissuing-a-digicert-certificate) that removes or changes a name: DigiCert revokes the previous certificate within 72 hours. The previous certificate can't be renewed a second time.
 - Because it's no longer the current certificate, it drops out of the active count on the dashboard and out of expiry alerts. Filter the inventory by the **Renewed** status, or open the **Renewed** view, to list every certificate that has been superseded.
 - Metadata carries over to the renewed certificate.
@@ -214,7 +214,7 @@ Deploy the renewed certificate before the previous one expires. Renewing doesn't
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Certificates" icon="award" href="/documentation/platform/pki/applications/certificates">
     Inspect, export, and revoke certificates in your inventory.
   </Card>
@@ -227,4 +227,4 @@ Deploy the renewed certificate before the previous one expires. Renewing doesn't
   <Card title="Certificate Policies" icon="file-text" href="/documentation/platform/pki/settings/policies">
     Constrain what a renewed certificate may contain.
   </Card>
-</CardGroup>
+</Columns>

@@ -1,7 +1,7 @@
 <Info>
   If you use Infisical Cloud, the OAuth flow requests every permission on Infisical's shared Azure app registration (the `.default` scope), including the permissions for Azure App Configuration. If your Azure tenant doesn't have the Azure App Configuration service principal, the OAuth flow fails. To create the service principal, run the following [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) command, then try to connect again:
 
-  ```bash
+  ```bash inline
   az ad sp create --id 35ffadb3-7fc1-497e-b61b-381d28e744cc
   ```
 

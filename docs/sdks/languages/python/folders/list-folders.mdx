@@ -1,0 +1,83 @@
+---
+title: "List folders"
+description: "List the subfolders of a folder with the Python SDK."
+---
+
+`client.folders.list_folders()` lists the subfolders of a [folder](/documentation/platform/folder) in an environment of a project.
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the project.
+</ResponseField>
+
+<ResponseField name="environment_slug" type="str" required>
+  The slug of the environment, such as `dev`.
+</ResponseField>
+
+<ResponseField name="path" type="str" required>
+  The path of the folder whose subfolders to list, such as `/`.
+</ResponseField>
+
+<ResponseField name="recursive" type="bool" default="False">
+  Whether to also list the subfolders of every subfolder.
+</ResponseField>
+
+<ResponseField name="last_secret_modified" type="datetime">
+  A time, to list only the folders with secrets that changed after it.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListFoldersResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="folders" type="List[ListFoldersResponseItem]">
+      The folders, each with its `id`, `name`, and `description`. With `recursive=True`, each folder's `relativePath` holds its path from `path`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.folders.list_folders(
+    project_id="<project-id>",
+    environment_slug="dev",
+    path="/",
+)
+
+for folder in response.folders:
+    print(folder.name)
+```
+
+```python Recursive
+response = client.folders.list_folders(
+    project_id="<project-id>",
+    environment_slug="dev",
+    path="/backend",
+    recursive=True,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "folders": [
+    {
+      "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+      "name": "backend",
+      "description": "Secrets for the backend service",
+      "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+      "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+      "version": 1,
+      "createdAt": "2026-11-02T09:10:05.220Z",
+      "updatedAt": "2026-11-02T09:10:05.220Z"
+    }
+  ]
+}
+```
+
+</ResponseExample>

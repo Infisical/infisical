@@ -5,10 +5,12 @@ import {
   CLI_USER_AGENT_NAME,
   CliCapability,
   cliSupports,
+  compareCliVersions,
   getReportedCliVersion,
   isCliAtLeastVersion,
   isCliUserAgent,
   isDevelopmentCli,
+  parseCliReleaseVersion,
   parseCliVersion
 } from "./cli-version-fns";
 
@@ -45,6 +47,29 @@ describe("parseCliVersion", () => {
     expect(parseCliVersion("cli/devel")).toBeNull();
     expect(parseCliVersion("terraform")).toBeNull();
     expect(parseCliVersion(undefined)).toBeNull();
+  });
+});
+
+describe("parseCliReleaseVersion", () => {
+  test("reads a plain release", () => {
+    expect(parseCliReleaseVersion("0.45.21")).toEqual([0, 45, 21]);
+  });
+
+  test("returns null for a source build, a snapshot, a tag and anything else", () => {
+    expect(parseCliReleaseVersion("devel")).toBeNull();
+    expect(parseCliReleaseVersion("0.45.21-devel")).toBeNull();
+    expect(parseCliReleaseVersion("v0.45.21")).toBeNull();
+    expect(parseCliReleaseVersion("0.45")).toBeNull();
+    expect(parseCliReleaseVersion("")).toBeNull();
+  });
+});
+
+describe("compareCliVersions", () => {
+  test("orders by major, then minor, then patch", () => {
+    expect(compareCliVersions([1, 0, 0], [0, 99, 99])).toBeGreaterThan(0);
+    expect(compareCliVersions([0, 45, 0], [0, 44, 99])).toBeGreaterThan(0);
+    expect(compareCliVersions([0, 45, 2], [0, 45, 10])).toBeLessThan(0);
+    expect(compareCliVersions([0, 45, 21], [0, 45, 21])).toBe(0);
   });
 });
 

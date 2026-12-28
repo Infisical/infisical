@@ -83,6 +83,7 @@ const SUMMARY_COLUMNS = [
   "allowedMethods",
   "allowedPathPrefixes",
   "allowedTools",
+  "responseMasking",
   "memberProvidedFields",
   "credentialType",
   "credentialConfig",

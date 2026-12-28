@@ -1,10 +1,10 @@
 import { UnrecoverableError } from "bullmq";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequest, TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
@@ -56,9 +56,8 @@ export const delegatedApprovalDecisionServiceFactory = ({
   delegatedApprovalPolicyDAL,
   approvalPolicyDAL,
   approvalRequestDAL,
-  appConnectionDAL,
+  connectionAccessService,
   membershipDAL,
-  kmsDataKeyService,
   auditLogService,
   approvalResources,
   decisionNotifiers
@@ -329,10 +328,6 @@ export const delegatedApprovalDecisionServiceFactory = ({
       );
     }
 
-    const rawConnection = await appConnectionDAL.findById(
-      delegatedPolicy.connectionId,
-      delegatedApprovalRequestDAL.primaryNode()
-    );
     const postApprovalTxRoutine = isDelegatedApprovalSupportedPolicyType(approvalRequest.type)
       ? approvalResources[approvalRequest.type]?.postApprovalTxRoutine
       : undefined;
@@ -340,14 +335,16 @@ export const delegatedApprovalDecisionServiceFactory = ({
     let decided: TDecidedDelegatedApprovalReadResult;
     try {
       const provider = getDelegatedApprovalProvider(delegatedPolicy.type);
-      const connection = await decryptAppConnection(
-        requireDelegatedApprovalConnection({
-          rawConnection,
-          delegatedPolicy,
-          organizationId: approvalRequest.organizationId
-        }),
-        kmsDataKeyService
+      const [rawConnection] = await connectionAccessService.revealMany(
+        [delegatedPolicy.connectionId],
+        { orgId: approvalRequest.organizationId },
+        { readFrom: ReadFrom.Primary }
       );
+      const connection = requireDelegatedApprovalConnection({
+        rawConnection,
+        delegatedPolicy,
+        organizationId: approvalRequest.organizationId
+      });
       const result = await provider.fetchDecision(
         { delegatedRequestId, approvalRequestId: approvalRequest.id, providerRequestId: context.providerRequestId },
         connection

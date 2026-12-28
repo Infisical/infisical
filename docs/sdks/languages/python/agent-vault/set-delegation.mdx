@@ -1,0 +1,100 @@
+---
+title: "Set a delegation"
+description: "Set which users a machine identity can act for with the Python SDK."
+---
+
+`client.agent_vault.delegations.set()` sets which users a machine identity can create sessions on behalf of. The new delegation replaces any delegation that the machine identity has. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+With `AgentVaultDelegationScope.SELECTED`, pass at least one user or group. With `AgentVaultDelegationScope.ALL_MEMBERS`, pass no users or groups. To stop the machine identity from acting on behalf of anyone, [delete the delegation](/sdks/languages/python/agent-vault/delete-delegation).
+
+Each user and group must be a member of the Agent Vault project. If a user is in the Agent Vault project only through a group, pass the group instead.
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to set the delegation in.
+</ResponseField>
+
+<ResponseField name="machine_identity_id" type="str" required>
+  The ID of the machine identity, which must be a member of the Agent Vault project.
+</ResponseField>
+
+<ResponseField name="scope" type="Union[AgentVaultDelegationScope, str]" required>
+  Either `AgentVaultDelegationScope.SELECTED` (`"selected"`) for only the users and groups that you pass, or `AgentVaultDelegationScope.ALL_MEMBERS` (`"all-members"`) for every member of the Agent Vault project, admins included.
+</ResponseField>
+
+<ResponseField name="user_ids" type="List[str]">
+  With `AgentVaultDelegationScope.SELECTED`, the IDs of the users that the machine identity can act on behalf of (up to 100).
+</ResponseField>
+
+<ResponseField name="group_ids" type="List[str]">
+  With `AgentVaultDelegationScope.SELECTED`, the IDs of the groups whose members the machine identity can act on behalf of (up to 100).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="AgentVaultDelegation">
+  The delegation, with `missingAccessBundles`.
+</ResponseField>
+
+<RequestExample>
+
+```python Selected users and groups
+from infisical_sdk import AgentVaultDelegationScope
+
+delegation = client.agent_vault.delegations.set(
+    project_id="<project-id>",
+    machine_identity_id="<machine-identity-id>",
+    scope=AgentVaultDelegationScope.SELECTED,
+    user_ids=["<user-id>"],  # Optional
+    group_ids=["<group-id>"],  # Optional
+)
+```
+
+```python All members
+from infisical_sdk import AgentVaultDelegationScope
+
+delegation = client.agent_vault.delegations.set(
+    project_id="<project-id>",
+    machine_identity_id="<machine-identity-id>",
+    scope=AgentVaultDelegationScope.ALL_MEMBERS,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "machineIdentity": {
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "scope": "selected",
+  "users": [
+    {
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "addedAt": "2026-12-02T13:00:00.000Z",
+      "missingAccessBundles": []
+    }
+  ],
+  "groups": [
+    {
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+      "name": "platform-team",
+      "addedAt": "2026-12-02T13:00:00.000Z",
+      "missingAccessBundles": []
+    }
+  ],
+  "missingAccessBundles": [],
+  "createdAt": "2026-12-02T13:00:00.000Z",
+  "updatedAt": "2026-12-02T13:00:00.000Z"
+}
+```
+
+</ResponseExample>

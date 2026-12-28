@@ -4,6 +4,8 @@ sidebarTitle: "Certificate policies"
 description: "Define rules and constraints for certificates issued across your organization."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A certificate policy defines the rules that certificates must follow — allowed domains, validity periods, key algorithms, and more. Policies ensure that every certificate issued through Infisical Certificate Management meets your organization's security and compliance requirements.
 
 <Info>
@@ -18,16 +20,16 @@ This enforcement happens automatically — teams don't need to know the policy d
 
 ### Policy enforcement model
 
-Each policy field (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
+Each rule list in a policy (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
 
 | State | Meaning | Behavior |
 |-------|---------|----------|
-| **Not configured** | No constraints | Any value is allowed |
+| **Not configured** | No constraints from this list | The list adds no restriction of its own |
 | **Configured but empty** | Explicit restriction | Nothing is allowed — all requests with this field are rejected |
 | **Configured with rules** | Whitelist | Only values matching the defined rules are allowed |
 
 <Info>
-  This model lets you be precise about intent. Leave a field unconfigured to allow anything, or configure it with an empty rule set to explicitly forbid it entirely.
+  Settings outside the rule lists, such as blocking wildcard names, apply even when every rule list is unconfigured.
 </Info>
 
 ## Create a certificate policy
@@ -120,12 +122,14 @@ Control which SANs can appear on certificates:
 | SAN Type | Example Pattern | Use Case |
 |----------|-----------------|----------|
 | DNS | `*.example.com` | Web servers, APIs |
-| IP | `10.0.0.0/8` | Internal services |
+| IP | `10.0.0.*` | Internal services |
 | Email | `*@example.com` | S/MIME certificates |
 | URI | `spiffe://example.com/*` | SPIFFE identities |
 | UPN | `*@example.com` | Active Directory user authentication |
 
 Each SAN rule specifies the type, a pattern (fixed or wildcard), and whether to **allow** or **deny** it.
+
+An IP address rule takes an address or a wildcard pattern such as `10.0.0.*`. Infisical refuses to save a policy whose IP address rule uses CIDR notation, such as `10.0.0.0/8`. A wildcard IP rule matches the address in its standard compressed or fully expanded form, so write `2001:db8::1*` rather than `2001:db8:0::1*`. Leading zeros are ignored only in the parts of a pattern that don't contain `*`.
 
 Once you define SAN rules, only the SAN types you explicitly include are permitted — any other SAN type in a request will be rejected. An empty SAN configuration forbids all SANs; leave the section unconfigured to allow any SAN type.
 
@@ -138,6 +142,21 @@ To match a request's own common name, select **Same as common name** in the valu
 To use **Same as common name**, the policy's subject rules must allow or require a common name.
 
 To add the common name to the SANs without asking requesters to enter it, set a [default SAN](/documentation/platform/pki/settings/profiles#add-the-common-name-as-a-san) on the certificate profile.
+
+### Wildcard certificates
+
+**Allow wildcards in the common name and DNS SANs**, on the **Subject** step, is on by default. Turn it off to stop teams that use this policy from getting wildcard certificates, while still letting them request any hostname your subject and SAN rules allow.
+
+If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected. The common name must also use ASCII characters. Write an internationalized domain name in its ASCII `xn--` form, such as `xn--bcher-kva.example.com`. Infisical converts the DNS SANs you enter in a request to this form, but the DNS SANs in a CSR you supply must already use it.
+
+The setting also applies to:
+
+- Renewals: a renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a certificate issued before you turned the setting off
+- Requests waiting for approval: a wildcard request approved after you turn the setting off isn't issued
+- Certificate profile defaults: creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*` (profiles that already have such a default aren't checked when you turn the setting off, but requests that rely on it are refused)
+- Imports linked to a certificate profile: a wildcard certificate can't be imported into a profile whose policy blocks wildcards
+
+A refused renewal, manual or automatic, also stops the certificate from renewing automatically, even after you turn the setting back on. To restart automatic renewal, [renew it manually](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) before it expires. After you turn the setting back on, you can keep the wildcard names. While wildcards are still blocked, replace them with specific names. Before turning the setting off, update the defaults of any profile that uses a wildcard default.
 
 ### Key & signature algorithms
 
@@ -159,6 +178,8 @@ Restrict which cryptographic algorithms are permitted:
     - Ed25519
   </Card>
 </Columns>
+
+Policies can also allow ML-DSA and composite ML-DSA algorithms. See [Post-quantum algorithms](/documentation/platform/pki/reference/pqc-algorithms) for the full list.
 
 ### Key usages
 
@@ -187,9 +208,12 @@ Define higher-level intended uses:
 | OCSP Signing | OCSP responders |
 | Time Stamping | Trusted timestamps |
 | Smart Card Logon | Active Directory logon, Windows Hello and other PKINIT authentication |
+| KDC Authentication | Domain controllers that accept PKINIT authentication, such as smart card logon |
 | Any Extended Key Usage | Any purpose |
 
 If you configure Extended Key Usages, only the usages listed in **Required** or **Allowed** are permitted. Leave Extended Key Usages unconfigured to allow any extended key usage.
+
+Windows can also read a certificate's usages from its Application policies extension (`1.3.6.1.4.1.311.21.10`), which the extended key usage rules don't check. If you restrict extended key usages, add a [custom extension rule](#custom-extensions) for Application policies as well. Otherwise a request can list usages there that the extended key usage rules forbid.
 
 ### Basic constraints
 
@@ -218,6 +242,14 @@ Add several rules for the same OID to accept more than one value. An Active Dire
 Patterns are matched against the value you enter rather than its encoded form, and matching is case sensitive. Use `*` for any value, or a wildcard such as `S-1-5-21-1004336348-1177238915-682003330-*` to accept only identifiers from one domain. A rule can also pin criticality, except where an extension's specification already fixes it.
 
 If you configure Custom Extensions, only the OIDs you list are permitted. Any other OID in a request is rejected, including one carried in a signing request, so the patterns are what limit what an enrolling client can assert. An empty configuration forbids all custom extensions, and leaving the section unconfigured allows any OID with any value.
+
+Rules for Application policies (`1.3.6.1.4.1.311.21.10`) check each OID in the list on its own, the way extended key usage rules check each usage, and the order of the list doesn't matter. Give each rule one OID, such as `1.3.6.1.5.5.7.3.1`, or `*` for any OID:
+
+- **Allowed**: every OID in the list must match an **Allowed** or **Required** rule
+- **Required**: each required OID must appear somewhere in the list
+- **Denied**: no OID in the list may match a **Denied** rule
+
+If the extension has only **Denied** rules, any OID they don't deny is accepted.
 
 [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) always adds two extensions: the computer's security identifier in the **AD SID security extension** (`1.3.6.1.4.1.311.25.2`) and the **Certificate template information** (`1.3.6.1.4.1.311.21.7`). If the policy doesn't restrict custom extensions, both are added with no rule. If it does:
 

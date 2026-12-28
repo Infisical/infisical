@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
+import { pkiResourceAccessKeys } from "../pkiResourceAccess/queries";
+import { PkiResourceType } from "../pkiResourceAccess/types";
 import { certificatePolicyKeys } from "./queries";
 import {
   TCertificatePolicy,
@@ -22,6 +24,9 @@ export const useCreateCertificatePolicy = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["list-certificate-policies"]
+      });
+      queryClient.invalidateQueries({
+        queryKey: pkiResourceAccessKeys.myRoles(PkiResourceType.CertificatePolicy)
       });
     }
   });

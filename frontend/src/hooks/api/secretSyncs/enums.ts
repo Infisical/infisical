@@ -54,7 +54,8 @@ export enum SecretSync {
   DenoDeploy = "deno-deploy",
   Keeper = "keeper-password-manager",
   Jenkins = "jenkins",
-  Coolify = "coolify"
+  Coolify = "coolify",
+  Buildkite = "buildkite"
 }
 
 export enum SecretSyncStatus {

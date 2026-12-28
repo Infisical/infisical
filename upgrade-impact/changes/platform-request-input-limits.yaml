@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Size limits on identity, role, membership and SSO request fields
+description: The API now refuses with a 422 request bodies past new size limits, among them more than 1000 trusted IPs on an identity auth method, more than 50 metadata entries or JWT/OIDC bound claims, a bound claim value over 8192 characters, more than 500 permission rules on a role or additional privilege, more than 50 roles on a membership, and more than 1000 emails or usernames in one project invite.
+action: No action required for typical setups. If you script these endpoints with very large payloads, split invites into batches of 1000 or fewer; roles, privileges, memberships, metadata and bound claims replace the whole set on each update, so trim those to the limit instead of splitting them.

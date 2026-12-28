@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TNutanixPrismCentralConnection } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-types";
+import { TNutanixPrismCentralConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateNutanixPrismCentralPkiSyncSchema,

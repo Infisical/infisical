@@ -1,0 +1,45 @@
+---
+title: "Sign data"
+description: "Sign data with a KMS key from the Go SDK."
+---
+
+`client.Kms().Signing().SignData()` signs data with a signing key in a [KMS](/documentation/platform/kms/overview) project.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsSignDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+    <ResponseField name="Data" type="string" required>
+      The data to sign, encoded in base64.
+    </ResponseField>
+    <ResponseField name="SigningAlgorithm" type="string" required>
+      The signing algorithm, which has to suit the key, such as `RSASSA_PSS_SHA_256` for an RSA key or `ECDSA_SHA_256` for an ECC key. To list the algorithms that a key supports, call [`ListSigningAlgorithms`](/sdks/languages/go/kms/list-signing-algorithms).
+    </ResponseField>
+    <ResponseField name="IsDigest" type="bool" default="false">
+      Whether `Data` is already a hash of the data to sign.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="signature" type="[]byte">
+  The signature. To pass it to [`VerifyData`](/sdks/languages/go/kms/verify), encode it in base64.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+import "encoding/base64"
+
+signature, err := client.Kms().Signing().SignData(infisical.KmsSignDataOptions{
+	KeyId:            "<key-id>",
+	Data:             base64.StdEncoding.EncodeToString([]byte("release-v1.4.0")),
+	SigningAlgorithm: "RSASSA_PSS_SHA_256",
+})
+```
+
+</RequestExample>

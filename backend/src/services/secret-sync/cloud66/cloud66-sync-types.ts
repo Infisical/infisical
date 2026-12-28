@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TCloud66Connection } from "@app/services/app-connection/cloud-66";
+import { TCloud66Connection } from "@app/domains/platform/app-connections/ce/module";
 
 import { Cloud66SyncListItemSchema, Cloud66SyncSchema, CreateCloud66SyncSchema } from "./cloud66-sync-schemas";
 

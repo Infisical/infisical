@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
@@ -386,8 +387,11 @@ export const useListSecretScanningFindings = (
 
 const FINDING_LOCATIONS_PAGE_SIZE = 100;
 
-export const useListSecretScanningFindingLocations = (findingId: string, resourceId?: string) => {
-  return useInfiniteQuery({
+export const secretScanningFindingLocationsQueryOptions = (
+  findingId: string,
+  resourceId?: string
+) =>
+  infiniteQueryOptions({
     initialPageParam: 0,
     queryKey: secretScanningV2Keys.listFindingLocations(findingId, resourceId),
     queryFn: async ({ pageParam }) => {
@@ -401,7 +405,12 @@ export const useListSecretScanningFindingLocations = (findingId: string, resourc
     getNextPageParam: (lastPage, pages) => {
       const loaded = pages.reduce((count, page) => count + page.locations.length, 0);
       return loaded < lastPage.totalCount ? loaded : undefined;
-    },
+    }
+  });
+
+export const useListSecretScanningFindingLocations = (findingId: string, resourceId?: string) => {
+  return useInfiniteQuery({
+    ...secretScanningFindingLocationsQueryOptions(findingId, resourceId),
     enabled: Boolean(findingId)
   });
 };

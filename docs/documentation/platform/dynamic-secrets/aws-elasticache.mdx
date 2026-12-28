@@ -32,7 +32,7 @@ Infisical uses an AWS IAM user to create the cluster's user group and the users 
   <Step>
     In AWS, create an IAM user with the following policy. Replace `<region>` and `<account-id>` with the region and AWS account ID of your cluster.
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [
@@ -161,7 +161,7 @@ To give the cluster its own user group, with the [cluster access controls](#clus
   <Step>
     Remove the shared user group from the cluster. Existing leases for the cluster stop working.
 
-    ```bash
+    ```bash inline
     aws elasticache modify-replication-group \
       --replication-group-id <cluster-name> \
       --user-group-ids-to-remove infisical-managed-group-elasticache \

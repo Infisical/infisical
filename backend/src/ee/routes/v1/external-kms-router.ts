@@ -3,10 +3,9 @@ import { z } from "zod";
 import { ExternalKmsSchema, KmsKeysSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
-  ExternalKmsGcpSchema,
   ExternalKmsInputSchema,
   ExternalKmsInputUpdateSchema,
-  SanitizedExternalKmsAwsSchema
+  SanitizedExternalKmsConfigurationSchema
 } from "@app/ee/services/external-kms/providers/model";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -45,11 +44,7 @@ const sanitizedExternalSchemaForGetById = KmsKeysSchema.extend({
     statusDetails: true,
     provider: true
   }).extend({
-    // neither provider returns sensitive credential material in read responses: AWS via the sanitized schema (access key only, no secret key), GCP via the picked fields only
-    providerInput: z.union([
-      SanitizedExternalKmsAwsSchema,
-      ExternalKmsGcpSchema.pick({ gcpRegion: true, keyName: true })
-    ])
+    providerInput: SanitizedExternalKmsConfigurationSchema
   })
 });
 
@@ -63,8 +58,8 @@ export const registerExternalKmsRouter = async (server: FastifyZodProvider) => {
     schema: {
       operationId: "createExternalKms",
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase(),
+        description: z.string().trim().max(255).optional(),
         provider: ExternalKmsInputSchema
       }),
       response: {
@@ -112,8 +107,8 @@ export const registerExternalKmsRouter = async (server: FastifyZodProvider) => {
         id: z.string().trim().min(1)
       }),
       body: z.object({
-        name: z.string().min(1).trim().toLowerCase().optional(),
-        description: z.string().trim().optional(),
+        name: z.string().min(1).trim().max(32).toLowerCase().optional(),
+        description: z.string().trim().max(255).optional(),
         provider: ExternalKmsInputUpdateSchema
       }),
       response: {

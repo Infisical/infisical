@@ -6,7 +6,7 @@ import { TRoleDALFactory } from "../role/role-dal";
 
 const RESERVED_ORG_ROLE_SLUGS = Object.values(OrgMembershipRole).filter((role) => role !== "custom");
 
-export const isCustomOrgRole = (roleSlug: string) => !RESERVED_ORG_ROLE_SLUGS.find((r) => r === roleSlug);
+const isCustomOrgRole = (roleSlug: string) => !RESERVED_ORG_ROLE_SLUGS.find((r) => r === roleSlug);
 
 // this is only for updating an org
 export const getDefaultOrgMembershipRoleForUpdateOrg = async ({
@@ -41,18 +41,4 @@ export const getDefaultOrgMembershipRoleForUpdateOrg = async ({
 
   // not custom, use reserved slug
   return membershipRoleSlug;
-};
-
-// this is only for creating an org membership
-export const getDefaultOrgMembershipRole = async (
-  defaultOrgMembershipRole: string // can either be ID or reserved slug
-) => {
-  if (isCustomOrgRole(defaultOrgMembershipRole))
-    return {
-      roleId: defaultOrgMembershipRole,
-      role: OrgMembershipRole.Custom
-    };
-
-  // will be reserved slug
-  return { roleId: undefined, role: defaultOrgMembershipRole as OrgMembershipRole };
 };

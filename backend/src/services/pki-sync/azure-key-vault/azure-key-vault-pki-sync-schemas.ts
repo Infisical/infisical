@@ -1,13 +1,14 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { isValidAzureKeyVaultUrl } from "@app/lib/validator";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   HostCommandSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -69,7 +70,7 @@ export const CreateAzureKeyVaultPkiSyncSchema = z.object({
   connectionId: z.string(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -86,7 +87,7 @@ export const UpdateAzureKeyVaultPkiSyncSchema = z.object({
 
 export const AzureKeyVaultPkiSyncListItemSchema = z.object({
   name: z.literal("Azure Key Vault"),
-  connection: z.literal(AppConnection.AzureKeyVault),
+  connection: z.literal(AppConnectionProvider.AzureKeyVault),
   destination: z.literal(PkiSync.AzureKeyVault),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(false)

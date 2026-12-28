@@ -10,13 +10,19 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  AuditLogInfo,
+  EventType,
+  TAuditLogServiceFactory,
+  TCreateAuditLogDTO
+} from "@app/ee/services/audit-log/audit-log-types";
 import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, PROTOCOL_ENROLLMENT_ACTORS } from "@app/lib/auth/actor-types";
@@ -24,6 +30,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -35,19 +42,26 @@ import { CaType } from "@app/services/certificate-authority/certificate-authorit
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
   assertCaSupportsCustomExtensions,
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
-import { recordNewCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  recordNewCertificateQuotaKey,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import {
@@ -56,6 +70,7 @@ import {
   profileHasNoCaError,
   selfSignedProfileCannotSignCsrError
 } from "@app/services/certificate-profile/certificate-profile-errors";
+import type { TCertificateProfileServiceFactory } from "@app/services/certificate-profile/certificate-profile-service";
 import {
   ENROLLMENT_TYPE_NAME_MAP,
   EnrollmentType,
@@ -78,13 +93,13 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import {
   linkRenewedCertificateWithSyncsAndMetadata,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -94,19 +109,30 @@ import {
   CertificateIssuanceOperation,
   CertKeyUsageType,
   CertPolicyState,
-  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
-  POLICY_KEY_ALGORITHM_TO_REQUEST,
-  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
+  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE
 } from "../certificate-common/certificate-constants";
 import {
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames,
+  parseCsr
 } from "../certificate-common/certificate-csr-utils";
 import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certificate-extension-fns";
 import {
+  toAsciiDomainComponents,
+  toAsciiNameFields,
+  toAsciiSans,
+  withAsciiDomainComponents
+} from "../certificate-common/certificate-idn-fns";
+import {
+  assertCaKeyCanSignWithAlgorithm,
+  assertSelfSignedSignatureMatchesKey,
+  resolveIssuedKeyAlgorithm,
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
+  resolveCsrSigningAlgorithm,
   resolveEffectiveApiConfig,
   validateAlgorithmCompatibility,
   validateCaSupport
@@ -119,11 +145,13 @@ import {
 } from "../certificate-common/certificate-permission-fns";
 import { reportCertificateIssued } from "../certificate-common/certificate-telemetry-fns";
 import {
+  assertKeyIssuable,
   bufferToString,
   buildCertificateSubjectFromTemplate,
   buildSubjectAlternativeNamesFromTemplate,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
+  findCompositeCaSignatureAlgorithm,
   mapEnumsForValidation,
   normalizeDateForApi,
   removeRootCaFromChain,
@@ -159,15 +187,18 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  formatIssuerAltNames,
+  describeExternalCaValidityRetry,
   getFixedDefaultSubjectAltNames,
   resolveEffectiveTtl,
-  toCommonNameDefaults
+  resolveSignedAltNameEntries,
+  toCommonNameDefaults,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import {
   TCertificateIssuanceResponse,
   TIssueCertificateFromProfileDTO,
   TOrderCertificateFromProfileDTO,
+  TRequestCertificateDTO,
   TSignCertificateFromProfileDTO,
   TUpdateCertificateDTO,
   TRenewCertificateInput
@@ -178,6 +209,7 @@ type TCertificateV3ServiceFactoryDep = {
     TCertificateDALFactory,
     | "findOne"
     | "findById"
+    | "primaryNode"
     | "findByIdForUpdate"
     | "findByIdForShare"
     | "updateById"
@@ -188,6 +220,8 @@ type TCertificateV3ServiceFactoryDep = {
     | "getOriginatingRequestByCertId"
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -196,23 +230,17 @@ type TCertificateV3ServiceFactoryDep = {
     "findByIdWithAssociatedCa" | "create" | "transaction" | "updateById" | "findWithAssociatedCa" | "findById"
   >;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs" | "findById">;
+  certificateProfileService: Pick<TCertificateProfileServiceFactory, "getProfileById">;
   acmeAccountDAL: Pick<TPkiAcmeAccountDALFactory, "findById">;
   certificatePolicyService: Pick<
     TCertificatePolicyServiceFactory,
     "validateCertificateRequest" | "validateRequestAgainstPolicy" | "getPolicyById"
   >;
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
-  caKeySourceService: Pick<TCaKeySourceServiceFactory, "resolveCsrSignatureAlgorithm">;
+  caKeySourceService: Pick<TCaKeySourceServiceFactory, "getRequiredSignatureAlgorithm">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -226,10 +254,16 @@ type TCertificateV3ServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "create" | "transaction" | "attachCertificate" | "transitionFromPending"
+    | "updateById"
+    | "findById"
+    | "create"
+    | "transaction"
+    | "attachCertificate"
+    | "transitionFromPending"
+    | "countPendingInOrgTree"
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -368,6 +402,7 @@ export const certificateV3ServiceFactory = ({
   certificateSecretDAL,
   certificateAuthorityDAL,
   certificateProfileDAL,
+  certificateProfileService,
   acmeAccountDAL,
   certificatePolicyService,
   internalCaService,
@@ -385,7 +420,7 @@ export const certificateV3ServiceFactory = ({
   approvalPolicyDAL,
   certificateRequestDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   approvalPolicyService,
   resourceMetadataDAL,
   pkiAlertV2Queue,
@@ -544,8 +579,8 @@ export const certificateV3ServiceFactory = ({
         };
       }
     } else if (actor === ActorType.IDENTITY) {
-      const identity = await requestMemoize(requestMemoKeys.identityFindById(actorId), () =>
-        identityDAL.findById(actorId)
+      const identity = await requestMemoize(requestMemoKeys.identityFindById(actorId), async () =>
+        (await machineIdentityService.findById(actorId))?.toJSON()
       );
       if (identity) {
         return {
@@ -665,7 +700,7 @@ export const certificateV3ServiceFactory = ({
     );
 
     const profileDefaultedRequest = applyProfileDefaults(certificateRequest, profile.defaults);
-    const certificateRequestWithDefaults = {
+    const certificateRequestWithDefaults = toAsciiNameFields({
       ...profileDefaultedRequest,
       altNames: applyCommonNameDefaultSan({
         defaults: profile.defaults,
@@ -673,8 +708,13 @@ export const certificateV3ServiceFactory = ({
         commonName: profileDefaultedRequest.commonName,
         subjectAlternativeNames: profileDefaultedRequest.altNames,
         requestedSubjectAlternativeNames: certificateRequest.altNames ?? []
-      }).subjectAlternativeNames
-    };
+      }).subjectAlternativeNames,
+      keyAlgorithm: resolveIssuedKeyAlgorithm({
+        keyAlgorithm: profileDefaultedRequest.keyAlgorithm,
+        signatureAlgorithm: profileDefaultedRequest.signatureAlgorithm,
+        isSelfSigned: !profile.caId
+      })
+    });
 
     const quotaUsage = await validateCertificateRequestLicense({
       request: certificateRequestWithDefaults,
@@ -683,10 +723,38 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
     });
 
+    const profileCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
+    assertKeyIssuable({
+      caName: profileCa?.name,
+      caKeyAlgorithm: profileCa?.internalCa?.keyAlgorithm,
+      keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm,
+      keyUsages: certificateRequestWithDefaults.keyUsages,
+      isSelfSigned: !profile.caId
+    });
+    if (!profile.caId) {
+      if (!certificateRequestWithDefaults.signatureAlgorithm) {
+        certificateRequestWithDefaults.signatureAlgorithm = findCompositeCaSignatureAlgorithm(
+          certificateRequestWithDefaults.keyAlgorithm
+        );
+      }
+      assertSelfSignedSignatureMatchesKey(
+        certificateRequestWithDefaults.signatureAlgorithm,
+        certificateRequestWithDefaults.keyAlgorithm ?? CertKeyAlgorithm.RSA_2048
+      );
+    }
+
     if (approvalPolicy) {
+      const profileCaKeyAlgorithm = profileCa?.internalCa?.keyAlgorithm;
+      if (certificateRequestWithDefaults.signatureAlgorithm && profileCaKeyAlgorithm) {
+        assertCaKeyCanSignWithAlgorithm(profileCaKeyAlgorithm, certificateRequestWithDefaults.signatureAlgorithm);
+      }
+
       const mappedCertificateRequestForValidation = mapEnumsForValidation({
         ...certificateRequestWithDefaults,
         subjectAlternativeNames: certificateRequestWithDefaults.altNames
@@ -703,16 +771,26 @@ export const certificateV3ServiceFactory = ({
         { profileCustomExtensions: profile.defaults?.customExtensions }
       );
 
-      if (!validationResult.isValid) {
+      const approvalPolicyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(policy, {
+          keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm,
+          signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm
+        })
+      ];
+
+      if (approvalPolicyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(approvalPolicyViolations)
         });
       }
 
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
+        validityDates: certificateRequestWithDefaults,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
         flowDefaultTtl: ""
@@ -750,7 +828,7 @@ export const certificateV3ServiceFactory = ({
                   notAfter: certificateRequestWithDefaults.notAfter || null,
                   keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm || null,
                   signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm || null,
-                  ttl: resolvedTtl,
+                  ttl: certificateRequestWithDefaults.notAfter ? null : resolvedTtl,
                   enrollmentType: EnrollmentType.API,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
                   customExtensions: validationResult.resolvedCustomExtensions
@@ -798,7 +876,9 @@ export const certificateV3ServiceFactory = ({
                 keyUsages: certificateRequestWithDefaults.keyUsages,
                 extendedKeyUsages: certificateRequestWithDefaults.extendedKeyUsages,
                 altNames: certificateRequestWithDefaults.altNames,
-                validity: certificateRequestWithDefaults.validity,
+                validity: certificateRequestWithDefaults.notAfter
+                  ? certificateRequestWithDefaults.validity
+                  : { ttl: resolvedTtl },
                 notBefore: certificateRequestWithDefaults.notBefore?.toISOString(),
                 notAfter: certificateRequestWithDefaults.notAfter?.toISOString(),
                 signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm,
@@ -809,6 +889,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate issuance request for ${certificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -865,19 +946,13 @@ export const certificateV3ServiceFactory = ({
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestWithDefaults.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    // The policy validator only checks an algorithm the request sets, so a missing one is added here to report every
-    // violation in one response.
-    const policyViolations = [...validationResult.errors];
-    if (policy.algorithms?.keyAlgorithm && !effectiveKeyAlgorithm) {
-      policyViolations.push(
-        `The certificate policy restricts key algorithms, so the request must set one. Add keyAlgorithm to the request, or set a default key algorithm on the certificate profile. Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
-      );
-    }
-    if (policy.algorithms?.signature && !effectiveSignatureAlgorithm) {
-      policyViolations.push(
-        `The certificate policy restricts signature algorithms, so the request must set one. Add signatureAlgorithm to the request, or set a default signature algorithm on the certificate profile. Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
-      );
-    }
+    const policyViolations = [
+      ...validationResult.errors,
+      ...findMissingPolicyAlgorithmViolations(policy, {
+        keyAlgorithm: effectiveKeyAlgorithm,
+        signatureAlgorithm: effectiveSignatureAlgorithm
+      })
+    ];
 
     if (policyViolations.length > 0) {
       throw new BadRequestError({
@@ -901,12 +976,19 @@ export const certificateV3ServiceFactory = ({
     if (issuerType === IssuerType.SELF_SIGNED) {
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
+        validityDates: certificateRequestWithDefaults,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
         flowDefaultTtl: ""
       });
 
-      const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+      const effectiveAlgorithms = getEffectiveAlgorithms(
+        effectiveSignatureAlgorithm,
+        effectiveKeyAlgorithm,
+        undefined,
+        undefined,
+        { isSelfSigned: true }
+      );
       const preparedSelfSigned = await prepareSelfSignedCertificate({
         certificateRequest: {
           ...certificateRequestWithDefaults,
@@ -1093,11 +1175,11 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    if (!profile.caId) {
+    if (!profileCa) {
       throw profileHasNoCaError(profile.slug);
     }
 
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
+    const ca = profileCa;
 
     assertCaInProfileProject(ca, profile);
 
@@ -1121,6 +1203,7 @@ export const certificateV3ServiceFactory = ({
 
     const effectiveTtl = resolveEffectiveTtl({
       requestTtl: certificateRequest.validity.ttl,
+      validityDates: certificateRequestWithDefaults,
       profileDefaultTtlDays: profile.defaults?.ttlDays,
       policyMaxValidity: policy?.validity?.max,
       flowDefaultTtl: ""
@@ -1392,6 +1475,13 @@ export const certificateV3ServiceFactory = ({
       })
     };
     const certificateRequest = applyProfileDefaults(requestedCertificate, profile.defaults);
+    // Read before converting domain components, as the order path does. An issuer name override
+    // replaces the CSR's names, so they are never signed.
+    const csrEncodedNames = issuerNameOverride ? undefined : extractCsrEncodedNames(csr);
+    // Domain components a profile supplies are written by Infisical, so they are converted like a request body's.
+    if (certificateRequest.domainComponents) {
+      certificateRequest.domainComponents = toAsciiDomainComponents(certificateRequest.domainComponents);
+    }
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
     const {
       subjectAlternativeNames: subjectAlternativeNamesWithCommonName,
@@ -1407,18 +1497,28 @@ export const certificateV3ServiceFactory = ({
 
     const { keyAlgorithm: extractedKeyAlgorithm, signatureAlgorithm: csrSignatureAlgorithm } =
       extractAlgorithmsFromCSR(csr);
-    const extractedSignatureAlgorithm = (
-      ca.internalCa
-        ? await caKeySourceService.resolveCsrSignatureAlgorithm({
+    const effectiveSignatureAlgorithm = ca.internalCa
+      ? resolveCsrSigningAlgorithm({
+          caKeyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
+          requiredSignatureAlgorithm: await caKeySourceService.getRequiredSignatureAlgorithm({
             caId: ca.id,
-            keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
-            csrSignatureAlgorithm
-          })
-        : csrSignatureAlgorithm
-    ) as typeof csrSignatureAlgorithm;
+            keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm
+          }),
+          profileDefaultSignatureAlgorithm: profile.defaults?.signatureAlgorithm,
+          csrSignatureAlgorithm
+        })
+      : csrSignatureAlgorithm;
 
     mappedCertificateRequest.keyAlgorithm = extractedKeyAlgorithm;
-    mappedCertificateRequest.signatureAlgorithm = extractedSignatureAlgorithm;
+    mappedCertificateRequest.signatureAlgorithm = effectiveSignatureAlgorithm;
+
+    await assertCsrKeyIssuable({
+      caName: ca.name,
+      caKeyAlgorithm: ca.internalCa?.keyAlgorithm,
+      csr: parseCsr(csr),
+      keyUsages: mappedCertificateRequest.keyUsages,
+      hideCaName: enrollmentType !== EnrollmentType.API
+    });
 
     // Also the gate for the ACME and SCEP internal-CA branches, which sign through here. Their
     // external-CA branches queue issuance instead and are gated in their own services.
@@ -1428,7 +1528,11 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     // When notAfter is explicitly provided, validate using date range (notAfter overrides TTL in cert generation).
@@ -1460,6 +1564,7 @@ export const certificateV3ServiceFactory = ({
       profile.certificatePolicyId,
       mappedCertificateRequest,
       {
+        encodedNames: csrEncodedNames,
         profileCustomExtensions: profile.defaults?.customExtensions,
         issuerAddedExtensions: additionalExtensions?.map((extension) => ({
           oid: extension.oid,
@@ -1505,8 +1610,17 @@ export const certificateV3ServiceFactory = ({
       }
     );
 
+    const effectiveTtl = resolveEffectiveTtl({
+      requestTtl: validity.ttl,
+      validityDates: { notBefore, notAfter },
+      profileDefaultTtlDays: profile.defaults?.ttlDays,
+      policyMaxValidity: policy?.validity?.max,
+      flowDefaultTtl: ""
+    });
+
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, enrollmentType);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const {
         certificateRequestId: certRequestId,
@@ -1556,8 +1670,8 @@ export const certificateV3ServiceFactory = ({
                   notBefore: notBefore || null,
                   notAfter: notAfter || null,
                   keyAlgorithm: extractedKeyAlgorithm || null,
-                  signatureAlgorithm: extractedSignatureAlgorithm || null,
-                  ttl: validity.ttl,
+                  signatureAlgorithm: effectiveSignatureAlgorithm || null,
+                  ttl: notAfter ? null : effectiveTtl,
                   enrollmentType,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
                   basicConstraints: resolvedBasicConstraints ? JSON.stringify(resolvedBasicConstraints) : null,
@@ -1596,10 +1710,10 @@ export const certificateV3ServiceFactory = ({
                 keyUsages: mappedCertificateRequest.keyUsages,
                 extendedKeyUsages: mappedCertificateRequest.extendedKeyUsages,
                 altNames: mappedCertificateRequest.subjectAlternativeNames,
-                validity,
+                validity: notAfter ? validity : { ttl: effectiveTtl },
                 notBefore: notBefore?.toISOString(),
                 notAfter: notAfter?.toISOString(),
-                signatureAlgorithm: extractedSignatureAlgorithm,
+                signatureAlgorithm: effectiveSignatureAlgorithm,
                 keyAlgorithm: extractedKeyAlgorithm,
                 basicConstraints: resolvedBasicConstraints,
                 customExtensions: resolvedCustomExtensions
@@ -1612,6 +1726,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate signing request for ${mappedCertificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         );
@@ -1641,20 +1756,12 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    const effectiveSignatureAlgorithm = extractedSignatureAlgorithm;
     const effectiveKeyAlgorithm = extractedKeyAlgorithm;
 
     // Transform policy basicConstraints to the format expected by the CA service
     const caBasicConstraints = shouldIssueAsCA
       ? { isCA: true, pathLength: policy.basicConstraints?.maxPathLength }
       : undefined;
-
-    const effectiveTtl = resolveEffectiveTtl({
-      requestTtl: validity.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      policyMaxValidity: policy?.validity?.max,
-      flowDefaultTtl: ""
-    });
 
     const subjectOverride = buildIssuanceSubject(csr, certificateRequest, issuerNameOverride);
 
@@ -1683,7 +1790,7 @@ export const certificateV3ServiceFactory = ({
       status: CertificateRequestStatus.PENDING,
       basicConstraints,
       customExtensions: resolvedCustomExtensions,
-      ttl: validity.ttl,
+      ttl: effectiveTtl,
       enrollmentType,
       organization: mappedCertificateRequest.organization,
       organizationalUnit: mappedCertificateRequest.organizationalUnit,
@@ -1714,8 +1821,7 @@ export const certificateV3ServiceFactory = ({
         basicConstraints: caBasicConstraints,
         pathLength: effectiveBasicConstraints?.pathLength,
         ttl: effectiveTtl,
-        altNames: formatIssuerAltNames(issuerNameOverride),
-        altNameEntries: altNameEntriesWithCommonName,
+        altNameEntries: resolveSignedAltNameEntries(altNameEntriesWithCommonName, issuerNameOverride),
         notBefore: normalizeDateForApi(notBefore),
         notAfter: normalizeDateForApi(notAfter),
         keyUsages: certificateRequest.keyUsages
@@ -1728,6 +1834,7 @@ export const certificateV3ServiceFactory = ({
         keyAlgorithm: effectiveKeyAlgorithm,
         customExtensions: resolvedCustomExtensions,
         isFromProfile: true,
+        hideCaName: enrollmentType !== EnrollmentType.API,
         onPersisted: async (newCert, tx) => {
           const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
             { apiConfig: effectiveApiConfig },
@@ -1950,6 +2057,7 @@ export const certificateV3ServiceFactory = ({
     }
 
     const preflightCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
+    const orderCaType = preflightCa?.externalCa?.type as CaType | undefined;
     certificateRequest.subjectAlternativeNames = applyCommonNameDefaultSan({
       defaults: profile.defaults,
       enrollmentType: EnrollmentType.API,
@@ -1958,11 +2066,28 @@ export const certificateV3ServiceFactory = ({
       requestedSubjectAlternativeNames: certificateOrder.csr
         ? certificateRequest.subjectAlternativeNames
         : (certificateOrder.altNames ?? []),
-      isCsrSignedAsSent:
-        Boolean(certificateOrder.csr) && caSignsCsrAsSent(preflightCa?.externalCa?.type as CaType | undefined)
+      isCsrSignedAsSent: Boolean(certificateOrder.csr) && caSignsCsrAsSent(orderCaType)
     }).subjectAlternativeNames;
+    if (!certificateOrder.csr) {
+      if (certificateRequest.subjectAlternativeNames) {
+        certificateRequest.subjectAlternativeNames = toAsciiSans(certificateRequest.subjectAlternativeNames);
+      }
+      if (certificateRequest.domainComponents) {
+        certificateRequest.domainComponents = toAsciiDomainComponents(certificateRequest.domainComponents);
+      }
+    }
     if (preflightCa) {
       assertCaInProfileProject(preflightCa, profile);
+    }
+    if (preflightCa?.externalCa && (certificateOrder.notBefore || certificateOrder.notAfter)) {
+      throw new BadRequestError({
+        message: `This profile's certificate authority sets the validity dates itself, so it doesn't accept notBefore or notAfter. ${describeExternalCaValidityRetry(
+          {
+            caType: preflightCa.externalCa.type as CaType,
+            profileDefaultTtlDays: profile.defaults?.ttlDays
+          }
+        )}`
+      });
     }
 
     // Check if this is a CA certificate request (either explicit basicConstraints or keyCertSign in key usages)
@@ -1970,7 +2095,7 @@ export const certificateV3ServiceFactory = ({
     const orderCsrHasKeyCertSign = certificateRequest.keyUsages?.includes(CertKeyUsageType.KEY_CERT_SIGN) ?? false;
     const orderWantsCaCertificate = certificateRequest.basicConstraints?.isCA || orderCsrHasKeyCertSign;
     if (orderWantsCaCertificate) {
-      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA) {
+      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA && preflightCa?.externalCa?.type !== CaType.GCP_CAS) {
         throw new BadRequestError({
           message: "CA certificate issuance is not supported for this external certificate authority."
         });
@@ -1982,12 +2107,18 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    const orderEffectiveTtl = resolveEffectiveTtl({
-      requestTtl: certificateOrder.validity?.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      flowDefaultTtl: ""
-    });
-    const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
+    const orderEffectiveTtl =
+      caAllowsOrderWithoutTtl(orderCaType) && !certificateOrder.validity?.ttl && !profile.defaults?.ttlDays
+        ? undefined
+        : resolveEffectiveTtl({
+            requestTtl: certificateOrder.validity?.ttl,
+            profileDefaultTtlDays: profile.defaults?.ttlDays,
+            flowDefaultTtl: ""
+          });
+    // Read before converting domain components: the merged request holds the CSR's own, and a
+    // non-ASCII one should get the signed-CSR error naming its punycode form, not a conversion error.
+    const orderEncodedNames = certificateOrder.csr ? extractCsrEncodedNames(certificateOrder.csr) : undefined;
+    const mappedCertificateRequest = mapEnumsForValidation(withAsciiDomainComponents(certificateRequest));
 
     if (certificateOrder.csr) {
       mappedCertificateRequest.keyAlgorithm = extractedKeyAlgorithm;
@@ -2002,13 +2133,27 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
+    });
+
+    assertKeyIssuable({
+      caName: preflightCa?.name,
+      caKeyAlgorithm: preflightCa?.internalCa?.keyAlgorithm,
+      keyAlgorithm: mappedCertificateRequest.keyAlgorithm,
+      keyUsages: mappedCertificateRequest.keyUsages,
+      isSelfSigned: !profile.caId
     });
 
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       mappedCertificateRequest,
-      { profileCustomExtensions: profile.defaults?.customExtensions }
+      {
+        profileCustomExtensions: profile.defaults?.customExtensions,
+        ...(orderEncodedNames && { encodedNames: orderEncodedNames })
+      }
     );
 
     if (!validationResult.isValid) {
@@ -2047,19 +2192,13 @@ export const certificateV3ServiceFactory = ({
       });
     }
 
-    if (preflightCa?.externalCa?.type === CaType.GODADDY) {
-      // When a CSR is supplied, validate what it actually contains (key algorithm + SANs + CN)
-      // rather than the declared request fields, so a BYO CSR can't smuggle a non-RSA key or
-      // extra SANs past the guard and on to GoDaddy.
-      const csrDerived = certificateOrder.csr ? extractCertificateRequestFromCSR(certificateOrder.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certificateOrder.csr
-          ? extractAlgorithmsFromCSR(certificateOrder.csr).keyAlgorithm
-          : certificateOrder.keyAlgorithm,
-        altNames: csrDerived?.subjectAlternativeNames ?? certificateRequest.subjectAlternativeNames,
-        commonName: csrDerived?.commonName ?? certificateRequest.commonName
-      });
-    }
+    validateExternalCaIssuanceInputs(preflightCa?.externalCa?.type as CaType | undefined, {
+      csr: certificateOrder.csr,
+      keyAlgorithm: certificateRequest.keyAlgorithm,
+      altNames: certificateRequest.subjectAlternativeNames,
+      commonName: certificateRequest.commonName,
+      ttl: orderEffectiveTtl
+    });
 
     if (preflightCa?.externalCa?.type === CaType.AWS_PCA) {
       validateAwsPcaCaIssuanceInputs({ basicConstraints: certificateRequest.basicConstraints });
@@ -2069,6 +2208,7 @@ export const certificateV3ServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
     );
+    const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
@@ -2166,6 +2306,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate order request for ${certificateOrder.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -2235,6 +2376,8 @@ export const certificateV3ServiceFactory = ({
 
       const orderId = randomUUID();
 
+      await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: actorOrgId });
+
       const certRequest = await certificateRequestService.createCertificateRequest({
         internal: true,
         projectId: profile.projectId,
@@ -2277,7 +2420,7 @@ export const certificateV3ServiceFactory = ({
         profileId: profile.id,
         caId: profile.caId || "",
         caType,
-        ttl: orderEffectiveTtl || "1y",
+        ttl: orderEffectiveTtl,
         signatureAlgorithm: certificateRequest.signatureAlgorithm || "",
         keyAlgorithm: certificateRequest.keyAlgorithm || "",
         commonName: certificateRequest.commonName || "",
@@ -2411,7 +2554,9 @@ export const certificateV3ServiceFactory = ({
     reportCertificateIssued: $reportCertificateIssued,
     resolveRequesterInfo,
     approvalPolicyService,
-    approvalPolicyDAL
+    approvalPolicyDAL,
+    userDAL,
+    machineIdentityService
   });
 
   const issueCertificateFromProfile = async (dto: TIssueCertificateFromProfileDTO) => {
@@ -2475,6 +2620,161 @@ export const certificateV3ServiceFactory = ({
     }
   };
 
+  const requestCertificate = async ({
+    actor,
+    auditLogInfo,
+    profileId,
+    applicationId,
+    csr,
+    attributes,
+    metadata,
+    removeRootsFromChain
+  }: TRequestCertificateDTO) => {
+    if (csr && attributes?.customExtensions?.length) {
+      throw new BadRequestError({ message: CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE });
+    }
+
+    const profile = await certificateProfileService.getProfileById({ actor, profileId });
+
+    let useOrderFlow = false;
+    if (profile.caId) {
+      const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
+      useOrderFlow = ((ca.externalCa?.type as CaType) ?? CaType.INTERNAL) !== CaType.INTERNAL;
+    }
+
+    const notBefore = attributes?.notBefore ? new Date(attributes.notBefore) : undefined;
+    const notAfter = attributes?.notAfter ? new Date(attributes.notAfter) : undefined;
+
+    if (useOrderFlow) {
+      const data = await orderCertificate({
+        actor,
+        auditLogInfo,
+        profileId,
+        applicationId,
+        certificateOrder: {
+          altNames: attributes?.altNames || [],
+          validity: { ttl: attributes?.ttl || "" },
+          ...(attributes?.commonName !== undefined && { commonName: attributes.commonName ?? undefined }),
+          keyUsages: attributes?.keyUsages,
+          extendedKeyUsages: attributes?.extendedKeyUsages,
+          notBefore,
+          notAfter,
+          signatureAlgorithm: attributes?.signatureAlgorithm,
+          keyAlgorithm: attributes?.keyAlgorithm,
+          csr,
+          basicConstraints: attributes?.basicConstraints,
+          organization: attributes?.organization ?? undefined,
+          organizationalUnit: attributes?.organizationalUnit ?? undefined,
+          country: attributes?.country ?? undefined,
+          state: attributes?.state ?? undefined,
+          locality: attributes?.locality ?? undefined,
+          customExtensions: attributes?.customExtensions
+        },
+        metadata,
+        removeRootsFromChain
+      });
+      const auditEvent: TCreateAuditLogDTO["event"] = {
+        type: EventType.ORDER_CERTIFICATE_FROM_PROFILE,
+        metadata: {
+          certificateProfileId: profileId,
+          certificateRequestId: data.certificateRequestId,
+          commonName: data.commonName || attributes?.commonName || "",
+          profileName: data.profileName,
+          status: data.status,
+          ...(data.serialNumber && { serialNumber: data.serialNumber }),
+          ...(applicationId && { applicationId }),
+          ...(data.applicationName && { applicationName: data.applicationName })
+        }
+      };
+      return { ...data, auditEvent };
+    }
+
+    if (csr) {
+      const extractedCsrData = extractCertificateRequestFromCSR(csr);
+      const data = await signCertificateFromProfile({
+        actor,
+        auditLogInfo,
+        profileId,
+        applicationId,
+        csr,
+        validity: { ttl: attributes?.ttl || "" },
+        notBefore,
+        notAfter,
+        enrollmentType: EnrollmentType.API,
+        metadata,
+        removeRootsFromChain,
+        basicConstraints: attributes?.basicConstraints
+      });
+      const auditEvent: TCreateAuditLogDTO["event"] = {
+        type: EventType.SIGN_CERTIFICATE_FROM_PROFILE,
+        metadata: {
+          certificateProfileId: profileId,
+          certificateId: data.certificateId || "",
+          certificateRequestId: data.certificateRequestId,
+          profileName: data.profileName,
+          commonName: extractedCsrData.commonName || "",
+          status: data.status,
+          ...(data.serialNumber && { serialNumber: data.serialNumber }),
+          ...(applicationId && { applicationId }),
+          ...(data.applicationName && { applicationName: data.applicationName })
+        }
+      };
+      return { ...data, auditEvent };
+    }
+
+    const certificateRequest: TIssueCertificateFromProfileDTO["certificateRequest"] = {
+      keyUsages: attributes?.keyUsages,
+      extendedKeyUsages: attributes?.extendedKeyUsages,
+      altNames: attributes?.altNames,
+      validity: { ttl: attributes?.ttl || "" },
+      notBefore,
+      notAfter,
+      signatureAlgorithm: attributes?.signatureAlgorithm,
+      keyAlgorithm: attributes?.keyAlgorithm,
+      basicConstraints: attributes?.basicConstraints,
+      customExtensions: attributes?.customExtensions
+    };
+
+    // Only include subject fields when explicitly provided (null or string).
+    // Omitting the key lets applyProfileDefaults use the profile default.
+    // Sending null (converted to undefined here) signals "clear the default".
+    const subjectFields = ["commonName", "organization", "organizationalUnit", "country", "state", "locality"] as const;
+    for (const field of subjectFields) {
+      if (attributes?.[field] !== undefined) {
+        certificateRequest[field] = attributes[field] ?? undefined;
+      }
+    }
+    // Domain components are multi-valued; only include when the request explicitly provides a non-empty list.
+    if (attributes?.domainComponents && attributes.domainComponents.length > 0) {
+      certificateRequest.domainComponents = attributes.domainComponents;
+    }
+
+    const data = await issueCertificateFromProfile({
+      actor,
+      auditLogInfo,
+      profileId,
+      applicationId,
+      certificateRequest: mapEnumsForValidation(certificateRequest),
+      metadata,
+      removeRootsFromChain
+    });
+    const auditEvent: TCreateAuditLogDTO["event"] = {
+      type: EventType.ISSUE_CERTIFICATE_FROM_PROFILE,
+      metadata: {
+        certificateProfileId: profileId,
+        certificateId: data.certificateId || "",
+        certificateRequestId: data.certificateRequestId,
+        commonName: attributes?.commonName || data.commonName || "",
+        profileName: data.profileName,
+        status: data.status,
+        ...(data.serialNumber && { serialNumber: data.serialNumber }),
+        ...(applicationId && { applicationId }),
+        ...(data.applicationName && { applicationName: data.applicationName })
+      }
+    };
+    return { ...data, auditEvent };
+  };
+
   const renewCertificate = async (dto: TRenewCertificateInput) => {
     try {
       return await renewalService.renewCertificate(dto);
@@ -2509,6 +2809,7 @@ export const certificateV3ServiceFactory = ({
     issueCertificateFromProfile,
     signCertificateFromProfile,
     orderCertificate,
+    requestCertificate,
     updateCertificate
   };
 };

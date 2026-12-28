@@ -144,10 +144,19 @@ export const pkiApplicationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const lockById = async (id: string, tx: Knex) => {
+    try {
+      await tx(TableName.PkiApplication).where({ id }).forUpdate().first("id");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock pki application" });
+    }
+  };
+
   return {
     ...orm,
     findByNameAndProjectId,
     findByProjectId,
-    countByProjectId
+    countByProjectId,
+    lockById
   };
 };

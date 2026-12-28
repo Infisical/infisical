@@ -6,14 +6,13 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
 import { ApprovalAuditAction, ApprovalPolicyScope, ApproverType } from "../approval-policy-enums";
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import { TApprovalResource } from "../approval-policy-types";
 import {
-  approverKey,
   findLiveApproverEntries,
   holdsApprovingMembership,
   PKI_APPROVER_RULES,
   resolveApprovingPeople,
-  TApproverEntry,
   TPkiApprovingPeopleDeps
 } from "./application-approver-checks";
 import {

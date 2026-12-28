@@ -24,7 +24,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -37,7 +37,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -52,7 +52,7 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Create a configuration file for Java's SunPKCS11 provider. Save it as `infisical-pkcs11.cfg`:
 
-```
+```text inline
 name = Infisical
 library = /usr/local/lib/libinfisical-pkcs11.so
 ```
@@ -65,7 +65,7 @@ library = /usr/local/lib/libinfisical-pkcs11.so
 
 Use `apksigner` with the PKCS#11 provider:
 
-```bash
+```bash inline
 apksigner sign \
   --ks NONE \
   --ks-type PKCS11 \
@@ -89,7 +89,7 @@ When prompted for a keystore password, press Enter (the module authenticates usi
 
 For AAB files, use `jarsigner` instead of `apksigner` since AAB signing follows the JAR signing format:
 
-```bash
+```bash inline
 jarsigner \
   -keystore NONE \
   -storetype PKCS11 \
@@ -104,13 +104,13 @@ jarsigner \
 
 Verify the signed APK. If you signed in place (without `--out`), verify the same file. If you used `--out`, verify the output file:
 
-```bash
+```bash inline
 apksigner verify --verbose app-release-signed.apk
 ```
 
 The output confirms the APK signature is valid:
 
-```
+```text inline
 Verifies
 Verified using v1 scheme (JAR signing): true
 Verified using v2 scheme (APK Signature Scheme v2): true
@@ -121,7 +121,7 @@ Verified using v3 scheme (APK Signature Scheme v3): true
 
 Example for a Gradle-based Android project in CI:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"
@@ -159,11 +159,11 @@ For any issue, enable debug logging in your config file (`"log_level": "debug"`,
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sign JARs" icon="java" iconType="brands" href="/documentation/platform/pki/guides/code-signing/jarsigner">
     Sign Java artifacts with jarsigner
   </Card>
   <Card title="Sign Windows Binaries" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/code-signing/osslsigncode">
     Sign Windows executables with osslsigncode
   </Card>
-</CardGroup>
+</Columns>

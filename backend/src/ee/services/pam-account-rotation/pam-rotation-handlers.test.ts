@@ -4,7 +4,7 @@ import { PamAccountType } from "../pam/pam-enums";
 
 const testConnectionWithGateway = vi.fn();
 
-vi.mock("@app/ee/services/gateway-v2/gateway-v2-fns", () => ({
+vi.mock("@app/ee/services/pam/pam-gateway-fns", () => ({
   testConnectionWithGateway: (...args: unknown[]) => testConnectionWithGateway(...args) as unknown,
   rotateSqlCredentialWithGateway: vi.fn()
 }));
@@ -30,8 +30,8 @@ describe("Oracle testCredential distinguishes a rejected credential from an unre
         gatewayId: "11111111-1111-1111-1111-111111111111"
       } as never,
       {
-        gatewayV2Service: {},
-        gatewayPoolService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue("gw") }
+        gatewayConnectionService: {},
+        gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue("gw") }
       } as never
     );
 

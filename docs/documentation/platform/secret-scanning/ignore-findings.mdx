@@ -36,13 +36,13 @@ A fingerprint takes one of two forms:
 
 If you start scanning a repository that already has a long history, you can record every current finding in a baseline and have later scans report only new ones. First, write a JSON report of the current findings:
 
-```bash
+```bash inline
 infisical scan --report-path baseline.json
 ```
 
 Then pass that report to later scans with `--baseline-path`:
 
-```bash
+```bash inline
 infisical scan --baseline-path baseline.json --report-path findings.json
 ```
 

@@ -1,0 +1,5 @@
+If you run the agent on a server over SSH, start it inside a [`tmux`](https://github.com/tmux/tmux/wiki/Installing) session, so it keeps running after you disconnect.
+
+<Note>
+  On macOS, the CLI adds the proxy's certificate to your login keychain, and macOS asks for your password to approve it. Approve the change, so tools that use the system's trusted certificates, such as `gh`, can connect through the proxy. See [certificate trust](/documentation/platform/agent-vault/certificate-trust) for details.
+</Note>

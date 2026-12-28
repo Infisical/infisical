@@ -198,7 +198,7 @@ describe("pam access resource: break-glass notification", () => {
         }))
       },
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder" })) },
-      pamFolderNotificationConfigDAL: { findByFolderIdWithIntegration: vi.fn(async () => []) }
+      pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) }
     } as never);
     const notification = await buildNotification!({
       event: ApprovalNotificationEvent.Bypassed,
@@ -220,7 +220,7 @@ describe("pam access resource: exact durations", () => {
     pamAccessApprovalResourceFactory({
       pamAccountDAL: { findByIdWithDetails: vi.fn(async () => ({ name: "pg", templatePolicies: capped })) },
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder", emailApproversOnRequest: true })) },
-      pamFolderNotificationConfigDAL: { findByFolderIdWithIntegration: vi.fn(async () => []) },
+      pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) },
       approvalPolicyDAL: { findById: vi.fn(async () => null), findStepsByPolicyId: vi.fn(async () => []) }
     } as never);
   const request = (duration: string) =>
@@ -256,7 +256,7 @@ describe("pam access resource: buildNotification email", () => {
     pamAccessApprovalResourceFactory({
       pamAccountDAL: { findByIdWithDetails: vi.fn().mockResolvedValue({ name: "prod-db" }) },
       pamFolderDAL: { findById: vi.fn().mockResolvedValue(folder) },
-      pamFolderNotificationConfigDAL: { findByFolderIdWithIntegration: vi.fn().mockResolvedValue([]) }
+      pamFolderNotificationConfigDAL: { findByFolderId: vi.fn().mockResolvedValue([]) }
     } as never);
 
   const request = {

@@ -1,9 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider, CoolifyResourceType } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { CoolifyResourceType } from "@app/services/app-connection/coolify/coolify-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -68,7 +67,7 @@ export const UpdateCoolifySyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const CoolifySyncListItemSchema = z
   .object({
     name: z.literal("Coolify"),
-    connection: z.literal(AppConnection.Coolify),
+    connection: z.literal(AppConnectionProvider.Coolify),
     destination: z.literal(SecretSync.Coolify),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

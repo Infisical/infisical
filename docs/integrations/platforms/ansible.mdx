@@ -20,13 +20,13 @@ Requires Python 3.7 or greater.
 ## Installing this collection
 You can install the Infisical collection with the Ansible Galaxy CLI:
 
-```bash
+```bash inline
 ansible-galaxy collection install infisical.vault
 ```
 
 The python module dependencies aren't installed by ansible-galaxy. They can be manually installed using pip:
 
-```bash
+```bash inline
 pip install infisicalsdk
 ```
 
@@ -42,7 +42,7 @@ The Infisical Ansible Collection supports [Universal Auth](/documentation/platfo
 
 The recommended approach is to use the `login` module to authenticate once and reuse the credentials across multiple tasks. This reduces authentication overhead and makes playbooks cleaner. Alternatively, you can still pass credentials directly to each plugin/module if preferred.
 
-```yaml
+```yaml inline
 - name: Login to Infisical
   infisical.vault.login:
     url: "https://app.infisical.com"
@@ -71,7 +71,7 @@ The recommended approach is to use the `login` module to authenticate once and r
 
     To use Universal Auth, you need to provide the Client ID and Client Secret of your Infisical Machine Identity.
 
-    ```yaml
+    ```yaml inline
     - name: Login with Universal Auth
       infisical.vault.login:
         url: "https://app.infisical.com"
@@ -97,7 +97,7 @@ The recommended approach is to use the `login` module to authenticate once and r
       Please note that in order to use OIDC Auth, you must have `1.0.10` or newer of the `infisicalsdk` package installed.
     </Note>
 
-    ```yaml
+    ```yaml inline
     - name: Login with OIDC Auth
       infisical.vault.login:
         url: "https://app.infisical.com"
@@ -124,7 +124,7 @@ The recommended approach is to use the `login` module to authenticate once and r
       Please note that in order to use LDAP Auth, you must have `1.0.16` or newer of the `infisicalsdk` package installed.
     </Note>
 
-    ```yaml
+    ```yaml inline
     - name: Login with LDAP Auth
       infisical.vault.login:
         url: "https://app.infisical.com"
@@ -153,7 +153,7 @@ The recommended approach is to use the `login` module to authenticate once and r
       Please note that in order to use Token Auth, you must have `1.0.13` or newer of the `infisicalsdk` package installed.
     </Note>
 
-    ```yaml
+    ```yaml inline
     - name: Login with Token Auth
       infisical.vault.login:
         url: "https://app.infisical.com"
@@ -223,7 +223,7 @@ The recommended approach is to use the `login` module to authenticate once and r
 
 ### Reading secrets
 
-```yaml
+```yaml inline
 ---
 - name: Read secrets from Infisical
   hosts: localhost
@@ -256,7 +256,7 @@ The recommended approach is to use the `login` module to authenticate once and r
 
 Use the `raw` option to retrieve complete secret metadata including version, creation time, tags, and more:
 
-```yaml
+```yaml inline
 - name: Read all secrets with full metadata
   infisical.vault.read_secrets:
     login_data: "{{ infisical_login.login_data }}"
@@ -283,7 +283,7 @@ Use the `raw` option to retrieve complete secret metadata including version, cre
 
 The `read_secrets` lookup plugin allows for inline secret retrieval. Unlike modules that run on target hosts, lookup plugins run on the Ansible controller during playbook parsing. This is useful for retrieving secrets to use in variable definitions:
 
-```yaml
+```yaml inline
 vars:
   read_all_secrets_within_scope: "{{ lookup('infisical.vault.read_secrets', universal_auth_client_id='<>', universal_auth_client_secret='<>', project_id='<>', path='/', env_slug='dev', url='https://app.infisical.com') }}"
   # [{ "key": "HOST", "value": "google.com" }, { "key": "SMTP", "value": "gmail.smtp.edu" }]
@@ -299,7 +299,7 @@ vars:
 
 Create, update, and delete secrets programmatically:
 
-```yaml
+```yaml inline
 - name: Create a secret
   infisical.vault.create_secret:
     login_data: "{{ infisical_login.login_data }}"
@@ -349,7 +349,7 @@ Create, update, and delete secrets programmatically:
   Folder operations require `infisicalsdk` version 1.0.17 or newer. The modules fail with a clear message when the installed version is older.
 </Note>
 
-```yaml
+```yaml inline
 - name: Create a folder
   infisical.vault.create_folder:
     login_data: "{{ infisical_login.login_data }}"
@@ -411,7 +411,7 @@ Set `path` to the folder's parent path, not to the folder itself. To rename `/se
 
 The `read_folders` lookup plugin retrieves folders inline, the same way `read_secrets` does. It returns a plain list rather than the `folders` key the module returns, and returns a one-element list when you pass `folder_id`:
 
-```yaml
+```yaml inline
 - name: Read folder names with a lookup
   set_fact:
     folder_names: "{{ lookup('infisical.vault.read_folders', login_data=infisical_login.login_data, project_id='<project-id>', env_slug='dev', path='/') | map(attribute='name') | list }}"
@@ -423,7 +423,7 @@ Dynamic secrets generate credentials on-demand with automatic expiration. They s
 
 #### Creating a dynamic secret
 
-```yaml
+```yaml inline
 # Create a dynamic secret for PostgreSQL
 - name: Create a PostgreSQL dynamic secret
   infisical.vault.create_dynamic_secret:
@@ -455,7 +455,7 @@ Dynamic secrets generate credentials on-demand with automatic expiration. They s
 
 To use a dynamic secret, you need to create a **lease** which generates the actual credentials:
 
-```yaml
+```yaml inline
 # Create a lease to get database credentials
 - name: Get database credentials
   infisical.vault.create_dynamic_secret_lease:
@@ -479,7 +479,7 @@ To use a dynamic secret, you need to create a **lease** which generates the actu
 
 #### Managing leases
 
-```yaml
+```yaml inline
 # Get lease details
 - name: Get lease information
   infisical.vault.get_dynamic_secret_lease:
@@ -513,7 +513,7 @@ To use a dynamic secret, you need to create a **lease** which generates the actu
 
 #### Updating and deleting dynamic secrets
 
-```yaml
+```yaml inline
 # Update a dynamic secret's TTL
 - name: Update dynamic secret TTL
   infisical.vault.update_dynamic_secret:
@@ -542,14 +542,14 @@ To use a dynamic secret, you need to create a **lease** which generates the actu
 <Accordion title="I'm getting a error related to objc[72832]: +[__NSCFConstantString initialize]">
   If you get this Python error when you running the lookup plugin:
 
-  ```
+  ```text inline
   objc[72832]: +[__NSCFConstantString initialize] may have been in progress in another thread when fork() was called. We can't safely call it or ignore it in the fork() child process. Crashing instead. Set a breakpoint on objc_initializeAfterForkError to debug.
   Fatal Python error: Aborted
   ```
 
   You'll need to add this to your shell environment or ansible wrapper script:
 
-  ```
+  ```text inline
   export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
   ```
 </Accordion>

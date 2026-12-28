@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import type { TAuditRecordingSettings } from "@app/domains/domains";
+import { AuditLogEventClass, getAuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { QueueJobs, QueueName } from "@app/queue";
 
-import { AuditLogEventClass } from "./audit-log-event-classes";
 import { auditLogServiceFactory } from "./audit-log-service";
-import { TEffectiveAuditLogSettings } from "./audit-log-settings-types";
 import { EventType, TRecordPermissionDeniedDTO } from "./audit-log-types";
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -17,6 +16,16 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
+
+const recordingSettings = ({ authorization }: { authorization: boolean }): TAuditRecordingSettings => {
+  const isEventClassEnabled = (eventClass: AuditLogEventClass) =>
+    eventClass === AuditLogEventClass.Authorization ? authorization : true;
+  return {
+    shouldUseNewPrivilegeSystem: true,
+    isEventClassEnabled,
+    isEventEnabled: (eventType) => isEventClassEnabled(getAuditLogEventClass(eventType))
+  };
+};
 
 type TFlushPayload = { collapseKey: string; windowStart: string; windowEnd: string; orgId: string };
 type TPushedLog = { event: { metadata: Record<string, unknown> } };
@@ -54,7 +63,6 @@ const createHarness = ({
   };
   const keyStore = {
     getItem: vi.fn<(key: string) => Promise<string | null>>(async () => storedCount),
-    setItemWithExpiry: vi.fn(async () => "OK"),
     setItemWithExpiryNX: vi.fn<(key: string, ttl: number, value: string) => Promise<string | null>>(async () =>
       windowAcquired ? "OK" : null
     ),
@@ -67,35 +75,25 @@ const createHarness = ({
   };
   const licenseService = new FakeLicenseService();
   licenseService.defaultPlan = { ...licenseService.defaultPlan, auditLogsRetentionDays: retentionDays };
-  const auditLogSettingsService = {
-    getEffectiveSettings: vi.fn<(orgId: string, projectId?: string | null) => Promise<TEffectiveAuditLogSettings>>(
-      async () => ({
-        org: {},
-        project: { [AuditLogEventClass.Authorization]: true },
-        shouldUseNewPrivilegeSystem: true
-      })
-    )
+  const auditRecordingSettingsService = {
+    getEffectiveSettings: vi.fn<(orgId: string, projectId?: string | null) => Promise<TAuditRecordingSettings | null>>(
+      async () => recordingSettings({ authorization: true })
+    ),
+    invalidateOrgSettings: vi.fn(async () => undefined)
   };
 
   const service = auditLogServiceFactory({
-    auditLogDAL: {} as never,
-    orgPermissionService: {} as never,
-    projectPermissionService: {} as never,
     auditLogQueue: auditLogQueue as never,
-    auditLogSettingsService: auditLogSettingsService as never,
+    auditRecordingSettingsService,
     licenseService,
-    instanceConfigService: new FakeInstanceConfigService(),
     queueService: queueService as never,
-    keyStore: keyStore as never,
-    smtpService: {} as never,
-    userDAL: {} as never,
-    inAppNotificationService: {} as never
+    keyStore: keyStore as never
   });
 
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);
   if (!flush) throw new Error("flush worker was not registered");
 
-  return { service, queueService, keyStore, auditLogQueue, auditLogSettingsService, flush };
+  return { service, queueService, keyStore, auditLogQueue, auditRecordingSettingsService, flush };
 };
 
 describe("recordPermissionDenied", () => {
@@ -180,12 +178,10 @@ describe("recordPermissionDenied", () => {
   });
 
   test("nothing is recorded when the authorization class is off", async () => {
-    const { service, keyStore, auditLogQueue, auditLogSettingsService } = createHarness();
-    auditLogSettingsService.getEffectiveSettings.mockResolvedValueOnce({
-      org: {},
-      project: { [AuditLogEventClass.Authorization]: false },
-      shouldUseNewPrivilegeSystem: true
-    });
+    const { service, keyStore, auditLogQueue, auditRecordingSettingsService } = createHarness();
+    auditRecordingSettingsService.getEffectiveSettings.mockResolvedValueOnce(
+      recordingSettings({ authorization: false })
+    );
 
     await service.recordPermissionDenied(denial());
 

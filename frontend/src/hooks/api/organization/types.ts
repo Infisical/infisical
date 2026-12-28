@@ -28,6 +28,7 @@ export type Organization = {
   enforceMfa: boolean;
   allowedMfaMethods?: MfaMethod[] | null;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
   shouldUseNewPrivilegeSystem: boolean;
   allowSecretSharingOutsideOrganization?: boolean;
   userTokenExpiration?: string;
@@ -56,6 +57,7 @@ export type TOrgSsoSettings = {
   googleSsoAuthEnforced: boolean;
   bypassOrgAuthEnabled: boolean;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
 };
 
 export type UpdateOrgSsoSettingsDTO = {
@@ -63,6 +65,7 @@ export type UpdateOrgSsoSettingsDTO = {
   googleSsoAuthEnforced?: boolean;
   bypassOrgAuthEnabled?: boolean;
   ssoMfaTrust?: SsoMfaTrust;
+  trustSsoEmails?: boolean;
 };
 
 export type UpdateOrgDTO = {

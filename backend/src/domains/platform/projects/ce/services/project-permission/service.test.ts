@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { ActorContextMemo } from "@app/domains/lib/actor-context";
+import { Actor, ActorContextMemo } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { PAST, TSeedActor, TSeedRole } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
@@ -720,7 +720,7 @@ describe("ProjectPermissionService.getPermissionAuditSources", () => {
 
     // Action
     const { sources } = await service.getPermissionAuditSources({
-      target: { type: ActorType.USER, id: userId },
+      target: Actor.user(userId),
       orgId,
       projectId
     });
@@ -778,7 +778,7 @@ describe("ProjectPermissionService.getPermissionAuditSources", () => {
 
     // Action
     const result = service.getPermissionAuditSources({
-      target: { type: ActorType.IDENTITY, id: targetId },
+      target: Actor.identity(targetId),
       orgId,
       projectId
     });
@@ -801,7 +801,7 @@ describe("ProjectPermissionService.getPermissionAuditSources", () => {
 
     // Action
     const { sources } = await service.getPermissionAuditSources({
-      target: { type: ActorType.USER, id: userId },
+      target: Actor.user(userId),
       orgId,
       projectId
     });

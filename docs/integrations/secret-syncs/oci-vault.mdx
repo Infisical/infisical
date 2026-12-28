@@ -5,6 +5,11 @@ icon: "/images/integrations/logos/oci.png"
 description: "Learn how to configure an Oracle Cloud Infrastructure Vault Sync for Infisical."
 ---
 
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
+
+<SyncDeletionAgentNote />
+
 <Info>
     OCI Vault Sync is a paid feature.
 
@@ -38,7 +43,7 @@ description: "Learn how to configure an Oracle Cloud Infrastructure Vault Sync f
                 - **Secret Path**: The folder path to retrieve secrets from.
 
                 <Tip>
-                    If you need to sync secrets from multiple folder locations, check out [secret imports](/documentation/platform/secret-reference#secret-imports).
+                    The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
                 </Tip>
             </Step>
             <Step title="Configure destination">

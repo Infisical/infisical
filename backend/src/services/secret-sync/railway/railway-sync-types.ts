@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TRailwayConnection } from "@app/services/app-connection/railway";
+import { TRailwayConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateRailwaySyncSchema, RailwaySyncListItemSchema, RailwaySyncSchema } from "./railway-sync-schemas";
 

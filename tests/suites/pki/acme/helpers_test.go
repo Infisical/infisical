@@ -141,6 +141,8 @@ type csrSpec struct {
 	dnsNames   []string
 	ips        []net.IP
 	emptySANs  bool
+	// subjectNames are added to the subject after commonName, such as repeated CNs.
+	subjectNames []pkix.AttributeTypeAndValue
 }
 
 // names is every name the CSR asks for, which is what an order for it identifies.
@@ -186,7 +188,7 @@ func buildCSR(t *testing.T, s csrSpec) []byte {
 	require.NoError(t, err)
 
 	tmpl := &x509.CertificateRequest{
-		Subject:            pkix.Name{CommonName: s.commonName},
+		Subject:            pkix.Name{CommonName: s.commonName, ExtraNames: s.subjectNames},
 		DNSNames:           s.dnsNames,
 		IPAddresses:        s.ips,
 		SignatureAlgorithm: signatureAlgorithm(t, key, s.hash),

@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { TConvexConnection } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryGetSecretsPayload,
@@ -9,9 +10,9 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
-import { TConvexConnection } from "@app/services/app-connection/convex";
 
 import {
   TConvexAccessKeyRotationGeneratedCredentials,
@@ -49,7 +50,7 @@ const $createAccessKey = async (
 
     return { accessKeyId: name, accessKey: data.accessToken };
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     throw new BadRequestError({
       message: `Failed to create Convex access key: ${error instanceof AxiosError ? error.message : "Unknown error"}`
     });

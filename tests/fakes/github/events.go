@@ -14,3 +14,16 @@ type SecretDeleted struct{ SecretDetail }
 func (SecretCreated) EventName() string { return "github.secret-created" }
 func (SecretUpdated) EventName() string { return "github.secret-updated" }
 func (SecretDeleted) EventName() string { return "github.secret-deleted" }
+
+type CommitStatusSet struct {
+	Repo string `json:"repo"`
+	CommitStatus
+}
+
+type CommentPosted struct {
+	Repo string `json:"repo"`
+	Comment
+}
+
+func (CommitStatusSet) EventName() string { return "github.commit-status-set" }
+func (CommentPosted) EventName() string   { return "github.comment-posted" }

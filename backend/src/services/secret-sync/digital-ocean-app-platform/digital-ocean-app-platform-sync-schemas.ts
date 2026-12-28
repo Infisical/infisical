@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -49,7 +49,7 @@ export const UpdateDigitalOceanAppPlatformSyncSchema = GenericUpdateSecretSyncFi
 export const DigitalOceanAppPlatformSyncListItemSchema = z
   .object({
     name: z.literal("Digital Ocean App Platform"),
-    connection: z.literal(AppConnection.DigitalOcean),
+    connection: z.literal(AppConnectionProvider.DigitalOcean),
     destination: z.literal(SecretSync.DigitalOceanAppPlatform),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

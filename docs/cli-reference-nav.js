@@ -17,7 +17,7 @@
   // the nearest scrollable ancestor is the page itself: scrolling that to "keep the link in
   // view" moves the page, which fires this again and runs away to the bottom.
   function scrollParent(el) {
-    var sidebar = el.closest("#sidebar-content");
+    var sidebar = el.closest('[data-layout-item="sidebar"]');
     if (!sidebar) return null;
     for (var node = el.parentElement; node; node = node.parentElement) {
       if (!sidebar.contains(node) && node !== sidebar.parentElement) return null;
@@ -51,7 +51,7 @@
   // the entry of its nearest listed parent, such as `sm secrets` for `sm secrets get`.
   function sidebarTarget(id, path) {
     var ids = {};
-    document.querySelectorAll('#sidebar-content a[href*="/cli/reference#"]').forEach(function (link) {
+    document.querySelectorAll('[data-layout-item="sidebar"] a[href*="/cli/reference#"]').forEach(function (link) {
       ids[targetOf(link)] = true;
     });
     if (ids[id]) return id;
@@ -67,7 +67,7 @@
   // command in that group has no link to light up until the group is open.
   function expandGroupFor(path) {
     var words = path ? path.split(" ") : [];
-    var buttons = document.querySelectorAll('#sidebar-content button[aria-expanded="false"]');
+    var buttons = document.querySelectorAll('[data-layout-item="sidebar"] button[aria-expanded="false"]');
     for (var length = words.length; length > 0; length--) {
       var label = "infisical " + words.slice(0, length).join(" ");
       for (var i = 0; i < buttons.length; i++) {
@@ -90,7 +90,7 @@
       link.removeAttribute("target");
       var on = target !== null && targetOf(link) === target;
       link.classList.toggle("cli-nav-active", on);
-      if (on && link.closest("#sidebar-content")) active = link;
+      if (on && link.closest('[data-layout-item="sidebar"]')) active = link;
     });
     if (active) {
       root.setAttribute("data-cli-nav", target);

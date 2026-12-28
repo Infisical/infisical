@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { STRIPE_API_KEY_NAME_MAX_LENGTH, STRIPE_API_KEY_PERMISSIONS } from "./stripe-api-key-rotation-constants";
 
@@ -80,7 +80,7 @@ export const UpdateStripeApiKeyRotationSchema = BaseUpdateSecretRotationSchema(S
 
 export const StripeApiKeyRotationListItemSchema = z.object({
   name: z.literal("Stripe API Key"),
-  connection: z.literal(AppConnection.Stripe),
+  connection: z.literal(AppConnectionProvider.Stripe),
   type: z.literal(SecretRotation.StripeApiKey),
   template: StripeApiKeyRotationTemplateSchema
 });

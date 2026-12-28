@@ -1,12 +1,13 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import {
   ActorGrants,
   Grant,
+  Group,
   Permission,
   ProjectMemberGrants,
   RuleIdentity,
-  RuleSet,
-  TGroup
+  RuleSet
 } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectAccess,
@@ -102,7 +103,7 @@ export const buildProjectMemberPermissions = ({
   // Includes inactive grants.
   folderGrants: FolderGrant[];
   names: TMemberNames;
-  groups: TGroup[];
+  groups: Group[];
   standardRoles: TProjectRoles;
   projectRoles: TProjectRoles;
   now: Date;
@@ -116,7 +117,7 @@ export const buildProjectMemberPermissions = ({
     folderAccessByActorId.set(actorId, FolderGrants.inForce(grants, now).list);
   });
 
-  const nameOf = (actor: { type: ActorType.USER | ActorType.IDENTITY; id: string }) =>
+  const nameOf = (actor: TPrincipalActor) =>
     actor.type === ActorType.USER ? names.users.get(actor.id) : names.identities.get(actor.id);
   const rulesOf = (grants: Grant[], roles: TProjectRoles) => ProjectAccess.rulesOf(grants, roles);
   const identityOf = (id: string, username: string, metadata: Record<string, string>) =>
@@ -203,7 +204,7 @@ export const buildProjectMemberPermissions = ({
   }) => {
     const direct = directByActorId.get(actorId);
     const grants = members.grantsFor({
-      actor: direct?.actor ?? { type: ActorType.USER, id: actorId },
+      actor: direct?.actor ?? Actor.user(actorId),
       groupIds,
       includeDirect: Boolean(direct) && !groupsOnly
     });

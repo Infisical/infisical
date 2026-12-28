@@ -1,8 +1,8 @@
 import { Impersonated, JWT } from "google-auth-library";
 
+import { buildGcpSourceCredential } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { buildGcpSourceCredential } from "@app/services/app-connection/gcp/gcp-connection-fns";
 
 import { GcpServiceAccountAuthMethod } from "../../pam/pam-enums";
 

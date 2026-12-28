@@ -4,6 +4,8 @@ sidebarTitle: "Microsoft Intune"
 description: "Issue certificates to Microsoft Intune-managed devices over SCEP, with Intune validating every request before Infisical signs it."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This guide shows you how to issue certificates to devices managed by [Microsoft Intune](https://learn.microsoft.com/en-us/mem/intune/) using Infisical's [SCEP enrollment](/documentation/platform/pki/applications/enrollment-methods/scep). Intune delivers a certificate profile to each managed device, and Infisical validates every request with Intune before issuing a certificate.
 
 By the end, your Intune-managed devices will hold certificates from a CA you own, ready to point at Wi-Fi, VPN, or RADIUS authentication.
@@ -385,7 +387,7 @@ This covers certificates issued while the application uses this profile and the 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Alerting" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
     Get notified before these certificates expire.
   </Card>
@@ -398,4 +400,4 @@ This covers certificates issued while the application uses this profile and the 
   <Card title="Managing Certificates" icon="list" href="/documentation/platform/pki/applications/certificates">
     Work with the certificates your fleet holds.
   </Card>
-</CardGroup>
+</Columns>

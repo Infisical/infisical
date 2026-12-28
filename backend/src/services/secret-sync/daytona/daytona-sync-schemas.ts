@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import {
@@ -57,7 +57,7 @@ export const UpdateDaytonaSyncSchema = GenericUpdateSecretSyncFieldsSchema(Secre
 export const DaytonaSyncListItemSchema = z
   .object({
     name: z.literal("Daytona"),
-    connection: z.literal(AppConnection.Daytona),
+    connection: z.literal(AppConnectionProvider.Daytona),
     destination: z.literal(SecretSync.Daytona),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

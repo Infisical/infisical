@@ -109,7 +109,7 @@ Prerequisites:
     Here's an example of using the generated block in a pipeline script. Make sure to replace the placeholder values with your own values.
 
     The script is formatted for clarity. All these fields will be pre-filled for you if you use the `Snippet Generator` like described in the [step above](#generating-pipeline-block).
-    ```groovy
+    ```groovy inline
     node {
         withInfisical(
             configuration: [
@@ -201,7 +201,7 @@ Prerequisites:
     In the command field, you can now use the Infisical CLI to fetch secrets.
     The example command below will print the secrets using the service token passed as a credential. When done, click  **Save**.
 
-    ```
+    ```text inline
     infisical secrets-manager secrets --env=dev --path=/
     ```
 
@@ -228,7 +228,7 @@ Prerequisites:
 
     Scroll down to the **Pipeline** section, paste the following into the **Script** field, and click **Save**.
 
-    ```
+    ```text inline
     pipeline {
         agent any
 

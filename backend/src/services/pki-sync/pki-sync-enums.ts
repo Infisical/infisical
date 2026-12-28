@@ -14,6 +14,7 @@ export enum PkiSync {
   Imperva = "imperva",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
+  WindowsCertificateStore = "windows-certificate-store",
   NutanixPrismCentral = "nutanix-prism-central"
 }
 
@@ -27,7 +28,8 @@ export enum PkiSyncStatus {
 export enum PkiSyncAction {
   SyncCertificates = "sync-certificates",
   ImportCertificates = "import-certificates",
-  RemoveCertificates = "remove-certificates"
+  RemoveCertificates = "remove-certificates",
+  HealthCheck = "health-check"
 }
 
 export enum PkiSyncFailureKind {

@@ -46,8 +46,8 @@ export const registerTrustedIpRouter = async (server: FastifyZodProvider) => {
         projectId: z.string().trim()
       }),
       body: z.object({
-        ipAddress: z.string().trim(),
-        comment: z.string().trim().default(""),
+        ipAddress: z.string().trim().max(64),
+        comment: z.string().trim().max(255).default(""),
         isActive: z.boolean()
       }),
       response: {
@@ -93,8 +93,8 @@ export const registerTrustedIpRouter = async (server: FastifyZodProvider) => {
         trustedIpId: z.string().trim()
       }),
       body: z.object({
-        ipAddress: z.string().trim(),
-        comment: z.string().trim().default("")
+        ipAddress: z.string().trim().max(64),
+        comment: z.string().trim().max(255).default("")
       }),
       response: {
         200: z.object({

@@ -26,14 +26,31 @@ Every user and machine identity in a project is assigned one of the following bu
 - **Admin**: Full access to all environments, folders, secrets, and actions within the project. Admins can manage project members, configure roles, set up Approval Workflow policies, and perform all other project-level operations.
 - **Member**: Read and write access to secrets, folders, secret imports, integrations, webhooks, and other day-to-day resources across all environments. Members are restricted from performing administrative actions such as managing roles, updating Approval Workflow policies, and editing or removing other project members.
 - **Viewer**: Read-only access to all resources within the project. Viewers can't create, edit, or delete any resources.
-- **No Access**: No permissions within the project. This role is useful when combined with [Additional Privileges](/documentation/platform/access-controls/additional-privileges) to grant scoped access to specific environments or secret paths.
+- **No Access**: No permissions within the project. Combine it with [folder-level access](/documentation/platform/access-controls/folder-rbac) to give access to specific environments or folders. For example, to give someone read and write access to one environment, give them the **Edit** folder role on that environment's root folder, and select **Apply to Environment**.
 
 ![Project roles](/images/platform/access-controls/project-roles.png)
+
+### Default project role
+
+In a Secrets Management project, Infisical gives a user the project's default role when nobody picks a role for them. For example, this happens when an organization invite also adds the user to the project, or when an [Invite member](/api-reference/endpoints/project-users/invite-member-to-project) request leaves out `roleSlugs`. The default role is **Member** until you change it.
+
+Only project admins can change the default role:
+
+<Steps>
+  <Step>
+    In your project, go to **Access Control** > **Roles**.
+  </Step>
+  <Step>
+    Select the menu next to the role, then select **Set as Default Role**.
+  </Step>
+</Steps>
+
+The default role applies only to users, not to machine identities or groups. You can't delete a role while it's the default role, and making a custom role the default requires a plan that includes [custom roles](#creating-custom-roles).
 
 ## Creating custom roles
 
 <Info>
-Custom roles are available on the **Enterprise plan**. Built-in roles (Admin, Member, Viewer, No Access) are available on all plans, including free self-hosted.
+Custom roles are available on Infisical Cloud's [paid plans](https://infisical.com/pricing). If you self-host Infisical, custom roles require a [license](/self-hosting/ee). Built-in roles (Admin, Member, Viewer, No Access) are available on every plan. Built-in roles apply to every environment in the project, so without custom roles or [folder-level access](/documentation/platform/access-controls/folder-rbac), you can't limit a member to one environment. Put the secrets they need in a separate project instead.
 </Info>
 
 By creating custom roles, you can tailor permissions to the specific needs of your organization. This is useful for:
@@ -43,6 +60,8 @@ By creating custom roles, you can tailor permissions to the specific needs of yo
 - Embedding these roles into [Approval Workflow policies](/documentation/platform/pr-workflows).
 
 To create a custom role, navigate to the **Access Control** page for your organization or project, open the **Roles** tab, and select **Create** for an organization role or **Create Custom Project Role** for a project role.
+
+For example, to let a member read and change secrets in the `dev` environment only, give the role the **Secrets** actions **Describe Secret**, **Read Value**, **Create**, **Modify**, and **Remove**, and add the condition **Environment Slug** **Equal** `dev`. Assign it as the member's only role, because roles are additive and a built-in role would add access to every environment.
 
 ![Create custom role](/images/platform/access-controls/create-custom-role.png)
 

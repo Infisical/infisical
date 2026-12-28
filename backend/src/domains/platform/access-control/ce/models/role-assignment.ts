@@ -1,4 +1,6 @@
-import { TMembershipRoles } from "@app/db/schemas";
+import crypto from "node:crypto";
+
+import { ProjectMembershipRole, TemporaryPermissionMode, TMembershipRoles } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
 import { Grant } from "./grant";
@@ -23,11 +25,50 @@ export type TRoleAssignmentRecord = Pick<
   customRolePermissions?: unknown;
 };
 
+export type TRoleInput = {
+  role: string;
+  isTemporary: boolean;
+  temporaryRange?: string | null;
+  temporaryAccessStartTime?: string | Date | null;
+};
+
 export class RoleAssignment {
   private constructor(
     private readonly record: TRoleAssignmentRecord,
     private readonly access: TemporaryAccess
   ) {}
+
+  // customRoleId is null for a built-in slug. Temporary roles are always TemporaryPermissionMode.Relative.
+  static create(input: TRoleInput, customRoleId: string | null, now: Date = new Date()): RoleAssignment {
+    const base = {
+      id: crypto.randomUUID(),
+      role: customRoleId ? ProjectMembershipRole.Custom : input.role,
+      customRoleId,
+      customRoleSlug: customRoleId ? input.role : null,
+      createdAt: now,
+      updatedAt: now
+    };
+    if (!input.isTemporary) {
+      return RoleAssignment.restore({
+        ...base,
+        isTemporary: false,
+        temporaryMode: null,
+        temporaryRange: null,
+        temporaryAccessStartTime: null,
+        temporaryAccessEndTime: null
+      });
+    }
+
+    const { startsAt, endsAt } = TemporaryAccess.window(input, "Temporary role must have access start time and range");
+    return RoleAssignment.restore({
+      ...base,
+      isTemporary: true,
+      temporaryMode: TemporaryPermissionMode.Relative,
+      temporaryRange: input.temporaryRange,
+      temporaryAccessStartTime: startsAt,
+      temporaryAccessEndTime: endsAt
+    });
+  }
 
   // Dates can come back as strings from the cache.
   static restore(record: TRoleAssignmentRecord): RoleAssignment {
@@ -53,6 +94,18 @@ export class RoleAssignment {
 
   get customRoleId(): string | null {
     return this.record.customRoleId ?? null;
+  }
+
+  get temporaryMode(): string | null {
+    return this.record.temporaryMode ?? null;
+  }
+
+  get temporaryRange(): string | null {
+    return this.record.temporaryRange ?? null;
+  }
+
+  get isPermanent(): boolean {
+    return !this.record.isTemporary;
   }
 
   get isTemporary(): boolean {

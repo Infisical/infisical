@@ -10,6 +10,7 @@ import {
 import type RandExp from "randexp";
 import { twMerge } from "tailwind-merge";
 
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset } from "@app/hooks";
 import {
   doesRuleCoverScope,
@@ -166,7 +167,7 @@ export const PasswordGenerator = ({
 }: PasswordGeneratorProps) => {
   const ruleSelectId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [, isCopying, setCopyText] = useTimedReset<string>({
+  const [copyText, , setCopyText] = useTimedReset<string>({
     initialState: "Copy"
   });
   const [refresh, setRefresh] = useState(false);
@@ -278,9 +279,8 @@ export const PasswordGenerator = ({
     return newPassword;
   }, [passwordOptions, refresh, selectedRule, valueConstraints]);
 
-  const copyToClipboard = () => {
-    navigator.clipboard
-      .writeText(password)
+  const copyPassword = () => {
+    copyToClipboard(password)
       .then(() => {
         setCopyText("Copied");
       })
@@ -360,9 +360,9 @@ export const PasswordGenerator = ({
                   aria-label="Copy generated value"
                   variant="ghost"
                   size="xs"
-                  onClick={copyToClipboard}
+                  onClick={copyPassword}
                 >
-                  {isCopying ? <CheckIcon /> : <CopyIcon />}
+                  {copyText === "Copied" ? <CheckIcon /> : <CopyIcon />}
                 </IconButton>
               </div>
             </div>

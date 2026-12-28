@@ -26,7 +26,9 @@ export const useUpdateOIDCConfig = () => {
       manageGroupMemberships,
       jwtSignatureAlgorithm,
       mfaClaimName,
-      mfaAmrValues
+      mfaAmrValues,
+      groupsClaimName,
+      additionalScopes
     }: {
       allowedEmailDomains?: string;
       issuer?: string;
@@ -44,6 +46,8 @@ export const useUpdateOIDCConfig = () => {
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
       mfaClaimName?: string;
       mfaAmrValues?: string[] | null;
+      groupsClaimName?: string;
+      additionalScopes?: string[] | null;
     }) => {
       const { data } = await apiRequest.patch("/api/v1/sso/oidc/config", {
         issuer,
@@ -60,7 +64,9 @@ export const useUpdateOIDCConfig = () => {
         manageGroupMemberships,
         jwtSignatureAlgorithm,
         mfaClaimName,
-        mfaAmrValues
+        mfaAmrValues,
+        groupsClaimName,
+        additionalScopes
       });
 
       return data;
@@ -92,7 +98,9 @@ export const useCreateOIDCConfig = () => {
       manageGroupMemberships,
       jwtSignatureAlgorithm,
       mfaClaimName,
-      mfaAmrValues
+      mfaAmrValues,
+      groupsClaimName,
+      additionalScopes
     }: {
       issuer?: string;
       configurationType: string;
@@ -110,6 +118,8 @@ export const useCreateOIDCConfig = () => {
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
       mfaClaimName?: string;
       mfaAmrValues?: string[] | null;
+      groupsClaimName?: string;
+      additionalScopes?: string[] | null;
     }) => {
       const { data } = await apiRequest.post("/api/v1/sso/oidc/config", {
         issuer,
@@ -126,7 +136,9 @@ export const useCreateOIDCConfig = () => {
         manageGroupMemberships,
         jwtSignatureAlgorithm,
         mfaClaimName,
-        mfaAmrValues
+        mfaAmrValues,
+        groupsClaimName,
+        additionalScopes
       });
 
       return data;

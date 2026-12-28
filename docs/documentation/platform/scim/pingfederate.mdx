@@ -49,13 +49,13 @@ Prerequisites:
 
         Edit `<pf-install>/bin/run.properties` and change:
 
-        ```properties
+        ```properties inline
         pf.provisioner.mode=OFF
         ```
 
         to:
 
-        ```properties
+        ```properties inline
         pf.provisioner.mode=STANDALONE
         ```
 
@@ -358,7 +358,7 @@ Prerequisites:
 
         Tail `<pf-install>/log/provisioner.log`. Look for lines like:
 
-        ```
+        ```text inline
         [GenericUserProvisioningChannel] Starting provisioning cycle for channel: infisical-users
         [ProvisioningEventLogger] Finished pushing user/group updates to the target. Completed in 331 ms. Total users created 2.
         ```

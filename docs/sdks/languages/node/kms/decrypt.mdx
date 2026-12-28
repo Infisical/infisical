@@ -1,0 +1,46 @@
+---
+title: "Decrypt data"
+description: "Decrypt data with a KMS key from the Node.js SDK."
+---
+
+`client.kms().encryption().decrypt()` decrypts data that [`encrypt`](/sdks/languages/node/kms/encrypt) encrypted.
+
+## Parameters
+
+<ResponseField name="options" type="KmsDecryptDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="keyId" type="string" required>
+      The ID of the key that encrypted the data.
+    </ResponseField>
+    <ResponseField name="ciphertext" type="string" required>
+      The encrypted data that `encrypt` returned.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="plaintext" type="string">
+  The decrypted data, encoded in base64.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const plaintext = await client.kms().encryption().decrypt({
+  keyId: "<key-id>",
+  ciphertext,
+});
+
+console.log(Buffer.from(plaintext, "base64").toString());
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"NDI0MiA0MjQyIDQyNDIgNDI0Mg=="
+```
+
+</ResponseExample>

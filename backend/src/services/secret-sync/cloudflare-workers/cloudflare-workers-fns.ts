@@ -1,8 +1,7 @@
+import { CloudflareClient } from "@app/domains/platform/app-connections/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -13,7 +12,6 @@ import { throwOnNonVariableConflicts, throwOnTypeConflicts } from "./cloudflare-
 import { CloudflareWorkersVariableType } from "./cloudflare-workers-constants";
 import {
   CloudflareWorkersPendingVersionError,
-  TCloudflareApiResponse,
   throwOnCloudflareRequestError,
   validateCloudflareResponse
 } from "./cloudflare-workers-errors";
@@ -59,39 +57,21 @@ type TCloudflareBindings = {
 const getCloudflareBindings = async (
   secretSync: TCloudflareWorkersSyncWithCredentials
 ): Promise<TCloudflareBindings> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken, accountId }
-    }
-  } = secretSync;
+  const { destinationConfig, connection } = secretSync;
 
-  const headers = {
-    Authorization: `Bearer ${apiToken}`,
-    Accept: "application/json"
-  };
+  const client = new CloudflareClient(connection);
 
-  const [secretsResponse, settingsResponse] = await Promise.all([
-    request.get<{
-      result: Array<{ name: string; type: string }>;
-    }>(
-      `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${destinationConfig.scriptId}/secrets`,
-      { headers }
-    ),
-    request.get<{
-      result: { bindings: Array<{ type: string; name: string; text?: string }> };
-    }>(
-      `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${destinationConfig.scriptId}/settings`,
-      { headers }
-    )
+  const [secretsData, settingsData] = await Promise.all([
+    client.listWorkersScriptSecrets(destinationConfig.scriptId),
+    client.getWorkersScriptSettings(destinationConfig.scriptId)
   ]);
 
-  const secrets = secretsResponse.data.result.map((s) => ({ key: s.name, type: s.type }));
+  const secrets = secretsData.result.map((s) => ({ key: s.name, type: s.type }));
 
   const SYNCABLE_BINDING_TYPES = new Set(["plain_text", "json"]);
 
   const secretKeySet = new Set(secrets.map((s) => s.key));
-  const nonSecretBindings = (settingsResponse.data.result.bindings || [])
+  const nonSecretBindings = (settingsData.result.bindings || [])
     .filter((b) => SYNCABLE_BINDING_TYPES.has(b.type) && !secretKeySet.has(b.name))
     .map((b) => ({ key: b.name, type: b.type }));
 
@@ -122,9 +102,7 @@ const $syncVariableBindings = async (
   variableType: CloudflareWorkersVariableType.Text | CloudflareWorkersVariableType.Json
 ) => {
   const {
-    connection: {
-      credentials: { apiToken, accountId }
-    },
+    connection,
     destinationConfig: { scriptId },
     syncOptions: { disableSecretDeletion, keySchema }
   } = secretSync;
@@ -157,17 +135,10 @@ const $syncVariableBindings = async (
     binding.type === variableType &&
     matchesSchema(binding.name, secretSync.environment?.slug || "", keySchema);
 
-  const settingsUrl = `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`;
+  const client = new CloudflareClient(connection);
 
   try {
-    const { data: settingsData } = await request.get<{
-      result: { bindings: Array<{ type: string; name: string; text?: string; json?: string }> };
-    }>(settingsUrl, {
-      headers: {
-        Authorization: `Bearer ${apiToken}`,
-        Accept: "application/json"
-      }
-    });
+    const settingsData = await client.getWorkersScriptSettings(scriptId);
 
     const existingBindings = settingsData.result.bindings ?? [];
 
@@ -183,14 +154,7 @@ const $syncVariableBindings = async (
       ...variableBindings
     ];
 
-    const formData = new FormData();
-    formData.append("settings", new Blob([JSON.stringify({ bindings })], { type: "application/json" }));
-
-    const { data: settingsPatchData } = await request.patch<TCloudflareApiResponse>(settingsUrl, formData, {
-      headers: {
-        Authorization: `Bearer ${apiToken}`
-      }
-    });
+    const settingsPatchData = await client.updateWorkersScriptSettings(scriptId, { bindings });
     validateCloudflareResponse(settingsPatchData);
   } catch (err) {
     throwOnCloudflareRequestError(err);
@@ -201,11 +165,11 @@ const $inPlace = {
   syncSecrets: async (secretSync: TCloudflareWorkersSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
     const {
-      connection: {
-        credentials: { apiToken, accountId }
-      },
+      connection,
       destinationConfig: { scriptId, variableType }
     } = secretSync;
+
+    const client = new CloudflareClient(connection);
 
     if (variableType === CloudflareWorkersVariableType.Text || variableType === CloudflareWorkersVariableType.Json) {
       await $syncVariableBindings(secretSync, secretMap, variableType);
@@ -251,17 +215,7 @@ const $inPlace = {
 
     try {
       if (bindingEntries.length > 0) {
-        const { data: settingsData } = await request.get<{
-          result: { bindings: Array<{ type: string; name: string; text?: string; json?: string }> };
-        }>(
-          `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-          {
-            headers: {
-              Authorization: `Bearer ${apiToken}`,
-              Accept: "application/json"
-            }
-          }
-        );
+        const settingsData = await client.getWorkersScriptSettings(scriptId);
 
         const updatedBindingMap = Object.fromEntries(bindingEntries);
 
@@ -279,21 +233,7 @@ const $inPlace = {
           return binding;
         });
 
-        const formData = new FormData();
-        formData.append(
-          "settings",
-          new Blob([JSON.stringify({ bindings: updatedBindings })], { type: "application/json" })
-        );
-
-        const { data: settingsPatchData } = await request.patch<TCloudflareApiResponse>(
-          `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-          formData,
-          {
-            headers: {
-              Authorization: `Bearer ${apiToken}`
-            }
-          }
-        );
+        const settingsPatchData = await client.updateWorkersScriptSettings(scriptId, { bindings: updatedBindings });
         validateCloudflareResponse(settingsPatchData);
       }
 
@@ -334,16 +274,7 @@ const $inPlace = {
 
         const [firstSecretKey] = batch[0];
         try {
-          const { data } = await request.patch<TCloudflareApiResponse>(
-            `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/secrets-bulk`,
-            { secrets: batchSecrets },
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`,
-                "Content-Type": "application/json"
-              }
-            }
-          );
+          const data = await client.bulkUpdateWorkersScriptSecrets(scriptId, batchSecrets);
           validateCloudflareResponse(data);
         } catch (err) {
           throwOnCloudflareRequestError(err, firstSecretKey);
@@ -368,37 +299,13 @@ const $inPlace = {
         try {
           const bindingKeysToDelete = new Set(bindingTypeToDelete.map((b) => b.key));
 
-          const { data: settingsData } = await request.get<{
-            result: { bindings: Array<{ type: string; name: string; text?: string; json?: string }> };
-          }>(
-            `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`,
-                Accept: "application/json"
-              }
-            }
-          );
+          const settingsData = await client.getWorkersScriptSettings(scriptId);
 
           const filteredBindings = settingsData.result.bindings.filter(
             (binding) => !bindingKeysToDelete.has(binding.name)
           );
 
-          const formData = new FormData();
-          formData.append(
-            "settings",
-            new Blob([JSON.stringify({ bindings: filteredBindings })], { type: "application/json" })
-          );
-
-          await request.patch(
-            `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-            formData,
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`
-              }
-            }
-          );
+          await client.updateWorkersScriptSettings(scriptId, { bindings: filteredBindings });
         } catch (err) {
           throwOnCloudflareRequestError(err);
         }
@@ -409,11 +316,11 @@ const $inPlace = {
   removeSecrets: async (secretSync: TCloudflareWorkersSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
     const {
-      connection: {
-        credentials: { apiToken, accountId }
-      },
+      connection,
       destinationConfig: { scriptId }
     } = secretSync;
+
+    const client = new CloudflareClient(connection);
 
     const existingSecretNames = $getManagedBindings(secretSync, await getCloudflareBindings(secretSync));
 
@@ -441,16 +348,7 @@ const $inPlace = {
 
         const firstSecretKey = batch[0].key;
         try {
-          const { data } = await request.patch<TCloudflareApiResponse>(
-            `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/secrets-bulk`,
-            { secrets: bulkSecrets },
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`,
-                "Content-Type": "application/json"
-              }
-            }
-          );
+          const data = await client.bulkUpdateWorkersScriptSecrets(scriptId, bulkSecrets);
           validateCloudflareResponse(data);
         } catch (err) {
           throwOnCloudflareRequestError(err, firstSecretKey);
@@ -460,37 +358,13 @@ const $inPlace = {
       if (bindingTypeToRemove.length > 0) {
         const bindingKeysToRemove = new Set(bindingTypeToRemove.map((b) => b.key));
 
-        const { data: settingsData } = await request.get<{
-          result: { bindings: Array<{ type: string; name: string; text?: string; json?: string }> };
-        }>(
-          `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-          {
-            headers: {
-              Authorization: `Bearer ${apiToken}`,
-              Accept: "application/json"
-            }
-          }
-        );
+        const settingsData = await client.getWorkersScriptSettings(scriptId);
 
         const filteredBindings = settingsData.result.bindings.filter(
           (binding) => !bindingKeysToRemove.has(binding.name)
         );
 
-        const formData = new FormData();
-        formData.append(
-          "settings",
-          new Blob([JSON.stringify({ bindings: filteredBindings })], { type: "application/json" })
-        );
-
-        const { data: settingsPatchData } = await request.patch<TCloudflareApiResponse>(
-          `${IntegrationUrls.CLOUDFLARE_WORKERS_API_URL}/client/v4/accounts/${accountId}/workers/scripts/${scriptId}/settings`,
-          formData,
-          {
-            headers: {
-              Authorization: `Bearer ${apiToken}`
-            }
-          }
-        );
+        const settingsPatchData = await client.updateWorkersScriptSettings(scriptId, { bindings: filteredBindings });
         validateCloudflareResponse(settingsPatchData);
       }
     } catch (err) {

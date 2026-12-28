@@ -121,6 +121,7 @@ export class InstanceConfigStore implements TInstanceConfigStore {
           encryptedSlackClientId: record.encryptedSlackClientId,
           encryptedSlackClientSecret: record.encryptedSlackClientSecret,
           encryptedSlackSigningSecret: record.encryptedSlackSigningSecret,
+          slackCommandsEnabled: Boolean(record.slackCommandsEnabled),
           encryptedMicrosoftTeamsAppId: record.encryptedMicrosoftTeamsAppId,
           encryptedMicrosoftTeamsClientSecret: record.encryptedMicrosoftTeamsClientSecret,
           encryptedMicrosoftTeamsBotId: record.encryptedMicrosoftTeamsBotId,

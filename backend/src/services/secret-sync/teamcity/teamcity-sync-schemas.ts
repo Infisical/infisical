@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -43,7 +43,7 @@ export const UpdateTeamCitySyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const TeamCitySyncListItemSchema = z
   .object({
     name: z.literal("TeamCity"),
-    connection: z.literal(AppConnection.TeamCity),
+    connection: z.literal(AppConnectionProvider.TeamCity),
     destination: z.literal(SecretSync.TeamCity),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

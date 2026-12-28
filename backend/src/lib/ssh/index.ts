@@ -4,11 +4,11 @@ import os from "os";
 import path from "path";
 import { promisify } from "util";
 
+import { CERT_CLOCK_SKEW_MS } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
-import { CERT_CLOCK_SKEW_MS } from "@app/services/certificate-common/certificate-constants";
 
 const execFileAsync = promisify(execFile);
 

@@ -5,7 +5,10 @@ import { DigiCertDomainValidationStatus } from "./digicert-certificate-authority
 
 const { requestPut, requestGet } = vi.hoisted(() => ({ requestPut: vi.fn(), requestGet: vi.fn() }));
 
-vi.mock("@app/lib/config/request", () => ({ request: { put: requestPut, get: requestGet } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { put: requestPut, get: requestGet }
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const digicertError = (code: string) =>

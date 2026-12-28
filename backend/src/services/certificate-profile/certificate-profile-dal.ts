@@ -3,12 +3,15 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 import {
   applyProcessedPermissionRulesToQuery,
   type ProcessedPermissionRules
 } from "@app/lib/knex/permission-filter-utils";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { applyCertificateStatusFilter } from "@app/services/certificate/certificate-dal";
+import { resolveCurrentCertificateStatus } from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import {
@@ -683,6 +686,7 @@ export const certificateProfileDALFactory = (db: TDbClient) => {
       status?: CertStatus;
       search?: string;
     } = {},
+    permissionFilters?: ProcessedPermissionRules,
     tx?: Knex
   ): Promise<TCertificateProfileCertificate[]> => {
     try {
@@ -690,55 +694,52 @@ export const certificateProfileDALFactory = (db: TDbClient) => {
       const now = new Date();
 
       let query = (tx || db)(TableName.Certificate).where("profileId", profileId);
+      if (permissionFilters) {
+        query = applyProcessedPermissionRulesToQuery(query, TableName.Certificate, permissionFilters) as typeof query;
+      }
 
       if (search) {
+        const sanitizedSearch = sanitizeSqlLikeString(search);
         query = query.where((builder) => {
           void builder.where((qb) => {
-            void qb.whereILike("cn", `%${search}%`).orWhereILike("serialNumber", `%${search}%`);
+            void qb
+              .whereILike("commonName", `%${sanitizedSearch}%`)
+              .orWhereILike("serialNumber", `%${sanitizedSearch}%`);
           });
         });
       }
 
       query = status === CertStatus.DELETED ? query.whereNotNull("deletedAt") : query.whereNull("deletedAt");
 
-      if (status) {
-        switch (status) {
-          case CertStatus.ACTIVE:
-            query = query.where("notAfter", ">", now).whereNull("revokedAt").whereNull("renewedByCertificateId");
-            break;
-          case CertStatus.RENEWED:
-            query = query.where("notAfter", ">", now).whereNull("revokedAt").whereNotNull("renewedByCertificateId");
-            break;
-          case CertStatus.EXPIRED:
-            query = query.where("notAfter", "<=", now).whereNull("revokedAt");
-            break;
-          case CertStatus.REVOKED:
-            query = query.whereNotNull("revokedAt");
-            break;
-          default:
-            break;
-        }
+      if (status && status !== CertStatus.DELETED) {
+        applyCertificateStatusFilter(query, status, now);
       }
 
       const certificates = await query
         .select((tx || db).ref("id").withSchema(TableName.Certificate))
         .select((tx || db).ref("serialNumber").withSchema(TableName.Certificate))
-        .select((tx || db).ref("cn").withSchema(TableName.Certificate))
-        .select((tx || db).ref("status").withSchema(TableName.Certificate))
+        .select((tx || db).ref("commonName").withSchema(TableName.Certificate).as("cn"))
         .select((tx || db).ref("notBefore").withSchema(TableName.Certificate))
         .select((tx || db).ref("notAfter").withSchema(TableName.Certificate))
         .select((tx || db).ref("revokedAt").withSchema(TableName.Certificate))
         .select((tx || db).ref("createdAt").withSchema(TableName.Certificate))
         .select((tx || db).ref("deletedAt").withSchema(TableName.Certificate))
+        .select((tx || db).ref("status").withSchema(TableName.Certificate))
+        .select((tx || db).ref("renewedByCertificateId").withSchema(TableName.Certificate))
         .orderBy("createdAt", "desc")
+        .orderBy("id", "desc")
         .offset(offset)
         .limit(limit);
 
-      return certificates.map((cert) => ({
-        ...cert,
-        revokedAt: cert.revokedAt ?? null,
-        deletedAt: cert.deletedAt ?? null
-      }));
+      return (certificates as (TCertificateProfileCertificate & { renewedByCertificateId: string | null })[]).map(
+        ({ renewedByCertificateId, ...cert }) => ({
+          ...cert,
+          // Soft deletion and renewal leave the stored status, so report the status the inventory shows.
+          status: resolveCurrentCertificateStatus({ ...cert, renewedByCertificateId }, now),
+          revokedAt: cert.revokedAt ?? null,
+          deletedAt: cert.deletedAt ?? null
+        })
+      );
     } catch (error) {
       throw new DatabaseError({ error, name: "Get certificates by profile" });
     }

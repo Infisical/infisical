@@ -1,0 +1,46 @@
+---
+title: "Decrypt data"
+description: "Decrypt data with a KMS key from the Rust SDK."
+---
+
+`client.kms().decrypt()` decrypts data that [`encrypt`](/sdks/languages/rust/kms/encrypt) encrypted with the same key.
+
+The decrypted data comes back encoded in base64. To decode text, call `infisical::decode_base64`.
+
+## Parameters
+
+Pass the required parameters to `DecryptRequest::builder()`.
+
+<ResponseField name="key_id" type="impl Into<String>" required>
+  The ID of the encryption key that encrypted the data.
+</ResponseField>
+
+<ResponseField name="ciphertext" type="impl Into<String>" required>
+  The encrypted data that `encrypt` returned.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="plaintext" type="String">
+  The decrypted data, encoded in base64.
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+use infisical::decode_base64;
+use infisical::kms::DecryptRequest;
+
+let request = DecryptRequest::builder("<key-id>", ciphertext).build();
+let plaintext = decode_base64(&client.kms().decrypt(request).await?)?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"NDExMSAxMTExIDExMTEgMTExMQ=="
+```
+
+</ResponseExample>

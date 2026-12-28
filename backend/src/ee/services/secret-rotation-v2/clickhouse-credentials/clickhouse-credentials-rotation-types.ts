@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TClickHouseConnection } from "@app/services/app-connection/clickhouse";
+import { TClickHouseConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   ClickHouseCredentialsRotationGeneratedCredentialsSchema,

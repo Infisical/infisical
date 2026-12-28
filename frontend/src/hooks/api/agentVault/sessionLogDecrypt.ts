@@ -67,6 +67,16 @@ const SessionLogRecordsSchema = z.array(
     service: z.string().nullable(),
     accessBundle: z.string().nullable(),
     serviceType: z.string().nullish(),
+    via: z.string().max(64).optional().catch(undefined),
+    client: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        host: z.string().nullable(),
+        key: z.string().nullable()
+      })
+      .optional()
+      .catch(undefined),
     // A malformed detail drops only the detail. Failing the parse would hide the whole chunk.
     mcp: z
       .object({
@@ -99,7 +109,36 @@ const SessionLogRecordsSchema = z.array(
         deliveryId: z.string().optional()
       })
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    llm: z
+      .object({
+        provider: z.string(),
+        model: z.string().optional(),
+        streamed: z.boolean(),
+        unknownReason: z.string().optional(),
+        calls: z
+          .array(
+            z.object({
+              model: z.string(),
+              inputTokens: z.number().nonnegative(),
+              outputTokens: z.number().nonnegative(),
+              cacheReadInputTokens: z.number().nonnegative(),
+              cacheWrite5mInputTokens: z.number().nonnegative(),
+              cacheWrite1hInputTokens: z.number().nonnegative(),
+              // Written by CLIs that read OpenAI's cache writes; older ones leave them out.
+              cacheWrite30mInputTokens: z.number().nonnegative().default(0),
+              cacheWrite12hInputTokens: z.number().nonnegative().default(0),
+              webSearchRequests: z.number().nonnegative(),
+              speed: z.string().optional(),
+              serviceTier: z.string().optional(),
+              inferenceGeo: z.string().optional()
+            })
+          )
+          .optional()
+      })
+      .optional()
+      .catch(undefined),
+    withheld: z.boolean().optional().catch(undefined)
   })
 );
 

@@ -1,21 +1,17 @@
 import * as x509 from "@peculiar/x509";
 
+import {
+  AppConnectionProvider,
+  IntuneServiceClient,
+  MicrosoftEntraTokenResource,
+  MicrosoftIntuneClient,
+  TMicrosoftIntuneConnectionCredentials
+} from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import {
-  discoverScepValidationServiceUri,
-  getMicrosoftEntraToken,
-  intuneSendFailureNotification,
-  intuneSendSuccessNotification,
-  intuneValidateScepRequest,
-  MicrosoftEntraTokenResource,
-  TMicrosoftIntuneConnectionCredentials
-} from "@app/services/app-connection/microsoft-intune";
 
 import { IScepValidationHandler, TScepValidationHandlerDeps } from "./scep-validation-handler-types";
 
@@ -23,7 +19,9 @@ const INTUNE_FAILURE_HRESULT = -2147467259;
 
 type TIntuneAccess = { serviceUri: string; intuneToken: string; expiresAt: number };
 
-type TIntuneConnection = NonNullable<Awaited<ReturnType<TScepValidationHandlerDeps["appConnectionDAL"]["findById"]>>>;
+type TIntuneConnection = NonNullable<
+  Awaited<ReturnType<TScepValidationHandlerDeps["connectionAccessService"]["findById"]>>
+>;
 
 const intuneAccessCache = new Map<string, TIntuneAccess>();
 const intuneAccessInFlight = new Map<string, Promise<TIntuneAccess>>();
@@ -78,16 +76,16 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
         }
       }
 
-      const credentials = (await decryptAppConnectionCredentials({
-        orgId: connection.orgId,
-        projectId: connection.projectId,
-        encryptedCredentials: connection.encryptedCredentials,
-        kmsDataKeyService: deps.kmsDataKeyService
-      })) as TMicrosoftIntuneConnectionCredentials;
+      const revealed = await deps.connectionAccessService.reveal(connection.id);
+      if (!revealed) {
+        throw new BadRequestError({ message: "The configured Microsoft Intune connection could not be found." });
+      }
+      const credentials = revealed.credentials as TMicrosoftIntuneConnectionCredentials;
 
-      const graphToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Graph);
-      const serviceUri = await discoverScepValidationServiceUri(graphToken.accessToken);
-      const intuneToken = await getMicrosoftEntraToken(credentials, MicrosoftEntraTokenResource.Intune);
+      const intune = new MicrosoftIntuneClient({ credentials });
+      const graphToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Graph);
+      const serviceUri = await intune.discoverScepValidationServiceUri(graphToken.accessToken);
+      const intuneToken = await intune.getEntraToken(MicrosoftEntraTokenResource.Intune);
 
       const access: TIntuneAccess = {
         serviceUri,
@@ -118,8 +116,8 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
       });
     }
 
-    const connection = await deps.appConnectionDAL.findById(connectionId);
-    if (!connection || connection.app !== AppConnection.MicrosoftIntune) {
+    const connection = await deps.connectionAccessService.findById(connectionId);
+    if (!connection || connection.app !== AppConnectionProvider.MicrosoftIntune) {
       throw new BadRequestError({ message: "The configured Microsoft Intune connection could not be found." });
     }
 
@@ -131,9 +129,7 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
     requiresIssuanceNotification: true,
     validateRequest: async (ctx) => {
       const { serviceUri, intuneToken } = await resolveIntune(ctx.validationConnectionId);
-      const result = await intuneValidateScepRequest({
-        intuneAccessToken: intuneToken,
-        serviceUri,
+      const result = await new IntuneServiceClient(serviceUri, intuneToken).validateScepRequest({
         transactionId: ctx.transactionId,
         certificateRequest: ctx.csrDer.toString("base64")
       });
@@ -145,33 +141,25 @@ export const intuneDelegatedHandler = (deps: TScepValidationHandlerDeps): IScepV
       const { serviceUri, intuneToken, orgId } = await resolveIntune(ctx.validationConnectionId);
       const cert = new x509.X509Certificate(asNonSharedBuffer(ctx.certificateDer));
 
-      await intuneSendSuccessNotification({
-        intuneAccessToken: intuneToken,
-        serviceUri,
-        notification: {
-          transactionId: ctx.transactionId,
-          certificateRequest: ctx.csrDer.toString("base64"),
-          certificateThumbprint: await toThumbprint(cert),
-          certificateSerialNumber: cert.serialNumber,
-          certificateExpirationDateUtc: cert.notAfter.toISOString(),
-          issuingCertificateAuthority: cert.issuer,
-          caConfiguration: orgId
-        }
+      await new IntuneServiceClient(serviceUri, intuneToken).sendSuccessNotification({
+        transactionId: ctx.transactionId,
+        certificateRequest: ctx.csrDer.toString("base64"),
+        certificateThumbprint: await toThumbprint(cert),
+        certificateSerialNumber: cert.serialNumber,
+        certificateExpirationDateUtc: cert.notAfter.toISOString(),
+        issuingCertificateAuthority: cert.issuer,
+        caConfiguration: orgId
       });
     },
 
     reportFailure: async (ctx) => {
       const { serviceUri, intuneToken } = await resolveIntune(ctx.validationConnectionId);
 
-      await intuneSendFailureNotification({
-        intuneAccessToken: intuneToken,
-        serviceUri,
-        notification: {
-          transactionId: ctx.transactionId,
-          certificateRequest: ctx.csrDer.toString("base64"),
-          hResult: INTUNE_FAILURE_HRESULT,
-          errorDescription: ctx.error || "Certificate issuance failed"
-        }
+      await new IntuneServiceClient(serviceUri, intuneToken).sendFailureNotification({
+        transactionId: ctx.transactionId,
+        certificateRequest: ctx.csrDer.toString("base64"),
+        hResult: INTUNE_FAILURE_HRESULT,
+        errorDescription: ctx.error || "Certificate issuance failed"
       });
     }
   };

@@ -18,10 +18,12 @@ func TestKmsKey_SignVerify(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
+	rsa := []string{"RSASSA_PSS_SHA_512", "RSASSA_PSS_SHA_384", "RSASSA_PSS_SHA_256",
+		"RSASSA_PKCS1_V1_5_SHA_512", "RSASSA_PKCS1_V1_5_SHA_384", "RSASSA_PKCS1_V1_5_SHA_256"}
 	ecdsa := []string{"ECDSA_SHA_512", "ECDSA_SHA_384", "ECDSA_SHA_256"}
 	offered := map[string][]string{
-		"RSA_4096": {"RSASSA_PSS_SHA_512", "RSASSA_PSS_SHA_384", "RSASSA_PSS_SHA_256",
-			"RSASSA_PKCS1_V1_5_SHA_512", "RSASSA_PKCS1_V1_5_SHA_384", "RSASSA_PKCS1_V1_5_SHA_256"},
+		"RSA_2048":      rsa,
+		"RSA_4096":      rsa,
 		"ECC_NIST_P256": ecdsa,
 		"ECC_NIST_P384": ecdsa,
 		"ECC_NIST_P521": ecdsa,

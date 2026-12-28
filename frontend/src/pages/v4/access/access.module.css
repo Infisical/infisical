@@ -1,0 +1,48 @@
+.blockedCheck {
+  display: inline-flex;
+}
+.muted {
+  color: var(--cipher-muted);
+}
+.roleGroup {
+  flex: 1 1 auto;
+  max-width: 320px;
+}
+.groupName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.roleSelect {
+  display: block;
+  width: 100%;
+  max-width: 256px;
+}
+.roleSelect > span {
+  width: 100%;
+}
+.removeList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cipher-space-4);
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--cipher-space-12) var(--cipher-space-12) var(--cipher-space-12)
+    var(--cipher-space-24);
+  border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  list-style: disc;
+}
+.removeList > li > span {
+  margin-inline-end: var(--cipher-space-8);
+}
+.removeList > li[data-ignored] > span {
+  text-decoration: line-through;
+}
+.linkBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cipher-space-8);
+  margin-inline-start: var(--cipher-space-8);
+  vertical-align: middle;
+}

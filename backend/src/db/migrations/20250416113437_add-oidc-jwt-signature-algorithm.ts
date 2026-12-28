@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
+import { OIDCJWTSignatureAlgorithm } from "@app/domains/platform/user-federation/ee/models/sso-config-fields";
 
 import { TableName } from "../schemas";
 

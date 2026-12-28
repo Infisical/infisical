@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 
+import { getDenoDeployAuthHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
-import { getDenoDeployAuthHeaders } from "@app/services/app-connection/deno-deploy";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";

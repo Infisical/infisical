@@ -73,7 +73,7 @@ When you create an SSH dynamic secret, Infisical generates an internal CA key pa
 	**Option A — Automated setup**
 
     Run the provided command on each target host:
-    ```bash
+    ```bash inline
     curl -H "Authorization: Bearer <your-token>" "https://<your-infisical-url>/api/v1/dynamic-secrets/ssh-ca-setup/<dynamic-secret-id>" | sudo bash
     ```
 
@@ -87,13 +87,13 @@ When you create an SSH dynamic secret, Infisical generates an internal CA key pa
     1. Copy the CA public key (available via the eye icon in the setup modal or the edit form)
     2. Save it to `/etc/ssh/infisical_ca.pub` on the target host
     3. Add the following line to `/etc/ssh/sshd_config`:
-       ```
+       ```text inline
        TrustedUserCAKeys /etc/ssh/infisical_ca.pub
        ```
     4. Restart the SSH service
 
     You can also retrieve the CA public key programmatically:
-    ```bash
+    ```bash inline
     curl -H "Authorization: Bearer <your-token>" "https://<your-infisical-url>/api/v1/dynamic-secrets/ssh-ca-public-key/<dynamic-secret-id>"
     ```
     This returns a JSON response: `{ "caPublicKey": "ssh-ed25519 AAAA..." }`
@@ -133,7 +133,7 @@ When you create an SSH dynamic secret, Infisical generates an internal CA key pa
   <Step title="Use the certificate to connect">
 	After downloading `key.pem` (private key) and `cert.pub` (signed certificate), set the correct permissions and connect:
 
-    ```bash
+    ```bash inline
     # Set private key permissions
     chmod 600 key.pem
 
@@ -150,7 +150,7 @@ When you create an SSH dynamic secret, Infisical generates an internal CA key pa
 
 You can also create SSH dynamic secret leases using the CLI:
 
-```bash
+```bash inline
 infisical secrets-manager dynamic-secrets lease create <secret-name> \
   --projectId=<project-id> \
   --env=dev \

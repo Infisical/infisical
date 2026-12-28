@@ -55,11 +55,12 @@ export const registerSignerUserMembershipRouter = async (server: FastifyZodProvi
       params: SignerIdParamsSchema,
       body: z
         .object({
-          userIds: z.string().uuid().array().default([]),
+          userIds: z.string().uuid().array().max(100).default([]),
           emails: z
             .string()
             .email()
             .array()
+            .max(100)
             .default([])
             .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
           role: SignerRoleSchema.default("operator")

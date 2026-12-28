@@ -4,7 +4,7 @@ import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx
 
 <Steps>
   <Step>
-    In the Agent Vault project that holds your access bundle, go to **Proxies** and select **Create Proxy**. An agent can only use a proxy in the same project as its session.
+    In the Agent Vault project that holds your services, go to **Proxies** and select **Create Proxy**. An agent can only use a proxy in the same project as its session.
   </Step>
   <Step>
     Enter a **Name**, such as `sandboxes`.
@@ -16,6 +16,6 @@ import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx
 
 ### Create a machine identity for your code
 
-Your code creates a session for each run as a [machine identity](/documentation/platform/identities/machine-identities). Give the machine identity the **Member** role and access to only your access bundle.
+Your code creates a session for each run as a [machine identity](/documentation/platform/identities/machine-identities). Give the machine identity the **Member** role and access to only the services the agent uses.
 
 <MachineIdentitySetup />

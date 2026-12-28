@@ -23,25 +23,22 @@ describe("SsoPolicy.refusalFor", () => {
     expect(refusal).toBeNull();
   });
 
-  test.each([AuthMethod.EMAIL, AuthMethod.GITHUB, AuthMethod.LDAP])(
-    "should refuse a %s session where SAML or OIDC is enforced",
-    (authMethod) => {
-      // Setup
-      const enforced = policy({ authEnforced: true });
+  test.each([AuthMethod.EMAIL, AuthMethod.GITHUB])("should refuse a %s session where SSO is enforced", (authMethod) => {
+    // Setup
+    const enforced = policy({ authEnforced: true });
 
-      // Action
-      const refusal = enforced.refusalFor({ authMethod });
+    // Action
+    const refusal = enforced.refusalFor({ authMethod });
 
-      // Assert
-      expect(refusal).toEqual({
-        name: SSO_REQUIRED_ERROR_NAME,
-        message:
-          "Organization authentication is enforced. Cannot access org-scoped resource. Login with SAML SSO to access this resource."
-      });
-    }
-  );
+    // Assert
+    expect(refusal).toEqual({
+      name: SSO_REQUIRED_ERROR_NAME,
+      message:
+        "Organization authentication is enforced. Cannot access org-scoped resource. Login with your organization's SSO to access this resource."
+    });
+  });
 
-  test.each([AuthMethod.OKTA_SAML, AuthMethod.AZURE_SAML, AuthMethod.OIDC])(
+  test.each([AuthMethod.OKTA_SAML, AuthMethod.AZURE_SAML, AuthMethod.OIDC, AuthMethod.LDAP])(
     "should allow a %s session where SSO is enforced",
     (authMethod) => {
       // Setup
@@ -81,7 +78,7 @@ describe("SsoPolicy.refusalFor", () => {
     expect(refusal).toBeNull();
   });
 
-  test.each([AuthMethod.OKTA_SAML, AuthMethod.OIDC])(
+  test.each([AuthMethod.OKTA_SAML, AuthMethod.OIDC, AuthMethod.LDAP])(
     "should refuse a %s session another org's IdP issued where SSO is enforced",
     (authMethod) => {
       // Setup

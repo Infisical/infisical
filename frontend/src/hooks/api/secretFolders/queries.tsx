@@ -13,6 +13,7 @@ import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 
 import { commitKeys } from "../folderCommits/queries";
 import { secretApprovalRequestKeys } from "../secretApprovalRequest/queries";
+import { secretKeys } from "../secrets/queries";
 import {
   TCreateFolderDTO,
   TDeleteFolderDTO,
@@ -195,6 +196,9 @@ export const useGetOrCreateFolder = () => {
       queryClient.invalidateQueries({
         queryKey: commitKeys.history({ projectId, environment, directory: path })
       });
+      queryClient.invalidateQueries({
+        queryKey: folderQueryKeys.getProjectEnvironmentsFolders(projectId)
+      });
     }
   });
 };
@@ -227,6 +231,9 @@ export const useCreateFolder = ({ meta }: { meta?: MutationMeta } = {}) => {
       queryClient.invalidateQueries({
         queryKey: commitKeys.history({ projectId, environment, directory: path })
       });
+      queryClient.invalidateQueries({
+        queryKey: folderQueryKeys.getProjectEnvironmentsFolders(projectId)
+      });
     }
   });
 };
@@ -247,6 +254,9 @@ export const useUpdateFolder = () => {
     },
     onSuccess: (_, { projectId, environment, path }) => {
       queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
+      });
+      queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({
           projectId,
           secretPath: path ?? "/"
@@ -260,6 +270,9 @@ export const useUpdateFolder = () => {
       });
       queryClient.invalidateQueries({
         queryKey: commitKeys.history({ projectId, environment, directory: path })
+      });
+      queryClient.invalidateQueries({
+        queryKey: folderQueryKeys.getProjectEnvironmentsFolders(projectId)
       });
     }
   });
@@ -282,6 +295,9 @@ export const useDeleteFolder = () => {
     },
     onSuccess: (_, { path = "/", projectId, environment }) => {
       queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
+      });
+      queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({
           projectId,
           secretPath: path
@@ -295,6 +311,9 @@ export const useDeleteFolder = () => {
       });
       queryClient.invalidateQueries({
         queryKey: commitKeys.history({ projectId, environment, directory: path })
+      });
+      queryClient.invalidateQueries({
+        queryKey: folderQueryKeys.getProjectEnvironmentsFolders(projectId)
       });
     }
   });
@@ -314,6 +333,12 @@ export const useUpdateFolderBatch = () => {
     },
     onSuccess: (_, { projectId, folders }) => {
       folders.forEach((folder) => {
+        queryClient.invalidateQueries({
+          queryKey: secretKeys.getProjectSecretsBelow({
+            projectId,
+            environment: folder.environment
+          })
+        });
         queryClient.invalidateQueries({
           queryKey: dashboardKeys.getDashboardSecrets({
             projectId,
@@ -381,6 +406,11 @@ export const useMoveFolder = () => {
       // the folder's old parent listing and its new parent listing both change
       invalidatePath(sourceEnvironment, sourcePath);
       invalidatePath(destinationEnvironment, destinationPath);
+      [sourceEnvironment, destinationEnvironment].forEach((environment) =>
+        queryClient.invalidateQueries({
+          queryKey: secretKeys.getProjectSecretsBelow({ projectId, environment })
+        })
+      );
 
       queryClient.invalidateQueries({
         queryKey: folderQueryKeys.getProjectEnvironmentsFolders(projectId)

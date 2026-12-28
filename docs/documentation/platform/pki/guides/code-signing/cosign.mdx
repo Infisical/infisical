@@ -25,7 +25,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -38,7 +38,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -57,12 +57,12 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 <Tabs>
   <Tab title="Go install (recommended)">
-    ```bash
+    ```bash inline
     CGO_ENABLED=1 go install -tags pkcs11key github.com/sigstore/cosign/v2/cmd/cosign@latest
     ```
   </Tab>
   <Tab title="Build from source">
-    ```bash
+    ```bash inline
     git clone https://github.com/sigstore/cosign.git
     cd cosign
     CGO_ENABLED=1 go build -tags pkcs11key -o cosign ./cmd/cosign
@@ -73,7 +73,7 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Verify PKCS#11 support is available:
 
-```bash
+```bash inline
 cosign pkcs11-tool --help
 ```
 
@@ -83,7 +83,7 @@ If you see `This cosign was not built with pkcs11-tool support!`, you need to re
 
 First, list the available tokens and key URIs to find the correct PKCS#11 URI for your signer:
 
-```bash
+```bash inline
 cosign pkcs11-tool list-tokens \
   --module-path /usr/local/lib/libinfisical-pkcs11.so
 
@@ -94,7 +94,7 @@ cosign pkcs11-tool list-keys-uris \
 
 Sign an image in your registry using the PKCS#11 key:
 
-```bash
+```bash inline
 export COSIGN_PKCS11_MODULE_PATH="/usr/local/lib/libinfisical-pkcs11.so"
 
 cosign sign \
@@ -116,7 +116,7 @@ cosign sign \
 
 Verify a signed image using the public key or certificate from the signer:
 
-```bash
+```bash inline
 # Extract the certificate and public key from PKCS#11
 pkcs11-tool --module /usr/local/lib/libinfisical-pkcs11.so \
   --slot 0 --read-object --type cert --label release-signer \
@@ -138,7 +138,7 @@ cosign verify \
 
 Example for a container build pipeline:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"
@@ -162,7 +162,7 @@ cosign sign \
 
 Combine cosign verification with a Kubernetes admission controller (e.g., [Kyverno](https://kyverno.io/) or [Connaisseur](https://github.com/sse-secure-systems/connaisseur)) to enforce that only signed images are deployed:
 
-```yaml
+```yaml inline
 # Kyverno example policy
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
@@ -204,11 +204,11 @@ For any issue, enable debug logging in your config file (`"log_level": "debug"`,
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sign JARs" icon="java" iconType="brands" href="/documentation/platform/pki/guides/code-signing/jarsigner">
     Sign Java artifacts with jarsigner
   </Card>
   <Card title="Sign with GPG" icon="key" href="/documentation/platform/pki/guides/code-signing/gpg">
     Sign git commits and packages with GPG
   </Card>
-</CardGroup>
+</Columns>

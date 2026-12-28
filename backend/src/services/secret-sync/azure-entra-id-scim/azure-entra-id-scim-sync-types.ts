@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAzureEntraIdConnection } from "@app/services/app-connection/azure-entra-id";
+import { TAzureEntraIdConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AzureEntraIdScimSyncListItemSchema,

@@ -26,13 +26,13 @@ description: "Learn how to automatically rotate Windows local account passwords 
 <Accordion title="Open firewall on Windows Defender for SMB connection">
     Run the following PowerShell command as Administrator on the Windows server to allow inbound SMB connections:
 
-    ```powershell
+    ```powershell inline
     New-NetFirewallRule -DisplayName "Allow SMB Inbound" -Direction Inbound -Protocol TCP -LocalPort 445 -Action Allow
     ```
 
     To verify the rule was created:
 
-    ```powershell
+    ```powershell inline
     Get-NetFirewallRule -DisplayName "Allow SMB Inbound"
     ```
 </Accordion>
@@ -95,13 +95,13 @@ description: "Learn how to automatically rotate Windows local account passwords 
 
         2. **Disable Remote UAC Token Filtering** - By default, Windows filters administrative tokens for remote connections, even for local administrators. You must disable this by setting the following registry key on the target Windows server:
 
-            ```powershell
+            ```powershell inline
             Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" -Name "LocalAccountTokenFilterPolicy" -Value 1 -Type DWord
             ```
 
             After setting this, restart the server or the LanmanServer service:
 
-            ```powershell
+            ```powershell inline
             Restart-Service LanmanServer
             ```
 

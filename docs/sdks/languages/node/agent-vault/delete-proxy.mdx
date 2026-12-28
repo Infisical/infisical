@@ -1,0 +1,41 @@
+---
+title: "Delete a proxy"
+description: "Delete an Agent Vault proxy with the Node.js SDK."
+---
+
+`client.agentVault().proxies.delete()` deletes a [proxy](/documentation/platform/agent-vault/proxies). The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+<Warning>
+  You can't undo deleting a proxy. To stop a proxy temporarily, [revoke its access](/sdks/languages/node/agent-vault/revoke-proxy) instead.
+</Warning>
+
+## Parameters
+
+<ResponseField name="proxyId" type="string" required>
+  The ID of the proxy.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="proxy" type={`Pick<AgentVaultProxy, "id" | "name">`}>
+  The deleted proxy's `id` and `name`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { id, name } = await client.agentVault().proxies.delete("<proxy-id>");
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+  "name": "edge-proxy"
+}
+```
+
+</ResponseExample>

@@ -1,5 +1,6 @@
 import { ApprovalPolicyType } from "../approval-policy-enums";
-import { approverKey, TApproverEntry, TApprovingPeople } from "./application-approver-checks";
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
+import { TApprovingPeople } from "./application-approver-checks";
 
 export type TCertificateActionPolicyType = ApprovalPolicyType.CertRevocation | ApprovalPolicyType.CertDeletion;
 
@@ -13,31 +14,6 @@ export const CERTIFICATE_ACTIONS: Record<
   [ApprovalPolicyType.CertRevocation]: { label: "Revocation", noun: "revocation", verb: "revoke", gerund: "revoking" },
   [ApprovalPolicyType.CertDeletion]: { label: "Deletion", noun: "deletion", verb: "delete", gerund: "deleting" }
 };
-
-export enum ApprovalStepShortfallKind {
-  NoApprovers = "no-approvers",
-  TooFewApprovers = "too-few-approvers"
-}
-
-export type TApprovalStepShortfall =
-  | { kind: ApprovalStepShortfallKind.NoApprovers }
-  | { kind: ApprovalStepShortfallKind.TooFewApprovers; requiredApprovals: number; approverCount: number };
-
-export const getApprovalStepShortfall = ({
-  requiredApprovals,
-  approverCount
-}: {
-  requiredApprovals: number;
-  approverCount: number;
-}): TApprovalStepShortfall | null => {
-  if (approverCount === 0) return { kind: ApprovalStepShortfallKind.NoApprovers };
-  if (requiredApprovals > approverCount) {
-    return { kind: ApprovalStepShortfallKind.TooFewApprovers, requiredApprovals, approverCount };
-  }
-  return null;
-};
-
-export const formatApproverCount = (count: number) => `${count} approver${count === 1 ? "" : "s"}`;
 
 export const findPeopleWhoCanApprove = (approvers: TApproverEntry[], people: TApprovingPeople) =>
   new Set(approvers.flatMap((approver) => [...(people.get(approverKey(approver)) ?? [])]));

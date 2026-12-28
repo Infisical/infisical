@@ -1,6 +1,8 @@
+/* eslint-disable max-classes-per-file */
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertificateRevocationSource,
   CertStatus,
@@ -25,7 +27,6 @@ type TMatched = {
 
 const downloadRevocationRequests = vi.fn<(...args: unknown[]) => Promise<TRequest[]>>();
 const uploadRevocationResults = vi.fn<(args: TUploadedResults) => Promise<void>>();
-const decryptAppConnectionCredentials = vi.fn<(args: { encryptedCredentials: string }) => Promise<unknown>>();
 const getMicrosoftEntraToken = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -43,19 +44,49 @@ vi.mock("@peculiar/x509", async (importOriginal) => ({
     }
   }
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: (args: { encryptedCredentials: string }) => decryptAppConnectionCredentials(args)
-}));
-vi.mock("@app/services/app-connection/microsoft-intune", () => ({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
   INTUNE_MAX_REVOCATION_REQUESTS: 500,
   IntuneRevocationErrorCode: { None: "0", NonRetryableServiceException: "4000" },
   MicrosoftEntraTokenResource: { Graph: "graph", Intune: "intune" },
-  getMicrosoftEntraToken: (...args: unknown[]) => getMicrosoftEntraToken(...args),
-  discoverPkiConnectorServiceUri: vi
-    .fn()
-    .mockResolvedValue("https://fef.example.manage.microsoft.com/PkiConnectorFEService"),
-  intuneDownloadRevocationRequests: (...args: unknown[]) => downloadRevocationRequests(...args),
-  intuneUploadRevocationResults: (args: TUploadedResults) => uploadRevocationResults(args)
+  MicrosoftIntuneClient: class {
+    credentials: unknown;
+
+    constructor({ credentials }: { credentials: unknown }) {
+      this.credentials = credentials;
+    }
+
+    getEntraToken(scope: unknown) {
+      return getMicrosoftEntraToken(this.credentials, scope);
+    }
+
+    discoverPkiConnectorServiceUri = vi
+      .fn()
+      .mockResolvedValue("https://fef.example.manage.microsoft.com/PkiConnectorFEService");
+  },
+  IntuneServiceClient: class {
+    serviceUri: string;
+
+    intuneAccessToken: string;
+
+    constructor(serviceUri: string, intuneAccessToken: string) {
+      this.serviceUri = serviceUri;
+      this.intuneAccessToken = intuneAccessToken;
+    }
+
+    downloadRevocationRequests(caConfiguration: string) {
+      return downloadRevocationRequests({
+        intuneAccessToken: this.intuneAccessToken,
+        serviceUri: this.serviceUri,
+        caConfiguration
+      });
+    }
+
+    // eslint-disable-next-line class-methods-use-this
+    uploadRevocationResults(results: TUploadedResults["results"]) {
+      return uploadRevocationResults({ results });
+    }
+  }
 }));
 
 const ISSUER = "CN=Test";
@@ -99,11 +130,6 @@ const runSync = async ({
   createAuditLog?: ReturnType<typeof vi.fn>;
 }) => {
   let handler: (() => Promise<void>) | undefined;
-  decryptAppConnectionCredentials.mockImplementation(({ encryptedCredentials }) => {
-    const [tenantId, connectionId] = encryptedCredentials.split("|");
-    if (tenantId === "unreadable") return Promise.reject(new Error("KMS key unavailable"));
-    return Promise.resolve({ tenantId, clientId: `client-${connectionId}`, clientSecret: "secret" });
-  });
   batches.forEach((batch) => downloadRevocationRequests.mockResolvedValueOnce(batch));
   downloadRevocationRequests.mockResolvedValue([]);
 
@@ -135,14 +161,19 @@ const runSync = async ({
         }))
       )
     },
-    appConnectionDAL: {
-      find: appConnectionFind.mockImplementation(({ $in }: { $in: { id: string[] } }) =>
-        Promise.resolve(
-          connections
-            .filter((c) => $in.id.includes(c.id))
-            .map((c) => ({ ...c, encryptedCredentials: `${c.tenantId}|${c.id}` }))
-        )
-      )
+    connectionAccessService: {
+      findByIds: appConnectionFind.mockImplementation((ids: string[]) =>
+        Promise.resolve(connections.filter((c) => ids.includes(c.id)))
+      ),
+      reveal: vi.fn().mockImplementation((id: string) => {
+        const found = connections.find((c) => c.id === id);
+        if (!found) return Promise.resolve(null);
+        if (found.tenantId === "unreadable") return Promise.reject(new Error("KMS key unavailable"));
+        return Promise.resolve({
+          ...found,
+          credentials: { tenantId: found.tenantId, clientId: `client-${found.id}`, clientSecret: "secret" }
+        });
+      })
     },
     kmsDataKeyService: {
       getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1")
@@ -199,7 +230,8 @@ describe("Intune SCEP revocation sync", () => {
 
     expect(revokeCertAsPlatform).toHaveBeenCalledWith({
       certificateId: "cert-1",
-      revocationReason: CrlReason.UNSPECIFIED
+      revocationReason: CrlReason.UNSPECIFIED,
+      via: CertificateChangeVia.MicrosoftIntune
     });
     expect(certificateService.rebuildCrlsAfterPlatformRevocations).toHaveBeenCalledWith(["ca-1"]);
     expect(uploadedResults()).toEqual([
@@ -324,7 +356,7 @@ describe("Intune SCEP revocation sync", () => {
     });
 
     expect(scepEnrollmentConfigFind).toHaveBeenCalledWith(expect.anything(), { tx: PRIMARY_NODE });
-    expect(appConnectionFind).toHaveBeenCalledWith(expect.anything(), { tx: PRIMARY_NODE });
+    expect(appConnectionFind).toHaveBeenCalledWith(expect.anything(), expect.anything(), { readFrom: "primary" });
     expect(downloadRevocationRequests).toHaveBeenCalledTimes(1);
     expect(downloadRevocationRequests).toHaveBeenCalledWith(expect.objectContaining({ caConfiguration: "org-1" }));
     expect(certificateDAL.findScepCertsByValidationConnectionsAndSerials).toHaveBeenCalledWith(

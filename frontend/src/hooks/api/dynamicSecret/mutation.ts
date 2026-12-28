@@ -37,7 +37,7 @@ export const useCreateDynamicSecret = () => {
 export const useUpdateDynamicSecret = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<object, object, TUpdateDynamicSecretDTO>({
+  return useMutation<TDynamicSecret, object, TUpdateDynamicSecretDTO>({
     mutationFn: async (dto) => {
       const { data } = await apiRequest.patch<{ dynamicSecret: TDynamicSecret }>(
         `/api/v1/dynamic-secrets/${dto.name}`,
@@ -45,7 +45,10 @@ export const useUpdateDynamicSecret = () => {
       );
       return data.dynamicSecret;
     },
-    onSuccess: (_, { path, environmentSlug, projectSlug, name }) => {
+    onSuccess: (dynamicSecret, { path, environmentSlug, projectSlug, name }) => {
+      queryClient.invalidateQueries({
+        queryKey: dynamicSecretKeys.sshCaPublicKey(dynamicSecret.id)
+      });
       // TODO: optimize but currently don't pass projectId
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
       queryClient.invalidateQueries({

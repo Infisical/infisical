@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const FireworksApiKeyRotationGeneratedCredentialsSchema = z
   .object({
@@ -60,7 +60,7 @@ export const UpdateFireworksApiKeyRotationSchema = BaseUpdateSecretRotationSchem
 
 export const FireworksApiKeyRotationListItemSchema = z.object({
   name: z.literal("Fireworks Secret"),
-  connection: z.literal(AppConnection.Fireworks),
+  connection: z.literal(AppConnectionProvider.Fireworks),
   type: z.literal(SecretRotation.FireworksApiKey),
   template: FireworksApiKeyRotationTemplateSchema
 });

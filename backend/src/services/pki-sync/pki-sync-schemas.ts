@@ -163,6 +163,8 @@ const PkiSyncFiltersSchema = z
   })
   .strict();
 
+export const PkiSyncCertificateIdsSchema = z.array(z.string().uuid()).max(100);
+
 export const PkiSyncFiltersField = PkiSyncFiltersSchema.nullish().describe(PKI_SYNC_FILTERS.filters);
 
 export const UpdatePkiSyncFiltersField = PkiSyncFiltersSchema.nullish().describe(PKI_SYNC_FILTERS.updateFilters);

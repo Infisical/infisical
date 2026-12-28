@@ -2,15 +2,17 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { UserNotificationsSchema } from "@app/db/schemas/user-notifications";
+import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TInAppNotificationInboxService } from "../services/in-app-notification-inbox/service";
 
-export type TInAppNotificationsRouterServices = { inAppNotificationInboxService: TInAppNotificationInboxService };
+export type TInAppNotificationsRouterServices = {
+  inAppNotificationInboxService: TInAppNotificationInboxService;
+  telemetry: TTelemetryRecorder;
+};
 
 const inboxOwner = (req: FastifyRequest) => ({ userId: req.actor.id, orgId: req.actor.orgId });
 
@@ -116,9 +118,8 @@ export const registerInAppNotificationsRouter = async (
         isRead: req.body.isRead
       });
 
-      await server.services.telemetry.sendPostHogEvents({
+      services.telemetry.record(req, {
         event: PostHogEventTypes.NotificationUpdated,
-        distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
           notificationId: req.params.notificationId,

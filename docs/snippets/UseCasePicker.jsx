@@ -69,7 +69,7 @@ export const UseCasePicker = ({
   // entries simply stay visible.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      document.querySelectorAll('#table-of-contents-content a[href^="#"]').forEach((link) => {
+      document.querySelectorAll('[data-layout-item="table-of-contents"] a[href^="#"]').forEach((link) => {
         const id = decodeURIComponent(link.getAttribute("href").slice(1));
         const item = link.closest("li") || link;
         item.style.display = document.getElementById(id) ? "" : "none";

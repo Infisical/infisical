@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 /**
@@ -40,7 +40,7 @@ export const AZURE_KEY_VAULT_CERTIFICATE_NAMING = {
  */
 export const AZURE_KEY_VAULT_PKI_SYNC_LIST_OPTION = {
   name: "Azure Key Vault" as const,
-  connection: AppConnection.AzureKeyVault,
+  connection: AppConnectionProvider.AzureKeyVault,
   destination: PkiSync.AzureKeyVault,
   canImportCertificates: false,
   canRemoveCertificates: true,

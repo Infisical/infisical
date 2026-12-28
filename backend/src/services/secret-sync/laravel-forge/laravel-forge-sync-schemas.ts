@@ -1,8 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -64,7 +64,7 @@ export const UpdateLaravelForgeSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const LaravelForgeSyncListItemSchema = z
   .object({
     name: z.literal("Laravel Forge"),
-    connection: z.literal(AppConnection.LaravelForge),
+    connection: z.literal(AppConnectionProvider.LaravelForge),
     destination: z.literal(SecretSync.LaravelForge),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

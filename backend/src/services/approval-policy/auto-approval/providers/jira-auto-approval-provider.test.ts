@@ -1,29 +1,16 @@
 import { AxiosError, AxiosResponse } from "axios";
 
+import { JiraClient, TJiraApproval, TJiraIssue, TJiraUser } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  getJiraIssue,
-  listJiraIssueApprovals,
-  TJiraApproval,
-  TJiraIssue,
-  TJiraUser
-} from "@app/services/app-connection/jira";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
-import {
-  JIRA_AUTO_APPROVAL_PROVIDER,
-  JIRA_SUBMITTED_TICKET_SUBJECT,
-  JiraTicketConstraint,
-  parseJiraTicket,
-  TJiraTicketFacts
-} from "./jira-auto-approval-provider";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/jira", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/jira")>()),
-  getJiraIssue: vi.fn(),
-  listJiraIssueApprovals: vi.fn()
-}));
+
+const getIssue = vi.spyOn(JiraClient.prototype, "getIssue");
+const listIssueApprovals = vi.spyOn(JiraClient.prototype, "listIssueApprovals");
 
 const conn = { credentials: { instanceUrl: "https://acme.atlassian.net" } } as Parameters<typeof parseJiraTicket>[1];
 
@@ -38,6 +25,7 @@ const facts = (overrides: Partial<TJiraTicketFacts> = {}): TJiraTicketFacts => (
   projectKey: "PAY",
   issueType: "Change Request",
   labels: ["prod-access"],
+  createdAt: null,
   assignee: null,
   approval: null,
   ...overrides
@@ -149,46 +137,56 @@ describe("resolving a Jira ticket", () => {
     ) as Promise<TJiraTicketFacts>;
 
   beforeEach(() => {
-    vi.mocked(getJiraIssue).mockReset().mockResolvedValue(issue());
-    vi.mocked(listJiraIssueApprovals).mockReset();
+    getIssue.mockReset().mockResolvedValue(issue());
+    listIssueApprovals.mockReset();
+  });
+
+  test("reads the ticket's creation time", async () => {
+    getIssue.mockResolvedValue({
+      ...issue(),
+      fields: { ...issue().fields, created: "2026-01-01T09:00:00.000+0000" }
+    });
+
+    expect((await resolveTicket([])).createdAt).toBe("2026-01-01T09:00:00.000+0000");
+    expect(getIssue.mock.calls[0][1]).toContain("created");
   });
 
   test("uses Jira's newest approval decision, whatever order it arrives in", async () => {
-    vi.mocked(listJiraIssueApprovals).mockResolvedValue([approval("declined", 2), approval("approved", 1)]);
+    listIssueApprovals.mockResolvedValue([approval("declined", 2), approval("approved", 1)]);
     expect((await resolveTicket([JiraTicketConstraint.Approved])).approval).toEqual({
       approved: false,
       reason: "PAY-123 isn't approved in Jira"
     });
 
-    vi.mocked(listJiraIssueApprovals).mockResolvedValue([approval("approved", 2), approval("pending", 1)]);
+    listIssueApprovals.mockResolvedValue([approval("approved", 2), approval("pending", 1)]);
     expect((await resolveTicket([JiraTicketConstraint.Approved])).approval).toEqual({ approved: true, reason: null });
   });
 
   test("explains tickets that have no approvals to read", async () => {
-    vi.mocked(listJiraIssueApprovals).mockResolvedValue([]);
+    listIssueApprovals.mockResolvedValue([]);
     expect((await resolveTicket([JiraTicketConstraint.Approved])).approval?.reason).toBe(
       "PAY-123 has no approvals in Jira yet"
     );
 
-    vi.mocked(listJiraIssueApprovals).mockRejectedValue(jiraError(404));
+    listIssueApprovals.mockRejectedValue(jiraError(404));
     expect((await resolveTicket([JiraTicketConstraint.Approved])).approval?.reason).toBe(
       "PAY-123 isn't a Jira Service Management request, or the Jira connection can't see its approvals"
     );
   });
 
   test("fails closed on failed reads without repeating Jira's error", async () => {
-    vi.mocked(listJiraIssueApprovals).mockRejectedValue(new Error("upstream detail"));
+    listIssueApprovals.mockRejectedValue(new Error("upstream detail"));
     expect((await resolveTicket([JiraTicketConstraint.Approved])).approval).toEqual({
       approved: false,
       reason: "Couldn't read Jira approvals on PAY-123"
     });
 
-    vi.mocked(getJiraIssue).mockRejectedValue(jiraError(500));
+    getIssue.mockRejectedValue(jiraError(500));
     await expect(resolveTicket([])).rejects.toThrow(
       new BadRequestError({ message: "Couldn't read Jira ticket PAY-123" })
     );
 
-    vi.mocked(getJiraIssue).mockRejectedValue(jiraError(404));
+    getIssue.mockRejectedValue(jiraError(404));
     await expect(resolveTicket([])).rejects.toThrow(
       "Jira ticket PAY-123 doesn't exist, or the Jira connection can't see it"
     );
@@ -196,7 +194,7 @@ describe("resolving a Jira ticket", () => {
 
   test("matches the assignee only by a visible email address", async () => {
     const assigneeOf = async (assignee: TJiraUser | null) => {
-      vi.mocked(getJiraIssue).mockResolvedValue(issue(assignee));
+      getIssue.mockResolvedValue(issue(assignee));
       return (await resolveTicket([JiraTicketConstraint.AssignedToRequester])).assignee;
     };
 
@@ -211,7 +209,7 @@ describe("resolving a Jira ticket", () => {
   });
 
   test("identifies a ticket by Jira's issue id, which survives a move to another key", async () => {
-    vi.mocked(getJiraIssue).mockResolvedValue({ ...issue(), key: "OPS-9" });
+    getIssue.mockResolvedValue({ ...issue(), key: "OPS-9" });
     const { getStableId } = JIRA_AUTO_APPROVAL_PROVIDER.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
 
     expect(getStableId?.(await resolveTicket([]))).toBe("10001");
@@ -220,7 +218,7 @@ describe("resolving a Jira ticket", () => {
   test("only reads approvals when a rule checks them", async () => {
     const ticket = await resolveTicket([JiraTicketConstraint.Status]);
 
-    expect(listJiraIssueApprovals).not.toHaveBeenCalled();
+    expect(listIssueApprovals).not.toHaveBeenCalled();
     expect(ticket.approval).toBeNull();
     expect(ticket.status).toBe("Approved");
   });

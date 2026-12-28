@@ -4,6 +4,8 @@ sidebarTitle: "AWS ACM"
 description: "Sync certificates to AWS Certificate Manager for use with AWS services."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Push certificates from your Application to AWS Certificate Manager (ACM). Certificates synced to ACM can be used with Elastic Load Balancers, CloudFront, API Gateway, and other AWS services.
 
 <Info>
@@ -162,7 +164,7 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AWS Elastic Load Balancer" icon="aws" iconType="brands" href="/documentation/platform/pki/applications/certificate-syncs/aws-elastic-load-balancer">
     Deploy certificates directly to ALB/NLB listeners.
   </Card>
@@ -175,4 +177,4 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
   <Card title="Other Sync Destinations" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     View all supported sync destinations.
   </Card>
-</CardGroup>
+</Columns>

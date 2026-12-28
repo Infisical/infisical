@@ -30,6 +30,13 @@ export enum ApprovalPolicyType {
   SecretAccess = "secret-access"
 }
 
+export const PKI_APPROVAL_POLICY_TYPES = [
+  ApprovalPolicyType.CertRequest,
+  ApprovalPolicyType.CertRevocation,
+  ApprovalPolicyType.CertDeletion,
+  ApprovalPolicyType.CertCodeSigning
+];
+
 export enum ApprovalPolicyScope {
   Project = "project",
   PkiApplication = "pki-application",

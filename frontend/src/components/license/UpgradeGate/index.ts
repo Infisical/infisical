@@ -16,6 +16,7 @@ export {
   InstanceHsmUpgradeIntent,
   InstanceUserManagementUpgradeIntent,
   KmipUpgradeIntent,
+  KmsPqcUpgradeIntent,
   LdapUpgradeIntent,
   MachineIdentityTemplatesUpgradeIntent,
   MfaEnforcementUpgradeIntent,

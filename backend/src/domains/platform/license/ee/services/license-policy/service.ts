@@ -79,9 +79,10 @@ export class LicensePolicyService implements TLicensePolicyService {
     return !this.isCloud && this.licenseKeyConfig.isValid && this.licenseKeyConfig.type === LicenseType.Online;
   }
 
-  // Nothing to invalidate first: the License Server answers live.
-  async refreshInstanceEntitlements(): Promise<InstanceEntitlements | null> {
+  // The License Server answers live; only the token is cached, and renewToken drops it.
+  async refreshInstanceEntitlements(opts: { renewToken?: boolean } = {}): Promise<InstanceEntitlements | null> {
     if (!this.hasOnlineLicense()) return null;
+    if (opts.renewToken) this.licenseServerEntitlements.renewInstanceToken();
     return this.readOnlineLicense();
   }
 

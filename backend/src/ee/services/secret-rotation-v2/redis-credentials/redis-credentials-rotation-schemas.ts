@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { PasswordRequirementsSchema } from "../shared/general";
 
@@ -64,7 +64,7 @@ export const UpdateRedisCredentialsRotationSchema = BaseUpdateSecretRotationSche
 
 export const RedisCredentialsRotationListItemSchema = z.object({
   name: z.literal("Redis Credentials"),
-  connection: z.literal(AppConnection.Redis),
+  connection: z.literal(AppConnectionProvider.Redis),
   type: z.literal(SecretRotation.RedisCredentials),
   template: RedisCredentialsRotationTemplateSchema
 });

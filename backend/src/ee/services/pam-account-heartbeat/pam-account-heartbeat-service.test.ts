@@ -21,7 +21,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const gatewayTestConnection = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const gatewayBuiltTestConnection = vi.fn<(...args: unknown[]) => Promise<unknown>>();
-vi.mock("@app/ee/services/gateway-v2/gateway-v2-fns", () => ({
+vi.mock("@app/ee/services/pam/pam-gateway-fns", () => ({
   testConnectionWithGateway: (...args: unknown[]) => gatewayTestConnection(...args),
   testBuiltConnectionWithGateway: (...args: unknown[]) => gatewayBuiltTestConnection(...args)
 }));
@@ -84,11 +84,9 @@ const buildService = (
       ),
       updateById
     },
-    gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-    gatewayPoolService: {
-      resolveEffectiveGatewayId: vi.fn(async () => "gw-1"),
-      assertGatewayBindingInOrg
-    },
+    gatewayConnectionService: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
+    gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn(async () => "gw-1") },
+    gatewayAttachService: { assertGatewayBindingInOrg },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => identityCipher) },
     pamPermissionService: {
       getPamPermission: vi.fn(),

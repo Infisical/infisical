@@ -7,9 +7,9 @@ import { seedData1 } from "@app/db/seed-data";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { initLogger, logger } from "@app/lib/logger";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 declare const testKeyStore: TKeyStoreFactory;
 

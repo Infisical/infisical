@@ -1,0 +1,156 @@
+import { AxiosRequestConfig } from "axios";
+
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { removeTrailingSlash } from "@app/lib/fn";
+import { logger } from "@app/lib/logger";
+
+import { AppConnectionProvider } from "../../models/app-connection-enums";
+import { PowerDnsConnectionMethod } from "../../models/providers/powerdns/powerdns-connection-enums";
+import {
+  TPowerDnsConnectionConfig,
+  TPowerDnsRrset,
+  TPowerDnsZone
+} from "../../models/providers/powerdns/powerdns-connection-types";
+import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { toLoggableAxiosError } from "../shared-http/errors";
+import { powerDnsErrorMessage } from "./errors";
+
+const POWERDNS_DEFAULT_SERVER_ID = "localhost";
+export const POWERDNS_REQUEST_TIMEOUT_MS = 30_000;
+const POWERDNS_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+type TPowerDnsRequest = {
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  path: string;
+  data?: unknown;
+  params?: Record<string, string>;
+};
+
+export const powerDnsConnectionOption = () => {
+  return {
+    name: "PowerDNS" as const,
+    app: AppConnectionProvider.PowerDns as const,
+    methods: Object.values(PowerDnsConnectionMethod) as [PowerDnsConnectionMethod.ApiKey]
+  };
+};
+
+export class PowerDnsClient {
+  constructor(
+    private readonly connection: Pick<TPowerDnsConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">,
+    private readonly deps: TGatewayRequestDeps = {}
+  ) {}
+
+  async listZones(): Promise<TPowerDnsZone[]> {
+    try {
+      const zones = await this.request<{ id: string; name: string }[]>({ method: "GET", path: "/zones" });
+
+      if (!Array.isArray(zones)) return [];
+
+      return zones.filter((zone) => zone.id && zone.name).map((zone) => ({ id: zone.id, name: zone.name }));
+    } catch (error) {
+      if (isBadRequestError(error)) throw error;
+
+      logger.error(toLoggableAxiosError(error), "Failed to list PowerDNS zones");
+      throw new RuleViolationError({
+        message: `Failed to list PowerDNS zones: ${powerDnsErrorMessage(error, "verify the API URL and API key")}`
+      });
+    }
+  }
+
+  async getZoneRrset({
+    zoneId,
+    name,
+    type
+  }: {
+    zoneId: string;
+    name: string;
+    type: string;
+  }): Promise<TPowerDnsRrset | undefined> {
+    try {
+      const zone = await this.request<{ rrsets?: TPowerDnsRrset[] }>({
+        method: "GET",
+        path: `/zones/${encodeURIComponent(zoneId)}`,
+        params: { rrset_name: name, rrset_type: type }
+      });
+
+      return zone.rrsets?.find((rrset) => rrset.name === name && rrset.type === type);
+    } catch (error) {
+      if (isBadRequestError(error)) throw error;
+
+      logger.error(toLoggableAxiosError(error), `Failed to read PowerDNS zone [zoneId=${zoneId}] [name=${name}]`);
+      throw new Error(`Failed to read PowerDNS zone '${zoneId}': ${powerDnsErrorMessage(error, "unknown error")}`);
+    }
+  }
+
+  async patchZoneRrsets({
+    zoneId,
+    rrsets
+  }: {
+    zoneId: string;
+    rrsets: (TPowerDnsRrset & { changetype: "REPLACE" | "DELETE" })[];
+  }): Promise<void> {
+    try {
+      await this.request({ method: "PATCH", path: `/zones/${encodeURIComponent(zoneId)}`, data: { rrsets } });
+    } catch (error) {
+      if (isBadRequestError(error)) throw error;
+
+      logger.error(toLoggableAxiosError(error), `Failed to update PowerDNS records [zoneId=${zoneId}]`);
+      throw new Error(
+        `Failed to update PowerDNS records in zone '${zoneId}': ${powerDnsErrorMessage(error, "unknown error")}`
+      );
+    }
+  }
+
+  async validateCredentials() {
+    try {
+      await this.request({ method: "GET", path: "/zones" });
+    } catch (error) {
+      if (isBadRequestError(error)) throw error;
+
+      logger.error(toLoggableAxiosError(error), "Failed to validate PowerDNS connection credentials");
+      throw new RuleViolationError({
+        message: `Unable to validate PowerDNS connection: ${powerDnsErrorMessage(error, "verify the API URL and API key")}`
+      });
+    }
+
+    return this.connection.credentials;
+  }
+
+  private static powerDnsApiUrl(apiUrl: string, path: string, serverId?: string) {
+    return `${removeTrailingSlash(apiUrl)}/api/v1/servers/${encodeURIComponent(serverId || POWERDNS_DEFAULT_SERVER_ID)}${path}`;
+  }
+
+  private async request<T>({ method, path, data, params }: TPowerDnsRequest): Promise<T> {
+    const { credentials } = this.connection;
+    const { apiUrl, apiKey, serverId, sslCertificate, sslRejectUnauthorized } = credentials;
+    const gatewayId = await resolveRequestGatewayId("PowerDNS", this.connection, this.deps);
+
+    const url = new URL(PowerDnsClient.powerDnsApiUrl(apiUrl, path, serverId));
+    const headers = {
+      "X-API-Key": apiKey,
+      Accept: "application/json",
+      ...(data !== undefined && { "Content-Type": "application/json" })
+    };
+
+    const baseRequestConfig: AxiosRequestConfig = {
+      method,
+      params,
+      ...(data !== undefined && { data }),
+      timeout: POWERDNS_REQUEST_TIMEOUT_MS,
+      maxContentLength: POWERDNS_MAX_RESPONSE_BYTES,
+      maxBodyLength: POWERDNS_MAX_RESPONSE_BYTES
+    };
+
+    return gatewayHttpRequest<T>(
+      {
+        providerName: "PowerDNS",
+        gatewayId,
+        url,
+        config: { ...baseRequestConfig, headers },
+        tls: { ca: sslCertificate, rejectUnauthorized: sslRejectUnauthorized }
+      },
+      this.deps.gatewayConnectionService
+    );
+  }
+}

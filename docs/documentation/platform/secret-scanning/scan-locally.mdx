@@ -15,7 +15,7 @@ The [Infisical CLI](/cli/overview) includes a secret scanner, `infisical scan`, 
 
 To scan the full history of the Git repository you're in, run:
 
-```bash
+```bash inline
 infisical scan --verbose
 ```
 
@@ -25,7 +25,7 @@ The scan reads every commit on every branch. To scan a range of commits instead,
 
 To scan the current files in a directory or a file without reading Git history, add `--no-git` and point `--source` at the directory or file:
 
-```bash
+```bash inline
 infisical scan --no-git --source ./config --verbose
 ```
 
@@ -37,7 +37,7 @@ To write the findings to a file, add `--report-path`, and pick a format with `--
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Pre-commit hook" icon="git-commit-horizontal" href="/documentation/platform/secret-scanning/pre-commit-hook">
     Prevent secrets from getting committed with a pre-commit hook that runs `infisical scan`.
   </Card>
@@ -50,4 +50,4 @@ To write the findings to a file, add `--report-path`, and pick a format with `--
   <Card title="infisical scan" icon="terminal" href="/cli/reference#scan">
     See every flag of the scan commands.
   </Card>
-</CardGroup>
+</Columns>

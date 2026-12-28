@@ -1,8 +1,11 @@
 import { isAxiosError } from "axios";
 import jwt from "jsonwebtoken";
 
+import {
+  requestGitHubInstallationAccessToken,
+  signGitHubAppJwt
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
-import { crypto } from "@app/lib/crypto";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
@@ -34,16 +37,13 @@ export const GithubProvider = (): TDynamicProviderFns => {
   ): Promise<GitHubInstallationTokenResponse> => {
     const { appId, installationId, privateKey } = credentials;
 
-    const nowInSeconds = Math.floor(Date.now() / 1000);
-    const jwtPayload = {
-      iat: nowInSeconds - 5,
-      exp: nowInSeconds + 60,
-      iss: String(appId)
-    };
-
     let appJwt: string;
     try {
-      appJwt = crypto.jwt().sign(jwtPayload, privateKey, { algorithm: "RS256" });
+      appJwt = signGitHubAppJwt(String(appId), privateKey, {
+        iatBackdateSeconds: 5,
+        expiresInSeconds: 60,
+        trimKeyLines: false
+      });
     } catch (error) {
       let message = "Failed to sign JWT.";
       if (error instanceof jwt.JsonWebTokenError) {
@@ -54,15 +54,13 @@ export const GithubProvider = (): TDynamicProviderFns => {
       });
     }
 
-    const tokenUrl = `${IntegrationUrls.GITHUB_API_URL}/app/installations/${String(installationId)}/access_tokens`;
-
     try {
-      const response = await request.post<GitHubInstallationTokenResponse>(tokenUrl, undefined, {
-        headers: {
-          Authorization: `Bearer ${appJwt}`,
-          Accept: "application/vnd.github.v3+json",
-          "X-GitHub-Api-Version": "2022-11-28"
-        }
+      const response = await requestGitHubInstallationAccessToken<GitHubInstallationTokenResponse>({
+        apiUrl: IntegrationUrls.GITHUB_API_URL,
+        installationId,
+        appJwt,
+        accept: "application/vnd.github.v3+json",
+        send: (requestConfig) => request.request<GitHubInstallationTokenResponse>(requestConfig)
       });
 
       if (response.status === 201 && response.data.token) {

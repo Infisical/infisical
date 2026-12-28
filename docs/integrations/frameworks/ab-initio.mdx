@@ -19,7 +19,7 @@ description: "How to fetch Infisical secrets in Ab Initio."
     <Step title="Add Infisical CLI to your workflow">
         Update your Ab Initio workflows to use Infisical CLI to inject Infisical secrets as environment variables.
     
-        ```bash
+        ```bash inline
         # Login using the machine identity. Modify this accordingly based on the authentication method used.
         export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
 

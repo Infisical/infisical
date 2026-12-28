@@ -3,7 +3,7 @@ import {
   EventType,
   SecretApprovalEvent,
   UserAgentType
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import type {
   AcmeAccountActor,
   AcmeProfileActor,
@@ -30,30 +30,7 @@ import type {
   UnknownUserActor,
   UserActor,
   WebhookTriggeredEvent
-} from "@app/domains/platform/audit-log/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { TActorInput } from "@app/lib/types";
-
-import type { AuditLogEventClass } from "./audit-log-event-classes";
-
-export type TListProjectAuditLogDTO = {
-  filter: {
-    userAgentType?: UserAgentType;
-    eventType?: EventType[];
-    eventClass?: AuditLogEventClass[];
-    offset?: number;
-    limit: number;
-    endDate: string;
-    startDate: string;
-    projectId?: string;
-    environment?: string;
-    auditLogActorId?: string;
-    actorType?: ActorType;
-    secretPath?: string;
-    secretKey?: string;
-    eventMetadata?: Record<string, string>;
-  };
-} & TActorInput;
+} from "@app/domains/platform/audit-log-core/ce/module";
 
 export type TCreateAuditLogDTO = {
   event: Event;
@@ -98,57 +75,10 @@ export type TRecordPermissionDeniedDTO = AuditLogInfo & {
   metadata: Omit<PermissionDeniedEvent["metadata"], keyof TAuditLogCollapseSummary>;
 };
 
-// What `pushToLog` writes to the Redis ingest stream. We pin `id` and `createdAt` at
-// push time so a consumer retry (reprocessing the same batch after a failed insert)
-// re-inserts byte-identical rows instead of regenerating ids and creating duplicates.
-// `createdAt`/`expiresAt` are ISO strings for JSON round-tripping through the stream.
-//
-// org/plan/retention are also resolved at push time and travel with the entry, so the
-// consumer persists it with no further DB lookups: `orgId` is the resolved org (never
-// undefined for a streamed entry), `expiresAt` is the precomputed TTL boundary, and
-// `projectName` is captured for project-scoped events (Postgres-only at insert time).
-export type TAuditLogStreamEntry = TCreateAuditLogDTO & {
-  id: string;
-  createdAt: string;
-  orgId: string;
-  expiresAt: string;
-  projectName?: string;
-};
-
 export type TAuditLogServiceFactory = {
   createAuditLog: (data: TCreateAuditLogDTO) => Promise<void>;
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
-  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
-    {
-      event: {
-        type: string;
-        class: AuditLogEventClass;
-        metadata: unknown;
-      };
-      actor: {
-        type: string;
-        metadata: unknown;
-      };
-      id: string;
-      createdAt: Date;
-      updatedAt: Date;
-      orgId?: string | null | undefined;
-      userAgent?: string | null | undefined;
-      expiresAt?: Date | null | undefined;
-      ipAddress?: string | null | undefined;
-      userAgentType?: string | null | undefined;
-      projectId?: string | null | undefined;
-      projectName?: string | null | undefined;
-    }[]
-  >;
-  getAuditLogPostgresStorageStatus: (arg: TActorInput) => Promise<{
-    clickHouseConfigured: boolean;
-    auditLogGenerationDisabled: boolean;
-    auditLogStorageDisabled: boolean;
-    auditLogRowCount: number;
-  }>;
-  checkPostgresAuditLogVolumeMigrationAlert: () => Promise<void>;
 };
 
 interface BaseAuthData {
@@ -186,16 +116,5 @@ export type {
 };
 export type Actor = TAuditLogActorRecord;
 export type RequestActor = TAuditLogRequestActorRecord;
-
-export const filterableSecretEvents: EventType[] = [
-  EventType.GET_SECRET,
-  EventType.GET_SECRETS,
-  EventType.DELETE_SECRETS,
-  EventType.CREATE_SECRETS,
-  EventType.UPDATE_SECRETS,
-  EventType.CREATE_SECRET,
-  EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET
-];
 
 export type Event = TAuditLogEvent;

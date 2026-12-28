@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TCamundaConnection } from "@app/services/app-connection/camunda";
+import { TCamundaConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CamundaSyncListItemSchema, CamundaSyncSchema, CreateCamundaSyncSchema } from "./camunda-sync-schemas";
 

@@ -1,0 +1,55 @@
+---
+title: "Connect the Claude app to Agent Vault"
+sidebarTitle: "Claude app"
+description: "Let the Claude app use your Agent Vault MCP services without holding their credentials."
+---
+
+import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppOpenHome from "/snippets/agent-vault/AppOpenHome.mdx";
+import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
+
+The Claude app can use your Agent Vault [MCP services](/documentation/platform/agent-vault/mcp-servers) through your project's [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). You add the MCP gateway to the Claude app as a custom connector, then sign in to Infisical. The MCP gateway attaches each service's credential to the Claude app's requests, so the Claude app never holds the credentials. To connect Claude Code instead, follow [Claude Code with an MCP gateway](/documentation/platform/agent-vault/guides/claude-code).
+
+## Prerequisites
+
+<ul>
+  <AppPrereqs />
+  <li>A [Claude](https://claude.ai) account</li>
+</ul>
+
+## Connect the Claude app
+
+<Steps>
+  <Step>
+    <AppOpenHome />
+  </Step>
+  <Step>
+    On the **Apps** tab, select **Claude**. Copy the name and the MCP URL from the dialog.
+  </Step>
+  <Step>
+    In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**. Enter the name and paste the MCP URL.
+
+    <Note>
+      On a Team or Enterprise plan, an owner adds the connector in **Organization settings** > **Connectors**. Each member then selects **Connect** on the connector.
+    </Note>
+  </Step>
+  <Step>
+    Select **Continue** on each screen, then select **Add** and **Connect**. In the browser window that opens, sign in to Infisical and select **Allow Claude**.
+  </Step>
+  <Step>
+    Ask Claude to use one of your services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+  </Step>
+</Steps>
+
+<Check title="Connected">
+  Claude now calls your MCP services through Agent Vault. For each tool call, Agent Vault adds the service's credential and records the call in the [session logs](/documentation/platform/agent-vault/session-logs).
+</Check>
+
+## Troubleshooting
+
+<AppTroubleshooting />
+
+## Next steps
+
+<AppNextSteps />

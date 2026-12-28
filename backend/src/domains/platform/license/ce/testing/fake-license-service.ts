@@ -1,6 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { InstanceEntitlements, InstanceType, TInstanceEntitlementsRecord } from "../models/instance-entitlements";
 import { Plan, TPlanFeatures } from "../models/plan";
+import { ResourceLimits } from "../models/resource-limits";
 import { SeatUsage } from "../models/seat-usage";
 import { TLicenseService } from "../services/license/service";
 import { testFeatures } from "./test-features";
@@ -28,9 +29,16 @@ export class FakeLicenseService implements TLicenseService {
 
   refreshInstanceEntitlements = async () => undefined;
 
+  bindInstanceLicense = async () => undefined;
+
   getPlan = async (orgId: string) => {
     return Plan.restore(this.plans.get(orgId) ?? this.defaultPlan);
   };
+
+  getResourceLimits = async (orgId: string) =>
+    this.instance.instanceType === InstanceType.Cloud
+      ? ResourceLimits.fromPlan(await this.getPlan(orgId))
+      : ResourceLimits.none();
 
   // Each refreshPlan, in order, with the options it was given.
   refreshes: { orgId: string; options?: Parameters<TLicenseService["refreshPlan"]>[1] }[] = [];

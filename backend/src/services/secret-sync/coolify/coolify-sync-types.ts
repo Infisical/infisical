@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TCoolifyConnection } from "@app/services/app-connection/coolify";
+import { TCoolifyConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CoolifySyncListItemSchema, CoolifySyncSchema, CreateCoolifySyncSchema } from "./coolify-sync-schemas";
 

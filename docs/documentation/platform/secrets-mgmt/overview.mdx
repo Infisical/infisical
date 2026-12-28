@@ -5,6 +5,8 @@ sidebarTitle: "Secrets Management"
 icon: "key"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Secrets Management centralizes secrets such as API keys, database credentials, and application configuration. Teams eliminate hardcoded secrets, scope access by environment and path, and deliver secrets to applications and infrastructure through the CLI, SDKs, agents, Kubernetes, and CI/CD.
 
 <Tip>
@@ -15,20 +17,20 @@ Infisical Secrets Management centralizes secrets such as API keys, database cred
 
 Store a secret and deliver it to a running application:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Quickstart" icon="rocket" href="/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret">
     Add your secrets and deliver them to your stack in under 10 minutes.
   </Card>
   <Card title="Local development" icon="laptop" href="/documentation/guides/local-development">
     Run your app on your own machine and pull secrets from Infisical.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Manage secrets
 
 Work with secrets once they're in a project:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Organization" icon="folder-tree" href="/documentation/platform/secrets-mgmt/organization">
     Projects, folders, and referencing one secret from another.
   </Card>
@@ -53,13 +55,13 @@ Work with secrets once they're in a project:
   <Card title="Honey tokens" icon="package" href="/documentation/platform/honey-tokens/overview">
     Plant a decoy credential that alerts you the moment someone uses it.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Integrations
 
 Deliver secrets from your project to applications, infrastructure, and third-party stores:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Search all" icon="search" href="/integrations/overview">
     Search every integration, and learn what separates the three kinds.
   </Card>
@@ -72,4 +74,4 @@ Deliver secrets from your project to applications, infrastructure, and third-par
   <Card title="Secret Syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
     Every third-party store Infisical can push secrets to.
   </Card>
-</CardGroup>
+</Columns>

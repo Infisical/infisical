@@ -42,7 +42,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         After installation, you can verify that Certbot has been installed correctly by running:
 
-        ```bash
+        ```bash inline
         certbot --version
         ```
     </Step>
@@ -52,7 +52,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Stop your JBoss/WildFly server:
 
-        ```bash
+        ```bash inline
         sudo systemctl stop wildfly
         # or for older JBoss versions
         # sudo systemctl stop jboss
@@ -60,7 +60,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Run the following command to request a certificate from Infisical:
 
-        ```bash
+        ```bash inline
         sudo certbot certonly \
           --standalone \
           --server "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" \
@@ -94,7 +94,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Create a PKCS#12 keystore from the PEM files:
 
-        ```bash
+        ```bash inline
         sudo openssl pkcs12 -export \
           -out /opt/wildfly/standalone/configuration/keystore.p12 \
           -inkey /etc/letsencrypt/live/example.infisical.com/privkey.pem \
@@ -105,7 +105,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Set appropriate file permissions for security:
 
-        ```bash
+        ```bash inline
         sudo chown wildfly:wildfly /opt/wildfly/standalone/configuration/keystore.p12
         sudo chmod 600 /opt/wildfly/standalone/configuration/keystore.p12
         ```
@@ -122,7 +122,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Check that the certificate files were created by Certbot:
 
-        ```bash
+        ```bash inline
         sudo ls -la /etc/letsencrypt/live/example.infisical.com/
         ```
 
@@ -134,13 +134,13 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Verify the PKCS#12 keystore was created:
 
-        ```bash
+        ```bash inline
         sudo ls -la /opt/wildfly/standalone/configuration/keystore.p12
         ```
 
         Test the keystore contents (optional):
 
-        ```bash
+        ```bash inline
         sudo keytool -list -storetype PKCS12 -keystore /opt/wildfly/standalone/configuration/keystore.p12 -storepass changeit
         ```
 
@@ -152,7 +152,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         To test the renewal process without affecting your live certificates, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --dry-run
         ```
 
@@ -160,7 +160,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         For actual renewal, since JBoss/WildFly requires the standalone authenticator, you'll need to stop the server, perform the renewal, convert the certificate, and restart:
 
-        ```bash
+        ```bash inline
         # Stop JBoss/WildFly
         sudo systemctl stop wildfly
 
@@ -185,7 +185,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         To automate this process, you can create a renewal script. Create `/etc/letsencrypt/renewal-hooks/deploy/jboss-renewal.sh`:
 
-        ```bash
+        ```bash inline
         #!/bin/bash
         # JBoss/WildFly certificate renewal hook
 
@@ -211,7 +211,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
         Make the hook executable:
 
-        ```bash
+        ```bash inline
         sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/jboss-renewal.sh
         ```
 
@@ -224,7 +224,7 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="NGINX with Certbot" icon="server" href="/documentation/platform/pki/guides/applications/nginx-certbot">
     Set up ACME for NGINX web servers.
   </Card>
@@ -237,4 +237,4 @@ Set up automatic TLS certificates for your [JBoss](https://www.jboss.org/)/[Wild
   <Card title="ACME Enrollment" icon="bot" href="/documentation/platform/pki/applications/enrollment-methods/acme">
     Learn more about ACME enrollment configuration.
   </Card>
-</CardGroup>
+</Columns>

@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { KeeperCommandError } from "@app/services/app-connection/keeper";
+import { KeeperCommandError } from "@app/domains/platform/app-connections/ce/module";
 
 import { SecretSyncError } from "../secret-sync-errors";
 import { TSecretSyncPayload } from "../secret-sync-payload";

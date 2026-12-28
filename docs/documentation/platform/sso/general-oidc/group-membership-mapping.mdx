@@ -5,8 +5,8 @@ description: "Learn how to sync OIDC group members to matching groups in Infisic
 ---
 
 You can have Infisical automatically sync group
-memberships between your OIDC provider and Infisical by configuring a `groups` claim on your provider tokens.
-When a user logs in via OIDC, they will be added to Infisical groups that are present in their OIDC `groups` claim,
+memberships between your OIDC provider and Infisical by configuring a groups claim on your provider tokens.
+When a user logs in via OIDC, they will be added to Infisical groups that are present in their OIDC groups claim,
 and removed from any Infisical groups not present in the claim.
 
 <Info>
@@ -24,12 +24,12 @@ and removed from any Infisical groups not present in the claim.
 
 <Steps>
     <Step title="Configure a groups claim in your OIDC provider">
-       To enable OIDC Group Membership Mapping, you must configure a `groups` claim in your OIDC provider.
+       To enable OIDC Group Membership Mapping, you must configure a claim in your OIDC provider that lists the user's group names.
 
-        Add a `groups` property with a list of the user's OIDC group names to your token.
+        Infisical reads the claim named `groups` by default. The claim can be a list of strings or a single string.
 
         Example of expected token payload:
-        ```json
+        ```json inline
         {
             // "email": "john@provider.com",
             // "given_name": "John",
@@ -53,3 +53,18 @@ and removed from any Infisical groups not present in the claim.
         ![OIDC general synced users](/images/sso/keycloak-oidc/group-membership-mapping/synced-users.png)
     </Step>
 </Steps>
+
+## Groups claim and additional scopes
+
+If your identity provider names the claim something other than `groups`, or only releases it under a custom scope, change these settings in the OIDC configuration. To find them, go to the **Single Sign-On (SSO)** page, select the **General** tab, and open the OIDC configuration. Then expand **Advanced**.
+
+- **Groups claim**: the name of the claim that lists the user's groups (defaults to `groups`)
+- **Additional scopes**: scopes that Infisical requests in addition to `openid`, `profile`, and `email` (up to 20)
+
+Infisical reads the groups claim from the ID token. If the ID token doesn't include the claim, Infisical reads it from the identity provider's userinfo endpoint. If the userinfo request fails, the sign-in stops and the user's group memberships stay as they were.
+
+<Note>
+    Changing **Additional scopes** turns off **Enforce OIDC SSO**, the same as changing the provider's endpoints. You can turn it back on after someone signs in through OIDC again.
+</Note>
+
+To set these fields through the API, use `groupsClaimName` and `additionalScopes` in the [Create OIDC config](/api-reference/endpoints/organizations/oidc-sso/create-oidc-config) and [Update OIDC config](/api-reference/endpoints/organizations/oidc-sso/update-oidc-config) endpoints.

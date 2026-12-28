@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { HumanitecSyncScope } from "@app/services/secret-sync/humanitec/humanitec-sync-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
@@ -53,7 +53,7 @@ export const UpdateHumanitecSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const HumanitecSyncListItemSchema = z
   .object({
     name: z.literal("Humanitec"),
-    connection: z.literal(AppConnection.Humanitec),
+    connection: z.literal(AppConnectionProvider.Humanitec),
     destination: z.literal(SecretSync.Humanitec),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

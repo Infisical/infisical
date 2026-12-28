@@ -7,14 +7,17 @@ import { z } from "zod";
 
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { TSecretScanningV2DALFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-dal";
 import {
   SecretScanningDataSource,
   SecretScanningFindingSeverity,
   SecretScanningFindingStatus,
+  SecretScanningScanStatus,
   SecretScanningScanTrigger
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   convertPatchLineToFileLineNumber,
+  getScannerVersion,
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
@@ -146,7 +149,7 @@ export const isGitHubPullRequestScanPayload = (
 // A commit's files are paginated; one response alone holds only the first page of them.
 const listCommitFiles = async (
   octokit: TGitHubOctokit,
-  { owner, repo, sha }: { owner: string; repo: string; sha: string }
+  { owner, repo, sha, skipMergeCommits }: { owner: string; repo: string; sha: string; skipMergeCommits?: boolean }
 ) => {
   const files: NonNullable<Awaited<ReturnType<TGitHubOctokit["repos"]["getCommit"]>>["data"]["files"]> = [];
   let parentSha: string | null = null;
@@ -156,15 +159,22 @@ const listCommitFiles = async (
     const { data } = await octokit.repos.getCommit({ owner, repo, ref: sha, per_page: COMMIT_FILES_PER_PAGE, page });
     const pageFiles = data.files ?? [];
 
-    // GitHub diffs a merge commit's files against its first parent.
-    if (page === 1) parentSha = data.parents?.length ? data.parents[0].sha : null;
+    if (page === 1) {
+      // A push payload doesn't say which commits are merges, so the first page is the earliest a skip can be decided.
+      if (skipMergeCommits && (data.parents?.length ?? 0) > 1) {
+        return { files: [], parentSha: null, isComplete: true, isSkippedMergeCommit: true };
+      }
+
+      // GitHub diffs a merge commit's files against its first parent.
+      parentSha = data.parents?.length ? data.parents[0].sha : null;
+    }
 
     files.push(...pageFiles);
 
     if (pageFiles.length < COMMIT_FILES_PER_PAGE) break;
   }
 
-  return { files, parentSha, isComplete: files.length < COMMIT_MAX_LISTED_FILES };
+  return { files, parentSha, isComplete: files.length < COMMIT_MAX_LISTED_FILES, isSkippedMergeCommit: false };
 };
 
 class MissingPatchFileTooLargeError extends Error {}
@@ -319,7 +329,8 @@ export const scanGitHubCommitsAndGetFindings = async ({
   resourceName,
   commits,
   configPath,
-  failOnUnreadableFiles
+  failOnUnreadableFiles,
+  skipMergeCommits
 }: {
   octokit: TGitHubOctokit;
   repositoryFullName: string;
@@ -327,17 +338,31 @@ export const scanGitHubCommitsAndGetFindings = async ({
   commits: TGitHubCommitToScan[];
   configPath?: string;
   failOnUnreadableFiles?: boolean;
-}): Promise<{ findings: TFindingsPayload; oversizedFiles: TGitHubOversizedFile[]; truncatedCommitShas: string[] }> => {
+  skipMergeCommits?: boolean;
+}): Promise<{
+  findings: TFindingsPayload;
+  oversizedFiles: TGitHubOversizedFile[];
+  truncatedCommitShas: string[];
+  skippedMergeCommitShas: string[];
+}> => {
   const { owner, repo } = splitRepositoryFullName(repositoryFullName);
 
   const filesToScan: TGitHubFileToScan[] = [];
   const findings: TFindingsPayload = [];
   const oversizedFiles: TGitHubOversizedFile[] = [];
   const truncatedCommitShas: string[] = [];
+  const skippedMergeCommitShas: string[] = [];
 
   for (const commit of commits) {
     // eslint-disable-next-line no-await-in-loop
-    const { files, parentSha, isComplete } = await listCommitFiles(octokit, { owner, repo, sha: commit.sha });
+    const { files, parentSha, isComplete, isSkippedMergeCommit } = await listCommitFiles(octokit, {
+      owner,
+      repo,
+      sha: commit.sha,
+      skipMergeCommits
+    });
+
+    if (isSkippedMergeCommit) skippedMergeCommitShas.push(commit.sha);
 
     if (!isComplete) {
       truncatedCommitShas.push(commit.sha);
@@ -394,7 +419,7 @@ export const scanGitHubCommitsAndGetFindings = async ({
 
   findings.push(...(await scanGitHubFilesAndGetFindings(filesToScan, resourceName, configPath)));
 
-  return { findings, oversizedFiles, truncatedCommitShas };
+  return { findings, oversizedFiles, truncatedCommitShas, skippedMergeCommitShas };
 };
 
 // Compares against the exact head the check was created for, so commits pushed after it are left to their own check.
@@ -404,7 +429,7 @@ const listPullRequestCommits = async (
 ) => {
   const { owner, repo } = splitRepositoryFullName(repositoryFullName);
 
-  const commits: TGitHubCommitToScan[] = [];
+  const commits: (TGitHubCommitToScan & { isMergeCommit: boolean })[] = [];
   let totalCommits = 0;
 
   for (let page = 1; page <= COMPARE_COMMITS_MAX_PAGES; page += 1) {
@@ -425,7 +450,8 @@ const listPullRequestCommits = async (
         authorName: commit.commit.author?.name ?? "",
         authorEmail: commit.commit.author?.email ?? "",
         date: commit.commit.author?.date ?? "",
-        message: commit.commit.message
+        message: commit.commit.message,
+        isMergeCommit: commit.parents.length > 1
       }))
     );
 
@@ -441,24 +467,106 @@ const listPullRequestCommits = async (
   return { commits, totalCommits };
 };
 
+/**
+ * The commits the previous check listed, by repeating its own comparison. Only these count as scanned: a commit that is
+ * merely reachable from the previous head may have been on the base then, and joins the pull request when its base
+ * changes. Returns null when GitHub can't list all of them, such as when the previous head no longer exists, so the
+ * caller scans the whole pull request instead.
+ */
+const listPreviousCheckCommits = async (
+  octokit: TGitHubOctokit,
+  { repositoryFullName, baseSha, headSha }: { repositoryFullName: string; baseSha: string; headSha: string }
+) => {
+  try {
+    const { commits, totalCommits } = await listPullRequestCommits(octokit, { repositoryFullName, baseSha, headSha });
+
+    return commits.length >= totalCommits ? new Set(commits.map(({ sha }) => sha)) : null;
+  } catch (error) {
+    // Any other failure, such as a rate limit, fails the scan like the rest of its requests would.
+    const { status } = error as { status?: number };
+    if (status !== 404 && status !== 422) throw error;
+
+    logger.info(
+      `secretScanningV2PullRequestScan: GitHub - can't list the previous check's commits, scanning the whole pull request [repository=${repositoryFullName}] [baseSha=${baseSha}] [headSha=${headSha}]`
+    );
+    return null;
+  }
+};
+
+// Null when the scanner's version is unknown, since results from another version can't be reused.
+const getScanSettingsDigest = async ({
+  skipMergeCommits,
+  configPath
+}: {
+  skipMergeCommits: boolean;
+  configPath?: string;
+}) => {
+  const scannerVersion = await getScannerVersion();
+  if (!scannerVersion) return null;
+
+  return crypto.nativeCrypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        scannerVersion,
+        skipMergeCommits,
+        config: configPath ? await readFile(configPath, "utf8") : null
+      })
+    )
+    .digest("hex");
+};
+
 export const scanGitHubPullRequest = async ({
   payload,
   resourceName,
   configPath,
+  skipMergeCommits,
   instanceConfigService
 }: {
   payload: TGitHubPullRequestScanPayload;
   resourceName: string;
   configPath?: string;
+  skipMergeCommits: boolean;
   instanceConfigService: TInstanceConfigService;
 }): Promise<TSecretScanningRealtimeScanFindings> => {
   const octokit = await getGitHubRadarInstallationOctokit(payload.installationId, instanceConfigService);
+  const scanSettingsDigest = await getScanSettingsDigest({ skipMergeCommits, configPath });
 
-  const { commits, totalCommits } = await listPullRequestCommits(octokit, {
+  const { commits: listedCommits, totalCommits } = await listPullRequestCommits(octokit, {
     repositoryFullName: payload.repository.full_name,
     baseSha: payload.pullRequest.baseSha,
     headSha: payload.pullRequest.headSha
   });
+
+  const commitsToScan = skipMergeCommits ? listedCommits.filter(({ isMergeCommit }) => !isMergeCommit) : listedCommits;
+
+  // The previous check scanned its commits the same way, so the ones it listed don't need scanning again.
+  const { previousScan } = payload;
+  const previousCheckCommits =
+    scanSettingsDigest && previousScan?.scanSettingsDigest === scanSettingsDigest
+      ? await listPreviousCheckCommits(octokit, {
+          repositoryFullName: payload.repository.full_name,
+          baseSha: previousScan.baseSha,
+          headSha: previousScan.headSha
+        })
+      : null;
+
+  const commits = previousCheckCommits
+    ? commitsToScan.filter(({ sha }) => !previousCheckCommits.has(sha))
+    : commitsToScan;
+  const coveredCommitShas = new Set(
+    previousCheckCommits ? commitsToScan.filter(({ sha }) => previousCheckCommits.has(sha)).map(({ sha }) => sha) : []
+  );
+  // A fingerprint starts with the commit its location was found in.
+  const covered =
+    previousScan && previousCheckCommits
+      ? {
+          commitShas: [...coveredCommitShas],
+          fingerprints: previousScan.fingerprints.filter((fingerprint) =>
+            coveredCommitShas.has(fingerprint.split(":")[0])
+          )
+        }
+      : undefined;
 
   const { findings, oversizedFiles, truncatedCommitShas } = await scanGitHubCommitsAndGetFindings({
     octokit,
@@ -471,7 +579,15 @@ export const scanGitHubPullRequest = async ({
 
   return {
     findings,
-    details: { scannedCommitCount: commits.length, totalCommitCount: totalCommits, oversizedFiles, truncatedCommitShas }
+    details: {
+      scannedCommitCount: commits.length,
+      totalCommitCount: totalCommits,
+      skippedMergeCommitCount: listedCommits.length - commitsToScan.length,
+      covered,
+      oversizedFiles,
+      truncatedCommitShas,
+      scanSettingsDigest: scanSettingsDigest ?? undefined
+    }
   };
 };
 
@@ -581,6 +697,35 @@ export const getLatestPullRequestCheckRunExternalId = async ({
   return data.check_runs.length ? data.check_runs[0].external_id : null;
 };
 
+// `latest` returns only the newest of our check runs on the commit, so a re-run's replaces the one it re-ran.
+const getLatestPullRequestCheckRunExternalIdForCommit = async ({
+  installationId,
+  repositoryFullName,
+  commitSha,
+  instanceConfigService
+}: {
+  installationId: string;
+  repositoryFullName: string;
+  commitSha: string;
+  instanceConfigService: TInstanceConfigService;
+}) => {
+  const octokit = await getGitHubRadarInstallationOctokit(installationId, instanceConfigService);
+  const { INF_APP_CONNECTION_GITHUB_RADAR_APP_ID } = await instanceConfigService.getOverridableEnv();
+  const { owner, repo } = splitRepositoryFullName(repositoryFullName);
+
+  const { data } = await octokit.checks.listForRef({
+    owner,
+    repo,
+    ref: commitSha,
+    check_name: GITHUB_PULL_REQUEST_CHECK_NAME,
+    app_id: Number(INF_APP_CONNECTION_GITHUB_RADAR_APP_ID),
+    filter: "latest",
+    per_page: 1
+  });
+
+  return data.check_runs.length ? data.check_runs[0].external_id : null;
+};
+
 export const startPullRequestCheckRun = async ({
   installationId,
   repositoryFullName,
@@ -667,6 +812,8 @@ export const getPullRequestScanCheckRunResult = ({
   findings: allFindings,
   scannedCommitCount,
   totalCommitCount,
+  skippedMergeCommitCount = 0,
+  coveredCommitCount = 0,
   oversizedFiles = [],
   truncatedCommitShas = [],
   findingsUrl
@@ -674,13 +821,21 @@ export const getPullRequestScanCheckRunResult = ({
   findings: (TCheckRunFinding & { id?: string; status?: string | null })[];
   scannedCommitCount: number;
   totalCommitCount: number;
+  skippedMergeCommitCount?: number;
+  coveredCommitCount?: number;
   oversizedFiles?: TGitHubOversizedFile[];
   truncatedCommitShas?: string[];
   findingsUrl?: string;
 }): TPullRequestCheckRunResult => {
+  const listedCommitCount = scannedCommitCount + skippedMergeCommitCount + coveredCommitCount;
+  // Neither a skipped merge commit (the data source's setting) nor one an earlier check scanned is a limit, so neither
+  // makes the check neutral.
+  const mergeCommitNote = skippedMergeCommitCount
+    ? `Skipped ${skippedMergeCommitCount} merge commit(s), as this data source is set not to scan merge commits.`
+    : "";
   const truncationNote = [
-    scannedCommitCount < totalCommitCount
-      ? `This pull request has ${totalCommitCount} commits. Infisical scanned the first ${scannedCommitCount}; later commits were not scanned.`
+    listedCommitCount < totalCommitCount
+      ? `This pull request has ${totalCommitCount} commits, and GitHub lists only the first ${listedCommitCount}, so later commits were not scanned.`
       : "",
     truncatedCommitShas.length
       ? `${truncatedCommitShas.length} commit(s) change more than ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files, more than GitHub lists. Infisical scanned the first ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files of each: ${truncatedCommitShas.map((sha) => sha.slice(0, 7)).join(", ")}.`
@@ -709,6 +864,7 @@ export const getPullRequestScanCheckRunResult = ({
       title: `${skippedCount} secret(s) skipped`,
       summary: [
         `Found ${skippedCount} secret(s) in the commits of this pull request, all marked as false positives or ignored in Infisical.`,
+        mergeCommitNote,
         truncationAlert
       ]
         .filter(Boolean)
@@ -724,7 +880,9 @@ export const getPullRequestScanCheckRunResult = ({
         title: oversizedFiles.length
           ? `No secrets found, ${oversizedFiles.length} file(s) not scanned`
           : "Scan incomplete",
-        summary: `No secrets found in the scanned commits.\n\n${truncationAlert}`,
+        summary: ["No secrets found in the scanned commits.", mergeCommitNote, truncationAlert]
+          .filter(Boolean)
+          .join("\n\n"),
         oversizedFiles
       };
     }
@@ -732,7 +890,7 @@ export const getPullRequestScanCheckRunResult = ({
     return {
       conclusion: "success",
       title: "No secrets found",
-      summary: `Scanned ${scannedCommitCount} commit(s) in this pull request. No secrets found.`
+      summary: ["No secrets found in the commits of this pull request.", mergeCommitNote].filter(Boolean).join("\n\n")
     };
   }
 
@@ -740,6 +898,7 @@ export const getPullRequestScanCheckRunResult = ({
     `Found ${secretCount} secret(s) in the commits of this pull request. Rotate each secret, then remove it from the pull request's history.`,
     "If the findings are false positives or safe to ignore, use Skip: False positive or Skip: Ignore above to mark them in Infisical and re-run this check. To stop a value from being reported anywhere, add it to the allowlist in your Infisical secret scanning configuration.",
     skippedCount ? `${skippedCount} more secret(s) were marked as false positives or ignored in Infisical.` : "",
+    mergeCommitNote,
     truncationAlert
   ]
     .filter(Boolean)
@@ -915,12 +1074,24 @@ export const createPullRequestScanReport = ({
         );
       }
     },
-    getCompletedScanMetadata: ({ findings }) =>
+    getCompletedScanMetadata: ({ findings, details }) =>
       ({
         ...metadata,
-        findingIds: [...new Set(findings.map((finding) => finding.id))]
+        findingIds: [...new Set(findings.map((finding) => finding.id))],
+        ...(details?.scanSettingsDigest && {
+          scanSettingsDigest: details.scanSettingsDigest,
+          fingerprints: findings.map(({ fingerprint }) => fingerprint),
+          // A later check skips this one's commits only if it scanned all of them in full.
+          isComplete:
+            !details.truncatedCommitShas.length &&
+            !details.oversizedFiles.length &&
+            details.scannedCommitCount +
+              (details.skippedMergeCommitCount ?? 0) +
+              (details.covered?.commitShas.length ?? 0) >=
+              details.totalCommitCount
+        })
       }) satisfies TGitHubPullRequestScanMetadata,
-    // Judged on every finding in the pull request's commits, including ones an earlier push scan saved first.
+    // Judged on every finding in the pull request's commits, including ones an earlier push scan or check saved first.
     complete: ({ findings, details }) =>
       tryCompletePullRequestCheckRun({
         ...target,
@@ -928,6 +1099,8 @@ export const createPullRequestScanReport = ({
           findings,
           scannedCommitCount: details?.scannedCommitCount ?? 0,
           totalCommitCount: details?.totalCommitCount ?? 0,
+          skippedMergeCommitCount: details?.skippedMergeCommitCount,
+          coveredCommitCount: details?.covered?.commitShas.length,
           oversizedFiles: details?.oversizedFiles,
           truncatedCommitShas: details?.truncatedCommitShas,
           findingsUrl
@@ -939,6 +1112,39 @@ export const createPullRequestScanReport = ({
         result: getPullRequestScanFailedCheckRunResult(reason, isTimedOut ? "timed_out" : "failure")
       }),
     cancel: () => tryCompletePullRequestCheckRun({ ...target, result: PULL_REQUEST_SCAN_CANCELLED_CHECK_RUN_RESULT })
+  };
+};
+
+// A check builds only on a completed check of the same pull request that scanned every commit it listed. A check saved
+// before it recorded the locations it matched isn't built on.
+export const findPreviousPullRequestScan = async (
+  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans">,
+  { scanId, resourceId, pullRequestNumber }: { scanId: string; resourceId: string; pullRequestNumber: number }
+): Promise<TGitHubPullRequestScanPayload["previousScan"]> => {
+  if (!z.string().uuid().safeParse(scanId).success) return undefined;
+
+  const scan = await secretScanningV2DAL.scans.findById(scanId);
+  const metadata = GitHubPullRequestScanMetadataSchema.safeParse(scan?.metadata);
+
+  if (
+    !scan ||
+    scan.resourceId !== resourceId ||
+    scan.trigger !== SecretScanningScanTrigger.PullRequest ||
+    scan.status !== SecretScanningScanStatus.Completed ||
+    !metadata.success ||
+    metadata.data.pullRequestNumber !== pullRequestNumber ||
+    !metadata.data.isComplete ||
+    !metadata.data.scanSettingsDigest ||
+    !metadata.data.fingerprints
+  ) {
+    return undefined;
+  }
+
+  return {
+    baseSha: metadata.data.baseSha,
+    headSha: metadata.data.headSha,
+    scanSettingsDigest: metadata.data.scanSettingsDigest,
+    fingerprints: metadata.data.fingerprints
   };
 };
 
@@ -960,13 +1166,16 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
     repository,
     pullRequest,
     isFromFork,
-    expectedResourceId
+    expectedResourceId,
+    previousCheck
   }: {
     installationId: number;
     repository: Pick<Repository, "id" | "full_name">;
     pullRequest: TGitHubPullRequestScanPayload["pullRequest"];
     isFromFork?: boolean;
     expectedResourceId?: string;
+    // The check this one can build on: the scan of a re-run check, or our check on the pull request's previous head.
+    previousCheck?: { scanId: string } | { headSha: string };
   }) => {
     const logDetails = `[installationId=${installationId}] [repository=${repository.full_name}] [pullRequest=${pullRequest.number}] [headSha=${pullRequest.headSha}]`;
 
@@ -1053,6 +1262,34 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         ? `${SITE_URL}/organizations/${orgId}/secret-scanning/findings?resourceId=${resource.id}`
         : undefined;
 
+    // Looked up before the check run exists, since nothing would close the check if this failed after it. Without a
+    // previous check, the whole pull request is scanned.
+    let previousScan: TGitHubPullRequestScanPayload["previousScan"];
+    try {
+      const previousScanId =
+        previousCheck && "headSha" in previousCheck
+          ? await getLatestPullRequestCheckRunExternalIdForCommit({
+              installationId: String(installationId),
+              repositoryFullName: repository.full_name,
+              commitSha: previousCheck.headSha,
+              instanceConfigService
+            })
+          : previousCheck?.scanId;
+
+      previousScan = previousScanId
+        ? await findPreviousPullRequestScan(secretScanningV2DAL, {
+            scanId: previousScanId,
+            resourceId: resource.id,
+            pullRequestNumber: pullRequest.number
+          })
+        : undefined;
+    } catch (error) {
+      logger.warn(
+        error,
+        `secretScanningV2PullRequestEvent: GitHub - could not find the previous check, scanning the whole pull request ${logDetails}`
+      );
+    }
+
     let checkRunId: number;
     try {
       checkRunId = await createPullRequestCheckRun({
@@ -1076,7 +1313,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
       repository: { id: repository.id, full_name: repository.full_name },
       pullRequest,
       checkRunId,
-      findingsUrl
+      findingsUrl,
+      previousScan
     };
 
     await queueReportedRealtimeScan({
@@ -1128,7 +1366,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         baseSha: metadata.data.baseSha,
         headSha: metadata.data.headSha
       },
-      expectedResourceId: previousScan.resourceId
+      expectedResourceId: previousScan.resourceId,
+      previousCheck: { scanId: previousScan.id }
     });
   };
 
@@ -1302,7 +1541,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         baseSha: metadata.data.baseSha,
         headSha: metadata.data.headSha
       },
-      expectedResourceId: resource.id
+      expectedResourceId: resource.id,
+      previousCheck: { scanId: previousScan.id }
     });
   };
 
@@ -1314,7 +1554,8 @@ export const processGitHubPullRequestEvent: TSecretScanningFactoryProcessEvent<T
         installationId,
         repository,
         pullRequest: event.pullRequest,
-        isFromFork: event.isFromFork
+        isFromFork: event.isFromFork,
+        previousCheck: event.previousHeadSha ? { headSha: event.previousHeadSha } : undefined
       });
     case GitHubPullRequestEvent.CheckRunRerequested:
       return rerunPullRequestScan({

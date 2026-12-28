@@ -1,11 +1,18 @@
-/* eslint-disable no-nested-ternary */
-/* eslint-disable no-bitwise */
 import * as x509 from "@peculiar/x509";
 import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
-import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType } from "@app/db/schemas";
+import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType, ResourceType } from "@app/db/schemas";
+import {
+  PkiResourcePermissionActions,
+  TCertManagerService,
+  TPkiResourcePermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+/* eslint-disable no-nested-ternary */
+/* eslint-disable no-bitwise */
+import { ReadFrom } from "@app/domains/lib/data-access";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -21,12 +28,14 @@ import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services
 import { assertCrossSignedCertsAllowSubCa } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
+import { createSerialNumber, keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import {
   exportPqcKeyToDer,
   exportPqcKeyToPem,
   getPqcCrypto,
+  isCompositeAlgorithm,
   isPqcAlgorithm,
   isPqcCryptoKey
 } from "@app/lib/crypto/pqc";
@@ -38,6 +47,8 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
 import { TPkiCollectionItemDALFactory } from "@app/services/pki-collection/pki-collection-item-dal";
+import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
+import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -48,15 +59,33 @@ import {
   PKI_TEXT_COLUMN_MAX_LENGTH,
   SUPPORTED_GENERAL_NAME_TYPES
 } from "../../certificate-common/certificate-constants";
-import { parseCsr } from "../../certificate-common/certificate-csr-utils";
+import {
+  assertCsrKeyIssuable,
+  parseCsr,
+  resolvePublicKeyAlgorithmName
+} from "../../certificate-common/certificate-csr-utils";
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
-import { validatePqcLicense } from "../../certificate-common/certificate-utils";
+import { assertCaKeyCanSignWithAlgorithm } from "../../certificate-common/certificate-issuance-utils";
+import { recordNewCertificateQuotaKey } from "../../certificate-common/certificate-quota-fns";
+import {
+  assertCaCanIssueKeyAlgorithm,
+  assertCompositeAlgorithmAvailable,
+  assertKeyIssuable,
+  assertSignatureOnlyKeyUsages,
+  validateCertificateRequestLicense,
+  validatePqcLicense
+} from "../../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../../certificate-common/pki-org-scope-fns";
 import { TCertificateProfileDALFactory } from "../../certificate-profile/certificate-profile-dal";
 import { TCertificateTemplateDALFactory } from "../../certificate-template/certificate-template-dal";
 import { validateCertificateDetailsAgainstTemplate } from "../../certificate-template/certificate-template-fns";
-import { extractCertificateFields } from "../../certificate/certificate-fns";
+import {
+  assertSignatureAlgorithmsMatch,
+  extractCertificateAlgorithms,
+  extractCertificateFields,
+  findNonCompositeCertificate
+} from "../../certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "../../certificate/certificate-secret-dal";
 import {
   CertExtendedKeyUsage,
@@ -99,7 +128,6 @@ import {
   buildCrlDistributionPointUrls,
   buildOcspResponderUrl,
   createDistinguishedName,
-  createSerialNumber,
   deleteCaAndReleaseExternalKey,
   expandInternalCa,
   extractDnParts,
@@ -109,9 +137,9 @@ import {
   getInternalCaExpiredAt,
   getIssuedCaCertChain,
   isCaCrlAllowed,
-  keyAlgorithmToAlgCfg,
   nextCrlNumber,
   rebuildCaCrlAfterChange,
+  retypeSubjectName,
   signatureAlgorithmToAlgCfg,
   validateImportedCertificate
 } from "../certificate-authority-fns";
@@ -140,11 +168,13 @@ import {
 } from "./internal-certificate-authority-types";
 
 type TInternalCertificateAuthorityServiceFactoryDep = {
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
     | "primaryNode"
     | "create"
+    | "find"
     | "findById"
     | "updateById"
     | "delete"
@@ -181,6 +211,8 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   projectPermissionService: TProjectPermissionService;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caSigningConfigDAL: Pick<TCaSigningConfigDALFactory, "findByCaId" | "create" | "deleteById" | "transaction">;
@@ -188,13 +220,28 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
     TCaKeySourceServiceFactory,
     "createKey" | "buildSigner" | "describeKey" | "prepareKeyReleases"
   >;
-  keyStore: Pick<TKeyStoreFactory, "acquireLock">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "deleteItem">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  certManagerService: TCertManagerService;
 };
 
 export type TInternalCertificateAuthorityServiceFactory = ReturnType<typeof internalCertificateAuthorityServiceFactory>;
 
+const assertCompositeChainHasNoClassicalAncestors = (
+  keyAlgorithm: string,
+  ancestorCertObjs: x509.X509Certificate[]
+) => {
+  if (!isCompositeAlgorithm(keyAlgorithm)) return;
+  const classicalAncestor = findNonCompositeCertificate(ancestorCertObjs);
+  if (classicalAncestor) {
+    throw new BadRequestError({
+      message: `A composite certificate authority can't use this chain, because '${classicalAncestor.certObj.subject}' in it uses ${classicalAncestor.keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
+    });
+  }
+};
+
 export const internalCertificateAuthorityServiceFactory = ({
+  alertLifecycleService,
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateAuthorityCrossSignedCertDAL,
@@ -212,13 +259,38 @@ export const internalCertificateAuthorityServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   projectPermissionService,
+  pkiResourcePermissionService,
+  pkiResourceAccessService,
   licenseService,
   usageMeteringService,
   caSigningConfigDAL,
   caKeySourceService,
   keyStore,
-  auditLogService
+  auditLogService,
+  certManagerService
 }: TInternalCertificateAuthorityServiceFactoryDep) => {
+  const $assertCaAccess = ({
+    actor,
+    ca,
+    action,
+    deniedMessage
+  }: {
+    actor: TActorContext;
+    ca: { id: string; projectId: string; name: string };
+    action: PkiResourcePermissionActions;
+    deniedMessage?: string;
+  }) =>
+    assertPkiResourceAccess({
+      pkiResourcePermissionService,
+      actor,
+      projectId: ca.projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: ca.id,
+      resourceName: ca.name,
+      action,
+      deniedMessage
+    });
+
   const $validatePqcLicense = (keyAlgorithm: string, projectId: string) =>
     validatePqcLicense({ keyAlgorithm, projectId, projectDAL, licenseService });
 
@@ -271,43 +343,6 @@ export const internalCertificateAuthorityServiceFactory = ({
   // PQC root CAs also need digitalSignature per FIPS 204/205
   const PQC_ROOT_CA_KEY_USAGES = ROOT_CA_KEY_USAGES | x509.KeyUsageFlags.digitalSignature;
   const INTERMEDIATE_CA_KEY_USAGES = ROOT_CA_KEY_USAGES | x509.KeyUsageFlags.digitalSignature;
-
-  const $getSignatureKeyFamily = (sigAlg: string): string => {
-    if (sigAlg.startsWith("ML-DSA")) return "ML-DSA";
-    if (sigAlg.startsWith("SLH-DSA")) return "SLH-DSA";
-    return sigAlg.split("-")[0];
-  };
-
-  const $checkSignature = (caKeyAlg: string, requestedKeyType: string, signatureAlgorithm?: string) => {
-    const isRsaCa = caKeyAlg.startsWith("RSA");
-    const isEcdsaCa = caKeyAlg.startsWith("EC") || caKeyAlg.startsWith("ECDSA");
-    const isMlDsaCa = caKeyAlg.startsWith("ML-DSA");
-    const isSlhDsaCa = caKeyAlg.startsWith("SLH-DSA");
-
-    let caSupports = "unknown";
-    if (isRsaCa) caSupports = "RSA";
-    else if (isEcdsaCa) caSupports = "ECDSA";
-    else if (isMlDsaCa) caSupports = "ML-DSA";
-    else if (isSlhDsaCa) caSupports = "SLH-DSA";
-
-    // PQC: exact variant match required (ML-DSA-44 CA can only sign with ML-DSA-44)
-    if ((isMlDsaCa || isSlhDsaCa) && signatureAlgorithm) {
-      if (signatureAlgorithm !== caKeyAlg) {
-        throw new BadRequestError({
-          message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
-        });
-      }
-      return;
-    }
-
-    const isRequestValid = (requestedKeyType === "RSA" && isRsaCa) || (requestedKeyType === "ECDSA" && isEcdsaCa);
-
-    if (!isRequestValid) {
-      throw new BadRequestError({
-        message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
-      });
-    }
-  };
 
   /**
    * Validates CA path length constraints and creates the BasicConstraints extension.
@@ -436,6 +471,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     await $validatePqcLicense(keyAlgorithm, projectId);
+    assertCompositeAlgorithmAvailable(keyAlgorithm);
 
     // Enforced here rather than only in certificateAuthorityService.createCertificateAuthority: the
     // POST /cert-manager/ca route calls this method directly, so a check that only sat there was
@@ -483,7 +519,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       country,
       province,
       locality
-    });
+    }).toString();
 
     // The composed DN is persisted in a varchar(255) column, so bounding each subject attribute on its
     // own is not enough — the escaped RFC 4514 string has to fit too.
@@ -568,6 +604,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
       let rootCertMaterial: { encryptedCertificate: Buffer; encryptedCertificateChain: Buffer } | undefined;
       if (type === InternalCaType.ROOT && notAfter) {
+        // Signed from the stored DN text, as renewal and the other CA paths sign it, so they all agree.
         const cert = await caSigner.createCertificate({
           subject: dn,
           issuer: dn,
@@ -694,6 +731,18 @@ export const internalCertificateAuthorityServiceFactory = ({
           tx
         );
 
+        const creatorActor = dto.isInternal ? dto.creatorActor : dto.actor;
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: creatorActor.org.id,
+            projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: ca.id,
+            actor: creatorActor
+          },
+          tx
+        );
+
         return certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       });
 
@@ -715,15 +764,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     return expandInternalCa(ca);
@@ -737,28 +781,36 @@ export const internalCertificateAuthorityServiceFactory = ({
     caId,
     status,
     name,
-    hasDeleteProtection,
+    hasDeleteProtection: requestedDeleteProtection,
     crlDistributionPointUrls,
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
     crlValidityDays,
     ...dto
   }: TUpdateCaDTO) => {
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, certificateAuthorityDAL.primaryNode());
+
+    // An unchanged value is never written, so a caller without ManageDeleteProtection can't undo an Admin's change
+    // made after this read.
+    const hasDeleteProtection =
+      requestedDeleteProtection !== undefined && requestedDeleteProtection !== ca.hasDeleteProtection
+        ? requestedDeleteProtection
+        : undefined;
 
     if (!dto.isInternal) {
       await $assertCaInActorOrg(ca, caId, dto.actor.org.id);
-      const permission = await projectPermissionService.getProjectPermission({
+      await $assertCaAccess({
         actor: dto.actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
+        ca,
+        action: PkiResourcePermissionActions.Edit
       });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.Edit,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
-      });
+      if (hasDeleteProtection !== undefined) {
+        await $assertCaAccess({
+          actor: dto.actor,
+          ca,
+          action: PkiResourcePermissionActions.ManageDeleteProtection
+        });
+      }
     }
 
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
@@ -844,16 +896,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Delete,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Delete
     });
 
     assertCaNotDeleteProtected(ca);
@@ -862,9 +908,13 @@ export const internalCertificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: ca.id,
       caName: ca.name,
+      projectId: ca.projectId,
+      orgId: actor.org.id,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      alertLifecycleService,
+      pkiResourceAccessService
     });
 
     return { ca: expandInternalCa(ca), keyDetails };
@@ -880,16 +930,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     if (!isInternal) {
       const { actor } = params;
       await $assertCaInActorOrg(ca, caId, actor.org.id);
-      const permission = await projectPermissionService.getProjectPermission({
+      await $assertCaAccess({
         actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.Create,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
+        ca,
+        action: PkiResourcePermissionActions.Edit
       });
     }
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
@@ -946,16 +990,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       throw new BadRequestError({ message: "CA does not have a certificate installed" });
 
     if (!isInternal) {
-      const permission = await projectPermissionService.getProjectPermission({
+      await $assertCaAccess({
         actor: actor!,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
+        ca,
+        action: PkiResourcePermissionActions.Edit
       });
     }
 
@@ -1073,22 +1111,18 @@ export const internalCertificateAuthorityServiceFactory = ({
         }
 
         const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.internalCa.parentCaId);
-        const { signer: parentSigner } = await getCaSigner({
-          caId: parentCa.id,
-          certificateAuthorityDAL,
-          certificateAuthoritySecretDAL,
-          kmsDataKeyService,
-          kmsKeyService,
-          caKeySourceService
-        });
-
         if (!parentCa.internalCa) {
           throw new BadRequestError({ message: "Parent CA not found" });
         }
 
-        // get latest parent CA certificate
         if (!parentCa.internalCa.activeCaCertId)
           throw new BadRequestError({ message: "Parent CA does not have a certificate installed" });
+
+        assertCaCanIssueKeyAlgorithm({
+          caName: parentCa.name,
+          caKeyAlgorithm: parentCa.internalCa.keyAlgorithm,
+          keyAlgorithm: ca.internalCa.keyAlgorithm
+        });
 
         const parentCaCert = await certificateAuthorityCertDAL.findById(parentCa.internalCa.activeCaCertId);
 
@@ -1097,6 +1131,22 @@ export const internalCertificateAuthorityServiceFactory = ({
         });
 
         const parentCaCertObj = new x509.X509Certificate(decryptedParentCaCert);
+
+        const { caCert: parentCaCertificate, caCertChain: parentCaCertChain } = await getCaCertChain({
+          caCertId: parentCa.internalCa.activeCaCertId,
+          certificateAuthorityDAL,
+          certificateAuthorityCertDAL,
+          kmsDataKeyService,
+          kmsKeyService
+        });
+
+        const parentChainCertObjs = parentCaCertChain.trim()
+          ? extractX509CertFromChain(parentCaCertChain).map((certPem) => new x509.X509Certificate(certPem))
+          : [];
+        assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, [
+          parentCaCertObj,
+          ...parentChainCertObjs
+        ]);
 
         if (new Date(notAfter) <= new Date(caCertObj.notAfter)) {
           throw new BadRequestError({
@@ -1112,6 +1162,15 @@ export const internalCertificateAuthorityServiceFactory = ({
           });
         }
 
+        const { signer: parentSigner } = await getCaSigner({
+          caId: parentCa.id,
+          certificateAuthorityDAL,
+          certificateAuthoritySecretDAL,
+          kmsDataKeyService,
+          kmsKeyService,
+          caKeySourceService
+        });
+
         const csrObj = await signer.createCsr({
           name: ca.internalCa.dn,
           extensions: [new x509.KeyUsagesExtension(INTERMEDIATE_CA_KEY_USAGES)]
@@ -1121,7 +1180,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         const intermediateCert = await parentSigner.createCertificate({
           serialNumber,
           subject: csrObj.subject,
-          issuer: parentCaCertObj.subject,
+          issuer: parentCaCertObj.subjectName,
           notBefore: notBeforeDate,
           notAfter: new Date(notAfter),
           publicKey: csrObj.publicKey,
@@ -1135,14 +1194,6 @@ export const internalCertificateAuthorityServiceFactory = ({
 
         const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
           plainText: Buffer.from(new Uint8Array(intermediateCert.rawData))
-        });
-
-        const { caCert: parentCaCertificate, caCertChain: parentCaCertChain } = await getCaCertChain({
-          caCertId: parentCa.internalCa.activeCaCertId,
-          certificateAuthorityDAL,
-          certificateAuthorityCertDAL,
-          kmsDataKeyService,
-          kmsKeyService
         });
 
         certificateChain = `${parentCaCertificate}\n${parentCaCertChain}`.trim();
@@ -1208,16 +1259,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     const caCertChains = await getCaCertChains({
@@ -1266,16 +1311,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     if (!ca.internalCa.activeCaCertId)
       throw new BadRequestError({ message: "CA does not have a certificate installed" });
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     const { caCert, caCertChain, serialNumber } = await getCaCertChain({
@@ -1356,16 +1395,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.Read,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Read
     });
 
     const caCert = await certificateAuthorityCertDAL.findOne({
@@ -1477,29 +1510,20 @@ export const internalCertificateAuthorityServiceFactory = ({
   /**
    * Issue certificate to be imported back in for intermediate CA
    */
-  const signIntermediate = async (params: TSignIntermediateDTO) => {
-    const { caId, csr, notBefore, notAfter, maxPathLength } = params;
-    const isInternal = "isInternal" in params && params.isInternal === true;
-    const appCfg = getConfig();
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
-
-    if (!isInternal) {
-      const { actor } = params;
-      await $assertCaInActorOrg(ca, caId, actor.org.id);
-      const permission = await projectPermissionService.getProjectPermission({
-        actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
-      });
-    }
-
-    if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
+  const $assertCaCanSignIntermediate = async ({
+    ca,
+    notBefore,
+    notAfter,
+    maxPathLength,
+    readDb
+  }: {
+    ca: TCertificateAuthorityWithAssociatedCa;
+    notBefore?: string;
+    notAfter: string;
+    maxPathLength: number;
+    readDb?: Knex;
+  }) => {
+    if (!ca.internalCa?.id) throw caTypeMismatchError(ca.id, CaType.INTERNAL);
 
     if (ca.status === CaStatus.DISABLED) {
       throw new BadRequestError({
@@ -1510,7 +1534,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);
 
-    const caCert = await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId);
+    const caCert = await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId, readDb);
 
     if (ca.internalCa.notAfter && new Date() > new Date(ca.internalCa.notAfter)) {
       throw caExpiredError(ca.name, ca.internalCa.notAfter);
@@ -1526,7 +1550,6 @@ export const internalCertificateAuthorityServiceFactory = ({
     });
 
     const caCertObj = new x509.X509Certificate(decryptedCaCert);
-    const csrObj = parseCsr(csr);
 
     // check path length constraint
     const caPathLength = caCertObj.getExtension(x509.BasicConstraintsExtension)?.pathLength;
@@ -1561,30 +1584,108 @@ export const internalCertificateAuthorityServiceFactory = ({
       });
     }
 
+    return { internalCa: ca.internalCa, caCert, caCertObj, notBeforeDate, notAfterDate };
+  };
+
+  const $assertParentCaAccess = (actor: TActorContext, parentCa: TCertificateAuthorityWithAssociatedCa) =>
+    $assertCaAccess({
+      actor,
+      ca: parentCa,
+      action: PkiResourcePermissionActions.Edit,
+      deniedMessage: `You need Admin or Operator access on parent certificate authority '${parentCa.name}' to sign an intermediate certificate. Request access or add yourself through Manage Access on '${parentCa.name}'.`
+    });
+
+  const assertParentCanSignIntermediate = async ({
+    parentCaId,
+    projectId,
+    keyAlgorithm,
+    notBefore,
+    notAfter,
+    maxPathLength,
+    actor
+  }: {
+    parentCaId: string;
+    projectId: string;
+    keyAlgorithm: string;
+    notBefore?: string;
+    notAfter: string;
+    maxPathLength: number;
+    actor: TActorContext;
+  }) => {
+    const primaryDb = certificateAuthorityDAL.primaryNode();
+    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId, primaryDb);
+    await $assertCaInActorOrg(parentCa, parentCaId, actor.org.id);
+    if (parentCa.projectId !== projectId) throw caNotFoundError(parentCaId);
+    await $assertParentCaAccess(actor, parentCa);
+
+    const { internalCa } = await $assertCaCanSignIntermediate({
+      ca: parentCa,
+      notBefore,
+      notAfter,
+      maxPathLength,
+      readDb: primaryDb
+    });
+    assertCaCanIssueKeyAlgorithm({ caName: parentCa.name, caKeyAlgorithm: internalCa.keyAlgorithm, keyAlgorithm });
+
+    await certificateAuthorityCertDAL.transaction((tx) =>
+      assertCrossSignedCertsAllowSubCa({
+        parentCaId,
+        certificateAuthorityDAL,
+        certificateAuthorityCrossSignedCertDAL,
+        tx
+      })
+    );
+  };
+
+  const signIntermediate = async (params: TSignIntermediateDTO) => {
+    const { caId, csr, notBefore, notAfter, maxPathLength } = params;
+    const isInternal = "isInternal" in params && params.isInternal === true;
+    const readDb =
+      "readFrom" in params && params.readFrom === ReadFrom.Primary ? certificateAuthorityDAL.primaryNode() : undefined;
+    const appCfg = getConfig();
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, readDb);
+
+    if (!isInternal) {
+      const { actor } = params;
+      await $assertCaInActorOrg(ca, caId, actor.org.id);
+      await $assertCaAccess({ actor, ca, action: PkiResourcePermissionActions.Edit });
+    }
+
+    const { internalCa, caCert, caCertObj, notBeforeDate, notAfterDate } = await $assertCaCanSignIntermediate({
+      ca,
+      notBefore,
+      notAfter,
+      maxPathLength,
+      readDb
+    });
+    const csrObj = parseCsr(csr);
+    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm: internalCa.keyAlgorithm, csr: csrObj });
+
     const { caSecret, signer } = await getCaSigner({
       caId: ca.id,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, readDb) }
     });
 
     const serialNumber = createSerialNumber();
 
-    const caCrl = await certificateAuthorityCrlDAL.findOne({ caSecretId: caSecret.id });
+    const caCrl = await certificateAuthorityCrlDAL.findOne({ caSecretId: caSecret.id }, readDb);
     const managedCdpUrl = `${appCfg.SITE_URL}/api/v1/cert-manager/crl/${caCrl.id}/der`;
     const caIssuerUrl = `${appCfg.SITE_URL}/api/v1/cert-manager/ca/internal/${ca.id}/certificates/${caCert.id}/der`;
     const cdpUrls = buildCrlDistributionPointUrls(
       managedCdpUrl,
-      ca.internalCa.crlDistributionPointUrls,
-      ca.internalCa.disableManagedCrlDistributionPointUrl
+      internalCa.crlDistributionPointUrls,
+      internalCa.disableManagedCrlDistributionPointUrl
     );
 
     const intermediateCert = await signer.createCertificate({
       serialNumber,
       subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -1599,11 +1700,12 @@ export const internalCertificateAuthorityServiceFactory = ({
     });
 
     const { caCert: issuingCaCertificate, caCertChain } = await getCaCertChain({
-      caCertId: ca.internalCa.activeCaCertId,
+      caCertId: caCert.id,
       certificateAuthorityDAL,
       certificateAuthorityCertDAL,
       kmsDataKeyService,
-      kmsKeyService
+      kmsKeyService,
+      tx: readDb
     });
 
     return {
@@ -1628,20 +1730,16 @@ export const internalCertificateAuthorityServiceFactory = ({
       "crlRegenerationTrigger" in params && params.crlRegenerationTrigger
         ? params.crlRegenerationTrigger
         : CaCrlRegenerationTrigger.CaCertificateImport;
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const readDb =
+      "readFrom" in params && params.readFrom === ReadFrom.Primary ? certificateAuthorityDAL.primaryNode() : undefined;
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, readDb);
     if (!isInternal) {
       const { actor } = params;
       await $assertCaInActorOrg(ca, caId, actor.org.id);
-      const permission = await projectPermissionService.getProjectPermission({
+      await $assertCaAccess({
         actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.Create,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
+        ca,
+        action: PkiResourcePermissionActions.Edit
       });
     }
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
@@ -1680,7 +1778,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     const caCert = ca.internalCa.activeCaCertId
-      ? await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId)
+      ? await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId, readDb)
       : undefined;
 
     const certObj = new x509.X509Certificate(certificate);
@@ -1701,6 +1799,8 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (!certificates) throw new BadRequestError({ message: "Failed to parse certificate chain" });
 
+    assertSignatureAlgorithmsMatch([certObj, ...certificates]);
+
     const chain = new x509.X509ChainBuilder({
       certificates
     });
@@ -1714,15 +1814,53 @@ export const internalCertificateAuthorityServiceFactory = ({
     const parentCertObj = chainItems[1];
     const parentSerialNumber = parentCertObj.serialNumber;
 
-    const [parentCa] = await certificateAuthorityDAL.findWithAssociatedCa({
-      [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,
-      [`${TableName.InternalCertificateAuthority}.serialNumber` as "serialNumber"]: parentSerialNumber
+    assertCaCanIssueKeyAlgorithm({
+      caName: parentCertObj.subject,
+      caKeyAlgorithm: extractCertificateAlgorithms(parentCertObj).keyAlgorithm,
+      keyAlgorithm: ca.internalCa.keyAlgorithm
     });
+    assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, chainItems.slice(2));
 
-    const resolvedParentCaId = parentCaId ?? parentCa?.id;
-    const isParentChanging = Boolean(resolvedParentCaId) && resolvedParentCaId !== ca.internalCa.parentCaId;
+    const topChainCertObj = chainItems[chainItems.length - 1];
+    if (isCompositeAlgorithm(ca.internalCa.keyAlgorithm)) {
+      const { signatureAlgorithm: topSignatureAlgorithm } = extractCertificateAlgorithms(topChainCertObj);
+      if (!isCompositeAlgorithm(topSignatureAlgorithm)) {
+        throw new BadRequestError({
+          message: `The certificate chain ends at '${topChainCertObj.subject}', which was signed with ${topSignatureAlgorithm ?? "a non-composite algorithm"}, so the certificate authority that issued it doesn't have a composite key. Use a copy of '${topChainCertObj.subject}' issued by a composite certificate authority, and include that certificate authority's certificate in the chain.`
+        });
+      }
+    }
 
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
+    let matchedParentCaId: string | undefined;
+    if (!parentCaId) {
+      const candidateParentCas = await certificateAuthorityDAL.findWithAssociatedCa({
+        [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,
+        [`${TableName.InternalCertificateAuthority}.serialNumber` as "serialNumber"]: parentSerialNumber
+      });
+      if (candidateParentCas.length > 0) {
+        const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+        for (const candidate of candidateParentCas) {
+          if (candidate.internalCa?.activeCaCertId) {
+            // eslint-disable-next-line no-await-in-loop
+            const candidateCert = await certificateAuthorityCertDAL.findById(candidate.internalCa.activeCaCertId);
+            if (candidateCert) {
+              // eslint-disable-next-line no-await-in-loop
+              const decryptedCandidateCert = await kmsDecryptor({
+                cipherTextBlob: candidateCert.encryptedCertificate
+              });
+              if (new x509.X509Certificate(decryptedCandidateCert).equal(parentCertObj)) {
+                matchedParentCaId = candidate.id;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const resolvedParentCaId = parentCaId ?? matchedParentCaId;
+    const isParentChanging = Boolean(resolvedParentCaId) && resolvedParentCaId !== ca.internalCa.parentCaId;
     if (caCert) {
       const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
       const currentCaCertObj = new x509.X509Certificate(
@@ -1755,7 +1893,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: readDb
+        ? { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, readDb) }
+        : undefined
     });
     const { caPublicKey } = signer;
 
@@ -1844,11 +1985,12 @@ export const internalCertificateAuthorityServiceFactory = ({
     maxPathLength?: number;
     actor: TActorContext;
   }) => {
-    const intermediateCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const primaryDb = certificateAuthorityDAL.primaryNode();
+    const intermediateCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, primaryDb);
     await $assertCaInActorOrg(intermediateCa, caId, actor.org.id);
     if (!intermediateCa.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId);
+    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId, primaryDb);
     await $assertCaInActorOrg(parentCa, parentCaId, actor.org.id);
     if (!parentCa.internalCa?.id) throw caTypeMismatchError(parentCaId, CaType.INTERNAL);
 
@@ -1856,23 +1998,14 @@ export const internalCertificateAuthorityServiceFactory = ({
       throw new ForbiddenRequestError({ message: "Intermediate and Parent CA must belong to the same project" });
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: intermediateCa.projectId,
-      type: ProjectType.CertificateManager
+      ca: intermediateCa,
+      action: PkiResourcePermissionActions.Edit,
+      deniedMessage: `You need Admin or Operator access on intermediate certificate authority '${intermediateCa.name}' to generate its certificate. Request access or add yourself through Manage Access on '${intermediateCa.name}'.`
     });
 
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: intermediateCa.name }
-    });
-
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: parentCa.name }
-    });
+    await $assertParentCaAccess(actor, parentCa);
 
     await $validatePqcLicense(intermediateCa.internalCa.keyAlgorithm, intermediateCa.projectId);
     await $validatePqcLicense(parentCa.internalCa.keyAlgorithm, parentCa.projectId);
@@ -1883,7 +2016,11 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: {
+        ca: intermediateCa,
+        caSecret: await certificateAuthoritySecretDAL.findOne({ caId: intermediateCa.id }, primaryDb)
+      }
     });
 
     const csrObj = await signer.createCsr({
@@ -1903,7 +2040,8 @@ export const internalCertificateAuthorityServiceFactory = ({
       csr: csrPem,
       notBefore,
       notAfter,
-      maxPathLength: maxPathLength ?? -1
+      maxPathLength: maxPathLength ?? -1,
+      readFrom: ReadFrom.Primary
     });
 
     await importCertToCa({
@@ -1912,11 +2050,12 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificate: signedResult.certificate,
       certificateChain: signedResult.certificateChain,
       parentCaId,
-      crlRegenerationTrigger: CaCrlRegenerationTrigger.CaCertificateGeneration
+      crlRegenerationTrigger: CaCrlRegenerationTrigger.CaCertificateGeneration,
+      readFrom: ReadFrom.Primary
     });
 
     const internalCaId = intermediateCa.internalCa.id;
-    const existingSigningConfig = await caSigningConfigDAL.findByCaId(internalCaId);
+    const existingSigningConfig = await caSigningConfigDAL.findByCaId(internalCaId, primaryDb);
     if (!existingSigningConfig) {
       await caSigningConfigDAL.create({
         caId: internalCaId,
@@ -1940,7 +2079,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       });
     }
 
-    const updatedCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const updatedCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, primaryDb);
     if (!updatedCa.internalCa?.activeCaCertId) {
       throw new Error("Failed to get certificate ID after import");
     }
@@ -1984,7 +2123,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     locality,
     ou,
     domainComponents,
-    onPersisted
+    onPersisted,
+    enforceCertificateQuota
   }: TIssueCertFromCaDTO): Promise<TIssueCertFromCaResponse> => {
     let ca: TCertificateAuthorityWithAssociatedCa | undefined;
     let certificateTemplate: TCertificateTemplates | undefined;
@@ -2098,22 +2238,38 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     await $validatePqcLicense(effectiveKeyAlgorithm, ca.projectId);
 
-    const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
-    const leafCryptoEngine = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;
-    const leafKeys = await leafCryptoEngine.subtle.generateKey(keyGenAlg as RsaHashedKeyGenParams, true, [
-      "sign",
-      "verify"
-    ]);
-
-    if (signatureAlgorithm && ca.internalCa.keyAlgorithm) {
-      $checkSignature(ca.internalCa.keyAlgorithm, $getSignatureKeyFamily(signatureAlgorithm), signatureAlgorithm);
+    // handle key usages
+    let selectedKeyUsages: CertKeyUsage[] = keyUsages ?? [];
+    if (keyUsages === undefined && !certificateTemplate) {
+      if (isFromProfile) {
+        selectedKeyUsages = [];
+      } else if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
+        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
+      } else {
+        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
+      }
     }
 
-    // For PQC CAs, the signing algorithm is always the CA's own key algorithm
-    const signingAlg =
-      isPqcAlgorithm(ca.internalCa.keyAlgorithm) || !signatureAlgorithm
-        ? keyAlgorithmToAlgCfg(ca.internalCa.keyAlgorithm as CertKeyAlgorithm)
-        : signatureAlgorithmToAlgCfg(signatureAlgorithm, ca.internalCa.keyAlgorithm as CertKeyAlgorithm);
+    if (keyUsages === undefined && certificateTemplate) {
+      selectedKeyUsages = (certificateTemplate.keyUsages ?? []) as CertKeyUsage[];
+    }
+
+    if (keyUsages?.length && certificateTemplate) {
+      const validKeyUsages = certificateTemplate.keyUsages || [];
+      if (keyUsages.some((keyUsage) => !validKeyUsages.includes(keyUsage))) {
+        throw new BadRequestError({
+          message: "Invalid key usage value based on template policy"
+        });
+      }
+      selectedKeyUsages = keyUsages;
+    }
+
+    assertKeyIssuable({
+      caName: ca.name,
+      caKeyAlgorithm: ca.internalCa.keyAlgorithm,
+      keyAlgorithm: effectiveKeyAlgorithm,
+      keyUsages: selectedKeyUsages
+    });
 
     const leafDn = createDistinguishedName({
       commonName,
@@ -2124,6 +2280,38 @@ export const internalCertificateAuthorityServiceFactory = ({
       locality,
       domainComponents
     });
+
+    const quotaUsage = enforceCertificateQuota
+      ? await validateCertificateRequestLicense({
+          request: {
+            keyAlgorithm: effectiveKeyAlgorithm,
+            signatureAlgorithm,
+            commonName: extractDnParts(leafDn).commonName || commonName
+          },
+          altNames,
+          projectId: ca.projectId,
+          projectDAL,
+          licenseService,
+          quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+        })
+      : undefined;
+
+    const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
+    const leafCryptoEngine = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;
+    const leafKeys = await leafCryptoEngine.subtle.generateKey(keyGenAlg as RsaHashedKeyGenParams, true, [
+      "sign",
+      "verify"
+    ]);
+
+    if (signatureAlgorithm && ca.internalCa.keyAlgorithm) {
+      assertCaKeyCanSignWithAlgorithm(ca.internalCa.keyAlgorithm, signatureAlgorithm);
+    }
+
+    // For PQC CAs, the signing algorithm is always the CA's own key algorithm
+    const signingAlg =
+      isPqcAlgorithm(ca.internalCa.keyAlgorithm) || !signatureAlgorithm
+        ? keyAlgorithmToAlgCfg(ca.internalCa.keyAlgorithm as CertKeyAlgorithm)
+        : signatureAlgorithmToAlgCfg(signatureAlgorithm, ca.internalCa.keyAlgorithm as CertKeyAlgorithm);
 
     // eslint-disable-next-line no-bitwise
     const csrKeyUsageFlags = isPqcAlgorithm(effectiveKeyAlgorithm)
@@ -2176,42 +2364,6 @@ export const internalCertificateAuthorityServiceFactory = ({
       new x509.CertificatePolicyExtension(["2.5.29.32.0"]) // anyPolicy
     ];
 
-    // handle key usages
-    let selectedKeyUsages: CertKeyUsage[] = keyUsages ?? [];
-    if (keyUsages === undefined && !certificateTemplate) {
-      if (isFromProfile) {
-        selectedKeyUsages = [];
-      } else if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
-        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
-      } else {
-        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
-      }
-    }
-
-    if (keyUsages === undefined && certificateTemplate) {
-      selectedKeyUsages = (certificateTemplate.keyUsages ?? []) as CertKeyUsage[];
-    }
-
-    if (keyUsages?.length && certificateTemplate) {
-      const validKeyUsages = certificateTemplate.keyUsages || [];
-      if (keyUsages.some((keyUsage) => !validKeyUsages.includes(keyUsage))) {
-        throw new BadRequestError({
-          message: "Invalid key usage value based on template policy"
-        });
-      }
-      selectedKeyUsages = keyUsages;
-    }
-
-    if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
-
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {
       extensions.push(new x509.KeyUsagesExtension(keyUsagesBitValue, true));
@@ -2261,7 +2413,10 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, leafDn.trim().length === 0);
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
+        altNamesArray,
+        leafDn.toString().trim().length === 0
+      );
       extensions.push(altNamesExtension);
     }
 
@@ -2282,8 +2437,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     const serialNumber = createSerialNumber();
     const leafCert = await signer.createCertificate({
       serialNumber,
-      subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      subject: leafDn,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2385,6 +2540,10 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     const cert = await certificateDAL.transaction(executeIssueCertOperations);
 
+    if (quotaUsage?.isNewQuotaKey) {
+      await recordNewCertificateQuotaKey(quotaUsage.orgId, { keyStore }, quotaUsage.isWildcard);
+    }
+
     usageMeteringService.emit(projectOrgId, Meter.ActiveCerts);
     usageMeteringService.emit(projectOrgId, Meter.WildcardCerts);
 
@@ -2430,6 +2589,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       customExtensions
     } = dto;
     const altNameEntries = dto.isInternal ? dto.altNameEntries : undefined;
+    const hideCaName = dto.isInternal ? dto.hideCaName : undefined;
 
     let collectionId = pkiCollectionId;
 
@@ -2537,7 +2697,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);
 
     if (signatureAlgorithm && ca.internalCa.keyAlgorithm) {
-      $checkSignature(ca.internalCa.keyAlgorithm, $getSignatureKeyFamily(signatureAlgorithm), signatureAlgorithm);
+      assertCaKeyCanSignWithAlgorithm(ca.internalCa.keyAlgorithm, signatureAlgorithm);
     }
 
     const caKeyAlgorithm = ca.internalCa.keyAlgorithm as CertKeyAlgorithm;
@@ -2548,6 +2708,8 @@ export const internalCertificateAuthorityServiceFactory = ({
         : signatureAlgorithmToAlgCfg(signatureAlgorithm, caKeyAlgorithm);
 
     const csrObj = new x509.Pkcs10CertificateRequest(csr);
+    const csrKeyAlgorithm = resolvePublicKeyAlgorithmName(csrObj.publicKey);
+    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm, csr: csrObj, hideCaName });
 
     const dn = extractDnParts(csrObj.subjectName);
     const cn = (commonName || dn.commonName) ?? "";
@@ -2604,7 +2766,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         selectedKeyUsages = csrKeyUsages;
       } else if (dto.isFromProfile) {
         selectedKeyUsages = [];
-      } else if (isPqcAlgorithm(csrObj.publicKey.algorithm.name)) {
+      } else if (isPqcAlgorithm(csrKeyAlgorithm)) {
         selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
       } else {
         selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
@@ -2636,15 +2798,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     // Use the CSR's actual public key algorithm (not effectiveKeyAlgorithm which defaults to the CA's algo)
-    if (isPqcAlgorithm(csrObj.publicKey.algorithm.name)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
+    assertSignatureOnlyKeyUsages(csrKeyAlgorithm, selectedKeyUsages);
 
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {
@@ -2738,9 +2892,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       }
     }
 
-    const finalSubject = subjectOverride ?? csrObj.subject;
+    const finalSubject = subjectOverride ?? retypeSubjectName(csrObj.subjectName);
+    const isSubjectEmpty = finalSubject.toString().trim().length === 0;
 
-    if (finalSubject.trim().length === 0) {
+    if (isSubjectEmpty) {
       if (basicConstraintsExtension.ca) {
         throw new BadRequestError({
           message:
@@ -2757,10 +2912,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence.
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
-        altNamesArray,
-        finalSubject.trim().length === 0
-      );
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, isSubjectEmpty);
       extensions.push(altNamesExtension);
     }
 
@@ -2778,11 +2930,31 @@ export const internalCertificateAuthorityServiceFactory = ({
       );
     }
 
+    const storedAltNames = altNameEntries?.length
+      ? altNameEntries.map(({ value }) => value).join(",")
+      : altNamesFromCsr || altNames;
+
+    const quotaUsage =
+      !dto.isInternal && dto.enforceCertificateQuota
+        ? await validateCertificateRequestLicense({
+            request: {
+              keyAlgorithm,
+              signatureAlgorithm,
+              commonName: extractDnParts(finalSubject).commonName || cn
+            },
+            altNames: storedAltNames,
+            projectId: ca.projectId,
+            projectDAL,
+            licenseService,
+            quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+          })
+        : undefined;
+
     const serialNumber = createSerialNumber();
     const leafCert = await signer.createCertificate({
       serialNumber,
       subject: finalSubject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2823,9 +2995,7 @@ export const internalCertificateAuthorityServiceFactory = ({
           status: CertStatus.ACTIVE,
           friendlyName: friendlyName || csrObj.subject,
           commonName: cn,
-          altNames: altNameEntries?.length
-            ? altNameEntries.map(({ value }) => value).join(",")
-            : altNamesFromCsr || altNames,
+          altNames: storedAltNames,
           serialNumber,
           notBefore: notBeforeDate,
           notAfter: notAfterDate,
@@ -2873,6 +3043,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     };
 
     const cert = await certificateDAL.transaction(persist);
+
+    if (quotaUsage?.isNewQuotaKey) {
+      await recordNewCertificateQuotaKey(quotaUsage.orgId, { keyStore }, quotaUsage.isWildcard);
+    }
 
     usageMeteringService.emit(projectOrgId, Meter.ActiveCerts);
     usageMeteringService.emit(projectOrgId, Meter.WildcardCerts);
@@ -2930,15 +3104,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       throw new BadRequestError({ message: "Certificate generation is only available for root CAs" });
     }
 
-    const permission = await projectPermissionService.getProjectPermission({
+    await $assertCaAccess({
       actor,
-      projectId: ca.projectId,
-      type: ProjectType.CertificateManager
-    });
-    permission.assert({
-      action: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
-      subject: ProjectPermissionSub.CertificateAuthorities,
-      fields: { name: ca.name }
+      ca,
+      action: PkiResourcePermissionActions.Edit
     });
 
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);
@@ -3069,6 +3238,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     getCaCertByIdWithAuth,
     getCaCertByIdPublic,
     signIntermediate,
+    assertParentCanSignIntermediate,
     importCertToCa,
     generateIntermediateCaCertificate,
     issueCertFromCa,

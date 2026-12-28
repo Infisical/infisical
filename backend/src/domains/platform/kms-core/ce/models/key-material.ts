@@ -2,6 +2,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { symmetricCipherService, SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { HmacAlgorithm, hmacService } from "@app/lib/crypto/hmac";
+import { KemAlgorithm, KemPrivateKeyInvalidError, kemService, KemWrappedKeyInvalidError } from "@app/lib/crypto/kem";
 import { detectPqcVariantFromDer } from "@app/lib/crypto/pqc/pqc-crypto";
 import {
   AsymmetricKeyAlgorithm,
@@ -11,15 +12,17 @@ import {
   signingService
 } from "@app/lib/crypto/sign";
 
+import { KmsWrappedKeyInvalidError } from "./kms-wrapped-key-invalid-error";
 import { RootKey } from "./root-key";
 
 export enum KmsKeyUsage {
   ENCRYPT_DECRYPT = "encrypt-decrypt",
   SIGN_VERIFY = "sign-verify",
-  GENERATE_VERIFY_MAC = "generate-verify-mac"
+  GENERATE_VERIFY_MAC = "generate-verify-mac",
+  ENCAPSULATE_DECAPSULATE = "encapsulate-decapsulate"
 }
 
-export type TKmsKeyAlgorithmName = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm;
+export type TKmsKeyAlgorithmName = SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm | KemAlgorithm;
 
 const MIN_HMAC_IMPORT_KEY_BYTE_LENGTH = 16;
 const MAX_HMAC_IMPORT_KEY_BYTE_LENGTH = 1024;
@@ -27,6 +30,7 @@ const MAX_HMAC_IMPORT_KEY_BYTE_LENGTH = 1024;
 type TClassicalKeyShape = { keyType: string; modulusLength?: number; namedCurve?: string; label: string };
 
 const CLASSICAL_KEY_SHAPES: Partial<Record<AsymmetricKeyAlgorithm, TClassicalKeyShape>> = {
+  [AsymmetricKeyAlgorithm.RSA_2048]: { keyType: "rsa", modulusLength: 2048, label: "an RSA 2048-bit key" },
   [AsymmetricKeyAlgorithm.RSA_4096]: { keyType: "rsa", modulusLength: 4096, label: "an RSA 4096-bit key" },
   [AsymmetricKeyAlgorithm.ECC_NIST_P256]: { keyType: "ec", namedCurve: "prime256v1", label: "an EC P-256 key" },
   [AsymmetricKeyAlgorithm.ECC_NIST_P384]: { keyType: "ec", namedCurve: "secp384r1", label: "an EC P-384 key" },
@@ -47,9 +51,17 @@ export class KeyMaterial {
   ) {}
 
   // `forceType` also refuses a key whose usage isn't the operation the caller needs.
-  static assertAlgorithmFits(usage: KmsKeyUsage, algorithm: TKmsKeyAlgorithmName, forceType?: KmsKeyUsage) {
-    if (forceType && usage !== forceType) {
-      throw new RuleViolationError({ message: `Unsupported key type, expected ${forceType} but got ${usage}` });
+  static assertAlgorithmFits(
+    usage: KmsKeyUsage,
+    algorithm: TKmsKeyAlgorithmName,
+    forceType?: KmsKeyUsage | readonly KmsKeyUsage[]
+  ) {
+    if (forceType) {
+      const allowed = Array.isArray(forceType) ? forceType : [forceType];
+      if (!allowed.includes(usage)) {
+        const expected = allowed.join(" or ");
+        throw new RuleViolationError({ message: `Unsupported key type, expected ${expected} but got ${usage}` });
+      }
     }
 
     if (usage === KmsKeyUsage.ENCRYPT_DECRYPT) {
@@ -79,6 +91,15 @@ export class KeyMaterial {
       return;
     }
 
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      if (!Object.values(KemAlgorithm).includes(algorithm as KemAlgorithm)) {
+        throw new RuleViolationError({
+          message: `Unsupported KEM algorithm for encapsulate/decapsulate key: ${algorithm as string}`
+        });
+      }
+      return;
+    }
+
     throw new RuleViolationError({ message: `Unsupported key type: ${usage as string}` });
   }
 
@@ -90,6 +111,12 @@ export class KeyMaterial {
       default:
         return 32;
     }
+  }
+
+  private static privateKeyFormat(algorithm: AsymmetricKeyAlgorithm): string {
+    if (isPqcKeyAlgorithm(algorithm)) return "PKCS#8 DER-encoded";
+    if (CLASSICAL_KEY_SHAPES[algorithm]?.keyType === "rsa") return "PKCS#8 or PKCS#1 PEM-encoded";
+    return "PKCS#8 PEM-encoded";
   }
 
   static generateSymmetric(algorithm: SymmetricKeyAlgorithm = SymmetricKeyAlgorithm.AES_GCM_256): KeyMaterial {
@@ -122,6 +149,13 @@ export class KeyMaterial {
       return new KeyMaterial(hmacService(algorithm as HmacAlgorithm).generateKeyMaterial(), usage, algorithm);
     }
 
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      const { generatePrivateKey, getPublicKeyFromPrivateKey } = kemService(algorithm as KemAlgorithm);
+      const bytes = await generatePrivateKey();
+      await getPublicKeyFromPrivateKey(bytes);
+      return new KeyMaterial(bytes, usage, algorithm);
+    }
+
     throw new RuleViolationError({
       message: `Invalid KMS key type. No key material was created for key usage '${usage as string}' using algorithm '${algorithm as string}'`
     });
@@ -144,9 +178,8 @@ export class KeyMaterial {
       try {
         await getPublicKeyFromPrivateKey(bytes);
       } catch {
-        const expectedFormat = isPqcKeyAlgorithm(algorithm as string) ? "PKCS8 DER-encoded" : "PKCS8 PEM-encoded";
         throw new RuleViolationError({
-          message: `Invalid private key material. Expected a ${expectedFormat} private key.`
+          message: `Invalid private key material. Expected a ${KeyMaterial.privateKeyFormat(algorithm as AsymmetricKeyAlgorithm)} private key.`
         });
       }
 
@@ -168,6 +201,17 @@ export class KeyMaterial {
         throw new RuleViolationError({
           message: `Invalid HMAC key material length. Expected between ${MIN_HMAC_IMPORT_KEY_BYTE_LENGTH} and ${MAX_HMAC_IMPORT_KEY_BYTE_LENGTH} bytes, got ${bytes.length}.`
         });
+      }
+    }
+
+    if (usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      try {
+        await kemService(algorithm as KemAlgorithm).validatePrivateKey(bytes);
+      } catch (err) {
+        if (err instanceof KemPrivateKeyInvalidError) {
+          throw new RuleViolationError({ message: err.message });
+        }
+        throw err;
       }
     }
 
@@ -215,7 +259,10 @@ export class KeyMaterial {
   }
 
   publicKey(): Promise<Buffer> {
-    this.assertUsage(KmsKeyUsage.SIGN_VERIFY);
+    this.assertUsage([KmsKeyUsage.SIGN_VERIFY, KmsKeyUsage.ENCAPSULATE_DECAPSULATE]);
+    if (this.usage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      return kemService(this.algorithm as KemAlgorithm).getPublicKeyFromPrivateKey(this.bytes);
+    }
     return signingService(this.algorithm as AsymmetricKeyAlgorithm).getPublicKeyFromPrivateKey(this.bytes);
   }
 
@@ -246,7 +293,38 @@ export class KeyMaterial {
     return hmacService(this.algorithm as HmacAlgorithm).verifyMac(data, mac, this.bytes);
   }
 
-  private assertUsage(expected: KmsKeyUsage) {
+  async encapsulate(): Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer> }> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const service = kemService(this.algorithm as KemAlgorithm);
+    const publicKey = await service.getPublicKeyFromPrivateKey(this.bytes);
+    return service.encapsulate(publicKey);
+  }
+
+  decapsulate(ciphertext: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    return kemService(this.algorithm as KemAlgorithm).decapsulate(this.bytes, ciphertext);
+  }
+
+  async wrapKey(plaintext: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const service = kemService(this.algorithm as KemAlgorithm);
+    const publicKey = await service.getPublicKeyFromPrivateKey(this.bytes);
+    return service.wrapKey(publicKey, plaintext);
+  }
+
+  async unwrapKey(wrappedKey: Buffer): Promise<Buffer<ArrayBuffer>> {
+    this.assertUsage(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    try {
+      return await kemService(this.algorithm as KemAlgorithm).unwrapKey(this.bytes, wrappedKey);
+    } catch (err) {
+      if (err instanceof KemWrappedKeyInvalidError) {
+        throw new KmsWrappedKeyInvalidError(err);
+      }
+      throw err;
+    }
+  }
+
+  private assertUsage(expected: KmsKeyUsage | readonly KmsKeyUsage[]) {
     KeyMaterial.assertAlgorithmFits(this.usage, this.algorithm, expected);
   }
 }

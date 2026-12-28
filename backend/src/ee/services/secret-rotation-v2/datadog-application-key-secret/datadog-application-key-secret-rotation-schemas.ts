@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const DatadogApplicationKeySecretRotationGeneratedCredentialsSchema = z
   .object({
@@ -67,7 +67,7 @@ export const UpdateDatadogApplicationKeySecretRotationSchema = BaseUpdateSecretR
 
 export const DatadogApplicationKeySecretRotationListItemSchema = z.object({
   name: z.literal("Datadog Application Key Secret"),
-  connection: z.literal(AppConnection.Datadog),
+  connection: z.literal(AppConnectionProvider.Datadog),
   type: z.literal(SecretRotation.DatadogApplicationKeySecret),
   template: DatadogApplicationKeySecretRotationTemplateSchema
 });

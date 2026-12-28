@@ -1,7 +1,7 @@
 import { Job } from "bullmq";
 
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TChefSync,
@@ -51,8 +51,6 @@ import {
   TWindmillSyncWithCredentials
 } from "@app/services/secret-sync/windmill";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnection } from "../app-connection/app-connection-types";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import {
   TOnePassSync,
@@ -96,6 +94,12 @@ import {
   TBitbucketSyncListItem,
   TBitbucketSyncWithCredentials
 } from "./bitbucket/bitbucket-sync-types";
+import {
+  TBuildkiteSync,
+  TBuildkiteSyncInput,
+  TBuildkiteSyncListItem,
+  TBuildkiteSyncWithCredentials
+} from "./buildkite/buildkite-sync-types";
 import {
   TChecklySync,
   TChecklySyncInput,
@@ -333,7 +337,8 @@ export type TSecretSync =
   | TDenoDeploySync
   | TKeeperSync
   | TJenkinsSync
-  | TCoolifySync;
+  | TCoolifySync
+  | TBuildkiteSync;
 
 export type TSecretSyncWithCredentials =
   | TAwsParameterStoreSyncWithCredentials
@@ -391,7 +396,8 @@ export type TSecretSyncWithCredentials =
   | TDenoDeploySyncWithCredentials
   | TKeeperSyncWithCredentials
   | TJenkinsSyncWithCredentials
-  | TCoolifySyncWithCredentials;
+  | TCoolifySyncWithCredentials
+  | TBuildkiteSyncWithCredentials;
 
 export type TSecretSyncInput =
   | TAwsParameterStoreSyncInput
@@ -449,7 +455,8 @@ export type TSecretSyncInput =
   | TDenoDeploySyncInput
   | TKeeperSyncInput
   | TJenkinsSyncInput
-  | TCoolifySyncInput;
+  | TCoolifySyncInput
+  | TBuildkiteSyncInput;
 
 export type TSecretSyncListItem =
   | TAwsParameterStoreSyncListItem
@@ -507,7 +514,8 @@ export type TSecretSyncListItem =
   | TDenoDeploySyncListItem
   | TKeeperSyncListItem
   | TJenkinsSyncListItem
-  | TCoolifySyncListItem;
+  | TCoolifySyncListItem
+  | TBuildkiteSyncListItem;
 
 export type TSyncOptionsConfig = {
   canImportSecrets: boolean;
@@ -684,8 +692,7 @@ export type DestinationDuplicateCheckFn = (opts: {
 
 export type TPreSaveTransformDeps = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
@@ -710,3 +717,6 @@ export type TPreSaveTransformDestinationConfigFn = (
   params: TPreSaveTransformDestinationConfigParams,
   deps: TPreSaveTransformDeps
 ) => Promise<Record<string, unknown> | undefined>;
+
+// Extends the running sync job's lock to cover a wait of this many milliseconds and the work after it
+export type TExtendSyncLockForWait = (waitMs: number) => Promise<void>;

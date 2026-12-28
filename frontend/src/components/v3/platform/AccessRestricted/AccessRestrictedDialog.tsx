@@ -4,8 +4,9 @@ import { ArrowLeftIcon, ExternalLinkIcon, HouseIcon, InfoIcon, LockIcon } from "
 
 import { Badge } from "../../generic/Badge";
 import { Button } from "../../generic/Button";
-import { CodeBlock } from "../../generic/CodeBlock";
 import { cn } from "../../utils";
+import { MissingPermissions } from "./MissingPermissions";
+import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./permissionRequirements";
 
 const RBAC_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/access-controls/role-based-access-controls";
@@ -41,27 +42,16 @@ const RedactedBackdrop = () => (
   </div>
 );
 
-export type TAccessRestrictedRequirement = {
-  action: string;
-  subject: string;
-};
-
-// CASL allows non-string subjects (class refs, tagged objects), and permission gates are typed
-// loosely enough to pass one through. Only render the requirement when both halves are printable.
-export const toPermissionRequirement = (
-  action: unknown,
-  subject: unknown
-): TAccessRestrictedRequirement | undefined =>
-  typeof action === "string" && typeof subject === "string" ? { action, subject } : undefined;
+const NONE: readonly TAccessRestrictedRequirement[] = [];
 
 type Props = {
   // Primary heading, matching the error-page family. Set subtitle to null for one line.
   title?: string;
   subtitle?: string | null;
   description?: ReactNode;
-  // The CASL action/subject the viewer is missing. Shown verbatim so an operator can hand it to
-  // whoever edits their role.
-  requirement?: TAccessRestrictedRequirement;
+  // The permissions the viewer is missing, labelled as the role editor names them so they can be
+  // handed to whoever edits their role.
+  missing?: readonly TAccessRestrictedRequirement[];
   // Set to null when access is gated by a prerequisite rather than role-based access control.
   docsUrl?: string | null;
   // Non-permission prerequisites can replace the default lock badge while reusing the gate.
@@ -84,10 +74,10 @@ type Props = {
  * For a single section inside an otherwise usable page, use AccessRestrictedNotice instead.
  */
 export const AccessRestrictedDialog = ({
-  title = "You're one permission away.",
-  subtitle = "An admin can grant it.",
-  description = "Your role doesn't include the permission this page requires.",
-  requirement,
+  missing = NONE,
+  title,
+  subtitle = null,
+  description,
   docsUrl = RBAC_DOCS_URL,
   badgeIcon = <LockIcon />,
   badgeLabel = "Access Restricted",
@@ -97,16 +87,14 @@ export const AccessRestrictedDialog = ({
 }: Props) => {
   const titleId = useId();
 
-  const accessDetails = requirement
-    ? `requires  ${requirement.action} on ${requirement.subject}\nroute     ${window.location.pathname}`
-    : window.location.pathname;
+  const copy = accessRestrictedCopy(missing.length);
 
   // Deliberately NOT a real <Dialog>: this is a permanent page state with no close affordance,
   // and Radix DialogContent hardcodes a Tab loop (FocusScope loop) plus mount autofocus even
   // when non-modal, so keyboard focus would be pulled in and could never reach the page chrome
   // again. The grid stacks panel over backdrop so the gate is as tall as the larger of the two.
   return (
-    <div className={cn("grid w-full py-2", className)}>
+    <div className={cn("grid w-full grid-cols-[minmax(0,1fr)] py-2", className)}>
       <div className="col-start-1 row-start-1">
         <RedactedBackdrop />
       </div>
@@ -127,7 +115,7 @@ export const AccessRestrictedDialog = ({
               id={titleId}
               className="font-alliance text-3xl leading-tight font-normal text-balance"
             >
-              {title}
+              {title ?? copy.title}
               {subtitle && (
                 <>
                   <br />
@@ -136,10 +124,10 @@ export const AccessRestrictedDialog = ({
               )}
             </h2>
             <div className="flex flex-col gap-3 text-sm leading-relaxed text-accent">
-              {description}
+              {description ?? copy.body}
             </div>
           </div>
-          <CodeBlock label={requirement ? "Access details" : undefined} value={accessDetails} />
+          {missing.length > 0 && <MissingPermissions missing={missing} />}
           {docsUrl && (
             <a
               href={docsUrl}

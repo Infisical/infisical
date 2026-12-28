@@ -39,7 +39,6 @@ import {
   TCreateManySecretsRawFn,
   TCreateManySecretsRawFnFactory,
   TFnSecretBlindIndexCheck,
-  TFnSecretBlindIndexCheckV2,
   TFnSecretBulkDelete,
   TFnSecretBulkInsert,
   TFnSecretBulkUpdate,
@@ -239,7 +238,7 @@ export const interpolateSecrets = ({
           }
           const cacheKey = getCacheUniqueKey(environment, secretPath);
           secretCache[cacheKey][secretKey] = referenceValue;
-          expandedValue = expandedValue.replaceAll(interpolationSyntax, referenceValue);
+          expandedValue = expandedValue.replaceAll(interpolationSyntax, () => referenceValue);
         }
 
         if (entities.length > 1) {
@@ -260,7 +259,7 @@ export const interpolateSecrets = ({
           }
           const cacheKey = getCacheUniqueKey(secretReferenceEnvironment, secretReferencePath);
           secretCache[cacheKey][secretReferenceKey] = referenceValue;
-          expandedValue = expandedValue.replaceAll(interpolationSyntax, referenceValue);
+          expandedValue = expandedValue.replaceAll(interpolationSyntax, () => referenceValue);
         }
       }
     }
@@ -350,30 +349,6 @@ export const decryptSecretRaw = (
     createdAt: secret.createdAt,
     updatedAt: secret.updatedAt
   };
-};
-
-// this is used when secret blind index already exist
-// mainly for secret approval
-export const fnSecretBlindIndexCheckV2 = async ({
-  inputSecrets,
-  folderId,
-  userId,
-  secretDAL
-}: TFnSecretBlindIndexCheckV2) => {
-  if (inputSecrets.some(({ type }) => type === SecretType.Personal) && !userId) {
-    throw new BadRequestError({ message: "Missing user id for personal secret" });
-  }
-  const secrets = await secretDAL.findByBlindIndexes(
-    folderId,
-    inputSecrets.map(({ secretBlindIndex, type }) => ({
-      blindIndex: secretBlindIndex,
-      type: type || SecretType.Shared
-    })),
-    userId
-  );
-  const secsGroupedByBlindIndex = groupBy(secrets, (i) => i.secretBlindIndex as string);
-
-  return { secsGroupedByBlindIndex, secrets };
 };
 
 /**

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TConvexConnection } from "@app/services/app-connection/convex";
+import { TConvexConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { ConvexSyncListItemSchema, ConvexSyncSchema, CreateConvexSyncSchema } from "./convex-sync-schemas";
 

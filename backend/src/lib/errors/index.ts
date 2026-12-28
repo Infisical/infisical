@@ -1,4 +1,16 @@
 /* eslint-disable max-classes-per-file */
+import {
+  AuthenticationRefusedError,
+  DependencyTimeoutError,
+  DomainError,
+  EntityNotFoundError,
+  PermissionDeniedError,
+  QuotaExceededError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
+
+type TErrorClass = abstract new (...args: never[]) => Error;
 
 export class DatabaseError extends Error {
   name: string;
@@ -305,3 +317,43 @@ export class PolicyViolationError extends Error {
     this.details = details;
   }
 }
+
+// The legacy class the HTTP boundary answers a domain error as. Must match toHttpError (server/lib/domain-errors.ts).
+const legacyClassOf = (error: DomainError): TErrorClass => {
+  if (error instanceof RuleViolationError) return BadRequestError;
+  if (error instanceof EntityNotFoundError) return NotFoundError;
+  if (error instanceof StateConflictError) return ConflictError;
+  if (error instanceof AuthenticationRefusedError) return UnauthorizedError;
+  if (error instanceof DependencyTimeoutError) return GatewayTimeoutError;
+  if (error instanceof QuotaExceededError) return DailyQuotaExceededError;
+  if (error instanceof PermissionDeniedError) {
+    return error.isBoundaryRefusal ? PermissionBoundaryError : ForbiddenRequestError;
+  }
+  return InternalServerError;
+};
+
+const ordinaryHasInstance = Function.prototype[Symbol.hasInstance];
+
+// Legacy code catches by these classes (`err instanceof BadRequestError`), and a catch can sit several calls away from
+// a throw that has since moved into a domain. So a domain error also counts as an instance of the class it is
+// answered as, and of that class's ancestors, but never of a subclass: a RuleViolationError is a BadRequestError, not
+// a GatewayTransportError.
+[
+  BadRequestError,
+  NotFoundError,
+  ConflictError,
+  UnauthorizedError,
+  ForbiddenRequestError,
+  GatewayTimeoutError,
+  DailyQuotaExceededError,
+  InternalServerError
+].forEach((errorClass) => {
+  Object.defineProperty(errorClass, Symbol.hasInstance, {
+    value(this: TErrorClass, value: unknown) {
+      if (ordinaryHasInstance.call(this, value)) return true;
+      if (!(value instanceof DomainError)) return false;
+      const legacyClass = legacyClassOf(value);
+      return legacyClass === this || ordinaryHasInstance.call(this, legacyClass.prototype);
+    }
+  });
+});

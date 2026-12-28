@@ -4,7 +4,7 @@ import { symmetricCipherService, SymmetricKeyAlgorithm } from "@app/lib/crypto/c
 
 import { TExternalKmsProviders } from "../services/dependencies";
 
-// Stands in for AWS and GCP: real AES-GCM under one key per fake, and a hook that runs on every provider call so a
+// Stands in for AWS, GCP and Azure: real AES-GCM under one key per fake, and a hook that runs on every provider call so a
 // test can check what else is happening at that moment (an open transaction, say).
 export class FakeExternalKmsProviders {
   readonly key = randomBytes(32);
@@ -17,6 +17,11 @@ export class FakeExternalKmsProviders {
 
   // The inputs each AWS client was built with, which is what AssumeRole would be sent.
   readonly awsInputs: unknown[] = [];
+
+  // What each Azure client was built with, and the wrapped project keys an update was proven on.
+  readonly azureClients: { inputs: unknown; kmsId?: string }[] = [];
+
+  readonly azureUnwrapChecks: Buffer[] = [];
 
   readonly providers: TExternalKmsProviders;
 
@@ -38,14 +43,24 @@ export class FakeExternalKmsProviders {
       },
       cleanup: async () => undefined,
       generateInputKmsKey: async () => inputs,
-      getKeysList: async () => ({ keys: ["fake-key"] })
+      getKeysList: async () => ({ keys: ["fake-key"] }),
+      validateUnwrap: async (blobs: Buffer[]) => {
+        await this.call();
+        this.azureUnwrapChecks.push(...blobs);
+        if (this.failValidation) throw new Error("connection refused");
+        blobs.forEach((blob) => cipher.decrypt(blob, this.key));
+      }
     });
     this.providers = {
       aws: (async ({ inputs }: { inputs: unknown }) => {
         this.awsInputs.push(inputs);
         return client(inputs);
       }) as unknown as TExternalKmsProviders["aws"],
-      gcp: (async ({ inputs }: { inputs: unknown }) => client(inputs)) as unknown as TExternalKmsProviders["gcp"]
+      gcp: (async ({ inputs }: { inputs: unknown }) => client(inputs)) as unknown as TExternalKmsProviders["gcp"],
+      azure: (async (args: { inputs: unknown; kmsId?: string }) => {
+        this.azureClients.push(args);
+        return client(args.inputs);
+      }) as unknown as TExternalKmsProviders["azure"]
     };
   }
 

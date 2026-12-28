@@ -82,15 +82,13 @@ func TestAcmeUpstreamDNS_Issue(t *testing.T) {
 	h := harness.From(t)
 
 	providers := []struct {
-		name string
-		// apex is set for a provider whose challenge record Infisical names relative
-		// to the zone, so only the zone apex can be validated (TestAcmeUpstreamDNS_KnownIssues).
-		apex  bool
+		name  string
 		newCA func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords)
 	}{
-		{"Azure DNS", true, func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
+		{"Azure DNS", func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
 			ca, up, dns := azureDNSCA(t, tn, proj, zoneName)
-			match := func(zone, name string) bool { return zone == zoneName && name == "_acme-challenge" }
+			// Azure record set names are relative to the zone, and every row orders www.<zone>.
+			match := func(zone, name string) bool { return zone == zoneName && name == "_acme-challenge.www" }
 			return ca, up, challengeRecords{
 				created: func(t *testing.T, _ string) {
 					dns.ExpectEvent[azure.DNSRecordCreated](t, func(e azure.DNSRecordCreated) bool { return match(e.Zone, e.Name) })
@@ -100,7 +98,7 @@ func TestAcmeUpstreamDNS_Issue(t *testing.T) {
 				},
 			}
 		}},
-		{"PowerDNS", false, func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
+		{"PowerDNS", func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
 			ca, up, dns := powerDNSCA(t, tn, proj, zoneName)
 			match := func(e powerdns.RecordDetail, identifier string) bool {
 				return e.Zone == zoneName+"." && e.Name == "_acme-challenge."+identifier+"." && e.Type == "TXT"
@@ -114,7 +112,7 @@ func TestAcmeUpstreamDNS_Issue(t *testing.T) {
 				},
 			}
 		}},
-		{"Google Cloud DNS", false, func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
+		{"Google Cloud DNS", func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
 			ca, up, gcp, zoneID := cloudDNSCA(t, tn, proj, zoneName)
 			match := func(e oauth.GCPDNSRecordDetail, identifier string) bool {
 				return e.Zone == zoneID && e.Name == "_acme-challenge."+identifier+"." && e.Type == "TXT"
@@ -128,7 +126,7 @@ func TestAcmeUpstreamDNS_Issue(t *testing.T) {
 				},
 			}
 		}},
-		{"UltraDNS", false, func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
+		{"UltraDNS", func(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName string) (pki.CA, *acmeca.ControlPlane, challengeRecords) {
 			ca, up, dns := ultraDNSCA(t, tn, proj, zoneName)
 			match := func(e ultradns.RecordDetail, identifier string) bool {
 				return e.Zone == zoneName+"." && e.Owner == "_acme-challenge."+identifier+"." && e.Type == "TXT"
@@ -154,9 +152,6 @@ func TestAcmeUpstreamDNS_Issue(t *testing.T) {
 			ca, up, records := provider.newCA(t, tn, proj, site.Domain())
 			p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
 			name := site.Name("www")
-			if provider.apex {
-				name = site.Domain()
-			}
 			c, o := readyOrder(t, p, site, name)
 
 			// Action
@@ -205,16 +200,14 @@ func TestAcmeUpstreamDNS_ProviderError(t *testing.T) {
 	})
 }
 
-func TestAcmeUpstreamDNS_KnownIssues(t *testing.T) {
+func TestAcmeUpstreamDNS_ChallengeRecordName(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should name the Azure DNS challenge record after the identifier when it is below the zone apex", func(t *testing.T) {
+	t.Run("should name the Azure DNS challenge record _acme-challenge for an identifier at the zone apex", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `Azure DNS record set names are relative to the zone, so the DNS-01 record for
-			www.<zone> is _acme-challenge.www. Infisical always writes _acme-challenge
-			(getAcmeChallengeRecord in acme-certificate-authority-fns.ts), which is the record for the
-			apex, so a CA that checks DNS never finds the record for any other name.`)
+		spec.Why(t, `Azure DNS record set names are relative to the zone, so the DNS-01 record for the apex is
+			_acme-challenge. TestAcmeUpstreamDNS_Issue covers www.<zone>.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -222,13 +215,14 @@ func TestAcmeUpstreamDNS_KnownIssues(t *testing.T) {
 		site := siteName{newSite(t, tn)}
 		ca, _, dns := azureDNSCA(t, tn, proj, site.Domain())
 		p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
-		c, o := readyOrder(t, p, site, site.Name("www"))
+		name := site.Domain()
+		c, o := readyOrder(t, p, site, name)
 
 		// Action
-		c.Finalize(t, o.Finalize, newCSR(t, "", site.Name("www")))
+		c.Finalize(t, o.Finalize, newCSR(t, "", name))
 
 		// Assert
 		created := dns.ExpectEvent[azure.DNSRecordCreated](t, nil, fakenet.Within(upstreamWait))
-		require.Equal(t, "_acme-challenge.www", created.Name)
+		require.Equal(t, "_acme-challenge", created.Name)
 	})
 }

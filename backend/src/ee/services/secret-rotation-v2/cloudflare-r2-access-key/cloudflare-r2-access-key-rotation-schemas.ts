@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, CloudflareR2Jurisdiction } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -12,8 +13,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/shared/cloudflare-token";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { CloudflareR2Jurisdiction } from "@app/services/app-connection/cloudflare/cloudflare-connection-enum";
 
 export enum CloudflareR2AccessLevel {
   ObjectRead = "object-read",
@@ -122,7 +121,7 @@ export const UpdateCloudflareR2AccessKeyRotationSchema = BaseUpdateSecretRotatio
 
 export const CloudflareR2AccessKeyRotationListItemSchema = z.object({
   name: z.literal("Cloudflare R2 Access Key"),
-  connection: z.literal(AppConnection.Cloudflare),
+  connection: z.literal(AppConnectionProvider.Cloudflare),
   type: z.literal(SecretRotation.CloudflareR2AccessKey),
   template: CloudflareR2AccessKeyRotationTemplateSchema
 });

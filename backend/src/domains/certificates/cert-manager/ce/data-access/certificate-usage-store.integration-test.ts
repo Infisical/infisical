@@ -6,8 +6,7 @@ import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { Meter } from "@app/domains/platform/license/ce/module";
-import { usageCounter } from "@app/domains/platform/license/ce/testing/usage-counter";
-import { OrganizationsModule } from "@app/domains/platform/organizations/ce/module";
+import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
 
 import { CertManagerModule } from "../module";
@@ -18,13 +17,24 @@ describe("CertManagerModule usage counters", () => {
   const h = setupIntegration();
 
   const build = () => {
-    const { organizationsService } = new OrganizationsModule({ db: h.db, ...accessControlServices(h.db) });
+    const { organizationsService } = buildOrganizationsModule(h.db);
     const { projectResourcePermissionService } = buildProjectsModule(h.db);
-    return { module: new CertManagerModule({ db: h.db, organizationsService, projectResourcePermissionService }) };
+    const { actorGrantsService } = accessControlServices(h.db);
+    return {
+      module: new CertManagerModule({
+        db: h.db,
+        organizationsService,
+        projectResourcePermissionService,
+        actorGrantsService
+      })
+    };
   };
 
-  const count = ({ module }: ReturnType<typeof build>, meter: Meter, orgId: string | null) =>
-    usageCounter(module.usageCounters, meter).count(orgId);
+  const count = (
+    { module }: ReturnType<typeof build>,
+    meter: typeof Meter.InternalCas | typeof Meter.ActiveCerts | typeof Meter.WildcardCerts,
+    orgId: string | null
+  ) => module.usageCounters[meter.key].count(orgId);
 
   test("should count internal CAs across the root org's tree", async () => {
     // Setup
@@ -96,16 +106,28 @@ describe("CertManagerModule usage counters", () => {
     const pki = await seedPkiOrgs(h.db, h.factories);
     const other = await seedPkiOrgs(h.db, h.factories);
     await pki.certificate(pki.subProject.id, "held.test");
+    await pki.certificate(pki.subProject.id, "*.held.test");
+    // An import with several common names is keyed by a plain name but stored as a wildcard, so the key
+    // counts as a wildcard when any of its rows is one, whichever row the query reads first.
+    await pki.certificate(pki.subProject.id, "mixed.test");
+    await pki.certificate(pki.subProject.id, "mixed.test", { hasWildcard: true });
     const built = build();
 
     // Action
-    const [inTree, elsewhere] = await Promise.all([
-      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(other.root.id, "held.test")
+    const [inTree, elsewhere, wildcard, mixed] = await Promise.all([
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(other.root.id, "held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "*.held.test"),
+      built.module.certManagerService.getCertificateQuotaKeyStatus(pki.root.id, "mixed.test")
     ]);
 
     // Assert
-    expect([inTree, elsewhere]).toEqual([true, false]);
+    expect([inTree, elsewhere, wildcard, mixed]).toEqual([
+      { isActive: true, hasWildcard: false },
+      { isActive: false, hasWildcard: false },
+      { isActive: true, hasWildcard: true },
+      { isActive: true, hasWildcard: true }
+    ]);
   });
 
   test("should attribute each active name to one org in the tree", async () => {
@@ -117,7 +139,7 @@ describe("CertManagerModule usage counters", () => {
     const built = build();
 
     // Action
-    const breakdown = await usageCounter(built.module.usageCounters, Meter.ActiveCerts).breakdown(pki.root.id);
+    const breakdown = await built.module.usageCounters[Meter.ActiveCerts.key].breakdown(pki.root.id);
 
     // Assert
     expect(breakdown.rows.reduce((sum, r) => sum + r.count, 0)).toBe(2);
@@ -135,7 +157,7 @@ describe("CertManagerModule usage counters", () => {
       await pki.certificate(pki.subProject.id, "*.a.test");
       await pki.certificate(pki.subProject.id, "b.test");
       const built = build();
-      const counter = usageCounter(built.module.usageCounters, meter);
+      const counter = built.module.usageCounters[meter.key];
 
       // Action
       const [counted, breakdown] = await Promise.all([counter.count(pki.root.id), counter.breakdown(pki.root.id)]);
@@ -154,7 +176,7 @@ describe("CertManagerModule usage counters", () => {
       const pki = await seedPkiOrgs(h.db, h.factories);
       await pki.internalCa(pki.subProject.id);
       await pki.certificate(pki.subProject.id, "*.instance.test");
-      const counter = usageCounter(build().module.usageCounters, meter);
+      const counter = build().module.usageCounters[meter.key];
 
       // Action
       const [counted, breakdown] = await Promise.all([counter.count(null), counter.breakdown(null)]);

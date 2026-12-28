@@ -213,9 +213,14 @@ type universalAuth struct {
 
 func newUniversalAuth(t *testing.T, tn *harness.Tenant) universalAuth {
 	t.Helper()
+	return newUniversalAuthWithRootRole(t, tn, "no-access")
+}
+
+func newUniversalAuthWithRootRole(t *testing.T, tn *harness.Tenant, rootRole string) universalAuth {
+	t.Helper()
 	ctx, admin := t.Context(), tn.Admin.API
 	created, err := admin.CreateMachineIdentityWithResponse(ctx, api.CreateMachineIdentityJSONRequestBody{
-		Name: "i-" + id.Short(), OrganizationId: tn.OrgID.String(), Role: new("no-access"),
+		Name: "i-" + id.Short(), OrganizationId: tn.OrgID.String(), Role: &rootRole,
 	})
 	require.NoError(t, err)
 	require.NotNilf(t, created.JSON200, "creating an identity returned %d: %s", created.StatusCode(), apierr.Body(created.Body))

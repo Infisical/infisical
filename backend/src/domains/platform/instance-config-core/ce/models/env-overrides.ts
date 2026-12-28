@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { logger } from "@app/lib/logger";
 import { zpStr } from "@app/lib/zod";
 
 export type TEnvOverridesRecord = Record<string, string>;
@@ -10,7 +11,15 @@ export type TProcessEnv = Readonly<Record<string, string | undefined>>;
 
 export type TOrganizedEnvOverrides = Record<
   string,
-  { name: string; fields: { key: string; value: string; hasEnvEntry: boolean; description?: string }[] }
+  {
+    name: string;
+    fields: {
+      key: string;
+      value: string;
+      hasEnvEntry: boolean;
+      description?: string;
+    }[];
+  }
 >;
 
 const GITLAB_URL = "https://gitlab.com";
@@ -177,6 +186,35 @@ const OVERRIDE_GROUPS = {
       }
     ]
   },
+  github_iac_app: {
+    name: "GitHub IaC App",
+    fields: [
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID",
+        description: "The Client ID of your GitHub application."
+      },
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET",
+        description: "The Client Secret of your GitHub application."
+      },
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG",
+        description: "The Slug of your GitHub application. This is the one found in the URL."
+      },
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_ID",
+        description: "The App ID of your GitHub application."
+      },
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY",
+        description: "The Private Key of your GitHub application."
+      },
+      {
+        key: "INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET",
+        description: "The Webhook Secret of your GitHub application."
+      }
+    ]
+  },
   github_sso: {
     name: "GitHub SSO",
     fields: [
@@ -266,6 +304,16 @@ const OVERRIDE_GROUPS = {
       }
     ]
   },
+  newUiRollout: {
+    name: "New UI Rollout",
+    fields: [
+      {
+        key: "V4_ROLLOUT_PERCENTAGE",
+        description:
+          "Percentage of organizations (0 to 100) whose members are prompted to try the new UI. Organizations join in a fixed order as it rises. Defaults to 0."
+      }
+    ]
+  },
   secretSharing: {
     name: "Secret Sharing",
     fields: [
@@ -285,6 +333,20 @@ const stringBool = z
   .string()
   .optional()
   .transform((val) => val === "true");
+
+const ROLLOUT_PERCENTAGE = z.coerce.number().int().min(0).max(100);
+
+let warnedInvalidRolloutPercentage = false;
+const invalidRolloutPercentageToZero = ({ input }: { input: unknown }) => {
+  if (!warnedInvalidRolloutPercentage) {
+    warnedInvalidRolloutPercentage = true;
+    logger?.warn(`V4_ROLLOUT_PERCENTAGE must be a whole number from 0 to 100; "${String(input)}" is read as 0`);
+  }
+  return 0;
+};
+
+// Reads fall back to 0 on a bad rollout value so the config route keeps working; saving an override still refuses it.
+const OVERRIDE_WRITE_SCHEMA = z.object({ V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.optional()) });
 
 // Every overridable value plus the env values that only back one of them (the shared Azure app, the legacy Heroku
 // app, the renamed GitLab URL). Each parses as the server has always read it, so an override behaves like the env value.
@@ -306,6 +368,12 @@ const OVERRIDABLE_ENV_SCHEMA = z
     INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG: optionalString,
     INF_APP_CONNECTION_GITHUB_RADAR_APP_ID: optionalString,
     INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_ID: optionalString,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: optionalString,
     INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID: optionalString,
     INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET: optionalString,
     INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL: optionalString,
@@ -339,7 +407,8 @@ const OVERRIDABLE_ENV_SCHEMA = z
       .string()
       .optional()
       .transform((val) => (val === undefined ? undefined : val === "true")),
-    DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false")
+    DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false"),
+    V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.default(0)).catch(invalidRolloutPercentageToZero)
   })
   .transform(
     (data) =>
@@ -380,6 +449,12 @@ const OVERRIDABLE_ENV_SCHEMA = z
         INF_APP_CONNECTION_GITHUB_RADAR_APP_ID: data.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID,
         INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY: data.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY,
         INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET: data.INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID: data.INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET: data.INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG: data.INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_ID: data.INF_APP_CONNECTION_GITHUB_IAC_APP_ID,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY: data.INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY,
+        INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: data.INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET,
         CLIENT_ID_GITHUB_LOGIN: data.CLIENT_ID_GITHUB_LOGIN,
         CLIENT_SECRET_GITHUB_LOGIN: data.CLIENT_SECRET_GITHUB_LOGIN,
         INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID: data.INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID,
@@ -397,6 +472,7 @@ const OVERRIDABLE_ENV_SCHEMA = z
         INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL: data.INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL,
         INF_APP_CONNECTION_STRIPE_SECRET_KEY: data.INF_APP_CONNECTION_STRIPE_SECRET_KEY,
         DISABLE_PUBLIC_SECRET_SHARING: data.DISABLE_PUBLIC_SECRET_SHARING,
+        V4_ROLLOUT_PERCENTAGE: data.V4_ROLLOUT_PERCENTAGE,
         isGithubRadarConfigured:
           Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID) &&
           Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY) &&
@@ -430,6 +506,8 @@ export class EnvOverrides {
     const values = EnvOverrides.onlyOverridable(raw);
     const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse(values);
     if (!parsed.success) throw new RuleViolationError({ message: readableIssues(parsed.error) });
+    const checked = OVERRIDE_WRITE_SCHEMA.safeParse(values);
+    if (!checked.success) throw new RuleViolationError({ message: readableIssues(checked.error) });
     return new EnvOverrides(values);
   }
 
@@ -450,7 +528,10 @@ export class EnvOverrides {
 
   // These overrides on top of the process env, with the schema's coercion, defaults and fallbacks applied.
   resolve(processEnv: TProcessEnv): TOverridableEnvConfig {
-    const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse({ ...processEnv, ...this.values });
+    const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse({
+      ...processEnv,
+      ...this.values
+    });
     if (!parsed.success) throw new RuleViolationError({ message: readableIssues(parsed.error) });
     return parsed.data;
   }
@@ -468,7 +549,8 @@ export class EnvOverrides {
             key,
             description,
             value: this.values[key] || "",
-            hasEnvEntry: Boolean(fromEnv[key])
+            // A number field can read 0 from an env value that is set (to 0, or to a value read as 0).
+            hasEnvEntry: Boolean(fromEnv[key]) || (typeof fromEnv[key] === "number" && Boolean(processEnv[key]))
           }))
         }
       ])

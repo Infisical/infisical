@@ -7,7 +7,9 @@ export enum CaType {
   DIGICERT = "digicert",
   AWS_ACM_PUBLIC_CA = "aws-acm-public-ca",
   VENAFI_TPP = "venafi-tpp",
-  GODADDY = "godaddy"
+  GODADDY = "godaddy",
+  GCP_CAS = "gcp-cas",
+  ZEROSSL = "zerossl"
 }
 
 export enum InternalCaType {

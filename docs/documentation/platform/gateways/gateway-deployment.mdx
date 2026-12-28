@@ -3,6 +3,8 @@ title: "Gateway deployment"
 description: "Complete guide to deploying Infisical Gateways including network configuration and firewall requirements"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Gateways run inside your network and let Infisical reach systems that aren't exposed to the internet, such as a database in a private subnet or an internal API.
 This guide covers everything you need to deploy and configure Infisical Gateways.
 
@@ -106,7 +108,7 @@ General use is the gateway acting as a network path to a private resource, such 
 
     Passing both runs the gateway in both modes.
 
-    ```bash
+    ```bash inline
     # Direct listen
     infisical gateway start my-gateway \
       --listen-address=gateway.internal:8443 \
@@ -125,7 +127,7 @@ General use is the gateway acting as a network path to a private resource, such 
 
     For Kubernetes, set `gateway.listenAddress` to the address Infisical dials:
 
-    ```bash
+    ```bash inline
     helm install infisical-gateway infisical/infisical-gateway \
       --set gateway.name=my-gateway \
       --set gateway.listenAddress=infisical-gateway.default.svc.cluster.local:8443 \
@@ -140,7 +142,7 @@ General use is the gateway acting as a network path to a private resource, such 
 
         <Tabs>
           <Tab title="Linux (Production)">
-            ```bash
+            ```bash inline
             sudo infisical gateway systemd install <gateway-name> \
               --enroll-method=token \
               --token=<enrollment-token> \
@@ -149,7 +151,7 @@ General use is the gateway acting as a network path to a private resource, such 
             ```
           </Tab>
           <Tab title="Foreground">
-            ```bash
+            ```bash inline
             infisical gateway start <gateway-name> \
               --enroll-method=token \
               --token=<enrollment-token> \
@@ -158,19 +160,19 @@ General use is the gateway acting as a network path to a private resource, such 
           </Tab>
           <Tab title="Kubernetes (Helm)">
             Install the Infisical Helm chart repository:
-            ```bash
+            ```bash inline
             helm repo add infisical https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
             helm repo update
             ```
 
             Create a Kubernetes Secret with your enrollment token:
-            ```bash
+            ```bash inline
             kubectl create secret generic gateway-enrollment-token \
               --from-literal=enrollment-token=<enrollment-token>
             ```
 
             Install the gateway:
-            ```bash
+            ```bash inline
             helm install infisical-gateway infisical/infisical-gateway \
               --set gateway.name=<gateway-name> \
               --set gateway.enrollment.method=token \
@@ -183,7 +185,7 @@ General use is the gateway acting as a network path to a private resource, such 
             </Info>
 
             You can also pass the token inline (the chart creates the Secret for you):
-            ```bash
+            ```bash inline
             helm install infisical-gateway infisical/infisical-gateway \
               --set gateway.name=<gateway-name> \
               --set gateway.enrollment.method=token \
@@ -198,7 +200,7 @@ General use is the gateway acting as a network path to a private resource, such 
 
         <Tabs>
           <Tab title="Linux (Production)">
-            ```bash
+            ```bash inline
             sudo infisical gateway systemd install <gateway-name> \
               --enroll-method=aws \
               --gateway-id=<gateway-id> \
@@ -207,7 +209,7 @@ General use is the gateway acting as a network path to a private resource, such 
             ```
           </Tab>
           <Tab title="Foreground">
-            ```bash
+            ```bash inline
             infisical gateway start <gateway-name> \
               --enroll-method=aws \
               --gateway-id=<gateway-id> \
@@ -216,13 +218,13 @@ General use is the gateway acting as a network path to a private resource, such 
           </Tab>
           <Tab title="Kubernetes (Helm)">
             Install the Infisical Helm chart repository:
-            ```bash
+            ```bash inline
             helm repo add infisical https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
             helm repo update
             ```
 
             Install the gateway with [IAM Roles for Service Accounts (IRSA)](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html):
-            ```bash
+            ```bash inline
             helm install infisical-gateway infisical/infisical-gateway \
               --set gateway.name=<gateway-name> \
               --set gateway.enrollment.method=aws \
@@ -266,13 +268,13 @@ General use is the gateway acting as a network path to a private resource, such 
         <Tabs>
           <Tab title="GKE (Helm)">
             Install the Infisical Helm chart repository:
-            ```bash
+            ```bash inline
             helm repo add infisical https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
             helm repo update
             ```
 
             Install the gateway with [Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity):
-            ```bash
+            ```bash inline
             helm install infisical-gateway infisical/infisical-gateway \
               --namespace infisical-gateway --create-namespace \
               --set gateway.name=<gateway-name> \
@@ -287,7 +289,7 @@ General use is the gateway acting as a network path to a private resource, such 
             </Info>
           </Tab>
           <Tab title="Compute Engine (Production)">
-            ```bash
+            ```bash inline
             sudo infisical gateway systemd install <gateway-name> \
               --enroll-method=gcp \
               --gateway-id=<gateway-id> \
@@ -296,7 +298,7 @@ General use is the gateway acting as a network path to a private resource, such 
             ```
           </Tab>
           <Tab title="Foreground">
-            ```bash
+            ```bash inline
             infisical gateway start <gateway-name> \
               --enroll-method=gcp \
               --gateway-id=<gateway-id> \
@@ -345,13 +347,13 @@ General use is the gateway acting as a network path to a private resource, such 
         <Tabs>
           <Tab title="Kubernetes (Helm)">
             Install the Infisical Helm chart repository:
-            ```bash
+            ```bash inline
             helm repo add infisical https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
             helm repo update
             ```
 
             Install the gateway:
-            ```bash
+            ```bash inline
             helm install infisical-gateway infisical/infisical-gateway \
               --namespace infisical-gateway --create-namespace \
               --set gateway.name=<gateway-name> \
@@ -368,7 +370,7 @@ General use is the gateway acting as a network path to a private resource, such 
           </Tab>
           <Tab title="Other in-cluster deployment">
             If you deploy the gateway container yourself rather than through the chart, run it with:
-            ```bash
+            ```bash inline
             infisical gateway start <gateway-name> \
               --enroll-method=kubernetes \
               --gateway-id=<gateway-id> \
@@ -415,6 +417,45 @@ From the gateway's detail page (select the gateway row in the list):
 - **Options → Delete Gateway** — Permanently removes the gateway; Infisical refuses the delete while an app connection is assigned directly to it and names those connections. This guard doesn't cover connections using a gateway pool.
 
 To migrate a gateway to a different host with zero downtime: select **Generate deploy command** to generate a fresh token, run it on the new host, and the new login will rotate credentials away from the old host.
+
+## Update a gateway
+
+A gateway runs the [Infisical CLI](/cli/overview), so you update a gateway by running it on a newer release of the CLI. Infisical recommends an update:
+
+- As soon as a newer minor or major version of the CLI is out, such as v0.46.0 for a gateway on v0.45.21
+- As soon as a newer patch release is out, if Infisical marks it as urgent
+- 30 days after any other newer patch release comes out, such as v0.45.22 for a gateway on v0.45.21
+
+If Infisical recommends an update, a warning icon appears next to the gateway's CLI version in the gateway list and on the gateway's page. Hover over the icon to see the version to update to.
+
+Update the gateway the same way you deployed it:
+
+<Tabs>
+  <Tab title="Linux (systemd)">
+    [Upgrade the CLI](/cli/upgrade) with the package manager you installed it with, then restart the gateway's service:
+
+    ```bash inline
+    sudo systemctl restart <gateway-name>
+    ```
+  </Tab>
+  <Tab title="Kubernetes (Helm)">
+    Upgrade the gateway's Helm release with `image.tag` set to the recommended version, without the leading `v`:
+
+    ```bash inline
+    helm upgrade infisical-gateway infisical/infisical-gateway \
+      --namespace <namespace> \
+      --reuse-values \
+      --set image.tag=<version>
+    ```
+  </Tab>
+  <Tab title="Other containers">
+    Run the gateway's container with the `infisical/cli` image tag for the recommended version, without the leading `v`.
+  </Tab>
+</Tabs>
+
+<Note>
+  If you self-host Infisical, your instance checks GitHub for new CLI releases once a day, so it needs to reach `api.github.com` to show update warnings. Setting [`DISABLE_UPDATE_CHECK`](/self-hosting/configuration/envars#param-disable-update-check) to `true` or using an offline license turns the warnings off.
+</Note>
 
 ## Running both modes
 
@@ -468,16 +509,31 @@ Browser-based PAM access works in either mode, because the platform brokers that
 </Accordion>
 
 <Accordion title="How do I test network connectivity from the gateway?">
-Test relay connectivity and outbound API access from the gateway:
+Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host:
 
-1. Test SSH port to relay:
-  ```bash
-  nc -zv <relay-ip> 2222
-  ```
-2. Test outbound API access (replace with your Infisical domain if different):
-  ```bash
-  curl -I https://app.infisical.com
-  ```
+```bash inline
+sudo infisical gateway doctor <gateway-name>
+```
+
+For a gateway in Kubernetes or Docker, run it inside the gateway's container:
+
+<CodeGroup>
+```bash Kubernetes
+kubectl exec <gateway-pod> -- infisical gateway doctor <gateway-name>
+```
+
+```bash Docker
+docker exec <gateway-container> infisical gateway doctor <gateway-name>
+```
+</CodeGroup>
+
+It checks each hop to Infisical and to the relay (DNS, TCP, TLS and the relay's SSH handshake) and the host's clock. Each failed check prints a suggested fix. If the gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid.
+
+If no gateway is running on the host, pass the Infisical domain and the relay host:
+
+```bash inline
+infisical gateway doctor --domain=<your-infisical-domain> --relay-host=<relay-ip>
+```
 </Accordion>
 
 <Accordion title="How do I troubleshoot relay connectivity issues?">
@@ -486,22 +542,20 @@ If the gateway can't connect to the relay:
 1. Verify the relay server is running and accessible
 2. Check firewall rules allow outbound connections on port 2222
 3. Confirm the relay name matches exactly
-4. Test SSH port to relay:
-  ```bash
-  nc -zv <relay-ip> 2222
-  ```
+4. Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host to test each hop to the relay
 </Accordion>
 
 <Accordion title="How do I troubleshoot direct listen connectivity issues?">
-The gateway registers and looks healthy only once Infisical can reach it, so start from the Infisical host:
+The gateway registers and looks healthy only once Infisical can reach it:
 
-1. Confirm the gateway logged "Direct gateway listener started" and check the port it bound
-2. From the Infisical instance host, test the listen address:
-  ```bash
+1. Run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It shows whether Infisical could connect back to the gateway, and which address to open if it couldn't
+2. Confirm the gateway logged "Direct gateway listener started" and check the port it bound
+3. From the Infisical instance host, test the listen address:
+  ```bash inline
   nc -zv gateway.internal 8443
   ```
-3. Check the inbound firewall rule allows the Infisical instance host on that port
-4. Confirm the listen address resolves from the Infisical host, not just from your own machine
+4. Check the inbound firewall rule allows the Infisical instance host on that port
+5. Confirm the listen address resolves from the Infisical host, not just from your own machine
 
 If the gateway binds a different local port than the one you advertise, such as behind a load balancer, pass `--bind` to set the local address and keep `--listen-address` as the address Infisical dials.
 </Accordion>
@@ -518,10 +572,28 @@ For Kubernetes method: ensure Infisical can reach the configured Kubernetes host
 Check gateway logs for detailed error information:
 
 - **systemd service:**
-  ```bash
+  ```bash inline
   sudo journalctl -u <gateway-name> -f
   ```
 - **Local installation:** Logs appear in the terminal where you started the gateway
+
+To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. The logs come from a log file the gateway keeps in `/var/log/infisical` or `~/.infisical/logs` (25 MB plus one older file by default), so the zip has them even when the gateway keeps stopping.
+
+For a gateway in Kubernetes or Docker, write the zip inside the gateway's container and copy it out:
+
+<CodeGroup>
+```bash Kubernetes
+kubectl exec <gateway-pod> -- infisical gateway diagnostics <gateway-name> --output-file=/tmp/gateway-diagnostics.zip
+kubectl cp <gateway-pod>:/tmp/gateway-diagnostics.zip ./gateway-diagnostics.zip
+```
+
+```bash Docker
+docker exec <gateway-container> infisical gateway diagnostics <gateway-name> --output-file=/tmp/gateway-diagnostics.zip
+docker cp <gateway-container>:/tmp/gateway-diagnostics.zip ./gateway-diagnostics.zip
+```
+</CodeGroup>
+
+If the gateway keeps restarting in Kubernetes, also attach the output of `kubectl logs <gateway-pod> --previous`.
 </Accordion>
 
 <Accordion title="What happens if my enrollment token expires?">

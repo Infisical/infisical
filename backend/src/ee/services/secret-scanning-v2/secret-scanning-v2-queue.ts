@@ -7,6 +7,7 @@ import {
   TSecretScanningResources,
   TSecretScanningResourcesInsert
 } from "@app/db/schemas";
+import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -31,13 +32,11 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, getSecretScanningScanBudgetMs } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { createOrgSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
@@ -76,7 +75,10 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
+  >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -107,6 +109,8 @@ const DATA_SOURCE_EVENT_RETRY_DELAY = ms("30s");
 
 const DUPLICATE_FULL_SCAN_STATUS_MESSAGE =
   "Another scan of this resource was already in progress, so this scan was not started.";
+const RESOURCE_SKIPPED_STATUS_MESSAGE =
+  "This resource was skipped. It was deleted, archived or moved out of the data source's scope, or the App Connection can no longer access it.";
 
 export const secretScanningV2QueueServiceFactory = ({
   queueService,
@@ -119,7 +123,7 @@ export const secretScanningV2QueueServiceFactory = ({
   instanceConfigService,
   auditLogService,
   keyStore,
-  appConnectionDAL,
+  connectionAccessService,
   inAppNotificationService,
   telemetryService,
   eventEmitter
@@ -257,8 +261,9 @@ export const secretScanningV2QueueServiceFactory = ({
       }
     );
 
+  // Runs in the request, so it reads only the database. The scan job asks the provider about its own resource.
   const queueDataSourceFullScan = async (
-    dataSource: TSecretScanningDataSourceWithConnection,
+    dataSource: Pick<TSecretScanningDataSources, "id">,
     {
       trigger,
       resourceExternalId,
@@ -272,56 +277,25 @@ export const secretScanningV2QueueServiceFactory = ({
     }
   ) => {
     try {
-      const { type } = dataSource;
-
-      const factory = SECRET_SCANNING_FACTORY_MAP[type]({
-        kmsDataKeyService,
-        appConnectionDAL,
-        instanceConfigService
-      });
-
-      // Only the data source's resources are scanned. The provider is still listed so a renamed resource is cloned
-      // under its current name and a deleted one is skipped.
-      const rawResources = await factory.listRawResources(dataSource);
-
       const scans = await secretScanningV2DAL.resources.transaction(async (tx) => {
         // Read on the primary, since a resource added just before this call may not have reached the replica, and
         // locked, so two requests can't both see no in-flight scan and queue the same resource twice.
-        const existingResources = await secretScanningV2DAL.resources.findByDataSourceIdForUpdate(dataSource.id, tx);
-        const existingByExternalId = new Map(existingResources.map((resource) => [resource.externalId, resource]));
-
-        let filteredRawResources = rawResources.filter((resource) => existingByExternalId.has(resource.externalId));
-
-        // TODO: should add individual resource fetch to factory
-        if (resourceExternalId) {
-          filteredRawResources = filteredRawResources.filter((resource) => resource.externalId === resourceExternalId);
-        }
+        let resources = await secretScanningV2DAL.resources.findByDataSourceIdForUpdate(
+          dataSource.id,
+          resourceExternalId,
+          tx
+        );
 
         if (shouldScanResource) {
-          filteredRawResources = filteredRawResources.filter(shouldScanResource);
+          resources = resources.filter(shouldScanResource);
         }
 
-        if (!filteredRawResources.length) {
+        if (!resources.length) {
           throw new BadRequestError({
             message: resourceExternalId
-              ? "This resource could not be found. It may have been deleted, or the App Connection may no longer have access to it."
+              ? "This resource is no longer in the data source."
               : "This data source has no resources to scan. Add one, then try again."
           });
-        }
-
-        // Only names are refreshed. An upsert would bring back a resource removed after it was read; inserting its
-        // scan fails on the foreign key instead.
-        const resources: typeof existingResources = [];
-        for (const rawResource of filteredRawResources) {
-          const existing = existingByExternalId.get(rawResource.externalId)!;
-
-          if (existing.name === rawResource.name) {
-            resources.push(existing);
-          } else {
-            // eslint-disable-next-line no-await-in-loop
-            const renamed = await secretScanningV2DAL.resources.updateById(existing.id, { name: rawResource.name }, tx);
-            resources.push(renamed ?? existing);
-          }
         }
 
         const inFlightScans = await secretScanningV2DAL.scans.find(
@@ -367,7 +341,7 @@ export const secretScanningV2QueueServiceFactory = ({
     } catch (error) {
       logger.error(error, `Failed to queue full-scan for data source with ID "${dataSource.id}"`);
 
-      if (error instanceof BadRequestError) throw error;
+      if (isBadRequestError(error)) throw error;
 
       throw new InternalServerError({ message: `Failed to queue scan: ${(error as Error).message}` });
     }
@@ -430,22 +404,49 @@ export const secretScanningV2QueueServiceFactory = ({
       }
 
       let connection: TAppConnection | null = null;
-      if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
       const factory = SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
-        kmsDataKeyService,
-        appConnectionDAL,
+        connectionAccessService,
         instanceConfigService
       });
 
       const findingsPath = join(tempFolder, "findings.json");
 
+      const dataSourceWithConnection = { ...dataSource, connection } as TSecretScanningDataSourceWithConnection;
+
+      // The provider can't tell us about a rename, and the clone is by name: a stale one fails, or clones whatever
+      // took that name since.
+      // A scan queued from the data source's resources covers what listing the provider covered, so it applies the
+      // list's filters. A resource a push added gets its first scan without them, as it always did: a GitLab group
+      // webhook also delivers subgroup projects, which the list leaves out.
+      const isQueuedFromResources =
+        scan.trigger === SecretScanningScanTrigger.Manual || scan.trigger === SecretScanningScanTrigger.ResourcesAdded;
+
+      const resourceName = await factory.getResourceName(
+        dataSourceWithConnection,
+        resource.externalId,
+        isQueuedFromResources
+      );
+
+      // Closed at once, with no retry and no alert: when the provider was listed up front these resources got no
+      // scan at all.
+      if (!resourceName) {
+        await failScan(scanOutcomeDeps, { scanId, statusMessage: RESOURCE_SKIPPED_STATUS_MESSAGE });
+
+        logger.warn(`secretScanningV2Queue: Full Scan Skipped, the provider does not list the resource ${logDetails}`);
+
+        return;
+      }
+
+      if (resourceName !== resource.name) {
+        await secretScanningV2DAL.resources.updateById(resource.id, { name: resourceName });
+        resource.name = resourceName;
+      }
+
       const scanPath = await factory.getFullScanPath({
-        dataSource: {
-          ...dataSource,
-          connection
-        } as TSecretScanningDataSourceWithConnection,
-        resourceName: resource.name,
+        dataSource: dataSourceWithConnection,
+        resourceName,
         tempFolder
       });
 
@@ -680,8 +681,7 @@ export const secretScanningV2QueueServiceFactory = ({
     isDiscovered?: boolean;
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType as SecretScanningDataSource]({
-      kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -777,8 +777,7 @@ export const secretScanningV2QueueServiceFactory = ({
     const logDetails = `[dataSourceId=${dataSourceId}] [scanId=${scanId}] [resourceId=${resourceId}] [jobId=${job.id}] retryCount=[${retryCount}/${retryLimit}]`;
 
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -844,7 +843,7 @@ export const secretScanningV2QueueServiceFactory = ({
       await report?.start();
 
       let connection: TAppConnection | null = null;
-      if (dataSource.connection) connection = await decryptAppConnection(dataSource.connection, kmsDataKeyService);
+      if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
 
       const config = await secretScanningV2DAL.configs.findOne({
         projectId: dataSource.projectId
@@ -874,6 +873,7 @@ export const secretScanningV2QueueServiceFactory = ({
         resourceId,
         scanId,
         rows: findingRows,
+        covered: details?.covered,
         getMetadata: report ? (findings) => report.getCompletedScanMetadata({ findings, details }) : undefined
       });
 
@@ -1108,8 +1108,7 @@ export const secretScanningV2QueueServiceFactory = ({
       if (!dataSource) return;
 
       await SECRET_SCANNING_FACTORY_MAP[dataSource.type as SecretScanningDataSource]({
-        kmsDataKeyService,
-        appConnectionDAL,
+        connectionAccessService,
         instanceConfigService
       })
         .getScanReport?.({ scan, dataSource, resourceName: scan.resourceName })
@@ -1307,7 +1306,10 @@ export const secretScanningV2QueueServiceFactory = ({
         logger.error(markError, `secretScanningV2Queue: Failed to mark reported realtime scan as failed ${logDetails}`);
       }
 
-      await SECRET_SCANNING_FACTORY_MAP[dataSourceType]({ kmsDataKeyService, appConnectionDAL, instanceConfigService })
+      await SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
+        connectionAccessService,
+        instanceConfigService
+      })
         .getRealtimeScanReport?.(payload)
         ?.fail({ reason: statusMessage });
     }
@@ -1315,8 +1317,7 @@ export const secretScanningV2QueueServiceFactory = ({
 
   const processDataSourceEvent = async ({ dataSourceType, event }: TQueueSecretScanningDataSourceEvent) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 
@@ -1374,8 +1375,7 @@ export const secretScanningV2QueueServiceFactory = ({
     payload: TQueueSecretScanningResourceDiffScanPayload["payload"];
   }) => {
     const factory = SECRET_SCANNING_FACTORY_MAP[dataSourceType]({
-      kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService
     });
 

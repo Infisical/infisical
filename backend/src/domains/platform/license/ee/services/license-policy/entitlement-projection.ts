@@ -1,5 +1,5 @@
 import { TInstanceFeatures } from "../../../ce/models/instance-entitlements";
-import { TPlanNotice } from "../../../ce/models/plan";
+import { DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG, TPlanNotice } from "../../../ce/models/plan";
 import { planNoticeSchema, TEntitlementsResponse } from "../../../ce/services/helpers/license-server-types";
 // Keep this exact specifier: the e2e suite aliases "./default-features" to a permissive fake.
 import { getDefaultOnPremFeatures } from "./default-features";
@@ -69,9 +69,13 @@ const withCloudPlanDefaults = (
   plan: TInstanceFeatures,
   entitlements: TEntitlementsResponse | null
 ): TInstanceFeatures => {
+  const withDiscoveryCap =
+    plan.pkiDiscoveryJobsPerOrgLimit === undefined
+      ? { ...plan, pkiDiscoveryJobsPerOrgLimit: DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG }
+      : plan;
   const source = entitlements?.features.agent_vault_managed_storage?.source;
-  if (source && source !== "default") return plan;
-  return { ...plan, agentVaultManagedStorage: true };
+  if (source && source !== "default") return withDiscoveryCap;
+  return { ...withDiscoveryCap, agentVaultManagedStorage: true };
 };
 
 // A self-hosted license caps no CA count unless its entitlements say so.

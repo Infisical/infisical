@@ -1,0 +1,29 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cipher-space-20);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  gap: var(--cipher-space-12);
+  align-items: flex-start;
+}
+.stepBody {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cipher-space-24);
+  height: var(--cipher-space-24);
+  background: var(--cipher-tint);
+  font-family: var(--cipher-type-mono-sm-font-family);
+  font-size: var(--cipher-type-mono-sm-font-size);
+  line-height: 1;
+}

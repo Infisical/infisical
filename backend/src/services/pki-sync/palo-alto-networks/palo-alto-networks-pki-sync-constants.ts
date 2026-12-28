@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 const ALLOWED_CHARACTER_PATTERN = "^[a-zA-Z0-9_-]{1,31}$";
@@ -21,7 +21,7 @@ export const PALO_ALTO_NETWORKS_PKI_SYNC_DESTINATIONS = [
 ];
 
 const PALO_ALTO_NETWORKS_SHARED_LIST_OPTION = {
-  connection: AppConnection.PaloAltoNetworks,
+  connection: AppConnectionProvider.PaloAltoNetworks,
   canImportCertificates: false,
   canRemoveCertificates: true,
   canRunPostSyncCommand: false,

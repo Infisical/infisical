@@ -12,6 +12,7 @@ import {
   BaseCreateApprovalRequestSchema,
   BaseUpdateApprovalPolicySchema
 } from "../approval-policy-schemas";
+import { PkiApprovalPolicyStepsSchema } from "../pki-approvers/certificate-action-policy-schemas";
 import { CodeSigningScopeField } from "./code-signing-policy-enums";
 
 export const CodeSigningPolicyInputsSchema = z.object({
@@ -112,11 +113,13 @@ export const CodeSigningPolicySchema = BaseApprovalPolicySchema.extend({
 
 export const CreateCodeSigningPolicySchema = BaseCreateApprovalPolicySchema.extend({
   conditions: CodeSigningPolicyConditionsSchema.default([]),
+  steps: PkiApprovalPolicyStepsSchema,
   constraints: CodeSigningPolicyConstraintsSchema
 });
 
 export const UpdateCodeSigningPolicySchema = BaseUpdateApprovalPolicySchema.extend({
   conditions: CodeSigningPolicyConditionsSchema.optional(),
+  steps: PkiApprovalPolicyStepsSchema.optional(),
   constraints: CodeSigningPolicyConstraintsSchema.optional()
 });
 

@@ -210,6 +210,55 @@ export const checkObjectStorageEnv = (data: z.infer<typeof objectStorageEnvSchem
   requireWith("OBJECT_STORAGE_S3_SECRET_ACCESS_KEY", "OBJECT_STORAGE_S3_ACCESS_KEY_ID");
 };
 
+// setting any of these switches SMTP from password auth to OAuth 2.0 (XOAUTH2)
+export const smtpOAuthEnvSchema = z.object({
+  SMTP_OAUTH_TOKEN_URL: zpStr(
+    z
+      .string()
+      .max(2048)
+      .url()
+      .refine((url) => url.startsWith("https://"), "Must be an https:// URL")
+      .optional()
+      .describe("OAuth 2.0 token endpoint that issues the access token used to sign in to the SMTP server")
+  ),
+  SMTP_OAUTH_CLIENT_ID: zpStr(z.string().max(512).optional()),
+  SMTP_OAUTH_CLIENT_SECRET: zpStr(z.string().max(4096).optional()),
+  SMTP_OAUTH_SCOPE: zpStr(z.string().max(2048).optional()),
+  SMTP_OAUTH_REFRESH_TOKEN: zpStr(
+    z
+      .string()
+      .max(8192)
+      .optional()
+      .describe("Selects the refresh token grant. Without it, the client credentials grant is used.")
+  )
+});
+
+const SMTP_OAUTH_ENV_KEYS = Object.keys(smtpOAuthEnvSchema.shape) as (keyof z.infer<typeof smtpOAuthEnvSchema>)[];
+
+// fail at boot on a half-set group, otherwise a typo only shows up as emails that never send
+export const checkSmtpOAuthEnv = (
+  data: z.infer<typeof smtpOAuthEnvSchema> & { SMTP_USERNAME?: string; SMTP_PASSWORD?: string },
+  ctx: z.RefinementCtx
+) => {
+  if (!SMTP_OAUTH_ENV_KEYS.some((key) => data[key])) return;
+
+  const addIssue = (path: string, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
+  (["SMTP_OAUTH_TOKEN_URL", "SMTP_OAUTH_CLIENT_ID", "SMTP_USERNAME"] as const).forEach((key) => {
+    if (!data[key]) addIssue(key, `${key} must be set to use OAuth for SMTP.`);
+  });
+  if (!data.SMTP_OAUTH_REFRESH_TOKEN && !data.SMTP_OAUTH_CLIENT_SECRET) {
+    addIssue(
+      "SMTP_OAUTH_CLIENT_SECRET",
+      "SMTP_OAUTH_CLIENT_SECRET must be set when SMTP_OAUTH_REFRESH_TOKEN is not, because the client credentials grant requires it."
+    );
+  }
+  if (data.SMTP_PASSWORD) {
+    addIssue("SMTP_PASSWORD", "SMTP_PASSWORD must not be set together with the SMTP_OAUTH_* variables. Remove one.");
+  }
+};
+
 const databaseReadReplicaSchema = z
   .object({
     DB_CONNECTION_URI: z.string().describe("Postgres read replica database connection string"),
@@ -245,7 +294,9 @@ const envSchema = z
     REDIS_SENTINEL_MASTER_NAME: zpStr(
       z.string().optional().default("mymaster").describe("The name of the Redis master set monitored by Sentinel")
     ),
-    REDIS_SENTINEL_ENABLE_TLS: zodStrBool.optional().describe("Whether to use TLS/SSL for Redis Sentinel connection"),
+    REDIS_SENTINEL_ENABLE_TLS: zodStrBool
+      .optional()
+      .describe("Whether to use TLS/SSL for the connections to Redis Sentinel and to the Redis nodes it reports"),
     REDIS_SENTINEL_USERNAME: zpStr(z.string().optional().describe("Authentication username for Redis Sentinel")),
     REDIS_SENTINEL_PASSWORD: zpStr(z.string().optional().describe("Authentication password for Redis Sentinel")),
     REDIS_CLUSTER_HOSTS: zpStr(
@@ -313,6 +364,9 @@ const envSchema = z
     ),
     CLICKHOUSE_AUDIT_LOG_ENABLED: zodStrBool.default("true").describe("Enable inserting audit logs into ClickHouse"),
     AUDIT_LOG_STREAMS_ENABLED: zodStrBool.default("true").describe("Enable sending audit logs to external log streams"),
+    AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED: zodStrBool
+      .default("true")
+      .describe("Serve the managed MCP gateway every Agent Vault project has"),
     GENERATE_SANITIZED_SCHEMA: zodStrBool
       .default("false")
       .describe("Generate sanitized schema with views after migrations"),
@@ -381,6 +435,44 @@ const envSchema = z
       .describe(
         "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
       ),
+    SECRET_SIZE_LIMIT_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How SECRET_VALUE_MAX_BYTES and SECRET_FOLDER_MAX_BYTES are applied on Infisical Cloud: off, observe (log and count the writes that would be refused) or enforce (refuse them). Self-hosted instances never apply them"
+      ),
+    SECRET_VALUE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(65_536)
+      .describe(
+        "Largest secret value that can be saved, in bytes, when SECRET_SIZE_LIMIT_MODE applies it. Values written before a lower limit keep working and can be read or deleted. API requests are also limited to 1 MB, so a higher value has no effect past that"
+      ),
+    SECRET_FOLDER_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1_048_576)
+      .describe(
+        "Largest total size of the secrets in one folder (names, values, comments and metadata, not counting subfolders), in bytes, when SECRET_SIZE_LIMIT_MODE applies it. Shared secrets and each user's personal overrides are separate totals, each held to this limit. A write that would grow a folder past it is refused; a folder already over it can still be read, shrunk and deleted"
+      ),
+    SECRET_READ_LARGE_RESPONSE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(33_554_432)
+      .describe(
+        "Size, in bytes, above which a request to list secrets is logged and counted as a large read (infisical.secret.read.large_response.count)"
+      ),
+    MAX_SECRETS_PER_BATCH_REQUEST: zpStr(
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("Most secrets one batch create or update request may include. Unset, they have no limit")
+    ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),
@@ -478,6 +570,7 @@ const envSchema = z
     SMTP_CUSTOM_CA_CERT: zpStr(
       z.string().optional().describe("Base64 encoded custom CA certificate PEM(s) for the SMTP server")
     ),
+    ...smtpOAuthEnvSchema.shape,
     COOKIE_SECRET_SIGN_KEY: zpStr(z.string().min(32).optional()),
 
     // Ensure that the SITE_URL never ends with a trailing slash
@@ -626,6 +719,8 @@ const envSchema = z
     OTEL_COLLECTOR_BASIC_AUTH_PASSWORD: zpStr(z.string().optional()),
     OTEL_EXPORT_TYPE: z.enum(["prometheus", "otlp"]).optional(),
     OTEL_DROP_HIGH_CARDINALITY_METERS: zodStrBool.default("false"),
+    OTEL_DIAG_LOG_LEVEL: zpStr(z.string().optional()),
+    OTEL_HTTP_INSTRUMENTATION_ENABLED: zodStrBool.default("true"),
 
     PYLON_API_KEY: zpStr(z.string().optional()),
     DISABLE_AUDIT_LOG_GENERATION: zodStrBool.default("false"),
@@ -670,6 +765,7 @@ const envSchema = z
     ALERT_WEBHOOK_ALLOW_HTTP: zodStrBool.default("false"),
     ALERT_WEBHOOK_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
+    EXTERNAL_KMS_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     DYNAMIC_SECRET_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()).default(
       process.env.INF_APP_CONNECTION_AWS_ACCESS_KEY_ID
     ),
@@ -759,7 +855,11 @@ const envSchema = z
     TNS_ADMIN: zpStr(z.string().optional()),
 
     /* INTERNAL ----------------------------------------------------------------------------- */
-    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional())
+    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional()),
+    // Strictly internal. Infrastructure Management is not yet advertised or recommended to the
+    // public: leave this off on every instance outside Infisical's own testing. While off, the
+    // product is hidden in the UI and no Infrastructure Management project can be created.
+    INTERNAL_INFRA_MANAGEMENT_ENABLED: zodStrBool.default("false")
   })
   .refine(
     (data) => Boolean(data.REDIS_URL) || Boolean(data.REDIS_SENTINEL_HOSTS) || Boolean(data.REDIS_CLUSTER_HOSTS),
@@ -767,6 +867,7 @@ const envSchema = z
   )
   .superRefine((data, ctx) => {
     checkObjectStorageEnv(data, ctx);
+    checkSmtpOAuthEnv(data, ctx);
     (
       [
         ["DB_POOL_MIN", "DB_POOL_MAX"],
@@ -899,12 +1000,14 @@ export const getTelemetryConfig = () => {
     useOtel: parsedEnv.data.OTEL_TELEMETRY_COLLECTION_ENABLED,
     useDataDogTracer: parsedEnv.data.SHOULD_USE_DATADOG_TRACER,
     dropHighCardinalityMeters: parsedEnv.data.OTEL_DROP_HIGH_CARDINALITY_METERS,
+    httpInstrumentationEnabled: parsedEnv.data.OTEL_HTTP_INSTRUMENTATION_ENABLED,
     OTEL: {
       otlpURL: parsedEnv.data.OTEL_EXPORT_OTLP_ENDPOINT,
       otlpUser: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_USERNAME,
       otlpPassword: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_PASSWORD,
       otlpPushInterval: parsedEnv.data.OTEL_OTLP_PUSH_INTERVAL,
-      exportType: parsedEnv.data.OTEL_EXPORT_TYPE
+      exportType: parsedEnv.data.OTEL_EXPORT_TYPE,
+      logLevel: parsedEnv.data.OTEL_DIAG_LOG_LEVEL
     },
     TRACER: {
       profiling: parsedEnv.data.DATADOG_PROFILING_ENABLED,
@@ -936,6 +1039,28 @@ export const getDatabaseCredentials = (logger?: CustomLogger) => {
   };
 };
 
+export const formatSmtpOAuthConfig = () => {
+  if (!envCfg.SMTP_OAUTH_TOKEN_URL || !envCfg.SMTP_OAUTH_CLIENT_ID) return undefined;
+
+  return {
+    tokenUrl: envCfg.SMTP_OAUTH_TOKEN_URL,
+    clientId: envCfg.SMTP_OAUTH_CLIENT_ID,
+    clientSecret: envCfg.SMTP_OAUTH_CLIENT_SECRET,
+    scope: envCfg.SMTP_OAUTH_SCOPE,
+    refreshToken: envCfg.SMTP_OAUTH_REFRESH_TOKEN
+  };
+};
+
+const formatSmtpAuth = () => {
+  if (!envCfg.SMTP_USERNAME) return undefined;
+
+  // no credential here: route wiring attaches the token source (useOAuthAccessTokens), so a transport built
+  // from this config alone can't sign in
+  if (formatSmtpOAuthConfig()) return { type: "OAuth2" as const, user: envCfg.SMTP_USERNAME };
+
+  return envCfg.SMTP_PASSWORD ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD } : undefined;
+};
+
 export const formatSmtpConfig = () => {
   const tlsOptions: {
     rejectUnauthorized: boolean;
@@ -952,10 +1077,7 @@ export const formatSmtpConfig = () => {
     host: envCfg.SMTP_HOST,
     port: envCfg.SMTP_PORT,
     name: envCfg.SMTP_HELO_HOST,
-    auth:
-      envCfg.SMTP_USERNAME && envCfg.SMTP_PASSWORD
-        ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD }
-        : undefined,
+    auth: formatSmtpAuth(),
     secure: envCfg.SMTP_PORT === 465,
     from: `"${envCfg.SMTP_FROM_NAME}" <${envCfg.SMTP_FROM_ADDRESS}>`,
     ignoreTLS: envCfg.SMTP_IGNORE_TLS,

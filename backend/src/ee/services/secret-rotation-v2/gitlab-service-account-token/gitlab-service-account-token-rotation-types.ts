@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TGitLabConnection } from "@app/services/app-connection/gitlab/gitlab-connection-types";
+import { TGitLabConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateGitLabServiceAccountTokenRotationSchema,

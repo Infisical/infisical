@@ -59,6 +59,7 @@ var (
 	PKIPQC                       = Feature{V2: "pki_pqc", V1: "pkiPqc"}
 	PKISCEP                      = Feature{V2: "pki_scep", V1: "pkiScep"}
 	PKISyncs                     = Feature{V2: "pki_syncs", V1: "pkiSyncs"}
+	PlatformGatewaysPerOrgLimit  = Feature{V2: "platform_gateways_per_org_limit", V1: "platformGatewaysPerOrgLimit"}
 	ProjectTemplates             = Feature{V2: "project_templates", V1: "projectTemplates"}
 	RBAC                         = Feature{V2: "rbac", V1: "rbac"}
 	ReadRateLimit                = Feature{V2: "read_rate_limit", V1: "rateLimits.readLimit"}
@@ -143,6 +144,7 @@ var All = []Feature{
 	PKIPQC,
 	PKISCEP,
 	PKISyncs,
+	PlatformGatewaysPerOrgLimit,
 	ProjectTemplates,
 	RBAC,
 	ReadRateLimit,

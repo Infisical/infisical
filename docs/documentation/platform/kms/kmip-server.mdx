@@ -60,7 +60,7 @@ The server's TLS certificate is valid for one year, and the KMIP server renews i
   <Step>
     Run the command on your machine. For example, a systemd install with **Token Auth** that listens on one network interface looks like this:
 
-    ```bash
+    ```bash inline
     sudo infisical kmip systemd install <server-name> \
       --enroll-method=token \
       --token=<enrollment-token> \
@@ -78,7 +78,7 @@ The server's TLS certificate is valid for one year, and the KMIP server renews i
   <Step>
     Check the KMIP server's logs for a `Listening on` line and a `Next certificate renewal scheduled in` line. For a systemd install, run:
 
-    ```bash
+    ```bash inline
     sudo journalctl -u infisical-kmip -f
     ```
   </Step>

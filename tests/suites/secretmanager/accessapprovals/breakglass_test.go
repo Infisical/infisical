@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/stretchr/testify/require"
 )
@@ -106,6 +105,7 @@ func TestAccessApprovalRequest_BreakGlass(t *testing.T) {
 
 		// Setup
 		g := softBypassedBy(t, requesterBypasses)
+		approversAlert(t, g, g.policyID, accessBypassedEvent)
 		requestID := openRequest(t, g.requester, g.proj, guardedPath, nil)
 
 		// Action
@@ -113,7 +113,7 @@ func TestAccessApprovalRequest_BreakGlass(t *testing.T) {
 
 		// Assert
 		require.Equal(t, http.StatusOK, res.status)
-		g.tn.Mail(t).Expect(t, g.approver.Email, smtp.Subject("Infisical Secret Access Policy Bypassed"))
+		expectAlertEmail(t, g, g.approver.Email, accessBypassedSubject)
 	})
 
 	t.Run("should refuse break glass on a soft policy with no bypassers when self-approval is off", func(t *testing.T) {

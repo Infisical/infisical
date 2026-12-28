@@ -121,6 +121,7 @@ type TWebhookHoneyTokenTriggeredEventPayload = {
   type: WebhookEvents.HoneyTokenTriggered;
   payload: {
     honeyTokenName: string;
+    honeyTokenType: string;
     projectName?: string;
     projectId: string;
     environment: string;
@@ -130,6 +131,8 @@ type TWebhookHoneyTokenTriggeredEventPayload = {
     eventName: string;
     sourceIp?: string;
     awsRegion: string;
+    // The provider's own fields for Slack and Teams; the general payload keeps sourceIp and awsRegion.
+    details?: { label: string; value: string }[];
   };
 };
 

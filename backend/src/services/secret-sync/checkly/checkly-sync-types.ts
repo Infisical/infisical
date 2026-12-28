@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TChecklyConnection, TChecklyVariable } from "@app/services/app-connection/checkly";
+import { TChecklyConnection, TChecklyVariable } from "@app/domains/platform/app-connections/ce/module";
 
 import { ChecklySyncListItemSchema, ChecklySyncSchema, CreateChecklySyncSchema } from "./checkly-sync-schemas";
 

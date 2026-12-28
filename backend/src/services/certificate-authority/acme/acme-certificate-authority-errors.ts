@@ -12,6 +12,13 @@ export class AcmeOrderTimeoutError extends Error {
   }
 }
 
+export class AcmeOrderFinalizedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AcmeOrderFinalizedError";
+  }
+}
+
 export class AcmeRateLimitError extends Error {
   constructor(message: string) {
     super(message);
@@ -19,9 +26,42 @@ export class AcmeRateLimitError extends Error {
   }
 }
 
-const ACME_ERROR_URN_PREFIX = "urn:ietf:params:acme:error:";
+// An error response from an ACME server; type and detail are set only when the body is an ACME problem document.
+export class AcmeProblemError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly type?: string,
+    public readonly detail?: string
+  ) {
+    super(detail || type || `HTTP ${status}`);
+    this.name = "AcmeProblemError";
+  }
+}
+
+export class AcmeTransientError extends Error {
+  constructor(
+    message: string,
+    public readonly retryAfterMs?: number,
+    public readonly isRateLimit = false
+  ) {
+    super(message);
+    this.name = "AcmeTransientError";
+  }
+}
+
+export const parseRetryAfterMs = (header: unknown): number | undefined => {
+  if (typeof header !== "string" || !header.trim()) return undefined;
+  const seconds = Number(header.trim());
+  if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : undefined;
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+};
+
+export const ACME_ERROR_URN_PREFIX = "urn:ietf:params:acme:error:";
 
 const RATE_LIMIT_URN = `${ACME_ERROR_URN_PREFIX}rateLimited`;
+
+export const isAcmeRateLimitProblemType = (type: string | undefined) => type === RATE_LIMIT_URN;
 
 const RATE_LIMITED_WORD_RE = new RE2("\\brateLimited\\b", "i");
 

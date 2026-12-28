@@ -480,6 +480,18 @@ export function canModifyByGrantConditions(options: {
   return allowed.some((p) => matches(targetValue, p));
 }
 
+export function canAssignIdentityRole(
+  permission: MongoAbility<ProjectPermissionSet>,
+  identityId: string,
+  roleSlug: string
+) {
+  const target = subject(ProjectPermissionSub.Identity, { identityId, assignableRole: roleSlug });
+  return (
+    permission.can(ProjectPermissionIdentityActions.AssignRole, target) ||
+    permission.can(ProjectPermissionIdentityActions.GrantPrivileges, target)
+  );
+}
+
 // ─── Validation / formatting ─────────────────────────────────────────
 
 export function formatValidationErrorPath(

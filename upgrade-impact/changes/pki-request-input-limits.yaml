@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Certificate Manager request input limits
+description: Certificate Manager routes now reject request lists over 100 entries (policy and profile rules, members, approvers, profile and sync certificate IDs, ACME identifiers) and more than 10 approval steps. They also reject ACME identifiers over 253 characters, more than 10 ACME account contacts or contacts over 320 characters, SAN rule values over 255 characters, and imported PEMs over 64 KB.
+action: Before upgrading, update scripts, ACME clients or Terraform that send Certificate Manager values over these limits.

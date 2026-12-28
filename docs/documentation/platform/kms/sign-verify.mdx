@@ -17,7 +17,7 @@ When you sign or verify data, you choose a signing algorithm that matches the ke
 
 | Key algorithm | Signing algorithms |
 | --- | --- |
-| RSA-4096 | `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512` |
+| RSA-2048 and RSA-4096 | `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512` |
 | ECC-NIST-P256, P384, and P521 | `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512` |
 | ED25519 | `ED25519` |
 | ML-DSA-44, ML-DSA-65, and ML-DSA-87 | The same name as the key algorithm, such as `ML_DSA_65` |
@@ -45,7 +45,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
   <Tab title="API">
     Base64 encode your data, then call [the sign endpoint](/api-reference/endpoints/kms/signing/sign) with the key's ID and a signing algorithm:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/sign \
       --header 'Authorization: Bearer <access-token>' \
@@ -62,7 +62,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
 
     The response contains the Base64-encoded signature:
 
-    ```json
+    ```json inline
     {
       "signature": "<base64-encoded-signature>",
       "keyId": "<key-id>",
@@ -91,7 +91,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
   <Tab title="API">
     Call [the verify endpoint](/api-reference/endpoints/kms/signing/verify) with the ID of the key that signed the data:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/verify \
       --header 'Authorization: Bearer <access-token>' \
@@ -109,7 +109,7 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
 
     In the response, `signatureValid` is `true` if the signature matches the data:
 
-    ```json
+    ```json inline
     {
       "signatureValid": true,
       "keyId": "<key-id>",
@@ -129,14 +129,14 @@ If your data is large, or you don't want to send it to Infisical, you can hash t
   <Step>
     Hash your data with the hash function in the signing algorithm's name, and Base64 encode the result. For example, for `RSASSA_PKCS1_V1_5_SHA_512`, create a SHA-512 digest:
 
-    ```bash
+    ```bash inline
     echo -n "Hello, World" | openssl dgst -sha512 -binary | openssl base64 -A
     ```
   </Step>
   <Step>
     Call [the sign endpoint](/api-reference/endpoints/kms/signing/sign) with the digest as `data`, and add `"isDigest": true`:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/sign \
       --header 'Authorization: Bearer <access-token>' \
@@ -172,7 +172,7 @@ You can publish RSA, ECC, and Ed25519 keys. Publishing a key requires the **Admi
   <Tab title="API">
     Call the [Update key](/api-reference/endpoints/kms/keys/update) endpoint with `isPublicKeyPublished` set to `true`:
 
-    ```bash
+    ```bash inline
     curl --request PATCH \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id> \
       --header 'Authorization: Bearer <access-token>' \

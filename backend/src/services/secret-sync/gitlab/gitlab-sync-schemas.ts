@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -95,7 +95,7 @@ export const UpdateGitLabSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const GitLabSyncListItemSchema = z
   .object({
     name: z.literal("GitLab"),
-    connection: z.literal(AppConnection.GitLab),
+    connection: z.literal(AppConnectionProvider.GitLab),
     destination: z.literal(SecretSync.GitLab),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

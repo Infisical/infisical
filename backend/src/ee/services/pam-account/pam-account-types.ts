@@ -52,6 +52,7 @@ export type TGetPamAccountCredentialsDTO = {
   reason?: string;
   mfaSessionId?: string;
   tokenVersionId?: string;
+  deviceVerificationId?: string;
 };
 
 export type TListPamAccountsDTO = {
@@ -68,4 +69,5 @@ export type TListAccessibleAccountsDTO = {
   search?: string;
   folderId?: string;
   accountType?: string;
+  accountId?: string;
 };

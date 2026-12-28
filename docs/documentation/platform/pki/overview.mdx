@@ -15,7 +15,7 @@ Infisical Certificate Management issues X.509 certificates for TLS, mTLS, and de
 
 Issue a certificate or sign an artifact, then learn how the parts of Infisical Certificate Management fit together:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Issue first certificate" icon="award" href="/documentation/platform/pki/quick-starts/issue-first-certificate">
     Issue a TLS certificate in under 10 minutes.
   </Card>
@@ -25,13 +25,13 @@ Issue a certificate or sign an artifact, then learn how the parts of Infisical C
   <Card title="Concepts" icon="book-open" href="/documentation/platform/pki/concepts/certificate-lifecycle">
     Learn how Certificate Management works.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Certificate authorities
 
 Set up the CAs that sign your certificates. To compare the two kinds, see [Certificate authorities](/documentation/platform/pki/ca/overview).
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Internal CA" icon="lock" href="/documentation/platform/pki/ca/private-ca">
     Create root and intermediate CAs in Infisical.
   </Card>
@@ -41,13 +41,13 @@ Set up the CAs that sign your certificates. To compare the two kinds, see [Certi
   <Card title="HSM connectors" icon="shield-half" href="/documentation/platform/pki/settings/hsm-connectors">
     Keep internal CA and signer keys in your own HSM.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Managing certificates
 
 Set the rules certificates must follow, then issue, deliver, and renew certificates for each service:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Applications" icon="layout-grid" href="/documentation/platform/pki/applications/overview">
     Give each service its own members, certificates, and settings.
   </Card>
@@ -72,13 +72,13 @@ Set the rules certificates must follow, then issue, deliver, and renew certifica
   <Card title="Certificate syncs" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     Push certificates to AWS, Azure, Cloudflare, load balancers, and servers.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Monitoring
 
 Track every certificate in Infisical Certificate Management, and find out about problems before they cause an outage:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Certificate inventory" icon="list" href="/documentation/platform/pki/monitoring/certificate-inventory">
     Search, filter, and save views of every certificate.
   </Card>
@@ -86,18 +86,18 @@ Track every certificate in Infisical Certificate Management, and find out about 
     Scan your network for certificates that Infisical didn't issue.
   </Card>
   <Card title="Alerts" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
-    Get notified by email, Slack, PagerDuty, or webhook when certificates expire or change.
+    Get notified by email, Slack, Microsoft Teams, PagerDuty, incident.io, or webhook when certificates expire or change.
   </Card>
   <Card title="Certificate cleanup" icon="trash-2" href="/documentation/platform/pki/settings/certificate-cleanup">
     Remove expired certificates automatically.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Code signing
 
 Sign software artifacts with keys kept in Infisical or in your own HSM, with approvals and an audit trail of every signature. To see how a signing operation works, see the [code signing overview](/documentation/platform/pki/code-signing/overview).
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Signers" icon="pen-tool" href="/documentation/platform/pki/code-signing/signers">
     Create signing identities and choose who can sign with each one.
   </Card>
@@ -113,4 +113,4 @@ Sign software artifacts with keys kept in Infisical or in your own HSM, with app
   <Card title="Windows KSP" icon="windows" iconType="brands" href="/documentation/platform/pki/code-signing/windows-ksp">
     Sign Windows executables, DLLs, and MSIs with signtool.
   </Card>
-</CardGroup>
+</Columns>

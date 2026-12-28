@@ -2,6 +2,12 @@ import handlebars from "handlebars";
 import { Knex } from "knex";
 
 import {
+  AppConnectionProvider,
+  roleUsernameForHost,
+  SQL_CONNECTION_ALTER_LOGIN_STATEMENT,
+  SqlClient
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
   TRotationFactoryGetSecretsPayload,
@@ -10,12 +16,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  executeWithPotentialGateway,
-  getRoleUsernameForHost,
-  SQL_CONNECTION_ALTER_LOGIN_STATEMENT
-} from "@app/services/app-connection/shared/sql";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../utils";
@@ -44,9 +44,9 @@ const validateRotationUsernames = (
   rotationUsername1: string,
   rotationUsername2: string
 ) => {
-  const connectionRoleUsername = getRoleUsernameForHost(connectionUsername, host);
-  const rotationRoleUsername1 = getRoleUsernameForHost(rotationUsername1, host);
-  const rotationRoleUsername2 = getRoleUsernameForHost(rotationUsername2, host);
+  const connectionRoleUsername = roleUsernameForHost(connectionUsername, host);
+  const rotationRoleUsername1 = roleUsernameForHost(rotationUsername1, host);
+  const rotationRoleUsername2 = roleUsernameForHost(rotationUsername2, host);
 
   if (rotationRoleUsername1 === connectionRoleUsername || rotationRoleUsername2 === connectionRoleUsername) {
     throw new BadRequestError({
@@ -66,10 +66,9 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   TSqlCredentialsRotationGeneratedCredentials
 > = (
   secretRotation,
-  _appConnectionDAL,
-  _dataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
+  _connectionAccessService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   _keyStore,
   _instanceConfigService,
   passwordValidationContext
@@ -89,7 +88,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   validateRotationUsernames(connection.credentials.username, connection.credentials.host, username1, username2);
 
   const defaultPasswordRequirement =
-    connection.app === AppConnection.OracleDB ? ORACLE_PASSWORD_REQUIREMENTS : DEFAULT_PASSWORD_REQUIREMENTS;
+    connection.app === AppConnectionProvider.OracleDB ? ORACLE_PASSWORD_REQUIREMENTS : DEFAULT_PASSWORD_REQUIREMENTS;
   const passwordRequirement = userProvidedPasswordRequirements || defaultPasswordRequirement;
 
   // When a secret validation rule covers this rotation, its constraints
@@ -102,7 +101,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -121,20 +120,19 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
       ...credentialsOverride
     };
 
-    return executeWithPotentialGateway(
+    return new SqlClient(
       {
         ...conn,
         credentials: finalCredentials
       },
-      gatewayV2Service,
-      (client) => operation(client)
-    );
+      { gatewayConnectionService }
+    ).execute((client) => operation(client));
   };
 
   const $validateCredentials = async (credentials: TSqlCredentialsRotationGeneratedCredentials[number]) => {
     try {
       await executeOperation(async (client) => {
-        await client.raw(connection.app === AppConnection.OracleDB ? `SELECT 1 FROM DUAL` : `Select 1`);
+        await client.raw(connection.app === AppConnectionProvider.OracleDB ? `SELECT 1 FROM DUAL` : `Select 1`);
       }, credentials);
     } catch (error) {
       throw new Error(redactPasswords(error, [credentials]));
@@ -142,7 +140,7 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
   };
 
   const $executeQuery = async (tx: Knex, username: string, password: string) => {
-    const filteredUsername = getRoleUsernameForHost(username, connection.credentials.host);
+    const filteredUsername = roleUsernameForHost(username, connection.credentials.host);
 
     if (userProvidedRotationStatement) {
       const revokeStatement = handlebars.compile(userProvidedRotationStatement)({

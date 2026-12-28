@@ -1,16 +1,17 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { LdapClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { isSignerCertIssuedByCa } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { classifyError } from "@app/lib/errors/classify";
+import { isBadRequestError, isForbiddenError, isNotFoundError } from "@app/lib/errors/guards";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import {
   assertTicketIsForServicePrincipal,
@@ -25,8 +26,6 @@ import {
 } from "@app/lib/kerberos";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { findDirectoryComputerBySid } from "@app/services/app-connection/ldap/ldap-directory-fns";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import {
@@ -115,9 +114,12 @@ type TMicrosoftAutoenrollmentServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   channelBindingCache: TChannelBindingCache;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
@@ -183,9 +185,9 @@ export const microsoftAutoenrollmentServiceFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  connectionAccessService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   keyStore,
   channelBindingCache,
   auditLogService
@@ -384,7 +386,7 @@ export const microsoftAutoenrollmentServiceFactory = ({
 
   const $resolveTtl = (context: TContext, clientIp: string, computerName: string) =>
     resolveMicrosoftAutoenrollmentTtl(context.profile, certificatePolicyDAL).catch(async (error: unknown) => {
-      if (error instanceof BadRequestError) {
+      if (isBadRequestError(error)) {
         await $recordRefusal(context, clientIp, {
           reason: MicrosoftAutoenrollmentFailureReason.ProfileMisconfigured,
           computerName,
@@ -438,14 +440,10 @@ export const microsoftAutoenrollmentServiceFactory = ({
       return { refusal: message };
     };
 
-    const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, {
-      appConnectionDAL,
-      kmsDataKeyService
-    })
+    const lookup = await loadLdapConnectionConfig(context.config.appConnectionId, { connectionAccessService })
       .then(async (config) => ({
-        computer: await findDirectoryComputerBySid(
-          { config, sid: identity.accountSid },
-          { gatewayV2Service, gatewayPoolService }
+        computer: await new LdapClient(config, { gatewayConnectionService, gatewayRoutingService }).findComputerBySid(
+          identity.accountSid
         )
       }))
       .catch((err: unknown) => {
@@ -816,10 +814,10 @@ export const microsoftAutoenrollmentServiceFactory = ({
         : { ...response, headers: { ...response.headers, ...mutualAuthHeaders } };
     } catch (error) {
       const relatesTo = envelope?.messageId ?? null;
-      if (error instanceof BadRequestError || error instanceof ForbiddenRequestError) {
+      if (isBadRequestError(error) || isForbiddenError(error)) {
         return $fault(relatesTo, error.message, mutualAuthHeaders);
       }
-      if (error instanceof NotFoundError) {
+      if (isNotFoundError(error)) {
         logger.warn(
           error,
           `Microsoft Autoenrollment request refers to a removed resource [applicationId=${applicationId}] [profileId=${profileId}]`

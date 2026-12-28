@@ -11,8 +11,11 @@ import {
   SecretType,
   TSecretVersionsV2
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Actor as MemberActor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { Actor, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TProjectEventsService } from "@app/ee/services/project-events/project-events-service";
 import { ProjectEvents, TProjectEventPayload } from "@app/ee/services/project-events/project-events-types";
@@ -37,14 +40,11 @@ import { TSecretVersionDALFactory } from "@app/services/secret/secret-version-da
 import { TSecretVersionTagDALFactory } from "@app/services/secret/secret-version-tag-dal";
 
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TIntegrationAuthDALFactory } from "../integration-auth/integration-auth-dal";
 import { TIntegrationAuthServiceFactory } from "../integration-auth/integration-auth-service";
 import { syncIntegrationSecrets } from "../integration-auth/integration-sync-secret";
 import { TIntegrationDALFactory } from "../integration/integration-dal";
 import { buildNativeIntegrationsUrl } from "../integration/integration-deprecation-fns";
-import { TMembershipDALFactory } from "../membership/membership-dal";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TOrgServiceFactory } from "../org/org-service";
 import { TProjectBotServiceFactory } from "../project-bot/project-bot-service";
@@ -101,13 +101,12 @@ type TSecretQueueFactoryDep = {
   projectBotDAL: TProjectBotDALFactory;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "create">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
-  membershipUserDAL: Pick<TMembershipDALFactory, "create">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
+  membershipService: Pick<TMembershipService, "within">;
   smtpService: TSmtpService;
   secretVersionDAL: TSecretVersionDALFactory;
   secretBlindIndexDAL: TSecretBlindIndexDALFactory;
   secretTagDAL: TSecretTagDALFactory;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
   serviceTokenDAL: Pick<TServiceTokenDALFactory, "findById">;
   secretVersionTagDAL: TSecretVersionTagDALFactory;
@@ -162,7 +161,7 @@ export const secretQueueFactory = ({
   secretDAL,
   secretImportDAL,
   folderDAL,
-  identityDAL,
+  machineIdentityService,
   userDAL,
   serviceTokenDAL,
   webhookDAL,
@@ -191,8 +190,7 @@ export const secretQueueFactory = ({
   reminderService,
   projectEventsService,
   licenseService,
-  membershipUserDAL,
-  membershipRoleDAL,
+  membershipService,
   telemetryService,
   projectFolderGrantDAL,
   orgDAL
@@ -241,8 +239,8 @@ export const secretQueueFactory = ({
           return user?.email || user?.username || changedBy;
         }
         case ActorType.IDENTITY: {
-          const identity = await requestMemoize(requestMemoKeys.identityFindById(changedBy), () =>
-            identityDAL.findById(changedBy)
+          const identity = await requestMemoize(requestMemoKeys.identityFindById(changedBy), async () =>
+            (await machineIdentityService.findById(changedBy))?.toJSON()
           );
           return identity?.name || changedBy;
         }
@@ -1274,16 +1272,13 @@ export const secretQueueFactory = ({
       // if project v1 create the project ghost user
       if (project.version === ProjectVersion.V1) {
         const ghostUser = await orgService.addGhostUser(project.orgId, tx);
-        const projectMembership = await membershipUserDAL.create(
-          {
-            actorUserId: ghostUser.user.id,
-            scopeOrgId: project.orgId,
-            scope: AccessScope.Project,
-            scopeProjectId: project.id
-          },
-          tx
-        );
-        await membershipRoleDAL.create({ membershipId: projectMembership.id, role: ProjectMembershipRole.Admin }, tx);
+        await membershipService.within(sealKnexTransaction(tx)).addMembers({
+          scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+          actors: [MemberActor.user(ghostUser.user.id)],
+          roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          ifAlreadyMember: "refuse"
+        });
 
         const { key: encryptedProjectKey, iv: encryptedProjectKeyIv } = createProjectKey({
           publicKey: ghostUser.keys.publicKey,

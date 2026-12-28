@@ -5,11 +5,10 @@ import { packRules } from "@casl/ability/extra";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType, TableName } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { PAST } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
 import { KnexGrantSeeder } from "@app/domains/platform/access-control/ce/testing/knex-grant-seeder";
-import { OrganizationsModule } from "@app/domains/platform/organizations/ce/module";
 import { ActorContextServiceWithFakeAudit } from "@app/domains/platform/organizations/ce/testing/actor-context-with-fake-audit";
+import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import type { TPrincipal } from "@app/lib/auth/principal";
 
@@ -39,7 +38,7 @@ describe("ProjectPermissionService.getProjectPermission", () => {
     const user = await h.factories.user();
     await h.factories.orgMembership({ orgId: tenant.org.id, userId: user.id, role: OrgMembershipRole.Member });
     const projects = buildProjectsModule(h.db);
-    const organizations = new OrganizationsModule({ db: h.db, ...accessControlServices(h.db) });
+    const organizations = buildOrganizationsModule(h.db);
     const principal: TPrincipal = {
       type: ActorType.USER,
       id: user.id,

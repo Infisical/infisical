@@ -21,7 +21,7 @@ Before you begin, make sure you have:
 
 First, specify the Infisical provider in your Packer configuration:
 
-```hcl
+```hcl inline
 packer {
   required_plugins {
     infisical = {
@@ -36,7 +36,7 @@ packer {
 
 Using a Machine Identity, you can authenticate with [Universal Auth](https://infisical.com/docs/documentation/platform/identities/universal-auth).
 
-```hcl
+```hcl inline
 data "infisical-secrets" "dev-secrets" {
   folder_path = "/"
   env_slug    = "dev" # The environment to list secrets from (e.g. dev, staging, prod)
@@ -56,7 +56,7 @@ Learn more about [machine identities](/documentation/platform/identities/machine
 
 You're able to fetch secrets from Infisical using the `infisical-secrets` Data Source:
 
-```hcl
+```hcl inline
 # Fetch all secrets from a folder
 data "infisical-secrets" "dev-secrets" {
   folder_path = "/"

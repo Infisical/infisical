@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TF5BigIpConnection } from "@app/services/app-connection/f5-big-ip/f5-big-ip-connection-types";
+import { TF5BigIpConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateF5BigIpPkiSyncSchema,

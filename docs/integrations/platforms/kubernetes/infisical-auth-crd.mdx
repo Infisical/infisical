@@ -6,6 +6,7 @@ description: "Learn how to configure the InfisicalAuth CRD to define how the ope
 
 import KubernetesAuthShortLivedTokens from "/snippets/documentation/platform/identities/kubernetes-auth-short-lived-tokens.mdx";
 import KubernetesAuthGatewayReviewer from "/snippets/documentation/platform/identities/kubernetes-auth-gateway-reviewer.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 ## Overview
 
@@ -36,7 +37,7 @@ Authenticates using a Kubernetes service account token. This is the recommended 
     <Step title="Create a generic Kubernetes secret containing the machine identity ID">
       Create a generic Kubernetes secret containing the machine identity ID. Following this example, we'll create a secret named `kubernetes-credentials` in the default namespace, and add the machine identity ID as the value of the `identityId` key.
 
-      ```bash
+      ```bash inline
       kubectl create secret generic kubernetes-credentials \
         --from-literal=identityId="<your-machine-identity-id>"
       ```
@@ -72,7 +73,7 @@ Authenticates using a Kubernetes service account token. This is the recommended 
       </Step>
 
       <Step title="Apply the resource">
-        ```bash
+        ```bash inline
         kubectl apply -f infisical-auth.yaml
         ```
       </Step>
@@ -96,7 +97,7 @@ Authenticates using a Kubernetes service account token. This is the recommended 
     <Step title="Create a generic Kubernetes secret containing the machine identity ID">
       Create a generic Kubernetes secret containing the machine identity ID. Following this example, we'll create a secret named `kubernetes-credentials` in the default namespace, and add the machine identity ID as the value of the `identityId` key.
 
-      ```bash
+      ```bash inline
       kubectl create secret generic kubernetes-credentials \
         --from-literal=identityId="<your-machine-identity-id>"
       ```
@@ -131,7 +132,7 @@ Authenticates using a Kubernetes service account token. This is the recommended 
     </Step>
 
     <Step title="Apply the resource">
-      ```bash
+      ```bash inline
       kubectl apply -f infisical-auth.yaml
       ```
     </Step>
@@ -169,7 +170,7 @@ Authenticates using a Kubernetes service account token. This is the recommended 
 
         Make sure you replace `<your-identity-client-id>` with the identity client ID and `<your-identity-client-secret>` with the identity client secret.
 
-        ``` bash
+        ```bash inline
           kubectl create secret generic universal-auth-credentials \
            --from-literal=clientId="<your-identity-client-id>" \
            --from-literal=clientSecret="<your-identity-client-secret>"
@@ -206,7 +207,7 @@ spec:
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
   </Accordion>
@@ -238,14 +239,14 @@ spec:
 
 The referenced Kubernetes secret must contain the machine identity ID:
 
-```bash
+```bash inline
 kubectl create secret generic aws-iam-credentials \
   --from-literal=identityId="<your-machine-identity-id>"
 ```
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
   </Accordion>
@@ -278,14 +279,14 @@ spec:
 
 The referenced Kubernetes secret must contain the machine identity ID:
 
-```bash
+```bash inline
 kubectl create secret generic azure-credentials \
   --from-literal=identityId="<your-machine-identity-id>"
 ```
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
   </Accordion>
@@ -323,14 +324,14 @@ spec:
 
 The referenced Kubernetes secret must contain the machine identity ID:
 
-```bash
+```bash inline
 kubectl create secret generic gcp-id-token-credentials \
   --from-literal=identityId="<your-machine-identity-id>"
 ```
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
 
@@ -344,7 +345,7 @@ The operator's own service account needs no Google permissions for this. Google 
   <Step>
     Create the Google service account, if you don't have one, and allow the Kubernetes service account to use it by granting it the `roles/iam.workloadIdentityUser` role:
 
-    ```bash
+    ```bash inline
     gcloud iam service-accounts add-iam-policy-binding <gsa-name>@<gsa-project>.iam.gserviceaccount.com \
       --role=roles/iam.workloadIdentityUser \
       --member="<member>"
@@ -360,7 +361,7 @@ The operator's own service account needs no Google permissions for this. Google 
 
     Then annotate the Kubernetes service account with the Google service account's email:
 
-    ```bash
+    ```bash inline
     kubectl annotate serviceaccount <ksa-name> --namespace <namespace> \
       iam.gke.io/gcp-service-account=<gsa-name>@<gsa-project>.iam.gserviceaccount.com
     ```
@@ -375,7 +376,7 @@ The operator's own service account needs no Google permissions for this. Google 
   <Step>
     Create the secret containing the machine identity ID in the namespace that `identityIdRef` references:
 
-    ```bash
+    ```bash inline
     kubectl create secret generic gcp-id-token-credentials --namespace team-a \
       --from-literal=identityId="<your-machine-identity-id>"
     ```
@@ -408,7 +409,7 @@ The operator's own service account needs no Google permissions for this. Google 
 
     For fleet clusters, get the workload identity pool and identity provider from the cluster's fleet membership:
 
-    ```bash
+    ```bash inline
     gcloud container fleet memberships describe <membership> \
       --project=<fleet-project> \
       --location=<membership-location> \
@@ -430,7 +431,7 @@ The operator's own service account needs no Google permissions for this. Google 
   <Step>
     Apply the resource:
 
-    ```bash
+    ```bash inline
     kubectl apply -f infisical-auth.yaml
     ```
 
@@ -476,14 +477,14 @@ spec:
 
 The referenced Kubernetes secret must contain the machine identity ID:
 
-```bash
+```bash inline
 kubectl create secret generic gcp-iam-credentials \
   --from-literal=identityId="<your-machine-identity-id>"
 ```
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
   </Accordion>
@@ -525,7 +526,7 @@ spec:
 
 The referenced Kubernetes secret must contain `identityId`, `username`, and `password` keys:
 
-```bash
+```bash inline
 kubectl create secret generic ldap-credentials \
   --from-literal=identityId="<your-machine-identity-id>" \
   --from-literal=username="<your-ldap-username>" \
@@ -534,7 +535,7 @@ kubectl create secret generic ldap-credentials \
 
 Apply the resource:
 
-```bash
+```bash inline
 kubectl apply -f infisical-auth.yaml
 ```
   </Accordion>
@@ -544,7 +545,7 @@ kubectl apply -f infisical-auth.yaml
 
 You can check the status of your `InfisicalAuth` resource by inspecting its conditions:
 
-```bash
+```bash inline
 kubectl get infisicalauth my-infisical-auth -o jsonpath='{.status.conditions}' | jq
 ```
 

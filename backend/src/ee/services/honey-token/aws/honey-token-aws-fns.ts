@@ -10,6 +10,12 @@ import {
 } from "@aws-sdk/client-iam";
 import { AssumeRoleCommand, STSClient } from "@aws-sdk/client-sts";
 
+import {
+  TConnectionAccessService,
+  AwsClient,
+  AwsConnectionSchema,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -18,11 +24,6 @@ import { getConfig as getAppConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws";
-import { AwsConnectionSchema } from "@app/services/app-connection/aws/aws-connection-schemas";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 
 import { THoneyTokenConfigDALFactory } from "../../honey-token-config/honey-token-config-dal";
 import { HoneyTokenConfigStatus } from "../../honey-token-config/honey-token-config-enums";
@@ -46,7 +47,7 @@ type TConfigProviderDep = {
   honeyTokenConfigDAL: THoneyTokenConfigDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -71,26 +72,23 @@ export const verifyAwsStackDeployment = async ({
   connectionId,
   stackName,
   awsRegion,
-  appConnectionDAL,
-  kmsDataKeyService,
+  connectionAccessService,
   instanceConfigService
 }: {
   connectionId: string;
   stackName: string;
   awsRegion: string;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal">;
   instanceConfigService: TInstanceConfigService;
 }): Promise<{ deployed: boolean; status: string | null }> => {
   try {
-    const appConnection = await appConnectionDAL.findById(connectionId);
+    const appConnection = await connectionAccessService.reveal(connectionId);
     if (!appConnection) {
       return { deployed: false, status: null };
     }
 
-    const decryptedConnection = await decryptAppConnection(appConnection, kmsDataKeyService);
-    const awsConfig = parseAwsConnectionConfig(decryptedConnection);
-    const { credentials: awsCredentials } = await getAwsConnectionConfig(awsConfig, instanceConfigService);
+    const awsConfig = parseAwsConnectionConfig(appConnection);
+    const { credentials: awsCredentials } = await new AwsClient(awsConfig, instanceConfigService).getConfig();
 
     const cfn = new CloudFormationClient({ credentials: awsCredentials, region: awsRegion });
     const res = await cfn.send(new DescribeStacksCommand({ StackName: stackName }));
@@ -220,7 +218,7 @@ const getIamClient = async (target: THoneyTokenCredentialTarget, instanceConfigS
   }
 
   const awsConfig = parseAwsConnectionConfig(target.appConnection);
-  const { credentials: awsCredentials, region } = await getAwsConnectionConfig(awsConfig, instanceConfigService);
+  const { credentials: awsCredentials, region } = await new AwsClient(awsConfig, instanceConfigService).getConfig();
   return { iam: new IAMClient({ credentials: awsCredentials, region }), path: undefined };
 };
 
@@ -313,7 +311,7 @@ export const honeyTokenAwsConfigProviderFactory = ({
   honeyTokenConfigDAL,
   kmsDataKeyService,
   licenseService,
-  appConnectionDAL,
+  connectionAccessService,
   instanceConfigService
 }: TConfigProviderDep) => {
   const upsertConfig = async ({
@@ -341,8 +339,7 @@ export const honeyTokenAwsConfigProviderFactory = ({
       connectionId,
       stackName: validatedConfig.stackName,
       awsRegion: validatedConfig.awsRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
     const derivedStatus = stackDeployment.deployed
@@ -404,8 +401,7 @@ export const honeyTokenAwsConfigProviderFactory = ({
       connectionId: config.connectionId,
       stackName: storedConfig.stackName,
       awsRegion: storedConfig.awsRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
 

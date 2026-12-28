@@ -56,7 +56,7 @@ On the Enterprise plan, OCSP is on by default for every internal CA you create. 
 
     ### Enable on an existing CA
 
-    ```bash
+    ```bash inline
     curl --location --request PATCH 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -69,7 +69,7 @@ On the Enterprise plan, OCSP is on by default for every internal CA you create. 
 
     ### Enable at creation
 
-    ```bash
+    ```bash inline
     curl --location --request POST 'https://app.infisical.com/api/v1/cert-manager/ca/internal' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -92,7 +92,7 @@ On the Enterprise plan, OCSP is on by default for every internal CA you create. 
 
 Use `openssl` with the certificate and its issuer:
 
-```bash
+```bash inline
 openssl ocsp -issuer ca.pem -cert certificate.pem \
     -url https://app.infisical.com/api/v1/cert-manager/ocsp/<ca-id> \
     -CAfile ca.pem
@@ -100,7 +100,7 @@ openssl ocsp -issuer ca.pem -cert certificate.pem \
 
 A working responder prints `Response verify OK` followed by the status:
 
-```
+```text inline
 Response verify OK
 certificate.pem: good
 	This Update: Sep 21 13:29:42 2026 GMT

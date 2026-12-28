@@ -1,0 +1,105 @@
+.strip {
+  container-type: inline-size;
+}
+.path {
+  display: flex;
+  align-items: center;
+  gap: var(--cipher-space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stop,
+.vault {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--cipher-space-12);
+  min-width: 0;
+}
+.stop {
+  flex: none;
+}
+.vault {
+  isolation: isolate;
+  overflow: hidden;
+  padding: var(--cipher-space-8) var(--cipher-space-16);
+  background: var(--cipher-tint);
+}
+.vault > :not([aria-hidden]) {
+  position: relative;
+}
+.stopText {
+  min-width: 0;
+}
+.examples {
+  opacity: 0.6;
+}
+/* Takes the width the stops leave, so the ends sit at the card's edges. */
+.connector {
+  display: flex;
+  flex: 1 1 var(--cipher-space-24);
+  align-items: center;
+  gap: var(--cipher-space-4);
+  color: var(--cipher-muted);
+}
+.connector::before {
+  content: "";
+  flex: 1 1 0;
+  height: var(--cipher-size-control-border);
+  background: var(--cipher-line-soft);
+}
+@container (max-width: 48rem) {
+  .path {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--cipher-space-12);
+  }
+  .connector {
+    display: none;
+  }
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cipher-space-16);
+}
+.step + .step {
+  margin-top: var(--cipher-space-24);
+  padding-top: var(--cipher-space-24);
+  border-top: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+}
+.marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cipher-space-24);
+  height: var(--cipher-space-24);
+  background: var(--cipher-tint);
+  font-family: var(--cipher-type-mono-sm-font-family);
+  font-size: var(--cipher-type-mono-sm-font-size);
+  line-height: 1;
+}
+.marker[data-state="done"] {
+  background: var(--cipher-ink);
+  color: var(--cipher-surface);
+}
+.marker[data-state="later"] {
+  color: var(--cipher-muted);
+}
+.stepBody {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.later {
+  color: var(--cipher-muted);
+}

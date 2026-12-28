@@ -1,74 +1,17 @@
-import { AbilityTuple } from "@casl/ability";
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  getAdminMemberOnlyProductLabel,
-  OrgMembershipRole,
-  ProjectMembershipRole,
-  ProjectType,
-  TableName
-} from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
-import { PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorAuthMethod, ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
 import { BadRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-
-// secretsTemporaryAccess gates temporary (time-bound) role assignment in Secret Management projects.
-// It is ignored when null (no restriction); an explicit boolean enforces it, blocking temporary role
-// assignment when false. No-op for org scope, non-Secret-Management projects, or permanent-only roles.
-export const assertSecretsTemporaryAccessAllowed = async ({
-  licenseService,
-  projectDAL,
-  scope,
-  projectId,
-  orgId,
-  roles
-}: {
-  licenseService: TLicenseService;
-  projectDAL: Pick<TProjectDALFactory, "findById">;
-  scope: AccessScope;
-  projectId?: string;
-  orgId: string;
-  roles: { isTemporary?: boolean }[];
-}) => {
-  if (scope !== AccessScope.Project || !projectId) {
-    return;
-  }
-  if (!roles.some((role) => role.isTemporary)) {
-    return;
-  }
-
-  const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
-    projectDAL.findById(projectId)
-  );
-  if (project?.type !== ProjectType.SecretManager) {
-    return;
-  }
-
-  const plan = await licenseService.getPlan(orgId);
-  if (!plan.allows(PlanProduct.SecretsTemporaryAccess)) {
-    throw new BadRequestError({
-      message: "Temporary access is not available on your current plan. Please upgrade to continue."
-    });
-  }
-};
-
-type TMembershipRole = {
-  role: string;
-  customRoleSlug?: string | null;
-  isTemporary?: boolean;
-  temporaryAccessEndTime?: Date | null;
-};
 
 export const roleNeedsPrivilegeBoundary = (role: string) =>
   role !== OrgMembershipRole.NoAccess && role !== ProjectMembershipRole.NoAccess;
@@ -76,24 +19,10 @@ export const roleNeedsPrivilegeBoundary = (role: string) =>
 export const filterRolesNeedingPrivilegeBoundary = <T extends { role: string }>(roles: T[]) =>
   roles.filter((el) => roleNeedsPrivilegeBoundary(el.role));
 
-const isActiveRole = (role: TMembershipRole) => TemporaryAccess.restore(role).isActive();
-
-export const resolveMembershipRoleSlugs = (roles: TMembershipRole[]) => [
-  ...new Set(
-    roles
-      .filter(isActiveRole)
-      .map((role) => role.customRoleSlug || role.role)
-      .filter((slug) => slug !== OrgMembershipRole.NoAccess && slug !== ProjectMembershipRole.NoAccess)
-  )
-];
-
-export const toBoundsTargets = (rolePermissions: { permission: Permission<AbilityTuple>; role?: { slug: string } }[]) =>
-  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
-
 type TAssertWillRetainProjectAdminArg = {
   scopeProjectId: string;
   excludeMembershipIds: string[];
-  productLabel: string;
+  refusal: string;
   tx: Knex;
 };
 
@@ -105,7 +34,7 @@ type TAssertWillRetainProjectAdminArg = {
 export const assertWillRetainProjectAdmin = async ({
   scopeProjectId,
   excludeMembershipIds,
-  productLabel,
+  refusal,
   tx
 }: TAssertWillRetainProjectAdminArg) => {
   await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.LastAdminGuard("project", scopeProjectId)]);
@@ -136,7 +65,7 @@ export const assertWillRetainProjectAdmin = async ({
     void qb.whereIn(`${TableName.Membership}.id`, excludeMembershipIds);
   });
   if (removing > 0) {
-    throw new BadRequestError({ message: `${productLabel} must keep at least one admin` });
+    throw new BadRequestError({ message: refusal });
   }
 };
 
@@ -152,13 +81,12 @@ export const assertProductWillRetainAdmin = async ({
   tx: Knex;
 }) => {
   if (!project) return;
-  const productLabel = getAdminMemberOnlyProductLabel(project.type);
-  if (!productLabel) return;
-  // An org holds many Agent Vault projects, so the message names the project rather than the product.
+  const retainAdmin = ProjectProductPolicy.forType(project.type).retainAdminIn(project.id);
+  if (!retainAdmin) return;
   await assertWillRetainProjectAdmin({
     scopeProjectId: project.id,
     excludeMembershipIds,
-    productLabel: project.type === ProjectType.AgentVault ? "This project" : productLabel,
+    refusal: retainAdmin.refusal,
     tx
   });
 };
@@ -166,13 +94,13 @@ export const assertProductWillRetainAdmin = async ({
 type TMemberActorContextDeps = {
   actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 // For building the member's own permission. The requester's delegated OAuth scopes carry over; for a user target
 // so does its sign-in method (or the stored one, for queued work), which is checked against the org's sign-in policy.
 export const buildMemberActorContext = async (
-  { actorContextService, userDAL, identityDAL }: TMemberActorContextDeps,
+  { actorContextService, userDAL, machineIdentityService }: TMemberActorContextDeps,
   {
     target,
     orgId,
@@ -206,8 +134,8 @@ export const buildMemberActorContext = async (
       ? actorContextService.forSession({ principal, orgId })
       : actorContextService.forPrincipal({ principal, orgId });
   }
-  const identity = await requestMemoize(requestMemoKeys.identityFindById(target.id), () =>
-    identityDAL.findById(target.id)
+  const identity = await requestMemoize(requestMemoKeys.identityFindById(target.id), async () =>
+    (await machineIdentityService.findById(target.id))?.toJSON()
   );
   return actorContextService.forPrincipal({
     principal: {

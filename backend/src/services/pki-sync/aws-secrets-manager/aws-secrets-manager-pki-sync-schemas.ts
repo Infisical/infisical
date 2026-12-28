@@ -1,12 +1,13 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   HostCommandSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -86,7 +87,7 @@ export const CreateAwsSecretsManagerPkiSyncSchema = z.object({
   connectionId: z.string(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -103,7 +104,7 @@ export const UpdateAwsSecretsManagerPkiSyncSchema = z.object({
 
 export const AwsSecretsManagerPkiSyncListItemSchema = z.object({
   name: z.literal("AWS Secrets Manager"),
-  connection: z.literal(AppConnection.AWS),
+  connection: z.literal(AppConnectionProvider.AWS),
   destination: z.literal(PkiSync.AwsSecretsManager),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

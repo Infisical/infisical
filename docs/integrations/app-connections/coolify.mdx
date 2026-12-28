@@ -6,6 +6,7 @@ description: "Learn how to configure a Coolify connection for Infisical."
 
 import CreateApiToken from "/snippets/app-connections/coolify/create-api-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/coolify/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Coolify connection authenticates Infisical to Coolify Cloud or your self-hosted Coolify instance with an [API token](https://coolify.io/docs/core/security/credentials/api-tokens), so Infisical can list your applications, services, and databases and manage their environment variables.
 
@@ -33,43 +34,45 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the Coolify [Create](/api-reference/endpoints/app-connections/coolify/create) endpoint. If the instance isn't reachable from the internet, include the ID of a Gateway that can reach it as `gatewayId`, or the ID of a [Gateway pool](/documentation/platform/gateways/gateway-pools) as `gatewayPoolId`.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Coolify**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Coolify**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Coolify**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Coolify**.
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Coolify**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Coolify**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Coolify**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Coolify**.
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you submit the form, Infisical checks that Coolify accepts the token and that the token has the `write` and `delete` permissions.
 

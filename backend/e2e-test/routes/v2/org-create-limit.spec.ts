@@ -1,12 +1,18 @@
 import { AccessScope, OrgMembershipStatus, TableName, TOrganizationsInsert } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { orgDALFactory } from "@app/services/org/org-dal";
+import { ReadFrom, singleStoreConnection } from "@app/domains/lib/data-access";
+import { MembershipStore } from "@app/domains/platform/access-control/ce/data-access/membership-store";
+import { OrganizationStore } from "@app/domains/platform/organizations/ce/data-access/organization-store";
 
 import { loginUser, selectOrg } from "../../testUtils/auth";
 
-const orgDAL = orgDALFactory(testDb);
+const organizationStore = new OrganizationStore(singleStoreConnection(testDb));
+const membershipStore = new MembershipStore(singleStoreConnection(testDb));
 
-const countCreatedOrgs = () => orgDAL.countJoinedRootOrgsCreatedByUserId(seedData1.id, testDb);
+const countCreatedOrgs = async () => {
+  const orgIds = await organizationStore.listRootOrgIdsCreatedBy(seedData1.id, { readFrom: ReadFrom.Primary });
+  return membershipStore.countAcceptedUserOrgs({ userId: seedData1.id, orgIds }, { readFrom: ReadFrom.Primary });
+};
 
 // Anything left behind would carry into the next test's count and blame the wrong one.
 const createdOrgIds: string[] = [];

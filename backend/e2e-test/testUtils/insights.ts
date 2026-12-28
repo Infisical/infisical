@@ -36,7 +36,7 @@ export const insightsActor = (userId: string, orgId: string) =>
 
 export const projectScopedInsightsDepStubs: Pick<
   TInsightsServiceFactoryDep,
-  | "auditLogDAL"
+  | "auditLogAnalyticsService"
   | "secretRotationV2DAL"
   | "reminderDAL"
   | "folderDAL"
@@ -48,9 +48,14 @@ export const projectScopedInsightsDepStubs: Pick<
   | "userDAL"
   | "kmsDataKeyService"
 > = {
-  auditLogDAL: {
-    countByDateAndActor: unreachable("auditLogDAL.countByDateAndActor"),
-    countByAuthMethod: unreachable("auditLogDAL.countByAuthMethod")
+  // No ClickHouse, so the org-wide cards that need it refuse before reading.
+  auditLogAnalyticsService: {
+    supportsOrgWideCounts: () => false,
+    countProjectEventsByDateAndActor: unreachable("auditLogAnalyticsService.countProjectEventsByDateAndActor"),
+    countProjectEventsByAuthMethod: unreachable("auditLogAnalyticsService.countProjectEventsByAuthMethod"),
+    countOrgEventsByDate: unreachable("auditLogAnalyticsService.countOrgEventsByDate"),
+    countOrgIdentityEventsByAuthMethod: unreachable("auditLogAnalyticsService.countOrgIdentityEventsByAuthMethod"),
+    listProjectEvents: unreachable("auditLogAnalyticsService.listProjectEvents")
   },
   secretRotationV2DAL: {
     findByProjectAndDateRange: unreachable("secretRotationV2DAL.findByProjectAndDateRange"),
@@ -97,14 +102,15 @@ export const projectScopedInsightsDepStubs: Pick<
 // against a zero a stub invented.
 export const usageInsightsDepStubs: Pick<
   TInsightsServiceFactoryDep,
-  "orgDAL" | "identityOrgMembershipDAL" | "dynamicSecretLeaseDAL"
+  "orgDAL" | "secretManagerIdentityCount" | "dynamicSecretLeaseDAL"
 > = {
   orgDAL: {
     countSecretManagerProjectMembers: unreachable("orgDAL.countSecretManagerProjectMembers"),
     findById: unreachable("orgDAL.findById")
   },
-  identityOrgMembershipDAL: {
-    countSecretManagerProjectIdentities: unreachable("identityOrgMembershipDAL.countSecretManagerProjectIdentities")
+  secretManagerIdentityCount: {
+    projectsService: { listOrgProjects: unreachable("projectsService.listOrgProjects") },
+    membershipService: { countIdentitiesInProjects: unreachable("membershipService.countIdentitiesInProjects") }
   },
   dynamicSecretLeaseDAL: {
     countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")

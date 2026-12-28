@@ -1,11 +1,11 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TSecretRotationV2ListItem } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const MYSQL_CREDENTIALS_ROTATION_LIST_OPTION: TSecretRotationV2ListItem = {
   name: "MySQL Credentials",
   type: SecretRotation.MySqlCredentials,
-  connection: AppConnection.MySql,
+  connection: AppConnectionProvider.MySql,
   template: {
     createUserStatement: `-- create user
 CREATE USER 'infisical_user'@'%' IDENTIFIED BY 'temporary_password';

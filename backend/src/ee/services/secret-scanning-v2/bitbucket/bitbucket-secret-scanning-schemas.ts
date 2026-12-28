@@ -1,17 +1,18 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   BaseCreateSecretScanningDataSourceSchema,
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-export const BitbucketDataSourceConfigSchema = z.object({
+export const BitbucketDataSourceConfigSchema = SecretScanningSharedConfigSchema.extend({
   workspaceSlug: z
     .string()
     .min(1, "Workspace slug required")
@@ -60,7 +61,7 @@ export const UpdateBitbucketDataSourceSchema = BaseUpdateSecretScanningDataSourc
 export const BitbucketDataSourceListItemSchema = z
   .object({
     name: z.literal("Bitbucket"),
-    connection: z.literal(AppConnection.Bitbucket),
+    connection: z.literal(AppConnectionProvider.Bitbucket),
     type: z.literal(SecretScanningDataSource.Bitbucket)
   })
   .describe(

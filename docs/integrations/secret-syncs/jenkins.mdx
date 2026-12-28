@@ -4,6 +4,10 @@ description: "Learn how to configure a Jenkins sync for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/jenkins/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
+
+<SyncDeletionAgentNote />
 
 A Jenkins Secret Sync pushes secrets from Infisical into Jenkins credentials, where your pipelines read them with the `withCredentials` step. Each Infisical secret becomes a Secret text credential whose ID is the secret's name, unless you customize key names to add a prefix or suffix.
 
@@ -51,7 +55,7 @@ If you'd rather have pipelines fetch secrets from Infisical when they run, witho
         </Note>
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         Then select **Continue**.
@@ -126,7 +130,7 @@ If you'd rather have pipelines fetch secrets from Infisical when they run, witho
 
 Each synced secret appears in Jenkins as a Secret text credential with the description `Managed by Infisical`. To read one in a pipeline, bind it to an environment variable with the `withCredentials` step:
 
-```groovy
+```groovy inline
 pipeline {
     agent any
     stages {
@@ -153,11 +157,11 @@ Replace `DB_PASSWORD` in `credentialsId` with the credential's ID. Inside the bl
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Jenkins" icon="plug" href="/integrations/app-connections/jenkins">
         Create an organization-level Jenkins connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

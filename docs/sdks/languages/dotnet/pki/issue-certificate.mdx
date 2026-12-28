@@ -1,0 +1,75 @@
+---
+title: "Issue a certificate"
+description: "Issue a certificate for a PKI subscriber with the .NET SDK."
+---
+
+<Warning>
+  PKI subscribers are being removed on December 15, 2026. Until the .NET SDK supports
+  [certificate applications](/documentation/platform/pki/applications/overview), issue certificates
+  by calling the [application API
+  endpoints](/documentation/platform/pki/applications/enrollment-methods/api) directly. Certificates
+  you've already issued stay valid.
+</Warning>
+
+`client.Pki().Subscribers().IssueCertificateAsync()` issues a new certificate for a PKI subscriber, with a new private key.
+
+## Parameters
+
+<ResponseField name="options" type="IssueCertificateOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="SubscriberName" type="string" required>
+      The name of the subscriber.
+    </ResponseField>
+    <ResponseField name="ProjectId" type="string" required>
+      The ID of the Certificate Management project that the subscriber is in.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="certificate" type="SubscriberIssuedCertificate">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Certificate" type="string">
+      The certificate, in PEM format.
+    </ResponseField>
+    <ResponseField name="CertificateChain" type="string">
+      The certificate's chain, in PEM format.
+    </ResponseField>
+    <ResponseField name="IssuingCaCertificate" type="string">
+      The certificate of the CA that issued the certificate, in PEM format.
+    </ResponseField>
+    <ResponseField name="PrivateKey" type="string">
+      The certificate's private key, in PEM format.
+    </ResponseField>
+    <ResponseField name="SerialNumber" type="string">
+      The certificate's serial number.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```csharp Basic
+SubscriberIssuedCertificate certificate = await client.Pki().Subscribers().IssueCertificateAsync(new IssueCertificateOptions
+{
+    SubscriberName = "<subscriber-name>",
+    ProjectId = "<project-id>",
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "Certificate": "-----BEGIN CERTIFICATE-----\nMIIC...\n-----END CERTIFICATE-----",
+  "IssuingCaCertificate": "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----",
+  "CertificateChain": "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----",
+  "PrivateKey": "-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----",
+  "SerialNumber": "4f:1a:9c:2e:7b:30:d5:88"
+}
+```
+
+</ResponseExample>

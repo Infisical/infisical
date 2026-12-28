@@ -1,5 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAccessBundlePermissionService, TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -13,7 +13,11 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TOnBehalfOfUser } from "../agent-vault-session/agent-vault-session-types";
-import { agentVaultUserPrincipal } from "../agent-vault/agent-vault-permission";
+import {
+  AGENT_VAULT_EMPTY_REACH,
+  agentVaultUserPrincipal,
+  reachesNothing
+} from "../agent-vault/agent-vault-permission";
 import { TAgentVaultDelegationDALFactory } from "./agent-vault-delegation-dal";
 
 export type TOnBehalfOfDeps = {
@@ -108,42 +112,45 @@ export const resolveOnBehalfOfUser = async (
     });
   }
 
-  return { user, identifier, accessBundleIds: reachability.accessBundleIds };
+  const reach: TAgentVaultReach = {
+    accessBundleIds: reachability.accessBundleIds,
+    grantedServiceIds: reachability.grantedServiceIds,
+    grantedSkillIds: reachability.grantedSkillIds
+  };
+  return { user, identifier, reach };
 };
 
-// What a session on the user's behalf could use: the bundles both the user and the caller reach. Like minting that
-// session, it checks the delegation and then the caller's own bundles before it looks the user up, so a caller granted
-// no bundle learns nothing about who is in the org. The lists that offer what such a session accepts share it.
+// What a session on the user's behalf could use: what both the user and the caller reach the same way, through the same
+// bundle or a grant on the service or skill itself. Like minting that session, it checks the delegation and then the
+// caller's own grants before it looks the user up, so a caller granted nothing learns nothing about who is in the org.
+// The lists that offer what such a session accepts share it.
 export const findOnBehalfOfListScope = async (
   deps: TOnBehalfOfDeps & {
-    accessBundlePermissionService: Pick<
-      TAccessBundlePermissionService,
-      "getAccessBundlePermission" | "intersectAccessBundleIds"
-    >;
+    accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission" | "intersectReach">;
   },
   {
     projectId,
     ctx,
     onBehalfOf,
-    callerAccessBundleIds
+    callerReach
   }: {
     projectId: string;
     ctx: TActorContext;
     onBehalfOf: TOnBehalfOfUser;
-    callerAccessBundleIds: string[] | null;
+    callerReach: TAgentVaultReach;
   }
-) => {
+): Promise<{ reach: TAgentVaultReach; owner: { userId: string } | null }> => {
   const delegation = await findCallerDelegation(deps, { projectId, ctx });
-  if (callerAccessBundleIds?.length === 0) return { scopeIds: [] as string[], owner: null };
+  if (reachesNothing(callerReach)) return { reach: AGENT_VAULT_EMPTY_REACH, owner: null };
 
-  const { user, accessBundleIds: userAccessBundleIds } = await resolveOnBehalfOfUser(deps, {
+  const { user, reach: userReach } = await resolveOnBehalfOfUser(deps, {
     projectId,
     ctx,
     onBehalfOf,
     delegation
   });
   return {
-    scopeIds: deps.accessBundlePermissionService.intersectAccessBundleIds(userAccessBundleIds, callerAccessBundleIds),
+    reach: deps.accessBundlePermissionService.intersectReach(userReach, callerReach),
     owner: { userId: user.id }
   };
 };

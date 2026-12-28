@@ -1,8 +1,10 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   KmsAwsCredentialType,
+  KmsAzureCredentialType,
   KmsProviders,
-  TExternalKmsAwsSchema
+  TExternalKmsAwsSchema,
+  TExternalKmsAzureSchema
 } from "@app/ee/services/external-kms/providers/model";
 
 import { DataKey } from "../../../ce/models/data-key";
@@ -30,6 +32,19 @@ const assumeRoleInputs = (externalId?: string): TExternalKmsAwsSchema => ({
   kmsKeyId: "key-1"
 });
 
+const azureInputs: TExternalKmsAzureSchema = {
+  credential: {
+    type: KmsAzureCredentialType.ClientSecret,
+    data: {
+      tenantId: "11111111-2222-4333-8444-555555555555",
+      clientId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      clientSecret: "client-secret-value"
+    }
+  },
+  vaultBaseUrl: "https://my-vault.vault.azure.net",
+  keyName: "infisical-kms"
+};
+
 const sentExternalIds = (fake: FakeExternalKmsProviders) =>
   fake.awsInputs.map((inputs) => {
     const { credential } = inputs as TExternalKmsAwsSchema;
@@ -51,7 +66,15 @@ const setup = () => {
       encryptedProviderInputs: orgCipher.encryptor({ plainText: Buffer.from(JSON.stringify(inputs)) }).cipherTextBlob,
       providerInputsVersion
     });
-  return { memory, orgCipher, fake, hook, externalKey };
+  const keyOf = (provider: string, inputs: unknown) =>
+    KmsKey.createExternal({
+      orgId: ORG_ID,
+      name: "key",
+      provider,
+      encryptedProviderInputs: orgCipher.encryptor({ plainText: Buffer.from(JSON.stringify(inputs)) }).cipherTextBlob,
+      providerInputsVersion: OrgBoundExternalId
+    });
+  return { memory, orgCipher, fake, hook, externalKey, keyOf };
 };
 
 describe("ExternalKeyCipherService.encrypt", () => {
@@ -96,7 +119,85 @@ describe("ExternalKeyCipherService.encrypt", () => {
   });
 });
 
+describe("ExternalKeyCipherService.encrypt for an Azure key", () => {
+  test("should build only the Azure client, naming the Infisical key, and open what it wrapped", async () => {
+    // Setup
+    const { orgCipher, fake, hook, keyOf } = setup();
+    const key = keyOf(KmsProviders.Azure, azureInputs);
+    const built = (["aws", "gcp"] as const).map((name) => vi.spyOn(fake.providers, name));
+
+    // Action
+    const wrapped = await hook.encrypt(key.externalRef()!, orgCipher, Buffer.from("data key"));
+    const opened = await hook.decrypt(key.externalRef()!, orgCipher, wrapped);
+
+    // Assert
+    expect(opened.toString()).toBe("data key");
+    expect(fake.azureClients).toEqual([
+      { inputs: azureInputs, kmsId: key.id },
+      { inputs: azureInputs, kmsId: key.id }
+    ]);
+    expect(built.map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  test("should refuse a key whose stored inputs are not an Azure configuration, without building a client", async () => {
+    // Setup
+    const { orgCipher, fake, hook, keyOf } = setup();
+    const key = keyOf(KmsProviders.Azure, assumeRoleInputs());
+
+    // Action
+    const result = hook.encrypt(key.externalRef()!, orgCipher, Buffer.from("data key"));
+
+    // Assert
+    await expect(result).rejects.toThrow();
+    expect([fake.azureClients, fake.awsInputs]).toEqual([[], []]);
+  });
+});
+
+describe.each(["encrypt", "decrypt"] as const)("ExternalKeyCipherService.%s for an unknown provider", (method) => {
+  test("should refuse the key without building a client", async () => {
+    // Setup
+    const { orgCipher, fake, hook, keyOf } = setup();
+    const key = keyOf("oracle", azureInputs);
+    const built = (["aws", "gcp", "azure"] as const).map((name) => vi.spyOn(fake.providers, name));
+
+    // Action
+    const result = hook[method](key.externalRef()!, orgCipher, Buffer.from("data key"));
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Invalid KMS provider." }));
+    expect(built.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+});
+
 describe("ExternalKeyCipherService.assertInputsAllowed", () => {
+  test("should allow an Azure key without looking anything up", async () => {
+    // Setup
+    const { orgCipher, hook, keyOf } = setup();
+    const lookups = {
+      organizationKeyStore: { isOrganization: vi.fn() },
+      projectKeyStore: { findOrgIdIncludingPendingDeletion: vi.fn() }
+    };
+
+    // Action
+    const result = hook.assertInputsAllowed(keyOf(KmsProviders.Azure, azureInputs).externalRef()!, orgCipher, lookups);
+
+    // Assert
+    await expect(result).resolves.toBeUndefined();
+    expect(lookups.organizationKeyStore.isOrganization).not.toHaveBeenCalled();
+    expect(lookups.projectKeyStore.findOrgIdIncludingPendingDeletion).not.toHaveBeenCalled();
+  });
+
+  test("should refuse a key of an unknown provider", async () => {
+    // Setup
+    const { memory, orgCipher, hook, keyOf } = setup();
+
+    // Action
+    const result = hook.assertInputsAllowed(keyOf("oracle", azureInputs).externalRef()!, orgCipher, memory.stores);
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Invalid KMS provider." }));
+  });
+
   test("should refuse a legacy row holding another organization's project ID", async () => {
     // Setup
     const { memory, orgCipher, hook, externalKey } = setup();

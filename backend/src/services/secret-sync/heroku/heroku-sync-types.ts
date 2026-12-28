@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { THerokuConnection } from "@app/services/app-connection/heroku";
+import { THerokuConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateHerokuSyncSchema, HerokuSyncListItemSchema, HerokuSyncSchema } from "./heroku-sync-schemas";
 

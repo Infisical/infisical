@@ -5,13 +5,14 @@ description: "Launch your custom agent with Agent Vault so it can call HTTP APIs
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 If you have a custom agent harness that you start from code rather than a CLI, you can connect it to Agent Vault via the Infisical API. The agent's HTTP client sends each request through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) with a [session](/documentation/platform/agent-vault/sessions) token, and the proxy attaches the real credential before forwarding the request to the API or MCP server.
 
 ## Prerequisites
 
 - An [Agent Vault project](/documentation/platform/agent-vault/projects) where you have the [**Admin** role](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key your agent uses (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key your agent uses
 - The [Infisical CLI](/cli/install) installed on the machine that will run the proxy
 
 <SeparateMachinesNote />
@@ -20,11 +21,11 @@ If you have a custom agent harness that you start from code rather than a CLI, y
 
 ### Create a proxy
 
-First, create a proxy. Every request your agent makes goes through the proxy, which attaches the real credential from the access bundle before forwarding the request to the API or MCP server. An agent can only use a proxy in the same project as its session.
+First, create a proxy. Every request your agent makes goes through the proxy, which attaches the real credential from the matching service before forwarding the request to the API or MCP server. An agent can only use a proxy in the same project as its session.
 
 <Steps>
   <Step>
-    In the Agent Vault project that holds your access bundle, go to **Proxies** and select **Create Proxy**.
+    In the Agent Vault project that holds your services, go to **Proxies** and select **Create Proxy**.
   </Step>
   <Step>
     Give the proxy a **Name**, then select **Create**.
@@ -45,15 +46,20 @@ Finally, create a session. The session token is the only credential your agent h
 
 <Steps>
   <Step>
-    In the same project, go to **Sessions** and select **Create Session**.
+    In the same project, go to **Home**. If the page has a **Connect an agent** button, select it.
   </Step>
   <Step>
-    Pick your access bundle, set a duration under **Expires**, then select **Create Session**.
+    Open the **Infisical CLI** tab and select **Get the command**.
   </Step>
   <Step>
-    Copy the session token from the command in the dialog. It's the value after `--session-token`. The token appears once and can't be retrieved again.
+    In **Services**, pick the services your agent uses. Set a duration under **Expires**, then select **Create session**.
+  </Step>
+  <Step>
+    Copy the session token from the command under **Run an agent with it**. It's the value after `--session-token`. Infisical shows the command only once.
   </Step>
 </Steps>
+
+To let an admin change the session's services later without creating a new session, pick an [access bundle](/documentation/platform/agent-vault/access-bundles) in **Access bundle** instead.
 
 <Tip>
   You can also [create sessions from your own code](/documentation/platform/agent-vault/create-a-session#create-a-session-with-the-api) instead of in the Infisical dashboard.
@@ -63,13 +69,13 @@ Finally, create a session. The session token is the only credential your agent h
 
 The proxy decrypts each HTTPS request to attach the credential, so the agent has to trust the proxy's certificate authority. On the agent's machine, download the certificate from the proxy:
 
-```bash
+```bash inline
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ca.pem -noout -fingerprint -sha256
 ```
 
@@ -88,7 +94,7 @@ Delete the real API keys from the agent's code and configuration. Most SDKs refu
 
 Set the proxy and the certificate in the agent's HTTP client. The proxy URL has the session token as its password:
 
-```text
+```text inline
 http://x-agent-vault:<session-token>@<proxy-host>:17323
 ```
 
@@ -96,7 +102,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Environment variables">
     Most HTTP clients read the proxy and the certificate from environment variables, so if you set these variables for the agent's process, you don't need to change its code:
 
-    ```bash
+    ```bash inline
     export HTTPS_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export HTTP_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export NO_PROXY=localhost,127.0.0.1
@@ -113,7 +119,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Python">
     With the Anthropic SDK, pass a `DefaultHttpxClient` with the proxy and the certificate. The OpenAI SDK takes the same client, as `openai.DefaultHttpxClient`:
 
-    ```python
+    ```python inline
     import ssl
 
     import anthropic
@@ -131,7 +137,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
 
     With [`requests`](https://requests.readthedocs.io/), set the proxy and the certificate on a session:
 
-    ```python
+    ```python inline
     import requests
 
     PROXY_URL = "http://x-agent-vault:<session-token>@<proxy-host>:17323"
@@ -146,7 +152,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Node.js">
     With [`undici`](https://undici.nodejs.org/), pass a `ProxyAgent` as the dispatcher:
 
-    ```javascript
+    ```javascript inline
     import { readFileSync } from "node:fs";
     import { rootCertificates } from "node:tls";
     import { ProxyAgent, fetch } from "undici";
@@ -166,7 +172,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Go">
     Set the proxy and the certificate on the `http.Transport`:
 
-    ```go
+    ```go inline
     caPEM, err := os.ReadFile("/path/to/ca.pem")
     if err != nil {
         log.Fatal(err)
@@ -189,7 +195,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   </Tab>
 </Tabs>
 
-Keep the session token out of logs. Anyone who can reach the proxy with the token can call every API in the session's access bundle until the session expires or you [revoke it](/documentation/platform/agent-vault/revoke-a-session).
+Keep the session token out of logs. Anyone who can reach the proxy with the token can call every one of the session's services until the session expires or you [revoke it](/documentation/platform/agent-vault/revoke-a-session).
 
 <Note>
   The proxy only supports HTTP/1.1, so WebSocket connections and clients that only speak HTTP/2, such as gRPC clients, fail through the proxy. If an API offers both, configure the agent to use its plain HTTPS requests. Many SDKs fall back to HTTPS when a WebSocket connection fails.
@@ -197,7 +203,7 @@ Keep the session token out of logs. Anyone who can reach the proxy with the toke
 
 ## Step 5: Verify it works
 
-Make a request from the agent to an API in the session's access bundle. For example, if the bundle has a GitHub service, request `https://api.github.com/user`. GitHub returns the account that the service's token belongs to, even though the agent doesn't have a GitHub token.
+Make a request from the agent to one of the session's services. For example, if the session has a GitHub service, request `https://api.github.com/user`. GitHub returns the account that the service's token belongs to, even though the agent doesn't have a GitHub token.
 
 [View the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) to check which requests the agent made. Requests that got a credential have the outcome **Brokered**.
 
@@ -221,7 +227,7 @@ To replace sessions automatically, such as for a process that runs for days, cre
     If the client reports a failed tunnel, such as `CONNECT tunnel failed, response 403` or `Tunnel connection failed: 403 Forbidden`, the session expired or was revoked. Create a new session and [replace the session token](#replace-the-session-token).
   </Accordion>
   <Accordion title="The API returns an authentication error">
-    The request reached the API without the real credential. Check that a service in the session's access bundle covers the host, and that the service's credential is correct. If the service uses a substitution, check that the agent sends the exact placeholder in **Replace**.
+    The request reached the API without the real credential. Check that one of the session's services covers the host, and that the service's credential is correct. If the service uses a substitution, check that the agent sends the exact placeholder in **Replace**.
   </Accordion>
   <Accordion title="Requests fail with a certificate error">
     The agent doesn't trust the proxy's certificate. Check that the client loads `ca.pem`, and download the certificate again if you rotated the proxy's token.
@@ -236,11 +242,11 @@ To replace sessions automatically, such as for a process that runs for days, cre
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Limit the methods and paths an agent can use, and replace placeholders with real values.
   </Card>
-</CardGroup>
+</Columns>

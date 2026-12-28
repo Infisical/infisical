@@ -81,3 +81,24 @@ func TestExternalKMS_Create(t *testing.T) {
 		require.Empty(t, res.JSON200.ExternalKmsList)
 	})
 }
+
+func TestExternalKMS_Delete(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should delete an external KMS so it is no longer listed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		_, kmsID := newAzureKMS(t, tn)
+
+		// Action
+		res, err := tn.Admin.API.DeleteAzureExternalKmsWithResponse(t.Context(), kmsID)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Zero(t, externalKMSCount(t, tn.Admin.API))
+	})
+}

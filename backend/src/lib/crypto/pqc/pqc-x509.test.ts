@@ -1,7 +1,12 @@
 /* eslint-disable no-bitwise, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument */
+import { webcrypto } from "node:crypto";
+
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { COMPOSITE_COMBINATIONS } from "./composite";
 import { getPqcCrypto, initializePqcSupport } from "./index";
 import { verifyPqcOpenSSLAvailability } from "./pqc-openssl";
 
@@ -210,5 +215,64 @@ describe("ML-DSA X.509 Certificate Operations", () => {
     const chain = new x509.X509ChainBuilder({ certificates: [rootCert] });
     const chainItems = await chain.build(interCert);
     expect(chainItems.length).toBe(2);
+  });
+});
+
+describe("Signature algorithm binding", () => {
+  let pqcAvailable = false;
+
+  beforeAll(async () => {
+    pqcAvailable = await verifyPqcOpenSSLAvailability();
+    if (pqcAvailable) {
+      await initializePqcSupport();
+    }
+  });
+
+  const relabel = (certificate: x509.X509Certificate, oid: string) => {
+    const asn = AsnConvert.parse(certificate.rawData, Certificate);
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: oid });
+    return new x509.X509Certificate(AsnConvert.serialize(asn));
+  };
+
+  const selfSigned = async (alg: Algorithm & Record<string, unknown>, cryptoEngine: Crypto) => {
+    const keys = (await cryptoEngine.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned(
+      {
+        name: "CN=Signer",
+        serialNumber: "01",
+        notBefore: new Date(),
+        notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        signingAlgorithm: alg,
+        keys
+      },
+      cryptoEngine
+    );
+    return { certificate, keys };
+  };
+
+  it("refuses an RSA signature relabelled as a composite signature", async ({ skip }) => {
+    if (!pqcAvailable) skip();
+    const rsa = {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256",
+      publicExponent: new Uint8Array([1, 0, 1]),
+      modulusLength: 3072
+    };
+    const { certificate } = await selfSigned(rsa, webcrypto as unknown as Crypto);
+    expect(await certificate.verify({ publicKey: certificate.publicKey, signatureOnly: true })).toBe(true);
+
+    const relabelled = relabel(certificate, COMPOSITE_COMBINATIONS["MLDSA65-RSA3072-PSS-SHA512"].oid);
+
+    expect(await relabelled.verify({ publicKey: certificate.publicKey, signatureOnly: true })).toBe(false);
+  });
+
+  it("refuses a composite signature relabelled as another composite algorithm", async ({ skip }) => {
+    if (!pqcAvailable) skip();
+    const { certificate, keys } = await selfSigned({ name: "MLDSA87-ECDSA-P384-SHA512" }, getPqcCrypto());
+    expect(await certificate.verify({ publicKey: keys.publicKey, signatureOnly: true })).toBe(true);
+
+    const relabelled = relabel(certificate, COMPOSITE_COMBINATIONS["MLDSA65-RSA3072-PSS-SHA512"].oid);
+
+    expect(await relabelled.verify({ publicKey: keys.publicKey, signatureOnly: true })).toBe(false);
   });
 });

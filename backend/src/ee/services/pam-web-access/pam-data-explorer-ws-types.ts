@@ -9,8 +9,20 @@ export enum DataExplorerClientMessageType {
   Cancel = "cancel",
   OpenConnection = "open-connection",
   CloseConnection = "close-connection",
-  Activity = "activity"
+  Activity = "activity",
+  GenerateSql = "generate-sql",
+  CancelGenerateSql = "cancel-generate-sql"
 }
+
+export enum DataExplorerSqlGenerationMode {
+  Generate = "generate",
+  Fix = "fix"
+}
+
+export const DATA_EXPLORER_AI_LIMITS = {
+  promptMaxLength: 2000,
+  errorMaxLength: 4000
+};
 
 export enum DataExplorerServerMessageType {
   Schemas = "schemas",
@@ -20,7 +32,8 @@ export enum DataExplorerServerMessageType {
   Error = "error",
   ConnectionOpened = "connection-opened",
   ConnectionOpenFailed = "connection-open-failed",
-  ConnectionClosed = "connection-closed"
+  ConnectionClosed = "connection-closed",
+  GeneratedSql = "generated-sql"
 }
 
 const CorrelatedBaseSchema = z.object({ id: z.string().uuid() });
@@ -66,6 +79,30 @@ const ActivitySchema = z.object({
   type: z.literal(DataExplorerClientMessageType.Activity)
 });
 
+const GenerateSqlRequestSchema = CorrelatedBaseSchema.extend({
+  type: z.literal(DataExplorerClientMessageType.GenerateSql),
+  mode: z.nativeEnum(DataExplorerSqlGenerationMode),
+  prompt: z.string().trim().max(DATA_EXPLORER_AI_LIMITS.promptMaxLength),
+  schema: z.string().max(255).optional(),
+  table: z.string().max(255).optional(),
+  editorText: z.string().max(50 * 1024),
+  selection: z
+    .string()
+    .max(50 * 1024)
+    .optional(),
+  error: z
+    .object({
+      message: z.string().max(DATA_EXPLORER_AI_LIMITS.errorMaxLength),
+      detail: z.string().max(DATA_EXPLORER_AI_LIMITS.errorMaxLength).optional(),
+      hint: z.string().max(DATA_EXPLORER_AI_LIMITS.errorMaxLength).optional()
+    })
+    .optional()
+});
+
+const CancelGenerateSqlSchema = CorrelatedBaseSchema.extend({
+  type: z.literal(DataExplorerClientMessageType.CancelGenerateSql)
+});
+
 export const DataExplorerClientMessageSchema = z.discriminatedUnion("type", [
   ControlSchema,
   GetSchemasRequestSchema,
@@ -75,8 +112,16 @@ export const DataExplorerClientMessageSchema = z.discriminatedUnion("type", [
   CancelSchema,
   OpenConnectionSchema,
   CloseConnectionSchema,
-  ActivitySchema
+  ActivitySchema,
+  GenerateSqlRequestSchema,
+  CancelGenerateSqlSchema
 ]);
+
+export type TGenerateSqlRequest = z.infer<typeof GenerateSqlRequestSchema>;
+
+export type TTableRef = { schemaName: string; tableName: string };
+
+export type TSchemaColumn = { schemaName: string; tableName: string; name: string; type: string };
 
 export type TDataExplorerClientMessage = z.infer<typeof DataExplorerClientMessageSchema>;
 
@@ -155,6 +200,12 @@ export const ConnectionClosedResponseSchema = z.object({
   reason: z.string()
 });
 
+export const GeneratedSqlResponseSchema = CorrelatedBaseSchema.extend({
+  type: z.literal(DataExplorerServerMessageType.GeneratedSql),
+  sql: z.string(),
+  explanation: z.string().optional()
+});
+
 export type TDataExplorerServerMessage = z.infer<
   | typeof SchemasResponseSchema
   | typeof TablesResponseSchema
@@ -164,6 +215,7 @@ export type TDataExplorerServerMessage = z.infer<
   | typeof ConnectionOpenedResponseSchema
   | typeof ConnectionOpenFailedResponseSchema
   | typeof ConnectionClosedResponseSchema
+  | typeof GeneratedSqlResponseSchema
 >;
 
 export type TTabScopedMessage = Extract<

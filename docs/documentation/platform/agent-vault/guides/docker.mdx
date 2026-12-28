@@ -6,6 +6,7 @@ description: "Run an Agent Vault proxy beside each agent container so the agent 
 ---
 
 import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 You can run an agent in a Docker container to keep it away from the rest of your machine. The agent still runs commands that a prompt can influence, so any API key you give the container can leak through a [prompt injection](/documentation/platform/agent-vault/why-agent-vault).
 
@@ -41,10 +42,14 @@ Every proxy starts from the same proxy token, so you create the proxy in Infisic
   Each run also gets its own private network, so nothing outside the run can send requests through its proxy.
 </Accordion>
 
+<Tip>
+  To deploy a complete agent on Docker, see the [on-call](/documentation/platform/agent-vault/guides/on-call-slack-agent), [coding](/documentation/platform/agent-vault/guides/coding-slack-agent), and [recruiting](/documentation/platform/agent-vault/guides/recruiting-slack-agent) Slack agents.
+</Tip>
+
 ## Prerequisites
 
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [service](/documentation/platform/agent-vault/services#add-a-service) for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code
 - [Docker Engine](https://docs.docker.com/engine/install/) with [Docker Compose](https://docs.docker.com/compose/install/) v2, or [Docker Desktop](https://docs.docker.com/desktop/)
 - [`curl`](https://curl.se) and [`jq`](https://jqlang.org) on the machine that runs Docker
 
@@ -56,7 +61,7 @@ Every proxy starts from the same proxy token, so you create the proxy in Infisic
 
 Set the following environment variables in the shell that runs your script:
 
-```bash
+```bash inline
 export INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
@@ -68,7 +73,7 @@ Docker Compose passes the proxy token only to the proxy's container, and the mac
 
 Create a directory for the Compose project. In that directory, create a `Dockerfile` for the agent's image, which has the [Infisical CLI](/cli/overview) and your agent. This example installs Claude Code:
 
-```dockerfile
+```dockerfile inline
 # Dockerfile
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -136,13 +141,13 @@ Replace `<cli-version>` with the same version as in the `Dockerfile`. The file s
 
 Then build the agent's image:
 
-```bash
+```bash inline
 docker compose build
 ```
 
 ## Step 5: Run an agent
 
-This script runs one prompt in a new Compose project. Create it in the same directory, and at the top, replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)) and `<access-bundle-name>` with your access bundle's name. If you use EU Cloud or self-host Infisical, also replace `https://app.infisical.com` with `https://eu.infisical.com` for EU Cloud or the URL of your self-hosted instance:
+This script runs one prompt in a new Compose project. Create it in the same directory, and at the top, replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)) and the list in `SERVICES` with the names of the services the agent uses, such as `["anthropic", "github"]`. If you use EU Cloud or self-host Infisical, also replace `https://app.infisical.com` with `https://eu.infisical.com` for EU Cloud or the URL of your self-hosted instance:
 
 ```bash run-agent.sh expandable
 #!/bin/sh
@@ -150,7 +155,7 @@ set -eu
 
 export INFISICAL_DOMAIN="https://app.infisical.com"
 AGENT_VAULT_PROJECT_ID="<project-id>"
-ACCESS_BUNDLE="<access-bundle-name>"
+SERVICES='["<service-name>"]'
 PROJECT="agent-run-$(date +%s)-$$"
 
 ACCESS_TOKEN=$(curl -fsS "$INFISICAL_DOMAIN/api/v1/auth/universal-auth/login" \
@@ -162,7 +167,7 @@ ACCESS_TOKEN=$(curl -fsS "$INFISICAL_DOMAIN/api/v1/auth/universal-auth/login" \
 SESSION=$(curl -fsS "$INFISICAL_DOMAIN/api/v1/agent-vault/sessions" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"accessBundle\": \"$ACCESS_BUNDLE\", \"ttl\": \"20m\", \"projectId\": \"$AGENT_VAULT_PROJECT_ID\"}")
+  -d "{\"services\": $SERVICES, \"ttl\": \"20m\", \"projectId\": \"$AGENT_VAULT_PROJECT_ID\"}")
 SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
 
 cleanup() {
@@ -185,7 +190,7 @@ echo "$1" | docker compose -p "$PROJECT" run --rm -T --name "$PROJECT-agent" age
 wait $!
 ```
 
-For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
+To let an admin change the agent's services without editing the script, send `accessBundle` with the name of an [access bundle](/documentation/platform/agent-vault/access-bundles) instead of `services`. For more about creating sessions from code, see [Create a session](/documentation/platform/agent-vault/create-a-session). For the flags the agent starts with, see the [`agent-vault run` CLI reference](/cli/reference#agent-vault-run).
 
 <Note>
 To run a different agent, install it in [the agent's `Dockerfile`](#step-3-write-the-agent’s-dockerfile), replace the `CMD` with the agent's non-interactive command, such as `codex exec`, and replace the Claude Code settings in the agent's environment variables in `compose.yaml`.
@@ -195,9 +200,9 @@ For an agent you built yourself, run it the same way, or [set the proxy in its H
 
 ## Step 6: Verify it works
 
-Make the script executable, then run it with a prompt that needs an API in the access bundle:
+Make the script executable, then run it with a prompt that needs one of the session's services:
 
-```bash
+```bash inline
 chmod +x run-agent.sh
 ./run-agent.sh "Reply with the word OK."
 ```
@@ -214,7 +219,7 @@ To check which requests the agent made, [set up session logs](/documentation/pla
 
 ### Network access from the agent's container
 
-The agent's container can't reach the internet. It can't look up hostnames on the internet either, because on an internal network, Docker only answers DNS lookups for the names of containers. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet. To allow only the hosts of the services in the session's access bundle, set the traffic policy to **Service hosts only**, and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+The agent's container can't reach the internet. It can't look up hostnames on the internet either, because on an internal network, Docker only answers DNS lookups for the names of containers. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet. To allow only the hosts of the session's services, set the traffic policy to **Service hosts only**, and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
 
 The agent can still connect to services on the Docker host that listen on all of the host's addresses, such as `0.0.0.0`, through the gateway address of the run's network. To keep the agent away from a service on the host, have the service listen only on `127.0.0.1`, or block traffic from Docker's networks to the host with a firewall rule.
 
@@ -243,17 +248,18 @@ If you think someone took control of the machine that runs Docker, [rotate the p
   <Accordion title="Creating the session fails">
     Check the following:
 
-    - `AGENT_VAULT_PROJECT_ID` in your script is the ID of the Agent Vault project that holds the access bundle
-    - The machine identity is a member of that project and has a grant on the access bundle
+    - `AGENT_VAULT_PROJECT_ID` in your script is the ID of the Agent Vault project that holds the services
+    - The machine identity is a member of that project and is granted each service in `SERVICES`, directly or through an access bundle
+    - Each name in `SERVICES` matches a service's name on the project's **Services** page
   </Accordion>
   <Accordion title="Requests fail with a 403 partway through a run">
     The session expired before the agent finished. Set the session's `ttl` in the script longer than your longest run.
   </Accordion>
   <Accordion title="Requests to a host fail with a 403 from the start">
-    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the session covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
   </Accordion>
   <Accordion title="The agent says its API key is invalid">
-    The agent has only a placeholder, so the error is about the key in the access bundle. The proxy's log shows `decision=brokered` and `status=401` for the provider's host. Update the key in the access bundle's service for that provider, such as **Anthropic** for Claude Code.
+    The agent has only a placeholder, so the error is about the key stored in the service. The proxy's log shows `decision=brokered` and `status=401` for the provider's host. Update the key in the service for that provider, such as **Anthropic** for Claude Code.
   </Accordion>
   <Accordion title="The proxy's log shows a 404 from api.anthropic.com">
     When Claude Code starts, it requests `/api/claude_code/settings` from `api.anthropic.com`, and the request can return a 404. Claude Code runs without the response, so you can ignore this line.
@@ -262,11 +268,11 @@ If you think someone took control of the machine that runs Docker, [rotate the p
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

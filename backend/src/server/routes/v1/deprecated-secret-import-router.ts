@@ -7,6 +7,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPath, removeTrailingSlash } from "@app/lib/fn";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
 import { countReturnedSecrets } from "@app/server/plugins/secrets-org-budget";
 
 import { secretRawSchema } from "../sanitizedSchemas";
@@ -471,6 +472,7 @@ export const registerDeprecatedSecretImportRouter = async (server: FastifyZodPro
     config: {
       rateLimit: secretsLimit
     },
+    serializerCompiler: fastJsonSerializerCompiler,
     schema: {
       hide: false,
       tags: [ApiDocsTags.SecretImports],

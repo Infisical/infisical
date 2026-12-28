@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { oidcConfigKeys } from "@app/hooks/api/oidcConfig/queries";
+import { organizationKeys } from "@app/hooks/api/organization/queries";
 import { ssoConfigKeys } from "@app/hooks/api/ssoConfig/queries";
 
 import { ldapConfigKeys } from "./queries";
@@ -114,6 +115,7 @@ export const useUpdateLDAPConfig = () => {
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(dto.organizationId) });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
     }
   });
 };
@@ -128,6 +130,7 @@ export const useDeleteLDAPConfig = () => {
     onSuccess({ id }, { organizationId }) {
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(organizationId) });
       queryClient.removeQueries({ queryKey: ldapConfigKeys.getLDAPGroupMaps(id) });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
     }
   });
 };

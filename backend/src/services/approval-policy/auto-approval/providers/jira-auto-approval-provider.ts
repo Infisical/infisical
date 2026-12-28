@@ -1,25 +1,21 @@
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { BadRequestError } from "@app/lib/errors";
-import { removeTrailingSlash } from "@app/lib/fn";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
-  getJiraErrorMessage,
-  getJiraIssue,
+  AppConnectionProvider,
   isJiraNotFoundError,
   JIRA_ISSUE_KEY_REGEX,
-  listJiraIssueApprovals,
-  listJiraIssueTypes,
-  listJiraProjects,
-  listJiraStatuses,
-  searchJiraLabels,
+  JiraClient,
+  jiraErrorMessage,
   TJiraConnection,
   TJiraIssue
-} from "@app/services/app-connection/jira";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { removeTrailingSlash } from "@app/lib/fn";
+import { logger } from "@app/lib/logger";
 
 import {
   anyOf,
   AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
@@ -31,17 +27,7 @@ import {
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
 } from "../auto-approval-types";
-
-export const JIRA_SUBMITTED_TICKET_SUBJECT = "submitted-ticket";
-
-export enum JiraTicketConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Approved = "approved",
-  Status = "status",
-  Project = "project",
-  Type = "type",
-  Label = "label"
-}
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
 
 export type TJiraTicketFacts = {
   // Stays the same when the ticket moves to another project and gets a new key
@@ -51,12 +37,13 @@ export type TJiraTicketFacts = {
   projectKey: string | null;
   issueType: string | null;
   labels: string[];
+  createdAt: string | null;
   // Only fetched when a condition in use needs them
   assignee: { matchesRequester: boolean; reason: string | null } | null;
   approval: { approved: boolean; reason: string | null } | null;
 };
 
-const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee"];
+const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee", "created"];
 const MAX_TICKET_INPUT_LENGTH = 2048;
 const MAX_STORED_LABELS = 100;
 const MAX_SIBLING_PROJECTS = 5;
@@ -72,7 +59,7 @@ const toNameOptions = (names: { name: string }[], search?: string): TAutoApprova
     .slice(0, MAX_OPTIONS)
     .map(({ name }) => ({ value: name, label: name }));
 
-const withOptionsError = createOptionsErrorWrapper("Jira", getJiraErrorMessage);
+const withOptionsError = createOptionsErrorWrapper("Jira", jiraErrorMessage);
 
 export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "credentials">) => {
   const trimmed = userInput.trim();
@@ -147,7 +134,7 @@ const readLatestApproval = async (
   deps: TAutoApprovalProviderDeps
 ): Promise<NonNullable<TJiraTicketFacts["approval"]>> => {
   try {
-    const approvals = await listJiraIssueApprovals(conn, key, deps);
+    const approvals = await new JiraClient(conn, deps).listIssueApprovals(key);
     if (!approvals.length) return { approved: false, reason: `${key} has no approvals in Jira yet` };
 
     const sorted = [...approvals].sort((a, b) => (a.createdDate?.epochMillis ?? 0) - (b.createdDate?.epochMillis ?? 0));
@@ -161,15 +148,20 @@ const readLatestApproval = async (
         reason: `${key} isn't a Jira Service Management request, or the Jira connection can't see its approvals`
       };
     }
-    if (error instanceof BadRequestError || error instanceof RuleViolationError)
-      return { approved: false, reason: error.message };
+    if (isBadRequestError(error)) return { approved: false, reason: error.message };
     logger.warn({ err: error }, `Couldn't read Jira approvals [issueKey=${key}]`);
     return { approved: false, reason: `Couldn't read Jira approvals on ${key}` };
   }
 };
 
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TJiraTicketFacts>({
+  appName: "Jira",
+  noun: "ticket",
+  getRecord: ({ key, createdAt }) => ({ id: key, createdAt })
+});
+
 export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection> = {
-  app: AppConnection.Jira,
+  app: AppConnectionProvider.Jira,
   subjects: {
     [JIRA_SUBMITTED_TICKET_SUBJECT]: {
       label: "Jira ticket",
@@ -184,14 +176,14 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
 
         let issue: TJiraIssue;
         try {
-          issue = await getJiraIssue(conn, id, JIRA_TICKET_FIELDS, deps);
+          issue = await new JiraClient(conn, deps).getIssue(id, JIRA_TICKET_FIELDS);
         } catch (error) {
           if (isJiraNotFoundError(error)) {
             throw new BadRequestError({
               message: `Jira ticket ${id} doesn't exist, or the Jira connection can't see it`
             });
           }
-          if (error instanceof BadRequestError || error instanceof RuleViolationError) throw error;
+          if (isBadRequestError(error)) throw error;
           logger.warn({ err: error }, `Couldn't read Jira ticket [issueKey=${id}]`);
           throw new BadRequestError({ message: `Couldn't read Jira ticket ${id}` });
         }
@@ -211,6 +203,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           projectKey: issue.fields?.project?.key ?? null,
           issueType: issue.fields?.issuetype?.name ?? null,
           labels: (issue.fields?.labels ?? []).slice(0, MAX_STORED_LABELS),
+          createdAt: issue.fields?.created ?? null,
           assignee,
           approval
         };
@@ -238,7 +231,9 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           value: AutoApprovalConstraintValue.Many,
           listOptions: async (conn, { search, siblings }, deps) => {
             const projectKeys = (siblings[JiraTicketConstraint.Project] ?? []).slice(0, MAX_SIBLING_PROJECTS);
-            const statuses = await withOptionsError("statuses", () => listJiraStatuses(conn, { projectKeys }, deps));
+            const statuses = await withOptionsError("statuses", () =>
+              new JiraClient(conn, deps).listStatuses({ projectKeys })
+            );
             return toNameOptions(statuses, search);
           },
           test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.status, values, "status")
@@ -247,7 +242,9 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           label: "is in project",
           value: AutoApprovalConstraintValue.Many,
           listOptions: async (conn, { search }, deps) => {
-            const projects = await withOptionsError("projects", () => listJiraProjects(conn, { search }, deps));
+            const projects = await withOptionsError("projects", () =>
+              new JiraClient(conn, deps).listProjects({ search })
+            );
             return projects.slice(0, MAX_OPTIONS).map(({ key, name }) => ({ value: key, label: `${name} (${key})` }));
           },
           test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.projectKey, values, "project")
@@ -258,7 +255,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           listOptions: async (conn, { search, siblings }, deps) => {
             const projectKeys = (siblings[JiraTicketConstraint.Project] ?? []).slice(0, MAX_SIBLING_PROJECTS);
             const issueTypes = await withOptionsError("issue types", () =>
-              listJiraIssueTypes(conn, { projectKeys }, deps)
+              new JiraClient(conn, deps).listIssueTypes({ projectKeys })
             );
             return toNameOptions(issueTypes, search);
           },
@@ -268,14 +265,16 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           label: "has label",
           value: AutoApprovalConstraintValue.Many,
           listOptions: async (conn, { search }, deps) => {
-            const labels = await withOptionsError("labels", () => searchJiraLabels(conn, { search }, deps));
+            const labels = await withOptionsError("labels", () => new JiraClient(conn, deps).searchLabels({ search }));
             return labels.slice(0, MAX_OPTIONS).map((label) => ({ value: label, label }));
           },
           test: (facts: TJiraTicketFacts, values) => {
             if (facts.labels.some((label) => includesIgnoreCase(values, label))) return { pass: true };
             return { pass: false, reason: `doesn't have label ${anyOf(values)}` };
           }
-        }
+        },
+        [JiraTicketConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [JiraTicketConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

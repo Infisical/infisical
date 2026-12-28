@@ -9,13 +9,11 @@ import {
 } from "@aws-sdk/client-secrets-manager";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import { AWSRegion, AwsClient, TAwsConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto";
 import { logger } from "@app/lib/logger";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -84,9 +82,7 @@ const getSecretsManagerClient = async (
 ) => {
   const { destinationConfig, connection } = pkiSync;
 
-  const config = await getAwsConnectionConfig(
-    connection as TAwsConnectionConfig,
-    instanceConfigService,
+  const config = await new AwsClient(connection as TAwsConnectionConfig, instanceConfigService).getConfig(
     destinationConfig.region as AWSRegion
   );
 

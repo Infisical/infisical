@@ -43,7 +43,7 @@ A configuration replaces the scanner's built-in rules unless it extends them.
 
 To keep the built-in rules and add yours to them, set `useDefault = true` in the `[extend]` table:
 
-```toml
+```toml inline
 [extend]
 useDefault = true
 disabledRules = ["generic-api-key"]
@@ -57,7 +57,7 @@ Infisical can only read the configuration you enter, so don't use `path` in the 
 
 Add a `[[rules]]` table for each kind of secret you want to detect:
 
-```toml
+```toml inline
 [[rules]]
 id = "internal-api-token"
 description = "Internal API token"
@@ -75,7 +75,7 @@ These are the fields most rules need. The scanner also accepts advanced fields, 
 
 To ignore secrets in specific files or commits, or secrets that match a pattern, add an `[[allowlists]]` table to the configuration:
 
-```toml
+```toml inline
 [[allowlists]]
 description = "Test fixtures and a rotated key"
 paths = ['''(^|/)testdata/''']

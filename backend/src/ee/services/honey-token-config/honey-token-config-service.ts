@@ -8,7 +8,10 @@ import {
   getHoneyTokenProviderDefinition,
   HONEY_TOKEN_PROVIDER_MAP
 } from "../honey-token/honey-token-provider-fns";
-import { THoneyTokenTestConnectionResponseByType } from "../honey-token/honey-token-provider-types";
+import {
+  THoneyTokenConfigType,
+  THoneyTokenTestConnectionResponseByType
+} from "../honey-token/honey-token-provider-types";
 import {
   THoneyTokenConfigServiceFactoryDep,
   THoneyTokenConfigServiceTypeInput,
@@ -36,7 +39,7 @@ const assertHoneyTokenConnectionType = (type: HoneyTokenType, app: string) => {
 export const honeyTokenConfigServiceFactory = (deps: THoneyTokenConfigServiceFactoryDep) => {
   const honeyTokenConfigProviderByType = getHoneyTokenConfigProvidersByType(deps);
 
-  const upsertConfig = async <T extends HoneyTokenType>({
+  const upsertConfig = async <T extends THoneyTokenConfigType>({
     actor,
     type,
     connectionId,
@@ -47,13 +50,13 @@ export const honeyTokenConfigServiceFactory = (deps: THoneyTokenConfigServiceFac
 
     const providerType = assertSupportedHoneyTokenType(type);
     const providerDefinition = getHoneyTokenProviderDefinition(providerType);
-    const provider = honeyTokenConfigProviderByType[providerType];
+    const provider = honeyTokenConfigProviderByType[type];
 
     if (!provider) {
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }
 
-    const appConnection = await deps.appConnectionService.validateAppConnectionUsageById(
+    const appConnection = await deps.connectionAccessService.connectForProject(
       providerDefinition.connectionApp,
       { connectionId, projectId: actor.org.id },
       actor
@@ -69,27 +72,27 @@ export const honeyTokenConfigServiceFactory = (deps: THoneyTokenConfigServiceFac
     return provider.upsertConfig({ orgId: actor.org.id, connectionId, config });
   };
 
-  const testConnection = async <T extends HoneyTokenType>({
+  const testConnection = async <T extends THoneyTokenConfigType>({
     actor,
     type
   }: THoneyTokenConfigServiceTypeInput<T>): Promise<THoneyTokenTestConnectionResponseByType[T]> => {
     const permission = await deps.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionHoneyTokenActions.Setup, subject: OrgPermissionSubjects.HoneyTokens });
 
-    const providerType = assertSupportedHoneyTokenType(type);
-    const provider = honeyTokenConfigProviderByType[providerType];
+    assertSupportedHoneyTokenType(type);
+    const provider = honeyTokenConfigProviderByType[type];
     if (!provider) {
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }
     return provider.testConnection({ orgId: actor.org.id });
   };
 
-  const getConfig = async <T extends HoneyTokenType>({ actor, type }: THoneyTokenConfigServiceTypeInput<T>) => {
+  const getConfig = async <T extends THoneyTokenConfigType>({ actor, type }: THoneyTokenConfigServiceTypeInput<T>) => {
     const permission = await deps.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionHoneyTokenActions.Setup, subject: OrgPermissionSubjects.HoneyTokens });
 
-    const providerType = assertSupportedHoneyTokenType(type);
-    const provider = honeyTokenConfigProviderByType[providerType];
+    assertSupportedHoneyTokenType(type);
+    const provider = honeyTokenConfigProviderByType[type];
     if (!provider) {
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }

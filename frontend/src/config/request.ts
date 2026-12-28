@@ -1,4 +1,4 @@
-import axios, { AxiosRequestConfig } from "axios";
+import axios, { AxiosRequestConfig, isAxiosError } from "axios";
 import { addSeconds, formatISO } from "date-fns";
 
 import { createNotification } from "@app/components/notifications";
@@ -147,6 +147,18 @@ apiRequest.interceptors.response.use(
   async (error) => {
     const { response, config } = error;
 
+    if (response?.data instanceof Blob) {
+      await response.data
+        .text()
+        .then((text: string) => {
+          const parsed: unknown = JSON.parse(text);
+          if (parsed && typeof parsed === "object") {
+            response.data = parsed;
+          }
+        })
+        .catch(() => undefined);
+    }
+
     if (
       response &&
       response.status === 401 &&
@@ -156,6 +168,7 @@ apiRequest.interceptors.response.use(
     ) {
       (config as AxiosRequestConfig & { infisicalRetry?: boolean }).infisicalRetry = true;
 
+      let newToken: string;
       try {
         // Deduplicate concurrent refresh attempts
         if (!refreshPromise) {
@@ -166,11 +179,7 @@ apiRequest.interceptors.response.use(
             });
         }
 
-        const newToken = await refreshPromise;
-
-        // Retry the original request with the new token
-        config.headers.Authorization = `Bearer ${newToken}`;
-        return await apiRequest(config);
+        newToken = await refreshPromise;
       } catch {
         // Refresh failed — clear session and redirect to login
         if (!isRedirecting) {
@@ -178,8 +187,37 @@ apiRequest.interceptors.response.use(
             title: "Session Expired",
             text: "Your session has expired. Redirecting to login page..."
           });
-          return Promise.reject(new Error("Session expired - redirecting to login"));
+          return Promise.reject(
+            Object.assign(new Error("Session expired - redirecting to login"), {
+              handledByInterceptor: true
+            })
+          );
         }
+        return Promise.reject(error);
+      }
+
+      // Retry the original request with the new token
+      config.headers.Authorization = `Bearer ${newToken}`;
+      try {
+        return await apiRequest(config);
+      } catch (retryError) {
+        const retryResp = isAxiosError(retryError) ? retryError.response : undefined;
+        if (
+          retryResp?.status === 401 &&
+          isTokenExpiredError(retryResp.data?.message || "") &&
+          !isRedirecting
+        ) {
+          signOutToLogin({
+            title: "Session Expired",
+            text: "Your session has expired. Redirecting to login page..."
+          });
+          return Promise.reject(
+            Object.assign(new Error("Session expired - redirecting to login"), {
+              handledByInterceptor: true
+            })
+          );
+        }
+        return Promise.reject(retryError);
       }
     }
 
@@ -194,7 +232,10 @@ apiRequest.interceptors.response.use(
     ) {
       signOutToLogin({ title: "Sign in again", text: response.data?.message, endSession: true });
       return Promise.reject(
-        new Error("Session refused by organization SSO policy - redirecting to login")
+        Object.assign(
+          new Error("Session refused by organization SSO policy - redirecting to login"),
+          { handledByInterceptor: true }
+        )
       );
     }
 

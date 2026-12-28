@@ -17,6 +17,15 @@ If 2-factor authentication is enabled in the Personal settings page, email will 
 You can use any mobile authenticator app (Authy, Google Authenticator, Duo, etc.) to secure your account. After registration with an authenticator, select **Mobile Authenticator** as your 2FA method.
 ![Authenticator-based MFA](/images/mfa-authenticator.png)
 
+## Two-factor setup during sign-up
+
+When you sign up for Infisical, or join an organization through an invite or SSO, Infisical asks you to set up an authenticator app or a passkey before you open your organization. You can select **Skip for now** and set one up later in the **Authentication** tab of your personal settings.
+
+Infisical doesn't ask if:
+
+- Your organization [enforces MFA](#enforce-mfa-for-an-organization) (you set up an allowed method when you sign in instead)
+- Your organization turned on **Trust IdP MFA** for [SSO logins](#mfa-for-sso-logins)
+
 ## Enforce MFA for an organization
 
 Organization admins can require every member to complete MFA when they sign in to the organization, and choose which MFA methods members can use.

@@ -786,18 +786,27 @@ type GCPControlPlane struct {
 	IAM                *fakenet.Scope[Impersonation]
 	CertificateManager *fakenet.Scope[CertificateManager]
 	CloudDNS           *fakenet.Scope[CloudDNS]
+	CAService          *fakenet.Scope[CAService]
+}
+
+// GCPServiceAccountHosts are the hosts scoped by an impersonated service account's email.
+// An email cannot carry a test binary's prefix, so the harness has to stream every one of
+// them whole, or their events never reach the test that tracks them.
+func GCPServiceAccountHosts() []string {
+	return []string{GCPIAMCredentials.Host(), GCPCertificateManager.Host(), GCPCloudDNS.Host(), GCPCAService.Host()}
 }
 
 // OpenGCP returns the state a service account's impersonated tokens reach, and starts
 // collecting its events.
 func OpenGCP(tt *testing.T, adminURL, serviceAccountEmail string) *GCPControlPlane {
 	tt.Helper()
-	fakenet.Track(tt, adminURL, GCPIAMCredentials.Host(), serviceAccountEmail)
-	fakenet.Track(tt, adminURL, GCPCertificateManager.Host(), serviceAccountEmail)
-	fakenet.Track(tt, adminURL, GCPCloudDNS.Host(), serviceAccountEmail)
+	for _, host := range GCPServiceAccountHosts() {
+		fakenet.Track(tt, adminURL, host, serviceAccountEmail)
+	}
 	return &GCPControlPlane{
 		IAM:                fakenet.Open[Impersonation](tt, adminURL, GCPIAMCredentials.Host(), serviceAccountEmail),
 		CertificateManager: fakenet.Open[CertificateManager](tt, adminURL, GCPCertificateManager.Host(), serviceAccountEmail),
 		CloudDNS:           fakenet.Open[CloudDNS](tt, adminURL, GCPCloudDNS.Host(), serviceAccountEmail),
+		CAService:          fakenet.Open[CAService](tt, adminURL, GCPCAService.Host(), serviceAccountEmail),
 	}
 }

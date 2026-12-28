@@ -5,21 +5,21 @@ import forge from "node-forge";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { logger } from "@app/lib/logger";
 import {
-  executeKempLoadMasterOperationWithGateway,
   getKempAuthHeaders,
   getKempBaseUrl,
+  KempLoadMasterClient,
   parseKempResponse,
-  TKempRequestFn
-} from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns";
-import { TKempLoadMasterConnection } from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-types";
+  TKempRequestFn,
+  TKempLoadMasterConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
+import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { buildCertificateBundle, splitPemChain } from "@app/services/certificate/certificate-fns";
+import { buildCertificateBundle } from "@app/services/certificate/certificate-fns";
 import { TCertificateMap } from "@app/services/pki-sync/pki-sync-types";
 
 import {
@@ -50,8 +50,8 @@ type TKempLoadMasterPkiSyncFactoryDeps = {
     | "claimExternalIdentifier"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const getKempCredentials = (pkiSync: TPkiSyncWithCredentials): TKempCredentials => {
@@ -135,12 +135,12 @@ export const buildManagedCertNamePattern = (certificateNameSchema: string | unde
 export const kempLoadMasterPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TKempLoadMasterPkiSyncFactoryDeps) => {
   const resolveGateway = async (pkiSync: TPkiSyncWithCredentials) => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -316,7 +316,8 @@ export const kempLoadMasterPkiSyncFactory = ({
     activeIdentifiers: Set<string>,
     managedIdentifiers: Set<string>,
     canRemoveCertificates: boolean,
-    storedCertNames: Set<string>
+    storedCertNames: Set<string>,
+    retainedIdentifiers?: Set<string>
   ): Promise<void> => {
     const current = await getVirtualServiceCertFiles(makeRequest, baseUrl, headers, virtualServiceId);
 
@@ -324,7 +325,9 @@ export const kempLoadMasterPkiSyncFactory = ({
     // placeholder that is not a stored certificate. Sending that placeholder back would make the
     // LoadMaster reject the whole update, so we keep only certificates that exist in the store.
     const preserved = current.filter(
-      (entry) => storedCertNames.has(entry) && (!canRemoveCertificates || !managedIdentifiers.has(entry))
+      (entry) =>
+        storedCertNames.has(entry) &&
+        (!canRemoveCertificates || !managedIdentifiers.has(entry) || Boolean(retainedIdentifiers?.has(entry)))
     );
 
     const desired: string[] = [];
@@ -628,6 +631,7 @@ export const kempLoadMasterPkiSyncFactory = ({
         if (
           syncRecord.externalIdentifier &&
           !activeIdentifiers.has(syncRecord.externalIdentifier) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier) &&
           existingCertNames.has(syncRecord.externalIdentifier) &&
           !(syncRecord.certificateId && managedCertificateIds.has(syncRecord.certificateId))
         ) {
@@ -643,6 +647,7 @@ export const kempLoadMasterPkiSyncFactory = ({
           if (
             managedCertNamePattern.test(certName) &&
             !activeIdentifiers.has(certName) &&
+            !pkiSync.retainedDestinationIdentifiers?.has(certName) &&
             !attemptedIdentifiers.has(certName)
           ) {
             removalCandidates.add(certName);
@@ -676,7 +681,8 @@ export const kempLoadMasterPkiSyncFactory = ({
           activeIdentifiers,
           managedIdentifiers,
           canRemoveCertificates,
-          existingCertNames
+          existingCertNames,
+          pkiSync.retainedDestinationIdentifiers
         );
       } catch (error: unknown) {
         virtualServiceBindingError = kempError(error, "Failed to bind certificates to the Virtual Service");
@@ -750,9 +756,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+    return new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const existingCertNames = await listCertificateIdentifiers(makeRequest, baseUrl, headers);
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
@@ -856,9 +860,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayV2Service,
+    await new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         if (virtualServiceId) {
           try {

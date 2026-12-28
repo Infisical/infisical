@@ -1,4 +1,5 @@
 import { ProjectMembershipRole, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import { getPredefinedProjectRoles } from "@app/domains/platform/project-management/ce/module";
 import { ProjectPermissionSecretActions } from "@app/domains/platform/projects/ce/module";
 import {
   FolderGrant,
@@ -9,7 +10,6 @@ import {
 import { DAY_IN_MS } from "@app/ee/services/audit-report/audit-report-fns";
 import { groupBy, prefixWithSlash, removeTrailingSlash, unique } from "@app/lib/fn";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
-import { getPredefinedRoles } from "@app/services/project-role/project-role-fns";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { buildFolderIdMap, buildFolderPath } from "@app/services/secret-folder/secret-folder-fns";
 import { LEVEL_BREAK } from "@app/services/secret-import/secret-import-fns";
@@ -353,7 +353,10 @@ export const getReadStatus = ({
 
 // Only the names of the predefined roles are read, so the project id they are built for does not matter.
 const BUILT_IN_ROLE_NAMES = new Map<string, string>(
-  getPredefinedRoles({ projectId: "", projectType: ProjectType.SecretManager }).map((role) => [role.slug, role.name])
+  getPredefinedProjectRoles({ projectId: "", projectType: ProjectType.SecretManager }).map((role) => [
+    role.slug,
+    role.name
+  ])
 );
 
 export const toUnusedAccessFolderAccess = (grants: FolderGrant[]): TUnusedAccessPaths["folderAccess"] =>

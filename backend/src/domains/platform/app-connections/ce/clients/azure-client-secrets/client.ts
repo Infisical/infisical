@@ -1,0 +1,354 @@
+import { AxiosError } from "axios";
+
+/* eslint-disable no-case-declarations */
+import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { getConfig } from "@app/lib/config/env";
+import { request } from "@app/lib/config/request";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
+
+import { AppConnectionProvider } from "../../models/app-connection-enums";
+import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
+import { AzureClientSecretsConnectionMethod } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-enums";
+import {
+  ExchangeCodeAzureClientSecretsResponse,
+  TAzureClientSecretsConnectionCertificateCredentials,
+  TAzureClientSecretsConnectionClientSecretCredentials,
+  TAzureClientSecretsConnectionConfig,
+  TAzureClientSecretsConnectionCredentials,
+  TAzureClientSecretsListRegisteredAppsResponse,
+  TAzureClientSecretsRegisteredApp
+} from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-types";
+import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import {
+  AzureTokenClient,
+  cachedAzureAccessToken,
+  cachedManagedIdentityAccessToken,
+  exchangeAzureAuthorizationCode
+} from "../shared-azure/client";
+import { generateClientAssertion } from "../shared-azure/client-assertion";
+import { azureTokenErrorMessage } from "../shared-azure/errors";
+
+type TAzureClientSecretsClientDeps = {
+  connectionAccessService: TRefreshedCredentialsWriter;
+  instanceConfigService: TInstanceConfigService;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+};
+
+// Validation has no stored connection, so it never touches cached creds
+type TAzureClientSecretsValidationDeps = Pick<
+  TAzureClientSecretsClientDeps,
+  "instanceConfigService" | "oidcIssuerService"
+>;
+
+export const azureClientSecretsConnectionOption = ({
+  INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID
+}: {
+  INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID?: string;
+}) => {
+  return {
+    name: "Azure Client Secrets" as const,
+    app: AppConnectionProvider.AzureClientSecrets as const,
+    methods: Object.values(AzureClientSecretsConnectionMethod) as [
+      AzureClientSecretsConnectionMethod.OAuth,
+      AzureClientSecretsConnectionMethod.ClientSecret,
+      AzureClientSecretsConnectionMethod.Certificate,
+      AzureClientSecretsConnectionMethod.ManagedIdentity
+    ],
+    oauthClientId: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID
+  };
+};
+
+export class AzureClientSecretsClient {
+  constructor(connection: { id: string }, deps: TAzureClientSecretsClientDeps);
+
+  constructor(connection: TAzureClientSecretsConnectionConfig, deps: TAzureClientSecretsValidationDeps);
+
+  constructor(
+    private readonly connection: { id: string } | TAzureClientSecretsConnectionConfig,
+    private readonly deps: TAzureClientSecretsClientDeps | TAzureClientSecretsValidationDeps
+  ) {}
+
+  async getAccessToken() {
+    const { id: connectionId } = this.connection as { id: string };
+    const { connectionAccessService, instanceConfigService, oidcIssuerService } = this
+      .deps as TAzureClientSecretsClientDeps;
+
+    const appConnection = await connectionAccessService.reveal(connectionId);
+
+    if (!appConnection) {
+      throw new EntityNotFoundError({ message: `Connection with ID '${connectionId}' not found` });
+    }
+
+    if (appConnection.app !== AppConnectionProvider.AzureClientSecrets) {
+      throw new RuleViolationError({
+        message: `Connection with ID '${connectionId}' is not an Azure Client Secrets connection`
+      });
+    }
+
+    const credentials = appConnection.credentials as TAzureClientSecretsConnectionCredentials;
+
+    const { refreshToken } = credentials;
+    const currentTime = Date.now();
+    switch (appConnection.method as string) {
+      case AzureClientSecretsConnectionMethod.OAuth: {
+        const {
+          INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID,
+          INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET
+        } = await instanceConfigService.getOverridableEnv();
+        if (
+          !INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID ||
+          !INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET
+        ) {
+          throw new RuleViolationError({
+            message: `Azure OAuth environment variables have not been configured`
+          });
+        }
+        const { data } = await new AzureTokenClient(
+          credentials.tenantId
+        ).refresh<ExchangeCodeAzureClientSecretsResponse>({
+          refreshToken,
+          scope: `openid offline_access https://graph.microsoft.com/.default`,
+          clientId: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID,
+          clientSecret: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET
+        });
+
+        const updatedCredentials = {
+          ...credentials,
+          accessToken: data.access_token,
+          expiresAt: currentTime + data.expires_in * 1000,
+          refreshToken: data.refresh_token
+        };
+
+        await connectionAccessService.saveRefreshedCredentials(appConnection.id, updatedCredentials);
+
+        return data.access_token;
+      }
+      case AzureClientSecretsConnectionMethod.ClientSecret: {
+        const clientSecretCredentials =
+          appConnection.credentials as TAzureClientSecretsConnectionClientSecretCredentials;
+        const { clientId, clientSecret, tenantId } = clientSecretCredentials;
+
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: clientSecretCredentials },
+          () =>
+            new AzureTokenClient(tenantId).withClientSecret<ExchangeCodeAzureClientSecretsResponse>({
+              scope: `https://graph.microsoft.com/.default`,
+              clientId,
+              clientSecret
+            }),
+          connectionAccessService
+        );
+      }
+
+      case AzureClientSecretsConnectionMethod.Certificate: {
+        const certificateCredentials = appConnection.credentials as TAzureClientSecretsConnectionCertificateCredentials;
+        const { clientId, tenantId, certificateBody, privateKey } = certificateCredentials;
+
+        return cachedAzureAccessToken(
+          { connectionId: appConnection.id, credentials: certificateCredentials },
+          () =>
+            new AzureTokenClient(tenantId).withCertificate<ExchangeCodeAzureClientSecretsResponse>({
+              scope: `https://graph.microsoft.com/.default`,
+              clientId,
+              privateKey,
+              certificateBody
+            }),
+          connectionAccessService
+        );
+      }
+
+      case AzureClientSecretsConnectionMethod.ManagedIdentity:
+        return cachedManagedIdentityAccessToken(
+          { appConnection, scope: "https://graph.microsoft.com/.default" },
+          { connectionAccessService, oidcIssuerService }
+        );
+
+      default:
+        throw new ExternalSystemError({
+          message: `Unhandled Azure connection method: ${appConnection.method as AzureClientSecretsConnectionMethod}`
+        });
+    }
+  }
+
+  async listRegisteredApps() {
+    const accessToken = await this.getAccessToken();
+
+    const graphEndpoint = `https://graph.microsoft.com/v1.0/applications`;
+
+    const apps: TAzureClientSecretsRegisteredApp[] = [];
+    let nextLink = graphEndpoint;
+
+    while (nextLink) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data: appsPage } = await request.get<TAzureClientSecretsListRegisteredAppsResponse>(nextLink, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json"
+        }
+      });
+
+      apps.push(...appsPage.value);
+      nextLink = appsPage["@odata.nextLink"] || "";
+    }
+
+    return apps;
+  }
+
+  async validateCredentials() {
+    const config = this.connection as TAzureClientSecretsConnectionConfig;
+    const { instanceConfigService, oidcIssuerService } = this.deps;
+    const { credentials: inputCredentials, method, orgId, projectId, connection } = config;
+
+    const { INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID, INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET } =
+      await instanceConfigService.getOverridableEnv();
+    const { SITE_URL } = getConfig();
+
+    switch (method) {
+      case AzureClientSecretsConnectionMethod.OAuth: {
+        if (!SITE_URL) {
+          throw new ExternalSystemError({ message: "SITE_URL env var is required to complete Azure OAuth flow" });
+        }
+
+        if (
+          !INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID ||
+          !INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET
+        ) {
+          throw new ExternalSystemError({
+            message: `Azure ${getAppConnectionMethodName(method)} environment variables have not been configured`
+          });
+        }
+
+        const tokenData = await exchangeAzureAuthorizationCode<ExchangeCodeAzureClientSecretsResponse>(
+          inputCredentials.tenantId,
+          {
+            code: inputCredentials.code,
+            scope: `openid offline_access https://graph.microsoft.com/.default`,
+            clientId: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID,
+            clientSecret: INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET,
+            redirectUri: `${SITE_URL}/organization/app-connections/azure/oauth/callback`
+          }
+        );
+
+        return {
+          tenantId: inputCredentials.tenantId,
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token,
+          expiresAt: Date.now() + tokenData.expires_in * 1000
+        };
+      }
+
+      case AzureClientSecretsConnectionMethod.ClientSecret: {
+        const { tenantId, clientId, clientSecret, clientSecretKeyId } = inputCredentials;
+        try {
+          const { data: clientData } = await new AzureTokenClient(
+            tenantId
+          ).withClientSecret<ExchangeCodeAzureClientSecretsResponse>({
+            scope: `https://graph.microsoft.com/.default`,
+            clientId,
+            clientSecret
+          });
+
+          return {
+            tenantId,
+            accessToken: clientData.access_token,
+            expiresAt: Date.now() + clientData.expires_in * 1000,
+            clientId,
+            clientSecret,
+            clientSecretKeyId
+          };
+        } catch (e: unknown) {
+          if (e instanceof AxiosError) {
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
+          } else {
+            throw new ExternalSystemError({
+              message: "Failed to get access token"
+            });
+          }
+        }
+      }
+      case AzureClientSecretsConnectionMethod.Certificate: {
+        const { tenantId, certificateBody, privateKey, clientId } = inputCredentials;
+        try {
+          const clientAssertion = generateClientAssertion(clientId, tenantId, privateKey, certificateBody);
+
+          const tokenEndpoint = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`;
+
+          const params = new URLSearchParams({
+            client_id: clientId,
+            client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            client_assertion: clientAssertion,
+            scope: "https://graph.microsoft.com/.default",
+            grant_type: "client_credentials"
+          });
+
+          const response = await request.post<ExchangeCodeAzureClientSecretsResponse>(
+            tokenEndpoint,
+            params.toString(),
+            {
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+              }
+            }
+          );
+
+          return {
+            tenantId,
+            clientId,
+            certificateBody,
+            privateKey,
+            accessToken: response.data.access_token,
+            expiresAt: Date.now() + response.data.expires_in * 1000
+          };
+        } catch (e: unknown) {
+          if (e instanceof AxiosError) {
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
+          } else if (isBadRequestError(e)) {
+            throw e;
+          } else {
+            logger.error(
+              e,
+              "validateAzureClientSecretsConnectionCredentials: Failed to get access token using certificate authentication"
+            );
+            throw new ExternalSystemError({
+              message: "Failed to get access token"
+            });
+          }
+        }
+      }
+
+      case AzureClientSecretsConnectionMethod.ManagedIdentity: {
+        const { tenantId, clientId } = inputCredentials;
+
+        // A new connection has no ID yet, so Azure cannot trust its subject. Verifying it after create runs the
+        // exchange once the customer has added the federated credential.
+        if (!connection) return { tenantId, clientId };
+
+        try {
+          const managedIdentityToken = await new AzureTokenClient(tenantId).withManagedIdentity(
+            {
+              appConnection: { ...connection, orgId, projectId },
+              clientId,
+              scope: "https://graph.microsoft.com/.default"
+            },
+            oidcIssuerService
+          );
+
+          return { tenantId, clientId, ...managedIdentityToken };
+        } catch (e: unknown) {
+          if (e instanceof AxiosError) {
+            throw new RuleViolationError({ message: azureTokenErrorMessage(e) });
+          }
+          throw e;
+        }
+      }
+
+      default:
+        throw new ExternalSystemError({
+          message: `Unhandled Azure connection method: ${method as AzureClientSecretsConnectionMethod}`
+        });
+    }
+  }
+}

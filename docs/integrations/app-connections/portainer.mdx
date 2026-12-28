@@ -6,6 +6,7 @@ description: "Learn how to configure a Portainer connection for Infisical."
 
 import GenerateApiToken from "/snippets/app-connections/portainer/generate-api-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/portainer/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Portainer connection authenticates Infisical to Portainer with an [access token](https://docs.portainer.io/api/access), so Infisical can list your environments and stacks and update a stack's environment variables.
 
@@ -35,47 +36,49 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the [Create Portainer Connection](/api-reference/endpoints/app-connections/portainer/create) endpoint. If the instance isn't reachable from the internet, include the ID of a Gateway that can reach it as `gatewayId`, or the ID of a Gateway pool as `gatewayPoolId`.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Portainer**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Portainer**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Portainer**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Portainer**.
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Portainer**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Portainer**.
 
-            ![Select Portainer Connection](/images/app-connections/portainer/step-1.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Portainer Connection](/images/app-connections/portainer/step-1.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Portainer**.
+                Then, select **Connect to Portainer**.
 
-            ![Portainer Connection Form](/images/app-connections/portainer/step-2.png)
-        </Step>
-    </Steps>
-</View>
+                ![Portainer Connection Form](/images/app-connections/portainer/step-2.png)
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you submit the form, Infisical calls the Portainer API with the token to confirm that Portainer accepts it.
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TTriggerDevConnection } from "@app/services/app-connection/trigger-dev";
+import { TTriggerDevConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateTriggerDevSyncSchema,

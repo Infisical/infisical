@@ -91,13 +91,13 @@ type TFindProductMembersDTO = {
   search?: string;
   limit: number;
   offset: number;
-  // Set to list the members who could still be granted that bundle.
-  excludeAccessBundleId?: string;
+  // Set to list the members who could still be granted this bundle, service or skill.
+  excludeGrantOn?: { resourceType: ResourceType; resourceId: string };
   // Set to list the members who could still be added to that delegation.
   excludeDelegationId?: string;
 };
 
-type TFindAvailableActorsDTO = Omit<TFindProductMembersDTO, "excludeAccessBundleId" | "excludeDelegationId">;
+type TFindAvailableActorsDTO = Omit<TFindProductMembersDTO, "excludeGrantOn" | "excludeDelegationId">;
 
 export const agentVaultMemberDALFactory = (db: TDbClient) => {
   const findProductMembers = async (
@@ -108,7 +108,7 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
       search,
       limit,
       offset,
-      excludeAccessBundleId,
+      excludeGrantOn,
       excludeDelegationId
     }: TFindProductMembersDTO,
     tx?: Knex
@@ -122,8 +122,8 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
         conn(TableName.Membership)
           .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
           .where(`${TableName.Membership}.scopeProjectId`, projectId)
-          .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
-          .where(`${TableName.Membership}.scopeResourceId`, excludeAccessBundleId!)
+          .where(`${TableName.Membership}.scopeResourceType`, excludeGrantOn!.resourceType)
+          .where(`${TableName.Membership}.scopeResourceId`, excludeGrantOn!.resourceId)
           .whereNotNull(`${TableName.Membership}.${column}`)
           .select(column);
 
@@ -144,7 +144,7 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
               void typeQb.whereNotNull(`${TableName.Membership}.${column}`);
               // Inside the block, where the column is known non-null: a bare whereNotIn would read
               // NULL NOT IN (...) as NULL for the other two types and drop every one of their rows.
-              if (excludeAccessBundleId) {
+              if (excludeGrantOn) {
                 void typeQb.whereNotIn(`${TableName.Membership}.${column}`, alreadyGranted(column));
               }
             });
@@ -421,5 +421,52 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findProductMembers, findAvailableActors };
+  /**
+   * The live project roles these users, machine identities and groups hold in the project: active memberships whose role
+   * is permanent or not yet expired. One row per role.
+   */
+  const findLiveProjectRoles = async ({
+    projectId,
+    userIds,
+    identityIds,
+    groupIds
+  }: {
+    projectId: string;
+    userIds: string[];
+    identityIds: string[];
+    groupIds: string[];
+  }): Promise<
+    { actorUserId: string | null; actorIdentityId: string | null; actorGroupId: string | null; role: string }[]
+  > => {
+    if (!userIds.length && !identityIds.length && !groupIds.length) return [];
+    try {
+      return await db
+        .replicaNode()(TableName.Membership)
+        .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where((live) => {
+          void live
+            .where(`${TableName.MembershipRole}.isTemporary`, false)
+            .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", db.fn.now());
+        })
+        .where((holder) => {
+          void holder
+            .whereIn(`${TableName.Membership}.actorUserId`, userIds)
+            .orWhereIn(`${TableName.Membership}.actorIdentityId`, identityIds)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, groupIds);
+        })
+        .select(
+          `${TableName.Membership}.actorUserId`,
+          `${TableName.Membership}.actorIdentityId`,
+          `${TableName.Membership}.actorGroupId`,
+          `${TableName.MembershipRole}.role`
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault live project roles" });
+    }
+  };
+
+  return { findProductMembers, findAvailableActors, findLiveProjectRoles };
 };

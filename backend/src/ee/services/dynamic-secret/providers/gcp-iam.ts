@@ -1,6 +1,7 @@
 import { gaxios, Impersonated } from "google-auth-library";
 import { GetAccessTokenResponse } from "google-auth-library/build/src/auth/oauth2client";
 
+import { buildGcpSourceCredential } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
@@ -8,7 +9,6 @@ import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { buildGcpSourceCredential } from "@app/services/app-connection/gcp/gcp-connection-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { DynamicSecretGcpIamSchema, TDynamicProviderFns } from "./models";

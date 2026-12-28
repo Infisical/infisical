@@ -3,7 +3,11 @@ import { describe, expect, test } from "vitest";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { AgentVaultMemberType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import {
+  AgentVaultMemberType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus
+} from "../agent-vault/agent-vault-enums";
 import {
   agentVaultSessionLabelUpdateSchema,
   agentVaultSessionMetadataFilterSchema,
@@ -41,6 +45,28 @@ describe("agent vault session status", () => {
     };
     expect(isOrphanedSession(session)).toBe(false);
     expect(deriveSessionStatus(session)).toBe(AgentVaultSessionStatus.Active);
+  });
+
+  describe("an app session", () => {
+    const appSession = {
+      ...live,
+      userId: "user-1",
+      identityId: null,
+      source: AgentVaultSessionSource.App,
+      oauthTokenSessionId: "sign-in-1"
+    };
+
+    test("is active while its sign-in exists", () => {
+      expect(deriveSessionStatus(appSession)).toBe(AgentVaultSessionStatus.Active);
+    });
+
+    test("reads as revoked when revoked", () => {
+      expect(deriveSessionStatus({ ...appSession, revokedAt: new Date() })).toBe(AgentVaultSessionStatus.Revoked);
+    });
+
+    test("reads as revoked once its sign-in was deleted", () => {
+      expect(deriveSessionStatus({ ...appSession, oauthTokenSessionId: null })).toBe(AgentVaultSessionStatus.Revoked);
+    });
   });
 });
 

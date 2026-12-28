@@ -198,8 +198,7 @@ describe("notifySecretApprovalBypass", () => {
           { id: "user-3", email: "eve@example.com" }
         ])
       },
-      inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
-      smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) }
+      inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) }
     };
     const fns = secretApprovalRequestMergeFnsFactory(
       deps as unknown as Parameters<typeof secretApprovalRequestMergeFnsFactory>[0]
@@ -210,20 +209,15 @@ describe("notifySecretApprovalBypass", () => {
         environmentName: "Development",
         secretPath: "/",
         actorId: "user-1",
-        approverUserIds: ["user-2", "user-3"],
-        bypassReason: "hotfix"
+        approverUserIds: ["user-2", "user-3"]
       });
     return { deps, run };
   };
 
-  test("a failed bypass email does not reject, and approvers still get the in-app notification", async () => {
+  test("approvers get the in-app notification", async () => {
     const { deps, run } = build();
-    deps.smtpService.sendMail.mockRejectedValueOnce(new Error("Invalid login: 535 Authentication Credentials Invalid"));
 
     await expect(run()).resolves.toBeUndefined();
-    expect(deps.smtpService.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ recipients: ["bob@example.com", "eve@example.com"] })
-    );
     expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "user-2" }),
       expect.objectContaining({ userId: "user-3" })

@@ -1,48 +1,41 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { OrgMembershipStatus, ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import {
+  AccessScope,
+  OrgMembershipRole,
+  ProjectMembershipRole,
+  ProjectType,
+  RESOURCE_SCOPE,
+  ResourceType
+} from "@app/db/schemas";
 import { applicationAuditorPermissions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Actor, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeActorGrantsService } from "@app/domains/platform/access-control/ce/testing/fake-actor-grants-service";
 import { InMemoryGrantSeeder } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-seeder";
 import { InMemoryGrantStore } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-store";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ProjectPermissionCertificateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import { projectServiceFactory } from "./project-service";
 import { ProjectFilterType, TListProjectCertsDTO } from "./project-types";
 
-const config = { isCloud: false };
+const config: { isCloud: boolean; INTERNAL_INFRA_MANAGEMENT_ENABLED?: boolean } = { isCloud: false };
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
 }));
 
 const setup = () => {
-  const memberships = new Map<
-    string,
-    { isActive: boolean; status: OrgMembershipStatus | null; actorGroupId: string | null }
-  >([["accessible-sub-org", { isActive: true, status: OrgMembershipStatus.Accepted, actorGroupId: null }]]);
   const orgDAL = {
-    findOne: vi.fn().mockResolvedValue({ id: "root" }),
-    listOrganizationsWithSubOrgs: vi.fn().mockResolvedValue([
-      { id: "root", subOrganizations: [{ id: "accessible-sub-org" }] },
-      { id: "other-root", subOrganizations: [{ id: "other-sub-org" }] }
-    ]),
-    findEffectiveOrgMembership: vi.fn(async ({ orgId, status }: { orgId: string; status: OrgMembershipStatus }) => {
-      const membership = memberships.get(orgId);
-      return membership && (membership.status === status || membership.status === null) ? membership : null;
-    })
+    findOne: vi.fn().mockResolvedValue({ id: "root" })
   };
   const tx = { raw: vi.fn() };
   const projectDAL = {
-    findUserProjects: vi.fn().mockResolvedValue([]),
     find: vi.fn().mockResolvedValue([]),
     countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
     transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
@@ -58,110 +51,8 @@ const setup = () => {
     licenseService
   } as unknown as Parameters<typeof projectServiceFactory>[0]);
 
-  return { service, orgDAL, projectDAL, orgPermissionService, licenseService, memberships, tx };
+  return { service, orgDAL, projectDAL, orgPermissionService, licenseService, tx };
 };
-
-describe("project navigation across sub-organizations", () => {
-  test("limits project membership lookup to the current root and its accessible sub-organizations", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(orgDAL.listOrganizationsWithSubOrgs).toHaveBeenCalledWith({ actorId: "user" });
-    expect(orgDAL.findEffectiveOrgMembership).toHaveBeenCalledExactlyOnceWith({
-      actorType: ActorType.USER,
-      actorId: "user",
-      orgId: "accessible-sub-org",
-      status: OrgMembershipStatus.Accepted
-    });
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root", "accessible-sub-org"]);
-  });
-
-  test.each([
-    { label: "inactive direct", isActive: false, status: OrgMembershipStatus.Accepted, actorGroupId: null },
-    { label: "inactive group", isActive: false, status: OrgMembershipStatus.Accepted, actorGroupId: "group" },
-    { label: "invited", isActive: true, status: OrgMembershipStatus.Invited, actorGroupId: null }
-  ])("excludes projects with $label sub-organization membership", async ({ isActive, status, actorGroupId }) => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.set("accessible-sub-org", { isActive, status, actorGroupId });
-    const retainedProject = {
-      id: "project",
-      orgId: "accessible-sub-org",
-      name: "Platform",
-      slug: "platform",
-      type: "secret-manager"
-    };
-    projectDAL.findUserProjects.mockImplementation(async (_userId: string, orgIds: string[]) =>
-      orgIds.includes(retainedProject.orgId) ? [retainedProject] : []
-    );
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).resolves.toEqual(
-      []
-    );
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test("excludes a sub-organization whose effective membership no longer exists", async () => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.delete("accessible-sub-org");
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test.each([OrgMembershipStatus.Accepted, null])("retains active group membership with status %s", async (status) => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.set("accessible-sub-org", { isActive: true, status, actorGroupId: "group" });
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root", "accessible-sub-org"]);
-  });
-
-  test("does not query projects when membership validation fails", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-    orgDAL.findEffectiveOrgMembership.mockRejectedValue(new Error("Membership lookup failed"));
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).rejects.toThrow(
-      "Membership lookup failed"
-    );
-    expect(projectDAL.findUserProjects).not.toHaveBeenCalled();
-  });
-
-  test("does not expand a sub-organization session into its parent or siblings", async () => {
-    const { service, projectDAL } = setup();
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "accessible-sub-org" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["accessible-sub-org"]);
-  });
-
-  test("keeps the existing organization scope when no accessible root matches", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-    orgDAL.listOrganizationsWithSubOrgs.mockResolvedValue([]);
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test("returns only project navigation metadata", async () => {
-    const { service, projectDAL } = setup();
-    const project = {
-      id: "project",
-      orgId: "accessible-sub-org",
-      name: "Platform",
-      slug: "platform",
-      type: "secret-manager"
-    };
-    projectDAL.findUserProjects.mockResolvedValue([{ ...project, environments: [{ name: "Production" }], roles: [] }]);
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).resolves.toEqual([
-      project
-    ]);
-  });
-});
 
 describe("secret scanning project uniqueness", () => {
   const createSecretScanningProject = (service: ReturnType<typeof setup>["service"]) =>
@@ -175,7 +66,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
     await expect(createSecretScanningProject(service)).rejects.toThrow(
       "Secret Scanning is limited to one project per organization at this time."
     );
@@ -185,7 +76,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL, tx } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.find).toHaveBeenCalledExactlyOnceWith(
       { orgId: "root", type: ProjectType.SecretScanning },
@@ -266,6 +157,291 @@ describe("projects per organization cap", () => {
   });
 });
 
+describe("ProjectService.createProject", () => {
+  const setupFromTemplate = (projectManagedIdentities: { name: string; roles: string[] }[]) => {
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+    const addMembers = vi.fn().mockResolvedValue({ added: [] });
+    const createIdentity = vi.fn(async ({ name }: { name: string }) => ({ id: `identity-${name}` }));
+    const service = projectServiceFactory({
+      orgDAL: { findOne: vi.fn().mockResolvedValue({ id: "root" }) },
+      projectDAL: { transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx)) },
+      orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({ cannot: () => false }) },
+      licenseService: new FakeLicenseService(),
+      projectTemplateService: {
+        getTemplateByName: vi.fn().mockResolvedValue({ name: "my-template", packedRoles: [], projectManagedIdentities })
+      },
+      userDAL: { findUserEncKeyByUserId: vi.fn().mockResolvedValue({ id: "user" }) },
+      projectManagementService: {
+        within: () => ({ createProject: vi.fn().mockResolvedValue({ id: "project", orgId: "root" }) })
+      },
+      roleDAL: { find: vi.fn().mockResolvedValue([{ slug: "deployer", id: "role-deployer" }]) },
+      machineIdentityService: { within: () => ({ createIdentity }) },
+      membershipService: { within: () => ({ addMembers }) },
+      usageMeteringService: { emit: vi.fn() }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const create = () =>
+      service.createProject({
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager,
+        createDefaultEnvs: false,
+        template: "my-template"
+      });
+
+    return { create, addMembers, createIdentity };
+  };
+
+  test("should add each template identity to the org with no access and to the project with its roles", async () => {
+    // Setup
+    const { create, addMembers, createIdentity } = setupFromTemplate([
+      { name: "ci", roles: [ProjectMembershipRole.Viewer, "deployer"] }
+    ]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(createIdentity).toHaveBeenCalledExactlyOnceWith({ name: "ci", orgId: "root", projectId: "project" });
+    expect(addMembers).toHaveBeenNthCalledWith(1, {
+      scope: { scope: AccessScope.Organization, orgId: "root" },
+      actors: [Actor.identity("identity-ci")],
+      roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
+      customRoleIds: new Map()
+    });
+    expect(addMembers).toHaveBeenNthCalledWith(2, {
+      scope: { scope: AccessScope.Project, orgId: "root", projectId: "project" },
+      actors: [Actor.identity("identity-ci")],
+      roles: [
+        { role: ProjectMembershipRole.Viewer, isTemporary: false },
+        { role: "deployer", isTemporary: false }
+      ],
+      customRoleIds: new Map([["deployer", "role-deployer"]])
+    });
+  });
+
+  test("should skip a custom role slug the project doesn't have", async () => {
+    // Setup
+    const { create, addMembers } = setupFromTemplate([{ name: "ci", roles: ["missing", ProjectMembershipRole.Admin] }]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(addMembers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
+  });
+
+  test.each([
+    ["has no roles", []],
+    ["has only custom role slugs the project doesn't have", ["missing"]]
+  ])("should add a template identity that %s with no access", async (_case, roles) => {
+    // Setup
+    const { create, addMembers } = setupFromTemplate([{ name: "ci", roles }]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(addMembers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        scope: { scope: AccessScope.Project, orgId: "root", projectId: "project" },
+        roles: [{ role: ProjectMembershipRole.NoAccess, isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
+  });
+});
+
+describe("project template caps", () => {
+  const setupTemplate = (template: {
+    packedRoles: { slug: string }[];
+    groups: { groupSlug: string; roles: string[] }[];
+  }) => {
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+    const createProject = vi.fn().mockResolvedValue({ id: "project", orgId: "root" });
+    const licenseService = new FakeLicenseService();
+    const service = projectServiceFactory({
+      orgDAL: { findOne: vi.fn().mockResolvedValue({ id: "root" }) },
+      projectDAL: {
+        countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
+        transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
+      },
+      orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({ cannot: () => false }) },
+      licenseService,
+      projectTemplateService: { getTemplateByName: vi.fn().mockResolvedValue({ name: "my-template", ...template }) },
+      groupDAL: {
+        find: vi
+          .fn()
+          .mockResolvedValue(template.groups.map(({ groupSlug }) => ({ id: `group-${groupSlug}`, slug: groupSlug })))
+      },
+      userDAL: { findUserEncKeyByUserId: vi.fn().mockResolvedValue({ id: "user" }) },
+      projectManagementService: { within: () => ({ createProject }) }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const create = () =>
+      service.createProject({
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager,
+        createDefaultEnvs: false,
+        template: "my-template"
+      });
+
+    return { create, createProject, licenseService };
+  };
+
+  const onCloud = async (run: () => Promise<void>) => {
+    config.isCloud = true;
+    try {
+      await run();
+    } finally {
+      config.isCloud = false;
+    }
+  };
+
+  test("should refuse a template with more custom roles than the plan allows in a project", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [{ slug: "deployer" }, { slug: "auditor" }],
+        groups: []
+      });
+      licenseService.setPlan("root", { platformProjectRolesPerProjectLimit: 1 });
+
+      // Action
+      const result = create();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Project template 'my-template' has 2 custom roles, more than the 1 your plan allows in a project. Remove roles from the template or upgrade your plan."
+      );
+      expect(createProject).not.toHaveBeenCalled();
+    }));
+
+  test("should refuse a template that adds more groups than the plan allows in a project", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [],
+        groups: [
+          { groupSlug: "eng", roles: [ProjectMembershipRole.Viewer] },
+          { groupSlug: "ops", roles: [ProjectMembershipRole.Member] }
+        ]
+      });
+      licenseService.setPlan("root", { platformGroupMembershipsPerProjectLimit: 1 });
+
+      // Action
+      const result = create();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Project template 'my-template' adds 2 groups, more than the 1 your plan allows in a project."
+      );
+      expect(createProject).not.toHaveBeenCalled();
+    }));
+
+  test("should not count a template group that project create would skip for having no known role", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [],
+        groups: [
+          { groupSlug: "eng", roles: [ProjectMembershipRole.Viewer] },
+          { groupSlug: "ops", roles: ["missing"] }
+        ]
+      });
+      licenseService.setPlan("root", { platformGroupMembershipsPerProjectLimit: 1 });
+
+      // Action
+      await create().catch(() => undefined);
+
+      // Assert
+      expect(createProject).toHaveBeenCalledOnce();
+    }));
+});
+
+describe("restoring a project", () => {
+  const setupRestore = () => {
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+    const restoreProject = vi.fn().mockResolvedValue({ id: "project", orgId: "root" });
+    const appConnections = {
+      countByProject: vi.fn().mockResolvedValue(0),
+      countInOrgTree: vi.fn().mockResolvedValue(0)
+    };
+    const licenseService = new FakeLicenseService();
+    const deleted = {
+      id: "project",
+      orgId: "root",
+      name: "Apollo",
+      slug: "apollo",
+      type: ProjectType.SecretManager,
+      deleteAfter: new Date(Date.now() + 24 * 60 * 60 * 1000)
+    };
+    const service = projectServiceFactory({
+      projectDAL: {
+        countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
+        transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
+      },
+      licenseService,
+      keyStore: { acquireLock: vi.fn().mockResolvedValue({ release: vi.fn() }) },
+      dynamicSecretLeaseDAL: { findExpiredByProjectId: vi.fn().mockResolvedValue([]) },
+      dynamicSecretQueueService: { unsetRestoredLeaseRevocation: vi.fn() },
+      honeyTokenDAL: { countByProjectIdIncludingDeletedEnvironments: vi.fn().mockResolvedValue(0) },
+      secretSyncDAL: { countByProjectId: vi.fn().mockResolvedValue(0) },
+      appConnectionsService: { within: () => appConnections },
+      projectManagementService: {
+        findDeletedProject: vi.fn().mockResolvedValue(deleted),
+        within: () => ({ restoreProject })
+      }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const restore = () =>
+      service.restoreProject({
+        projectId: "project",
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext
+      } as Parameters<typeof service.restoreProject>[0]);
+
+    return { restore, restoreProject, appConnections, licenseService };
+  };
+
+  test("should refuse a restore whose app connections would take the org past the cap", async () => {
+    config.isCloud = true;
+    try {
+      // Setup
+      const { restore, restoreProject, appConnections, licenseService } = setupRestore();
+      licenseService.setPlan("root", { platformAppConnectionsPerOrgLimit: 5 });
+      appConnections.countByProject.mockResolvedValue(2);
+      appConnections.countInOrgTree.mockResolvedValue(4);
+
+      // Action
+      const result = restore();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Restoring this project would bring your organization and its sub-organizations past the maximum of 5 app connections."
+      );
+      expect(appConnections.countInOrgTree).toHaveBeenCalledWith("root");
+      expect(restoreProject).not.toHaveBeenCalled();
+    } finally {
+      config.isCloud = false;
+    }
+  });
+});
+
 describe("org-scoped product projects", () => {
   test("rejects creating PAM projects directly", async () => {
     const { service, projectDAL } = setup();
@@ -276,7 +452,7 @@ describe("org-scoped product projects", () => {
         projectName: "Managed",
         type: ProjectType.PAM
       })
-    ).rejects.toThrow(BadRequestError);
+    ).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.transaction).not.toHaveBeenCalled();
   });
@@ -294,6 +470,55 @@ describe("org-scoped product projects", () => {
     ).rejects.toThrow("Agent Vault projects don't use project templates");
 
     expect(projectDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("internal Infrastructure Management product", () => {
+  const createIacProject = (service: ReturnType<typeof setup>["service"]) =>
+    service.createProject({
+      actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
+      projectName: "Platform",
+      type: ProjectType.IacManagement
+    });
+
+  afterEach(() => {
+    delete config.INTERNAL_INFRA_MANAGEMENT_ENABLED;
+  });
+
+  test("refuses an Infrastructure Management project while the internal flag is off", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = false;
+    const { service, orgDAL, projectDAL } = setup();
+
+    await expect(createIacProject(service)).rejects.toThrow(
+      "Infrastructure Management is not available on this instance."
+    );
+
+    expect(orgDAL.findOne).not.toHaveBeenCalled();
+    expect(projectDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("lets an Infrastructure Management project past the gate once the internal flag is on", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = true;
+    const { service, orgDAL } = setup();
+
+    await createIacProject(service).catch(() => undefined);
+
+    expect(orgDAL.findOne).toHaveBeenCalled();
+  });
+
+  test("keeps every other product unaffected by the flag", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = false;
+    const { service, orgDAL } = setup();
+
+    await service
+      .createProject({
+        actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager
+      })
+      .catch(() => undefined);
+
+    expect(orgDAL.findOne).toHaveBeenCalled();
   });
 });
 

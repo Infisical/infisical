@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CoolifyResourceType } from "@app/services/app-connection/coolify/coolify-connection-enums";
+import { CoolifyResourceType } from "@app/domains/platform/app-connections/ce/module";
 
 import { CoolifySyncScope } from "./coolify-sync-enums";
 import { CreateCoolifySyncSchema } from "./coolify-sync-schemas";

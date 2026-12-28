@@ -1,8 +1,9 @@
-// import geoip from "geoip-lite";
 import { IdentityAuthMethod } from "@app/db/schemas";
+import type { TAuditLogAnalyticsService } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+// import geoip from "geoip-lite";
 import {
   OrgPermissionSecretsManagementInsightsActions,
   OrgPermissionSubjects,
@@ -14,8 +15,6 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TClickHouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
-import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
@@ -25,7 +24,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getCacheTtl, withCache } from "@app/lib/cache/with-cache";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TIdentityOrgDALFactory } from "@app/services/identity/identity-org-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -66,19 +64,16 @@ import {
   TSecretsUsageInsights,
   TStaticSecretsUsage
 } from "./insights-types";
+import {
+  countSecretManagerProjectIdentities,
+  TSecretManagerIdentityCountDeps
+} from "./secret-manager-identity-count-fns";
 
 export type TInsightsServiceFactoryDep = {
   orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
-  auditLogDAL: Pick<TAuditLogDALFactory, "countByDateAndActor" | "countByAuthMethod">;
-  clickhouseAuditLogDAL?: Pick<
-    TClickHouseAuditLogDALFactory,
-    | "countByDateForOrg"
-    | "countByIdentityAuthMethodForOrg"
-    | "countByDateAndActorForProject"
-    | "countByAuthMethodForProject"
-  >;
+  auditLogAnalyticsService: TAuditLogAnalyticsService;
   secretRotationV2DAL: Pick<
     TSecretRotationV2DALFactory,
     "findByProjectAndDateRange" | "findByProject" | "countByProject"
@@ -102,7 +97,7 @@ export type TInsightsServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItem" | "ttl">;
   orgDAL: Pick<TOrgDALFactory, "countSecretManagerProjectMembers" | "findById">;
-  identityOrgMembershipDAL: Pick<TIdentityOrgDALFactory, "countSecretManagerProjectIdentities">;
+  secretManagerIdentityCount: TSecretManagerIdentityCountDeps;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "countLeasesForOrg">;
   insightsDAL: Pick<
     TInsightsDALFactory,
@@ -151,8 +146,7 @@ export const insightsServiceFactory = ({
   orgPermissionService,
   secretsPermissionService,
   licenseService,
-  auditLogDAL,
-  clickhouseAuditLogDAL,
+  auditLogAnalyticsService,
   secretRotationV2DAL,
   reminderDAL,
   folderDAL,
@@ -165,7 +159,7 @@ export const insightsServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   orgDAL,
-  identityOrgMembershipDAL,
+  secretManagerIdentityCount,
   dynamicSecretLeaseDAL,
   insightsDAL
 }: TInsightsServiceFactoryDep) => {
@@ -249,15 +243,9 @@ export const insightsServiceFactory = ({
     });
   };
 
-  // With ClickHouse audit logging on, new audit logs are written only to ClickHouse, so the project
-  // cards must read from there or they show nothing that happened after the switch.
-  const $getClickHouseAuditLogDAL = () =>
-    getConfig().CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL ? clickhouseAuditLogDAL : undefined;
-
   const getAccessVolume = async (dto: TGetAccessVolumeDTO, actorDto: TActorContext) => {
     await checkInsightsPermission(secretsPermissionService, licenseService, dto.projectId, actorDto);
 
-    const clickhouseDAL = $getClickHouseAuditLogDAL();
     const cacheKey = KeyStorePrefixes.InsightsCache(dto.projectId, "access-volume");
     return withCache({
       keyStore,
@@ -273,9 +261,7 @@ export const insightsServiceFactory = ({
           startDate: startDate.toISOString(),
           endDate: endDate.toISOString()
         };
-        const rows = clickhouseDAL
-          ? await clickhouseDAL.countByDateAndActorForProject(countQuery)
-          : await auditLogDAL.countByDateAndActor(countQuery);
+        const rows = await auditLogAnalyticsService.countProjectEventsByDateAndActor(countQuery);
 
         const userNameMap = await resolveUserDisplayNames(userDAL, [
           ...new Set(
@@ -315,7 +301,6 @@ export const insightsServiceFactory = ({
   const getAuthMethodDistribution = async (dto: TGetAuthMethodDistributionDTO, actorDto: TActorContext) => {
     await checkInsightsPermission(secretsPermissionService, licenseService, dto.projectId, actorDto);
 
-    const clickhouseDAL = $getClickHouseAuditLogDAL();
     const cacheKey = KeyStorePrefixes.InsightsCache(dto.projectId, `auth-methods:${dto.days}`);
     return withCache({
       keyStore,
@@ -333,9 +318,7 @@ export const insightsServiceFactory = ({
           startDate: startDate.toISOString(),
           endDate: endDate.toISOString()
         };
-        const authRows = clickhouseDAL
-          ? await clickhouseDAL.countByAuthMethodForProject(countQuery)
-          : await auditLogDAL.countByAuthMethod(countQuery);
+        const authRows = await auditLogAnalyticsService.countProjectEventsByAuthMethod(countQuery);
 
         const methodCounts = new Map<string, number>();
 
@@ -772,7 +755,7 @@ export const insightsServiceFactory = ({
     const [activeLeases, users, identities] = await Promise.all([
       dynamicSecretLeaseDAL.countLeasesForOrg(dto.orgId),
       orgDAL.countSecretManagerProjectMembers(dto.orgId),
-      identityOrgMembershipDAL.countSecretManagerProjectIdentities(dto.orgId)
+      countSecretManagerProjectIdentities(secretManagerIdentityCount, dto.orgId)
     ]);
 
     return { activeLeases, users, identities };
@@ -827,7 +810,7 @@ export const insightsServiceFactory = ({
     await assertOrgInsightsRead(dto);
 
     const appCfg = getConfig();
-    if (!appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED || !clickhouseAuditLogDAL) {
+    if (!appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED || !auditLogAnalyticsService.supportsOrgWideCounts()) {
       throw new BadRequestError({
         message:
           "Secret access volume requires audit logs to be stored in ClickHouse, which is not enabled on this instance"
@@ -842,7 +825,7 @@ export const insightsServiceFactory = ({
       fetcher: async () => {
         const { dates, startDate, endDate } = buildAccessVolumeWindow();
 
-        const rows = await clickhouseAuditLogDAL.countByDateForOrg({
+        const rows = await auditLogAnalyticsService.countOrgEventsByDate({
           orgId: dto.orgId,
           eventTypes: VALUE_EVENT_TYPES,
           startDate: startDate.toISOString(),
@@ -862,7 +845,7 @@ export const insightsServiceFactory = ({
     await assertOrgInsightsRead(dto);
 
     const appCfg = getConfig();
-    if (!appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED || !clickhouseAuditLogDAL) {
+    if (!appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED || !auditLogAnalyticsService.supportsOrgWideCounts()) {
       throw new BadRequestError({
         message:
           "Identity authentication method usage requires audit logs to be stored in ClickHouse, which is not enabled on this instance"
@@ -877,7 +860,7 @@ export const insightsServiceFactory = ({
       fetcher: async () => {
         const { startDate, endDate } = buildAccessVolumeWindow();
 
-        const rows = await clickhouseAuditLogDAL.countByIdentityAuthMethodForOrg({
+        const rows = await auditLogAnalyticsService.countOrgIdentityEventsByAuthMethod({
           orgId: dto.orgId,
           eventTypes: VALUE_EVENT_TYPES,
           startDate: startDate.toISOString(),

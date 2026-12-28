@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { TExternalCaDnsZone } from "../dns-providers/external-ca-dns-zones";
 import {
   CodeSigningOrderStatus,
   DigiCertDomainValidationStatus,
@@ -14,7 +15,7 @@ import {
 
 export type TDigiCertCertificateAuthority = z.infer<typeof DigiCertCertificateAuthoritySchema>;
 
-export type TDigiCertDnsZone = NonNullable<TDigiCertCertificateAuthority["configuration"]["dnsZones"]>[number];
+export type TDigiCertDnsZone = TExternalCaDnsZone;
 
 export type TCreateDigiCertCertificateAuthorityDTO = z.infer<typeof CreateDigiCertCertificateAuthoritySchema>;
 

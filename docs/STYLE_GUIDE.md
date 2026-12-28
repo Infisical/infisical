@@ -228,21 +228,27 @@ Use a callout for information the reader shouldn't miss:
 <Info>Additional context that's good to know.</Info>
 ```
 
+`<Tip>` is this site's own component, not Mintlify's, so a page that uses it imports it below the frontmatter:
+
+```mdx
+import { Tip } from "/snippets/Tip.jsx";
+```
+
 List page-level prerequisites under a `## Prerequisites` heading, not in a callout.
 
 ### Navigation
 
-Use `<Card>` and `<CardGroup>` to link to related pages:
+Use `<Card>` and `<Columns>` to link to related pages:
 
 ```mdx
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Quick Start" icon="rocket" href="/docs/quick-start">
     Get started in 5 minutes.
   </Card>
   <Card title="Concepts" icon="book" href="/docs/concepts">
     Understand the fundamentals.
   </Card>
-</CardGroup>
+</Columns>
 ```
 
 ### Diagrams and visuals
@@ -408,6 +414,22 @@ If a sentence applies only in some cases, state the case in an "if" clause. Don'
 
 A clause like "that already exists" is fine when it says which thing you mean instead of stating a condition, as in "Select the role that owns the secrets."
 
+### Don't start an instruction with "also"
+
+Don't start an imperative sentence or clause with "also". Start with the verb. If the reader needs to know that the step is in addition to another one, put "as well" at the end of the sentence, or put "also" after a subject the way a person would say it.
+
+**Instead of:** If you use a custom domain, also update the redirect URL.
+
+**Write:** If you use a custom domain, update the redirect URL.
+
+**Write:** If you use a custom domain, update the redirect URL as well.
+
+**Write:** If you use a custom domain, we recommend that you also update the redirect URL.
+
+**Instead of:** Also provision a Redis instance.
+
+**Write:** Provision a Redis instance.
+
 ### Name the thing instead of describing it with a wh-clause
 
 Don't make a clause that starts with "what", "where", "who", "how", "whether", "whatever", or "whoever" the whole subject or object of a sentence. The reader has to finish the clause before they know what it refers to, and the sentence rarely sounds like something a person would say. Name the thing with a noun instead. If the noun needs more detail, add the clause after the noun, as in "the path where you saved the certificate."
@@ -453,6 +475,24 @@ If a sentence strings several ideas together with "because" and "and", the reade
 **Write:** The image installs Cursor’s agent CLI and git, which the worker needs. It also builds `/etc/agent-vault/ca.pem`, which combines both the proxy's certificate and the image's own certificates. This is because the worker needs the proxy's certificate for requests through the proxy, and the image's certificates for its direct connection to Cursor (which doesn't go through the proxy).
 
 The first sentence says what the image installs. The second names the file the image builds, then says what goes in it. The third starts with "This is because", so the reader knows it explains the second sentence, and it gives the reason for each set of certificates.
+
+### Don't chain clauses with "which", "so", and "and"
+
+Don't build a sentence from a chain of clauses joined by ", which", ", so", ", and", ", because", or ", since". The reader has to hold each clause in mind until the sentence reaches its point, and the chain reads like a train of thought instead of an explanation. Two directly related clauses side by side are fine, such as two things the same subject does. If a sentence goes further than that, give each fact its own sentence.
+
+Never end a chain with "so" and an instruction, as in "A, which B, so do C". State the fact in one sentence and give the instruction in the next.
+
+**Instead of:** The file downloads as `cert.pem`, which the wizard doesn't list by default, so rename it to `root.cer` first or set the wizard's file type to **All Files**.
+
+**Write:** The wizard doesn't list `.pem` files by default. Rename `cert.pem` to `root.cer` or set the wizard's file type to **All Files**.
+
+**Instead of:** With Infisical PAM, people and AI agents connect through Infisical, which supplies the credential on their behalf, so the credential never reaches them.
+
+**Write:** With Infisical PAM, people and AI agents connect through Infisical. Infisical supplies the credential for each connection, so the credential never reaches the person or agent.
+
+**Instead of:** When the health check fails, every certificate in the run is reported as skipped with that same reason, so it is clear nothing reached the host, and files already on the server from an earlier run are left exactly as they are, because the sync never wrote or deleted anything.
+
+**Write:** If the health check fails, the sync doesn't change any files on the server. Every certificate in the run is reported as skipped, with the health check's error as the reason.
 
 ### Name what actually happens
 
@@ -586,6 +626,14 @@ sidebarTitle: "Docker Quickstart"
 
 ## Next Steps
 ```
+
+### Use commas only where the grammar needs them
+
+Don't add a comma just to separate two parts of a sentence. If "and" or "or" joins two verbs that share a subject, such as two instructions to the reader, leave out the comma.
+
+**Instead of:** Turn on the Memorystore API, and create the Redis instance.
+
+**Write:** Turn on the Memorystore API and create the Redis instance.
 
 ### Don't overuse em dashes
 
@@ -787,7 +835,7 @@ doesn't make sense on its own in the sidebar. Without a `sidebarTitle`, the side
 
 - Prerequisites (if any)
 - Step-by-step procedures
-- Next steps with `<CardGroup>`
+- Next steps with `<Columns>`
 
 **Concept pages:**
 
@@ -813,9 +861,9 @@ same way the section's sidebar is organized.
   - **A card per page** when the pages are alternatives the reader chooses between and the
     reader needs to see every option (for example, Self-hosting has a card for each deployment
     platform so readers can find the platform they already use)
-- If the section has enough groups that one `<CardGroup>` would be too long, give each group a
+- If the section has enough groups that one `<Columns>` would be too long, give each group a
   `##` heading with the same name the sidebar uses; a short section can put all its cards in
-  one `<CardGroup>` with no headings
+  one `<Columns>` with no headings
 - Use each page's sidebar label as the title of the card that links to the page
 - Put longer explanations after the cards, so readers looking for a link don't have to scroll
   past the explanations to find it

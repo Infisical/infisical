@@ -1,0 +1,14 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+
+import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
+
+import { AgentVaultProxiesPage } from "./AgentVaultProxiesPage";
+
+export const Route = createFileRoute(
+  "/organizations/$orgId/projects/agent-vault/$projectId/proxies"
+)({
+  component: AgentVaultProxiesPage,
+  validateSearch: zodValidator(agentVaultCreateIntentSearchParams),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

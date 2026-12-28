@@ -1,0 +1,86 @@
+---
+title: "List grantees"
+description: "List who an Agent Vault access bundle is granted to with the Go SDK."
+---
+
+`client.AgentVault().AccessBundles().ListGrantees()` lists the users, machine identities, and groups that an access bundle is granted to. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="accessBundleID" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultListGranteesOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ActorType" type="infisical.AgentVaultMemberType">
+      `AgentVaultMemberTypeUser`, `AgentVaultMemberTypeMachineIdentity`, or `AgentVaultMemberTypeGroup`, to list only that kind of grantee. Defaults to listing all three.
+    </ResponseField>
+    <ResponseField name="Search" type="string">
+      Text to find in names, usernames, and email addresses.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="20">
+      The maximum number of grantees to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of grantees to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultListGranteesResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Members" type="[]infisical.AgentVaultGrantee">
+      The matching grantees, up to `Limit` of them.
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching grantees.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().AccessBundles().ListGrantees("<access-bundle-id>", infisical.AgentVaultListGranteesOptions{})
+```
+
+```go Users only
+result, err := client.AgentVault().AccessBundles().ListGrantees("<access-bundle-id>", infisical.AgentVaultListGranteesOptions{
+	ActorType: infisical.AgentVaultMemberTypeUser,
+	Search:    "jsmith",
+	Limit:     20,
+	Offset:    0,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "grantedAt": "2026-11-18T14:30:00Z"
+    },
+    {
+      "type": "group",
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+      "name": "platform-team",
+      "grantedAt": "2026-11-19T08:12:45Z"
+    }
+  ],
+  "totalCount": 2
+}
+```
+
+</ResponseExample>

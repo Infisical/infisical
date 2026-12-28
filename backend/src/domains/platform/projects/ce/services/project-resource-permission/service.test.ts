@@ -10,6 +10,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { TResourceRoles } from "../../models/project-resource-permission";
 import { buildProjects } from "../../testing/build-projects";
@@ -273,6 +274,53 @@ describe("ProjectResourcePermissionService.getResourcePermission", () => {
     // Assert
     expect(permission.rules).toEqual([]);
     expect(permission.isImplicitAdmin).toBe(false);
+  });
+
+  describe("a delegated OAuth token on a product whose roles define scope rules", () => {
+    const scopedRoles: TResourceRoles<TSet> = {
+      ...roles,
+      oauthScopeRules: {
+        [OauthScope.CertificateManagerRead]: [{ subject: "thing", actions: ["read"] }],
+        [OauthScope.CertificateManagerWrite]: [{ subject: "thing", actions: ["edit"] }]
+      }
+    };
+    const getScoped = ({ projects, actor, projectId }: ReturnType<typeof arrange>, oauthScopes: OauthScope[]) =>
+      projects.projectResourcePermissionService.getResourcePermission<TSet>({
+        actor: actor(oauthScopes),
+        projectId,
+        type: ProjectType.PAM,
+        resources: [{ resourceType: "pam-folder", resourceId: "f1" }],
+        roles: scopedRoles
+      });
+
+    test("should narrow the roles a project member holds on the resource to what its scopes allow", async () => {
+      // Setup
+      const context = arrange();
+      await context.addProjectRole(ProjectMembershipRole.Admin);
+      await context.addResourceRole("f1", "viewer");
+
+      // Action
+      const readOnly = await getScoped(context, [OauthScope.CertificateManagerRead]);
+      const writeOnly = await getScoped(context, [OauthScope.CertificateManagerWrite]);
+
+      // Assert
+      expect([readOnly.can(read), readOnly.can(edit)]).toEqual([true, false]);
+      expect([writeOnly.can(read), writeOnly.can(edit)]).toEqual([false, true]);
+    });
+
+    test("should narrow a project admin with no role on the resource the same way", async () => {
+      // Setup
+      const context = arrange();
+      await context.addProjectRole(ProjectMembershipRole.Admin);
+
+      // Action
+      const readOnly = await getScoped(context, [OauthScope.CertificateManagerRead]);
+      const writeOnly = await getScoped(context, [OauthScope.CertificateManagerWrite]);
+
+      // Assert
+      expect(readOnly.can(edit)).toBe(false);
+      expect(writeOnly.can(edit)).toBe(true);
+    });
   });
 
   test("should refuse a check for another product's project type", async () => {

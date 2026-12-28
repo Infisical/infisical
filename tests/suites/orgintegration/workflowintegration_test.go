@@ -72,19 +72,4 @@ func TestWorkflowIntegration(t *testing.T) {
 		require.NoError(t, err)
 		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
 	})
-
-	t.Run("should refuse the Microsoft Teams client id when the instance has no Teams app, naming why", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-
-		// Action
-		res, err := tn.Admin.API.GetMicrosoftTeamsClientIdWithResponse(t.Context())
-
-		// Assert
-		require.NoError(t, err)
-		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
-		require.Contains(t, string(res.Body), "Microsoft Teams app ID is not set")
-	})
 }

@@ -5,6 +5,7 @@ description: "Learn how to dynamically generate Snowflake user credentials."
 ---
 
 import DynamicSecretUsernameTemplateParamField from "/snippets/documentation/platform/dynamic-secrets/dynamic-secret-username-template-field.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 Infisical's Snowflake dynamic secrets allow you to generate Snowflake user credentials on demand.
 
@@ -44,7 +45,7 @@ Dashboard](/images/platform/dynamic-secrets/snowflake/dynamic-secret-create-user
         ![Go into workspace](/images/app-connections/snowflake/step-4-workspace.png)
 
 
-        ```SQL
+        ```SQL inline
         CREATE NETWORK POLICY PREVIOUSLY_CREATED_USER
             ALLOWED_IP_LIST = ('0.0.0.0/0')
             COMMENT = 'Allow access from any IP';

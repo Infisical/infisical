@@ -7,13 +7,13 @@ export {
   CaSigningConfigType,
   CaStatus,
   CaType,
+  GcpCasTier,
   GoDaddyProductType,
   InternalCaType
 } from "./enums";
 export {
   useCreateCa,
   useCreateCaSigningConfig,
-  useCreateCertificate,
   useCreateCertificateV3,
   useDeleteCa,
   useDeleteCaCrossSignedCert,
@@ -39,7 +39,6 @@ export {
   useGetCaAutoRenewal,
   useGetCaCert,
   useGetCaCerts,
-  useGetCaCertTemplates,
   useGetCaCrls,
   useGetCaCrossSignedCert,
   useGetCaCsr,

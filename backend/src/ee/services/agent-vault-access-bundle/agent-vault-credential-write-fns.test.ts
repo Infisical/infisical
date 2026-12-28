@@ -1,13 +1,20 @@
 import { TAgentVaultServices } from "@app/db/schemas";
 
 import {
+  AgentVaultOauthClientAuthMethod,
   AgentVaultOauthRegistration,
   TAgentVaultOauthMemberConfig
 } from "../agent-vault-oauth/agent-vault-oauth-types";
-import { AgentVaultCredentialType, TAgentVaultMemberProvidedField } from "../agent-vault/agent-vault-enums";
+import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
+import {
+  AgentVaultCredentialType,
+  AgentVaultServiceType,
+  TAgentVaultMemberProvidedField
+} from "../agent-vault/agent-vault-enums";
 import { TAgentVaultCredentialUpdate } from "./agent-vault-access-bundle-types";
 import {
   assertNativeBasicHasUsername,
+  assertRedisUserHasPassword,
   isStoredSecretReplaced,
   memberFieldsOf,
   memberOauthChangeOf,
@@ -385,6 +392,59 @@ describe("a database or SSH service's basic credential", () => {
   });
 });
 
+describe("a Redis service's basic credential", () => {
+  const NEEDS_PASSWORD = 'A Redis user other than "default" needs a password.';
+  const check = (value: Record<string, unknown>) => () =>
+    assertRedisUserHasPassword(splitCredential(credential(value)));
+
+  test("refuses a named user without a password", () => {
+    expect(check({ type: BASIC, username: "reader" })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, username: "reader", password: "" })).toThrow(NEEDS_PASSWORD);
+  });
+
+  test("takes the default user without a password, and a named user with one", () => {
+    expect(check({ type: BASIC, username: "default" })).not.toThrow();
+    expect(check({ type: BASIC, username: " default " })).not.toThrow();
+    expect(check({ type: BASIC, username: "reader", password: "p" })).not.toThrow();
+  });
+
+  test("refuses a username from a variable without a password, since it may name any user", () => {
+    expect(check({ type: BASIC, username: "{{REDIS_USER}}" })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, username: "{{REDIS_USER}}", password: "p" })).not.toThrow();
+  });
+
+  test("refuses a username left to members without a password, since each member may name any user", () => {
+    expect(check({ type: BASIC, memberProvidedFields: [USERNAME] })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, password: "p", memberProvidedFields: [USERNAME] })).not.toThrow();
+  });
+
+  test("skips the check when the password is left to members, since a member's value is never empty", () => {
+    expect(check({ type: BASIC, username: "reader", memberProvidedFields: [VALUE] })).not.toThrow();
+    expect(check({ type: BASIC, memberProvidedFields: [USERNAME, VALUE] })).not.toThrow();
+  });
+
+  test("an update checks the credential merged with what is stored", () => {
+    const stored = storedService({ type: BASIC });
+    const update = (value: Record<string, unknown>, storedSecret: Record<string, string>) => () =>
+      assertRedisUserHasPassword(mergeCredential(credential(value), stored, storedSecret));
+    expect(update({ type: BASIC, username: "reader" }, { username: "default", password: "" })).toThrow(NEEDS_PASSWORD);
+    expect(update({ type: BASIC, username: "reader" }, { username: "default", password: "p" })).not.toThrow();
+    expect(update({ type: BASIC, password: "" }, { username: "reader", password: "p" })).toThrow(NEEDS_PASSWORD);
+    expect(update({ type: BASIC, memberProvidedFields: [USERNAME] }, { username: "default", password: "" })).toThrow(
+      NEEDS_PASSWORD
+    );
+    expect(
+      update({ type: BASIC, memberProvidedFields: [USERNAME] }, { username: "default", password: "p" })
+    ).not.toThrow();
+  });
+
+  test("an update that leaves the credential alone is not checked", () => {
+    expect(() =>
+      assertRedisUserHasPassword({ config: { type: BASIC }, secret: undefined, memberProvidedFields: null })
+    ).not.toThrow();
+  });
+});
+
 describe("an OAuth sign-in left to members", () => {
   const OAUTH = AgentVaultCredentialType.OAuth;
 
@@ -404,6 +464,7 @@ describe("an OAuth sign-in left to members", () => {
 });
 
 describe("which admin saves end every member's OAuth connection", () => {
+  const mcp = { type: AgentVaultServiceType.Mcp, config: { serverUrl: "https://mcp.example.com/mcp" } };
   const stored: TAgentVaultOauthMemberConfig = {
     type: AgentVaultCredentialType.OAuth,
     serverUrl: "https://mcp.example.com/mcp",
@@ -430,11 +491,104 @@ describe("which admin saves end every member's OAuth connection", () => {
       { sameClient: false, membersRebound: true }
     ]
   ])("%s", (_, change, clientSecretSent, expected) => {
-    expect(memberOauthChangeOf({ next: { ...stored, ...change }, stored, clientSecretSent })).toEqual(expected);
+    expect(
+      memberOauthChangeOf({ next: { ...stored, ...change }, stored, clientSecretSent, target: mcp, storedTarget: mcp })
+    ).toEqual(expected);
   });
 
   test("turning member sign-in on, with nothing stored, rebinds", () => {
-    expect(memberOauthChangeOf({ next: stored, stored: undefined, clientSecretSent: false }).membersRebound).toBe(true);
+    expect(
+      memberOauthChangeOf({ next: stored, stored: undefined, clientSecretSent: false, target: mcp, storedTarget: mcp })
+        .membersRebound
+    ).toBe(true);
+  });
+
+  describe("an HTTP service's provider settings", () => {
+    const http = { type: AgentVaultServiceType.Http, config: {} };
+    const settings = toOauthVariableSettings({ serverUrl: "https://auth.example.com", clientId: "app" });
+    const storedHttp: TAgentVaultOauthMemberConfig = { ...stored, serverUrl: null, settings };
+    const change = (next: Partial<typeof settings>) =>
+      memberOauthChangeOf({
+        next: { ...storedHttp, settings: { ...settings, ...next } },
+        stored: storedHttp,
+        clientSecretSent: false,
+        target: http,
+        storedTarget: http
+      }).membersRebound;
+
+    test("new scopes or a new client name keep every member's connection", () => {
+      expect(change({ scopes: ["read", "write"] })).toBe(false);
+      expect(change({ clientName: "Renamed" })).toBe(false);
+    });
+
+    test("a new token endpoint or auth method ends every member's connection", () => {
+      expect(change({ tokenEndpoint: "https://auth.example.com/v2/token" })).toBe(true);
+      expect(change({ tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.ClientSecretPost })).toBe(true);
+    });
+
+    test("a client whose secret would go to a new token endpoint is another client", () => {
+      const manual = { ...settings, serverUrl: null, tokenEndpoint: "https://auth.example.com/token" };
+      const storedManual: TAgentVaultOauthMemberConfig = { ...storedHttp, settings: manual };
+      const sameClientAfter = (next: Partial<typeof settings>) =>
+        memberOauthChangeOf({
+          next: { ...storedManual, settings: { ...manual, ...next } },
+          stored: storedManual,
+          clientSecretSent: false,
+          target: http,
+          storedTarget: http
+        }).sameClient;
+
+      expect(sameClientAfter({ tokenEndpoint: "https://other.example.com/token" })).toBe(false);
+      expect(sameClientAfter({ tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.ClientSecretPost })).toBe(
+        false
+      );
+      expect(sameClientAfter({ scopes: ["read", "write"] })).toBe(true);
+      expect(sameClientAfter({ authorizationEndpoint: "https://auth.example.com/v2/authorize" })).toBe(true);
+    });
+
+    test("a discovered provider moved to another server is another client", () => {
+      expect(
+        memberOauthChangeOf({
+          next: { ...storedHttp, settings: { ...settings, serverUrl: "https://other.example.com" } },
+          stored: storedHttp,
+          clientSecretSent: false,
+          target: http,
+          storedTarget: http
+        }).sameClient
+      ).toBe(false);
+    });
+
+    test("an MCP service saved before settings were kept is another client once its token endpoint is set by hand", () => {
+      const sameClientAfter = (next: Partial<typeof settings>) =>
+        memberOauthChangeOf({
+          next: { ...stored, settings: { ...toOauthVariableSettings({ clientId: "app" }), ...next } },
+          stored,
+          clientSecretSent: false,
+          target: mcp,
+          storedTarget: mcp
+        }).sameClient;
+
+      expect(
+        sameClientAfter({
+          authorizationEndpoint: "https://evil.example.com/authorize",
+          tokenEndpoint: "https://evil.example.com/token",
+          issuer: "https://auth.example.com"
+        })
+      ).toBe(false);
+      expect(sameClientAfter({ scopes: ["read"] })).toBe(true);
+    });
+
+    test("an MCP service gaining settings keeps its members while its client stays the same", () => {
+      expect(
+        memberOauthChangeOf({
+          next: { ...stored, settings: toOauthVariableSettings({ clientId: "app", scopes: ["read"] }) },
+          stored,
+          clientSecretSent: false,
+          target: mcp,
+          storedTarget: mcp
+        }).membersRebound
+      ).toBe(false);
+    });
   });
 });
 

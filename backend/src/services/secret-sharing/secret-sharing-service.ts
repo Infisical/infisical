@@ -4,6 +4,7 @@ import { OrganizationActionScope, OrgMembershipStatus, TOrganizations, TSecretSh
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionSecretShareAction,
   OrgPermissionSubjects,
@@ -20,7 +21,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SecretSharingAccessType } from "@app/lib/types";
 
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TOrgAssetDALFactory } from "../org-asset/org-asset-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TSecretShareBrandConfig } from "../org/org-types";
@@ -49,7 +49,7 @@ type TSecretSharingServiceFactoryDep = {
   kmsRootKeyService: TKmsRootKeyService;
   smtpService: TSmtpService;
   licenseService: TLicenseService;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 export type TSecretSharingServiceFactory = ReturnType<typeof secretSharingServiceFactory>;
@@ -79,7 +79,7 @@ export const secretSharingServiceFactory = ({
   secretSharingDAL,
   orgAssetDAL,
   orgDAL,
-  identityDAL,
+  machineIdentityService,
   kmsRootKeyService,
   smtpService,
   userDAL,
@@ -261,8 +261,8 @@ export const secretSharingServiceFactory = ({
 
         displayUsername = user.username;
       } else if (actor.principal.type === ActorType.IDENTITY) {
-        const identity = await requestMemoize(requestMemoKeys.identityFindById(actor.principal.id), () =>
-          identityDAL.findById(actor.principal.id)
+        const identity = await requestMemoize(requestMemoKeys.identityFindById(actor.principal.id), async () =>
+          (await machineIdentityService.findById(actor.principal.id))?.toJSON()
         );
 
         if (!identity) {

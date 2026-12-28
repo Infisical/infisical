@@ -1,0 +1,11 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { z } from "zod";
+
+import { SettingsPage } from "./SettingsPage";
+
+export const Route = createFileRoute("/organizations/$orgId/secret-scanning/settings")({
+  component: SettingsPage,
+  validateSearch: zodValidator(z.object({ selectedTab: z.string().optional().catch(undefined) })),
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});

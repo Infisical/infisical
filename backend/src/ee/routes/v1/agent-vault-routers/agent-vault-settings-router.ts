@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { AgentVaultAccessState } from "@app/domains/agent-vault/agent-vault/ce/module";
 import {
+  AgentVaultAllowedAppsResponseSchema,
+  AgentVaultAllowedAppsUpdateSchema
+} from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-apps-schemas";
+import {
   AgentVaultSessionLogCorsProbeResponseSchema,
   AgentVaultSessionLogHealthResponseSchema,
   AgentVaultSessionLogSettingsResponseSchema,
@@ -113,6 +117,70 @@ export const registerAgentVaultSettingsRouter = async (server: FastifyZodProvide
       });
 
       return { settings, defaultStorage };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/allowed-apps",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "getAgentVaultAllowedApps",
+      description: "Gets which apps members can connect to the project through its MCP gateways",
+      tags: [ApiDocsTags.AgentVaultSettings],
+      querystring: z.object({ projectId: AgentVaultProjectIdSchema }),
+      response: { 200: AgentVaultAllowedAppsResponseSchema }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => ({
+      allowedApps: await server.services.agentVaultAllowedApps.getAllowedApps({
+        projectId: await resolveRequestedProjectId(req, req.query.projectId, "query"),
+        ctx: actorContext(req)
+      })
+    })
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/allowed-apps",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "updateAgentVaultAllowedApps",
+      description:
+        "Updates which apps members can connect to the project through its MCP gateways. Blocking an app disconnects its existing connections.",
+      tags: [ApiDocsTags.AgentVaultSettings],
+      querystring: z.object({ projectId: AgentVaultProjectIdSchema }),
+      body: AgentVaultAllowedAppsUpdateSchema,
+      response: { 200: AgentVaultAllowedAppsResponseSchema }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const projectId = await resolveRequestedProjectId(req, req.query.projectId, "query");
+      const { apps, allowOtherApps } = req.body;
+      const { allowedApps, changes, disconnectedAppSessionCount } =
+        await server.services.agentVaultAllowedApps.updateAllowedApps({
+          projectId,
+          ctx: actorContext(req),
+          apps,
+          allowOtherApps
+        });
+
+      // A save that flips nothing can still disconnect an app a pod on the previous release let sign in.
+      if (changes.apps || changes.allowOtherApps !== undefined || disconnectedAppSessionCount > 0) {
+        await server.services.auditLog.createAuditLog({
+          ...req.auditLogInfo,
+          orgId: req.actor.orgId,
+          projectId,
+          event: {
+            type: EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE,
+            metadata: { ...changes, disconnectedAppSessionCount }
+          }
+        });
+      }
+
+      return { allowedApps };
     }
   });
 

@@ -1,22 +1,28 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
 import cors from "@fastify/cors";
 import fastifyEtag from "@fastify/etag";
 import Fastify, { FastifyInstance } from "fastify";
-import { beforeAll, describe, expect, test } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { beforeAll, describe, expect, MockInstance, test, vi } from "vitest";
 import { z } from "zod";
 
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "./fastify-zod";
 import { fastifySwagger } from "./swagger";
 
-const buildServer = async ({ corsOrigin }: { corsOrigin?: string | string[] } = {}) => {
+const buildServer = async ({
+  corsOrigin,
+  prebuiltDir
+}: { corsOrigin?: string | string[]; prebuiltDir?: string } = {}) => {
   const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(fastifyEtag);
   if (corsOrigin) await app.register(cors, { credentials: true, origin: corsOrigin });
-  await app.register(fastifySwagger);
+  await app.register(fastifySwagger, { prebuiltDir });
 
   for (let i = 0; i < 40; i += 1) {
     app.route({
@@ -208,5 +214,73 @@ describe("OpenAPI spec routes", () => {
     expect(responses.every((res) => res.rawPayload.equals(responses[0].rawPayload))).toBe(true);
 
     await cold.close();
+  });
+});
+
+describe("OpenAPI spec routes with prebuilt spec files", () => {
+  const PREBUILT_JSON = '{"openapi":"3.0.3","paths":{"/prebuilt":{}}}';
+  const PREBUILT_YAML = "openapi: 3.0.3\npaths:\n  /prebuilt: {}\n";
+  const PREBUILT_SECRETS_JSON = '{"openapi":"3.0.3","paths":{"/prebuilt-secrets":{}}}';
+
+  let app: FastifyInstance;
+  let buildSpec: MockInstance<FastifyInstance["swagger"]>;
+
+  beforeAll(async () => {
+    const prebuiltDir = await mkdtemp(path.join(tmpdir(), "openapi-spec-"));
+    await mkdir(path.join(prebuiltDir, "tags"));
+    await Promise.all([
+      writeFile(path.join(prebuiltDir, "spec.json"), PREBUILT_JSON),
+      writeFile(path.join(prebuiltDir, "spec.yaml"), PREBUILT_YAML),
+      writeFile(path.join(prebuiltDir, "tags", "secrets.json"), PREBUILT_SECRETS_JSON)
+    ]);
+
+    app = await buildServer({ prebuiltDir });
+    buildSpec = vi.spyOn(app, "swagger");
+
+    return async () => {
+      await app.close();
+      await rm(prebuiltDir, { recursive: true });
+    };
+  });
+
+  test("serves the json file's bytes", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/docs/json" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(res.body).toBe(PREBUILT_JSON);
+  });
+
+  test("serves the yaml file's bytes", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/docs/yaml" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("application/x-yaml");
+    expect(res.body).toBe(PREBUILT_YAML);
+  });
+
+  test("serves the tag's file for a tagged request", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/docs/json?tag=secrets" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(PREBUILT_SECRETS_JSON);
+  });
+
+  test("compresses the file's bytes for a client that accepts it", async () => {
+    const br = await app.inject({ method: "GET", url: "/api/docs/json", headers: { "accept-encoding": "br" } });
+    const gzip = await app.inject({ method: "GET", url: "/api/docs/json", headers: { "accept-encoding": "gzip" } });
+
+    expect(br.headers["content-encoding"]).toBe("br");
+    expect(brotliDecompressSync(br.rawPayload).toString("utf8")).toBe(PREBUILT_JSON);
+    expect(gzip.headers["content-encoding"]).toBe("gzip");
+    expect(gunzipSync(gzip.rawPayload).toString("utf8")).toBe(PREBUILT_JSON);
+  });
+
+  test("never builds the spec from the routes", async () => {
+    await app.inject({ method: "GET", url: "/api/docs/json" });
+    await app.inject({ method: "GET", url: "/api/docs/yaml" });
+    await app.inject({ method: "GET", url: "/api/docs/json?tag=secrets" });
+
+    expect(buildSpec).not.toHaveBeenCalled();
   });
 });

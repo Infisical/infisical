@@ -136,22 +136,28 @@ export const agentVaultHookDALFactory = (db: TDbClient) => {
   };
 
   /** The project's services using each hook, by name: only those in accessBundleIds, or every one when it's null. */
+  // The services using these hooks that the reader reaches: through a bundle in accessBundleIds or a grant in
+  // grantedServiceIds, or every one when accessBundleIds is null.
   const findUsedBy = async (
     hookIds: string[],
-    accessBundleIds: string[] | null,
+    { accessBundleIds, grantedServiceIds }: { accessBundleIds: string[] | null; grantedServiceIds: string[] | null },
     tx?: Knex
   ): Promise<Map<string, THookServiceRef[]>> => {
     const usedBy = new Map<string, THookServiceRef[]>();
-    if (!hookIds.length || accessBundleIds?.length === 0) return usedBy;
+    if (!hookIds.length || (accessBundleIds?.length === 0 && !grantedServiceIds?.length)) return usedBy;
     try {
       const query = (tx || db)(SERVICE).whereIn("hookId", hookIds).whereNull("sessionId");
       if (accessBundleIds) {
-        void query.whereExists((qb) => {
-          void qb
-            .select(db.raw("1"))
-            .from(TableName.AgentVaultAccessBundleService)
-            .whereRaw(`??."serviceId" = ??.id`, [TableName.AgentVaultAccessBundleService, SERVICE])
-            .whereIn(`${TableName.AgentVaultAccessBundleService}.accessBundleId`, accessBundleIds);
+        void query.where((reached) => {
+          void reached
+            .whereExists((qb) => {
+              void qb
+                .select(db.raw("1"))
+                .from(TableName.AgentVaultAccessBundleService)
+                .whereRaw(`??."serviceId" = ??.id`, [TableName.AgentVaultAccessBundleService, SERVICE])
+                .whereIn(`${TableName.AgentVaultAccessBundleService}.accessBundleId`, accessBundleIds);
+            })
+            .orWhereIn(`${SERVICE}.id`, grantedServiceIds ?? []);
         });
       }
       const rows = (await query

@@ -5,6 +5,7 @@ import * as pkijs from "pkijs";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { pqcNameToOid } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError } from "@app/lib/errors";
+import { toArrayBuffer } from "@app/lib/fn";
 import { TCaSigner } from "@app/services/certificate-authority/ca-signer";
 
 import {
@@ -30,8 +31,6 @@ const ECDSA_SIGNATURE_OID_BY_HASH: Record<string, string> = {
   "SHA-384": "1.2.840.10045.4.3.3",
   "SHA-512": "1.2.840.10045.4.3.4"
 };
-
-const toArrayBuffer = (view: Uint8Array): ArrayBuffer => new Uint8Array(view).buffer;
 
 export const normalizeSerialNumber = (hex: string): string => {
   let out = hex.toLowerCase();

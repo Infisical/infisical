@@ -1,0 +1,44 @@
+---
+title: "Encrypt data"
+description: "Encrypt data with a KMS key from the Go SDK."
+---
+
+`client.Kms().EncryptData()` encrypts data with an encryption key in a [KMS](/documentation/platform/kms/overview) project.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsEncryptDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyId" type="string" required>
+      The ID of an encryption key.
+    </ResponseField>
+    <ResponseField name="Plaintext" type="string" required>
+      The data to encrypt. The SDK encodes it in base64 for you.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="ciphertext" type="string">
+  The encrypted data, which [`DecryptData`](/sdks/languages/go/kms/decrypt) takes.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+ciphertext, err := client.Kms().EncryptData(infisical.KmsEncryptDataOptions{
+	KeyId:     "<key-id>",
+	Plaintext: "4242 4242 4242 4242",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"vnHhD3Lr7tYx0Q2Jm8hZbW5pK1cRf4sNq9aUeO6gT3yVdXlB0iEwCjM7zPkHuGs"
+```
+
+</ResponseExample>

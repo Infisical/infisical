@@ -5,6 +5,17 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
 - A scan's `trigger` (`SecretScanningScanTrigger`) records what started it, separate from `type` (`historical` /
   `realtime`). `metadata` (jsonb) holds trigger-specific data, is parsed by trigger, and is never returned raw by
   the API.
+- Queueing a full scan never calls the provider. `queueDataSourceFullScan` runs in the request and reads only the
+  data source's own resources, because listing everything a connection can access (`listRawResources`) outlasts the
+  request timeout on a large account. The scan job asks the provider for its one resource (`getResourceName`): it
+  saves a rename there. For a scan queued from the data source's resources (`trigger` manual or resources-added) the
+  job passes `applyListFilters`, and `getResourceName` then returns nothing for a resource `listRawResources` would
+  leave out (GitLab: archived, outside the group, the user is no longer a member, or not the single project the data
+  source is configured for), so the job closes the scan
+  without a clone, a retry or an alert. Keep the two in step: a filter added to a provider's list belongs in its
+  `getResourceName` too. Don't take a lookup that succeeds as proof the resource is in scope: a GitHub installation
+  token reads every public repository, so the GitHub lookup also checks the repository's installation. The first scan of a resource a push added runs without those filters, because a GitLab group
+  webhook also delivers subgroup projects, which the group's project list leaves out.
 - `secret-scanning-v2-queue.ts` stays provider-agnostic. Provider behavior goes behind optional hooks on the data
   source factory (`getRealtimeScanReport` / `getScanReport` for reporting a scan back, `processEvent` for webhook
   events beyond pushes), never behind a provider check in the queue.
@@ -17,6 +28,32 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
+- A PR check skips the commits its previous check listed (`previousScan` on the payload, loaded by
+  `findPreviousPullRequestScan` before the check run is created). On a push that's our check on the pull request's
+  previous head (the webhook's `before`), found through GitHub; on a re-run or Skip, the scan of the check re-run.
+  Don't find it by querying scan `metadata`, which has no index and grows with every check. `completeDiffScan` adds the locations that
+  check matched in them (`covered`, from the `fingerprints` it saved) to what the scan matched, so the check and its
+  `findingIds` still cover the whole pull request. Decide coverage from the previous check's own list
+  (`previousBase...previousHead`), never from what the previous head reaches: a commit that was on the old base joins
+  the pull request when its base changes, unscanned. Carry only the locations the previous check matched, never every
+  location saved at a covered commit, or a value allowlisted since comes back. It builds on a check only if that one
+  scanned every commit it listed (`isComplete`) with the same
+  scanner version, merge commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't list
+  the previous check's commits, it scans the whole pull request. Anything new that changes a scan's result belongs in
+  that digest. A rebase or force push needs no special case: rewritten commits have new SHAs, so they're scanned.
+- Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
+  scanned: scanning new commits may have been off then, or the repository not yet in the data source.
+- Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in
+  `SecretScanningSharedConfigSchema`, which each type's config schema extends, and every key needs a default. Read
+  them only through `getSecretScanningSharedConfig`: rows saved before a key existed don't have it, and the typed
+  `dataSource.config` would claim they do. An update replaces the whole config, so a frontend control that changes
+  one key sends the rest of the config unchanged.
+- `config.isScanMergeCommitsEnabled` off skips commits with more than one parent in every realtime scan. Check parents
+  before fetching a commit's diff (PR scans read them from the compare response; push payloads don't carry them,
+  so GitHub reads the first `getCommit` page and GitLab and Bitbucket look the commit up), since a merge's diff
+  against its first parent is everything the merged branch changed. A PR check reports skipped merges but never
+  goes `neutral` for them, since they are the data source's setting, not an API limit. Full scans already skip
+  merge diffs, because `git log -p` shows none.
 - Fork PRs aren't scanned: they get a `skipped` check under the same name, unless the commit already has one of
   our checks (checks belong to the commit, so it would replace a real result).
 
@@ -73,7 +110,7 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   whole finding, in every resource.
 - A finding's `resources` (API) lists every resource it was found in, the one a list was filtered by (or its scan's)
   first, so links from a resource's alert or check open on that resource.
-- Notifications are alerts on the shared alert module (`secret-scanning.data-source` provider), bound to one data
+- Notifications are alerts on the Alerting domain (`secret-scanning.data-source` provider), bound to one data
   source each: never send email or in-app notifications from this module. A scan emits `secrets-detected` or
   `scan-failed` (`secret-scanning-v2-events.ts`) with its data source as the `resourceId`, in the transaction that
   closes it, guarded on the status update matching, so a scan the reaper already closed emits nothing.

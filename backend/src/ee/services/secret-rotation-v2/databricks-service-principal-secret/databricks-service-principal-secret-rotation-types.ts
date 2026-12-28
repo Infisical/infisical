@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TDatabricksConnection } from "@app/services/app-connection/databricks/databricks-connection-types";
+import { TDatabricksConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateDatabricksServicePrincipalSecretRotationSchema,

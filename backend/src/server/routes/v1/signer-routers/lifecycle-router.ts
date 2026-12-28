@@ -98,6 +98,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
                 role: z.string().min(1)
               })
             )
+            .max(100)
             .optional(),
           approvalPolicy: ApprovalPolicyBodySchema.optional()
         })

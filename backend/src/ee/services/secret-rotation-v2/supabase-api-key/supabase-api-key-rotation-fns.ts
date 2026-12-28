@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { SupabaseClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -10,10 +11,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
-import {
-  getSupabaseAuthHeaders,
-  getSupabaseInstanceUrl
-} from "@app/services/app-connection/supabase/supabase-connection-public-client";
 
 import { SupabaseApiKeyType } from "./supabase-api-key-rotation-schemas";
 import {
@@ -52,9 +49,11 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
     orgId: connection.orgId
   };
 
+  const supabaseClient = new SupabaseClient(connectionConfig);
+
   const $createApiKey = async () => {
-    const baseUrl = await getSupabaseInstanceUrl(connectionConfig);
-    const headers = getSupabaseAuthHeaders(connectionConfig);
+    const baseUrl = await supabaseClient.getInstanceUrl();
+    const headers = supabaseClient.authHeaders();
 
     try {
       const { data } = await safeRequest.post<TSupabaseApiKeyCreateResponse>(
@@ -89,8 +88,8 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
   };
 
   const $deleteApiKey = async (keyId: string) => {
-    const baseUrl = await getSupabaseInstanceUrl(connectionConfig);
-    const headers = getSupabaseAuthHeaders(connectionConfig);
+    const baseUrl = await supabaseClient.getInstanceUrl();
+    const headers = supabaseClient.authHeaders();
 
     try {
       await safeRequest.delete(
@@ -152,7 +151,7 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
     TSupabaseApiKeyRotationGeneratedCredentials
   > = async ({ apiKey }) => {
     const projectUrl = connection.credentials.instanceUrl
-      ? await getSupabaseInstanceUrl(connectionConfig)
+      ? await supabaseClient.getInstanceUrl()
       : `https://${projectRef}.supabase.co`;
 
     await blockLocalAndPrivateIpAddresses(projectUrl);

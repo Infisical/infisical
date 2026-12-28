@@ -1,28 +1,26 @@
-import { auditLogStreamOutboxTuning } from "e2e-test/fakes/audit-log-stream-outbox-constants";
-import { eventOutbox } from "e2e-test/fakes/events-module";
+import { OrgMembershipRole } from "@app/db/schemas";
+import {
+  AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
+  AUDIT_LOG_STREAM_RESOURCE_TYPE
+} from "@app/domains/platform/audit-log-storage/ee/services/helpers/stream-delivery-events";
+
+import { streamDeliveryLimits } from "e2e-test/fakes/stream-delivery-limits";
 import { createFakeWebhookServer, TFakeWebhookServer } from "e2e-test/fakes/webhook-destination";
 import { TTestSmtpService } from "e2e-test/mocks/smtp";
-import { createAlert } from "e2e-test/testUtils/alerts";
+import { createAlert, drainAlertEvents } from "e2e-test/testUtils/alerts";
 import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
 import { pollUntil } from "e2e-test/testUtils/poll";
 import { createSecretV2 } from "e2e-test/testUtils/secrets";
 import { addUserMembership, createUser, deleteUsers } from "e2e-test/testUtils/users";
 
-import { OrgMembershipRole } from "@app/db/schemas";
-import {
-  AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
-  AUDIT_LOG_STREAM_RESOURCE_TYPE
-} from "@app/ee/services/audit-log-stream/audit-log-stream-events";
-import { ALERT_EVENT_CONSUMER } from "@app/services/alert/alert-event-consumer";
-
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
 
 // The one end-to-end check that a stream which cannot deliver ends in a notification. It goes
 // through the public API from stream creation to the alert email; the edge cases (rollback,
-// repeat failures, recovery) are covered in audit-log-stream-outbox.integration.spec.ts.
+// repeat failures, recovery) are covered in Audit Log Storage's stream-delivery/service.integration-test.ts.
 //
-// The debounce and retry limit are shortened by a fake (see fakes/audit-log-stream-outbox-constants.ts)
+// The debounce and retry limit are shortened by a fake (see fakes/stream-delivery-limits.ts)
 // so the first failed delivery exhausts the row, instead of waiting out five backed-off attempts.
 describe("Audit log stream failure alert", () => {
   let orgId: string;
@@ -39,7 +37,7 @@ describe("Audit log stream failure alert", () => {
       auditLogsRetentionDays: 30,
       auditLogStreams: true
     });
-    auditLogStreamOutboxTuning.set({ flushDebounceMs: 1_000, maxAttempts: 1 });
+    streamDeliveryLimits.set({ flushDebounceMs: 1_000, maxAttempts: 1 });
     streamReceiver = await createFakeWebhookServer();
     ({ orgId, projectId, authToken, cleanup } = await createIsolatedOrgAndProject("audit-log-stream-failure-alert"));
     recipient = await createUser("stream-alert-recipient");
@@ -50,7 +48,7 @@ describe("Audit log stream failure alert", () => {
     await cleanup();
     await deleteUsers([recipient.userId]);
     await streamReceiver.stop();
-    auditLogStreamOutboxTuning.reset();
+    streamDeliveryLimits.reset();
     restoreLicense();
   });
 
@@ -99,7 +97,7 @@ describe("Audit log stream failure alert", () => {
     const [email] = await pollUntil({
       describe: "the delivery-failed alert email",
       read: async () => {
-        await eventOutbox.drain(ALERT_EVENT_CONSUMER);
+        await drainAlertEvents();
         return smtp()
           .getEmails()
           .filter((mail) => JSON.stringify(mail.substitutions).includes(streamId));

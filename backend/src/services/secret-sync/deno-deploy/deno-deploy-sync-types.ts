@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TDenoDeployConnection } from "@app/services/app-connection/deno-deploy";
+import { TDenoDeployConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { DenoDeploySyncContext } from "./deno-deploy-sync-enums";
 import {

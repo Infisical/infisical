@@ -1,8 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { PasswordRequirementsSchema } from "@app/ee/services/secret-rotation-v2/shared/general/password-requirements-schema";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 import { patternsStringSchema } from "../pam/pam-policies";
@@ -54,9 +54,19 @@ export const PamRecordingAzureBlobConfigSchema = z.object({
     .optional()
 });
 
+// Input-only bounds: stored settings are re-parsed with PamRecordingS3ConfigSchema.
+const PamRecordingS3ConfigInputSchema = PamRecordingS3ConfigSchema.extend({
+  bucket: z.string().trim().min(1).max(63, "Bucket name cannot exceed 63 characters"),
+  keyPrefix: z.string().trim().max(512, "Key prefix cannot exceed 512 characters").optional()
+});
+
 export const PamAccountSettingsOverridesSchema = z.object({
   recordingS3Config: PamRecordingS3ConfigSchema.optional(),
   recordingAzureBlobConfig: PamRecordingAzureBlobConfigSchema.optional()
+});
+
+export const PamAccountSettingsOverridesInputSchema = PamAccountSettingsOverridesSchema.extend({
+  recordingS3Config: PamRecordingS3ConfigInputSchema.optional()
 });
 
 export const PamTemplateSettingsSchema = z.object({
@@ -72,6 +82,7 @@ export const PamTemplateSettingsSchema = z.object({
 });
 
 export const PamTemplateSettingsInputSchema = PamTemplateSettingsSchema.extend({
+  recordingS3Config: PamRecordingS3ConfigInputSchema.optional(),
   sessionLogMaskingPatterns: patternsStringSchema().optional(),
   sessionLogMaskingBuiltInDetection: z.boolean().optional()
 });

@@ -1,7 +1,7 @@
 import z from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
   BaseSecretSyncSchema,
   GenericCreateSecretSyncFieldsSchema,
@@ -73,7 +73,7 @@ export const UpdateGcpSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const GcpSyncListItemSchema = z
   .object({
     name: z.literal("GCP Secret Manager"),
-    connection: z.literal(AppConnection.GCP),
+    connection: z.literal(AppConnectionProvider.GCP),
     destination: z.literal(SecretSync.GCPSecretManager),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

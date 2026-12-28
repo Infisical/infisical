@@ -57,7 +57,7 @@ export const agentVaultHeaderPrefixSchema = z
   .trim()
   .max(64)
   .regex(AGENT_VAULT_NO_CONTROL_CHARS_RE, AGENT_VAULT_NO_CONTROL_CHARS_MESSAGE)
-  .refine(hasNoDoubleBraces, "A prefix can't contain {{ or }}. Put a variable reference in the value instead.");
+  .refine(hasNoDoubleBraces, "A prefix can't contain {{ or }}.");
 
 // For every field a variable can be used in, so a mistyped reference fails the save, not the request.
 export const acceptsVariableReferences = (schema: z.ZodString) =>

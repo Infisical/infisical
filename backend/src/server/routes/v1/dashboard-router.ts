@@ -17,6 +17,7 @@ import { SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import {
   booleanSchema,
@@ -227,7 +228,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeProxiedServices: z
           .boolean()
           .default(true)
-          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices)
+          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices),
+        includeImportDetails: z.boolean().default(false).describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeImportDetails)
       }),
       response: {
         200: z.object({
@@ -280,7 +282,11 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
               }),
               sourceProjectName: z.string().optional(),
               environment: z.string(),
-              isAccessRevoked: z.boolean()
+              isAccessRevoked: z.boolean(),
+              isSourceMissing: z.boolean().optional(),
+              isReplicationRunning: z.boolean().optional(),
+              hasNestedImports: z.boolean().optional(),
+              importedSecretCount: z.number().int().optional()
             })
             .array()
             .optional(),
@@ -359,6 +365,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeSecretRotations,
         includeHoneyTokens,
         includeProxiedServices,
+        includeImportDetails,
         environments
       } = req.body;
 
@@ -436,7 +443,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
             path: secretPath,
             // search: removing because this prevents searching imported secrets which are fetched separately client side
             limit: remainingLimit,
-            offset: adjustedOffset
+            offset: adjustedOffset,
+            includeImportDetails
           });
 
           await server.services.auditLog.createAuditLog({
@@ -2027,6 +2035,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
     config: {
       rateLimit: secretsLimit
     },
+    serializerCompiler: fastJsonSerializerCompiler,
     schema: {
       operationId: "getSecretImports",
       querystring: z.object({

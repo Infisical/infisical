@@ -1,0 +1,56 @@
+---
+title: "Update an access bundle"
+description: "Rename an Agent Vault access bundle with the Go SDK."
+---
+
+`client.AgentVault().AccessBundles().Update()` changes an [access bundle's](/documentation/platform/agent-vault/access-bundles) name or description. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+The values that you don't set stay as they are.
+
+## Parameters
+
+<ResponseField name="accessBundleID" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultUpdateAccessBundleOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Name" type="*string">
+      The new name of the access bundle.
+    </ResponseField>
+    <ResponseField name="Description" type="*string">
+      The new description, or a pointer to an empty string to remove the description.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="accessBundle" type="infisical.AgentVaultAccessBundle">
+  The updated access bundle.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+accessBundle, err := client.AgentVault().AccessBundles().Update("<access-bundle-id>", infisical.AgentVaultUpdateAccessBundleOptions{
+	Name:        infisical.StringPtr("release-tools"),            // Optional
+	Description: infisical.StringPtr("Release and deploy tools"), // Optional
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+  "name": "release-tools",
+  "description": "Release and deploy tools",
+  "createdAt": "2026-12-02T12:30:00Z",
+  "updatedAt": "2026-12-02T12:36:15Z"
+}
+```
+
+</ResponseExample>

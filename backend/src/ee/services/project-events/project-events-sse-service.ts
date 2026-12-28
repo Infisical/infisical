@@ -29,6 +29,7 @@ const HEARTBEAT_INTERVAL = 60 * 1000; // 60 seconds
 const PING_INTERVAL = 15 * 1000; // 15 seconds
 const MAX_CONNECTIONS_PER_PROJECT = 100;
 const CONNECTION_TTL_SECONDS = KeyStoreTtls.ProjectSSEConnectionTtlSeconds;
+const CONNECTION_CAP_MESSAGE = `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`;
 
 // Map mutation type to permission action
 const MutationTypeToAction: Record<ProjectEvents, ProjectPermissionSecretEventActions> = {
@@ -99,55 +100,45 @@ export const projectEventsSSEServiceFactory = ({
   >();
 
   // Connection management functions for rate limiting
-  const $registerConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
-    await keyStore.listPush(set, connectionId);
-  };
+  const $claimConnection = (projectId: string, connectionId: string) =>
+    keyStore.claimSortedSetSlot(
+      KeyStorePrefixes.ProjectSSEConnectionSlots(projectId),
+      connectionId,
+      MAX_CONNECTIONS_PER_PROJECT,
+      CONNECTION_TTL_SECONDS
+    );
 
-  const $refreshConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
+  // Claims again instead of just bumping the expiry, so a stream whose slot got lost (key expired during a Redis
+  // outage, evicted) gets counted again, or closed if the project filled up meanwhile.
+  const $renewConnection = async (connectionId: string): Promise<void> => {
+    const entry = clients.get(connectionId);
+    if (!entry) return;
+    try {
+      if (!(await $claimConnection(entry.opts.projectId, connectionId))) {
+        entry.send({ type: "error", data: { message: CONNECTION_CAP_MESSAGE } });
+        entry.client.close();
+      }
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to renew SSE connection slot [projectId=${entry.opts.projectId}] [connectionId=${connectionId}]`
+      );
+    }
   };
 
   const $removeConnection = async (projectId: string, connectionId: string): Promise<void> => {
     try {
-      const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-      const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-      await keyStore.listRemove(set, 0, connectionId);
-      await keyStore.deleteItem(key);
+      await keyStore.releaseSortedSetSlot(KeyStorePrefixes.ProjectSSEConnectionSlots(projectId), connectionId);
     } catch (error) {
       logger.error(error, "Failed to remove SSE connection from keystore");
     }
   };
 
-  const getActiveConnectionsCountFromKeyStore = async (projectId: string): Promise<number> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const connections = await keyStore.listRange(set, 0, -1);
-
-    if (connections.length === 0) {
-      return 0;
-    }
-
-    // Check which connections are alive (have valid TTL keys)
-    const keys = connections.map((c) => KeyStorePrefixes.ProjectSSEConnection(projectId, c));
-    const values = await keyStore.getItems(keys);
-
-    // Clean up stale connections (crashed servers - expired TTL keys)
-    const staleConnections = connections.filter((_, i) => values[i] === null);
-    for await (const staleConnection of staleConnections) {
-      await keyStore.listRemove(set, 0, staleConnection);
-    }
-
-    return connections.length - staleConnections.length;
-  };
-
   // Heartbeat interval to keep connections alive
   const heartbeatInterval = setInterval(() => {
-    for (const [clientId, { client, opts }] of clients) {
+    for (const [clientId, { client }] of clients) {
       if (!client.stream.closed) {
-        void $refreshConnection(opts.projectId, clientId);
+        void $renewConnection(clientId);
       }
     }
   }, HEARTBEAT_INTERVAL);
@@ -313,26 +304,8 @@ export const projectEventsSSEServiceFactory = ({
       });
     }
 
-    const lock = await keyStore
-      .acquireLock([KeyStorePrefixes.ProjectSSEConnectionsLockoutKey(opts.projectId)], 5000, {
-        retryCount: -1,
-        retryDelay: 200,
-        retryJitter: 50
-      })
-      .catch(() => null);
-    try {
-      // Rate limit check
-      const activeCount = await getActiveConnectionsCountFromKeyStore(opts.projectId);
-      if (activeCount >= MAX_CONNECTIONS_PER_PROJECT) {
-        throw new RateLimitError({
-          message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
-        });
-      }
-
-      // Register connection in keystore
-      await $registerConnection(opts.projectId, id);
-    } finally {
-      await lock?.release();
+    if (!(await $claimConnection(opts.projectId, id))) {
+      throw new RateLimitError({ message: CONNECTION_CAP_MESSAGE });
     }
 
     // Create the readable stream

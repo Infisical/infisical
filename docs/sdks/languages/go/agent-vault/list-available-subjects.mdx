@@ -1,0 +1,88 @@
+---
+title: "List available users and groups"
+description: "List who a machine identity's delegation can cover with the Go SDK."
+---
+
+`client.AgentVault().Delegations().ListAvailableSubjects()` lists the users and groups in the Agent Vault project that you can add to a machine identity's delegation. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="machineIdentityID" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultListAvailableDelegationSubjectsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list users and groups from.
+    </ResponseField>
+    <ResponseField name="ActorType" type="infisical.AgentVaultMemberType">
+      `AgentVaultMemberTypeUser` to list only users, or `AgentVaultMemberTypeGroup` to list only groups. Defaults to listing both.
+    </ResponseField>
+    <ResponseField name="Search" type="string">
+      Text to find in user names, usernames, email addresses, and group names.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="20">
+      The maximum number of users and groups to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of users and groups to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultListMembersResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Members" type="[]infisical.AgentVaultMember">
+      The matching users and groups, up to `Limit` of them.
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching users and groups.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Delegations().ListAvailableSubjects("<machine-identity-id>", infisical.AgentVaultListAvailableDelegationSubjectsOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+```go Users only
+result, err := client.AgentVault().Delegations().ListAvailableSubjects("<machine-identity-id>", infisical.AgentVaultListAvailableDelegationSubjectsOptions{
+	ProjectID: "<project-id>",
+	ActorType: infisical.AgentVaultMemberTypeUser,
+	Search:    "jsmith",
+	Limit:     20,
+	Offset:    0,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "role": "member",
+      "isActive": true,
+      "addedAt": "2026-11-10T16:05:00Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

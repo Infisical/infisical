@@ -69,11 +69,11 @@ type TFindAccessBundlesDTO = {
   offset: number;
 };
 
-const grantScope = (projectId: string, accessBundleId?: string) => ({
+const grantScope = (projectId: string, resource?: { resourceType: ResourceType; resourceId: string }) => ({
   scope: RESOURCE_SCOPE,
   scopeProjectId: projectId,
-  scopeResourceType: ResourceType.AgentVaultAccessBundle,
-  ...(accessBundleId ? { scopeResourceId: accessBundleId } : {})
+  scopeResourceType: resource?.resourceType ?? ResourceType.AgentVaultAccessBundle,
+  ...(resource ? { scopeResourceId: resource.resourceId } : {})
 });
 
 export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
@@ -252,11 +252,13 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Who holds a grant on one bundle, service or skill.
   const findMembers = async (
     {
       projectId,
       orgId,
-      accessBundleId,
+      resourceType,
+      resourceId,
       actorType,
       search,
       limit,
@@ -264,7 +266,8 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
     }: {
       projectId: string;
       orgId: string;
-      accessBundleId: string;
+      resourceType: ResourceType;
+      resourceId: string;
       actorType?: AgentVaultMemberType;
       search?: string;
       limit: number;
@@ -277,7 +280,7 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
 
       const applyFilters = (query: Knex.QueryBuilder) => {
         void query
-          .where({ ...grantScope(projectId, accessBundleId), isActive: true })
+          .where({ ...grantScope(projectId, { resourceType, resourceId }), isActive: true })
           .leftJoin(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
           .leftJoin(TableName.Identity, `${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`)
           .leftJoin(TableName.Groups, `${TableName.Membership}.actorGroupId`, `${TableName.Groups}.id`);

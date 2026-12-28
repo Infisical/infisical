@@ -1,6 +1,7 @@
 package github
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/infra/fakenet"
@@ -66,3 +67,23 @@ func RepoSecret(repo, name, value string) any {
 
 // Login sets what GET /user reports.
 func Login(login string) any { return Account{Login: login} }
+
+// Repository is what a repository holds beyond its secrets. Nil when nothing seeded or touched it.
+func (cp *ControlPlane) Repository(tt *testing.T, full string) *Repo {
+	tt.Helper()
+	return cp.State(tt).Repos[full]
+}
+
+// RepoAt seeds a repository whose branch is at a commit, with the files every archive of it holds.
+func RepoAt(repo, branch, sha string, files map[string]string) any {
+	return Account{Repos: map[string]*Repo{
+		repo: {Branches: map[string]Commit{branch: {SHA: sha, Message: "commit " + sha[:7]}}, Files: files},
+	}}
+}
+
+// PullRequestAt seeds a pull request whose head is at a commit.
+func PullRequestAt(repo string, number int, sha string) any {
+	return Account{Repos: map[string]*Repo{
+		repo: {PullRequests: map[string]Commit{strconv.Itoa(number): {SHA: sha}}},
+	}}
+}

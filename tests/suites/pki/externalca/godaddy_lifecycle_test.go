@@ -122,3 +122,29 @@ func TestGoDaddyCA_Lifecycle(t *testing.T) {
 		require.Equal(t, "REVOKED", gd.State(t).Certificates[godaddyID].Status)
 	})
 }
+
+func TestGoDaddyCA_Order(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should fail the request without retrying the order when GoDaddy answers 503", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, gd := pki.NewGoDaddyCA(t, proj)
+		gd.Fail(t, http.MethodPost, "/v1/certificates", http.StatusServiceUnavailable, fakenet.Times(1))
+		o := newOrderIssuer(t, proj, ca)
+
+		// Action
+		got := o.Settled(t, o.order(t, pki.ServerCertificate("www."+id.Short()+".godaddy.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Contains(t, *got.JSON200.ErrorMessage, "check the certificate in your GoDaddy account")
+		require.Equal(t, 1, gd.Received(t, http.MethodPost, "/v1/certificates"))
+		require.Empty(t, gd.State(t).Certificates)
+	})
+}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -64,7 +64,7 @@ export const UpdateDenoDeploySyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const DenoDeploySyncListItemSchema = z
   .object({
     name: z.literal("Deno Deploy"),
-    connection: z.literal(AppConnection.DenoDeploy),
+    connection: z.literal(AppConnectionProvider.DenoDeploy),
     destination: z.literal(SecretSync.DenoDeploy),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -4,6 +4,8 @@ sidebarTitle: "Chef"
 description: "Distribute certificates via Chef data bags."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Store certificates in Chef data bags for distribution to nodes via Chef Infra. Certificates are stored as data bag items with customizable field names.
 
 <Info>
@@ -49,7 +51,7 @@ Store certificates in Chef data bags for distribution to nodes via Chef Infra. C
 
         <Tip>
             Certificates are stored as data bag items:
-            ```json
+            ```json inline
             {
               "id": "certificate-item-name",
               "certificate": "-----BEGIN CERTIFICATE-----\n...",
@@ -224,7 +226,7 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AWS Certificate Manager" icon="aws" iconType="brands" href="/documentation/platform/pki/applications/certificate-syncs/aws-certificate-manager">
     Import certificates into ACM for AWS services.
   </Card>
@@ -237,4 +239,4 @@ To manually sync certificates, use the [Sync Certificates](/api-reference/endpoi
   <Card title="Other Sync Destinations" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     View all supported sync destinations.
   </Card>
-</CardGroup>
+</Columns>

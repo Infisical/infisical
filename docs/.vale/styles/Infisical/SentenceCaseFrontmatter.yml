@@ -9,3 +9,10 @@ match: $sentence
 threshold: 1.0
 indicators:
   - ':'
+# Vale tokenizes a vocabulary term without the colon after it, so the word
+# that follows looks mid-sentence: `Quickstart: Add a service` is reported
+# because `quickstart` is in the vocabulary. Matching `Word: Word` as one
+# token keeps the colon. `(?-i:...)` is needed because Vale makes exception
+# patterns case-insensitive, and without it `Step 1: add` would pass too.
+exceptions:
+  - '[\p{L}\p{N}][\p{L}\p{N}.-]*: (?-i:[\p{Lu}\p{N}])[\p{L}\p{N}-]*'

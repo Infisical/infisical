@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOnaConnection } from "@app/services/app-connection/ona";
+import { TOnaConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateOnaSyncSchema, OnaSyncListItemSchema, OnaSyncSchema } from "./ona-sync-schemas";
 

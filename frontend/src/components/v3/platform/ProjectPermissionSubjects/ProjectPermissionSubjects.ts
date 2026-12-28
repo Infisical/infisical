@@ -71,7 +71,8 @@ export const ProjectPermissionSubjectFamily = {
   CertificateManager: "certificate-manager",
   Kms: "kms",
   SecretScanning: "secret-scanning",
-  AgentVault: "agent-vault"
+  AgentVault: "agent-vault",
+  InfraManager: "infra-management"
 } as const;
 
 export type ProjectPermissionSubjectFamily =
@@ -165,6 +166,8 @@ const scanning = (Icon: LucideIcon) => present(ProjectPermissionSubjectFamily.Se
 
 const agentVault = (Icon: LucideIcon) => present(ProjectPermissionSubjectFamily.AgentVault, Icon);
 
+const iac = (Icon: LucideIcon) => present(ProjectPermissionSubjectFamily.InfraManager, Icon);
+
 export const PROJECT_PERMISSION_SUBJECT_PRESENTATION = {
   [ProjectPermissionSub.Secrets]: smResource(KeyIcon, PERMISSION_SUBJECT_SECRET_COLOR),
   [ProjectPermissionSub.SecretFolders]: smResource(FolderIcon, PERMISSION_SUBJECT_FOLDER_COLOR),
@@ -236,7 +239,11 @@ export const PROJECT_PERMISSION_SUBJECT_PRESENTATION = {
   [ProjectPermissionSub.AgentVaultProxies]: agentVault(RouteIcon),
   [ProjectPermissionSub.AgentVaultSkills]: agentVault(BookOpenTextIcon),
   [ProjectPermissionSub.AgentVaultVariables]: agentVault(BracesIcon),
-  [ProjectPermissionSub.AgentVaultHooks]: agentVault(WebhookIcon)
+  [ProjectPermissionSub.AgentVaultHooks]: agentVault(WebhookIcon),
+  [ProjectPermissionSub.IacRuns]: iac(ListChecksIcon),
+  [ProjectPermissionSub.IacVariables]: iac(BracesIcon),
+  [ProjectPermissionSub.IacState]: iac(DatabaseIcon),
+  [ProjectPermissionSub.IacSettings]: iac(SettingsIcon)
 } as const satisfies Record<ProjectPermissionSub, ProjectPermissionSubjectPresentation>;
 
 export const getProjectPermissionSubjectPresentation = (

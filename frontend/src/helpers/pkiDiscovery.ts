@@ -20,6 +20,12 @@ export const PKI_DISCOVERY_TYPE_MAP: Record<
     category: "Infrastructure",
     description: "Connect over WinRM and read the certificates in the Windows certificate store.",
     image: "Windows.png"
+  },
+  [PkiDiscoveryType.Kubernetes]: {
+    name: "Kubernetes",
+    category: "Infrastructure",
+    description: "Connect through a Gateway and read the certificates in a cluster's TLS secrets.",
+    image: "Kubernetes.png"
   }
 };
 
@@ -36,6 +42,8 @@ export const DEFAULT_LINUX_SEARCH_FOLDERS = [
   "/etc/letsencrypt",
   "/opt"
 ];
+
+export const MAX_KUBERNETES_NAMESPACES = 100;
 
 export const DEFAULT_MAX_FOLDER_DEPTH = 8;
 export const MAX_FOLDER_DEPTH = 20;

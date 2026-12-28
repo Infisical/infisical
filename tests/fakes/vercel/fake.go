@@ -1,6 +1,7 @@
 package vercel
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -202,6 +203,12 @@ func (a *Account) write(projectID string, body envBody, upsert bool) (Env, *envE
 			return Env{}, &envErr{http.StatusBadRequest, "ENV_CONFLICT",
 				fmt.Sprintf("A variable with the name `%s` already exists for the given target and branch.", *body.Key)}
 		}
+		// Vercel's upsert never writes into a record another integration owns.
+		if e.ConfigurationID != "" {
+			return Env{}, &envErr{http.StatusBadRequest, "ENV_CONFLICT",
+				fmt.Sprintf("A variable with the name `%s` already exists for the target %s on branch %s",
+					*body.Key, strings.Join(body.Target, ","), cmp.Or(body.GitBranch, "undefined"))}
+		}
 		if sameSet(e.Target, body.Target) && sameSet(e.CustomEnvironmentIDs, body.CustomEnvironmentIDs) {
 			e.Value, e.Type, e.UpdatedAt = *body.Value, body.Type, now
 			a.events.Publish(EnvUpdated{EnvDetail{ProjectID: projectID, EnvID: e.ID, Key: e.Key}})
@@ -253,6 +260,9 @@ func (a *Account) update(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Value != nil {
 		e.Value = *body.Value
+	}
+	if body.Type != "" {
+		e.Type = body.Type
 	}
 	if body.Target != nil {
 		e.Target = body.Target
@@ -406,6 +416,9 @@ func envJSON(e Env, value string) map[string]any {
 	}
 	if e.GitBranch != "" {
 		out["gitBranch"] = e.GitBranch
+	}
+	if e.ConfigurationID != "" {
+		out["configurationId"] = e.ConfigurationID
 	}
 	return out
 }

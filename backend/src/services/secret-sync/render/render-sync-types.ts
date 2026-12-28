@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TRenderConnection } from "@app/services/app-connection/render/render-connection-types";
+import { TRenderConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateRenderSyncSchema, RenderSyncListItemSchema, RenderSyncSchema } from "./render-sync-schemas";
 

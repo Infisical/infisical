@@ -15,7 +15,14 @@ export type PlanFeature = {
   description?: string;
 };
 
+type LoadingProps = {
+  loading: true;
+  productName: string;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
 type Props = {
+  loading?: false;
   product: BillingCatalogProduct;
   upgradeLabel?: string;
   requiredPlanName?: string;
@@ -50,67 +57,79 @@ export const PlanFeatureIcon = ({ value }: { value?: string }) => {
   return <Check aria-hidden="true" className={className} />;
 };
 
-export const ProductUpgradeDialog = ({
-  product,
-  upgradeLabel,
-  requiredPlanName,
-  plans,
-  selectedTier,
-  currentPlanTier,
-  onTierChange,
-  onOpenChange,
-  features,
-  notice,
-  billingDetails,
-  footer
-}: Props) => (
-  <UpgradeDialogLayout
-    scopeName={product.name}
-    icon={<ProductIcon product={product} size={64} />}
-    title={upgradeLabel}
-    description={
-      requiredPlanName
-        ? `Available with the ${requiredPlanName} plan and higher.`
-        : "Review available plans for your team."
-    }
-    color={product.color}
-    onOpenChange={onOpenChange}
-    footer={footer}
-  >
-    <Tabs value={selectedTier} onValueChange={onTierChange} className="gap-6">
-      <TabsList className="w-full" aria-label={`${product.name} plans`}>
-        {plans.map((candidate) => (
-          <TabsTrigger key={candidate.tier} value={candidate.tier} className="items-center">
-            {candidate.name}
-            {candidate.tier === currentPlanTier && <span className="text-muted">· Current</span>}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <TabsContent value={selectedTier} className="mt-0 outline-none focus-visible:ring-0">
-        <section aria-label="Selected plan features" className="flex flex-col gap-6">
-          {notice}
-          {features.length > 0 && (
-            <ul className="grid gap-4">
-              {features.map((feature) => (
-                <li key={feature.label} className="flex min-w-0 items-start gap-3">
-                  <PlanFeatureIcon value={feature.value} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">
-                      {formatPlanFeatureTitle(feature)}
-                    </p>
-                    {feature.description && (
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                        {feature.description}
+export const ProductUpgradeDialog = (props: Props | LoadingProps) => {
+  if (props.loading) {
+    return (
+      <UpgradeDialogLayout
+        loading
+        scopeName={props.productName}
+        onOpenChange={props.onOpenChange}
+      />
+    );
+  }
+  const {
+    product,
+    upgradeLabel,
+    requiredPlanName,
+    plans,
+    selectedTier,
+    currentPlanTier,
+    onTierChange,
+    onOpenChange,
+    features,
+    notice,
+    billingDetails,
+    footer
+  } = props;
+  return (
+    <UpgradeDialogLayout
+      scopeName={product.name}
+      icon={<ProductIcon product={product} size={64} />}
+      title={upgradeLabel}
+      description={
+        requiredPlanName
+          ? `Available with the ${requiredPlanName} plan and higher.`
+          : "Review available plans for your team."
+      }
+      color={product.color}
+      onOpenChange={onOpenChange}
+      footer={footer}
+    >
+      <Tabs value={selectedTier} onValueChange={onTierChange} className="gap-6">
+        <TabsList className="w-full" aria-label={`${product.name} plans`}>
+          {plans.map((candidate) => (
+            <TabsTrigger key={candidate.tier} value={candidate.tier} className="items-center">
+              {candidate.name}
+              {candidate.tier === currentPlanTier && <span className="text-muted">· Current</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={selectedTier} className="mt-0 outline-none focus-visible:ring-0">
+          <section aria-label="Selected plan features" className="flex flex-col gap-6">
+            {notice}
+            {features.length > 0 && (
+              <ul className="grid gap-4">
+                {features.map((feature) => (
+                  <li key={feature.label} className="flex min-w-0 items-start gap-3">
+                    <PlanFeatureIcon value={feature.value} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground">
+                        {formatPlanFeatureTitle(feature)}
                       </p>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {billingDetails}
-        </section>
-      </TabsContent>
-    </Tabs>
-  </UpgradeDialogLayout>
-);
+                      {feature.description && (
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                          {feature.description}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {billingDetails}
+          </section>
+        </TabsContent>
+      </Tabs>
+    </UpgradeDialogLayout>
+  );
+};

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import path from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants as zlibConstants, gzip } from "node:zlib";
 
@@ -6,6 +7,7 @@ import swagger from "@fastify/swagger";
 import swaggerUI from "@fastify/swagger-ui";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -36,9 +38,18 @@ const SPEC_FORMAT_BY_ROUTE: Record<string, SpecFormat> = {
 };
 
 // the tags are matched by slug ("secret-tags" for "Secret Tags") so agents can pass them without encoding
-const TAG_BY_SLUG: Record<string, ApiDocsTags> = Object.fromEntries(
-  Object.values(ApiDocsTags).map((tag) => [tag.toLowerCase().replace(/[^a-z0-9]+/g, "-"), tag])
+const slugifyTag = (tag: ApiDocsTags) => tag.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+export const TAG_BY_SLUG: Record<string, ApiDocsTags> = Object.fromEntries(
+  Object.values(ApiDocsTags).map((tag) => [slugifyTag(tag), tag])
 );
+
+// Where scripts/generate-openapi-spec.ts writes each payload and this plugin reads it back, relative to the
+// prebuilt spec directory.
+export const prebuiltSpecFile = (format: SpecFormat, tag?: ApiDocsTags) => {
+  if (format === "yaml") return "spec.yaml";
+  return tag ? path.join("tags", `${slugifyTag(tag)}.json`) : "spec.json";
+};
 
 const SpecQuerySchema = z.object({
   tag: z
@@ -47,11 +58,11 @@ const SpecQuerySchema = z.object({
     .optional()
 });
 
-type OpenApiDocument = {
+export type OpenApiDocument = {
   paths?: Record<string, Record<string, { tags?: string[] }>>;
 };
 
-const filterSpecByTag = (spec: OpenApiDocument, tag: ApiDocsTags): OpenApiDocument => {
+export const filterSpecByTag = (spec: OpenApiDocument, tag: ApiDocsTags): OpenApiDocument => {
   const paths: NonNullable<OpenApiDocument["paths"]> = {};
   for (const [url, operations] of Object.entries(spec.paths ?? {})) {
     const kept = Object.entries(operations).filter(([, operation]) => operation.tags?.includes(tag));
@@ -60,22 +71,25 @@ const filterSpecByTag = (spec: OpenApiDocument, tag: ApiDocsTags): OpenApiDocume
   return { ...spec, paths };
 };
 
+// prebuild of the spec prevents other requests being stalled due to the first YAML build trigger
+const readSpecBody = async (fastify: FastifyInstance, format: SpecFormat, tag?: ApiDocsTags, prebuiltDir?: string) => {
+  if (prebuiltDir) return readFile(path.join(prebuiltDir, prebuiltSpecFile(format, tag)));
+
+  if (format === "yaml") return Buffer.from(fastify.swagger({ yaml: true }), "utf8");
+
+  const spec = fastify.swagger() as unknown as OpenApiDocument;
+  return Buffer.from(JSON.stringify(tag ? filterSpecByTag(spec, tag) : spec), "utf8");
+};
+
 const buildSpecPayload = async (
   fastify: FastifyInstance,
   format: SpecFormat,
-  tag?: ApiDocsTags
+  tag?: ApiDocsTags,
+  prebuiltDir?: string
 ): Promise<SpecPayload> => {
-  const isYaml = format === "yaml";
-  let body: string;
-  if (isYaml) {
-    body = fastify.swagger({ yaml: true });
-  } else {
-    const spec = fastify.swagger() as unknown as OpenApiDocument;
-    body = JSON.stringify(tag ? filterSpecByTag(spec, tag) : spec);
-  }
-  const contentType = isYaml ? "application/x-yaml" : "application/json; charset=utf-8";
+  const contentType = format === "yaml" ? "application/x-yaml" : "application/json; charset=utf-8";
 
-  const identity = Buffer.from(body, "utf8");
+  const identity = await readSpecBody(fastify, format, tag, prebuiltDir);
 
   const [brotlied, gzipped] = await Promise.all([
     brotliCompressAsync(identity, {
@@ -139,7 +153,9 @@ const pickSpecEncoding = (header: FastifyRequest["headers"]["accept-encoding"]):
   return null;
 };
 
-export const fastifySwagger = fp(async (fastify, { fullSpec = false }: { fullSpec?: boolean }) => {
+type TSwaggerOptions = { fullSpec?: boolean; prebuiltDir?: string };
+
+export const fastifySwagger = fp(async (fastify, { fullSpec = false, prebuiltDir }: TSwaggerOptions) => {
   await fastify.register(swagger, {
     transform: fullSpec ? fullJsonSchemaTransform : jsonSchemaTransform,
     openapi: {
@@ -185,7 +201,7 @@ export const fastifySwagger = fp(async (fastify, { fullSpec = false }: { fullSpe
     const cached = cache.get(key);
     if (cached) return cached;
 
-    const pending = buildSpecPayload(fastify, format, tag).catch((err) => {
+    const pending = buildSpecPayload(fastify, format, tag, prebuiltDir).catch((err) => {
       cache.delete(key);
       throw err;
     });

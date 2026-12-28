@@ -4,6 +4,8 @@ sidebarTitle: "Palo Alto Networks"
 description: "Learn how to configure a Palo Alto Networks connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A Palo Alto Networks connection authenticates Infisical to a PAN-OS firewall or a Panorama with the username and password of a PAN-OS administrator, so [Palo Alto Networks certificate syncs](/documentation/platform/pki/applications/certificate-syncs/overview) can import certificates and commit the changes.
 
 <Note>
@@ -85,11 +87,11 @@ Next, create the app connection in Infisical.
 
 Now that your Palo Alto Networks app connection is configured, you can use it to set up the following integrations:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Palo Alto Networks" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/palo-alto-networks">
         Deploy certificates to PAN-OS firewalls and Panorama templates.
     </Card>
     <Card title="Palo Alto Networks SSL/TLS profile" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/palo-alto-networks-ssl-tls-profile">
         Point a PAN-OS SSL/TLS service profile at a synced certificate.
     </Card>
-</CardGroup>
+</Columns>

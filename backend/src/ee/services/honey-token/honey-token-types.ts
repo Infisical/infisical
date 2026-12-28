@@ -7,14 +7,19 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { HoneyTokenManagedBy, HoneyTokenType } from "./honey-token-enums";
 
 // The per-token honey_tokens.config column, not the org-level honey_token_configs row (AwsHoneyTokenConfigSchema).
-export const AwsHoneyTokenRowConfigSchema = z.object({
-  managedBy: z.nativeEnum(HoneyTokenManagedBy).describe(HONEY_TOKENS.CONFIG.managedBy)
+// One object for every type, so API responses and the generated clients keep a single shape. Each provider checks
+// its own stricter rowConfigSchema. Every type writes managedBy, which previous releases require when they read a
+// row.
+export const HoneyTokenRowConfigSchema = z.object({
+  managedBy: z.nativeEnum(HoneyTokenManagedBy).describe(HONEY_TOKENS.CONFIG.managedBy),
+  connectionId: z.string().uuid().optional().describe(HONEY_TOKENS.CONFIG.connectionId),
+  openaiProjectId: z.string().optional().describe(HONEY_TOKENS.CONFIG.openaiProjectId)
 });
 
-export type TAwsHoneyTokenRowConfig = z.infer<typeof AwsHoneyTokenRowConfigSchema>;
+export type THoneyTokenRowConfig = z.infer<typeof HoneyTokenRowConfigSchema>;
 
 export const getHoneyTokenConfig = (honeyToken: { config?: unknown }) =>
-  AwsHoneyTokenRowConfigSchema.parse(honeyToken.config);
+  HoneyTokenRowConfigSchema.parse(honeyToken.config);
 
 export const getHoneyTokenManagedBy = (honeyToken: { config?: unknown }) => getHoneyTokenConfig(honeyToken).managedBy;
 

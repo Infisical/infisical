@@ -336,6 +336,8 @@ Supports conditions and permission inversion.
 | `verify`             | Use keys for signature verification operations                              |
 | `generate-mac`       | Use keys to generate message authentication codes (MACs)                    |
 | `verify-mac`         | Use keys to verify message authentication codes (MACs)                      |
+| `encapsulate`        | Encapsulate shared secrets and wrap data keys with ML-KEM keys              |
+| `decapsulate`        | Decapsulate shared secrets and unwrap data keys with ML-KEM keys            |
 | `rotate`             | Rotate key material for encryption keys                                     |
 | `export-private-key` | Export key material (private key for asymmetric, secret key for symmetric)  |
 | `publish-public-key` | Publish a key's public key at a public JWKS URL (also needs `edit`)         |
@@ -530,7 +532,7 @@ These permission objects are used when creating or updating [custom project role
 
 Create a custom role that can only read secrets in the production environment:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \
@@ -554,7 +556,7 @@ curl --request POST \
 
 Create a role that can only manage secrets under `/app/config/`:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \
@@ -578,7 +580,7 @@ curl --request POST \
 
 Create a role that grants PAM access only to specific database resources:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \

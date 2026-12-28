@@ -582,6 +582,125 @@ func TestSubOrgGroup_Linked(t *testing.T) {
 	})
 }
 
+func TestSubOrgGroup_ProjectIdentity(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should add a root identity linked into the sub-org to a sub-org project", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		projectID := sub.NewProject(t)
+		identity := tn.NewMachineIdentity(t)
+		sub.LinkIdentity(t, identity.ID, "no-access")
+
+		// Action
+		res := addProjectIdentity(t, sub, projectID, identity.ID)
+
+		// Assert
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, []string{"viewer"}, projectIdentityRoles(t, sub.Admin.API, projectID)[identity.ID.String()])
+	})
+
+	t.Run("should refuse adding a root identity the sub-org does not hold, and add nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		projectID := sub.NewProject(t)
+		identity := tn.NewMachineIdentity(t)
+
+		// Action
+		res := addProjectIdentity(t, sub, projectID, identity.ID)
+
+		// Assert
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "is not an active member of this organization")
+		require.NotContains(t, projectIdentityRoles(t, sub.Admin.API, projectID), identity.ID.String())
+	})
+
+	t.Run("should change the roles of an identity the sub-org holds only through a linked root group", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		projectID := sub.NewProject(t)
+		identity := groupOnlyIdentity(t, sub)
+		added := addProjectIdentity(t, sub, projectID, identity.ID)
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+
+		// Action
+		res, err := sub.Admin.API.UpdateProjectIdentityMembershipWithBodyWithResponse(t.Context(), projectID, identity.ID.String(),
+			"application/json", jsonBody(t, map[string]any{"roles": []map[string]any{permanent("admin")}}))
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, []string{"admin"}, projectIdentityRoles(t, sub.Admin.API, projectID)[identity.ID.String()])
+	})
+
+	t.Run("should remove an identity the sub-org holds only through a linked root group from a sub-org project", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		projectID := sub.NewProject(t)
+		identity := groupOnlyIdentity(t, sub)
+		added := addProjectIdentity(t, sub, projectID, identity.ID)
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+
+		// Action
+		res, err := sub.Admin.API.DeleteProjectIdentityMembershipWithResponse(t.Context(), projectID, identity.ID.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.NotContains(t, projectIdentityRoles(t, sub.Admin.API, projectID), identity.ID.String())
+	})
+}
+
+// groupOnlyIdentity is a root identity whose only way into the sub-org is a root group
+// linked in with no access of its own.
+func groupOnlyIdentity(t *testing.T, sub *fixture.SubOrg) *harness.Principal {
+	t.Helper()
+	identity := sub.Tenant().NewMachineIdentity(t)
+	group := fixture.NewGroup(t, sub.Tenant())
+	group.AddIdentity(t, identity)
+	sub.LinkGroup(t, group, "no-access")
+	return identity
+}
+
+func addProjectIdentity(t *testing.T, sub *fixture.SubOrg, projectID string, identityID uuid.UUID) *api.CreateProjectIdentityMembershipResponse {
+	t.Helper()
+	res, err := sub.Admin.API.CreateProjectIdentityMembershipWithBodyWithResponse(t.Context(), projectID, identityID.String(),
+		"application/json", jsonBody(t, map[string]any{"roles": []map[string]any{permanent("viewer")}}))
+	require.NoError(t, err)
+	return res
+}
+
+// projectIdentityRoles maps each identity holding a membership in the project to its
+// role slugs.
+func projectIdentityRoles(t *testing.T, client *api.ClientWithResponses, projectID string) map[string][]string {
+	t.Helper()
+	res, err := client.ListProjectIdentityMembershipsWithResponse(t.Context(), projectID, nil)
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "listing the identities of %s returned %d: %s", projectID, res.StatusCode(), apierr.Body(res.Body))
+	out := map[string][]string{}
+	for _, m := range res.JSON200.IdentityMemberships {
+		roles := []string{}
+		for _, r := range m.Roles {
+			roles = append(roles, r.Role)
+		}
+		out[m.IdentityId] = roles
+	}
+	return out
+}
+
 func groupIdentityIDs(t *testing.T, client *api.ClientWithResponses, groupID uuid.UUID) []uuid.UUID {
 	t.Helper()
 	filter := api.ListGroupMachineIdentitiesParamsFilter("assignedMachineIdentities")

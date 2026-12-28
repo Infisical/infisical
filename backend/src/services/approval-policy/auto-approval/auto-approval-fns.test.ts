@@ -1,16 +1,31 @@
 import {
+  PamDevicePostureCheck,
+  PamDevicePostureProvider
+} from "@app/ee/services/pam-device-posture/pam-device-posture-enums";
+import { toSentinelOneDeviceFacts } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+
+import {
+  createCreatedRelativeToChangeConstraints,
   evaluateAutoApprovalRules,
+  filterAvailableAutoApprovalApps,
   getAutoApprovalSummary,
+  getAvailableAutoApprovalConstraints,
   getClosestFailedRule,
+  isAutoApprovalAiAvailable,
+  isAutoApprovalConstraintAvailable,
   toAutoApprovalOutcome,
   TResolvedAutoApprovalSubject
 } from "./auto-approval-fns";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AutoApprovalConstraintValue,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalContext,
   TAutoApprovalSubject,
   TStoredAutoApproval
@@ -385,5 +400,183 @@ describe("AI conditions", () => {
     expect(toAutoApprovalOutcome({ autoApprovalEvidence: evidence })?.rules[0].conditions[1].reason).toBe(
       "INC-1 is closed"
     );
+  });
+});
+
+describe("getAvailableAutoApprovalConstraints", () => {
+  test("lists the constraints allowed on a service's subject", () => {
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "incident-io", "requester")
+    ).toEqual(["on-call"]);
+  });
+
+  test("returns nothing for a service or subject that isn't listed, including inherited object keys", () => {
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "github", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "jira", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "constructor", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "jira", "constructor")
+    ).toBeUndefined();
+  });
+});
+
+describe("auto-approval availability checks", () => {
+  test("allow everything when no availability is given", () => {
+    expect(filterAvailableAutoApprovalApps(["jira", "github"], undefined)).toEqual(["jira", "github"]);
+    expect(isAutoApprovalConstraintAvailable(undefined, "github", "requester", "anything")).toBe(true);
+    expect(isAutoApprovalAiAvailable(undefined)).toBe(true);
+  });
+
+  test("keep only the apps, checks and AI the availability lists", () => {
+    const availability = SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY;
+
+    expect(filterAvailableAutoApprovalApps(["jira", "github", "incident-io", "linear"], availability)).toEqual([
+      "jira",
+      "incident-io",
+      "linear"
+    ]);
+    expect(isAutoApprovalConstraintAvailable(availability, "incident-io", "requester", "on-call")).toBe(true);
+    expect(isAutoApprovalConstraintAvailable(availability, "linear", "submitted-issue", "status-set-by")).toBe(true);
+    expect(isAutoApprovalConstraintAvailable(availability, "linear", "submitted-issue", "approved")).toBe(false);
+    expect(isAutoApprovalConstraintAvailable(availability, "jira", "requester", "on-call")).toBe(false);
+    expect(isAutoApprovalAiAvailable(availability)).toBe(true);
+    expect(isAutoApprovalAiAvailable({ ...availability, ai: [] })).toBe(false);
+  });
+});
+
+describe("createCreatedRelativeToChangeConstraints", () => {
+  const { after, before } = createCreatedRelativeToChangeConstraints<{ ref: string; createdAt: string | null }>({
+    appName: "Tracker",
+    noun: "item",
+    getRecord: ({ ref, createdAt }) => ({ id: ref, createdAt })
+  });
+  const changeCtx: TAutoApprovalContext = {
+    requester: { email: "dev@acme.com" },
+    changeRequestedAt: new Date("2026-01-01T10:00:00.000Z")
+  };
+  const item = (createdAt: string | null) => ({ ref: "OPS-1", createdAt });
+
+  test("created after the change passes only for a record created later", () => {
+    expect(after.test(item("2026-01-01T10:30:00.000+0000"), [], changeCtx)).toEqual({ pass: true });
+    expect(after.test(item("2026-01-01T09:00:00.000+0000"), [], changeCtx)).toEqual({
+      pass: false,
+      reason:
+        "OPS-1 was created before the secret change (item created 2026-01-01 09:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    });
+  });
+
+  test("created before the change passes only for a record created earlier", () => {
+    expect(before.test(item("2026-01-01T11:00:00.000+0100"), [], changeCtx).pass).toBe(false);
+    expect(before.test(item("2026-01-01T10:30:00.000+0100"), [], changeCtx)).toEqual({ pass: true });
+    expect(before.test(item("2026-01-01T12:00:00.000+0000"), [], changeCtx).reason).toBe(
+      "OPS-1 was created after the secret change (item created 2026-01-01 12:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    );
+  });
+
+  test("a record created at the same moment as the change passes neither check", () => {
+    const sameTime = item("2026-01-01T10:00:00.000+0000");
+    expect(after.test(sameTime, [], changeCtx).pass).toBe(false);
+    expect(before.test(sameTime, [], changeCtx).reason).toBe(
+      "OPS-1 was created at the same time as the secret change (item created 2026-01-01 10:00 UTC, change requested 2026-01-01 10:00 UTC)"
+    );
+  });
+
+  test("fails closed when either time is missing or unreadable", () => {
+    [after, before].forEach((constraint) => {
+      expect(constraint.test(item(null), [], changeCtx)).toEqual({
+        pass: false,
+        reason: "Tracker didn't say when OPS-1 was created"
+      });
+      expect(constraint.test(item("not a date"), [], changeCtx).reason).toBe(
+        "Tracker didn't say when OPS-1 was created"
+      );
+      expect(constraint.test(item("2026-01-01T09:00:00.000+0000"), [], { requester: { email: null } })).toEqual({
+        pass: false,
+        reason: "Couldn't tell when the secret change was requested"
+      });
+    });
+  });
+
+  test("are offered only to secret change policies", () => {
+    expect(after.policyTypes).toEqual([ApprovalPolicyType.SecretChange]);
+    expect(before.policyTypes).toEqual([ApprovalPolicyType.SecretChange]);
+    expect(after.label).toBe("was created after the secret change");
+    expect(before.label).toBe("was created before the secret change");
+  });
+});
+
+describe("device posture conditions", () => {
+  const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
+  const rules: TStoredAutoApproval["rules"] = [
+    {
+      id: "rule-1",
+      name: "Compliant device",
+      conditions: [
+        {
+          id: "c-1",
+          inputId: null,
+          connectionId: null,
+          subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+          constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+          values: [],
+          prompt: null,
+          contextConnectionIds: []
+        }
+      ]
+    }
+  ];
+  const device = (osRevision: string): TAutoApprovalContext["device"] => ({
+    verificationId: "ver-1",
+    serialNumber: "C02X",
+    policy: {
+      providers: [
+        {
+          provider: PamDevicePostureProvider.SentinelOne,
+          connectionId: CONNECTION_ID,
+          checks: {
+            [PamDevicePostureCheck.DiskEncrypted]: true,
+            [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" }
+          }
+        }
+      ]
+    },
+    facts: {
+      [CONNECTION_ID]: {
+        facts: toSentinelOneDeviceFacts({
+          serial: "C02X",
+          agent: {
+            osType: "macos",
+            osRevision,
+            isActive: true,
+            infected: false,
+            activeThreats: 0,
+            operationalState: "na",
+            encryptedApplications: true
+          } as never
+        })
+      }
+    }
+  });
+
+  test("judges the device by the account template's policy", () => {
+    expect(evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device: device("15.4.1") }).approvedByRuleId).toBe(
+      "rule-1"
+    );
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), { ...ctx, device: device("14.6") }).rules[0]
+      .conditions;
+    expect(failed.passed).toBe(false);
+    expect(failed.reason).toContain("Minimum OS Version");
+  });
+
+  test("fails without a device check, as for an account whose template doesn't require device posture", () => {
+    const [failed] = evaluateAutoApprovalRules(rules, new Map(), ctx).rules[0].conditions;
+    expect(failed.passed).toBe(false);
+    expect(failed.reason).toContain("template requires device posture");
   });
 });

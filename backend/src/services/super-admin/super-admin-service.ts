@@ -1,5 +1,9 @@
-import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -8,53 +12,48 @@ import {
 } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
-  InstanceFeature,
   Meter,
   PlanFeature,
   PlanLimit,
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
+import type { TAccountDeletionService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  TInviteeAccountService,
+  TOneTimeTokenService,
+  TokenType,
+  UserAliasType
+} from "@app/domains/platform/user-accounts/ce/module";
+import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TIp } from "@app/lib/ip";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { IPType } from "@app/lib/ip";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
-import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
-import { AlertPrincipalType } from "../alert/alert-types";
-import { TAuthLoginFactory } from "../auth/auth-login-service";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
-import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
-import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
 import { TOrgDALFactory } from "../org/org-dal";
 import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { TOrgServiceFactory } from "../org/org-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { UserAliasType } from "../user-alias/user-alias-types";
 import { TUserDALFactory } from "../user/user-dal";
+import { deleteUsersInTransaction, emitUserDeletionMeters } from "../user/user-deletion-fns";
 import { TInvalidateCacheQueueFactory } from "./invalidate-cache-queue";
 import { assertInstanceSetupToken } from "./super-admin-fns";
 import {
@@ -65,42 +64,43 @@ import {
   TAdminDeleteEmailDomainDTO,
   TAdminGetEmailDomainsDTO,
   TAdminGetIdentitiesDTO,
-  TAdminGetUsersDTO,
   TAdminSignUpDTO,
   TCreateOrganizationDTO,
-  TGetOrganizationsDTO,
-  TResendOrgInviteDTO
+  TGetOrganizationsDTO
 } from "./super-admin-types";
 
 type TSuperAdminServiceFactoryDep = {
-  identityDAL: TIdentityDALFactory;
-  identityTokenAuthDAL: TIdentityTokenAuthDALFactory;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "issueIdentityAccessToken">;
+  identityService: Pick<TIdentityService, "within" | "findById" | "searchByName">;
   orgDAL: TOrgDALFactory;
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
+  eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "deleteByUserIdsInGroupsOwnedByOrgs">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  eventEmitter: TEventEmitter;
-  emailDomainDAL: TEmailDomainDALFactory;
-  authService: Pick<TAuthLoginFactory, "generateUserTokens">;
+  emailDomainDAL: Pick<TEmailDomainDALFactory, "findByFilter">;
+  emailDomainService: Pick<
+    TEmailDomainService,
+    "assignEmailDomainAsInstanceAdmin" | "deleteEmailDomainAsInstanceAdmin"
+  >;
+  sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem" | "deleteItems">;
+  keyStore: Pick<TKeyStoreFactory, "getItem">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "initializeTeamsBot">;
+  microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
-  tokenService: TAuthTokenServiceFactory;
+  oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
+  inviteeAccountService: Pick<TInviteeAccountService, "within">;
+  accountDeletionService: Pick<TAccountDeletionService, "authorizeAdminDeletion" | "within">;
 };
 
 export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFactory>;
@@ -108,32 +108,32 @@ export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFacto
 export const superAdminServiceFactory = ({
   instanceConfigService,
   userDAL,
-  identityDAL,
   orgDAL,
   userAliasDAL,
   emailDomainDAL,
-  authService,
+  emailDomainService,
+  sessionIssuanceService,
   orgService,
   keyStore,
   kmsRootKeyService,
   licenseService,
   usageMeteringService,
-  identityAccessTokenService,
-  identityTokenAuthDAL,
-  microsoftTeamsService,
+  identityService,
+  microsoftTeamsIntegrationService,
   invalidateCacheQueue,
   smtpService,
-  tokenService,
-  membershipIdentityDAL,
+  oneTimeTokenService,
   membershipUserDAL,
   membershipRoleDAL,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   pamSessionDAL,
-  gatewayV2Service,
-  userGroupMembershipDAL,
+  gatewayConnectionService,
+  eventBusService,
   projectAccessRevokeService,
+  orgUserMembershipService,
   auditLogService,
-  eventEmitter
+  inviteeAccountService,
+  accountDeletionService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -191,10 +191,10 @@ export const superAdminServiceFactory = ({
         readFrom: ReadFrom.Primary
       });
       if (credentials.isComplete()) {
-        await microsoftTeamsService.initializeTeamsBot({
-          botAppId: credentials.appId,
-          botAppPassword: credentials.clientSecret,
-          lastUpdatedAt: configUpdatedAt
+        microsoftTeamsIntegrationService.reinitializeBot({
+          appId: credentials.appId,
+          clientSecret: credentials.clientSecret,
+          configUpdatedAt
         });
       }
     }
@@ -261,8 +261,10 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
-    const token = await authService.generateUserTokens({
+    const token = await sessionIssuanceService.issueUserTokens({
       userId: userInfo.user.id,
       authMethod: AuthMethod.EMAIL,
       ip,
@@ -327,62 +329,34 @@ export const superAdminServiceFactory = ({
         tx
       );
 
-      const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
-      const membership = await membershipIdentityDAL.create(
-        {
-          actorIdentityId: newIdentity.id,
-          scopeOrgId: newOrganization.id,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
+      const machineIdentities = identityService.within(sealKnexTransaction(tx));
+      const newIdentity = await machineIdentities.createIdentity({
+        name: "Instance Admin Identity",
+        orgId: newOrganization.id
+      });
+      await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
+        orgId: newOrganization.id,
+        actor: Actor.identity(newIdentity.id),
+        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map()
+      });
 
-      const tokenAuth = await identityTokenAuthDAL.create(
-        {
-          identityId: newIdentity.id,
-          accessTokenMaxTTL: 0,
+      const { accessToken } = await machineIdentities.attachTokenAuth({
+        identity: newIdentity,
+        policy: AccessTokenPolicy.restore({
           accessTokenTTL: 0,
+          accessTokenMaxTTL: 0,
           accessTokenNumUsesLimit: 0,
-          accessTokenTrustedIps: JSON.stringify([
-            {
-              type: "ipv4",
-              prefix: 0,
-              ipAddress: "0.0.0.0"
-            },
-            {
-              type: "ipv6",
-              prefix: 0,
-              ipAddress: "::"
-            }
-          ])
-        },
-        tx
-      );
-
-      // Issue through the standard path so the JWT carries an exp claim; a
-      // hand-rolled no-exp token is rejected as over max age since the legacy
-      // token cutoff (LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT).
-      const { accessToken } = await identityAccessTokenService.issueIdentityAccessToken({
-        identityId: newIdentity.id,
-        identityName: newIdentity.name,
-        authMethod: IdentityAuthMethod.TOKEN_AUTH,
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: [
+            { type: IPType.IPV4, prefix: 0, ipAddress: "0.0.0.0" },
+            { type: IPType.IPV6, prefix: 0, ipAddress: "::" }
+          ]
+        }),
+        tokenName: "Instance Admin Token",
         orgId: newOrganization.id,
         rootOrgId: newOrganization.id,
-        parentOrgId: newOrganization.id,
-        subOrganizationId: newOrganization.id,
-        accessTokenTTL: Number(tokenAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(tokenAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(tokenAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: tokenAuth.accessTokenTrustedIps as TIp[],
-        persistToPg: { tx, name: "Instance Admin Token" }
+        parentOrgId: newOrganization.id
       });
 
       await instanceConfig.completeSetup({ closeSignUp: !appCfg.isCloud, adminIdentityId: newIdentity.id });
@@ -390,7 +364,7 @@ export const superAdminServiceFactory = ({
       return {
         userInfo: { user: { ...newUser, hashedPassword: null }, enc: userEnc },
         organization: newOrganization,
-        identity: newIdentity,
+        identity: newIdentity.toJSON(),
         credentials: { token: accessToken }
       };
     });
@@ -398,6 +372,8 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
     return {
       user: userInfo,
@@ -409,38 +385,14 @@ export const superAdminServiceFactory = ({
     };
   };
 
-  const getUsers = ({ offset, limit, searchTerm, adminsOnly }: TAdminGetUsersDTO) => {
-    return userDAL.getUsersByFilter({
-      limit,
-      offset,
-      searchTerm,
-      sortBy: "username",
-      adminsOnly
-    });
-  };
-
-  // Deleting a user cascades its org, project, and group memberships, so every identity meter changes
-  // in each org the user belonged to. Memberships must be captured before the delete wipes them.
-  const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) => {
-    const orgIds = [...new Set(orgMemberships.map((m) => m.scopeOrgId).filter((id): id is string => Boolean(id)))];
-    orgIds.forEach((orgId) => {
-      usageMeteringService.emit(orgId, Meter.Identities);
-      usageMeteringService.emit(orgId, Meter.UserIdentities);
-      usageMeteringService.emit(orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(orgId, Meter.PamIdentities);
-    });
-  };
+  // Memberships must be captured before the delete wipes them.
+  const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) =>
+    emitUserDeletionMeters(usageMeteringService, [
+      ...new Set(orgMemberships.map((m) => m.scopeOrgId).filter((id): id is string => Boolean(id)))
+    ]);
 
   const deleteUser = async (userId: string) => {
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.length === 1 && superAdmins[0].id === userId) {
-      throw new BadRequestError({
-        message: "Cannot delete the only server admin on this instance. Add another server admin to delete this user."
-      });
-    }
+    await accountDeletionService.authorizeAdminDeletion({ userId });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -450,21 +402,12 @@ export const superAdminServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const user = await userDAL.transaction(async (tx) => {
-      sendPamCancellations = await terminatePamSessionsForUsers({
-        orgIds: orgMemberships.map((m) => m.scopeOrgId),
-        userIds: [userId],
-        pamSessionDAL,
-        gatewayV2Service,
-        tx
-      });
-
-      const deletedUser = await userDAL.deleteById(userId, tx);
-      // principalId carries no FK, so the user row going away leaves recipient rows behind.
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: [userId] },
-        tx
+      const deletion = await deleteUsersInTransaction(
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
-      return deletedUser;
+      sendPamCancellations = deletion.sendPamCancellations;
+      return deletion.deletedUsers[0]?.toJSON();
     });
 
     sendPamCancellations();
@@ -474,15 +417,7 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteUsers = async (userIds: string[]) => {
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.every((superAdmin) => userIds.includes(superAdmin.id))) {
-      throw new BadRequestError({
-        message: "Instance must have at least one server admin. Add another server admin to delete these users."
-      });
-    }
+    await accountDeletionService.authorizeAdminDeletion({ userIds });
 
     const orgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
@@ -492,27 +427,12 @@ export const superAdminServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const users = await userDAL.transaction(async (tx) => {
-      sendPamCancellations = await terminatePamSessionsForUsers({
-        orgIds: orgMemberships.map((m) => m.scopeOrgId),
-        userIds,
-        pamSessionDAL,
-        gatewayV2Service,
-        tx
-      });
-
-      const deletedUsers = await userDAL.delete(
-        {
-          $in: {
-            id: userIds
-          }
-        },
-        tx
+      const deletion = await deleteUsersInTransaction(
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: userIds },
-        tx
-      );
-      return deletedUsers;
+      sendPamCancellations = deletion.sendPamCancellations;
+      return deletion.deletedUsers.map((deletedUser) => deletedUser.toJSON());
     });
 
     sendPamCancellations();
@@ -522,8 +442,8 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteIdentitySuperAdminAccess = async (identityId: string) => {
-    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), () =>
-      identityDAL.findById(identityId)
+    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), async () =>
+      (await identityService.findById(identityId))?.toJSON()
     );
     if (!identity) {
       throw new NotFoundError({ name: "Identity", message: "Identity not found" });
@@ -532,28 +452,6 @@ export const superAdminServiceFactory = ({
     await instanceConfigService.revokeAdminIdentity(identityId);
 
     return identity;
-  };
-
-  const deleteUserSuperAdminAccess = async (userId: string) => {
-    const user = await userDAL.findById(userId);
-    if (!user) {
-      throw new NotFoundError({ name: "User", message: "User not found" });
-    }
-
-    const superAdmins = await userDAL.find({
-      superAdmin: true
-    });
-
-    if (superAdmins.length === 1 && superAdmins[0].id === userId) {
-      throw new BadRequestError({
-        message:
-          "Cannot remove the only server admin on this instance. Add another server admin to remove status for this user."
-      });
-    }
-
-    const updatedUser = userDAL.updateById(userId, { superAdmin: false });
-
-    return updatedUser;
   };
 
   const getOrganizations = async ({ offset, limit, searchTerm }: TGetOrganizationsDTO) => {
@@ -571,7 +469,7 @@ export const superAdminServiceFactory = ({
   ) => {
     const appCfg = getConfig();
 
-    const inviteAdminEmails = [...new Set(emails)].map((el) => sanitizeEmail(el));
+    const inviteAdminEmails = [...new Set(emails.map((el) => sanitizeEmail(el)))];
 
     if (!appCfg.isDevelopmentMode && appCfg.isCloud)
       throw new BadRequestError({ message: "This endpoint is not supported for cloud instances" });
@@ -615,62 +513,16 @@ export const superAdminServiceFactory = ({
     const { organization, users: usersToEmail } = await orgDAL.transaction(async (tx) => {
       const org = await orgService.createOrganization({ orgName: name }, tx);
 
-      const users: Pick<TUsers, "id" | "firstName" | "lastName" | "email" | "username" | "isAccepted">[] = [];
-
-      for await (const inviteeEmail of inviteAdminEmails) {
-        let inviteeUser = await userDAL.findOne({ username: inviteeEmail }, tx);
-        // if the user doesn't exist we create the user with the email
-        if (!inviteeUser) {
-          inviteeUser = await userDAL.create(
-            {
-              isAccepted: false,
-              email: inviteeEmail,
-              username: inviteeEmail,
-              authMethods: [AuthMethod.EMAIL],
-              isGhost: false
-            },
-            tx
-          );
-        }
-
-        const inviteeUserId = inviteeUser?.id;
-        const existingEncryptionKey = await userDAL.findUserEncKeyByUserId(inviteeUserId, tx);
-
-        // when user is missing the encrytion keys
-        // this could happen either if user doesn't exist or user didn't find step 3 of generating the encryption keys of srp
-        // So what we do is we generate a random secure password and then encrypt it with a random pub-private key
-        // Then when user sign in (as login is not possible as isAccepted is false) we rencrypt the private key with the user password
-        if (!inviteeUser || (inviteeUser && !inviteeUser?.isAccepted && !existingEncryptionKey)) {
-          await userDAL.createUserEncryption(
-            {
-              userId: inviteeUserId,
-              encryptionVersion: 2
-            },
-            tx
-          );
-        }
-
-        const membership = await orgDAL.createMembership(
-          {
-            actorUserId: inviteeUser.id,
-            scope: AccessScope.Organization,
-            inviteEmail: inviteeEmail,
-            scopeOrgId: org.id,
-            status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
-            isActive: true
-          },
-          tx
-        );
-
-        await membershipRoleDAL.create(
-          {
-            membershipId: membership.id,
-            role: OrgMembershipRole.Admin
-          },
-          tx
-        );
-
-        users.push(inviteeUser);
+      const users = await inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees(inviteAdminEmails);
+      for await (const inviteeUser of users) {
+        await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
+          orgId: org.id,
+          actor: Actor.user(inviteeUser.id),
+          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
+          inviteEmail: inviteeUser.username
+        });
       }
 
       return { organization: org, users };
@@ -701,7 +553,7 @@ export const superAdminServiceFactory = ({
 
         // new user, send regular invite
 
-        const token = await tokenService.createTokenForUser({
+        const token = await oneTimeTokenService.issue({
           type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
           userId: user.id,
           orgId: organization.id
@@ -757,14 +609,12 @@ export const superAdminServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
       orgDAL,
+      orgUserMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actorType === ActorType.USER ? actorId : undefined,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     usageMeteringService.emit(organizationId, Meter.SecretIdentities);
@@ -796,109 +646,32 @@ export const superAdminServiceFactory = ({
     }
 
     const orgMembership = await orgDAL.transaction(async (tx) => {
-      const membership = await orgDAL.createMembership(
-        {
-          actorUserId: serverAdmin.id,
-          scopeOrgId: org.id,
-          status: OrgMembershipStatus.Accepted,
-          isActive: true,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      const membershipRole = await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
-      return { ...membership, role: membershipRole.role, orgId: org.id };
+      const { roles: _roles, ...membership } = await orgUserMembershipService
+        .within(sealKnexTransaction(tx))
+        .addMember({
+          orgId: org.id,
+          actor: Actor.user(serverAdmin.id),
+          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: OrgMembershipStatus.Accepted
+        });
+      return { ...membership, role: OrgMembershipRole.Admin, orgId: org.id };
     });
 
     return orgMembership;
   };
 
-  const resendOrgInvite = async ({ organizationId, membershipId }: TResendOrgInviteDTO, actor: OrgServiceActor) => {
-    const orgMembership = await membershipUserDAL.findOne({
-      id: membershipId,
-      scopeOrgId: organizationId,
-      scope: AccessScope.Organization
-    });
-
-    if (!orgMembership) {
-      throw new NotFoundError({ name: "Organization Membership", message: "Organization membership not found" });
-    }
-
-    if (orgMembership.status === OrgMembershipStatus.Accepted) {
-      throw new BadRequestError({
-        message: "This user has already accepted their invitation."
-      });
-    }
-
-    if (!orgMembership.actorUserId) {
-      throw new NotFoundError({ message: "Cannot find user associated with Org Membership." });
-    }
-
-    if (!orgMembership.inviteEmail) {
-      throw new BadRequestError({ message: "No invite email associated with user." });
-    }
-
-    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgMembership.scopeOrgId), () =>
-      orgDAL.findOrgById(orgMembership.scopeOrgId)
-    );
-
-    const appCfg = getConfig();
-    const serverAdmin = await userDAL.findById(actor.id);
-
-    const token = await tokenService.createTokenForUser({
-      type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
-      userId: orgMembership.actorUserId,
-      orgId: orgMembership.scopeOrgId
-    });
-
-    await smtpService.sendMail({
-      template: SmtpTemplates.OrgInvite,
-      subjectLine: "Infisical organization invitation",
-      recipients: [orgMembership.inviteEmail],
-      substitutions: {
-        inviterFirstName: serverAdmin?.firstName,
-        inviterUsername: serverAdmin?.email,
-        organizationName: org?.name,
-        callback_url: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${encodeURIComponent(
-          orgMembership.inviteEmail
-        )}&organization_id=${orgMembership.scopeOrgId}`
-      }
-    });
-
-    return { ...orgMembership, orgId: organizationId, role: "" };
-  };
-
   const getIdentities = async ({ offset, limit, searchTerm }: TAdminGetIdentitiesDTO) => {
-    const result = await identityDAL.getIdentitiesByFilter({
-      limit,
-      offset,
-      searchTerm,
-      sortBy: "name"
-    });
+    const result = await identityService.searchByName({ limit, offset, searchTerm });
     const { adminIdentityIds } = await instanceConfigService.getSettings();
 
     return {
       identities: result.identities.map((identity) => ({
-        ...identity,
+        ...identity.toJSON(),
         isInstanceAdmin: Boolean(adminIdentityIds?.includes(identity.id))
       })),
       total: result.total
     };
-  };
-
-  const grantServerAdminAccessToUser = async (userId: string) => {
-    if (!licenseService.getInstanceEntitlements().has(InstanceFeature.InstanceUserManagement)) {
-      throw new BadRequestError({
-        message: "Failed to grant server admin access to user due to plan restriction. Upgrade to Infisical's Pro plan."
-      });
-    }
-    await userDAL.updateById(userId, { superAdmin: true });
   };
 
   const updateRootEncryptionStrategy = async (strategy: RootKeyEncryptionStrategy) => {
@@ -953,61 +726,20 @@ export const superAdminServiceFactory = ({
       }
     }
 
-    const emailDomain = await emailDomainDAL.transaction(async (tx) => {
-      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.EmailDomainCreationLock()]);
-
-      // Check if any org (including this one) already has this domain verified
-      const platformExisting = await emailDomainDAL.findOne(
-        { domain: domain.toLowerCase(), status: EmailDomainStatus.Verified },
-        tx
-      );
-      if (platformExisting) {
-        return { error: "This domain is already verified by an organization.", data: null } as const;
-      }
-
-      const data = await emailDomainDAL.create(
-        {
-          orgId,
-          domain: domain.toLowerCase(),
-          verificationMethod: "admin",
-          verificationCode: crypto.randomBytes(16).toString("hex"),
-          verificationRecordName: `_infisical-verification.${domain.toLowerCase()}`,
-          status: "verified",
-          verifiedAt: new Date(),
-          codeExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        },
-        tx
-      );
-
-      return { error: undefined, data } as const;
-    });
-
-    if (emailDomain.error) {
-      throw new BadRequestError({ message: emailDomain.error });
-    }
-
-    return emailDomain.data;
+    return emailDomainService.assignEmailDomainAsInstanceAdmin({ orgId, domain });
   };
 
-  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) => {
-    const emailDomain = await emailDomainDAL.findById(emailDomainId);
-    if (!emailDomain) throw new NotFoundError({ message: `Email domain with ID '${emailDomainId}' not found` });
-
-    await emailDomainDAL.deleteById(emailDomainId);
-    return emailDomain;
-  };
+  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) =>
+    emailDomainService.deleteEmailDomainAsInstanceAdmin(emailDomainId);
 
   return {
     updateServerCfg,
     adminSignUp,
     bootstrapInstance,
-    getUsers,
     deleteUser,
     getIdentities,
     updateRootEncryptionStrategy,
-    grantServerAdminAccessToUser,
     deleteIdentitySuperAdminAccess,
-    deleteUserSuperAdminAccess,
     invalidateCache,
     checkIfInvalidatingCache,
     getOrganizations,
@@ -1015,7 +747,6 @@ export const superAdminServiceFactory = ({
     deleteUsers,
     createOrganization,
     joinOrganization,
-    resendOrgInvite,
     getEmailDomains,
     createEmailDomain,
     deleteEmailDomain

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -10,7 +11,6 @@ import { PasswordRequirementsSchema } from "@app/ee/services/secret-rotation-v2/
 import { SecretRotations } from "@app/lib/api-docs";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export enum HpIloRotationMethod {
   LoginAsTarget = "login-as-target",
@@ -88,8 +88,8 @@ export const UpdateHpIloRotationSchema = BaseUpdateSecretRotationSchema(SecretRo
 
 export const HpIloRotationListItemSchema = z.object({
   name: z.literal("HP iLO Local Account"),
-  connection: z.literal(AppConnection.SSH),
-  additionalConnections: z.array(z.nativeEnum(AppConnection)).optional(),
+  connection: z.literal(AppConnectionProvider.SSH),
+  additionalConnections: z.array(z.nativeEnum(AppConnectionProvider)).optional(),
   type: z.literal(SecretRotation.HpIloLocalAccount),
   template: HpIloRotationTemplateSchema
 });

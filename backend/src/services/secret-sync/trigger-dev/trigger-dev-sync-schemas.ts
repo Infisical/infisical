@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -64,7 +64,7 @@ export const UpdateTriggerDevSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const TriggerDevSyncListItemSchema = z
   .object({
     name: z.literal("Trigger.dev"),
-    connection: z.literal(AppConnection.TriggerDev),
+    connection: z.literal(AppConnectionProvider.TriggerDev),
     destination: z.literal(SecretSync.TriggerDev),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

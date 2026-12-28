@@ -5,7 +5,6 @@ import * as asn1js from "asn1js";
 import {
   AlgorithmIdentifier,
   Attribute,
-  Certificate,
   ContentInfo,
   EncapsulatedContentInfo,
   IssuerAndSerialNumber,
@@ -18,12 +17,11 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 import { parseScepMessage } from "./pki-scep-message-parser";
 import { KEY_TRANSPORT_OIDS, SCEP_OIDS, ScepMessageType } from "./pki-scep-types";
+import { createScepTestIdentity, TScepTestIdentity } from "./pki-scep.test-utils";
 
 const AES_128_CBC_OID = "2.16.840.1.101.3.4.1.2";
 const SHA1_OID = "1.3.14.3.2.26";
 const SHA256_OID = "2.16.840.1.101.3.4.2.1";
-
-type TIdentity = { certificate: Certificate; privateKey: crypto.KeyObject; publicKey: crypto.KeyObject };
 
 type TKeyEncryption = {
   algorithm: AlgorithmIdentifier;
@@ -87,30 +85,7 @@ const OAEP_SHA256_WITH_LABEL: TKeyEncryption = {
     )
 };
 
-const createIdentity = async (commonName: string): Promise<TIdentity> => {
-  const keys = await globalThis.crypto.subtle.generateKey(
-    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
-    true,
-    ["sign", "verify"]
-  );
-  const cert = await x509.X509CertificateGenerator.createSelfSigned({
-    serialNumber: crypto.randomBytes(8).toString("hex"),
-    name: `CN=${commonName}`,
-    notBefore: new Date(),
-    notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    signingAlgorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    keys
-  });
-  const privateKeyDer = Buffer.from(await globalThis.crypto.subtle.exportKey("pkcs8", keys.privateKey));
-
-  return {
-    certificate: new Certificate({ schema: asn1js.fromBER(cert.rawData).result }),
-    privateKey: crypto.createPrivateKey({ key: privateKeyDer, format: "der", type: "pkcs8" }),
-    publicKey: crypto.createPublicKey({ key: Buffer.from(cert.publicKey.rawData), format: "der", type: "spki" })
-  };
-};
-
-const buildEnvelopedData = (plainText: Buffer, recipient: TIdentity, keyEncryption: TKeyEncryption): Buffer => {
+const buildEnvelopedData = (plainText: Buffer, recipient: TScepTestIdentity, keyEncryption: TKeyEncryption): Buffer => {
   const cek = crypto.randomBytes(16);
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-128-cbc", cek, iv);
@@ -157,8 +132,8 @@ type TPkcsReqOptions = {
 
 const buildPkcsReq = (
   plainText: Buffer,
-  client: TIdentity,
-  ra: TIdentity,
+  client: TScepTestIdentity,
+  ra: TScepTestIdentity,
   keyEncryption: TKeyEncryption,
   { messageDigest, sendsSignedAttributesWithIndefiniteLength = false }: TPkcsReqOptions = {}
 ) => {
@@ -237,17 +212,17 @@ const buildPkcsReq = (
   );
 };
 
-const exportPkcs8 = (identity: TIdentity) => identity.privateKey.export({ format: "der", type: "pkcs8" });
+const exportPkcs8 = (identity: TScepTestIdentity) => identity.privateKey.export({ format: "der", type: "pkcs8" });
 
 describe("parseScepMessage key transport", () => {
-  let ra: TIdentity;
-  let client: TIdentity;
+  let ra: TScepTestIdentity;
+  let client: TScepTestIdentity;
   const csr = Buffer.from("certificate request bytes");
 
   beforeAll(async () => {
     x509.cryptoProvider.set(globalThis.crypto);
-    ra = await createIdentity("Infisical SCEP RA");
-    client = await createIdentity("SCEP Protocol Certificate");
+    ra = await createScepTestIdentity("Infisical SCEP RA");
+    client = await createScepTestIdentity("SCEP Protocol Certificate");
   });
 
   test.each([
@@ -314,7 +289,7 @@ describe("parseScepMessage key transport", () => {
   });
 
   test("never returns the request when it was encrypted for a different key", async () => {
-    const otherRa = await createIdentity("Other RA");
+    const otherRa = await createScepTestIdentity("Other RA");
     const message = buildPkcsReq(csr, client, otherRa, OAEP_DEFAULT_PARAMS);
 
     let decryptedCsr: Buffer | undefined;
@@ -331,14 +306,14 @@ describe("parseScepMessage key transport", () => {
 });
 
 describe("parseScepMessage signed attributes", () => {
-  let ra: TIdentity;
-  let client: TIdentity;
+  let ra: TScepTestIdentity;
+  let client: TScepTestIdentity;
   const csr = Buffer.from("certificate request bytes");
 
   beforeAll(async () => {
     x509.cryptoProvider.set(globalThis.crypto);
-    ra = await createIdentity("Infisical SCEP RA");
-    client = await createIdentity("SCEP Protocol Certificate");
+    ra = await createScepTestIdentity("Infisical SCEP RA");
+    client = await createScepTestIdentity("SCEP Protocol Certificate");
   });
 
   test("checks the signature over the signed attributes as re-encoded in DER, not as the sender encoded them", () => {

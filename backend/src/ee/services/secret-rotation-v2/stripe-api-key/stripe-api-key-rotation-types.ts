@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TStripeConnection } from "@app/services/app-connection/stripe";
+import { TStripeConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { TStripeSecretKeyField } from "./stripe-api-key-jwe";
 import {

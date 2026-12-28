@@ -1,0 +1,55 @@
+---
+title: "Remove users and groups"
+description: "Remove users and groups from an Agent Vault delegation with the Go SDK."
+---
+
+`client.AgentVault().Delegations().RemoveSubjects()` removes users and groups from a machine identity's delegation. Pass at least one ID. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If the delegation no longer covers a user, the proxy refuses the sessions that the machine identity created on behalf of the user until the delegation covers the user again (to end those sessions for good, [revoke them](/sdks/languages/go/agent-vault/revoke-session))
+- If you remove the last user or group, Infisical deletes the delegation
+
+## Parameters
+
+<ResponseField name="machineIdentityID" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultChangeDelegationSubjectsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
+    </ResponseField>
+    <ResponseField name="UserIDs" type="[]string">
+      The IDs of up to 100 users to remove.
+    </ResponseField>
+    <ResponseField name="GroupIDs" type="[]string">
+      The IDs of up to 100 groups to remove.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="*infisical.AgentVaultDelegation">
+  The delegation after the change, with `MissingAccessBundles`, or `nil` if Infisical deleted the delegation.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+delegation, err := client.AgentVault().Delegations().RemoveSubjects("<machine-identity-id>", infisical.AgentVaultChangeDelegationSubjectsOptions{
+	ProjectID: "<project-id>",
+	UserIDs:   []string{"<user-id>"},  // Optional
+	GroupIDs:  []string{"<group-id>"}, // Optional
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+null
+```
+
+</ResponseExample>

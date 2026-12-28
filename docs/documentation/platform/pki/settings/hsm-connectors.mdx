@@ -70,7 +70,7 @@ If you have never deployed a Gateway before, read [Gateway Deployment](/document
 
     <Tabs>
       <Tab title="Linux (Production)">
-        ```bash
+        ```bash inline
         sudo infisical gateway systemd install <gateway-name> \
           --enroll-method=token \
           --token=<enrollment-token> \
@@ -82,7 +82,7 @@ If you have never deployed a Gateway before, read [Gateway Deployment](/document
         The systemd unit captures the `--pkcs11-module` flag, so restarts pick up the same driver.
       </Tab>
       <Tab title="Foreground">
-        ```bash
+        ```bash inline
         infisical gateway start <gateway-name> \
           --enroll-method=token \
           --token=<enrollment-token> \
@@ -175,7 +175,7 @@ In **Certificate Manager > Settings > HSM Connectors**, select **Add HSM Connect
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Fortanix DSM" icon="shield-half" href="/documentation/platform/pki/settings/hsm-connectors-fortanix-dsm">
     Step-by-step Fortanix Data Security Manager setup.
   </Card>
@@ -185,4 +185,4 @@ In **Certificate Manager > Settings > HSM Connectors**, select **Add HSM Connect
   <Card title="Gateway Pools" icon="group" href="/documentation/platform/gateways/gateway-pools">
     Group HSM-capable Gateways for high availability.
   </Card>
-</CardGroup>
+</Columns>

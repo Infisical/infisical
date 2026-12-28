@@ -1,0 +1,91 @@
+---
+title: "Create a proxy"
+description: "Create an Agent Vault proxy with the Go SDK."
+---
+
+`client.AgentVault().Proxies().Create()` creates a [proxy](/documentation/platform/agent-vault/proxies) and its proxy token. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="options" type="infisical.AgentVaultCreateProxyOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to create the proxy in.
+    </ResponseField>
+    <ResponseField name="Name" type="string" required>
+      The name of the proxy, in lowercase letters, numbers, and hyphens. Up to 64 characters.
+    </ResponseField>
+    <ResponseField name="TrafficPolicy" type="infisical.AgentVaultTrafficPolicy" default="AgentVaultTrafficPolicyAnyHost">
+      The proxy's [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy): `AgentVaultTrafficPolicyAnyHost` to forward requests to any host, or `AgentVaultTrafficPolicyServiceHosts` to refuse requests to hosts that none of the session's services cover.
+    </ResponseField>
+    <ResponseField name="AllowedHosts" type="[]string">
+      The [exceptions](/documentation/platform/agent-vault/proxies#exceptions): hosts that agents can reach under `AgentVaultTrafficPolicyServiceHosts` even if none of the session's services cover them.
+    </ResponseField>
+    <ResponseField name="PollInterval" type="int" default="60">
+      The number of seconds between the proxy's checks of its sessions and settings with Infisical, from 10 to 300.
+    </ResponseField>
+    <ResponseField name="Description" type="string">
+      A description of the proxy's purpose. Up to 256 characters, without line breaks or tabs.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultProxyWithToken">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Proxy" type="infisical.AgentVaultProxy">
+      The new proxy.
+    </ResponseField>
+    <ResponseField name="ProxyToken" type="string">
+      The proxy's token. Infisical returns the token only once.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+To start the proxy with the proxy token, run one of the commands in [Create a proxy and start it](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it).
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Proxies().Create(infisical.AgentVaultCreateProxyOptions{
+	ProjectID: "<project-id>",
+	Name:      "edge-proxy",
+})
+```
+
+```go Service hosts only
+result, err := client.AgentVault().Proxies().Create(infisical.AgentVaultCreateProxyOptions{
+	ProjectID:     "<project-id>",
+	Name:          "edge-proxy",
+	TrafficPolicy: infisical.AgentVaultTrafficPolicyServiceHosts,
+	AllowedHosts:  []string{"registry.npmjs.org", "registry.yarnpkg.com"},
+	PollInterval:  60,
+	Description:   "Proxy for CI runners",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxy": {
+    "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+    "name": "edge-proxy",
+    "description": "Proxy for CI runners",
+    "heartbeat": null,
+    "isHealthy": false,
+    "rootCaFingerprint": "<sha-256-fingerprint>",
+    "rootCaExpiresAt": "2036-12-02T12:10:00Z",
+    "trafficPolicy": "service-hosts",
+    "allowedHosts": "registry.npmjs.org,registry.yarnpkg.com",
+    "pollInterval": 60,
+    "createdAt": "2026-12-02T12:10:00Z"
+  },
+  "proxyToken": "<proxy-token>"
+}
+```
+
+</ResponseExample>

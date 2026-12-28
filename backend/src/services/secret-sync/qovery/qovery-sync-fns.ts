@@ -1,10 +1,10 @@
+import {
+  QOVERY_DEFAULT_API_URL,
+  QoveryClient,
+  qoveryAuthHeaders
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { removeTrailingSlash } from "@app/lib/fn";
-import {
-  getQoveryAuthHeaders,
-  paginatedQoveryRequest,
-  QOVERY_DEFAULT_API_URL
-} from "@app/services/app-connection/qovery";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
@@ -71,7 +71,7 @@ const listManagedQoveryVariables = async (
   target: TQoverySyncTarget
 ): Promise<TQoveryApiVariable[]> => {
   const url = getQoveryResourceUrl({ instanceUrl, ...target });
-  const variables = await paginatedQoveryRequest<TQoveryApiVariable>(url, accessToken);
+  const variables = await new QoveryClient({ credentials: { accessToken } }).paginate<TQoveryApiVariable>(url);
 
   return variables.filter(
     (variable) =>
@@ -88,7 +88,7 @@ const createQoveryVariable = async (
   value: string
 ) => {
   const url = getQoveryResourceUrl({ instanceUrl, ...target });
-  await request.post(url, { key, value }, { headers: getQoveryAuthHeaders(accessToken) });
+  await request.post(url, { key, value }, { headers: qoveryAuthHeaders(accessToken) });
 };
 
 const updateQoveryVariable = async (
@@ -100,7 +100,7 @@ const updateQoveryVariable = async (
   value: string
 ) => {
   const url = getQoveryResourceUrl({ instanceUrl, ...target, resourceId });
-  await request.put(url, { key, value }, { headers: getQoveryAuthHeaders(accessToken) });
+  await request.put(url, { key, value }, { headers: qoveryAuthHeaders(accessToken) });
 };
 
 const deleteQoveryVariable = async (
@@ -110,7 +110,7 @@ const deleteQoveryVariable = async (
   resourceId: string
 ) => {
   const url = getQoveryResourceUrl({ instanceUrl, ...target, resourceId });
-  await request.delete(url, { headers: getQoveryAuthHeaders(accessToken) });
+  await request.delete(url, { headers: qoveryAuthHeaders(accessToken) });
 };
 
 export const QoverySyncFns = {

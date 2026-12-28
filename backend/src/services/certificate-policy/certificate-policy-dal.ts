@@ -156,14 +156,20 @@ export const certificatePolicyDALFactory = (db: TDbClient) => {
       offset?: number;
       limit?: number;
       search?: string;
+      policyIds?: string[];
     } = {},
     processedRules?: ProcessedPermissionRules,
     tx?: Knex
   ) => {
     try {
-      const { offset = 0, limit = 20, search } = options;
+      const { offset = 0, limit = 20, search, policyIds } = options;
 
       let query = (tx || db)(TableName.PkiCertificatePolicy).where({ projectId });
+
+      if (policyIds) {
+        if (!policyIds.length) return [];
+        query = query.whereIn("id", policyIds);
+      }
 
       if (search) {
         query = query.where((builder) => {
@@ -193,14 +199,20 @@ export const certificatePolicyDALFactory = (db: TDbClient) => {
     projectId: string,
     options: {
       search?: string;
+      policyIds?: string[];
     } = {},
     processedRules?: ProcessedPermissionRules,
     tx?: Knex
   ) => {
     try {
-      const { search } = options;
+      const { search, policyIds } = options;
 
       let query = (tx || db)(TableName.PkiCertificatePolicy).where({ projectId });
+
+      if (policyIds) {
+        if (!policyIds.length) return 0;
+        query = query.whereIn("id", policyIds);
+      }
 
       if (search) {
         query = query.where((builder) => {

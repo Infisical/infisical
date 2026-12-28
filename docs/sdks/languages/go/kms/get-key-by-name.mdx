@@ -1,0 +1,54 @@
+---
+title: "Get a key by name"
+description: "Fetch a KMS key by its name with the Go SDK."
+---
+
+`client.Kms().Keys().GetByName()` fetches a key in a [KMS](/documentation/platform/kms/overview) project by its name.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsGetKeyByNameOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyName" type="string" required>
+      The name of the key.
+    </ResponseField>
+    <ResponseField name="ProjectId" type="string" required>
+      The ID of the KMS project.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="key" type="infisical.KmsGetKeyResult">
+  The key, with its ID in `KeyId`, which the other KMS methods take.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+key, err := client.Kms().Keys().GetByName(infisical.KmsGetKeyByNameOptions{
+	KeyName:   "payments-data",
+	ProjectId: "<project-id>",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f",
+  "description": "",
+  "isDisabled": false,
+  "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+  "name": "payments-data",
+  "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+  "keyUsage": "encrypt-decrypt",
+  "version": 1,
+  "encryptionAlgorithm": "aes-256-gcm"
+}
+```
+
+</ResponseExample>

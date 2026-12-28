@@ -1,0 +1,82 @@
+---
+title: "List proxies"
+description: "List Agent Vault proxies with the Python SDK."
+---
+
+`client.agent_vault.proxies.list()` lists the [proxies](/documentation/platform/agent-vault/proxies) in an Agent Vault project. If the client logs in as a member, each proxy's `trafficPolicy`, `allowedHosts`, `pollInterval`, and `createdAt` fields are `None`.
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list proxies from.
+</ResponseField>
+
+<ResponseField name="search" type="str">
+  Text to find in proxy names and descriptions.
+</ResponseField>
+
+<ResponseField name="order_by" type="str">
+  What to sort the proxies by, `name` or `createdAt` (defaults to `createdAt`).
+</ResponseField>
+
+<ResponseField name="order_direction" type="str">
+  The direction to sort in, `asc` or `desc` (defaults to `desc`).
+</ResponseField>
+
+<ResponseField name="limit" type="int">
+  The maximum number of proxies to return, from 1 to 100 (defaults to `20`).
+</ResponseField>
+
+<ResponseField name="offset" type="int">
+  The number of proxies to skip (defaults to `0`).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListAgentVaultProxiesResponse">
+  The proxies in `proxies`, and the total number of matching proxies in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.proxies.list(project_id="<project-id>")
+```
+
+```python Search and sort
+response = client.agent_vault.proxies.list(
+    project_id="<project-id>",
+    search="edge",
+    order_by="name",
+    order_direction="asc",
+    limit=20,
+    offset=0,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxies": [
+    {
+      "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+      "name": "edge-proxy",
+      "description": "Proxy for CI runners",
+      "heartbeat": "2026-12-02T12:04:51.000Z",
+      "isHealthy": true,
+      "rootCaFingerprint": "<sha-256-fingerprint>",
+      "rootCaExpiresAt": "2036-12-01T09:00:00.000Z",
+      "trafficPolicy": "service-hosts",
+      "allowedHosts": "pypi.org,files.pythonhosted.org",
+      "pollInterval": 60,
+      "createdAt": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

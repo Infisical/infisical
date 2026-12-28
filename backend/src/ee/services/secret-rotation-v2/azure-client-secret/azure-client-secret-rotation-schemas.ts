@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const AzureClientSecretRotationGeneratedCredentialsSchema = z
   .object({
@@ -68,7 +68,7 @@ export const UpdateAzureClientSecretRotationSchema = BaseUpdateSecretRotationSch
 
 export const AzureClientSecretRotationListItemSchema = z.object({
   name: z.literal("Azure Client Secret"),
-  connection: z.literal(AppConnection.AzureClientSecrets),
+  connection: z.literal(AppConnectionProvider.AzureClientSecrets),
   type: z.literal(SecretRotation.AzureClientSecret),
   template: AzureClientSecretRotationTemplateSchema
 });

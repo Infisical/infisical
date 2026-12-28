@@ -1115,9 +1115,17 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
 
   // Locks the data source's resources until the transaction ends, so concurrent scan requests check for in-flight
   // scans one at a time. Ordered so two lockers take the rows in the same order and can't deadlock.
-  const findResourcesByDataSourceIdForUpdate = async (dataSourceId: string, tx: Knex) => {
+  const findResourcesByDataSourceIdForUpdate = async (
+    dataSourceId: string,
+    externalId: string | undefined,
+    tx: Knex
+  ) => {
     try {
-      return await tx(TableName.SecretScanningResource).where({ dataSourceId }).orderBy("id").forUpdate();
+      // Knex refuses an undefined value in a where object, so the filter is left out for a scan of every resource.
+      return await tx(TableName.SecretScanningResource)
+        .where({ dataSourceId, ...(externalId && { externalId }) })
+        .orderBy("id")
+        .forUpdate();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find For Update - Secret Scanning Resource" });
     }
@@ -1684,6 +1692,40 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  const findScannedLocationsByFingerprints = async (
+    { resourceId, fingerprints }: { resourceId: string; fingerprints: string[] },
+    tx?: Knex
+  ): Promise<TSecretScanningScannedLocation[]> => {
+    try {
+      const locations: TSecretScanningScannedLocation[] = [];
+
+      for (const chunk of chunkArray(fingerprints, FINDINGS_UPSERT_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const rows = await (tx || db)(TableName.SecretScanningFindingLocation)
+          .join(
+            TableName.SecretScanningFinding,
+            `${TableName.SecretScanningFinding}.id`,
+            `${TableName.SecretScanningFindingLocation}.findingId`
+          )
+          .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
+          .whereIn(`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk)
+          .select(
+            db.ref("id").withSchema(TableName.SecretScanningFinding),
+            db.ref("status").withSchema(TableName.SecretScanningFinding),
+            db.ref("fingerprint").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("rule").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("details").withSchema(TableName.SecretScanningFindingLocation)
+          );
+
+        locations.push(...rows.map((row) => ({ ...row, isNew: false })));
+      }
+
+      return locations;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find Scanned By Fingerprints - Secret Scanning Finding Location" });
+    }
+  };
+
   const findLocationResourcesByFindingIds = async (findingIds: string[], tx?: Knex) => {
     if (!findingIds.length) return [];
 
@@ -1748,6 +1790,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     },
     locations: {
       findByFindingId: findLocationsByFindingId,
+      findScannedByFingerprints: findScannedLocationsByFingerprints,
       findResourcesByFindingIds: findLocationResourcesByFindingIds
     },
     configs: configOrm

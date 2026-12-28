@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Deprecated certificate issue and sign routes enforce plan caps
+description: The deprecated POST /api/v1/pki/ca/:caId/issue-certificate, /api/v1/pki/ca/:caId/sign-certificate, /api/v1/pki/certificates/issue-certificate and /api/v1/pki/certificates/sign-certificate routes now enforce your license's maximum certificates, wildcard certificate and SANs per certificate limits, and return 400 once a limit is reached.
+action: No action required unless your license sets these limits. If it does, keep certificate counts and requested SANs within them or raise the limits before they are reached, since the v3 certificate routes enforce the same limits.

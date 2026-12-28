@@ -1,12 +1,12 @@
 import snowflake from "snowflake-sdk";
 
-import { sanitizeSqlLikeString, sanitizeString } from "@app/lib/fn";
 import {
   executeSnowflakeSql,
   quoteSnowflakeIdent,
-  TSnowflakeConnection,
-  withSnowflakeClient
-} from "@app/services/app-connection/snowflake";
+  SnowflakeClient,
+  TSnowflakeConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { sanitizeSqlLikeString, sanitizeString } from "@app/lib/fn";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
@@ -87,7 +87,7 @@ export const SnowflakeSyncFns = {
     } = secretSync;
 
     try {
-      await withSnowflakeClient(connection.credentials, async (client) => {
+      await new SnowflakeClient(connection).execute(async (client) => {
         if (!(await databaseExists(client, database))) {
           throw new SecretSyncError({
             message: `Database "${database}" does not exist or is not accessible with the connected Snowflake user`,
@@ -143,7 +143,7 @@ export const SnowflakeSyncFns = {
     } = secretSync;
 
     try {
-      await withSnowflakeClient(connection.credentials, async (client) => {
+      await new SnowflakeClient(connection).execute(async (client) => {
         for await (const key of Object.keys(secretMap)) {
           await dropSecret(client, database, schema, key);
         }

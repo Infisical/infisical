@@ -1,0 +1,8 @@
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+import { LegacySecretManagerApprovalRedirect } from "./LegacySecretManagerApprovalRedirect";
+
+export const Route = createFileRoute("/organizations/$orgId/secret-manager/$projectId/approval")({
+  component: LegacySecretManagerApprovalRedirect,
+  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+});
