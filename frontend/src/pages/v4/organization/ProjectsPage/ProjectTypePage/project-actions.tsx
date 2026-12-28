@@ -27,7 +27,7 @@ import { readableFailure, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { orgHref, useGo } from "../../../links";
-import { deleteBlockedReason } from "../../../project/SettingsPage/delete-project-dialog";
+import { deleteBlockedReason } from "../../../project/SettingsPage/delete-project";
 import { projectNameSchema } from "../../../project/SettingsPage/project-name";
 
 const CHECKING_ACCESS = "Checking your access to this project";

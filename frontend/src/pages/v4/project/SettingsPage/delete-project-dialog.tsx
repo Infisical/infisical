@@ -13,35 +13,12 @@ import { Button } from "@infisical/cipher/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
 
-import { type Project, ProjectType } from "@app/hooks/api/projects/types";
+import type { Project } from "@app/hooks/api/projects/types";
 import { secretScanningV2Keys } from "@app/hooks/api/secretScanningV2/queries";
 
 import { saved } from "../../access/toast";
-import { RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
-
-export type DeleteProjectStep = "schedule" | "delete";
-
-const DELETE_CONSEQUENCES: Partial<Record<ProjectType, string>> = {
-  [ProjectType.AgentVault]:
-    "Running agents and proxies stop working, and its session logs can no longer be viewed."
-};
-
-export const isRestorableProject = (project: Pick<Project, "type">) =>
-  project.type === ProjectType.SecretManager;
-
-export const firstDeleteStep = (project: Pick<Project, "type">): DeleteProjectStep =>
-  isRestorableProject(project) ? "schedule" : "delete";
-
-export const deleteBlockedReason = (
-  project: Pick<Project, "hasDeleteProtection">,
-  canDelete: boolean
-) => {
-  if (!canDelete) return RESTRICTED;
-  if (project.hasDeleteProtection)
-    return "Turn off delete protection before deleting this project.";
-  return undefined;
-};
+import { DELETE_CONSEQUENCES, type DeleteProjectStep, isRestorableProject } from "./delete-project";
 
 export const DeleteProjectDialogs = ({
   project,

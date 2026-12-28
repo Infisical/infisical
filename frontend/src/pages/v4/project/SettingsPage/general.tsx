@@ -36,11 +36,11 @@ import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 import {
   deleteBlockedReason,
-  DeleteProjectDialogs,
   type DeleteProjectStep,
   firstDeleteStep,
   isRestorableProject
-} from "./delete-project-dialog";
+} from "./delete-project";
+import { DeleteProjectDialogs } from "./delete-project-dialog";
 import { projectNameSchema } from "./project-name";
 
 const noop = () => {};

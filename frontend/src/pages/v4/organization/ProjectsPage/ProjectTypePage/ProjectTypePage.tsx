@@ -93,10 +93,10 @@ import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
 import { v4Path } from "../../../links";
 import {
-  DeleteProjectDialogs,
   type DeleteProjectStep,
   firstDeleteStep
-} from "../../../project/SettingsPage/delete-project-dialog";
+} from "../../../project/SettingsPage/delete-project";
+import { DeleteProjectDialogs } from "../../../project/SettingsPage/delete-project-dialog";
 import { RequestAccessDialog } from "../../../RequestAccessAction";
 import { productHome, productOf } from "../../../shell/navigation";
 import { ProjectActionItems, ProjectActionsMenu, RenameProjectDialog } from "./project-actions";
