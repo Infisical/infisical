@@ -1,5 +1,6 @@
 ## 1.12.20
 Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.31` to `v0.167.32`.
 * Updated the default Infisical image (`appVersion`) from `v0.167.30` to `v0.167.31`.
 * Updated the default Infisical image (`appVersion`) from `v0.167.29` to `v0.167.30`.
 
@@ -28,6 +29,8 @@ Upgrade notes:
 * Managed MCP gateway shows as Not Connected on the previous version (`v0.167.31`): The upgrade adds a "Managed by Infisical" MCP gateway to every Agent Vault project. The previous version shows it as Not Connected with no MCP URL and lets an admin delete it. No action required. Do not delete or rotate that gateway while any pod still runs the previous version, including after a rollback to it. On the new version it works, and one that was deleted is created again.
 * Approver emails can be missed or doubled during the upgrade (`v0.167.31`): While pods of the previous version still run, approvers of a secret access or change request created then can get its email twice or not at all, because only the new version sends it through the policy's alerts. No action required. Approvers still get an in-app notification for every request, and once every pod runs the new version each approver gets one email.
 * ML-KEM keys break older pods and UI during rolling upgrades or rollback (`v0.167.31`): Projects that contain an encapsulate-decapsulate ML-KEM key cannot be rendered in the previous version's v3 or v4 KMS UI. Previous-version pods lack the ML-KEM endpoints and reject public-key retrieval plus single and bulk private-key exports for those keys. Finish upgrading all Infisical pods before creating or importing ML-KEM keys or granting the encapsulate or decapsulate permissions. Before rolling back, export any permitted ML-KEM backups while the newer version is running, migrate dependent workloads and rewrap data keys under a key the previous version supports, verify recovery, turn off Delete Protection on any remaining ML-KEM keys, and delete them (or defer rollback).
+* Agent Vault session list puts active sessions first (`v0.167.32`): GET /api/v1/agent-vault/sessions lists active sessions before revoked and expired ones, newest first within each group. The previous version ordered every session by creation time alone. If a script reads only the first page to find the most recently created sessions, have it read every page and sort by createdAt.
+* Certificate sync failure alerts can be missed during a rolling upgrade (`v0.167.32`): While pods of the previous version still run, an older alert worker can claim a certificate sync failure event and mark it failed before an upgraded worker processes it. Existing in-app notifications are unaffected. Finish upgrading all backend pods before creating certificate sync failure alerts.
 
 ## 1.12.19
 Changes:
