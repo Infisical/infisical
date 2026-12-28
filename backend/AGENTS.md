@@ -743,7 +743,7 @@ transaction, so an event is exactly as durable as the business write. Enqueueing
 whenever the pod dies or Redis is down in that window. It's not alert-specific:
 Alerting's `alertEventConsumer` (`ALERT_EVENT_CONSUMER`) is one consumer on the shared registry, and anything else that needs
 at-least-once delivery of a domain event registers next to it. The delegated approval dispatch consumer
-(`delegated-approval/dispatch/delegated-approval-dispatch-consumer.ts`) is the second: it calls the external
+(`services/consumers/delegated-approval-dispatch-consumer.ts` in the Approvals domain) is the second: it calls the external
 approval system inline from `handle()` and maps the outcome to `Delivered` / `Retry` / `Failed`, with no queue hop.
 
 **Naming:** the outbox is an implementation detail to both sides of it. Emitters pass a `TEventInput`;
@@ -832,8 +832,8 @@ provider's. A
 `resourceType` that doesn't declare the `eventType` fails the row terminally with both named, so a bad
 emit site shows up in the logs on its first event.
 
-Approval lifecycle events reach the outbox through `TApprovalResource.buildEvent`, which the approval
-service emits inside each transition's transaction (PAM folder alerts use it).
+Approval lifecycle events reach the outbox through `TApprovalType`'s `messages.event`, which the Approvals domain
+emits inside each transition's transaction (PAM folder alerts use it).
 
 **The event contract belongs to the domain that emits it, not to a consumer.** The identity auth method
 event (key, resource type, change enum and payload schema) lives in Machine Identities'

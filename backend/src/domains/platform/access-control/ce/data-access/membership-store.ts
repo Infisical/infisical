@@ -397,6 +397,41 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async lockUserProjectMemberships({ projectId, userId }: { projectId: string; userId: string }): Promise<boolean> {
+    try {
+      const knex = this.connection.writer();
+      const userGroups = () => knex(TableName.UserGroupMembership).where("userId", userId).select("groupId");
+      const locked = (await knex(TableName.Membership)
+        .where("scope", AccessScope.Project)
+        .where("scopeProjectId", projectId)
+        .where((qb) => {
+          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups());
+        })
+        .orderBy("id")
+        .select("id")
+        .forUpdate()) as { id: string }[];
+      if (!locked.length) return false;
+      // The group subquery read the snapshot from before the lock wait, so it still counts a group the user left
+      // while we waited. A new statement sees that removal.
+      const stillReaches = (await knex(TableName.Membership)
+        .where(
+          inList(
+            knex,
+            "id",
+            locked.map(({ id }) => id),
+            "uuid"
+          )
+        )
+        .where((qb) => {
+          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups());
+        })
+        .first("id")) as { id: string } | undefined;
+      return Boolean(stillReaches);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock user project memberships" });
+    }
+  }
+
   async lockByIds(ids: string[]): Promise<string[]> {
     if (!ids.length) return [];
     try {
@@ -1103,6 +1138,49 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findProjectMemberIds(
+    { projectId, userIds, groupIds }: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    try {
+      const knex = this.connection.reader(options);
+      const projectRows = () =>
+        knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, projectId);
+      const [direct, viaGroup, groups] = await Promise.all([
+        userIds.length
+          ? (projectRows()
+              .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+              .distinct(`${TableName.Membership}.actorUserId`)
+              .pluck(`${TableName.Membership}.actorUserId`) as Promise<string[]>)
+          : [],
+        userIds.length
+          ? (knex(TableName.UserGroupMembership)
+              .join(
+                TableName.Membership,
+                `${TableName.UserGroupMembership}.groupId`,
+                `${TableName.Membership}.actorGroupId`
+              )
+              .where(`${TableName.Membership}.scope`, AccessScope.Project)
+              .where(`${TableName.Membership}.scopeProjectId`, projectId)
+              .where(inList(knex, `${TableName.UserGroupMembership}.userId`, userIds, "uuid"))
+              .distinct(`${TableName.UserGroupMembership}.userId`)
+              .pluck(`${TableName.UserGroupMembership}.userId`) as Promise<string[]>)
+          : [],
+        groupIds.length
+          ? (projectRows()
+              .where(inList(knex, `${TableName.Membership}.actorGroupId`, groupIds, "uuid"))
+              .distinct(`${TableName.Membership}.actorGroupId`)
+              .pluck(`${TableName.Membership}.actorGroupId`) as Promise<string[]>)
+          : []
+      ]);
+      return { userIds: new Set([...direct, ...viaGroup]), groupIds: new Set(groups) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project member ids" });
+    }
+  }
+
   async findOwnUserOrgMemberships(
     { orgId, userIds }: { orgId: string; userIds: string[] },
     options?: TReadOptions
@@ -1170,6 +1248,29 @@ export class MembershipStore implements TMembershipStore {
       return rows.map((row) => Group.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user groups in org" });
+    }
+  }
+
+  async findGroupIdsByUserInOrg(
+    { orgId, userIds }: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, string[]>> {
+    if (!userIds.length) return new Map();
+    try {
+      const knex = this.connection.reader(options);
+      const groupsInOrg = knex(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
+        .whereNotNull("actorGroupId")
+        .select("actorGroupId");
+      const rows = (await knex(TableName.UserGroupMembership)
+        .where(inList(knex, "userId", userIds, "uuid"))
+        .whereIn("groupId", groupsInOrg)
+        .select("userId", "groupId")) as { userId: string; groupId: string }[];
+      const groupIds = new Map<string, string[]>();
+      rows.forEach(({ userId, groupId }) => groupIds.set(userId, [...(groupIds.get(userId) ?? []), groupId]));
+      return groupIds;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find group ids by user in org" });
     }
   }
 

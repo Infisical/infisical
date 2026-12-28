@@ -1,7 +1,6 @@
+import { ApprovalAuditAction, TApprovalAccessService } from "@app/domains/platform/approvals/ce/module";
 import { EventType, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { ApprovalAuditAction } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 
 import { TPamAccessRequestServiceFactory } from "./pam-access-request-service";
 
@@ -10,10 +9,10 @@ type TCreatedRequest = Awaited<ReturnType<TPamAccessRequestServiceFactory["creat
 export const auditPamAccessRequestCreated = async (
   {
     auditLogService,
-    approvalPolicyService
+    approvalAccessService
   }: {
     auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-    approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "buildAuditEvent">;
+    approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">;
   },
   {
     auditLogInfo,
@@ -55,9 +54,10 @@ export const auditPamAccessRequestCreated = async (
   });
 
   if (!result.request.autoApprovedAt) return;
-  const autoApprovedEvent = await approvalPolicyService.buildAuditEvent({
+  const autoApprovedEvent = await approvalAccessService.buildAuditEvent({
     action: ApprovalAuditAction.RequestAutoApproved,
     request: result.request,
+    grantId: result.grantId,
     actorId
   });
   if (autoApprovedEvent) {

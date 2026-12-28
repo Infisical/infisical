@@ -12,6 +12,11 @@ import {
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import {
+  CertRequestPolicyOperation,
+  TApprovalPolicyService,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -22,9 +27,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -155,8 +157,8 @@ type TPkiScepServiceFactoryDep = {
   applicationPermissionService: TApplicationPermissionService;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
 };
 
 export type TPkiScepServiceFactory = ReturnType<typeof pkiScepServiceFactory>;
@@ -194,7 +196,7 @@ export const pkiScepServiceFactory = ({
   pkiApplicationProfileDAL,
   pkiApplicationDAL,
   approvalPolicyService,
-  approvalPolicyDAL
+  approvalRequestService
 }: TPkiScepServiceFactoryDep) => {
   const loadScepContext = async (profileId: string, applicationId?: string) => {
     const profile = await certificateProfileDAL.findByIdWithConfigs(profileId);
@@ -1040,7 +1042,7 @@ export const pkiScepServiceFactory = ({
     );
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
+      { approvalPolicyService },
       {
         projectId: profile.projectId,
         profileName: profile.slug,
@@ -1131,7 +1133,7 @@ export const pkiScepServiceFactory = ({
           renewedCertificateName = original ? getRenewedCertificateName(original) : undefined;
         }
         return holdCertificateRequestForApproval(
-          { certificateRequestDAL, approvalPolicyService },
+          { certificateRequestDAL, approvalRequestService },
           {
             approvalPolicy,
             projectId: profile.projectId,

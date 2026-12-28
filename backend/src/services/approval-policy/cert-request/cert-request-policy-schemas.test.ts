@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ApprovalPolicyScope, CertRequestPolicyOperation } from "../approval-policy-enums";
+import { ApprovalPolicyScope, CertRequestPolicyOperation } from "@app/domains/platform/approvals/ce/module";
+
 import {
   CertRequestPolicyInputsSchema,
   CreateCertRequestPolicySchema,

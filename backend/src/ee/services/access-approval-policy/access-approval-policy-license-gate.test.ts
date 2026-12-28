@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { EnforcementLevel } from "@app/lib/types";
 
 import { secretAccessApprovalPolicyServiceFactory } from "./access-approval-policy-service";
 import { ApproverType } from "./access-approval-policy-types";

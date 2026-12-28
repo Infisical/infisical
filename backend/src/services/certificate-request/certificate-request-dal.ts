@@ -9,6 +9,7 @@ import {
   TCertificateRequestsUpdate,
   TCertificates
 } from "@app/db/schemas";
+import { ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -16,7 +17,6 @@ import {
   applyProcessedPermissionRulesToQuery,
   type ProcessedPermissionRules
 } from "@app/lib/knex/permission-filter-utils";
-import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";

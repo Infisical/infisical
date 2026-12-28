@@ -228,6 +228,33 @@ export const describeGroupMemberStoreContract = (name: string, setup: () => Prom
       expect(byGroup.get(otherGroup.id)).toEqual([inBoth]);
     });
 
+    test("should find which of the asked groups the user is in, pending membership included", async () => {
+      // Setup
+      const { groupMemberStore, seed, group, orgId, newUser } = await arrange();
+      const [pendingGroup, otherUsersGroup, unaskedGroup] = [
+        await seed.group({ orgId }),
+        await seed.group({ orgId }),
+        await seed.group({ orgId })
+      ];
+      const [user, otherUser] = [await newUser(), await newUser()];
+      await groupMemberStore.insert([
+        GroupMember.create({ groupId: group.id, actor: Actor.user(user), isPending: false }),
+        GroupMember.create({ groupId: pendingGroup.id, actor: Actor.user(user), isPending: true }),
+        GroupMember.create({ groupId: otherUsersGroup.id, actor: Actor.user(otherUser), isPending: false }),
+        GroupMember.create({ groupId: unaskedGroup.id, actor: Actor.user(user), isPending: false })
+      ]);
+
+      // Action
+      const groupIds = await groupMemberStore.findGroupIdsOfUser({
+        userId: user,
+        groupIds: [group.id, pendingGroup.id, otherUsersGroup.id]
+      });
+
+      // Assert
+      expect(groupIds).toEqual(new Set([group.id, pendingGroup.id]));
+      expect(await groupMemberStore.findGroupIdsOfUser({ userId: user, groupIds: [] })).toEqual(new Set());
+    });
+
     test("should list nothing for no groups", async () => {
       // Setup
       const { groupMemberStore, group, newUser } = await arrange();

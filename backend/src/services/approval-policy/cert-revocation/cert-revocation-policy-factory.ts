@@ -1,35 +1,23 @@
+import { ApprovalPolicyType, TApprovalScope, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
 
-import { ApprovalPolicyType } from "../approval-policy-enums";
-import { TApprovalResource } from "../approval-policy-types";
 import {
-  applicationApproverChecksFactory,
+  certificateActionApprovalType,
   TApplicationApproverChecksDep
 } from "../pki-approvers/application-policy-checks";
-import { buildCertificateActionNotification } from "../pki-approvers/certificate-action-notification";
-import {
-  TCertificateActionPolicy,
-  TCertificateActionPolicyInputs
-} from "../pki-approvers/certificate-action-policy-types";
-import { TCertRevocationRequestData } from "./cert-revocation-policy-types";
 
 type TCertRevocationApprovalResourceDep = TApplicationApproverChecksDep & {
   certificateService: Pick<TCertificateServiceFactory, "revokeApprovedCertificate">;
+  applicationScope: TApprovalScope;
 };
 
 export const certRevocationApprovalResourceFactory = ({
   certificateService,
+  applicationScope,
   ...approverCheckDeps
-}: TCertRevocationApprovalResourceDep): TApprovalResource<
-  TCertificateActionPolicyInputs,
-  TCertificateActionPolicy,
-  TCertRevocationRequestData
-> => ({
-  ...applicationApproverChecksFactory<TCertificateActionPolicy>(approverCheckDeps, ApprovalPolicyType.CertRevocation),
-
-  buildNotification: buildCertificateActionNotification(ApprovalPolicyType.CertRevocation),
-
-  postApprovalRoutine: async (request) => {
-    await certificateService.revokeApprovedCertificate(request);
-  }
-});
+}: TCertRevocationApprovalResourceDep): TApprovalType =>
+  certificateActionApprovalType(approverCheckDeps, ApprovalPolicyType.CertRevocation, {
+    applicationScope,
+    runAfterCommit: (request, _actor, _reads, reportFailure) =>
+      certificateService.revokeApprovedCertificate(request, reportFailure)
+  });

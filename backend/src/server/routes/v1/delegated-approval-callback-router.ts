@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { externalInboundCallbackLimit } from "@app/server/config/rateLimiter";
 import {
   DELEGATED_APPROVAL_CALLBACK_TOKEN_HEADER,
-  DELEGATED_APPROVAL_CALLBACK_TOKEN_MAX_LENGTH
-} from "@app/services/delegated-approval-callback/delegated-approval-callback-constants";
-import { DelegatedApprovalCallbackEvent } from "@app/services/delegated-approval-callback/delegated-approval-callback-enums";
+  DELEGATED_APPROVAL_CALLBACK_TOKEN_MAX_LENGTH,
+  DelegatedApprovalCallbackEvent
+} from "@app/domains/platform/approvals/ce/module";
+import { externalInboundCallbackLimit } from "@app/server/config/rateLimiter";
 
 export const registerDelegatedApprovalCallbackRouter = async (server: FastifyZodProvider) => {
   // Deliberately unauthenticated: the caller is the delegated approval system, which holds no Infisical

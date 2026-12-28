@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   AlertPermissionAction,
   AlertTriggerType,
@@ -12,6 +13,12 @@ import {
   TEventAlertProvider,
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
+import {
+  ApprovalPolicyType,
+  ApproverType,
+  TApprovalReads,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import {
@@ -29,7 +36,6 @@ import {
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration } from "@app/lib/ms";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { parseSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 
@@ -73,19 +79,45 @@ type TPolicyAlertConfig = {
 };
 
 export type TSecretApprovalPolicyAlertProviderDep = {
-  secretApprovalPolicyAlertDAL: TSecretApprovalPolicyAlertDALFactory;
+  approvalReads: Pick<TApprovalReads, "listPoliciesByIds" | "listRequestsByIds" | "listGrantsByRequestIds">;
+  secretApprovalPolicyAlertDAL: Pick<TSecretApprovalPolicyAlertDALFactory, "findChangeRequestsByApprovalRequestIds">;
   secretsPermissionService: TSecretsPermissionService;
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
 };
 
 const where = (target: TApprovalRequestTarget) => `'${target.secretPath}' in '${target.environment}'`;
 
+// Primary, because the event commits with the request and an empty read here drops the alert for good.
+const primary = { readFrom: ReadFrom.Primary };
+
+const findPoliciesByIds = async (
+  approvalReads: TSecretApprovalPolicyAlertProviderDep["approvalReads"],
+  policyIds: string[],
+  policyType: ApprovalPolicyType
+) =>
+  policyIds.length === 0
+    ? []
+    : (await approvalReads.listPoliciesByIds(policyIds, primary)).filter((policy) => policy.type === policyType);
+
+const findPolicyRequests = async (
+  approvalReads: TSecretApprovalPolicyAlertProviderDep["approvalReads"],
+  scope: { orgId: string; projectId: string; policyId: string; requestIds: string[] }
+): Promise<TApprovalRequestView[]> =>
+  scope.requestIds.length === 0
+    ? []
+    : (await approvalReads.listRequestsByIds(scope.requestIds, primary)).filter(
+        (request) =>
+          request.organizationId === scope.orgId &&
+          request.projectId === scope.projectId &&
+          request.policyId === scope.policyId
+      );
+
 const secretApprovalPolicyAlertProviderFactory = (
   config: TPolicyAlertConfig,
-  { secretApprovalPolicyAlertDAL, secretsPermissionService }: TSecretApprovalPolicyAlertProviderDep
+  { approvalReads, secretsPermissionService }: TSecretApprovalPolicyAlertProviderDep
 ): TEventAlertProvider<TApprovalRequestTarget> => {
   const $findPolicy = async (policyId: string) => {
-    const [policy] = await secretApprovalPolicyAlertDAL.findPoliciesByIds([policyId], config.policyType);
+    const [policy] = await findPoliciesByIds(approvalReads, [policyId], config.policyType);
     return policy;
   };
 
@@ -109,14 +141,17 @@ const secretApprovalPolicyAlertProviderFactory = (
     targets: TApprovalRequestTarget[];
   }): Promise<TAlertApprovers> => {
     const stepByRequestId = new Map(targets.map((target) => [target.requestId, target.stepNumber]));
-    const approvers = (await secretApprovalPolicyAlertDAL.findStepApprovers([...stepByRequestId.keys()])).filter(
-      (approver) =>
-        eventType !== config.requestedEvent || approver.stepNumber === stepByRequestId.get(approver.requestId)
+    const requestIds = [...stepByRequestId.keys()];
+    const requests = requestIds.length === 0 ? [] : await approvalReads.listRequestsByIds(requestIds, primary);
+    const approvers = requests.flatMap((request) =>
+      request.steps
+        .filter((step) => eventType !== config.requestedEvent || step.stepNumber === stepByRequestId.get(request.id))
+        .flatMap((step) => step.approvers)
     );
-    return {
-      userIds: [...new Set(approvers.flatMap((approver) => (approver.userId ? [approver.userId] : [])))],
-      groupIds: [...new Set(approvers.flatMap((approver) => (approver.groupId ? [approver.groupId] : [])))]
-    };
+    const idsOf = (type: ApproverType) => [
+      ...new Set(approvers.filter((approver) => approver.type === type).map((approver) => approver.id))
+    ];
+    return { userIds: idsOf(ApproverType.User), groupIds: idsOf(ApproverType.Group) };
   };
 
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
@@ -216,7 +251,7 @@ const secretApprovalPolicyAlertProviderFactory = (
     recipientPolicy: { allowProjectAdmins: true, allowEmailAddresses: true },
     getResourceNames: async ({ orgId, resourceIds }) =>
       new Map(
-        (await secretApprovalPolicyAlertDAL.findPoliciesByIds(resourceIds, config.policyType))
+        (await findPoliciesByIds(approvalReads, resourceIds, config.policyType))
           .filter((policy) => policy.organizationId === orgId)
           .map((policy) => [policy.id, policy.name])
       )
@@ -258,14 +293,27 @@ export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPoli
         }
       },
       findTargets: async (input, policy) => {
-        const requests = await deps.secretApprovalPolicyAlertDAL.findAccessRequestsByIds({
+        const requests = await findPolicyRequests(deps.approvalReads, {
           orgId: input.orgId,
           projectId: input.projectId,
           policyId: policy.id,
           requestIds: input.targetIds
         });
+        const grants =
+          requests.length === 0
+            ? []
+            : await deps.approvalReads.listGrantsByRequestIds(
+                requests.map((request) => request.id),
+                primary
+              );
+        const bypassReasonByRequestId = new Map(
+          grants.flatMap((grant) =>
+            grant.requestId && grant.bypassReason ? [[grant.requestId, grant.bypassReason]] : []
+          )
+        );
 
         return requests.flatMap((request) => {
+          const bypassReason = bypassReasonByRequestId.get(request.id);
           const data = parseSecretAccessRequestData(request.requestData);
           const scope = data ? readRequestedScope(data.permissions) : null;
           if (!data || !scope) return [];
@@ -285,7 +333,7 @@ export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPoli
                 },
                 { label: "Permissions", value: readRequestedActions(data.permissions).join(", ") },
                 ...(request.justification ? [{ label: "Justification", value: request.justification }] : []),
-                ...(request.bypassReason ? [{ label: "Break-Glass Reason", value: request.bypassReason }] : [])
+                ...(bypassReason ? [{ label: "Break-Glass Reason", value: bypassReason }] : [])
               ]
             }
           ];
@@ -328,11 +376,31 @@ export const secretChangePolicyAlertProviderFactory = (deps: TSecretApprovalPoli
         }
       },
       findTargets: async (input, policy) => {
-        const requests = await deps.secretApprovalPolicyAlertDAL.findChangeRequestsByIds({
+        const approvalRequests = await findPolicyRequests(deps.approvalReads, {
           orgId: input.orgId,
           projectId: input.projectId,
           policyId: policy.id,
           requestIds: input.targetIds
+        });
+        const changeByRequestId = new Map(
+          (
+            await deps.secretApprovalPolicyAlertDAL.findChangeRequestsByApprovalRequestIds(
+              approvalRequests.map((request) => request.id)
+            )
+          ).map((change) => [change.approvalRequestId, change])
+        );
+        const requests = approvalRequests.flatMap((request) => {
+          const change = changeByRequestId.get(request.id);
+          return change
+            ? [
+                {
+                  ...change,
+                  id: request.id,
+                  requesterName: request.requesterName,
+                  requesterEmail: request.requesterEmail
+                }
+              ]
+            : [];
         });
         const folders = await deps.folderDAL.findSecretPathByFolderIds(
           input.projectId,

@@ -200,6 +200,20 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return removed;
   }
 
+  async lockUserProjectMemberships({ projectId, userId }: { projectId: string; userId: string }): Promise<boolean> {
+    const groupIds = new Set(
+      [...this.grantStore.rows.userGroupMembers.values()]
+        .filter((member) => member.userId === userId)
+        .map((member) => member.groupId)
+    );
+    return this.rows().some(
+      (row) =>
+        row.scope === AccessScope.Project &&
+        row.scopeProjectId === projectId &&
+        (row.actorUserId === userId || (Boolean(row.actorGroupId) && groupIds.has(row.actorGroupId as string)))
+    );
+  }
+
   async lockByIds(ids: string[]): Promise<string[]> {
     return [...ids].sort().filter((id) => this.grantStore.rows.memberships.has(id));
   }
@@ -787,6 +801,30 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((membership) => this.restore(membership));
   }
 
+  async findProjectMemberIds({
+    projectId,
+    userIds,
+    groupIds
+  }: {
+    projectId: string;
+    userIds: string[];
+    groupIds: string[];
+  }): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    const projectRows = this.rows().filter(
+      (row) => row.scope === AccessScope.Project && row.scopeProjectId === projectId
+    );
+    const projectGroupIds = new Set(projectRows.map((row) => row.actorGroupId));
+    const viaGroup = [...this.grantStore.rows.userGroupMembers.values()]
+      .filter((member) => projectGroupIds.has(member.groupId))
+      .map((member) => member.userId);
+    return {
+      userIds: new Set(
+        userIds.filter((userId) => projectRows.some((row) => row.actorUserId === userId) || viaGroup.includes(userId))
+      ),
+      groupIds: new Set(groupIds.filter((groupId) => projectGroupIds.has(groupId)))
+    };
+  }
+
   async filterDirectProjectMemberships({
     orgId,
     actor,
@@ -816,6 +854,26 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((member) => this.grantStore.rows.groups.get(member.groupId))
       .filter((group) => group !== undefined)
       .map((group) => Group.restore(group));
+  }
+
+  async findGroupIdsByUserInOrg({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Map<string, string[]>> {
+    const groupIds = new Map<string, string[]>();
+    for (const userId of new Set(userIds)) {
+      // eslint-disable-next-line no-await-in-loop
+      const groups = await this.findUserGroupsInOrg({ orgId, userId });
+      if (groups.length)
+        groupIds.set(
+          userId,
+          groups.map(({ id }) => id)
+        );
+    }
+    return groupIds;
   }
 
   async saveProjectFavorites(membership: Membership): Promise<void> {

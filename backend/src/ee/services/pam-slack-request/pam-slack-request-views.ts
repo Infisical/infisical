@@ -1,6 +1,6 @@
+import { ApprovalAccessStatus } from "@app/domains/platform/approvals/ce/module";
 import { TSlackMessage, TSlackOption } from "@app/domains/platform/workflow-integrations/ce/module";
 import { formatDurationSeconds, toExactDurationString } from "@app/lib/ms";
-import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 
 export const PAM_SLACK_PREFIX = "pam_";
 

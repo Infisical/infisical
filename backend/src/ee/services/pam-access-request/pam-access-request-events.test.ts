@@ -1,4 +1,4 @@
-import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/domains/platform/approvals/ce/module";
 
 import {
   buildPamAccessRequestEvent,

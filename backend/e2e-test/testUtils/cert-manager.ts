@@ -4,11 +4,7 @@ import { LightMyRequestResponse } from "fastify";
 
 import { ProjectType } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyScope, ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { CaStatus, InternalCaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CrlReason } from "@app/services/certificate/certificate-types";
 

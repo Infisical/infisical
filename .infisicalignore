@@ -264,3 +264,4 @@ backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:gene
 backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.ts:generic-password:110
 backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:162
 backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:252
+backend/src/ee/services/agent-vault-access-bundle/agent-vault-credential-write-fns.test.ts:generic-password:396

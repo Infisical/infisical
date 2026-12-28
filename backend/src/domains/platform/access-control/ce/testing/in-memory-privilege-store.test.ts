@@ -21,6 +21,7 @@ privilegeStoreContract("InMemoryPrivilegeStore", async () => {
       return { orgId, projectId, userId: randomUUID(), identityId: randomUUID() };
     },
     newUser: async () => randomUUID(),
+    newGrantId: async () => randomUUID(),
     addFolderGrant: async ({ projectId, actor, name }) => {
       const id = randomUUID();
       grantStore.rows.privileges.set(id, {

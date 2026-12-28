@@ -10,6 +10,7 @@ import {
   registerAppConnectionRouter,
   registerGitHubAppRouter
 } from "@app/domains/platform/app-connections/ce/module";
+import { registerApprovalPolicyRouter } from "@app/domains/platform/approvals/ce/module";
 import {
   registerAliCloudAuthRouter,
   registerAwsAuthRouter,
@@ -71,7 +72,7 @@ import {
 
 import { registerAdminRouter } from "./admin-router";
 import { registerAnnouncementRouter } from "./announcement-router";
-import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
+import { approvalPolicyRouterConfig } from "./approval-policy-router-config";
 import { registerProjectBotRouter } from "./bot-router";
 import { registerCertManagerAccessRouter } from "./cert-manager-access-routers";
 import { registerCertManagerExportRouter } from "./cert-manager-export-router";
@@ -556,12 +557,20 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerDelegatedApprovalRouter, { prefix: "/delegated-approvals" });
   await server.register(registerDelegatedApprovalCallbackRouter, { prefix: "/delegated-approvals" });
   await server.register(
-    async (approvalPolicyRouter) => {
-      // Register policy type-specific endpoints
-      for await (const [type, router] of Object.entries(APPROVAL_POLICY_REGISTER_ROUTER_MAP)) {
-        await router(withRoutePrefix(approvalPolicyRouter, `/${type}`));
-      }
-    },
+    async (approvalPolicyRouter) =>
+      registerApprovalPolicyRouter(
+        approvalPolicyRouter,
+        {
+          approvalPolicyService: domains.approvals.approvalPolicyService,
+          approvalRequestService: domains.approvals.approvalRequestService,
+          approvalDecisionService: domains.approvals.approvalDecisionService,
+          approvalGrantService: domains.approvals.approvalGrantService,
+          approvalAccessService: domains.approvals.approvalAccessService,
+          auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
+          telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+        },
+        approvalPolicyRouterConfig(server)
+      ),
     { prefix: "/approval-policies" }
   );
 };

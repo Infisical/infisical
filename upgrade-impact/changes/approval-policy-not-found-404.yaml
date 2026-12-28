@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Missing approval policies answer 404
+description: GET, PATCH and DELETE on /api/v1/approval-policies/{policyType}/{policyId} answer 404 instead of 403 when the policy does not exist or was deleted. The message is still "Policy not found".
+action: Update scripts that treat a 403 from these endpoints as a missing policy to check for 404 instead.

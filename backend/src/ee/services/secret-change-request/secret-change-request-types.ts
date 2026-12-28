@@ -8,6 +8,15 @@ import {
   TSecretApprovalRequestsSecretsV2Insert,
   TSecretFolders
 } from "@app/db/schemas";
+import {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TApprovalReads,
+  TApprovalRevisableReviewService,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TAutoApprovalService
+} from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -21,18 +30,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import {
-  TApprovalRequestApprovalsDALFactory,
-  TApprovalRequestDALFactory,
-  TApprovalRequestStepEligibleApproversDALFactory,
-  TApprovalRequestStepsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import {
-  TAutoApprovalInputValue,
-  TAutoApprovalOutcome
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -203,10 +200,6 @@ export type TInternalMetadataMoveSecret = {
 
 export type TInternalMetadata = TInternalMetadataMoveSecret;
 
-// Everything a secret change request carries lives on secret_change_requests and its commits, so the
-// generic request envelope holds no data of its own.
-export type TSecretChangeRequestData = Record<string, never>;
-
 export type TSecretChangeRequest = TSecretApprovalRequests & { commits: TSecretApprovalRequestsSecretsV2[] };
 
 export type TSecretChangeRequestBase = Omit<TSecretChangeRequest, "commits" | "policyId"> & { policyId: string | null };
@@ -295,7 +288,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     autoApproval?: TAutoApprovalOutcome;
     canSubmitAutoApproval: boolean;
     hasFailedAutoApproval: boolean;
-    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
+    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalService["getInputDetails"]>>;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -339,27 +332,13 @@ export type TSecretChangeRequestMethods = {
 };
 
 export type TSecretChangeRequestServiceFactoryDep = {
-  approvalRequestDAL: Pick<
-    TApprovalRequestDALFactory,
-    | "find"
-    | "findById"
-    | "findByIdForUpdate"
-    | "findStepsByRequestId"
-    | "findStepsByRequestIds"
-    | "create"
-    | "updateById"
-    | "transaction"
-    | "hasAutoApprovedRequestLinkingRecord"
-  >;
-  approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
-  approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
-  approvalRequestApprovalsDAL: Pick<TApprovalRequestApprovalsDALFactory, "findOne" | "create" | "updateById">;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findByIdForShare" | "findStepsByPolicyId" | "findBypassersByPolicyIds"
-  >;
+  approvalReads: Pick<TApprovalReads, "findRequest" | "listRequestsByIds" | "listPoliciesByIds">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  approvalRevisableReviewService: TApprovalRevisableReviewService;
   secretChangeRequestDAL: Pick<
     TSecretChangeRequestDALFactory,
+    | "transaction"
     | "create"
     | "find"
     | "findOne"
@@ -381,13 +360,8 @@ export type TSecretChangeRequestServiceFactoryDep = {
     "findSecretChangePolicyById" | "getSecretApprovalPolicy"
   >;
   autoApprovalService: Pick<
-    TAutoApprovalServiceFactory,
-    | "findByPolicyIds"
-    | "hasRuleWithoutInputs"
-    | "areInputsRequiredTogether"
-    | "getInputDetails"
-    | "parseInputValues"
-    | "evaluate"
+    TAutoApprovalService,
+    "findByPolicyIds" | "within" | "getInputDetails" | "parseInputValues" | "evaluate"
   >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;

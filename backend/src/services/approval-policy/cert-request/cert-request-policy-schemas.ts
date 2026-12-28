@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CertRequestPolicyOperation } from "@app/domains/platform/approvals/ce/module";
 import { APPROVAL_POLICY_CERT_REQUEST } from "@app/lib/api-docs";
 import {
   certificateAttributesSchema,
@@ -8,13 +9,11 @@ import {
 } from "@app/services/certificate-common/certificate-constants";
 import { CertificateRenewalKeySource } from "@app/services/certificate-v3/certificate-v3-types";
 
-import { CertRequestPolicyOperation } from "../approval-policy-enums";
 import {
   BaseApprovalPolicySchema,
   BaseApprovalRequestGrantSchema,
   BaseApprovalRequestSchema,
   BaseCreateApprovalPolicySchema,
-  BaseCreateApprovalRequestSchema,
   BaseUpdateApprovalPolicySchema
 } from "../approval-policy-schemas";
 import { PkiApprovalPolicyStepsSchema } from "../pki-approvers/certificate-action-policy-schemas";
@@ -147,10 +146,6 @@ export const CertRequestRequestSchema = BaseApprovalRequestSchema.extend({
     version: z.literal(1),
     requestData: CertRequestPolicyRequestDataSchema
   })
-});
-
-export const CreateCertRequestRequestSchema = BaseCreateApprovalRequestSchema.extend({
-  requestData: CertRequestPolicyRequestDataSchema
 });
 
 export const CertRequestRequestGrantSchema = BaseApprovalRequestGrantSchema.extend({

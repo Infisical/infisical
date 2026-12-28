@@ -332,6 +332,19 @@ func TestSlackFake_PostMessage(t *testing.T) {
 	})
 }
 
+func TestSlackFake_Sign(t *testing.T) {
+	t.Run("should sign the way Slack's documentation example does", func(t *testing.T) {
+		// Setup
+		body := "token=xyzz0WbapA4vBCDEFasx0q6G&team_id=T1DC2JH3J&team_domain=testteamnow&channel_id=G8PSS9T3V&channel_name=foobar&user_id=U2CERLKJA&user_name=roadrunner&command=%2Fwebhook-collect&text=&response_url=https%3A%2F%2Fhooks.slack.com%2Fcommands%2FT1DC2JH3J%2F397700885554%2F96rGlfmibIGlgcZRskXaIFfN&trigger_id=398738663015.47445629121.803a0bc887a14d10d2c447fce8b6703c"
+
+		// Action
+		got := slack.Sign("8f742231b10e8888abcd99yyyzzz85a5", "1531420618", body)
+
+		// Assert
+		require.Equal(t, "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503", got)
+	})
+}
+
 func TestSlackFake_Users(t *testing.T) {
 	t.Run("should find a member by id and by email, case ignored", func(t *testing.T) {
 		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "Riley@acme.test"}))
@@ -391,6 +404,38 @@ func TestSlackFake_DirectMessages(t *testing.T) {
 
 		require.Equal(t, "message_not_found", res.str("error"))
 	})
+
+	t.Run("should replace a posted message's blocks and attachments on update", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "a@acme.test"}))
+		token := installed(t, fakes, cp)
+		call(t, fakes, "conversations.open", token, url.Values{"users": {"U1"}})
+		dm := slack.DirectMessageChannel("U1")
+		posted := call(t, fakes, "chat.postMessage", token, url.Values{"channel": {dm}, "text": {"pending"}, "blocks": {`[{"type":"actions"}]`}})
+
+		res := call(t, fakes, "chat.update", token, url.Values{"channel": {dm}, "ts": {posted.str("ts")}, "text": {"approved"}, "attachments": {`[{"color":"#fff"}]`}})
+
+		require.Equal(t, true, res["ok"], "%v", res)
+		msgs := cp.MessagesIn(t, dm)
+		require.Equal(t, "approved", msgs[0].Text)
+		require.Empty(t, msgs[0].Blocks)
+		require.JSONEq(t, `[{"color":"#fff"}]`, string(msgs[0].Attachments))
+		cp.ExpectEvent[slack.MessageUpdated](t, func(e slack.MessageUpdated) bool { return e.Ts == posted.str("ts") })
+	})
+
+	t.Run("should show an ephemeral only to the DM's own user", func(t *testing.T) {
+		fakes, cp := newWorkspace(t, slack.WithUsers(slack.User{ID: "U1", Email: "a@acme.test"}, slack.User{ID: "U2", Email: "b@acme.test"}))
+		token := installed(t, fakes, cp)
+		call(t, fakes, "conversations.open", token, url.Values{"users": {"U1"}})
+		dm := slack.DirectMessageChannel("U1")
+
+		ok := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {dm}, "user": {"U1"}, "text": {"done"}})
+		refused := call(t, fakes, "chat.postEphemeral", token, url.Values{"channel": {dm}, "user": {"U2"}, "text": {"done"}})
+
+		require.Equal(t, true, ok["ok"], "%v", ok)
+		require.Equal(t, "user_not_in_channel", refused.str("error"))
+		require.Equal(t, []slack.Ephemeral{{Channel: dm, User: "U1", Text: "done"}}, cp.State(t).Ephemerals)
+		cp.ExpectEvent[slack.EphemeralPosted](t, func(e slack.EphemeralPosted) bool { return e.User == "U1" })
+	})
 }
 
 func TestSlackFake_Views(t *testing.T) {
@@ -398,7 +443,7 @@ func TestSlackFake_Views(t *testing.T) {
 		fakes, cp := newWorkspace(t)
 		token := installed(t, fakes, cp)
 
-		opened := call(t, fakes, "views.open", token, url.Values{"trigger_id": {"T.1"}, "view": {`{"type":"modal","title":"one"}`}})
+		opened := call(t, fakes, "views.open", token, url.Values{"trigger_id": {"T.1"}, "view": {`{"type":"modal","title":"one","callback_id":"pick","private_metadata":"m1"}`}})
 		viewID := opened["view"].(map[string]any)["id"].(string)
 		updated := call(t, fakes, "views.update", token, url.Values{"view_id": {viewID}, "view": {`{"type":"modal","title":"two"}`}})
 
@@ -406,6 +451,9 @@ func TestSlackFake_Views(t *testing.T) {
 		v := cp.View(t, viewID)
 		require.JSONEq(t, `{"type":"modal","title":"two"}`, string(v.View))
 		require.Equal(t, 1, v.Updates)
+		cp.ExpectEvent[slack.ViewOpened](t, func(e slack.ViewOpened) bool {
+			return e.ViewID == viewID && e.CallbackID == "pick" && e.PrivateMetadata == "m1"
+		})
 	})
 
 	t.Run("should refuse a modal without a trigger and an update to an unknown view", func(t *testing.T) {

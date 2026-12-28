@@ -63,9 +63,6 @@ func TestCertificateApprovalPolicy_Manage(t *testing.T) {
 
 	t.Run("should stop holding requests once the policy is deleted", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] Reading a deleted policy answers 403 with "Policy not found" rather than
-			404, the status every other missing resource gets.`)
-
 		// Setup
 		tn := h.NewTenant(t)
 		g := newGated(t, tn, separateApproverOnly)
@@ -78,7 +75,7 @@ func TestCertificateApprovalPolicy_Manage(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "deleting the approval policy: %s", apierr.Body(res.Body))
 		got, err := tn.Admin.API.GetCertRequestApprovalPolicyWithResponse(t.Context(), g.policyID)
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusForbidden, got.StatusCode(), "reading the deleted policy: %s", apierr.Body(got.Body))
+		require.Equalf(t, http.StatusNotFound, got.StatusCode(), "reading the deleted policy: %s", apierr.Body(got.Body))
 		require.Equal(t, "Policy not found", apierr.Message(got.Body))
 		issued := g.request(t)
 		require.Equal(t, api.CreateCertificate200JSONResponseBodyStatusIssued, *issued.JSON200.Status)

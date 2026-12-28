@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { ApprovalPolicyType } from "../approval-policy-enums";
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
+
 import {
   BaseApprovalRequestGrantSchema,
   BaseApprovalRequestSchema,

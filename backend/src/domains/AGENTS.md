@@ -34,6 +34,7 @@ src/domains/
 │   ├── ai/                     # the org's AI model config and the judge and structured-output calls; above App Connections and Organizations
 │   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
+│   ├── approvals/              # approval policies, requests, grants and break-glass for every product
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
 │   ├── project-management/     # admin plane above products; no domain imports it
 │   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
@@ -51,7 +52,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-storage](platform/audit-log-storage/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
-[app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
+[app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md), [approvals](platform/approvals/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
@@ -324,7 +325,8 @@ transaction never sees its own rows.
   `PgSqlLock` with a JS hash, so the same name in both is two different locks.
 - Prove it with an integration test that runs concurrent writers at limit minus one and fails without the lock.
 
-If something truly has to be atomic across two domains, the boundary is wrong. Move the data into one domain.
+If something truly has to be atomic across two domains, the boundary is wrong. Move the data into one domain. The
+exceptions are named below.
 
 ### KMS Core joins transactions
 
@@ -400,6 +402,38 @@ identity's alerts (`alertLifecycleService.within(tx).deleteAlertsForDeletedResou
 no foreign key and a rolled-back delete must keep them. The v1 create also counts the seat limit under
 `organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
 (`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
+
+### Approvals joins legacy transactions
+
+A product's write has to commit with the approval rows it implies (a secret change request with its approval request,
+a policy with its delegated approver and auto-approval rules, a removed member with the approver rows naming them), so
+legacy callers join through `sealKnexTransaction`.
+
+- `approvalPolicyService`, `approvalRequestService`, `approvalLifecycleService`, `approvalGrantService`,
+  `approvalRevisableReviewService`, `delegatedApprovalService` and `autoApprovalService` expose `within(tx)`, each
+  returning only the methods safe to run inside a caller's transaction.
+- Auto-approval and a type's network calls never run inside: call `autoApprovalService.evaluate` before opening it.
+- Lock order and how to close requests are in `platform/approvals/AGENTS.md`.
+
+### Approvals and Access Control share a transaction
+
+A secret access grant (Approvals) and the `additional_privileges` row it gives (Access Control) are one fact in two
+domains, so each side writes the other inside its own transaction. Otherwise you get an Approved request that grants
+nothing, or an active grant for a privilege that's gone. This is the one cross-domain transaction between these two,
+and it stays in these two places:
+
+- Granting: Approvals calls the type's `outcome.applyInTransaction(tx, ...)` wherever a grant is issued. Secret access locks
+  the requester's project memberships (`membershipService.within(tx).lockUserProjectMemberships`) and writes through
+  `privilegeService.within(tx).createGrantPrivilege`. A requester who left makes it throw and the approval rolls back.
+- Revoking: every Access Control path that deletes privileges reports their `grantId`s through
+  `DeletedPrivilegeGrants.within(tx).report`. The handler `domains.ts` registers with
+  `accessControl.onPrivilegeGrantsDeleted` revokes them via `approvalLifecycleService.within(tx)`. Access Control never
+  imports Approvals, and a new delete path that skips the report leaves its grants active.
+- Lock order: an approval locks the request row, then memberships; a removal locks memberships, then privileges and
+  grants, never a request row. A removal that also locked requests would deadlock against an approval.
+  `grant-access.integration-test.ts` runs both on Postgres.
+- Both sides only write to the DB: no network, no cache. Don't add another hook like these; this is a trade-off we
+  want to revisit.
 
 ### Actors
 

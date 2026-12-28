@@ -1,4 +1,4 @@
-import { ApprovalRequestGrantStatus, ApprovalRequestStatus } from "../approval-policy/approval-policy-enums";
+import { ApprovalRequestGrantStatus, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 
 type TRevocableGrant = { status: string; expiresAt?: Date | string | null };
 

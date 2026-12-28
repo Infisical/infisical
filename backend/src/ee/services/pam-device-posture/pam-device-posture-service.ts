@@ -8,14 +8,13 @@ import {
   SentinelOneClient,
   TSentinelOneConnection
 } from "@app/domains/platform/app-connections/ce/module";
+import { ApprovalPolicyType, TApprovalAccessService } from "@app/domains/platform/approvals/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { PamAccessType } from "../pam/pam-enums";
@@ -61,7 +60,7 @@ type TPamDevicePostureServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
   pamPermissionService: Pick<TPamPermissionService, "getPamPermission" | "assertAccountAccess" | "canAccessAccount">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "getActiveGrants">;
+  approvalAccessService: Pick<TApprovalAccessService, "getActiveGrants">;
   connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
 };
 
@@ -245,7 +244,7 @@ export const pamDevicePostureServiceFactory = ({
   pamAccountDAL,
   pamPermissionService,
   projectPermissionService,
-  approvalPolicyService,
+  approvalAccessService,
   connectionAccessService
 }: TPamDevicePostureServiceFactoryDep) => {
   const assertUser = (actor: TActorContext) => {
@@ -269,7 +268,7 @@ export const pamDevicePostureServiceFactory = ({
     accessType: PamAccessType
   ) => {
     if (!account.folderId) return [];
-    const grants = await approvalPolicyService.getActiveGrants(
+    const grants = await approvalAccessService.getActiveGrants(
       ApprovalPolicyType.PamAccess,
       account.projectId,
       { id: userId, type: ActorType.USER },

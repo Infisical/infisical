@@ -1,14 +1,11 @@
 import { AlertMessageOutcome, AlertTriggerType } from "@app/domains/platform/alerting/ce/module";
 import { buildAlerting } from "@app/domains/platform/alerting/ce/testing/build-alerting";
+import { ApprovalRequestApprovalDecision, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import {
   PamAccessRequestCancelledEventV1,
   PamAccessRequestExpiredEventV1,
   PamAccessRequestEvent
 } from "@app/ee/services/pam-access-request/pam-access-request-events";
-import {
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
 
 import { TPamFolderAlertDALFactory } from "./pam-folder-alert-dal";
 import { pamFolderAlertProviderFactory } from "./pam-folder-alert-provider";

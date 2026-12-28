@@ -94,7 +94,7 @@ const createService = ({
       waitTillReady: vi.fn(),
       deleteItem: vi.fn()
     } as never,
-    approvalPolicySecretEnvironmentDAL: { findPolicyByEnvId: vi.fn() } as never
+    approvalPolicyService: { within: () => ({ findPolicyInEnvironment: vi.fn() }) } as never
   });
 
   const createEnvironment = () =>

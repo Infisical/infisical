@@ -2,6 +2,7 @@ import z from "zod";
 
 import { PamAccountsSchema } from "@app/db/schemas";
 import { PamResourcePermissionActions } from "@app/domains/pam/pam/ce/module";
+import { ApprovalAccessStatus } from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ROTATION_STATUS } from "@app/ee/services/pam-account-rotation/pam-account-rotation-service";
 import {
@@ -29,7 +30,6 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 type TSupportedConfigs = typeof ACCOUNT_TYPE_CONFIGS;

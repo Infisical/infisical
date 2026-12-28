@@ -2,6 +2,11 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TCertificates, TCertificatesInsert } from "@app/db/schemas";
+import {
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
+  CertRequestPolicyOperation
+} from "@app/domains/platform/approvals/ce/module";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { PQC_KEY_ALGORITHMS } from "@app/lib/crypto/pqc/pqc-utils";
 import { DatabaseError } from "@app/lib/errors";
@@ -14,11 +19,6 @@ import {
 } from "@app/lib/knex/permission-filter-utils";
 import { OrderByDirection } from "@app/lib/types";
 import { isUuidV4 } from "@app/lib/validator";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestStatus,
-  CertRequestPolicyOperation
-} from "@app/services/approval-policy/approval-policy-enums";
 import { TCertificateActionPolicyType } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { caIssuesFromCsr } from "@app/services/certificate-authority/certificate-authority-maps";

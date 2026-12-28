@@ -90,16 +90,14 @@ describe("CertificateRequestService", () => {
   const mockDigicertFns = { cancelPendingRequest: vi.fn() };
   const mockZerosslFns = { cancelPendingRequest: vi.fn() };
   const mockPkiApplicationDAL = { findById: vi.fn() };
-  const mockApprovalRequestDAL = { findById: vi.fn() };
-  const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
-  const mockApprovalPolicyService = { notifyApprovedActionFailed: vi.fn() };
+  const mockApprovalReads = { findRequest: vi.fn(), findPolicy: vi.fn() };
+  const mockApprovalLifecycleService = { notifyApprovedActionFailed: vi.fn() };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     mockQueueService.cancelActiveJob.mockReturnValue(true);
     (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
-    mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");
     mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     service = certificateRequestServiceFactory({
       certificateRequestDAL: mockCertificateRequestDAL as TCertificateRequestDALFactory,
@@ -117,9 +115,8 @@ describe("CertificateRequestService", () => {
       auditLogService: mockAuditLogService,
       digicertFns: mockDigicertFns,
       zerosslFns: mockZerosslFns,
-      approvalRequestDAL: mockApprovalRequestDAL as never,
-      approvalPolicyDAL: mockApprovalPolicyDAL as never,
-      approvalPolicyService: mockApprovalPolicyService
+      approvalReads: mockApprovalReads as never,
+      approvalLifecycleService: mockApprovalLifecycleService
     });
   });
 
@@ -915,12 +912,14 @@ describe("CertificateRequestService", () => {
     describe("for a request that was approved", () => {
       const approvalRequest = {
         id: "approval-1",
+        type: "cert-request",
         policyId: "policy-1",
         status: "approved",
         requesterName: "Dana Approver",
         requesterEmail: "dana@example.com",
         requestData: { requestData: { certificateRequestId: "req-1", renewal: { certificateId: "cert-0" } } }
       };
+      const notifiedRequest = { id: "approval-1", type: "cert-request" };
       const failedRequest = {
         id: "550e8400-e29b-41d4-a716-446655440017",
         projectId: "project-1",
@@ -939,8 +938,8 @@ describe("CertificateRequestService", () => {
           name: "digicert-ca",
           externalCa: { type: CaType.DIGICERT }
         });
-        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
-        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+        mockApprovalReads.findRequest.mockResolvedValue(approvalRequest);
+        mockApprovalReads.findPolicy.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
       });
 
       it("names the approval request's policy and requester in the failure event", async () => {
@@ -973,15 +972,15 @@ describe("CertificateRequestService", () => {
           operation: CertificateIssuanceOperation.RENEW
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
       });
 
       it("tells the requester and approvers while a replica still shows the approval request pending", async () => {
-        mockApprovalRequestDAL.findById.mockImplementation(async (_id: string, tx?: unknown) =>
-          tx === "primary" ? approvalRequest : { ...approvalRequest, status: "pending" }
+        mockApprovalReads.findRequest.mockImplementation(async (_id: string, options?: { readFrom?: string }) =>
+          options?.readFrom === "primary" ? approvalRequest : { ...approvalRequest, status: "pending" }
         );
 
         await service.updateCertificateRequestStatus({
@@ -991,8 +990,8 @@ describe("CertificateRequestService", () => {
           operation: CertificateIssuanceOperation.RENEW
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
       });
@@ -1016,14 +1015,14 @@ describe("CertificateRequestService", () => {
           error: new BadRequestError({ message: caMessage })
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           `Renewing the certificate at CA 'e2e-adcs-ca' (Microsoft ADCS) failed: ${caMessage}.`
         );
       });
 
       it("still notifies, without the policy name, when the policy can't be read", async () => {
-        mockApprovalPolicyDAL.findById.mockRejectedValue(new Error("connection reset"));
+        mockApprovalReads.findPolicy.mockRejectedValue(new Error("connection reset"));
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1031,7 +1030,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalled();
         expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
           expect.objectContaining({
             event: expect.objectContaining({
@@ -1042,7 +1041,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("keeps the approval request ID in the failure event when the approval request can't be read", async () => {
-        mockApprovalRequestDAL.findById.mockRejectedValue(new Error("connection reset"));
+        mockApprovalReads.findRequest.mockRejectedValue(new Error("connection reset"));
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1058,7 +1057,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("words the notice for an approved issuance", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({
+        mockApprovalReads.findRequest.mockResolvedValue({
           ...approvalRequest,
           requestData: { requestData: { certificateRequestId: "req-1" } }
         });
@@ -1069,7 +1068,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
           expect.objectContaining({ id: "approval-1" }),
           "Issuing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
@@ -1084,11 +1083,11 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
       });
 
       it("sends no notice while the approval request isn't approved", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({ ...approvalRequest, status: "pending" });
+        mockApprovalReads.findRequest.mockResolvedValue({ ...approvalRequest, status: "pending" });
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1096,7 +1095,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
       });
 
       it("says the failure was unexpected when the job stored no reason and no CA is known", async () => {
@@ -1111,8 +1110,8 @@ describe("CertificateRequestService", () => {
           status: CertificateRequestStatus.FAILED
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "An unexpected error stopped the certificate from being renewed."
         );
       });
@@ -1126,8 +1125,8 @@ describe("CertificateRequestService", () => {
           errorMessage: "Failed to attach certificate: Failed to execute db ops"
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "CA 'digicert-ca' (DigiCert CertCentral) issued the certificate, but Infisical couldn't link it to this request. Find it in the certificate inventory before you renew or request it again."
         );
       });
@@ -1149,8 +1148,8 @@ describe("CertificateRequestService", () => {
         errorMessage: failedRequest.errorMessage
       });
 
-      expect(mockApprovalRequestDAL.findById).not.toHaveBeenCalled();
-      expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(mockApprovalReads.findRequest).not.toHaveBeenCalled();
+      expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
   });
 
@@ -1250,8 +1249,8 @@ describe("CertificateRequestService", () => {
           status: CertificateRequestStatus.ISSUED,
           certificateId: "cert-new"
         });
-        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
-        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+        mockApprovalReads.findRequest.mockResolvedValue(approvalRequest);
+        mockApprovalReads.findPolicy.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
         mockCertificateProfileDAL.findById.mockResolvedValue({ id: "profile-1", slug: "public-web" });
       });
 
@@ -1367,7 +1366,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("records nothing for an approved issuance", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({
+        mockApprovalReads.findRequest.mockResolvedValue({
           ...approvalRequest,
           requestData: { requestData: { certificateRequestId: "req-2" } }
         });
