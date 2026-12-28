@@ -20,6 +20,13 @@ import { NotFoundError } from "@app/lib/errors";
 
 import { secretV2BridgeServiceFactory } from "./secret-v2-bridge-service";
 
+vi.mock("@app/lib/validator/log-safe-text", () => ({
+  LOG_UNSAFE_TEXT_MESSAGE: "unsafe",
+  containsLogUnsafeCharacters: () => false,
+  sanitizeLogText: <T>(value: T) => value,
+  sanitizeLogPayload: <T>(value: T) => value
+}));
+
 vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
   recordSecretReadMetric: vi.fn()
