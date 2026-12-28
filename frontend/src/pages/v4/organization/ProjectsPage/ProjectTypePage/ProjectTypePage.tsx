@@ -636,7 +636,7 @@ const AllProjects = ({
   const [requesting, setRequesting] = useState<Project>();
   const [leaving, setLeaving] = useState<Project>();
   const [joining, setJoining] = useState<string>();
-  const { data, isPending, isPlaceholderData } = adapter.useSearchProjects({
+  const { data, error, isPending, isPlaceholderData, refetch } = adapter.useSearchProjects({
     limit: perPage,
     offset: (page - 1) * perPage,
     name: debouncedSearch || undefined,
@@ -764,7 +764,18 @@ const AllProjects = ({
         showListToggle={showListToggle}
         viewMode={ProjectsViewMode.LIST}
       />
-      {!isPending && !totalCount && !debouncedSearch ? (
+      {error ? (
+        <EmptyState
+          size="sm"
+          icon="alert"
+          title="Projects could not be loaded"
+          actions={
+            <Button variant="outline" onClick={() => refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      ) : !isPending && !totalCount && !debouncedSearch ? (
         <NoProjects
           projectType={projectType}
           layout="rows"
