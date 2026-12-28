@@ -3062,15 +3062,15 @@ const (
 	CreateAgentVaultService200JSONResponseBodyService7VariableReferencesFieldCredentialValue    CreateAgentVaultService200JSONResponseBodyService7VariableReferencesField = "credential-value"
 )
 
-// Defines values for DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountType.
+// Defines values for DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType.
 const (
-	DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountTypeUser DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountType = "User"
+	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountTypeUser DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType = "User"
 )
 
-// Defines values for DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection.
+// Defines values for DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection.
 const (
-	DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelectionAll      DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection = "all"
-	DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelectionSelected DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection = "selected"
+	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelectionAll      DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection = "all"
+	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelectionSelected DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection = "selected"
 )
 
 // Defines values for UpdateAgentVaultServiceJSONBody0AllowedMethods.
@@ -30356,15 +30356,28 @@ type AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential3Type
 
 // AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential4 defines parameters for AddAgentVaultAccessBundleService.
 type AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential4 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential4PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                                                   `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential4RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type AddAgentVaultAccessBundleService200JSONResponseBodyServices0Credential4Type `json:"type"`
 }
 
@@ -32425,15 +32438,28 @@ type ListAgentVaultServices200JSONResponseBodyServices0Credential3Type string
 
 // ListAgentVaultServices200JSONResponseBodyServices0Credential4 defines parameters for ListAgentVaultServices.
 type ListAgentVaultServices200JSONResponseBodyServices0Credential4 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents ListAgentVaultServices200JSONResponseBodyServices0Credential4PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                                         `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type ListAgentVaultServices200JSONResponseBodyServices0Credential4RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type ListAgentVaultServices200JSONResponseBodyServices0Credential4Type `json:"type"`
 }
 
@@ -34236,15 +34262,28 @@ type CreateAgentVaultServiceJSONBody0Credential4Type string
 
 // CreateAgentVaultServiceJSONBody0Credential5 defines parameters for CreateAgentVaultService.
 type CreateAgentVaultServiceJSONBody0Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents CreateAgentVaultServiceJSONBody0Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type CreateAgentVaultServiceJSONBody0Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type CreateAgentVaultServiceJSONBody0Credential5Type `json:"type"`
 }
 
@@ -34510,15 +34549,28 @@ type CreateAgentVaultServiceJSONBody1Credential4Type string
 
 // CreateAgentVaultServiceJSONBody1Credential5 defines parameters for CreateAgentVaultService.
 type CreateAgentVaultServiceJSONBody1Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents CreateAgentVaultServiceJSONBody1Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type CreateAgentVaultServiceJSONBody1Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type CreateAgentVaultServiceJSONBody1Credential5Type `json:"type"`
 }
 
@@ -36364,15 +36416,28 @@ type CreateAgentVaultService200JSONResponseBodyService0Credential3Type string
 
 // CreateAgentVaultService200JSONResponseBodyService0Credential4 defines parameters for CreateAgentVaultService.
 type CreateAgentVaultService200JSONResponseBodyService0Credential4 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents CreateAgentVaultService200JSONResponseBodyService0Credential4PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                                         `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type CreateAgentVaultService200JSONResponseBodyService0Credential4RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type CreateAgentVaultService200JSONResponseBodyService0Credential4Type `json:"type"`
 }
 
@@ -37937,11 +38002,11 @@ type DescribeAgentVaultGitHubInstallationParams struct {
 	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
 }
 
-// DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountType defines parameters for DescribeAgentVaultGitHubInstallation.
-type DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountType string
+// DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType defines parameters for DescribeAgentVaultGitHubInstallation.
+type DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType string
 
-// DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection defines parameters for DescribeAgentVaultGitHubInstallation.
-type DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection string
+// DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection defines parameters for DescribeAgentVaultGitHubInstallation.
+type DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection string
 
 // UpdateAgentVaultServiceJSONBody defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody struct {
@@ -38188,15 +38253,28 @@ type UpdateAgentVaultServiceJSONBody0Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody0Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody0Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody0Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody0Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody0Credential5Type `json:"type"`
 }
 
@@ -38468,15 +38546,28 @@ type UpdateAgentVaultServiceJSONBody1Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody1Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody1Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody1Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody1Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody1Credential5Type `json:"type"`
 }
 
@@ -38746,15 +38837,28 @@ type UpdateAgentVaultServiceJSONBody2Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody2Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody2Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody2Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody2Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody2Credential5Type `json:"type"`
 }
 
@@ -39024,15 +39128,28 @@ type UpdateAgentVaultServiceJSONBody3Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody3Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody3Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody3Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody3Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody3Credential5Type `json:"type"`
 }
 
@@ -39298,15 +39415,28 @@ type UpdateAgentVaultServiceJSONBody4Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody4Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody4Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody4Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody4Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody4Credential5Type `json:"type"`
 }
 
@@ -39574,15 +39704,28 @@ type UpdateAgentVaultServiceJSONBody5Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody5Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody5Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody5Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody5Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody5Credential5Type `json:"type"`
 }
 
@@ -39852,15 +39995,28 @@ type UpdateAgentVaultServiceJSONBody6Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody6Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody6Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody6Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody6Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody6Credential5Type `json:"type"`
 }
 
@@ -40132,15 +40288,28 @@ type UpdateAgentVaultServiceJSONBody7Credential4Type string
 
 // UpdateAgentVaultServiceJSONBody7Credential5 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody7Credential5 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultServiceJSONBody7Credential5PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                       `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultServiceJSONBody7Credential5RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultServiceJSONBody7Credential5Type `json:"type"`
 }
 
@@ -40496,15 +40665,28 @@ type UpdateAgentVaultService200JSONResponseBodyService0Credential3Type string
 
 // UpdateAgentVaultService200JSONResponseBodyService0Credential4 defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultService200JSONResponseBodyService0Credential4 struct {
-	ConnectionId      openapi_types.UUID `json:"connectionId"`
-	MaxSessionSeconds int                `json:"maxSessionSeconds"`
-	Permissions       struct {
+	// ConnectionId The ID of the GitHub App connection for this installation.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// MaxSessionSeconds Maximum session length in seconds, from 60 to 3600. A session ends sooner if the token expires.
+	MaxSessionSeconds int `json:"maxSessionSeconds"`
+
+	// Permissions GitHub permissions granted through the service or session.
+	Permissions struct {
+		// Contents Access to repository contents. Write access also allows changes to releases.
 		Contents UpdateAgentVaultService200JSONResponseBodyService0Credential4PermissionsContents `json:"contents"`
 	} `json:"permissions"`
+
+	// Repositories The repository scope of the service.
 	Repositories struct {
-		Ids  []int                                                                         `json:"ids"`
+		// Ids GitHub IDs of the selected repositories.
+		Ids []int `json:"ids"`
+
+		// Type Grant access only to the selected repositories.
 		Type UpdateAgentVaultService200JSONResponseBodyService0Credential4RepositoriesType `json:"type"`
 	} `json:"repositories"`
+
+	// Type Use a scoped GitHub App installation token.
 	Type UpdateAgentVaultService200JSONResponseBodyService0Credential4Type `json:"type"`
 }
 
@@ -147978,17 +148160,35 @@ func (c *ClientWithResponses) CreateAgentVaultServiceWithBodyWithResponse(ctx co
 type DescribeAgentVaultGitHubInstallationResponse struct {
 	Response
 	JSON200 *struct {
-		Account struct {
-			Id    float32                                                            `json:"id"`
-			Login string                                                             `json:"login"`
-			Type  DescribeAgentVaultGitHubInstallation200JSONResponseBodyAccountType `json:"type"`
-		} `json:"account"`
-		Permissions  map[string]string `json:"permissions"`
-		Repositories []struct {
-			FullName string  `json:"fullName"`
-			Id       float32 `json:"id"`
-		} `json:"repositories"`
-		RepositorySelection DescribeAgentVaultGitHubInstallation200JSONResponseBodyRepositorySelection `json:"repositorySelection"`
+		// Installation The personal GitHub App installation for this connection.
+		Installation struct {
+			// Account The GitHub user who owns the installation.
+			Account struct {
+				// Id The GitHub ID of the user who owns the installation.
+				Id float32 `json:"id"`
+
+				// Login The GitHub username of the user who owns the installation.
+				Login string `json:"login"`
+
+				// Type The account type. Agent Vault supports personal installations.
+				Type DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType `json:"type"`
+			} `json:"account"`
+
+			// Permissions The permissions GitHub approved for this installation.
+			Permissions map[string]string `json:"permissions"`
+
+			// Repositories The repositories available to this installation.
+			Repositories []struct {
+				// FullName The owner and name of the repository in owner/name form.
+				FullName string `json:"fullName"`
+
+				// Id The GitHub ID of the repository.
+				Id float32 `json:"id"`
+			} `json:"repositories"`
+
+			// RepositorySelection Whether the installation has access to all repositories or only selected repositories.
+			RepositorySelection DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection `json:"repositorySelection"`
+		} `json:"installation"`
 	}
 }
 
@@ -148100,15 +148300,29 @@ type GetAgentVaultSessionResponse struct {
 
 			// ExpiresAt When the session expires, or null when it never does.
 			ExpiresAt *time.Time `json:"expiresAt"`
-			Github    *struct {
+
+			// Github The GitHub scope and token status for this session.
+			Github *struct {
+				// LastRevokeFailureAt When Agent Vault last failed to revoke the installation token.
 				LastRevokeFailureAt *time.Time `json:"lastRevokeFailureAt"`
-				Permissions         struct {
+
+				// Permissions GitHub permissions granted through the service or session.
+				Permissions struct {
+					// Contents Access to repository contents. Write access also allows changes to releases.
 					Contents GetAgentVaultSession200JSONResponseBodySessionGithubPermissionsContents `json:"contents"`
+
+					// Metadata Read access to repository metadata, which GitHub grants to all installation tokens.
 					Metadata GetAgentVaultSession200JSONResponseBodySessionGithubPermissionsMetadata `json:"metadata"`
 				} `json:"permissions"`
+
+				// ProviderExpiresAt When the installation token expires at GitHub.
 				ProviderExpiresAt *time.Time `json:"providerExpiresAt"`
-				Repositories      []string   `json:"repositories"`
-				TokenRevokedAt    *time.Time `json:"tokenRevokedAt"`
+
+				// Repositories The owner/name of each repository this session can access.
+				Repositories []string `json:"repositories"`
+
+				// TokenRevokedAt When Agent Vault cleared the token after revocation or provider expiry.
+				TokenRevokedAt *time.Time `json:"tokenRevokedAt"`
 			} `json:"github,omitempty"`
 
 			// Id The ID of the session.
