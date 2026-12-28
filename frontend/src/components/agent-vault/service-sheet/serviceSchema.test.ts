@@ -138,7 +138,7 @@ describe("GitHub App credentials", () => {
     permissions: { contents: "read" },
     maxSessionSeconds: 900
   };
-  const valid = (overrides: Partial<TServiceForm>) =>
+  const parse = (overrides: Partial<TServiceForm>) =>
     buildServiceSchema().safeParse(
       mcpForm({
         serviceType: AgentVaultServiceType.Http,
@@ -148,7 +148,25 @@ describe("GitHub App credentials", () => {
         githubCredential: credential,
         ...overrides
       })
-    ).success;
+    );
+  const valid = (overrides: Partial<TServiceForm>) => parse(overrides).success;
+
+  it("reports repository selection and session length on their own fields", () => {
+    const result = parse({
+      githubCredential: {
+        ...credential,
+        repositories: { type: "selected", ids: [] },
+        maxSessionSeconds: 0
+      }
+    });
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([
+      ["githubCredential", "repositories"],
+      ["githubCredential", "maxSessionSeconds"]
+    ]);
+    expect(parse({ githubCredential: undefined }).error?.issues.map(({ path }) => path)).toEqual([
+      ["githubCredential", "connectionId"]
+    ]);
+  });
 
   it("requires an explicit repository selection on a GitHub host", () => {
     expect(valid({})).toBe(true);

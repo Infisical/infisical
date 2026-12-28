@@ -25,7 +25,8 @@ export const GitHubCredentialFields = ({
   const {
     form: { githubCredential: credential },
     set,
-    err
+    err,
+    setErrors
   } = api;
   const resources = useV4Adapter("agentVaultResources");
   const connections = resources.useGitHubConnections(projectId);
@@ -38,7 +39,18 @@ export const GitHubCredentialFields = ({
     if (installation.error)
       return "Choose a GitHub App installed on a personal GitHub.com account.";
     if (credential && approved && !canRead) return "This GitHub App needs Contents access.";
-    return err("githubCredential");
+    return err("githubCredential.connectionId") ?? err("githubCredential");
+  };
+
+  const setCredential = (
+    value: NonNullable<typeof credential>,
+    ...editedFields: (keyof NonNullable<typeof credential>)[]
+  ) => {
+    set("githubCredential", value);
+    setErrors((current) => ({
+      ...current,
+      ...Object.fromEntries(editedFields.map((key) => [`githubCredential.${key}`, undefined]))
+    }));
   };
 
   return (
@@ -58,19 +70,28 @@ export const GitHubCredentialFields = ({
           loading={connections.isPending}
           emptyText="No GitHub connections available"
           onChange={(connectionId) =>
-            set("githubCredential", {
-              type: AgentVaultCredentialType.GitHubApp,
-              connectionId,
-              repositories: { type: "selected", ids: [] },
-              permissions: { contents: "read" },
-              maxSessionSeconds: 900
-            })
+            setCredential(
+              {
+                type: AgentVaultCredentialType.GitHubApp,
+                connectionId,
+                repositories: { type: "selected", ids: [] },
+                permissions: { contents: "read" },
+                maxSessionSeconds: 900
+              },
+              "connectionId",
+              "repositories",
+              "permissions",
+              "maxSessionSeconds"
+            )
           }
         />
       </Field>
       {credential && approved && canRead && (
         <>
-          <Field label={`Repositories on ${approved.account.login}`}>
+          <Field
+            label={`Repositories on ${approved.account.login}`}
+            error={err("githubCredential.repositories")}
+          >
             <MultiSelect
               label="Repositories"
               placeholder="Choose repositories"
@@ -80,15 +101,16 @@ export const GitHubCredentialFields = ({
               }))}
               value={credential.repositories.ids.map(String)}
               onChange={(ids) =>
-                set("githubCredential", {
-                  ...credential,
-                  repositories: { type: "selected", ids: ids.map(Number) }
-                })
+                setCredential(
+                  { ...credential, repositories: { type: "selected", ids: ids.map(Number) } },
+                  "repositories"
+                )
               }
             />
           </Field>
           <Field
             label="Contents"
+            error={err("githubCredential.permissions")}
             description="Write access allows changes to both code and releases."
           >
             <Select
@@ -106,15 +128,19 @@ export const GitHubCredentialFields = ({
                 }
               ]}
               onChange={(value) =>
-                set("githubCredential", {
-                  ...credential,
-                  permissions: { contents: value === "write" ? "write" : "read" }
-                })
+                setCredential(
+                  {
+                    ...credential,
+                    permissions: { contents: value === "write" ? "write" : "read" }
+                  },
+                  "permissions"
+                )
               }
             />
           </Field>
           <Field
             label="Maximum session length (minutes)"
+            error={err("githubCredential.maxSessionSeconds")}
             description="Limit sessions to 1–60 minutes or until the GitHub token expires, whichever comes first."
           >
             <Input
@@ -124,10 +150,10 @@ export const GitHubCredentialFields = ({
               max={60}
               value={credential.maxSessionSeconds ? credential.maxSessionSeconds / 60 : ""}
               onChange={(event) =>
-                set("githubCredential", {
-                  ...credential,
-                  maxSessionSeconds: Number(event.target.value) * 60
-                })
+                setCredential(
+                  { ...credential, maxSessionSeconds: Number(event.target.value) * 60 },
+                  "maxSessionSeconds"
+                )
               }
             />
           </Field>

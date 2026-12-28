@@ -637,6 +637,8 @@ export const ServiceSheet = ({
             return issue.path.join(".");
           if (root === "responseMasking")
             return issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
+          if (root === "credential" && isGitHub && issue.path[1] && issue.path[1] !== "type")
+            return `githubCredential.${issue.path[1]}`;
           return credentialPart ?? FORM_FIELD_OF[root] ?? root;
         })();
         if (

@@ -3322,7 +3322,8 @@ export const registerRoutes = async (
     pamDeviceVerificationDAL,
     honeyTokenCleanupQueue,
     agentVaultSessionInlineServiceDAL,
-    agentVaultSessionInlineSkillDAL
+    agentVaultSessionInlineSkillDAL,
+    agentVaultGitHubService
   });
 
   const certificateService = certificateServiceFactory({

@@ -1016,8 +1016,12 @@ export const buildServiceSchema = (
       if (data.hook.hookId) addHookNarrowingIssues(data.hook, data.serviceType, ctx);
       const isMcp = data.serviceType === AgentVaultServiceType.Mcp;
       const isHttp = data.serviceType === AgentVaultServiceType.Http;
-      const issue = (path: string, message: string) =>
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      const issue = (path: string | string[], message: string) =>
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: typeof path === "string" ? [path] : path,
+          message
+        });
 
       if (isNativeServiceType(data.serviceType)) {
         if (data.name.length > MAX_NATIVE_SERVICE_NAME_LENGTH) {
@@ -1180,33 +1184,33 @@ export const buildServiceSchema = (
 
       if (data.credentialType === AgentVaultCredentialType.GitHubApp) {
         const { githubCredential } = data;
-        if (!githubCredential?.connectionId)
-          issue("githubCredential", "Choose a GitHub App connection.");
-        else if (!githubCredential.repositories.ids.length)
-          issue("githubCredential", "Select at least one repository.");
-        else if (githubCredential.repositories.ids.length > 500)
-          issue("githubCredential", "Select at most 500 repositories.");
-        else if (
-          !Number.isInteger(githubCredential.maxSessionSeconds) ||
-          githubCredential.maxSessionSeconds < 60 ||
-          githubCredential.maxSessionSeconds > 3600
-        )
-          issue("githubCredential", "Set the maximum session length between 1 and 60 minutes.");
+        if (!githubCredential?.connectionId) {
+          issue(["githubCredential", "connectionId"], "Choose a GitHub App connection.");
+        } else {
+          if (!githubCredential.repositories.ids.length)
+            issue(["githubCredential", "repositories"], "Select at least one repository.");
+          else if (githubCredential.repositories.ids.length > 500)
+            issue(["githubCredential", "repositories"], "Select at most 500 repositories.");
+          if (
+            !Number.isInteger(githubCredential.maxSessionSeconds) ||
+            githubCredential.maxSessionSeconds < 60 ||
+            githubCredential.maxSessionSeconds > 3600
+          )
+            issue(
+              ["githubCredential", "maxSessionSeconds"],
+              "Set the maximum session length between 1 and 60 minutes."
+            );
+        }
         if (
           data.hosts.length !== 1 ||
           !["api.github.com", "uploads.github.com", "github.com"].includes(data.hosts[0])
         ) {
-          issue(
-            "githubCredential",
-            "On the Details step, use one exact host: api.github.com, uploads.github.com or github.com."
-          );
+          issue("hosts", "Use one exact host: api.github.com, uploads.github.com or github.com.");
         }
-        if (data.customHeaders.length || data.substitutions.length) {
-          issue(
-            "githubCredential",
-            "Remove custom headers and substitutions before using a GitHub App."
-          );
-        }
+        if (data.customHeaders.length)
+          issue("customHeaders", "Remove custom headers before using a GitHub App.");
+        if (data.substitutions.length)
+          issue("substitutions", "Remove substitutions before using a GitHub App.");
         if (data.hook.hookId) issue("hook", "Remove the hook to use a GitHub App.");
         return;
       }

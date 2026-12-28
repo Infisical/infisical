@@ -25,6 +25,7 @@ import {
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
+import { AGENT_VAULT_GITHUB } from "@app/lib/api-docs/agent-vault-github";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -79,16 +80,19 @@ const SessionSchema = z.object({
   revokedAt: z.date().nullable(),
   github: z
     .object({
-      repositories: z.array(z.string()),
-      permissions: z.object({
-        metadata: z.literal("read"),
-        contents: z.enum(["read", "write"])
-      }),
-      providerExpiresAt: z.date().nullable(),
-      tokenRevokedAt: z.date().nullable(),
-      lastRevokeFailureAt: z.date().nullable()
+      repositories: z.array(z.string()).describe(AGENT_VAULT_GITHUB.sessionRepositories),
+      permissions: z
+        .object({
+          metadata: z.literal("read").describe(AGENT_VAULT_GITHUB.metadata),
+          contents: z.enum(["read", "write"]).describe(AGENT_VAULT_GITHUB.contents)
+        })
+        .describe(AGENT_VAULT_GITHUB.permissions),
+      providerExpiresAt: z.date().nullable().describe(AGENT_VAULT_GITHUB.providerExpiresAt),
+      tokenRevokedAt: z.date().nullable().describe(AGENT_VAULT_GITHUB.tokenRevokedAt),
+      lastRevokeFailureAt: z.date().nullable().describe(AGENT_VAULT_GITHUB.lastRevokeFailureAt)
     })
-    .optional(),
+    .optional()
+    .describe(AGENT_VAULT_GITHUB.session),
   createdAt: z.date()
 });
 

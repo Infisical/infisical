@@ -1,5 +1,6 @@
 import { ProjectMembershipRole, ProjectType, ResourceType } from "@app/db/schemas";
-import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { Actor } from "@app/domains/lib/actor-context";
+import { type TReadOptions } from "@app/domains/lib/data-access";
 import { Membership, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -34,16 +35,16 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     return { permission };
   }
 
-  async getAccessBundlePermission({
-    actor,
-    projectId
-  }: TGetAccessBundlePermissionInput): Promise<TAgentVaultReachability> {
+  async getAccessBundlePermission(
+    { actor, projectId }: TGetAccessBundlePermissionInput,
+    grantRead?: TReadOptions
+  ): Promise<TAgentVaultReachability> {
     const { permission, reachesEveryBundle } = await this.load({ actor, projectId });
     if (reachesEveryBundle) {
       return { reachesEveryBundle, accessBundleIds: null, grantedServiceIds: null, grantedSkillIds: null, permission };
     }
 
-    const grants = await this.findGrants({ actor, projectId, permission });
+    const grants = await this.findGrants({ actor, projectId, permission }, grantRead);
     return {
       reachesEveryBundle: false,
       accessBundleIds: grants.accessBundleIds,
@@ -88,36 +89,22 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
   }
 
   // Actors that aren't a user or identity hold no grants.
-  private async findGrants({
-    actor,
-    projectId,
-    permission
-  }: TGetAccessBundlePermissionInput & { permission: ProjectPermission }): Promise<TResourceGrants> {
+  private async findGrants(
+    { actor, projectId, permission }: TGetAccessBundlePermissionInput & { permission: ProjectPermission },
+    grantRead?: TReadOptions
+  ): Promise<TResourceGrants> {
     const { principal } = actor;
     if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) return NO_GRANTS;
-    return this.findLiveGrants({
-      projectId,
-      actor: Actor.restore({ type: principal.type, id: principal.id }),
-      groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
-    });
-  }
-
-  // One read for bundle, service and skill grants, since resolve runs this on every poll.
-  private async findLiveGrants({
-    projectId,
-    actor,
-    groupIds
-  }: {
-    projectId: string;
-    actor: TPrincipalActor;
-    groupIds: string[];
-  }): Promise<TResourceGrants> {
-    const memberships = await this.actorGrantsService.listResourceMemberships({
-      actor,
-      projectId,
-      resourceTypes: AGENT_VAULT_GRANT_RESOURCE_TYPES
-    });
-    const liveGroups = new Set(groupIds);
+    // One read for bundle, service and skill grants, since resolve runs this on every poll.
+    const memberships = await this.actorGrantsService.listResourceMemberships(
+      {
+        actor: Actor.restore({ type: principal.type, id: principal.id }),
+        projectId,
+        resourceTypes: AGENT_VAULT_GRANT_RESOURCE_TYPES
+      },
+      grantRead
+    );
+    const liveGroups = new Set(AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships));
     const live = memberships.filter((membership) => {
       if (!membership.isActive) return false;
       if (membership.viaGroupId) return liveGroups.has(membership.viaGroupId);

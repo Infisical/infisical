@@ -184,9 +184,30 @@ const setup = (
   const findOauthForResolve = vi.fn(async ({ variableIds }: { variableIds: string[] }) =>
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
-  const findResolvableServices = vi.fn(async () => rows);
+  const findResolvableServices = vi
+    .fn<(options: { onPrimary?: boolean }) => Promise<TResolveServiceRow[]>>()
+    .mockResolvedValue(rows);
   const findOwnerMcpServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
+  const getAccessBundlePermission = vi.fn(async () => ({
+    permission: Permission.fromRules({
+      rules: [
+        { action: ProjectPermissionAgentVaultSessionActions.Read, subject: ProjectPermissionSub.AgentVaultSessions },
+        ...(isOwnerAdmin
+          ? [
+              {
+                action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
+                subject: ProjectPermissionSub.AgentVaultSessions
+              }
+            ]
+          : [])
+      ]
+    }) as never,
+    reachesEveryBundle: isOwnerAdmin,
+    accessBundleIds: isOwnerAdmin ? null : [],
+    grantedServiceIds: isOwnerAdmin ? null : ownerServiceGrants,
+    grantedSkillIds: isOwnerAdmin ? null : []
+  }));
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
   );
@@ -260,28 +281,7 @@ const setup = (
     machineIdentityService: { findById: findOwnerIdentity },
     projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
-      getAccessBundlePermission: async () => ({
-        permission: Permission.fromRules({
-          rules: [
-            {
-              action: ProjectPermissionAgentVaultSessionActions.Read,
-              subject: ProjectPermissionSub.AgentVaultSessions
-            },
-            ...(isOwnerAdmin
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-                    subject: ProjectPermissionSub.AgentVaultSessions
-                  }
-                ]
-              : [])
-          ]
-        }) as never,
-        reachesEveryBundle: isOwnerAdmin,
-        accessBundleIds: isOwnerAdmin ? null : [],
-        grantedServiceIds: isOwnerAdmin ? null : ownerServiceGrants,
-        grantedSkillIds: isOwnerAdmin ? null : []
-      }),
+      getAccessBundlePermission,
       intersectReach
     },
     actorContextService: {
@@ -314,6 +314,7 @@ const setup = (
     findInlineServices,
     findOauthForResolve,
     findResolvableServices,
+    getAccessBundlePermission,
     findReachableBundles,
     findHooks,
     findSessionMetadata,
@@ -659,6 +660,26 @@ describe("GitHub App services", () => {
     expect((await resolve(service)).services).toEqual([]);
     expect(readSessionPolicies).not.toHaveBeenCalled();
     expect(readSessionCredential).not.toHaveBeenCalled();
+  });
+
+  test("resolves GitHub authorization from the primary even when the session is on the replica", async () => {
+    const { service, findResolvableServices, getAccessBundlePermission, readSessionCredential } = setup(
+      async () => refreshed,
+      [api],
+      [],
+      { session: { githubDelegation: {} }, isOwnerAdmin: false }
+    );
+    findResolvableServices.mockImplementation(async ({ onPrimary }) => (onPrimary ? [api] : []));
+    readSessionCredential.mockResolvedValue({
+      token: "fixture-token",
+      servicePolicies: new Map([[api.id, {}]])
+    });
+
+    const result = await resolve(service);
+
+    expect(getAccessBundlePermission).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
+    expect(readSessionCredential).toHaveBeenCalledWith(expect.anything(), [api]);
+    expect(result.services).toHaveLength(1);
   });
 
   test.each([

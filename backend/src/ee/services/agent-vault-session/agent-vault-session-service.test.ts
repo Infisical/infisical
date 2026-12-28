@@ -322,6 +322,10 @@ const buildMintWithServices = ({
         }
       ];
   const findServiceOverrides = vi.fn().mockResolvedValue(overrides);
+  const lockBundle = vi.fn(async ({ id }: { id: string }) => bundles.find((bundle) => bundle.id === id));
+  const lockBundleServices = vi.fn(async (bundleId: string) =>
+    (bundleServicesOnPrimary[bundleId] ?? []).filter(({ id }) => !deletedOnPrimary.includes(id))
+  );
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ raw: vi.fn() })),
@@ -331,7 +335,7 @@ const buildMintWithServices = ({
     agentVaultSessionInlineServiceDAL: { insertForSession },
     agentVaultSessionServiceDAL: { insertMany: insertListedServices },
     agentVaultSessionInlineSkillDAL: { insertForSession: vi.fn(async () => []) },
-    agentVaultAccessBundleDAL: { find: vi.fn().mockResolvedValue(bundles) },
+    agentVaultAccessBundleDAL: { find: vi.fn().mockResolvedValue(bundles), lockByIdInProject: lockBundle },
     resourceMetadataDAL: { insertMany: vi.fn() },
     agentVaultServiceDAL: {
       find: vi.fn(async ({ $in }: { $in: { id: string[] } }) =>
@@ -339,9 +343,7 @@ const buildMintWithServices = ({
           .filter((entry) => $in.id.includes(entry.id) && !deletedOnPrimary.includes(entry.id))
           .map((entry) => ({ type: AgentVaultServiceType.Http, description: null, ...entry }))
       ),
-      lockByAccessBundleId: vi.fn(async (bundleId: string) =>
-        (bundleServicesOnPrimary[bundleId] ?? []).filter(({ id }) => !deletedOnPrimary.includes(id))
-      ),
+      lockByAccessBundleId: lockBundleServices,
       findByAccessBundleId: vi.fn(
         async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
       ),
@@ -365,7 +367,7 @@ const buildMintWithServices = ({
     }),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
-  return { service, insertListedServices, findServiceOverrides };
+  return { service, insertListedServices, findServiceOverrides, lockBundle, lockBundleServices };
 };
 
 const mintWith = (
@@ -383,7 +385,7 @@ const inline = (hostPattern: string, name?: string) => ({
 
 describe("mintSession, services listed by name", () => {
   test("a GitHub service deleted before the bundle rows are locked cannot issue a session", async () => {
-    const { service } = buildMintWithServices({
+    const { service, lockBundle, lockBundleServices } = buildMintWithServices({
       isAdmin: true,
       bundles: [{ id: "bundle-1", name: "engineering" }],
       bundleServices: { "bundle-1": [{ ...GITHUB, credentialType: AgentVaultCredentialType.GitHubApp }] },
@@ -399,6 +401,8 @@ describe("mintSession, services listed by name", () => {
         label: null
       })
     ).rejects.toThrow(/removed from the access bundle/);
+    expect(lockBundle).toHaveBeenCalledWith({ id: "bundle-1", projectId: PROJECT_ID }, expect.anything());
+    expect(lockBundle).toHaveBeenCalledBefore(lockBundleServices);
   });
 
   test("a GitHub App service requires its bundle even when listed directly by an admin", async () => {

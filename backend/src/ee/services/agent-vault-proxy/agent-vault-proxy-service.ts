@@ -1081,10 +1081,10 @@ export const agentVaultProxyServiceFactory = ({
         { actor, orgId, identity: ownerIdentity }
       );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
-        await accessBundlePermissionService.getAccessBundlePermission({
-          actor: actorCtx,
-          projectId: session.projectId
-        });
+        await accessBundlePermissionService.getAccessBundlePermission(
+          { actor: actorCtx, projectId: session.projectId },
+          session.githubDelegation ? { readFrom: ReadFrom.Primary } : undefined
+        );
       if (
         !permission.can({
           action: ProjectPermissionAgentVaultSessionActions.Read,
@@ -1124,7 +1124,8 @@ export const agentVaultProxyServiceFactory = ({
   const $findSessionByToken = async (sessionToken: string) => {
     const tokenHash = hashSessionToken(sessionToken);
     const fromReplica = await agentVaultSessionDAL.findByTokenHash(tokenHash);
-    if (fromReplica) return { session: fromReplica, onPrimary: false };
+    // GitHub policy mismatches revoke the upstream token. Keep the service reads off lagging replicas.
+    if (fromReplica) return { session: fromReplica, onPrimary: Boolean(fromReplica.githubDelegation) };
     const fromPrimary = await agentVaultSessionDAL.findByTokenHashOnPrimary(tokenHash);
     return { session: fromPrimary, onPrimary: Boolean(fromPrimary) };
   };

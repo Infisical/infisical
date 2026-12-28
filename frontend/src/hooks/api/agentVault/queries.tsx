@@ -1167,11 +1167,11 @@ export const useGetAgentVaultGitHubInstallation = (
     enabled: Boolean(projectId && connectionId),
     retry: false,
     queryFn: async () => {
-      const { data } = await apiRequest.get<TAgentVaultGitHubInstallation>(
+      const { data } = await apiRequest.get<{ installation: TAgentVaultGitHubInstallation }>(
         `/api/v1/agent-vault/services/github-installations/${connectionId}`,
         { params: { projectId } }
       );
-      return data;
+      return data.installation;
     }
   });
 

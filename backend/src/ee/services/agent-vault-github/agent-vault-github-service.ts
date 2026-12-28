@@ -83,6 +83,7 @@ type TAgentVaultGitHubDeps = {
 
 const GITHUB_REVOCATION_EVENT = "agent-vault.github-token.revoked";
 const githubRevocationEventSchema = z.object({ sessionId: z.string().uuid() });
+const ORPHAN_LEASE_BATCH_SIZE = 1000;
 
 export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
   const { db, queueService, kmsDataKeyService } = deps;
@@ -261,8 +262,22 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
 
   const revokeSessionCredential = async (sessionId: string) => {
     await revokeLease(sessionId).catch(() => {
-      logger.warn({ sessionId }, "GitHub installation token revocation remains pending");
+      logger.warn({ sessionId }, `GitHub installation token revocation remains pending [sessionId=${sessionId}]`);
     });
+  };
+
+  const pruneClearedOrphanLeases = async () => {
+    const clearedOrphans = leases()
+      .whereNull("encryptedToken")
+      .whereNotExists(
+        sessions()
+          .select("id")
+          .whereRaw("?? = ??", [`${TableName.AgentVaultSession}.id`, `${TableName.AgentVaultGitHubLease}.sessionId`])
+      )
+      .orderBy("sessionId")
+      .limit(ORPHAN_LEASE_BATCH_SIZE)
+      .select("sessionId");
+    await leases().whereIn("sessionId", clearedOrphans).delete();
   };
 
   const recordRevokedSessions = async (affected: { id: string }[], tx: Knex) => {
@@ -424,10 +439,13 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
       if (denied) {
         await revokeSessionCredential(session.id);
       } else {
-        logger.error({ sessionId: session.id }, "Could not persist GitHub issuance failure");
+        logger.error({ sessionId: session.id }, `Could not persist GitHub issuance failure [sessionId=${session.id}]`);
         if (issuedToken) {
           await revokeGitHubDelegationToken(issuedToken).catch(() => {
-            logger.warn({ sessionId: session.id }, "GitHub issuance cleanup will retry at the session deadline");
+            logger.warn(
+              { sessionId: session.id },
+              `GitHub issuance cleanup will retry at the session deadline [sessionId=${session.id}]`
+            );
           });
         }
       }
@@ -496,6 +514,7 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     readSessionPolicies,
     readSessionCredential,
     recordSessionRevocation,
+    pruneClearedOrphanLeases,
     revocationConsumer,
     revokeSessionCredential,
     revokeForGrants,

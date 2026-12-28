@@ -75,6 +75,17 @@ beforeEach(() => {
 });
 
 describe("GitHub App delegation", () => {
+  it("normalizes an uppercase connection UUID before resolving the scope", async () => {
+    const provider = await installation();
+    const normalized = GitHubDelegationCredentialSchema.parse({
+      ...credential,
+      connectionId: connectionId.toUpperCase()
+    });
+
+    expect(normalized.connectionId).toBe(connectionId);
+    await expect(provider.resolveScope(normalized)).resolves.toMatchObject({ repositories: [{ id: 41 }] });
+    expect(GitHubDelegationCredentialSchema.safeParse({ ...credential, connectionId: "invalid" }).success).toBe(false);
+  });
   it("uses the connection's App, requests only the selected repository and issues read access from a write installation", async () => {
     const provider = await installation();
     const scope = await provider.resolveScope(credential);

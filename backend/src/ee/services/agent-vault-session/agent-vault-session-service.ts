@@ -122,7 +122,7 @@ type TAgentVaultSessionServiceFactoryDep = {
     TAgentVaultSessionInlineSkillDALFactory,
     "insertForSession" | "findSummariesBySessionIds" | "deleteFilesBySessionId"
   >;
-  agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "find">;
+  agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "find" | "lockByIdInProject">;
   agentVaultServiceDAL: Pick<
     TAgentVaultServiceDALFactory,
     "find" | "findByAccessBundleId" | "lockByAccessBundleId" | "findCatalogByNames" | "findIdsInBundles"
@@ -882,6 +882,10 @@ export const agentVaultSessionServiceFactory = ({
           });
         }
         if (githubServices.length && bundleId) {
+          // Grant revocation and bundle deletion take the bundle lock before touching grants or services.
+          if (!(await agentVaultAccessBundleDAL.lockByIdInProject({ id: bundleId, projectId }, tx))) {
+            throw new BadRequestError({ message: "The GitHub access bundle was removed. Try again." });
+          }
           // Deletion takes only the service row lock. Either it sees this session or we see the service is gone.
           const locked = await agentVaultServiceDAL.lockByAccessBundleId(bundleId, tx);
           const serviceIds = new Set(locked.map(({ id }) => id));
