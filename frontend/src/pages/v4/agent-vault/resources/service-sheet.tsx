@@ -113,6 +113,7 @@ import {
   type TServiceErrors,
   type TServiceFormApi
 } from "./service-form";
+import { GitHubCredentialFields } from "./service-github";
 import { CustomHeaderFields, SubstitutionFields } from "./service-headers";
 import { MaskingFields } from "./service-masking";
 import { ServiceOAuthSignIn } from "./service-oauth-settings";
@@ -140,6 +141,7 @@ const OAUTH_SOURCE_OPTIONS = [
 ];
 
 const MEMBER_FIELDS_OF_TYPE: Record<AgentVaultCredentialType, TAgentVaultMemberProvidedField[]> = {
+  [AgentVaultCredentialType.GitHubApp]: [],
   [AgentVaultCredentialType.Bearer]: [AgentVaultVariableReferenceField.CredentialValue],
   [AgentVaultCredentialType.Basic]: [
     AgentVaultVariableReferenceField.CredentialUsername,
@@ -244,7 +246,8 @@ export const ServiceSheet = ({
     query: string;
     complete: (option: { value: string; label: string }) => void;
   } | null>(null);
-  const { data: subscription } = useV4Adapter("shell").useSubscription(useOrgId());
+  const orgId = useOrgId();
+  const { data: subscription } = useV4Adapter("shell").useSubscription(orgId);
   const isHooksOnPlan = subscription?.agentVaultHooks !== false;
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const isCreate = !service;
@@ -441,13 +444,20 @@ export const ServiceSheet = ({
     setErrors({});
   };
 
+  const isGitHub = form.credentialType === AgentVaultCredentialType.GitHubApp;
+  const gitHubInstallation = resources.useGitHubInstallation(
+    projectId,
+    isGitHub ? (form.githubCredential?.connectionId ?? "") : "",
+    orgId
+  );
+  const showHook = canReadHooks && (!isGitHub || Boolean(form.hook.hookId));
   const stepKeys = [
     ...(hasTemplateStep ? [ServiceStep.Template] : []),
     ServiceStep.Details,
     ServiceStep.Credential,
     ...(isMcp ? [ServiceStep.Tools] : []),
     ...(nativeType ? [] : [ServiceStep.Masking]),
-    ...(canReadHooks ? [ServiceStep.Hook] : []),
+    ...(showHook ? [ServiceStep.Hook] : []),
     ServiceStep.Review
   ];
   const goTo = (key: ServiceStep) => {
@@ -594,6 +604,7 @@ export const ServiceSheet = ({
         allowedPathPrefixes: "pathPrefixes",
         tls: "tlsCa",
         credential: (() => {
+          if (isGitHub) return "githubCredential";
           if (isOAuthVariableCredential(form)) return "oauthVariableKey";
           return form.credentialType === AgentVaultCredentialType.OAuth
             ? "oauthAuthorizationId"
@@ -996,6 +1007,9 @@ export const ServiceSheet = ({
             />
           </Field>
         )}
+      {isGitHub && (
+        <GitHubCredentialFields projectId={projectId} installation={gitHubInstallation} api={api} />
+      )}
       {isOAuthVariableCredential(form) && (
         <OAuthVariableField projectId={projectId} service={service} api={api} />
       )}
@@ -1104,19 +1118,21 @@ export const ServiceSheet = ({
         (memberProvides(AgentVaultVariableReferenceField.CredentialValue)
           ? memberProvidedField(secretLabel, secretToggle)
           : variableField("secret", secretLabel, hasStoredSecret, true, secretToggle))}
-      {!nativeType && (
-        <>
-          <Separator />
-          <CustomHeaderFields api={api} />
-          {kind === "http" && <SubstitutionFields api={api} />}
-        </>
-      )}
+      {!nativeType &&
+        (!isGitHub || form.customHeaders.length > 0 || form.substitutions.length > 0) && (
+          <>
+            <Separator />
+            <CustomHeaderFields api={api} />
+            {kind === "http" && <SubstitutionFields api={api} />}
+          </>
+        )}
     </Stack>
   );
 
   const hookContent = (
     <Field
       label="Hook"
+      error={err("hook")}
       actions={
         form.hook.hookId && canEditHooks && selectedHook.data ? (
           <Button variant="link" onClick={() => setIsEditingHook(true)}>
@@ -1308,6 +1324,22 @@ export const ServiceSheet = ({
     return "None";
   };
   const credentialFieldItems: [string, string][] = (() => {
+    if (isGitHub && form.githubCredential) {
+      const names = new Map(
+        gitHubInstallation.data?.repositories.map(({ id, fullName }) => [id, fullName])
+      );
+      return [
+        [
+          "Repositories",
+          form.githubCredential.repositories.ids.map((id) => names.get(id) ?? String(id)).join(", ")
+        ],
+        [
+          "Contents",
+          form.githubCredential.permissions.contents === "write" ? "Read and write" : "Read only"
+        ],
+        ["Maximum session", `${form.githubCredential.maxSessionSeconds / 60} min`]
+      ];
+    }
     if (form.credentialType === AgentVaultCredentialType.SshKey)
       return [
         ["Username", keyOutcome(form.username, hasStoredKey)],
@@ -1506,7 +1538,7 @@ export const ServiceSheet = ({
             content: <MaskingFields form={form} set={set} err={err} />
           }
         ]),
-    ...(canReadHooks
+    ...(showHook
       ? [
           {
             title: "Hook",

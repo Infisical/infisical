@@ -1,6 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { GitHubDelegationCredentialSchema } from "@app/domains/platform/app-connections/ce/module";
+
 import type {
   TAgentVaultOauthConfig,
   TAgentVaultOauthMemberConfig,
@@ -76,11 +78,18 @@ export const AgentVaultSshKeyConfigSchema = z.object({ hasCertificate: z.boolean
 
 export const AGENT_VAULT_SSH_KEY_MAX_LENGTH = 8192;
 
+export const AgentVaultGitHubCredentialSchema = GitHubDelegationCredentialSchema.extend({
+  type: z.literal(AgentVaultCredentialType.GitHubApp)
+});
+
+export type TAgentVaultGitHubCredential = z.infer<typeof AgentVaultGitHubCredentialSchema>;
+
 export const AgentVaultCredentialConfigSchema = z.discriminatedUnion("type", [
   z.object({ ...AgentVaultBearerConfigFields, type: z.literal(AgentVaultCredentialType.Bearer) }),
   AgentVaultBasicConfigSchema.extend({ type: z.literal(AgentVaultCredentialType.Basic) }),
   AgentVaultPassthroughConfigSchema.extend({ type: z.literal(AgentVaultCredentialType.Passthrough) }),
-  AgentVaultSshKeyConfigSchema.extend({ type: z.literal(AgentVaultCredentialType.SshKey) })
+  AgentVaultSshKeyConfigSchema.extend({ type: z.literal(AgentVaultCredentialType.SshKey) }),
+  AgentVaultGitHubCredentialSchema
 ]);
 
 // OAuth's config is written whole from a completed authorization, imported tokens or settings checked by the service

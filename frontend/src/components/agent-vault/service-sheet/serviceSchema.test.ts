@@ -130,6 +130,48 @@ const issuesOf = (form: TServiceForm) => {
   return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
 };
 
+describe("GitHub App credentials", () => {
+  const credential: NonNullable<TServiceForm["githubCredential"]> = {
+    type: AgentVaultCredentialType.GitHubApp,
+    connectionId: "connection-1",
+    repositories: { type: "selected", ids: [42] },
+    permissions: { contents: "read" },
+    maxSessionSeconds: 900
+  };
+  const valid = (overrides: Partial<TServiceForm>) =>
+    buildServiceSchema().safeParse(
+      mcpForm({
+        serviceType: AgentVaultServiceType.Http,
+        hosts: ["api.github.com"],
+        methods: [AgentVaultHttpMethod.Get],
+        credentialType: AgentVaultCredentialType.GitHubApp,
+        githubCredential: credential,
+        ...overrides
+      })
+    ).success;
+
+  it("requires an explicit repository selection on a GitHub host", () => {
+    expect(valid({})).toBe(true);
+    expect(valid({ githubCredential: undefined })).toBe(false);
+    expect(
+      valid({ githubCredential: { ...credential, repositories: { type: "selected", ids: [] } } })
+    ).toBe(false);
+    expect(valid({ hosts: ["api.example.com"] })).toBe(false);
+    expect(valid({ hosts: ["github.com", "api.github.com"] })).toBe(false);
+  });
+
+  it("requires a bounded session and excludes request transformations", () => {
+    expect(valid({ githubCredential: { ...credential, maxSessionSeconds: 60 } })).toBe(true);
+    expect(valid({ githubCredential: { ...credential, maxSessionSeconds: 3600 } })).toBe(true);
+    expect(valid({ githubCredential: { ...credential, maxSessionSeconds: 59 } })).toBe(false);
+    expect(valid({ githubCredential: { ...credential, maxSessionSeconds: 3601 } })).toBe(false);
+    expect(valid({ customHeaders: [{ name: "X-Key", prefix: "", value: "value" }] })).toBe(false);
+    expect(
+      valid({ hook: { ...serviceHookDraftOf(null), hookId: "hook-1", hookName: "check" } })
+    ).toBe(false);
+  });
+});
+
 describe("serverUrlError", () => {
   it("rejects a query string", () => {
     expect(serverUrlError("https://mcp.example.com/mcp?token=abc")).toMatch(/query string/);

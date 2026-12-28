@@ -437,7 +437,9 @@ export const toBundleServiceFacts = (
   const hasCredential = Boolean(row.encryptedCredential) || memberFields.length > 0 || isVariableOauth(row);
 
   let credential: TSessionServiceCredential = { type: "none" };
-  if (!personalValuesMissing && hasCredential) {
+  if (row.credentialType === AgentVaultCredentialType.GitHubApp) {
+    credential = row.hostPattern === "github.com" ? { type: "basic" } : { type: "bearer", headerName: "Authorization" };
+  } else if (!personalValuesMissing && hasCredential) {
     if (row.credentialType === AgentVaultCredentialType.Bearer) {
       credential = { type: "bearer", headerName: config.headerName ?? null };
     } else if (

@@ -339,6 +339,22 @@ const storedHttp = {
 } satisfies TAgentVaultService;
 
 describe("buildUpdateServiceRequest", () => {
+  it("sends only the GitHub App scope when replacing a bearer credential", () => {
+    const data = form({
+      hosts: ["api.github.com"],
+      credentialType: AgentVaultCredentialType.GitHubApp,
+      githubCredential: {
+        type: AgentVaultCredentialType.GitHubApp,
+        connectionId: "connection-1",
+        repositories: { type: "selected", ids: [42] },
+        permissions: { contents: "read" },
+        maxSessionSeconds: 900
+      }
+    });
+    expect(buildCreateServiceRequest("bundle-1", data).credential).toEqual(data.githubCredential);
+    expect(buildUpdateServiceRequest(storedHttp, data).credential).toEqual(data.githubCredential);
+  });
+
   it("omits untouched secrets and keeps row ids", () => {
     expect(
       buildUpdateServiceRequest(

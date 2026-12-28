@@ -93,6 +93,7 @@ export enum QueueName {
   SecretPushEventScan = "secret-push-event-scan",
   UpgradeProjectToGhost = "upgrade-project-to-ghost",
   DynamicSecretRevocation = "dynamic-secret-revocation",
+  AgentVaultGitHubRevocation = "agent-vault-github-revocation",
   DynamicSecretLeaseRevocationFailedEmail = "dynamic-secret-lease-revocation-failed-email",
   CaLifecycle = "ca-lifecycle", // parent queue to ca-order-certificate-for-subscriber
   CertificateIssuance = "certificate-issuance",
@@ -148,6 +149,7 @@ export enum QueueName {
 }
 
 export enum QueueJobs {
+  AgentVaultGitHubRevocation = "agent-vault-github-revocation",
   SecretReminder = "secret-reminder-job",
   // TODO(akhilmhdh): This will get removed later. For now this is kept to stop the repeatable queue
   AuditLogPrune = "audit-log-prune-job",
@@ -298,6 +300,10 @@ export type TQueueOptions = BaseQueueOptions &
   );
 
 export type TQueueJobTypes = {
+  [QueueName.AgentVaultGitHubRevocation]: {
+    name: QueueJobs.AgentVaultGitHubRevocation;
+    payload: { sessionId: string };
+  };
   [QueueName.SecretReminder]: {
     payload: {
       projectId: string;

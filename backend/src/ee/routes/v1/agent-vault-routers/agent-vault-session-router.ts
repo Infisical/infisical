@@ -77,6 +77,18 @@ const SessionSchema = z.object({
   status: z.nativeEnum(AgentVaultSessionStatus),
   expiresAt: z.date().nullable().describe(AGENT_VAULT.SESSION.expiresAt),
   revokedAt: z.date().nullable(),
+  github: z
+    .object({
+      repositories: z.array(z.string()),
+      permissions: z.object({
+        metadata: z.literal("read"),
+        contents: z.enum(["read", "write"])
+      }),
+      providerExpiresAt: z.date().nullable(),
+      tokenRevokedAt: z.date().nullable(),
+      lastRevokeFailureAt: z.date().nullable()
+    })
+    .optional(),
   createdAt: z.date()
 });
 

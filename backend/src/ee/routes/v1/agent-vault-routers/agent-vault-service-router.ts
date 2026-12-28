@@ -86,6 +86,34 @@ const hookChangeKindOf = ({ previous, current }: { previous: unknown; current: u
 export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
+    url: "/github-installations/:connectionId",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "describeAgentVaultGitHubInstallation",
+      tags: [ApiDocsTags.AgentVaultServices],
+      params: z.object({ connectionId: z.string().uuid() }),
+      querystring: z.object({ projectId: AgentVaultProjectIdSchema }),
+      response: {
+        200: z.object({
+          account: z.object({ id: z.number(), login: z.string(), type: z.literal("User") }),
+          permissions: z.record(z.string()),
+          repositorySelection: z.enum(["selected", "all"]),
+          repositories: z.array(z.object({ id: z.number(), fullName: z.string() }))
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) =>
+      server.services.agentVaultAccessBundle.describeGitHubInstallation({
+        projectId: await resolveRequestedProjectId(req, req.query.projectId, "query"),
+        ctx: actorContext(req),
+        connectionId: req.params.connectionId
+      })
+  });
+
+  server.route({
+    method: "GET",
     url: "/",
     config: { rateLimit: readLimit },
     schema: {
@@ -237,7 +265,8 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             ...oauthAuditFieldsOf(service.credential),
             memberProvidedFields:
               service.credential.type === AgentVaultCredentialType.Passthrough ||
-              service.credential.type === AgentVaultCredentialType.SshKey
+              service.credential.type === AgentVaultCredentialType.SshKey ||
+              service.credential.type === AgentVaultCredentialType.GitHubApp
                 ? undefined
                 : service.credential.memberProvidedFields,
             ...transformationNames,
@@ -342,7 +371,8 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             memberProvidedFields:
               req.body.credential &&
               service.credential.type !== AgentVaultCredentialType.Passthrough &&
-              service.credential.type !== AgentVaultCredentialType.SshKey
+              service.credential.type !== AgentVaultCredentialType.SshKey &&
+              service.credential.type !== AgentVaultCredentialType.GitHubApp
                 ? service.credential.memberProvidedFields
                 : undefined,
             customHeaderNames: update.customHeaders?.map((header) => header.name),

@@ -1598,8 +1598,12 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**
-  `createAppConnection` refuses any app but AWS in an Agent Vault project. The connection's AWS External ID is the
-  project id (it was the org id), so a role that still trusts the org id fails until its trust policy changes.
+  The connection's AWS External ID is the project id (it was the org id), so a role that still trusts the org id
+  fails until its trust policy changes.
+- **Agent Vault accepts AWS and GitHub connections.** A GitHub App session needs a direct user or identity grant
+  on a named bundle. Its GitHub services share one connection, repository set and Contents permission. Keep the
+  session snapshot when resolving proxy requests so edits can't widen an existing session. The encrypted lease
+  outlives session deletion so a worker can retry revocation until the installation token expires.
 - **The admin role carries the CASL `AppConnections` subject**, because the shared connection modals read CASL.
 
 ## The CLI

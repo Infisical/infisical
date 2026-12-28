@@ -133,6 +133,13 @@ const detailsOf = (service: TAgentVaultService): DataListItem[] => {
       "Connection",
       <ConnectionValue key="connection" service={service} connection={connection} />
     ]);
+  if (credential.type === AgentVaultCredentialType.GitHubApp) {
+    items.push(
+      ["Repository IDs", credential.repositories.ids.join(", ")],
+      ["Contents", credential.permissions.contents === "write" ? "Read and write" : "Read only"],
+      ["Maximum session", `${credential.maxSessionSeconds / 60} min`]
+    );
+  }
   if (orgOAuth?.variable) items.push(["OAuth variable", orgOAuth.variable.key]);
   else if (orgOAuth?.grantedScopes.length)
     items.push(["Scopes", orgOAuth.grantedScopes.join(", ")]);
@@ -180,11 +187,17 @@ export const ServiceDetailsSheet = ({
   onEdit: (service: TAgentVaultService) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
+  const isGitHub = service?.credential.type === AgentVaultCredentialType.GitHubApp;
+  const grants = service?.directGrantCounts;
+  const grantCount = grants ? grants.users + grants.groups + grants.machineIdentities : undefined;
+  // Keep pre-existing direct grants available for revocation after a credential change.
   const tabs = [
-    ...(canManageGrants ? [ServiceDetailsTab.DirectAccess] : []),
+    ...(canManageGrants && (!isGitHub || grantCount) ? [ServiceDetailsTab.DirectAccess] : []),
     ServiceDetailsTab.AccessBundles
   ];
-  const [chosenTab, setChosenTab] = useState(initialTab);
+  const [chosenTab, setChosenTab] = useState(
+    initialTab ?? (isGitHub ? ServiceDetailsTab.AccessBundles : undefined)
+  );
   const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const tabsId = useId();
   const panel = {
@@ -192,8 +205,6 @@ export const ServiceDetailsSheet = ({
     id: `${tabsId}-panel`,
     "aria-labelledby": `${tabsId}-${activeTab}`
   };
-  const grants = service?.directGrantCounts;
-  const grantCount = grants ? grants.users + grants.groups + grants.machineIdentities : undefined;
   const labels: Record<ServiceDetailsTab, { label: string; count?: number }> = {
     [ServiceDetailsTab.DirectAccess]: { label: "Direct access", count: grantCount },
     [ServiceDetailsTab.AccessBundles]: {

@@ -1,6 +1,13 @@
 import { Knex } from "knex";
 
-import { AccessScope, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import {
+  AccessScope,
+  ProjectMembershipRole,
+  ProjectType,
+  RESOURCE_SCOPE,
+  ResourceType,
+  TMemberships
+} from "@app/db/schemas";
 import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -25,6 +32,7 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectAccessRequestDALFactory } from "@app/services/project/project-access-request-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { TAgentVaultGitHubService } from "../agent-vault-github/agent-vault-github-service";
 import {
   clearPersonalValuesAfterRevoke,
   TClearPersonalValuesDeps
@@ -41,6 +49,7 @@ import { TAgentVaultMemberDALFactory } from "./agent-vault-member-dal";
 type TAgentVaultMembershipServiceFactoryDep = {
   federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findAvailableActors">;
+  agentVaultGitHubService: Pick<TAgentVaultGitHubService, "revokeForGrants" | "revokeSessionCredential">;
   membershipDAL: Pick<TMembershipDALFactory, "insertMany" | "find" | "transaction" | "delete">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find" | "insertMany" | "delete">;
@@ -179,6 +188,7 @@ const isSelf = (actor: TAgentVaultActorRef, ctx: TActorContext) =>
 export const agentVaultMembershipServiceFactory = ({
   federatedAccountService,
   agentVaultMemberDAL,
+  agentVaultGitHubService,
   membershipDAL,
   machineIdentityService,
   membershipRoleDAL,
@@ -812,7 +822,7 @@ export const agentVaultMembershipServiceFactory = ({
       const existing = await findMembershipsForActors(projectId, actors, tx);
       const skipped = actors.filter((actor) => !existing.has(actorKey(actor)));
       const held = actors.filter((actor) => existing.has(actorKey(actor)));
-      if (!held.length) return { removed: [], skipped };
+      if (!held.length) return { removed: [], skipped, revoked: [] };
 
       const membershipIds = held.map((actor) => existing.get(actorKey(actor))!.id);
 
@@ -828,11 +838,11 @@ export const agentVaultMembershipServiceFactory = ({
       // its rows in whatever order its plan reads them, so without this the two could each hold a row the other wants.
       await lockMembershipsById(membershipIds, tx);
 
-      await Promise.all(
+      const removedGrants = await Promise.all(
         ALL_ACTOR_TYPES.map(async (type) => {
           const typeIds = named(held, type);
-          if (!typeIds.length) return;
-          await membershipDAL.delete(
+          if (!typeIds.length) return [];
+          return membershipDAL.delete(
             {
               scope: RESOURCE_SCOPE,
               scopeProjectId: projectId,
@@ -842,6 +852,10 @@ export const agentVaultMembershipServiceFactory = ({
           );
         })
       );
+      const bundleGrantIds = removedGrants
+        .flat()
+        .flatMap((grant) => (grant.scopeResourceType === ResourceType.AgentVaultAccessBundle ? [grant.id] : []));
+      const revoked = bundleGrantIds.length ? await agentVaultGitHubService.revokeForGrants(bundleGrantIds, tx) : [];
 
       // membership_roles and the delegation rows cascade on the membership FK, so the roles go with these rows, as do
       // an identity's delegation and the users and groups a delegation names.
@@ -865,10 +879,12 @@ export const agentVaultMembershipServiceFactory = ({
           id: actor.id,
           actorName: nameByKey.get(actorKey(actor))
         })),
-        skipped
+        skipped,
+        revoked
       };
     });
 
+    await Promise.all(written.revoked.map((id) => agentVaultGitHubService.revokeSessionCredential(id)));
     return { members: written.removed, skipped: written.skipped };
   };
   return {

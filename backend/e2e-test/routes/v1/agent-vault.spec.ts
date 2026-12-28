@@ -6408,14 +6408,14 @@ describe("Agent Vault V1 Router", async () => {
   });
 
   describe("app connections", async () => {
-    test("only AWS is offered under Agent Vault", async () => {
+    test("Agent Vault offers AWS and GitHub", async () => {
       const res = await inject("GET", `/api/v1/app-connections/options?projectType=${ProjectType.AgentVault}`);
       expect(res.statusCode).toBe(200);
       const apps = (res.json().appConnectionOptions as { app: string }[]).map((option) => option.app);
-      expect(apps).toEqual(["aws"]);
+      expect(apps.sort()).toEqual(["aws", "github"]);
     });
 
-    test("the shared route refuses a non-AWS connection in the Agent Vault project", async () => {
+    test("the shared route refuses an unsupported connection in the Agent Vault project", async () => {
       const projectId = await getProjectId();
 
       const res = await inject("POST", "/api/v1/app-connections/humanitec", {
@@ -6425,7 +6425,7 @@ describe("Agent Vault V1 Router", async () => {
         projectId
       });
       expect(res.statusCode, res.payload).toBe(400);
-      expect(res.json().message).toBe("Humanitec Connections can't be used in this project. It supports: AWS.");
+      expect(res.json().message).toBe("Humanitec Connections can't be used in this project. It supports: AWS, GitHub.");
     });
   });
 
@@ -9499,6 +9499,7 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
+        agentVaultGitHubService: {} as never,
         agentVaultOauthService: {} as never,
         oauthResourceService: {} as never,
         sessionService: {} as never,
@@ -9621,6 +9622,7 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
+        agentVaultGitHubService: {} as never,
         agentVaultOauthService: {} as never,
         oauthResourceService: {} as never,
         sessionService: {} as never,
@@ -9889,6 +9891,7 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
+        agentVaultGitHubService: {} as never,
         agentVaultOauthService: {} as never,
         oauthResourceService: {} as never,
         sessionService: {} as never,
@@ -13654,6 +13657,7 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
+          agentVaultGitHubService: {} as never,
           agentVaultOauthService: {} as never,
           oauthResourceService: {} as never,
           sessionService: {} as never,
@@ -13762,6 +13766,7 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
+          agentVaultGitHubService: {} as never,
           agentVaultOauthService: {} as never,
           oauthResourceService: {} as never,
           sessionService: {} as never,

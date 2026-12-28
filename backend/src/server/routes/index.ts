@@ -31,6 +31,7 @@ import {
 } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-dal";
 import { agentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { agentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
+import { agentVaultGitHubServiceFactory } from "@app/ee/services/agent-vault-github/agent-vault-github-service";
 import { agentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
@@ -1505,7 +1506,18 @@ export const registerRoutes = async (
     licenseService
   });
 
+  const agentVaultGitHubService = agentVaultGitHubServiceFactory({
+    db,
+    queueService,
+    kmsDataKeyService,
+    eventEmitter,
+    connectionAccessService,
+    gitHubAppCredentials: domains.appConnections.gitHubAppCredentialsService
+  });
+  domains.events.registerConsumer(agentVaultGitHubService.revocationConsumer);
+
   const agentVaultAccessBundleService = agentVaultAccessBundleServiceFactory({
+    agentVaultGitHubService,
     agentVaultAccessBundleDAL,
     accessBundlePermissionService,
     actorContextService,
@@ -1550,6 +1562,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultSessionService = agentVaultSessionServiceFactory({
+    agentVaultGitHubService,
     accessBundlePermissionService,
     actorContextService,
     agentVaultSessionDAL,
@@ -1600,6 +1613,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultMembershipService = agentVaultMembershipServiceFactory({
+    agentVaultGitHubService,
     federatedAccountService: domains.userAccounts.federatedAccountService,
     projectPermissionService,
     agentVaultMemberDAL,
@@ -1661,6 +1675,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultProxyService = agentVaultProxyServiceFactory({
+    agentVaultGitHubService,
     machineIdentityService: domains.machineIdentities.identityService,
     projectPermissionService,
     accessBundlePermissionService,
@@ -4307,6 +4322,7 @@ export const registerRoutes = async (
   await server.register<FastifyCookieOptions>(cookie, { secret: server.cookieSigningKey });
 
   // Register all cron jobs (synchronous registrations) before starting the scheduler
+  await agentVaultGitHubService.start();
   telemetryQueue.startTelemetryCheck();
   telemetryQueue.startAggregatedEventsJob();
   telemetryQueue.startPkiOrgUsageJob();

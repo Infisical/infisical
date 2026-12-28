@@ -268,7 +268,13 @@ describe("mintSession, inline services with a saved hook", () => {
   });
 });
 
-type TCatalogEntry = { id: string; name: string; hostPattern: string; type?: AgentVaultServiceType };
+type TCatalogEntry = {
+  credentialType?: AgentVaultCredentialType;
+  id: string;
+  name: string;
+  hostPattern: string;
+  type?: AgentVaultServiceType;
+};
 
 const GITHUB: TCatalogEntry = { id: "svc-github", name: "github", hostPattern: "api.github.com" };
 const LINEAR: TCatalogEntry = { id: "svc-linear", name: "linear", hostPattern: "api.linear.app" };
@@ -333,6 +339,9 @@ const buildMintWithServices = ({
           .filter((entry) => $in.id.includes(entry.id) && !deletedOnPrimary.includes(entry.id))
           .map((entry) => ({ type: AgentVaultServiceType.Http, description: null, ...entry }))
       ),
+      lockByAccessBundleId: vi.fn(async (bundleId: string) =>
+        (bundleServicesOnPrimary[bundleId] ?? []).filter(({ id }) => !deletedOnPrimary.includes(id))
+      ),
       findByAccessBundleId: vi.fn(
         async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
       ),
@@ -373,6 +382,34 @@ const inline = (hostPattern: string, name?: string) => ({
 });
 
 describe("mintSession, services listed by name", () => {
+  test("a GitHub service deleted before the bundle rows are locked cannot issue a session", async () => {
+    const { service } = buildMintWithServices({
+      isAdmin: true,
+      bundles: [{ id: "bundle-1", name: "engineering" }],
+      bundleServices: { "bundle-1": [{ ...GITHUB, credentialType: AgentVaultCredentialType.GitHubApp }] },
+      deletedOnPrimary: [GITHUB.id]
+    });
+    await expect(
+      service.mintSession({
+        projectId: PROJECT_ID,
+        ctx,
+        accessBundle: "engineering",
+        actorName: "Ana Silva",
+        actorEmail: null,
+        label: null
+      })
+    ).rejects.toThrow(/removed from the access bundle/);
+  });
+
+  test("a GitHub App service requires its bundle even when listed directly by an admin", async () => {
+    const { service, insertListedServices } = buildMintWithServices({
+      isAdmin: true,
+      catalog: [{ ...GITHUB, credentialType: AgentVaultCredentialType.GitHubApp }]
+    });
+    await expect(mintWith(service, ["github"])).rejects.toThrow(/explicit grant/);
+    expect(insertListedServices).not.toHaveBeenCalled();
+  });
+
   test("an Admin names any project service, and the list reads back in the order sent", async () => {
     const { service, insertListedServices } = buildMintWithServices({ isAdmin: true });
 

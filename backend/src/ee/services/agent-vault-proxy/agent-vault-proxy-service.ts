@@ -45,6 +45,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TAgentVaultServiceCustomHeaderDALFactory } from "../agent-vault-access-bundle/agent-vault-service-custom-header-dal";
 import { TAgentVaultServiceSubstitutionDALFactory } from "../agent-vault-access-bundle/agent-vault-service-substitution-dal";
 import { TAgentVaultDelegationDALFactory } from "../agent-vault-delegation/agent-vault-delegation-dal";
+import { TAgentVaultGitHubService } from "../agent-vault-github/agent-vault-github-service";
 import { pickHookNarrowing } from "../agent-vault-hook/agent-vault-hook-fns";
 import {
   getMcpGatewayResource,
@@ -178,6 +179,10 @@ const assertServesSelector = (proxy: Pick<TAgentVaultProxies, "type">, selector:
 const RESOLVE_REFRESH_BUDGET_MS = 4_000;
 
 type TAgentVaultProxyServiceFactoryDep = {
+  agentVaultGitHubService: Pick<
+    TAgentVaultGitHubService,
+    "readSessionPolicies" | "readSessionCredential" | "recordSessionRevocation" | "revokeSessionCredential"
+  >;
   agentVaultProxyDAL: TAgentVaultProxyDALFactory;
   agentVaultResolveDAL: Pick<
     TAgentVaultResolveDALFactory,
@@ -268,6 +273,7 @@ const createVariableLookup = (
 };
 
 export const agentVaultProxyServiceFactory = ({
+  agentVaultGitHubService,
   agentVaultProxyDAL,
   agentVaultResolveDAL,
   agentVaultServiceCustomHeaderDAL,
@@ -1266,6 +1272,17 @@ export const agentVaultProxyServiceFactory = ({
     });
   };
 
+  // A service added later to the same bundle must not inherit this session's GitHub credential.
+  const applyGitHubPolicies = (
+    rows: TResolveServiceRow[],
+    policies?: Awaited<ReturnType<TAgentVaultGitHubService["readSessionPolicies"]>>
+  ) =>
+    rows.flatMap((row) => {
+      if (row.credentialType !== AgentVaultCredentialType.GitHubApp) return [row];
+      const policy = policies?.get(row.id);
+      return policy ? [{ ...row, ...policy }] : [];
+    });
+
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
   const $resolveSession = async ({
     proxyId,
@@ -1289,12 +1306,16 @@ export const agentVaultProxyServiceFactory = ({
 
     // Sending inline services takes its own permission, and like a grant it is re-checked on every resolve: an owner who
     // loses it keeps the session's bundle, if it has one, and loses its inline services until they hold it again.
-    const { bundleServices: rows, inlineServices: inlineServiceRows } = withoutShadowedServices(
+    const { bundleServices: reachableRows, inlineServices: inlineServiceRows } = withoutShadowedServices(
       await $findSessionServices(session, { reach, onPrimary }),
       ownerCanUseInlineServices
         ? await agentVaultSessionInlineServiceDAL.findBySessionId(session.id, { onPrimary })
         : []
     );
+    const github = session.githubDelegation
+      ? await agentVaultGitHubService.readSessionCredential(session, reachableRows)
+      : undefined;
+    const rows = applyGitHubPolicies(reachableRows, github?.servicePolicies);
 
     // The values of whoever the session uses (its owner, or the user it acts for), read once: a member's OAuth
     // connection is refreshed below with the services' own tokens, and every value is applied after expansion.
@@ -1591,6 +1612,22 @@ export const agentVaultProxyServiceFactory = ({
       };
     };
 
+    const resolveCredential = (row: (typeof rows)[number]): TResolvedService["credential"] => {
+      if (row.credentialType === AgentVaultCredentialType.GitHubApp && github) {
+        if (row.hostPattern === "github.com") {
+          return { type: AgentVaultCredentialType.Basic, username: "x-access-token", password: github.token };
+        }
+        return {
+          type: AgentVaultCredentialType.Bearer,
+          headerName: "Authorization",
+          headerPrefix: "Bearer",
+          value: github.token
+        };
+      }
+      const refreshed = isMemberProvidedOauth(row) ? undefined : refreshedCredentials.get(row.id)?.credential;
+      return refreshed ?? $decryptCredential(row, decryptor);
+    };
+
     const decryptedServices: TResolvedService[] = rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -1602,9 +1639,7 @@ export const agentVaultProxyServiceFactory = ({
       allowedMethods: row.allowedMethods,
       allowedPathPrefixes: row.allowedPathPrefixes,
       allowedTools: row.allowedTools,
-      credential:
-        (isMemberProvidedOauth(row) ? undefined : refreshedCredentials.get(row.id)?.credential) ??
-        $decryptCredential(row, decryptor),
+      credential: resolveCredential(row),
       customHeaders: customHeaderRows
         .filter((header) => header.serviceId === row.id)
         .map((header) => ({ name: header.name, prefix: header.prefix, value: $decryptValue(header.encryptedValue) })),
@@ -2020,10 +2055,14 @@ export const agentVaultProxyServiceFactory = ({
       ownerCanUseInlineServices ? agentVaultSessionInlineServiceDAL.findBySessionId(session.id, { onPrimary }) : []
     ]);
     // The same services resolve sends, one per name.
-    const { bundleServices: rows, inlineServices: inlineRows } = withoutShadowedServices(
+    const { bundleServices: reachableRows, inlineServices: inlineRows } = withoutShadowedServices(
       resolvableRows,
       sessionInlineRows
     );
+    const policies = session.githubDelegation
+      ? await agentVaultGitHubService.readSessionPolicies(session, reachableRows)
+      : undefined;
+    const rows = applyGitHubPolicies(reachableRows, policies);
     const serviceIds = rows.map((row) => row.id);
     const [customHeaderRows, substitutionRows, personalValueRows, oauthVariableRows, proxy] = await Promise.all([
       agentVaultServiceCustomHeaderDAL.findByServiceIds(serviceIds),
@@ -2124,6 +2163,7 @@ export const agentVaultProxyServiceFactory = ({
       const revokedRow = session.revokedAt
         ? undefined
         : await agentVaultSessionDAL.revokeIfActive(session.id, new Date(), tx);
+      if (revokedRow && session.githubDelegation) await agentVaultGitHubService.recordSessionRevocation(session.id, tx);
       // Revoked by this call or found already over, the session can't use its inline services' secrets or its inline
       // skills' files again.
       await agentVaultSessionInlineServiceDAL.deleteSecretsBySessionId(session.id, tx);
@@ -2140,6 +2180,7 @@ export const agentVaultProxyServiceFactory = ({
       return { project: sessionProject, revoked: revokedRow, current: currentRow, view: listRow };
     });
 
+    if (session.githubDelegation) await agentVaultGitHubService.revokeSessionCredential(session.id);
     return {
       session: current,
       revokedNow: Boolean(revoked),

@@ -37,6 +37,10 @@ export type TAgentVaultSessionListRow = {
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
   expiresAt: Date | null;
   revokedAt: Date | null;
+  githubDelegation?: unknown;
+  githubProviderExpiresAt?: Date | null;
+  githubTokenRevokedAt?: Date | null;
+  githubLastRevokeFailureAt?: Date | null;
   createdAt: Date;
   // Null for a session with services of its own only.
   accessBundle: { id: string | null; name: string } | null;
@@ -374,6 +378,11 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           `${TableName.AgentVaultSessionStats}.sessionId`,
           `${TableName.AgentVaultSession}.id`
         )
+        .leftJoin(
+          TableName.AgentVaultGitHubLease,
+          `${TableName.AgentVaultGitHubLease}.sessionId`,
+          `${TableName.AgentVaultSession}.id`
+        )
         .select(
           db.ref("id").withSchema(TableName.AgentVaultSession),
           db.ref("userId").withSchema(TableName.AgentVaultSession),
@@ -385,6 +394,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           db.ref("oauthClientName").withSchema(TableName.AgentVaultSession),
           db.ref("expiresAt").withSchema(TableName.AgentVaultSession),
           db.ref("revokedAt").withSchema(TableName.AgentVaultSession),
+          db.ref("githubDelegation").withSchema(TableName.AgentVaultSession),
+          db.ref("providerExpiresAt").withSchema(TableName.AgentVaultGitHubLease).as("githubProviderExpiresAt"),
+          db.ref("revokedAt").withSchema(TableName.AgentVaultGitHubLease).as("githubTokenRevokedAt"),
+          db.ref("lastRevokeFailureAt").withSchema(TableName.AgentVaultGitHubLease).as("githubLastRevokeFailureAt"),
           db.ref("createdAt").withSchema(TableName.AgentVaultSession),
           db.ref("actorType").withSchema(TableName.AgentVaultSession),
           db.ref("username").withSchema(TableName.Users).as("userUsername"),
@@ -417,6 +430,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         oauthClientName: string | null;
         expiresAt: Date | null;
         revokedAt: Date | null;
+        githubDelegation: unknown;
+        githubProviderExpiresAt: Date | null;
+        githubTokenRevokedAt: Date | null;
+        githubLastRevokeFailureAt: Date | null;
         createdAt: Date;
         actorType: string | null;
         userUsername: string | null;
@@ -469,6 +486,14 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
               : null,
           expiresAt: row.expiresAt,
           revokedAt: row.revokedAt,
+          ...(row.githubDelegation
+            ? {
+                githubDelegation: row.githubDelegation,
+                githubProviderExpiresAt: row.githubProviderExpiresAt,
+                githubTokenRevokedAt: row.githubTokenRevokedAt,
+                githubLastRevokeFailureAt: row.githubLastRevokeFailureAt
+              }
+            : {}),
           createdAt: row.createdAt,
           accessBundle:
             row.accessBundleName === null

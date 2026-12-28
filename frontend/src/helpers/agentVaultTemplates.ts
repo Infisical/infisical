@@ -17,6 +17,7 @@ export enum AgentVaultTemplateCategory {
 }
 
 export type AgentVaultTemplateCredential =
+  | { type: AgentVaultCredentialType.GitHubApp }
   | { type: AgentVaultCredentialType.Bearer; headerName?: string; headerPrefix?: string }
   | { type: AgentVaultCredentialType.Basic; username?: string }
   | { type: AgentVaultCredentialType.Passthrough };
@@ -238,6 +239,15 @@ const HTTP_TEMPLATES: Omit<AgentVaultHttpTemplate, "serviceType">[] = [
     // credential covers both.
     hostPattern: "api.github.com, github.com, uploads.github.com, raw.githubusercontent.com",
     credential: { type: AgentVaultCredentialType.Basic, username: "x-access-token" }
+  },
+  {
+    key: "github-app",
+    name: "GitHub App",
+    image: "GitHub.png",
+    category: AgentVaultTemplateCategory.DeveloperTools,
+    description: "Limit GitHub access to selected repositories.",
+    hostPattern: "api.github.com",
+    credential: { type: AgentVaultCredentialType.GitHubApp }
   },
   {
     key: "gitlab",

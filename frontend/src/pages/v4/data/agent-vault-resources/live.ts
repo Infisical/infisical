@@ -18,6 +18,7 @@ import {
 import {
   agentVaultGrantMembersPath,
   agentVaultKeys,
+  useGetAgentVaultGitHubInstallation,
   fetchAllAgentVaultServices,
   type TListAllAgentVaultServicesDTO,
   isTerminalOauthAuthorizationError,
@@ -83,6 +84,8 @@ import type {
   TUpdateAgentVaultSkillDTO,
   TUpdateAgentVaultVariableDTO
 } from "@app/hooks/api/agentVault/types";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 
 import type { AgentVaultResourcesAdapter } from "./contract";
 
@@ -1378,6 +1381,9 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useAddGrants: useAddAgentVaultGrants,
   useRevokeGrants: useRevokeAgentVaultGrants,
 
+  useGitHubConnections: (projectId) =>
+    useListAvailableAppConnections(AppConnection.GitHub, projectId),
+  useGitHubInstallation: useGetAgentVaultGitHubInstallation,
   useServices: useListAgentVaultServices,
   useService: useGetAgentVaultService,
   useAllServices: useListAllAgentVaultServices,

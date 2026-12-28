@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: Agent Vault GitHub App credentials require all instances to be upgraded
+description: Older instances can't use GitHub App credentials in Agent Vault. The database migration blocks rollback while services use these credentials or installation tokens are still stored.
+action: Upgrade all instances before enabling GitHub App credentials. Before rolling back, revoke the affected sessions, wait for Agent Vault to clear the tokens, and remove the GitHub App credentials from services.

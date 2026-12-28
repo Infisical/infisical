@@ -67,6 +67,21 @@ The proxy attaches no credential. Unless the service adds [custom headers](#cust
 
 Pass-through is the right choice when the proxy's strict [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy) would otherwise block the host. It lets the request reach the API without attaching a credential.
 
+### GitHub App
+
+Use a [GitHub App connection](/integrations/app-connections/github) installed on a personal GitHub.com account. The installation must already have access to the repositories and the **Contents** permission you want to grant.
+
+1. Select the **GitHub App** template and choose a connection.
+2. Select the repositories and set **Contents** to **Read only** or **Read and write**. Write access lets the agent change code.
+3. Set **Maximum session length (minutes)** to a value from 1 to 60. The session ends sooner if the agent requests a shorter duration or the GitHub installation token expires first.
+4. Save the service, add it to an [access bundle](/documentation/platform/agent-vault/access-bundles), and grant the bundle directly to a user or machine identity.
+
+For example, give a release agent write access to one repository and a documentation agent read access to another. Create a separate service and bundle for each agent. Both services can use the same connection.
+
+When the agent starts a session with the bundle, Agent Vault requests an installation token for the selected repositories and permissions. The proxy attaches the token to requests. Adding a repository to the service only affects new sessions. Revoking the bundle grant ends the agent's access and starts token revocation at GitHub.
+
+GitHub installation tokens expire after one hour. If you set a shorter session limit, Agent Vault revokes the token when the session ends. The session limit applies to each session. The agent can start another session while it still has the grant.
+
 ### OAuth
 
 The proxy attaches an OAuth access token as `Authorization: Bearer <access-token>`. Infisical stores the tokens that the provider returns and renews the access token before it expires. The agent never receives any token.

@@ -10,6 +10,7 @@ import {
 import type {
   TAgentVaultAccessBundleListItem,
   TAgentVaultAllowedApps,
+  TAgentVaultGitHubInstallation,
   TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultManagedMcpGateway,
@@ -24,6 +25,7 @@ import type {
   TAgentVaultVariable,
   TUpdateAgentVaultAllowedAppsDTO
 } from "@app/hooks/api/agentVault/types";
+import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 
 import { createFixtureStore } from "./fixture-store";
 
@@ -51,6 +53,7 @@ export type TDemoAllowedApps = { apps: Record<string, boolean>; allowOtherApps: 
 export type TDemoProject = {
   bundles: TDemoBundle[];
   services: TAgentVaultService[];
+  githubConnections: (TAvailableAppConnection & { installation: TAgentVaultGitHubInstallation })[];
   hooks: TDemoHook[];
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
@@ -69,6 +72,7 @@ type TDemoState = { projects: Record<string, TDemoProject>; counter: number };
 const EMPTY_PROJECT: TDemoProject = {
   bundles: [],
   services: [],
+  githubConnections: [],
   hooks: [],
   variables: [],
   skills: [],

@@ -90,10 +90,11 @@ const buildService = ({
   // The project's saved hooks.
   savedHooks?: { id: string; name: string }[];
 }) => {
-  const tx = {};
+  const tx = { raw: vi.fn() };
   const agentVaultServiceDAL = {
     findByIdInProject: vi.fn().mockResolvedValue(firstRead),
     lockByIdInProject: vi.fn().mockResolvedValue(locked),
+    deleteById: vi.fn().mockResolvedValue(locked),
     findByAccessBundleId: vi.fn().mockResolvedValue([]),
     findByNameInProject: vi.fn().mockResolvedValue(undefined),
     findBundlesForServices: vi.fn().mockResolvedValue(new Map([[SERVICE_ID, [{ id: BUNDLE_ID, name: "infra" }]]])),
@@ -112,8 +113,6 @@ const buildService = ({
     findIdsInBundles: vi.fn().mockResolvedValue([SERVICE_ID]),
     transaction: vi.fn(async (fn: (trx: unknown) => Promise<unknown>) => fn(tx))
   };
-  // The advisory lock the transaction takes first.
-  Object.assign(tx, { raw: vi.fn() });
   const transformationDAL = () => ({
     findByServiceIds: vi.fn().mockResolvedValue([]),
     insertMany: vi.fn(),
@@ -186,7 +185,14 @@ const buildService = ({
       status: "connected"
     }))
   };
+  const agentVaultGitHubService = {
+    revokeForGrants: vi.fn().mockResolvedValue([]),
+    revokeForRemovedService: vi.fn().mockResolvedValue(["held-session"]),
+    revokeSessionCredential: vi.fn().mockResolvedValue(undefined)
+  };
   const service = agentVaultAccessBundleServiceFactory({
+    agentVaultGitHubService,
+    membershipDAL: { delete: vi.fn().mockResolvedValue([]) },
     agentVaultAccessBundleDAL: {
       findByIdInProject: vi.fn().mockResolvedValue({ id: BUNDLE_ID, name: "infra", projectId: PROJECT_ID }),
       lockByIdInProject: vi.fn().mockResolvedValue({ id: BUNDLE_ID, name: "infra", projectId: PROJECT_ID })
@@ -220,6 +226,8 @@ const buildService = ({
   } as unknown as Parameters<typeof agentVaultAccessBundleServiceFactory>[0]);
   return {
     service,
+    tx,
+    agentVaultGitHubService,
     agentVaultServiceDAL,
     agentVaultVariableDAL,
     agentVaultServiceVariableReferenceDAL,
@@ -254,6 +262,36 @@ const updateSsh = (service: ReturnType<typeof buildService>["service"], fields: 
 
 const writtenColumns = (dal: ReturnType<typeof buildService>["agentVaultServiceDAL"]) =>
   dal.updateById.mock.calls[0][1] as Partial<TAgentVaultServices>;
+
+describe("GitHub service deletion", () => {
+  test("locks the service before selecting sessions and revokes their credentials after deletion", async () => {
+    const githubService = {
+      ...sshService({ hasCertificate: false, secret: "" }),
+      type: AgentVaultServiceType.Http,
+      hostPattern: "api.github.com",
+      credentialType: AgentVaultCredentialType.GitHubApp,
+      credentialConfig: {
+        type: AgentVaultCredentialType.GitHubApp,
+        connectionId: SAVED_HOOK.id,
+        maxSessionSeconds: 900,
+        repositories: { type: "selected", ids: [1] },
+        permissions: { contents: "write" }
+      },
+      encryptedCredential: null
+    };
+    const { service, tx, agentVaultGitHubService, agentVaultServiceDAL } = buildService({
+      firstRead: githubService,
+      locked: githubService
+    });
+    await service.deleteService({ projectId: PROJECT_ID, ctx, serviceId: SERVICE_ID });
+    expect(agentVaultServiceDAL.lockByIdInProject).toHaveBeenCalledBefore(
+      agentVaultGitHubService.revokeForRemovedService
+    );
+    expect(agentVaultServiceDAL.deleteById).toHaveBeenCalledBefore(agentVaultGitHubService.revokeSessionCredential);
+    expect(agentVaultGitHubService.revokeForRemovedService).toHaveBeenCalledWith(SERVICE_ID, tx);
+    expect(agentVaultGitHubService.revokeSessionCredential).toHaveBeenCalledWith("held-session");
+  });
+});
 
 describe("updateService, an SSH key save that writes no secret", () => {
   test("keeps a certificate another save added while this one was in progress", async () => {

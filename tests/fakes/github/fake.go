@@ -46,7 +46,9 @@ func (service) Scope(r *http.Request) (string, bool) {
 	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "token") {
 		return "", false
 	}
-	token = strings.TrimPrefix(token, installationTokenPrefix)
+	if installation, ok := strings.CutPrefix(token, installationTokenPrefix); ok {
+		token, _, _ = strings.Cut(installation, ":")
+	}
 	if r.URL.Path == "/user/installations" {
 		installations.Store(strconv.FormatInt(InstallationID(token), 10), token)
 	}
@@ -235,11 +237,12 @@ func (a *Account) Snapshot() ([]byte, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return json.Marshal(struct {
-		Login     string            `json:"login"`
-		Stores    map[string]*Store `json:"stores"`
-		Repos     map[string]*Repo  `json:"repos,omitempty"`
-		Installed bool              `json:"installed,omitempty"`
-	}{a.Login, a.Stores, a.Repos, a.Installed})
+		Login              string              `json:"login"`
+		Stores             map[string]*Store   `json:"stores"`
+		Repos              map[string]*Repo    `json:"repos,omitempty"`
+		Installed          bool                `json:"installed,omitempty"`
+		InstallationTokens []InstallationToken `json:"installationTokens,omitempty"`
+	}{a.Login, a.Stores, a.Repos, a.Installed, a.InstallationTokens})
 }
 
 // Seed merges a partial account in, so a test names only what it cares about.
@@ -253,6 +256,9 @@ func (a *Account) Seed(raw []byte) error {
 	defer a.mu.Unlock()
 	if in.Login != "" {
 		a.Login = in.Login
+	}
+	if in.PersonalApp {
+		a.PersonalApp = true
 	}
 	if in.Installed {
 		a.Installed = true

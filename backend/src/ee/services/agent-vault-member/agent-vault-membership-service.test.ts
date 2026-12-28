@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ResourceType } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorPermission, Permission, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -210,7 +210,7 @@ const buildService = ({
       insertMany: vi.fn((rows: Record<string, unknown>[]) =>
         Promise.resolve(rows.map((row) => ({ ...row, id: "mem-new", createdAt: INSERTED_AT })))
       ),
-      delete: vi.fn().mockResolvedValue(undefined)
+      delete: vi.fn().mockResolvedValue([])
     },
     membershipRoleDAL: {
       find: vi
@@ -222,6 +222,10 @@ const buildService = ({
     projectAccessRequestDAL: { delete: vi.fn().mockResolvedValue(undefined) },
     agentVaultPersonalValueDAL: { deleteForActorsWithoutGrant: vi.fn().mockResolvedValue(0) },
     agentVaultMemberDAL: { findAvailableActors: vi.fn().mockResolvedValue({ members: [], totalCount: 0 }) },
+    agentVaultGitHubService: {
+      revokeForGrants: vi.fn().mockResolvedValue(["github-session"]),
+      revokeSessionCredential: vi.fn().mockResolvedValue(undefined)
+    },
     userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
     identityGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) }
   };
@@ -317,6 +321,30 @@ describe("agentVaultMembership guards", () => {
       { projectId: PROJECT_ID, accessBundleId: undefined, userIds: [], identityIds: [IDENTITY_ID] },
       expect.anything()
     );
+  });
+
+  test.each([
+    { column: "actorIdentityId", id: IDENTITY_ID, actorIds: addIds },
+    {
+      column: "actorUserId",
+      id: "other-user",
+      actorIds: { userIds: ["other-user"], groupIds: [], machineIdentityIds: [] }
+    }
+  ])("revokes sessions tied to the removed member's GitHub grants ($column)", async ({ column, id, actorIds }) => {
+    const { service, deps, txs } = buildService({
+      identityProjectId: null,
+      productMemberships: [{ id: "mem-1", actorIdentityId: null, [column]: id }],
+      adminMembershipIds: ["mem-other"]
+    });
+    deps.membershipDAL.delete.mockResolvedValueOnce([
+      { id: "github-grant", scopeResourceType: ResourceType.AgentVaultAccessBundle },
+      { id: "regular-grant", scopeResourceType: ResourceType.AgentVaultService }
+    ]);
+
+    await service.revokeProductMembers({ projectId: PROJECT_ID, ...actorIds, ctx });
+
+    expect(deps.agentVaultGitHubService.revokeForGrants).toHaveBeenCalledWith(["github-grant"], txs[0]);
+    expect(deps.agentVaultGitHubService.revokeSessionCredential).toHaveBeenCalledWith("github-session");
   });
 
   // A sub-organization reaches one of its parent's groups through a membership of its own, and the group
