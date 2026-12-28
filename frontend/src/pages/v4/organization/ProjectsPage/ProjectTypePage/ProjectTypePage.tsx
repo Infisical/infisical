@@ -92,8 +92,14 @@ import { useSearchPending } from "../../../components/use-search-pending";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
 import { v4Path } from "../../../links";
+import {
+  DeleteProjectDialogs,
+  type DeleteProjectStep,
+  firstDeleteStep
+} from "../../../project/SettingsPage/delete-project-dialog";
 import { RequestAccessDialog } from "../../../RequestAccessAction";
 import { productHome, productOf } from "../../../shell/navigation";
+import { ProjectActionItems, ProjectActionsMenu, RenameProjectDialog } from "./project-actions";
 
 enum ProjectListView {
   MyProjects = "my-projects",
@@ -289,12 +295,12 @@ const FavoriteButton = ({
 const ProjectCard = ({
   orgId,
   project,
-  favorite,
+  actions,
   isFavorite
 }: {
   orgId: string;
   project: Project;
-  favorite: ReactNode;
+  actions: ReactNode;
   isFavorite: boolean;
 }) => {
   const environmentCount = project.environments?.length ?? 0;
@@ -307,7 +313,7 @@ const ProjectCard = ({
           {project.name}
         </CardLink>
       }
-      action={favorite}
+      action={actions}
       backdrop={
         isFavorite ? (
           <Halftone reach={280} depth={2} intensity={1.35} seed={project.type} />
@@ -420,6 +426,16 @@ const MyProjects = ({
   const [sort, setSort] = useState<Sort>({ columnId: SearchProjectSortBy.Name, direction: "asc" });
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("myProjectsTable", 24);
+  const [renaming, setRenaming] = useState<Project>();
+  const [deleting, setDeleting] = useState<Project>();
+  const [deleteStep, setDeleteStep] = useState<DeleteProjectStep>();
+  const actionHandlers = {
+    onRename: setRenaming,
+    onDelete: (project: Project) => {
+      setDeleting(project);
+      setDeleteStep(firstDeleteStep(project));
+    }
+  };
   const { data: userProjects, isPending: projectsPending } = adapter.useUserProjects();
   const { data: favorites, isPending: favoritesPending } = adapter.useProjectFavorites(orgId);
   const updateFavorites = adapter.useUpdateProjectFavorites();
@@ -517,6 +533,12 @@ const MyProjects = ({
         onSortChange={setSort}
         empty={<NoResultsState onClear={() => setSearch("")} />}
         pagination={pagination}
+        rowActions={{
+          menuLabel: "More actions",
+          renderMenu: (row) => (
+            <ProjectActionItems orgId={orgId} project={row} {...actionHandlers} />
+          )
+        }}
       />
     );
   } else if (isPending) {
@@ -538,7 +560,12 @@ const MyProjects = ({
               key={project.id}
               orgId={orgId}
               project={project}
-              favorite={favorite(project)}
+              actions={
+                <Inline gap={4} align="center" wrap={false}>
+                  {favorite(project)}
+                  <ProjectActionsMenu orgId={orgId} project={project} {...actionHandlers} />
+                </Inline>
+              }
               isFavorite={isFavorite(project)}
             />
           ))}
@@ -568,6 +595,8 @@ const MyProjects = ({
         />
       )}
       {body}
+      <RenameProjectDialog project={renaming} onClose={() => setRenaming(undefined)} />
+      <DeleteProjectDialogs project={deleting} step={deleteStep} onStepChange={setDeleteStep} />
     </Stack>
   );
 };

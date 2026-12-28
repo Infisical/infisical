@@ -1,4 +1,5 @@
 import { Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -13,7 +14,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { useV4Adapter } from "../../../data/adapters";
-import { orgHref } from "../../../links";
+import { orgHref, useGo } from "../../../links";
 import { ProjectTemplatesSection } from "../components/templates-section";
 import { HoneyTokensCard } from "./honey-tokens";
 import { PoliciesCard } from "./policies-card";
@@ -22,6 +23,7 @@ const noop = () => {};
 
 export const ProductSettingsPage = () => {
   const orgId = useOrgId();
+  const go = useGo();
   const { permission } = useOrgPermission();
   const { data: organization } = useV4Adapter("org").useOrganization(orgId);
   const { data: subscription } = useV4Adapter("productSettings").useSubscription(orgId);
@@ -29,7 +31,22 @@ export const ProductSettingsPage = () => {
     <TooltipProvider>
       <PageTitle title="Product Settings" />
       <Stack gap={24}>
-        <PageHeader title="Product settings" />
+        <PageHeader
+          title="Product settings"
+          description={
+            <>
+              These apply to every Secrets Management project. To rename or delete a project, use
+              its menu in the{" "}
+              <Link
+                link={go.link(orgHref(orgId, "/projects/secret-management"))}
+                underline="always"
+              >
+                project list
+              </Link>
+              .
+            </>
+          }
+        />
         {organization ? (
           <PoliciesCard
             organization={organization}
