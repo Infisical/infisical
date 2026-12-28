@@ -21,7 +21,7 @@ You can create a machine identity at the organization level or scoped to a singl
   <Tab title="Organization-level">
     <Steps>
       <Step>
-        In your organization, go to **Access Control** > **Machine Identities**, then select **Create**.
+        In your organization, go to **Access control** > **Machine identities**, then select **Create**.
       </Step>
       <Step>
         Enter a **Name** for the identity, pick an organization **Role** (**Admin** or **Member** are both fine for this guide), and select **Create**.
@@ -31,7 +31,7 @@ You can create a machine identity at the organization level or scoped to a singl
   <Tab title="Project-level">
     <Steps>
       <Step>
-        Open the project, go to **Access Control** > **Machine Identities**, then select **Add Machine Identity to Project**.
+        Open the project, go to **Access control** > **Machine identities**, then select **Add machine identity to project**.
       </Step>
       <Step>
         On the **Create New** tab, enter a **Name**, pick a project **Role**, and select **Create**.
@@ -119,7 +119,7 @@ Every endpoint in this reference accepts the same `Authorization` header format.
 
 To call an endpoint that operates on a project's resources (for example, reading secrets, issuing certificates, or managing PAM resources), the identity needs to be a member of that project.
 
-If you create the machine identity at the organization-level, it needs to be added to each project you want it to reach. You can do this from **Access Control** > **Machine Identities** inside the project itself.
+If you create the machine identity at the organization-level, it needs to be added to each project you want it to reach. You can do this from **Access control** > **Machine identities** inside the project itself.
 
 For more information, check out the machine identity docs:
 
