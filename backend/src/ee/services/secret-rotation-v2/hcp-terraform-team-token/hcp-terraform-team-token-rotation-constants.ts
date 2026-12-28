@@ -1,6 +1,6 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TSecretRotationV2ListItem } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 // The prefix plus `-infisical-` and a millisecond timestamp has to stay a reasonable description.
 export const HCP_TERRAFORM_TEAM_TOKEN_DESCRIPTION_PREFIX_MAX_LENGTH = 200;
