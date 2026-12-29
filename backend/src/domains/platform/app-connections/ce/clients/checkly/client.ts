@@ -238,13 +238,13 @@ export class ChecklyClient {
     page: number,
     collected: TChecklyVariable[]
   ): Promise<TChecklyVariable[]> {
-    if (page > CHECKLY_VARIABLES_MAX_PAGES) {
+    const variables = (await this.listVariables(accountId, CHECKLY_VARIABLES_PAGE_SIZE, page)) ?? [];
+    if (page > CHECKLY_VARIABLES_MAX_PAGES && variables.length > 0) {
       throw new RuleViolationError({
         message: `Checkly returned more than ${CHECKLY_VARIABLES_MAX_PAGES * CHECKLY_VARIABLES_PAGE_SIZE} global variables, which exceeds the ${CHECKLY_VARIABLES_MAX_PAGES} page listing cap. Refusing to continue with an incomplete list.`
       });
     }
 
-    const variables = (await this.listVariables(accountId, CHECKLY_VARIABLES_PAGE_SIZE, page)) ?? [];
     const all = [...collected, ...variables];
 
     if (variables.length < CHECKLY_VARIABLES_PAGE_SIZE) return all;

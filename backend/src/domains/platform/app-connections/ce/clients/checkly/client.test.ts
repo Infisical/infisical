@@ -69,7 +69,8 @@ describe("ChecklyClient.listAllVariables", () => {
     [49, 1],
     [50, 2],
     [51, 2],
-    [120, 3]
+    [120, 3],
+    [CHECKLY_VARIABLES_MAX_PAGES * CHECKLY_VARIABLES_PAGE_SIZE, CHECKLY_VARIABLES_MAX_PAGES + 1]
   ])("reads %i variables in %i requests", async (total, requests) => {
     const all = serve(total);
 
@@ -80,10 +81,10 @@ describe("ChecklyClient.listAllVariables", () => {
     );
   });
 
-  it("refuses to return a partial list once the page cap is reached", async () => {
-    serve((CHECKLY_VARIABLES_MAX_PAGES + 1) * CHECKLY_VARIABLES_PAGE_SIZE);
+  it("refuses to return a partial list when one variable exceeds the page cap", async () => {
+    serve(CHECKLY_VARIABLES_MAX_PAGES * CHECKLY_VARIABLES_PAGE_SIZE + 1);
 
     await expect(new ChecklyClient(connection).listAllVariables("account")).rejects.toBeInstanceOf(RuleViolationError);
-    expect(requestMock).toHaveBeenCalledTimes(CHECKLY_VARIABLES_MAX_PAGES);
+    expect(requestMock).toHaveBeenCalledTimes(CHECKLY_VARIABLES_MAX_PAGES + 1);
   });
 });
