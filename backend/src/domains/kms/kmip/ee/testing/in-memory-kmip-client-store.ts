@@ -8,8 +8,8 @@ type TSeededProject = { orgId: string; type: ProjectType; deleteAfter: Date | nu
 
 const restoreRow = (row: TKmipClientRecord | undefined): KmipClient | null => (row ? KmipClient.restore(row) : null);
 
-// Projects live in another table in Postgres: seed them with seedProject so findInProjectWithOrg and countInOrg can
-// join them.
+// Projects live in another table in Postgres: seed them with seedProject so findInProject, findInProjectWithOrg
+// and countInOrg can join them.
 export class InMemoryKmipClientStore implements TKmipClientStore {
   private rows = new Map<string, TKmipClientRecord>();
 
@@ -37,7 +37,8 @@ export class InMemoryKmipClientStore implements TKmipClientStore {
 
   async findInProject({ id, projectId }: { id: string; projectId: string }): Promise<KmipClient | null> {
     const row = this.rows.get(id);
-    return row?.projectId === projectId ? KmipClient.restore(row) : null;
+    const isProjectLive = this.projects.get(projectId)?.deleteAfter === null;
+    return row?.projectId === projectId && isProjectLive ? KmipClient.restore(row) : null;
   }
 
   async findInProjectWithOrg({

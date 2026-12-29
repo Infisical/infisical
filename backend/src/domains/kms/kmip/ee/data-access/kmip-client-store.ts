@@ -28,9 +28,14 @@ export class KmipClientStore implements TKmipClientStore {
     options?: TReadOptions
   ): Promise<KmipClient | null> {
     try {
-      const row = (await this.connection.reader(options)(TableName.KmipClient).where({ id, projectId }).first()) as
-        | TKmipClients
-        | undefined;
+      const row = (await this.connection
+        .reader(options)(TableName.KmipClient)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.KmipClient}.projectId`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .where(`${TableName.KmipClient}.projectId`, projectId)
+        .where(`${TableName.KmipClient}.id`, id)
+        .select(selectAllTableCols(TableName.KmipClient))
+        .first()) as TKmipClients | undefined;
       return toModel(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "FindKmipClientInProject" });
@@ -46,6 +51,7 @@ export class KmipClientStore implements TKmipClientStore {
       const row = (await db(TableName.KmipClient)
         .join(TableName.Project, `${TableName.Project}.id`, `${TableName.KmipClient}.projectId`)
         .join(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Project}.orgId`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
         .where(`${TableName.KmipClient}.projectId`, projectId)
         .where(`${TableName.KmipClient}.id`, id)
         .select(selectAllTableCols(TableName.KmipClient))

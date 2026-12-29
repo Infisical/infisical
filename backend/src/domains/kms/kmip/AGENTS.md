@@ -30,5 +30,6 @@ It never imports CMEK: both sit on KMS Core and the KMS domain's permission serv
 - **Declared reader** outside the domain, until its owner migrates: `services/telemetry/telemetry-dal.ts` counts
   `kmip_clients` across the instance. Add no others.
 - **Declared cross-domain reads** in `KmipClientStore`: joins to `projects` and `organizations` for the client's org and
-  for the count that leaves out projects pending deletion. Add no others.
+  to leave out projects pending deletion. Operations check only an org permission, so these joins are what stops a
+  deleted project's keys from being served. Add no others.
 - **KMIP is refused in FIPS mode** when a client is created.

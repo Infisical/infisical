@@ -95,6 +95,22 @@ export const describeKmipClientStoreContract = (name: string, setup: () => Promi
         // Assert
         expect(found).toEqual([null, null, null, null]);
       });
+
+      test("should not find a client of a project pending deletion", async () => {
+        // Setup
+        const { kmipClientStore, newProject, orgId } = await setupProject();
+        const projectId = await newProject(orgId, { deleteAfter: new Date(Date.now() + 60_000) });
+        const [{ id }] = await insertNamed(kmipClientStore, projectId, ["vcenter"]);
+
+        // Action
+        const found = await Promise.all([
+          kmipClientStore.findInProject({ id, projectId }),
+          kmipClientStore.findInProjectWithOrg({ id, projectId })
+        ]);
+
+        // Assert
+        expect(found).toEqual([null, null]);
+      });
     });
 
     describe("KmipClientStore.listByProject", () => {

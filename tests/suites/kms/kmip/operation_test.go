@@ -266,6 +266,29 @@ func TestKmipOperation(t *testing.T) {
 		require.Equal(t, "Key with ID "+elsewhere.ID.String()+" not found", apierr.Message(body))
 	})
 
+	t.Run("should stop serving a project's keys as soon as the project is deleted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newProject(t, tn)
+		s, _ := newSession(t, proj, allOperations...)
+		key := kms.NewKey(t, proj)
+		callOK[struct{ Value string }](t, s, "get", map[string]any{"id": key.ID})
+
+		// Action
+		deleted, err := tn.Admin.API.DeleteProjectWithResponse(t.Context(), proj.ID, nil)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, deleted.StatusCode(), deleted.Body)
+
+		// Assert
+		for _, operation := range allOperations {
+			status, body := s.call(t, operation, sampleBody(operation, key.ID))
+			require.Equalf(t, http.StatusNotFound, status, "%s: %s", operation, apierr.Body(body))
+			require.Equalf(t, "KMIP client cannot be found.", apierr.Message(body), "%s", operation)
+		}
+	})
+
 	t.Run("should refuse every operation the client was not granted", func(t *testing.T) {
 		t.Parallel()
 
