@@ -3846,6 +3846,7 @@ const OverviewPageContent = () => {
                   {
                     label: commitLabel(unsavedCount),
                     icon: SaveIcon,
+                    shortcut: "mod+S",
                     disabled: unsavedEdits.committing || Boolean(saveStage),
                     loading: unsavedEdits.committing || saveStage?.stage === "lookup",
                     onClick: () => startSave("")
@@ -3890,6 +3891,7 @@ const OverviewPageContent = () => {
                     {
                       label: commitLabel(pendingHere.length),
                       icon: SaveIcon,
+                      shortcut: "mod+S",
                       disabledReason: writeBlock,
                       onClick: () => savePending(pendingHere, "")
                     }
