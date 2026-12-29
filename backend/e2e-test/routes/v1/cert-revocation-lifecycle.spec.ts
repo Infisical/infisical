@@ -12,8 +12,8 @@ import { LightMyRequestResponse } from "fastify";
 
 import { OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import {

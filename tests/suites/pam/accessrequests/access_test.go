@@ -121,6 +121,35 @@ func TestPamAccessRequest_GatesAccess(t *testing.T) {
 		g.requireRefused(t, g.requester)
 	})
 
+	t.Run("should refuse revoking a grant twice and keep it revoked", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGated(t, tn)
+		requestID := g.request(t, g.requester, "1h")
+		mustApprove(t, g.approver, requestID)
+		grantID := g.grantFor(t, requestID).ID
+		first, err := g.approver.API.RevokePamAccessApprovalGrantWithResponse(t.Context(), grantID,
+			api.RevokePamAccessApprovalGrantJSONRequestBody{RevocationReason: new("access no longer needed")})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, first.StatusCode(), "revoking: %s", apierr.Body(first.Body))
+
+		// Action
+		res, err := g.approver.API.RevokePamAccessApprovalGrantWithResponse(t.Context(), grantID,
+			api.RevokePamAccessApprovalGrantJSONRequestBody{RevocationReason: new("second try")})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "Grant is not active", apierr.Message(res.Body))
+		got, err := tn.Admin.API.GetPamAccessApprovalGrantWithResponse(t.Context(), grantID)
+		require.NoError(t, err)
+		require.NotNilf(t, got.JSON200, "reading the grant returned %d: %s", got.StatusCode(), apierr.Body(got.Body))
+		require.Equal(t, "revoked", got.JSON200.Grant.Status)
+		require.Equal(t, "access no longer needed", *got.JSON200.Grant.RevocationReason)
+	})
+
 	t.Run("should forbid the requester from revoking their own grant and keep it active", func(t *testing.T) {
 		t.Parallel()
 

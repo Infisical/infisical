@@ -56,14 +56,6 @@ func (g gatedSigner) preApprove(t *testing.T, tn *harness.Tenant) uuid.UUID {
 	return requestID(t, res.Body, true)
 }
 
-// requireApprovalRequired checks a signing was refused for want of an approval.
-func requireApprovalRequired(t *testing.T, tn *harness.Tenant, signerID uuid.UUID, res *api.SignDataResponse) {
-	t.Helper()
-	require.Equal(t, http.StatusForbidden, res.StatusCode())
-	name := pki.SignerState(t, tn, signerID).JSON200.Name
-	require.Equal(t, "Signing with signer '"+name+"' requires approved access, but none is currently active. Access may not have been requested or approved yet, may have expired, or may have reached its signature limit. Request signing access for this signer and try again once it's approved.", apierr.Message(res.Body))
-}
-
 func TestSignerRequest(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -97,7 +89,7 @@ func TestSignerRequest(t *testing.T) {
 		require.Len(t, out.Requests, 1)
 		require.Equal(t, id, out.Requests[0].ID)
 		signed, _ := pki.Sign(t, g.operator, g.ID)
-		requireApprovalRequired(t, tn, g.ID, signed)
+		pki.RequireApprovalRequired(t, tn, g.ID, signed)
 	})
 
 	t.Run("should let an operator sign once an admin pre-approves them", func(t *testing.T) {
@@ -129,7 +121,7 @@ func TestSignerRequest(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "revoking the request: %s", apierr.Body(res.Body))
 		signed, _ := pki.Sign(t, g.operator, g.ID)
-		requireApprovalRequired(t, tn, g.ID, signed)
+		pki.RequireApprovalRequired(t, tn, g.ID, signed)
 	})
 }
 

@@ -2,11 +2,8 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { ProjectType, TableName } from "@app/db/schemas";
+import { ApprovalPolicyType, ApprovalRequestApprovalDecision } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestApprovalDecision
-} from "@app/services/approval-policy/approval-policy-enums";
 
 export type TPamFolderAlertDALFactory = ReturnType<typeof pamFolderAlertDALFactory>;
 

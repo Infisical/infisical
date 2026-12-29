@@ -131,5 +131,10 @@ export class FakeMembershipService implements TMembershipService {
   findPrincipalsInScopes = (input: { scopes: TPrincipalScope[] }, options?: TReadOptions) =>
     this.access.membershipService.findPrincipalsInScopes(input, options);
 
+  findProjectMemberIds = (
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ) => this.access.membershipService.findProjectMemberIds(input, options);
+
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

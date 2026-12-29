@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { CreateAcmeAccountBodySchema, CreateAcmeOrderBodySchema } from "@app/ee/services/pki-acme/pki-acme-schemas";
 import { ApprovalPolicyBodySchema } from "@app/server/routes/v1/signer-routers/schemas";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { PkiApprovalPolicyStepsSchema } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-schemas";
 import {
   policyCustomExtensionSchema,

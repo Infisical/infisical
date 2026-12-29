@@ -214,6 +214,105 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing'].post
+    update:
+      operationId: createCertCodeSigningApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing'].get
+    update:
+      operationId: listCertCodeSigningApprovalPolicies
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/{policyId}'].get
+    update:
+      operationId: getCertCodeSigningApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/{policyId}'].patch
+    update:
+      operationId: updateCertCodeSigningApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/{policyId}'].delete
+    update:
+      operationId: deleteCertCodeSigningApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests'].get
+    update:
+      operationId: listCertCodeSigningApprovalRequests
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}'].get
+    update:
+      operationId: getCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/reject'].post
+    update:
+      operationId: rejectCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/cancel'].post
+    update:
+      operationId: cancelCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/break-glass'].post
+    update:
+      operationId: breakGlassCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests'].post
+    update:
+      operationId: createCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-revocation'].post
+    update:
+      operationId: createCertRevocationApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-revocation'].get
+    update:
+      operationId: listCertRevocationApprovalPolicies
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/{policyId}'].get
+    update:
+      operationId: getCertRevocationApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/{policyId}'].patch
+    update:
+      operationId: updateCertRevocationApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/{policyId}'].delete
+    update:
+      operationId: deleteCertRevocationApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests'].get
+    update:
+      operationId: listCertRevocationApprovalRequests
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests/{requestId}'].get
+    update:
+      operationId: getCertRevocationApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests/{requestId}/approve'].post
+    update:
+      operationId: approveCertRevocationApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests/{requestId}/reject'].post
+    update:
+      operationId: rejectCertRevocationApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests/{requestId}/cancel'].post
+    update:
+      operationId: cancelCertRevocationApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-revocation/requests/{requestId}/break-glass'].post
+    update:
+      operationId: breakGlassCertRevocationApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-deletion'].post
+    update:
+      operationId: createCertDeletionApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-deletion'].get
+    update:
+      operationId: listCertDeletionApprovalPolicies
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/{policyId}'].get
+    update:
+      operationId: getCertDeletionApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/{policyId}'].patch
+    update:
+      operationId: updateCertDeletionApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/{policyId}'].delete
+    update:
+      operationId: deleteCertDeletionApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests'].get
+    update:
+      operationId: listCertDeletionApprovalRequests
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests/{requestId}'].get
+    update:
+      operationId: getCertDeletionApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests/{requestId}/approve'].post
+    update:
+      operationId: approveCertDeletionApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests/{requestId}/reject'].post
+    update:
+      operationId: rejectCertDeletionApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests/{requestId}/cancel'].post
+    update:
+      operationId: cancelCertDeletionApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/cert-deletion/requests/{requestId}/break-glass'].post
+    update:
+      operationId: breakGlassCertDeletionApprovalRequest
   - target: $.paths['/api/v1/approval-policies/secret-change/auto-approval/catalog'].get
     update:
       operationId: getSecretChangeApprovalPolicyAutoApprovalCatalog

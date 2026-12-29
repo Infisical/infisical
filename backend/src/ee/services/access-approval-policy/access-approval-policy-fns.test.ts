@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { buildSecretAccessPolicySteps } from "./access-approval-policy-fns";
 

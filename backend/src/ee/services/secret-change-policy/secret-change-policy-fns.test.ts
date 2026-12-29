@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
 
+import { ApprovalPolicyType, EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { EnforcementLevel } from "@app/lib/types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import {
   getPolicyScore,
@@ -40,7 +39,7 @@ const buildRow = (overrides: Partial<TSecretChangePolicyRow> = {}): TSecretChang
     { type: ApproverType.User, id: "user-1", username: "alice@example.com" },
     { type: ApproverType.Group, id: "group-1" }
   ],
-  bypassers: [{ type: BypasserType.User, id: "user-2", username: "bob@example.com" }],
+  bypassers: [{ type: ApproverType.User, id: "user-2", username: "bob@example.com" }],
   userApprovers: [{ userId: "user-1" }, { userId: "user-3" }],
   ...overrides
 });

@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
   ApproverType
-} from "../approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { actionOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outcome-of";
+
 import { certDeletionApprovalResourceFactory } from "./cert-deletion-policy-factory";
+
+const NO_READS = {} as never;
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.example.com" })
@@ -32,6 +34,13 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
             : withIds
         )
     },
+    membershipService: {
+      getMembersByActors: vi.fn(async (_scope: unknown, actors: { id: string }[]) =>
+        withIds
+          .filter((m) => actors.some((actor) => actor.id === (m.actorUserId ?? m.actorGroupId)))
+          .map((m) => ({ isActive: true, viaGroupId: m.actorGroupId, roles: [{ role: m.role ?? "operator" }] }))
+      )
+    },
     membershipRoleDAL: {
       find: vi
         .fn()
@@ -49,7 +58,8 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
           filter.$in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
         ),
       findActorsWithActiveOrgAccess: vi.fn().mockResolvedValue({ userIds: new Set(), identityIds: new Set() }),
-      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      primaryNode: vi.fn().mockReturnValue(primaryDb)
     },
     userDAL: {
       find: vi.fn().mockImplementation(async ({ $in }: { $in: { id: string[] } }) =>
@@ -63,13 +73,22 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
       )
     },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },
-    approvalPolicyDAL: {
-      findByProjectId: vi.fn().mockResolvedValue(policies),
-      primaryNode: vi.fn().mockReturnValue(primaryDb)
-    },
+    licenseService: { getPlan: vi.fn() },
     certificateService: { deleteApprovedCertificate: vi.fn().mockResolvedValue(undefined) }
   };
-  return { deps, resource: certDeletionApprovalResourceFactory(deps as never) };
+  const reads = {
+    listPolicies: vi.fn().mockResolvedValue(policies),
+    findPolicy: vi.fn(),
+    listPendingRequests: vi.fn(),
+    listActiveGrants: vi.fn(),
+    findRequest: vi.fn(),
+    listPoliciesByIds: vi.fn(),
+    listRequestsByIds: vi.fn(),
+    listSecretEnvironments: vi.fn(),
+    countPolicies: vi.fn(),
+    listGrantsByRequestIds: vi.fn()
+  };
+  return { deps, reads, resource: certDeletionApprovalResourceFactory(deps as never) };
 };
 
 const deletionPolicy = {
@@ -89,9 +108,9 @@ const deletionPolicy = {
   ]
 };
 
-describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
+describe("certDeletionApprovalResourceFactory policy.match", () => {
   it("looks up deletion policies on the primary and keeps only the approvers who can approve now", async () => {
-    const { deps, resource } = setup(
+    const { reads, resource } = setup(
       [deletionPolicy],
       [
         { actorUserId: "operator", actorGroupId: null },
@@ -99,13 +118,16 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.policy.match(reads, "project", { profileName: "prod-tls", applicationId });
 
-    expect(deps.approvalPolicyDAL.findByProjectId).toHaveBeenCalledWith(
-      ApprovalPolicyType.CertDeletion,
-      "project",
-      { scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId },
-      primaryDb
+    expect(reads.listPolicies).toHaveBeenCalledWith(
+      {
+        type: ApprovalPolicyType.CertDeletion,
+        projectId: "project",
+        scopeType: ApprovalPolicyScope.PkiApplication,
+        scopeId: applicationId
+      },
+      { readFrom: ReadFrom.Primary }
     );
     expect(policy?.steps).toEqual([
       expect.objectContaining({ approvers: [{ type: ApproverType.User, id: "operator" }], approverCount: 1 })
@@ -113,41 +135,26 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
   });
 
   it("matches nothing when no deletion policy lists the certificate's profile", async () => {
-    const { resource } = setup([deletionPolicy]);
+    const { reads, resource } = setup([deletionPolicy]);
 
-    await expect(resource.matchPolicy("project", { profileName: "dev-tls", applicationId })).resolves.toBeNull();
+    await expect(
+      resource.policy.match(reads, "project", { profileName: "dev-tls", applicationId })
+    ).resolves.toBeNull();
   });
 });
 
 describe("certDeletionApprovalResourceFactory approver checks", () => {
-  const request = { projectId: "project", scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId };
-
-  it("refuses an Auditor's review of a deletion request", async () => {
+  it("names an Auditor who can't be saved as a deletion approver", async () => {
     const { resource } = setup([], [{ actorUserId: "auditor", actorGroupId: null, role: "auditor" }]);
 
-    await expect(
-      resource.assertCanReview!({
-        request: request as never,
-        decision: ApprovalRequestApprovalDecision.Approved,
-        actor: { id: "auditor" } as never,
-        userGroupIds: new Set(),
-        stepApprovers: [{ type: ApproverType.User, id: "auditor" }]
-      })
-    ).rejects.toBeInstanceOf(ForbiddenRequestError);
-  });
-
-  it("refuses to save an Auditor as a deletion approver, naming them", async () => {
-    const { resource } = setup([], [{ actorUserId: "auditor", actorGroupId: null, role: "auditor" }]);
-
-    const result = resource.verifyPolicyActors!({
+    const message = await resource.approvers.describeIneligible!({
       projectId: "project",
       scopeId: applicationId,
-      approvers: [{ type: ApproverType.User, id: "auditor" }],
-      bypassers: []
+      as: "approver",
+      ineligible: [{ type: ApproverType.User, id: "auditor" }]
     });
 
-    await expect(result).rejects.toBeInstanceOf(BadRequestError);
-    await expect(result).rejects.toThrow(
+    expect(message).toBe(
       "Deletion approvers need an Admin or Operator role in the Application, so they can approve requests. These approvers are Auditors or aren't in the Application: users Ada Auditor."
     );
   });
@@ -155,28 +162,28 @@ describe("certDeletionApprovalResourceFactory approver checks", () => {
   it("finds a pending deletion request undecidable once its only approver is an Auditor", async () => {
     const { resource } = setup([], [{ actorUserId: "auditor", actorGroupId: null, role: "auditor" }]);
 
-    const undecidable = await resource.findUndecidableRequestIds!({
-      requests: [
-        {
-          request: { id: "request-1", projectId: "project", scopeId: applicationId, currentStep: 1 } as never,
-          steps: [
-            {
-              stepNumber: 1,
-              requiredApprovals: 1,
-              approvers: [{ type: ApproverType.User, id: "auditor" }],
-              approvals: []
-            }
-          ]
-        }
-      ],
-      tx: primaryDb as never
-    });
+    const undecidable = await resource.decision.findBlockedRequestIds!([
+      {
+        id: "request-1",
+        projectId: "project",
+        scopeId: applicationId,
+        currentStep: 1,
+        steps: [
+          {
+            stepNumber: 1,
+            requiredApprovals: 1,
+            approvers: [{ type: ApproverType.User, id: "auditor" }],
+            approvals: []
+          }
+        ]
+      }
+    ] as never);
 
     expect(undecidable).toEqual(new Set(["request-1"]));
   });
 });
 
-describe("certDeletionApprovalResourceFactory.buildNotification", () => {
+describe("certDeletionApprovalResourceFactory notification", () => {
   const buildRequest = (requestData: Record<string, unknown>) =>
     ({
       id: "approval-1",
@@ -190,7 +197,7 @@ describe("certDeletionApprovalResourceFactory.buildNotification", () => {
   it("asks approvers to review a new deletion request, linking to it", async () => {
     const { resource } = setup();
 
-    const notification = await resource.buildNotification!({
+    const notification = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.Requested,
       request: buildRequest({ commonName: "api.example.com", serialNumber: "0a1b" })
     });
@@ -205,11 +212,11 @@ describe("certDeletionApprovalResourceFactory.buildNotification", () => {
   it("names the certificate by its friendly name, then serial number, never leaving the name empty", async () => {
     const { resource } = setup();
 
-    const named = await resource.buildNotification!({
+    const named = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.Requested,
       request: buildRequest({ commonName: "", friendlyName: "edge-proxy", serialNumber: "0a1b" })
     });
-    const unnamed = await resource.buildNotification!({
+    const unnamed = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.ApprovedActionFailed,
       request: buildRequest({ commonName: "", friendlyName: null, serialNumber: "0a1b" }),
       failureReason: "Certificate '0a1b' is now used by a code signing signer, so it wasn't deleted."
@@ -225,7 +232,7 @@ describe("certDeletionApprovalResourceFactory.buildNotification", () => {
   it("tells the requester who rejected the deletion, and why", async () => {
     const { resource } = setup();
 
-    const notification = await resource.buildNotification!({
+    const notification = await resource.messages!.notification!({
       event: ApprovalNotificationEvent.Rejected,
       request: buildRequest({ commonName: "api.example.com", serialNumber: "0a1b" }),
       decidedBy: "Bob Approver",
@@ -249,13 +256,15 @@ describe("certDeletionApprovalResourceFactory.buildNotification", () => {
   });
 });
 
-describe("certDeletionApprovalResourceFactory.postApprovalRoutine", () => {
+describe("certDeletionApprovalResourceFactory runAfterCommit", () => {
   it("deletes the certificate the approved request names", async () => {
     const { deps, resource } = setup();
     const request = { id: "approval-1" } as never;
 
-    await resource.postApprovalRoutine!(request);
+    const reportFailure = vi.fn();
 
-    expect(deps.certificateService.deleteApprovedCertificate).toHaveBeenCalledWith(request);
+    await actionOutcomeOf(resource).runAfterCommit(request, undefined, NO_READS, reportFailure);
+
+    expect(deps.certificateService.deleteApprovedCertificate).toHaveBeenCalledWith(request, reportFailure);
   });
 });

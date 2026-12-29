@@ -259,7 +259,9 @@ func TestFolderAccess_Lifecycle(t *testing.T) {
 		wait.Until(t, "the group-only member to lose access", func() bool {
 			return listSecrets(t, groupOnly, proj, "/app", false).status == http.StatusForbidden
 		})
-		require.Empty(t, grantsOf(t, proj, groupOnly))
+		wait.Until(t, "the background cleanup to delete the group-only member's grant", func() bool {
+			return len(grantsOf(t, proj, groupOnly)) == 0
+		})
 		require.Len(t, grantsOf(t, proj, direct), 1)
 		require.Equal(t, "plaintext", listSecrets(t, direct, proj, "/app", false).values["API_KEY"])
 	})

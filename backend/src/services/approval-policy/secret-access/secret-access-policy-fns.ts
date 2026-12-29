@@ -1,21 +1,13 @@
 import slugify from "@sindresorhus/slugify";
-import { Knex } from "knex";
 import { z } from "zod";
 
-import { TemporaryPermissionMode } from "@app/db/schemas";
+import type { TNewGrantPrivilege } from "@app/domains/platform/access-control/ce/module";
+import { ApproverType, EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { isGlobSubsetOfGlob, literalPrefix } from "@app/lib/casl/glob-subset";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 
-import {
-  ApprovalPolicyType,
-  ApprovalRequestGrantStatus,
-  ApproverType,
-  EnforcementLevel
-} from "../approval-policy-enums";
-import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
 import {
   SecretAccessPolicyConstraintsSchema,
   SecretAccessPolicyRequestDataSchema
@@ -151,62 +143,33 @@ export const getSecretAccessGrantWindow = (
   };
 };
 
-type TCreateSecretAccessGrantWithPrivilegeDep = {
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "create">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create">;
-};
-
-export const createSecretAccessGrantWithPrivilege = async (
-  {
+export const buildSecretAccessGrantPrivilege = ({
+  projectId,
+  granteeUserId,
+  grantId,
+  data,
+  grantedAt,
+  expiresAt
+}: {
+  projectId: string;
+  granteeUserId: string;
+  grantId: string;
+  data: TSecretAccessRequestData;
+  grantedAt: Date;
+  expiresAt: Date | null;
+}): TNewGrantPrivilege => {
+  const grantWindow = getSecretAccessGrantWindow(data, grantedAt);
+  return {
     projectId,
-    requestId,
-    granteeUserId,
-    data,
-    breakGlass
-  }: {
-    projectId: string;
-    requestId: string;
-    granteeUserId: string;
-    data: TSecretAccessRequestData;
-    breakGlass?: { bypassReason: string };
-  },
-  { approvalRequestGrantsDAL, additionalPrivilegeDAL }: TCreateSecretAccessGrantWithPrivilegeDep,
-  tx: Knex
-) => {
-  const grantWindow = getSecretAccessGrantWindow(data);
-
-  const grant = await approvalRequestGrantsDAL.create(
-    {
-      projectId,
-      requestId,
-      granteeUserId,
-      status: ApprovalRequestGrantStatus.Active,
-      type: ApprovalPolicyType.SecretAccess,
-      attributes: data,
-      expiresAt: grantWindow?.endTime ?? null,
-      isBreakGlass: Boolean(breakGlass),
-      bypassReason: breakGlass?.bypassReason ?? null
-    },
-    tx
-  );
-
-  await additionalPrivilegeDAL.create(
-    {
-      actorUserId: granteeUserId,
-      projectId,
-      name: `requested-privilege-${slugify(alphaNumericNanoId(12))}`,
-      permissions: JSON.stringify(data.permissions),
-      grantId: grant.id,
-      ...(grantWindow && {
-        isTemporary: true,
-        temporaryMode: TemporaryPermissionMode.Relative,
-        temporaryRange: grantWindow.temporaryRange,
-        temporaryAccessStartTime: grantWindow.startTime,
-        temporaryAccessEndTime: grantWindow.endTime
-      })
-    },
-    tx
-  );
-
-  return grant;
+    userId: granteeUserId,
+    grantId,
+    name: `requested-privilege-${slugify(alphaNumericNanoId(12))}`,
+    packedRules: data.permissions,
+    window: grantWindow && {
+      range: grantWindow.temporaryRange,
+      startsAt: grantWindow.startTime,
+      // Use the grant's expiry so the privilege never outlives it.
+      endsAt: expiresAt ?? grantWindow.endTime
+    }
+  };
 };

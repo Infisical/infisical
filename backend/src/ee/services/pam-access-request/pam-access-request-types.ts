@@ -1,10 +1,11 @@
-import { ActorType } from "@app/lib/auth/actor-types";
-import { TActorInput } from "@app/lib/types";
-import { ApprovalRequestApprovalDecision, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import {
+  ApprovalRequestApprovalDecision,
+  ApproverType,
   TAutoApprovalConfig,
   TAutoApprovalInputValue
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
+} from "@app/domains/platform/approvals/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { TActorInput } from "@app/lib/types";
 
 import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
 

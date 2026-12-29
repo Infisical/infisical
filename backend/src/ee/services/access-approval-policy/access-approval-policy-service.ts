@@ -1,34 +1,30 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  ApprovalPolicyType,
+  assertDelegatedApprovalPolicyConstraints,
+  TDelegatedApprovalPolicyInput
+} from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
-import { insertApprovalRequestSteps } from "@app/services/approval-policy/approval-request-fns";
-import { assertDelegatedApprovalPolicyConstraints } from "@app/services/delegated-approval/delegated-approval-fns";
-import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
+import { toPolicyApprovers } from "@app/services/approval-policy/approval-policy-fns";
 
 import { SECRET_ACCESS_POLICY_RESOURCE_TYPE } from "../access-approval-request/access-approval-request-events";
-import {
-  approvalPolicyMembershipVerifierFactory,
-  buildSecretAccessPolicySteps,
-  revokeActiveSecretAccessGrants,
-  secretAccessApprovalGlobalPolicyExists
-} from "./access-approval-policy-fns";
+import { approvalPolicyMembershipVerifierFactory, buildSecretAccessPolicySteps } from "./access-approval-policy-fns";
 import {
   ApproverType,
-  BypasserType,
-  TSecretAccessApprovalPolicyServiceFactoryDep,
   TCreateAccessApprovalPolicy,
   TDeleteAccessApprovalPolicy,
   TGetAccessApprovalPolicyByIdDTO,
   TGetAccessPolicyCountByEnvironmentDTO,
   TListAccessApprovalPoliciesDTO,
+  TSecretAccessApprovalPolicyServiceFactoryDep,
   TUpdateAccessApprovalPolicy
 } from "./access-approval-policy-types";
 
@@ -57,19 +53,13 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   projectEnvDAL,
   userDAL,
   groupDAL,
-  approvalPolicyDAL,
-  approvalPolicyStepsDAL,
-  approvalPolicyStepApproversDAL,
-  approvalPolicyBypassersDAL,
-  approvalPolicySecretEnvironmentDAL,
   secretAccessApprovalPolicyDAL,
-  approvalRequestDAL,
-  approvalRequestStepsDAL,
-  approvalRequestStepEligibleApproversDAL,
-  approvalRequestGrantsDAL,
   additionalPrivilegeDAL,
   delegatedApprovalService,
   licenseService,
+  approvalPolicyService,
+  approvalRequestService,
+  approvalLifecycleService,
   alertLifecycleService
 }: TSecretAccessApprovalPolicyServiceFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
@@ -144,18 +134,18 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       groupBypassers = [
         ...new Set(
           bypassers
-            .filter((bypasser) => bypasser.type === BypasserType.Group)
+            .filter((bypasser) => bypasser.type === ApproverType.Group)
             .map((bypasser) => bypasser.id) as string[]
         )
       ];
 
       const userBypassers = bypassers
-        .filter((bypasser) => bypasser.type === BypasserType.User)
+        .filter((bypasser) => bypasser.type === ApproverType.User)
         .map((bypasser) => bypasser.id)
         .filter(Boolean) as string[];
 
       const userBypasserNames = bypassers
-        .map((bypasser) => (bypasser.type === BypasserType.User ? bypasser.username : undefined))
+        .map((bypasser) => (bypasser.type === ApproverType.User ? bypasser.username : undefined))
         .filter(Boolean) as string[];
 
       bypasserUserIds = userBypassers;
@@ -234,45 +224,13 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       approvals
     );
 
-  const $insertStepsAndBypassers = async (
-    {
-      policyId,
-      steps,
-      bypasserUserIds,
-      groupBypassers
-    }: { policyId: string; steps: TPolicyStep[]; bypasserUserIds: string[]; groupBypassers: string[] },
-    tx: Knex
-  ) => {
-    const stepDocs = await approvalPolicyStepsDAL.insertMany(
-      steps.map((step, i) => ({
-        policyId,
-        stepNumber: i + 1,
-        requiredApprovals: step.requiredApprovals
-      })),
-      tx
-    );
-
-    await approvalPolicyStepApproversDAL.insertMany(
-      steps.flatMap((step, i) =>
-        step.approvers.map((approver) => ({
-          policyStepId: stepDocs[i].id,
-          userId: approver.type === ApproverType.User ? approver.id : null,
-          groupId: approver.type === ApproverType.Group ? approver.id : null
-        }))
-      ),
-      tx
-    );
-
-    if (bypasserUserIds.length || groupBypassers.length) {
-      await approvalPolicyBypassersDAL.insertMany(
-        [
-          ...bypasserUserIds.map((userId) => ({ policyId, userId, groupId: null })),
-          ...groupBypassers.map((groupId) => ({ policyId, userId: null, groupId }))
-        ],
-        tx
-      );
-    }
-  };
+  const $toPolicySteps = (steps: TPolicyStep[]) =>
+    steps.map((step) => ({
+      name: null,
+      requiredApprovals: step.requiredApprovals,
+      notifyApprovers: false,
+      approvers: step.approvers.map(({ type, id }) => ({ type, id }))
+    }));
 
   // A delegated policy hands review off entirely, so it carries no approver steps or bypassers of its own.
   const $resolveReviewers = async (
@@ -309,10 +267,10 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   };
 
   const $assertNoPendingRequests = async (policy: { id: string; name: string }, tx: Knex) => {
-    const pendingRequests = await approvalRequestDAL.findPendingByPolicyIdForUpdate(policy.id, tx);
-    if (!pendingRequests.length) return;
+    const pendingCount = await approvalRequestService.within(sealKnexTransaction(tx)).lockPendingRequests(policy.id);
+    if (!pendingCount) return;
     throw new ConflictError({
-      message: `Policy '${policy.name}' is handled by a delegated approval system and has ${pendingRequests.length} pending request(s). Resolve or cancel them before updating the policy.`
+      message: `Policy '${policy.name}' is handled by a delegated approval system and has ${pendingCount} pending request(s). Resolve or cancel them before updating the policy.`
     });
   };
 
@@ -322,27 +280,6 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   }: Pick<TUpdateAccessApprovalPolicy, "actor"> & { projectId: string }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     return permission;
-  };
-
-  const $resetPendingRequestSteps = async (
-    { policyId, steps }: { policyId: string; steps: TPolicyStep[] },
-    tx: Knex
-  ) => {
-    const pendingRequests = await approvalRequestDAL.findPendingByPolicyIdForUpdate(policyId, tx);
-    if (!pendingRequests.length) return;
-
-    const requestIds = pendingRequests.map((request) => request.id);
-    await approvalRequestStepsDAL.delete({ $in: { requestId: requestIds } }, tx);
-    await Promise.all(
-      requestIds.map((requestId) =>
-        insertApprovalRequestSteps(
-          { requestId, policySteps: steps },
-          { approvalRequestStepsDAL, approvalRequestStepEligibleApproversDAL },
-          tx
-        )
-      )
-    );
-    await approvalRequestDAL.update({ $in: { id: requestIds } }, { currentStep: 1 }, tx);
   };
 
   const $findPolicyById = async (policyId: string, organizationId: string, message: string, tx?: Knex) => {
@@ -367,11 +304,15 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   ) => {
     if (!envs.length) return;
 
-    const conflictingEnvId = await secretAccessApprovalGlobalPolicyExists(
-      { envIds: envs.map((env) => env.id), secretPath, excludePolicyId },
-      { approvalPolicySecretEnvironmentDAL },
-      tx
-    );
+    // The bare service reads the replica, so join the caller's tx when there is one.
+    const approvalPolicies = tx ? approvalPolicyService.within(sealKnexTransaction(tx)) : approvalPolicyService;
+    const conflictingEnvId = (
+      await approvalPolicies.findSecretAccessPolicyForPath({
+        envIds: envs.map((env) => env.id),
+        secretPath,
+        excludePolicyId
+      })
+    )?.envId;
     if (!conflictingEnvId) return;
 
     const env = envs.find((candidate) => candidate.id === conflictingEnvId);
@@ -383,22 +324,18 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   };
 
   const $replacePolicyScope = async (
-    {
-      policyId,
-      envs,
-      secretPath,
-      steps
-    }: { policyId: string; envs: { id: string; slug: string }[]; secretPath: string; steps: TPolicyStep[] },
+    { policyId, envs, secretPath }: { policyId: string; envs: { id: string; slug: string }[]; secretPath: string },
     tx: Knex
   ) => {
-    await approvalPolicySecretEnvironmentDAL.findByPolicyIdForUpdate(policyId, tx);
+    const approvalPolicies = approvalPolicyService.within(sealKnexTransaction(tx));
+    await approvalPolicies.lockSecretEnvironments(policyId);
     await $assertNoConflictingPolicy({ envs, secretPath, excludePolicyId: policyId }, tx);
-    await approvalPolicySecretEnvironmentDAL.delete({ policyId }, tx);
-    await approvalPolicySecretEnvironmentDAL.insertMany(
-      envs.map((env) => ({ policyId, envId: env.id, secretPath })),
-      tx
+    await approvalPolicies.removeSecretEnvironments(policyId);
+    await approvalPolicies.addSecretEnvironments(
+      policyId,
+      envs.map((env) => ({ envId: env.id, secretPath }))
     );
-    await $resetPendingRequestSteps({ policyId, steps }, tx);
+    await approvalRequestService.within(sealKnexTransaction(tx)).resnapshotPendingSteps(policyId);
   };
 
   const $applyDelegatedApprovalChange = async (
@@ -415,15 +352,15 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   ) => {
     if (incoming === undefined) return;
     if (incoming === null) {
-      if (existing) await delegatedApprovalService.deletePolicyByPolicyId(policyId, tx);
+      if (existing) await delegatedApprovalService.within(sealKnexTransaction(tx)).deletePolicy(policyId);
       return;
     }
     if (!existing) {
-      await delegatedApprovalService.createPolicy({ policyId, ...incoming }, tx);
+      await delegatedApprovalService.within(sealKnexTransaction(tx)).createPolicy({ policyId, ...incoming });
       return;
     }
     if (isDelegatedApprovalChanged(existing, incoming)) {
-      await delegatedApprovalService.updatePolicy({ policyId, ...incoming }, tx);
+      await delegatedApprovalService.within(sealKnexTransaction(tx)).updatePolicy({ policyId, ...incoming });
     }
   };
 
@@ -493,51 +430,43 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     await $assertNoConflictingPolicy({ envs, secretPath });
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    const policy = await approvalPolicyDAL.transaction(async (tx) => {
-      await assertApprovalPolicyEnvironmentCapacity(
-        {
-          approvalPolicySecretEnvironmentDAL,
-          resourceLimits,
-          envs,
-          describe: (envSlug, max) =>
-            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
-        },
-        tx
-      );
+    const policy = await secretAccessApprovalPolicyDAL.transaction(async (tx) => {
+      const sealed = sealKnexTransaction(tx);
+      await assertApprovalPolicyEnvironmentCapacity({
+        approvalPolicies: approvalPolicyService.within(sealed),
+        resourceLimits,
+        envs,
+        describe: (envSlug, max) =>
+          `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
+      });
 
-      const doc = await approvalPolicyDAL.create(
-        {
-          projectId: project.id,
-          organizationId: project.orgId,
-          type: ApprovalPolicyType.SecretAccess,
-          name,
-          enforcementLevel,
-          bypassForMachineIdentities: false,
-          scopeType: null,
-          scopeId: null,
-          conditions: { version: 1, conditions: {} },
-          constraints: {
-            version: 1,
-            constraints: {
-              allowedSelfApprovals,
-              requestExpirationTime: requestExpirationTime ?? null,
-              maxTimePeriod: maxTimePeriod ?? null,
-              requireJustification: requireJustification ?? false
-            }
-          }
+      const doc = await approvalPolicyService.within(sealed).createScopePolicy({
+        projectId: project.id,
+        organizationId: project.orgId,
+        type: ApprovalPolicyType.SecretAccess,
+        name,
+        enforcementLevel,
+        bypassForMachineIdentities: false,
+        scopeType: null,
+        scopeId: null,
+        conditions: {},
+        constraints: {
+          allowedSelfApprovals,
+          requestExpirationTime: requestExpirationTime ?? null,
+          maxTimePeriod: maxTimePeriod ?? null,
+          requireJustification: requireJustification ?? false
         },
-        tx
-      );
+        steps: $toPolicySteps(reviewers.steps),
+        bypassers: toPolicyApprovers(reviewers.bypasserUserIds, reviewers.groupBypassers)
+      });
 
-      await approvalPolicySecretEnvironmentDAL.insertMany(
-        envs.map((env) => ({ policyId: doc.id, envId: env.id, secretPath })),
-        tx
+      await approvalPolicyService.within(sealed).addSecretEnvironments(
+        doc.id,
+        envs.map((env) => ({ envId: env.id, secretPath }))
       );
 
       if (delegatedApproval) {
-        await delegatedApprovalService.createPolicy({ policyId: doc.id, ...delegatedApproval }, tx);
-      } else {
-        await $insertStepsAndBypassers({ policyId: doc.id, ...reviewers }, tx);
+        await delegatedApprovalService.within(sealed).createPolicy({ policyId: doc.id, ...delegatedApproval });
       }
 
       return doc;
@@ -631,8 +560,9 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     }
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    return approvalPolicyDAL.transaction(async (tx) => {
-      const lockedPolicy = await approvalPolicyDAL.findByIdForUpdate(policy.id, tx);
+    return secretAccessApprovalPolicyDAL.transaction(async (tx) => {
+      const sealed = sealKnexTransaction(tx);
+      const lockedPolicy = await approvalPolicyService.within(sealed).lockForUpdate(policy.id);
       if (!lockedPolicy) {
         throw new NotFoundError({ message: `Access approval policy with ID '${policyId}' not found` });
       }
@@ -663,45 +593,30 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       );
       if (involvesDelegatedApproval) await $assertNoPendingRequests(current, tx);
 
-      await approvalPolicyDAL.updateById(
-        policy.id,
-        {
-          name,
-          enforcementLevel,
-          constraints: {
-            version: 1,
-            constraints: {
-              allowedSelfApprovals,
-              requestExpirationTime:
-                requestExpirationTime === undefined ? current.requestExpirationTime : requestExpirationTime,
-              maxTimePeriod: maxTimePeriod === undefined ? current.maxTimePeriod : maxTimePeriod,
-              requireJustification: requireJustification ?? current.requireJustification
-            }
-          }
+      await approvalPolicyService.within(sealed).changePolicy(policy.id, {
+        ...(name !== undefined && { name }),
+        ...(enforcementLevel !== undefined && { enforcementLevel }),
+        constraints: {
+          allowedSelfApprovals,
+          requestExpirationTime:
+            requestExpirationTime === undefined ? current.requestExpirationTime : requestExpirationTime,
+          maxTimePeriod: maxTimePeriod === undefined ? current.maxTimePeriod : maxTimePeriod,
+          requireJustification: requireJustification ?? current.requireJustification
         },
-        tx
-      );
-
-      await approvalPolicyStepsDAL.delete({ policyId: policy.id }, tx);
-      await approvalPolicyBypassersDAL.delete({ policyId: policy.id }, tx);
-      if (!delegatedApprovalAfterUpdate) await $insertStepsAndBypassers({ policyId: policy.id, ...reviewers }, tx);
+        steps: $toPolicySteps(reviewers.steps),
+        bypassers: toPolicyApprovers(reviewers.bypasserUserIds, reviewers.groupBypassers)
+      });
 
       if (scopeChanged) {
-        await assertApprovalPolicyEnvironmentCapacity(
-          {
-            approvalPolicySecretEnvironmentDAL,
-            resourceLimits,
-            envs,
-            currentEnvIds: current.environments.map((env) => env.id),
-            describe: (envSlug, max) =>
-              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
-          },
-          tx
-        );
-        await $replacePolicyScope(
-          { policyId: policy.id, envs, secretPath: nextSecretPath, steps: reviewers.steps },
-          tx
-        );
+        await assertApprovalPolicyEnvironmentCapacity({
+          approvalPolicies: approvalPolicyService.within(sealed),
+          resourceLimits,
+          envs,
+          currentEnvIds: current.environments.map((env) => env.id),
+          describe: (envSlug, max) =>
+            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+        });
+        await $replacePolicyScope({ policyId: policy.id, envs, secretPath: nextSecretPath }, tx);
       }
 
       await $applyDelegatedApprovalChange(
@@ -727,27 +642,17 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.SecretApproval });
 
-    await approvalPolicyDAL.transaction(async (tx) => {
-      await approvalRequestDAL.update(
-        { policyId: policy.id, status: ApprovalRequestStatus.Pending },
-        { status: ApprovalRequestStatus.Cancelled },
-        tx
-      );
-
-      const requests = await approvalRequestDAL.find({ policyId: policy.id }, { tx });
-      await revokeActiveSecretAccessGrants(
-        {
-          requestIds: requests.map((request) => request.id),
-          revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
-        },
-        { approvalRequestGrantsDAL, additionalPrivilegeDAL },
-        tx
-      );
-
+    await secretAccessApprovalPolicyDAL.transaction(async (tx) => {
+      const revokedGrants = await approvalLifecycleService.within(sealKnexTransaction(tx)).deletePolicy(policy.id, {
+        revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
+      });
+      // grantId is ON DELETE SET NULL, so without this the temporary access would outlive the policy.
+      if (revokedGrants.length) {
+        await additionalPrivilegeDAL.delete({ $in: { grantId: revokedGrants.map((grant) => grant.id) } }, tx);
+      }
       await alertLifecycleService
         .within(sealKnexTransaction(tx))
         .deleteAlertsForDeletedResource({ resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE, resourceId: policy.id });
-      await approvalPolicyDAL.deleteById(policy.id, tx);
     });
 
     return policy;

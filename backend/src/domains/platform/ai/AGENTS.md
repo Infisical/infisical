@@ -13,7 +13,7 @@ permission-checked admin side behind the router.
 
 **This domain doesn't know which tools a feature offers.** Callers build `TAiTool[]` from connections they already
 loaded and authorized and pass them to `runJudge`. Auto-approval does that in
-`services/approval-policy/auto-approval/auto-approval-ai-tools.ts`, which is where a new app connection becomes usable
+`domains/platform/approvals/ce/clients/auto-approval-ai-tools.ts`, which is where a new app connection becomes usable
 as AI context. Tools are read-only.
 
 ## Rules

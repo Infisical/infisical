@@ -1,0 +1,62 @@
+import type { TAiTool } from "@app/domains/platform/ai/ce/module";
+import {
+  APP_CONNECTION_NAME_MAP,
+  AppConnectionProvider,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
+
+import { TAutoApprovalAiToolCatalog } from "../models/auto-approval-types";
+import { TAiToolDeps, TAppConnectionAiTool } from "./auto-approval-ai-tool-types";
+import { JIRA_AI_TOOLS } from "./jira/ai-tools";
+import { LINEAR_AI_TOOLS } from "./linear/ai-tools";
+
+// Apps listed here can be added as context to auto-approval AI checks
+const APP_CONNECTION_AI_TOOLS: Partial<
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  Record<AppConnectionProvider, Record<string, TAppConnectionAiTool<any, any>>>
+> = {
+  [AppConnectionProvider.Jira]: JIRA_AI_TOOLS,
+  [AppConnectionProvider.Linear]: LINEAR_AI_TOOLS
+};
+
+const AI_CONTEXT_APPS = Object.keys(APP_CONNECTION_AI_TOOLS) as AppConnectionProvider[];
+
+const listAppConnectionAiTools = (app: string) =>
+  Object.entries(APP_CONNECTION_AI_TOOLS[app as AppConnectionProvider] ?? {}).map(([name, tool]) => ({
+    name,
+    description: tool.description
+  }));
+
+export const buildAppConnectionAiTools = (
+  connections: TAppConnection[],
+  deps: Omit<TAiToolDeps, "signal">
+): TAiTool[] => {
+  const countByApp = new Map<string, number>();
+
+  return connections.flatMap((connection) => {
+    const tools = APP_CONNECTION_AI_TOOLS[connection.app] as
+      | Record<string, TAppConnectionAiTool<TAppConnection>>
+      | undefined;
+    if (!tools) return [];
+
+    const count = (countByApp.get(connection.app) ?? 0) + 1;
+    countByApp.set(connection.app, count);
+    const prefix = count === 1 ? connection.app : `${connection.app}${count}`;
+    const appName = APP_CONNECTION_NAME_MAP[connection.app];
+
+    return Object.entries(tools).map(([toolName, tool]) => ({
+      name: `${prefix}_${toolName}`,
+      description: `${tool.description} Reads from the ${appName} connection '${connection.name}'.`,
+      inputSchema: tool.inputSchema,
+      connectionId: connection.id,
+      connectionName: connection.name,
+      run: (input, signal) => tool.run(connection, input, { ...deps, signal })
+    }));
+  });
+};
+
+export const AUTO_APPROVAL_AI_TOOL_CATALOG: TAutoApprovalAiToolCatalog = {
+  apps: AI_CONTEXT_APPS,
+  list: listAppConnectionAiTools,
+  build: buildAppConnectionAiTools
+};

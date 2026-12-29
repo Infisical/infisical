@@ -3,15 +3,21 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import type { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
-import { TActorPrivilegeScope, TOrgActors, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import {
+  TActorPrivilegeScope,
+  TDeletedPrivileges,
+  TOrgActors,
+  TPrivilegeApprovalStatus,
+  TPrivilegeHolderFilter,
+  TPrivilegeStore
+} from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
 // JSON text, or the driver sends a JS array as a Postgres array literal.
@@ -30,8 +36,23 @@ const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = 
   return includeFolderGrants ? query : query.whereNull(`${TableName.AdditionalPrivilege}.folderId`);
 };
 
-// Declared exception: deletes revoke the approval grant behind a privilege, and the approval listing reads approval
-// tables. The grant hot path reads privileges through GrantStore, not here.
+const hasExpired = (qb: Knex.QueryBuilder) => {
+  void qb
+    .where(`${TableName.AdditionalPrivilege}.isTemporary`, true)
+    .where(`${TableName.AdditionalPrivilege}.temporaryAccessEndTime`, "<=", new Date());
+};
+
+// Declared exception: the approval listing and status lookups read approval tables. The grant hot path uses
+// GrantStore, not this.
+
+const NONE_DELETED: TDeletedPrivileges = { count: 0, grantIds: [] };
+
+const grantIdsOf = (rows: { grantId?: string | null }[]): string[] =>
+  rows.map((row) => row.grantId).filter((grantId): grantId is string => Boolean(grantId));
+
+// Type-only on purpose: a value import loads Approvals, which loads Projects, which needs this domain loaded first.
+const SECRET_ACCESS_POLICY_TYPE: `${ApprovalPolicyType.SecretAccess}` = "secret-access";
+
 export class PrivilegeStore implements TPrivilegeStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -86,15 +107,30 @@ export class PrivilegeStore implements TPrivilegeStore {
     }
   }
 
+  async findUserIdsWithActivePrivilege(
+    { projectId, userIds }: TPrivilegeHolderFilter,
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = await knex<TAdditionalPrivileges>(TableName.AdditionalPrivilege)
+        .where({ projectId })
+        .where(inList(knex, "actorUserId", userIds, "uuid"))
+        .whereNull("folderId")
+        .whereNot(hasExpired)
+        .distinct("actorUserId");
+      return new Set(rows.flatMap(({ actorUserId }) => (actorUserId ? [actorUserId] : [])));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindUserIdsWithActivePrivilege" });
+    }
+  }
+
   async countForActor(scope: TActorPrivilegeScope, options?: TReadOptions): Promise<number> {
     try {
       // Nothing reaps expired temporary privileges (approved access requests leave one each), so skip them here.
       const result = await ofActor(this.connection.reader(options), scope)
-        .whereNot((qb) => {
-          void qb
-            .where(`${TableName.AdditionalPrivilege}.isTemporary`, true)
-            .where(`${TableName.AdditionalPrivilege}.temporaryAccessEndTime`, "<=", new Date());
-        })
+        .whereNot(hasExpired)
         .count({ count: "*" })
         .first();
       return toCount((result as { count?: string | number } | undefined)?.count);
@@ -118,7 +154,7 @@ export class PrivilegeStore implements TPrivilegeStore {
         .leftJoin(TableName.ApprovalRequests, (join) => {
           join
             .on(`${TableName.ApprovalRequestGrants}.requestId`, `${TableName.ApprovalRequests}.id`)
-            .andOnVal(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretAccess);
+            .andOnVal(`${TableName.ApprovalRequests}.type`, SECRET_ACCESS_POLICY_TYPE);
         })
         .select(selectAllTableCols(TableName.AdditionalPrivilege))
         .select(
@@ -184,7 +220,7 @@ export class PrivilegeStore implements TPrivilegeStore {
           `${TableName.ApprovalRequests}.id`
         )
         .where(`${TableName.AdditionalPrivilege}.id`, id)
-        .where(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretAccess)
+        .where(`${TableName.ApprovalRequests}.type`, SECRET_ACCESS_POLICY_TYPE)
         .first(knex.ref("id").withSchema(TableName.ApprovalRequests));
       return Boolean(row);
     } catch (error) {
@@ -225,23 +261,27 @@ export class PrivilegeStore implements TPrivilegeStore {
         | TAdditionalPrivileges[]
         | [];
       if (!row) return null;
-      await this.revokeGrants([row]);
       return Privilege.restore(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "DeletePrivilege" });
     }
   }
 
-  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: Actor }): Promise<number> {
-    if (!actor.isPrincipalActor() || scope.scope === RESOURCE_SCOPE) return 0;
+  async deleteForActorInScope({
+    scope,
+    actor
+  }: {
+    scope: TMembershipScope;
+    actor: Actor;
+  }): Promise<TDeletedPrivileges> {
+    if (!actor.isPrincipalActor() || scope.scope === RESOURCE_SCOPE) return NONE_DELETED;
     try {
       const knex = this.connection.writer();
       const query = knex(TableName.AdditionalPrivilege).where(PRIVILEGE_ACTOR_COLUMNS[actor.type], actor.id);
       if (scope.scope === AccessScope.Project) void query.where("projectId", scope.projectId);
       else void query.where("orgId", scope.orgId).whereNull("projectId");
       const deleted = (await query.delete().returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];
-      await this.revokeGrants(deleted);
-      return deleted.length;
+      return { count: deleted.length, grantIds: grantIdsOf(deleted) };
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete actor privileges in scope" });
     }
@@ -257,14 +297,15 @@ export class PrivilegeStore implements TPrivilegeStore {
     orgIds: string[];
     userIds: string[];
     identityIds: string[];
-  }): Promise<number> {
-    if (!orgIds.length || (!userIds.length && !identityIds.length)) return 0;
+  }): Promise<TDeletedPrivileges> {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return NONE_DELETED;
     try {
       const knex = this.connection.writer();
       const orgProjects = knex(TableName.Project)
         .where(inList(knex, `${TableName.Project}.orgId`, orgIds, "uuid"))
         .select(`${TableName.Project}.id`);
       let total = 0;
+      const grantIds: string[] = [];
       for (const [column, ids] of [
         ["actorUserId", userIds],
         ["actorIdentityId", identityIds]
@@ -276,12 +317,11 @@ export class PrivilegeStore implements TPrivilegeStore {
             .whereIn("projectId", orgProjects.clone())
             .delete()
             .returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];
-          // eslint-disable-next-line no-await-in-loop
-          await this.revokeGrants(deleted);
           total += deleted.length;
+          grantIds.push(...grantIdsOf(deleted));
         }
       }
-      return total;
+      return { count: total, grantIds };
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete actor privileges in orgs" });
     }
@@ -290,14 +330,15 @@ export class PrivilegeStore implements TPrivilegeStore {
   // Privileges in the orgs' projects whose holder no longer reaches the project: no project membership of their own and
   // none through a group they are in, pending group members included (GrantStore ignores isPending). One statement per
   // kind, so a membership written at the same time is seen or blocks it, never neither.
-  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<number> {
-    if (!orgIds.length || (!userIds.length && !identityIds.length)) return 0;
+  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<TDeletedPrivileges> {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return NONE_DELETED;
     try {
       const knex = this.connection.writer();
       const orgProjects = knex(TableName.Project)
         .where(inList(knex, `${TableName.Project}.orgId`, orgIds, "uuid"))
         .select(`${TableName.Project}.id`);
       let total = 0;
+      const grantIds: string[] = [];
       for (const [kind, ids] of [
         [ActorType.USER, userIds],
         [ActorType.IDENTITY, identityIds]
@@ -333,26 +374,13 @@ export class PrivilegeStore implements TPrivilegeStore {
             })
             .delete()
             .returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];
-          // eslint-disable-next-line no-await-in-loop
-          await this.revokeGrants(deleted);
           total += deleted.length;
+          grantIds.push(...grantIdsOf(deleted));
         }
       }
-      return total;
+      return { count: total, grantIds };
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete unreachable actor privileges in orgs" });
-    }
-  }
-
-  private async revokeGrants(deleted: { grantId?: string | null }[]) {
-    const knex = this.connection.writer();
-    const grantIds = deleted.map((row) => row.grantId).filter((grantId): grantId is string => Boolean(grantId));
-    for (const chunk of chunkArray(grantIds, 500)) {
-      // eslint-disable-next-line no-await-in-loop
-      await knex(TableName.ApprovalRequestGrants)
-        .whereIn("id", chunk)
-        .where("status", ApprovalRequestGrantStatus.Active)
-        .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
     }
   }
 }

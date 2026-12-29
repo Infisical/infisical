@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 
 import { z } from "zod";
 
+import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/domains/platform/approvals/ce/module";
 import { EventDefinition, TEventInput } from "@app/domains/platform/events/ce/module";
-import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/services/approval-policy/approval-policy-enums";
 
 export const PAM_FOLDER_RESOURCE_TYPE = "pam.folder";
 

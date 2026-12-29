@@ -50,10 +50,10 @@ describe("a session's services request schema", () => {
   });
 
   test("refuses a list longer than both caps together before parsing its entries", () => {
-    const issues = issuesOf(Array.from({ length: 81 }, () => "Not A Slug"));
+    const issues = issuesOf(Array.from({ length: 101 }, () => "Not A Slug"));
     expect(issues).toEqual([
       expect.objectContaining({
-        message: "A session can carry at most 50 of the project's services and 30 inline services."
+        message: "A session can carry at most 50 of the project's services and 50 inline services."
       })
     ]);
   });
@@ -112,19 +112,19 @@ describe("inline services request schema", () => {
     expect(issues[0].path).toEqual([1, "name"]);
   });
 
-  test("caps the list at 30", () => {
-    const services = Array.from({ length: 31 }, (_, index) =>
+  test("caps the list at 50", () => {
+    const services = Array.from({ length: 51 }, (_, index) =>
       bearer("token", { hostPattern: `h${index}.example.com` })
     );
     expect(issuesOf(services)[0]).toMatchObject({
       code: "custom",
       message:
-        "A session can carry at most 30 inline services. Add the others to the project and list them by name instead."
+        "A session can carry at most 50 inline services. Add the others to the project and list them by name instead."
     });
-    expect(issuesOf(services.slice(0, 30))).toEqual([]);
+    expect(issuesOf(services.slice(0, 50))).toEqual([]);
 
     const names = Array.from({ length: 50 }, (_, index) => `service-${index}`);
-    expect(issuesOf([...names, ...services.slice(0, 30)])).toEqual([]);
+    expect(issuesOf([...names, ...services.slice(0, 50)])).toEqual([]);
   });
 
   test("takes a description like a bundle service's, a blank one as none", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ApprovalRequestGrantStatus, ApprovalRequestStatus } from "../approval-policy/approval-policy-enums";
+import { ApprovalRequestGrantStatus, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
+
 import { isSignerRequestRevocable } from "./signer-request-fns";
 
 const now = new Date("2026-11-03T12:00:00.000Z");

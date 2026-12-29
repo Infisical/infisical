@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -403,13 +404,22 @@ func (w *Workspace) updateMessage(p url.Values) body {
 	if msg == nil {
 		return fail("message_not_found")
 	}
-	blocks := p.Get("blocks")
+	text, blocks, attachments := p.Get("text"), p.Get("blocks"), p.Get("attachments")
+	if text == "" && blocks == "" && attachments == "" {
+		return fail("no_text")
+	}
 	if blocks != "" && !jsonArray(blocks) {
 		return fail("invalid_blocks")
 	}
-	msg.Text, msg.Blocks = p.Get("text"), nil
+	if attachments != "" && !jsonArray(attachments) {
+		return fail("invalid_attachments")
+	}
+	msg.Text, msg.Blocks, msg.Attachments = text, nil, nil
 	if blocks != "" {
 		msg.Blocks = json.RawMessage(blocks)
+	}
+	if attachments != "" {
+		msg.Attachments = json.RawMessage(attachments)
 	}
 	msg.Edits++
 	w.events.Publish(MessageUpdated{Channel: msg.Channel, Ts: msg.Ts, Text: msg.Text})
@@ -417,10 +427,17 @@ func (w *Workspace) updateMessage(p url.Values) body {
 }
 
 func (w *Workspace) postEphemeral(p url.Values) body {
-	if w.user(p.Get("user")) == nil {
+	e := Ephemeral{Channel: p.Get("channel"), User: p.Get("user"), Text: p.Get("text")}
+	if !slices.ContainsFunc(w.Channels, func(c Channel) bool { return c.ID == e.Channel }) {
+		return fail("channel_not_found")
+	}
+	isDM := strings.HasPrefix(e.Channel, "D")
+	if w.user(e.User) == nil || (isDM && e.Channel != DirectMessageChannel(e.User)) {
 		return fail("user_not_in_channel")
 	}
-	e := Ephemeral{Channel: p.Get("channel"), User: p.Get("user"), Text: p.Get("text")}
+	if e.Text == "" {
+		return fail("no_text")
+	}
 	w.Ephemerals = append(w.Ephemerals, e)
 	w.events.Publish(EphemeralPosted(e))
 	w.seq++
@@ -493,9 +510,14 @@ func (w *Workspace) openView(p url.Values) body {
 	if !json.Valid([]byte(view)) {
 		return fail("invalid_arguments")
 	}
+	var sent struct {
+		CallbackID      string `json:"callback_id"`
+		PrivateMetadata string `json:"private_metadata"`
+	}
+	_ = json.Unmarshal([]byte(view), &sent)
 	v := View{ID: "V" + strings.ToUpper(id.Hex(6)), TriggerID: trigger, View: json.RawMessage(view)}
 	w.Views = append(w.Views, v)
-	w.events.Publish(ViewOpened{ViewID: v.ID, TriggerID: trigger})
+	w.events.Publish(ViewOpened{ViewID: v.ID, TriggerID: trigger, CallbackID: sent.CallbackID, PrivateMetadata: sent.PrivateMetadata})
 	return body{"ok": true, "view": body{"id": v.ID}}
 }
 

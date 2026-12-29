@@ -1,0 +1,29 @@
+/* eslint-disable class-methods-use-this */
+import { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
+
+import { DelegatedApprovalDecision } from "../models/delegated-enums";
+import { ApprovalPolicyType } from "../models/enums";
+import { TDelegatedApprovalLegacyPorts } from "../services/dependencies";
+
+export class FakeDelegatedApprovalLegacyPorts implements TDelegatedApprovalLegacyPorts {
+  readonly auditLogs: { orgId: string; projectId: string; event: TAuditLogEvent }[] = [];
+
+  readonly notifications: { approvalRequestId: string; decision: DelegatedApprovalDecision }[] = [];
+
+  notify: (notification: { approvalRequestId: string; decision: DelegatedApprovalDecision }) => Promise<void> = async (
+    notification
+  ) => {
+    this.notifications.push(notification);
+  };
+
+  readonly decisionNotifiers = {
+    [ApprovalPolicyType.SecretAccess]: (notification: {
+      approvalRequestId: string;
+      decision: DelegatedApprovalDecision;
+    }) => this.notify(notification)
+  };
+
+  recordPlatformAuditLog = async (input: { orgId: string; projectId: string; event: TAuditLogEvent }) => {
+    this.auditLogs.push(input);
+  };
+}

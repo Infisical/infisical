@@ -290,6 +290,7 @@ describe("pamMembership member lists", () => {
 
 describe("pamMembership member caps", () => {
   const FOLDER_ID = "folder-1";
+  const trx = { executionPromise: Promise.resolve() };
 
   const buildCapService = ({
     cap,
@@ -303,6 +304,7 @@ describe("pamMembership member caps", () => {
     lapsed?: { actorUserId?: string | null; actorGroupId?: string | null; actorIdentityId?: string | null }[];
   }) => {
     capConfig.isCloud = isCloud;
+    const approvalLifecycle = { removeApprover: vi.fn(), removeBypasser: vi.fn() };
     const deps = {
       pamPermissionService: { getPamPermission: vi.fn().mockResolvedValue({ assert: () => undefined }) },
       pamFolderDAL: { findById: vi.fn().mockResolvedValue({ id: FOLDER_ID, projectId: PROJECT_ID }) },
@@ -313,7 +315,7 @@ describe("pamMembership member caps", () => {
           .mockResolvedValueOnce([{ id: "org-membership" }])
           .mockResolvedValueOnce([{ id: "product-membership" }])
           .mockResolvedValue([]),
-        transaction: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
+        transaction: vi.fn((cb: (trx: unknown) => unknown) => cb(trx)),
         countResourceMembers: vi.fn().mockResolvedValue(used),
         deleteLapsedResourceMembers: vi.fn().mockResolvedValue(lapsed),
         create: vi.fn().mockResolvedValue({ id: "membership-new", createdAt: new Date() })
@@ -321,7 +323,8 @@ describe("pamMembership member caps", () => {
       membershipRoleDAL: {
         create: vi.fn().mockResolvedValue({ role: "connector", temporaryAccessEndTime: null })
       },
-      approvalPolicyDAL: { deleteStepApproversBySubject: vi.fn(), deleteBypassersBySubject: vi.fn() },
+      approvalLifecycle,
+      approvalLifecycleService: { within: vi.fn(() => approvalLifecycle) },
       licenseService: new FakeLicenseService().setPlan(ORG_ID, {
         pamMembersPerFolderLimit: cap,
         pamMembersPerAccountLimit: cap
@@ -344,8 +347,8 @@ describe("pamMembership member caps", () => {
   test("refuses a member once the folder holds as many as its plan allows", async () => {
     const { deps, addToFolder } = buildCapService({ cap: 2, used: 2 });
     await expect(addToFolder()).rejects.toThrow("This folder already has the maximum of 2 members");
-    expect(deps.membershipDAL.deleteLapsedResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
-    expect(deps.membershipDAL.countResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
+    expect(deps.membershipDAL.deleteLapsedResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, trx);
+    expect(deps.membershipDAL.countResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, trx);
     expect(deps.membershipDAL.create).not.toHaveBeenCalled();
   });
 
@@ -353,8 +356,8 @@ describe("pamMembership member caps", () => {
     const { deps, addToFolder } = buildCapService({ cap: 2, used: 1, lapsed: [{ actorUserId: "user-gone" }] });
     await addToFolder();
     const subject = { scopeId: FOLDER_ID, userId: "user-gone" };
-    expect(deps.approvalPolicyDAL.deleteStepApproversBySubject.mock.calls[0][0]).toMatchObject(subject);
-    expect(deps.approvalPolicyDAL.deleteBypassersBySubject.mock.calls[0][0]).toMatchObject(subject);
+    expect(deps.approvalLifecycle.removeApprover.mock.calls[0][0]).toMatchObject(subject);
+    expect(deps.approvalLifecycle.removeBypasser.mock.calls[0][0]).toMatchObject(subject);
   });
 
   test("adds a member while the folder is under its cap", async () => {

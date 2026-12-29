@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
-import { ApprovalPolicyType } from "../approval-policy-enums";
 import {
   BaseApprovalRequestGrantSchema,
   BaseApprovalRequestSchema,

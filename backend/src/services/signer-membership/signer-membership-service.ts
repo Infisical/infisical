@@ -5,6 +5,8 @@ import {
   TSignerPermissionService
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ApprovalPolicyScope, TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -13,8 +15,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
-import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TSignerDALFactory } from "../signer/signer-dal";
@@ -44,7 +44,7 @@ type TSignerMembershipServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "deleteStepApproversBySubject">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
 };
 
 export type TSignerMembershipServiceFactory = ReturnType<typeof signerMembershipServiceFactory>;
@@ -84,7 +84,7 @@ export const signerMembershipServiceFactory = ({
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
-  approvalPolicyDAL,
+  approvalLifecycleService,
   orgDAL
 }: TSignerMembershipServiceFactoryDep) => {
   const $loadSignerOrThrow = async (signerId: string, projectId: string) => {
@@ -509,16 +509,13 @@ export const signerMembershipServiceFactory = ({
       const r = updatedRoles[0];
 
       if (role === ResourceMembershipRole.Auditor && kind !== SignerMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.Signer,
-            scopeId: signerId,
-            userId: kind === SignerMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
-            groupId: kind === SignerMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
-          },
-          tx
-        );
+        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+          projectId,
+          scopeType: ApprovalPolicyScope.Signer,
+          scopeId: signerId,
+          userId: kind === SignerMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
+          groupId: kind === SignerMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
+        });
       }
 
       return {
@@ -564,16 +561,13 @@ export const signerMembershipServiceFactory = ({
 
     await membershipDAL.transaction(async (tx) => {
       if (kind !== SignerMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.Signer,
-            scopeId: signerId,
-            userId: kind === SignerMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
-            groupId: kind === SignerMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
-          },
-          tx
-        );
+        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+          projectId,
+          scopeType: ApprovalPolicyScope.Signer,
+          scopeId: signerId,
+          userId: kind === SignerMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
+          groupId: kind === SignerMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
+        });
       }
       await membershipRoleDAL.delete({ membershipId: membership.id }, tx);
       await membershipDAL.deleteById(membership.id, tx);

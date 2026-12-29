@@ -1,12 +1,9 @@
 import { Knex } from "knex";
 
+import { ApproverType, PolicyStep } from "@app/domains/platform/approvals/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalRequestGrantStatus, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { approverKey, assertStepsCanComplete } from "@app/services/approval-policy/approval-policy-fns";
-import { TApprovalRequestGrantsDALFactory } from "@app/services/approval-policy/approval-request-dal";
+import { approverKey } from "@app/services/approval-policy/approval-policy-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 type TApprovalPolicyMembershipVerifierFactoryDep = {
@@ -66,29 +63,6 @@ export const approvalPolicyMembershipVerifierFactory = ({
   return { verifyProjectSubjectsMembership };
 };
 
-type TSecretAccessApprovalGlobalPolicyExistsDep = {
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "findPolicyByEnvIdsAndSecretPath"
-  >;
-};
-
-export const secretAccessApprovalGlobalPolicyExists = async (
-  { envIds, secretPath, excludePolicyId }: { envIds: string[]; secretPath: string; excludePolicyId?: string },
-  { approvalPolicySecretEnvironmentDAL }: TSecretAccessApprovalGlobalPolicyExistsDep,
-  tx?: Knex
-) => {
-  const policy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvIdsAndSecretPath(
-    {
-      envIds,
-      secretPath,
-      excludePolicyId
-    },
-    tx
-  );
-  return policy?.envId;
-};
-
 // Reads report `approvals` as the first step's requirement, so that step falls back to it when it has no
 // approvalsRequired entry; otherwise a caller that only sets `approvals` would read back a different value.
 export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id: string; sequence: number }>(
@@ -114,34 +88,6 @@ export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id:
 
       return { requiredApprovals, approvers: stepApprovers };
     });
-  assertStepsCanComplete(steps);
+  PolicyStep.assertCanComplete(steps);
   return steps;
-};
-
-type TRevokeActiveSecretAccessGrantsDep = {
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "update">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-};
-
-// additional_privileges.grantId is ON DELETE SET NULL, so deleting the policy would leave the temporary access in place.
-export const revokeActiveSecretAccessGrants = async (
-  { requestIds, revokedByUserId }: { requestIds: string[]; revokedByUserId: string | null },
-  { approvalRequestGrantsDAL, additionalPrivilegeDAL }: TRevokeActiveSecretAccessGrantsDep,
-  tx: Knex
-) => {
-  if (!requestIds.length) return;
-
-  const revokedGrants = await approvalRequestGrantsDAL.update(
-    { $in: { requestId: requestIds }, status: ApprovalRequestGrantStatus.Active },
-    {
-      status: ApprovalRequestGrantStatus.Revoked,
-      revokedAt: new Date(),
-      revokedByUserId
-    },
-    tx
-  );
-
-  if (!revokedGrants.length) return;
-
-  await additionalPrivilegeDAL.delete({ $in: { grantId: revokedGrants.map((grant) => grant.id) } }, tx);
 };

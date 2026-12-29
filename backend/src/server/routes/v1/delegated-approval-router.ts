@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 const DelegatedApprovalOptionSchema = z.object({
   name: z.string().describe("The display name of the delegated approval system."),

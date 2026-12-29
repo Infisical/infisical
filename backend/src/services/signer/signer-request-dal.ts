@@ -1,13 +1,12 @@
 import { TDbClient } from "@app/db";
 import { TableName, TApprovalRequests } from "@app/db/schemas";
-import { DatabaseError } from "@app/lib/errors";
-
 import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
-} from "../approval-policy/approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { DatabaseError } from "@app/lib/errors";
 
 export type TSignerRequestDALFactory = ReturnType<typeof signerRequestDALFactory>;
 
