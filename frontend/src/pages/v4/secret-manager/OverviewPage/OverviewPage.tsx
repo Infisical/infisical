@@ -1685,6 +1685,10 @@ const OverviewPageContent = () => {
   });
   const handleSaveShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!isSaveShortcut(event) || event.defaultPrevented) return;
+    if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
     const inOverlay = (event.target as Element | null)?.closest?.(
       '[role="dialog"], [role="alertdialog"]'
     );

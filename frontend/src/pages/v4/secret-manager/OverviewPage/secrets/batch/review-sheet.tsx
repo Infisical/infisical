@@ -101,7 +101,7 @@ export function ReviewSheet({
             isSaveShortcut(event) || ((event.metaKey || event.ctrlKey) && event.key === "Enter");
           if (!isCommitKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          commit();
+          if (!event.repeat) commit();
         }}
       >
         <SheetHeader>
