@@ -156,6 +156,7 @@ export const OrgOnboardingPage = () => {
       case OnboardingSection.InviteTeam:
         return (
           <InviteStep
+            orgId={orgId}
             draft={inviteDraft}
             onDraftChange={setInviteDraft}
             onBack={() => setSection(OnboardingSection.ProductSelect)}

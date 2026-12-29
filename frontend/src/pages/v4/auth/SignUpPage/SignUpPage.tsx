@@ -221,6 +221,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     case SignupSection.InviteTeam:
       return (
         <InviteStep
+          orgId={orgId || (localStorage.getItem("orgData.id") ?? "")}
           draft={inviteDraft}
           onDraftChange={setInviteDraft}
           onBack={() => setSection(SignupSection.ProductSelect)}
