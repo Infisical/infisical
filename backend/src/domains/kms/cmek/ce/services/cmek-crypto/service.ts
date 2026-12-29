@@ -71,12 +71,9 @@ export class CmekCryptoService implements TCmekCryptoService {
 
   async listSigningAlgorithms({ keyId, actor }: TKeyInput) {
     const key = await requireCmek(this.kmsKeyService, { keyId, actor });
-    const { projectId, permission } = await getKeyPermission(this.kmsPermissionService, {
-      key,
-      actor,
-      mustBeEnabled: true
-    });
+    const { projectId, permission } = await getKeyPermission(this.kmsPermissionService, { key, actor });
     assertCanReadPublicKeyInfo(permission, { isForKeyEncapsulation: false });
+    key.assertEnabled();
     return { signingAlgorithms: key.signingAlgorithms(), projectId };
   }
 
@@ -190,14 +187,17 @@ export class CmekCryptoService implements TCmekCryptoService {
     return { key, projectId };
   }
 
-  // Tells only an actor allowed to use the key that it is disabled.
   private async authorizeKemUse(
     input: TKeyInput,
     action: ProjectPermissionCmekActions.Encapsulate | ProjectPermissionCmekActions.Decapsulate
   ): Promise<{ keyId: string; keyName: string; projectId: string }> {
     const key = await requireCmek(this.kmsKeyService, input, { readFrom: ReadFrom.Primary });
-    const { projectId } = await authorizeKeyAction(this.kmsPermissionService, { key, actor: input.actor, action });
-    key.assertEnabled();
+    const { projectId } = await authorizeKeyAction(this.kmsPermissionService, {
+      key,
+      actor: input.actor,
+      action,
+      mustBeEnabled: true
+    });
     key.assertForKeyEncapsulation();
     return { keyId: key.id, keyName: key.name, projectId };
   }

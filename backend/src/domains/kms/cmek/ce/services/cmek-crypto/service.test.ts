@@ -54,8 +54,6 @@ const operations: {
   run: TOperation;
   action: ProjectPermissionCmekActions;
   key: typeof CIPHER_KEY | typeof SIGNING_KEY | typeof MAC_KEY | typeof KEM_KEY;
-  // Whether a disabled key is refused before the actor's permission is looked at.
-  disabledFirst: boolean;
   wrongUsage: (keyId: string) => string;
 }[] = [
   {
@@ -63,7 +61,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Encrypt,
     run: (service, keyId, actor) => service.encrypt({ keyId, plaintext: data, actor }),
     key: CIPHER_KEY,
-    disabledFirst: true,
     wrongUsage: () => "Unsupported key type, expected encrypt-decrypt but got sign-verify"
   },
   {
@@ -71,7 +68,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Decrypt,
     run: (service, keyId, actor) => service.decrypt({ keyId, ciphertext: data, actor }),
     key: CIPHER_KEY,
-    disabledFirst: true,
     wrongUsage: () => "Unsupported key type, expected encrypt-decrypt but got sign-verify"
   },
   {
@@ -79,7 +75,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Read,
     run: (service, keyId, actor) => service.listSigningAlgorithms({ keyId, actor }),
     key: SIGNING_KEY,
-    disabledFirst: true,
     wrongUsage: (id) => `Key with ID '${id}' is not intended for signing`
   },
   {
@@ -87,7 +82,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Sign,
     run: (service, keyId, actor) => service.sign({ keyId, data, ...signing, actor }),
     key: SIGNING_KEY,
-    disabledFirst: true,
     wrongUsage: () => "Unsupported key type, expected sign-verify but got encrypt-decrypt"
   },
   {
@@ -95,7 +89,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Verify,
     run: (service, keyId, actor) => service.verify({ keyId, data, signature: data, ...signing, actor }),
     key: SIGNING_KEY,
-    disabledFirst: true,
     wrongUsage: () => "Unsupported key type, expected sign-verify but got encrypt-decrypt"
   },
   {
@@ -103,7 +96,6 @@ const operations: {
     action: ProjectPermissionCmekActions.GenerateMac,
     run: (service, keyId, actor) => service.generateMac({ keyId, data, actor }),
     key: MAC_KEY,
-    disabledFirst: true,
     wrongUsage: (id) => `Key with ID '${id}' is not intended for MAC generation`
   },
   {
@@ -111,7 +103,6 @@ const operations: {
     action: ProjectPermissionCmekActions.VerifyMac,
     run: (service, keyId, actor) => service.verifyMac({ keyId, data, mac: data, actor }),
     key: MAC_KEY,
-    disabledFirst: true,
     wrongUsage: (id) => `Key with ID '${id}' is not intended for MAC verification`
   },
   {
@@ -119,7 +110,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Encapsulate,
     run: (service, keyId, actor) => service.encapsulate({ keyId, actor }),
     key: KEM_KEY,
-    disabledFirst: false,
     wrongUsage: notForKem
   },
   {
@@ -127,7 +117,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Decapsulate,
     run: (service, keyId, actor) => service.decapsulate({ keyId, ciphertext: data, actor }),
     key: KEM_KEY,
-    disabledFirst: false,
     wrongUsage: notForKem
   },
   {
@@ -135,7 +124,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Encapsulate,
     run: (service, keyId, actor) => service.wrapKey({ keyId, plaintext: data, actor }),
     key: KEM_KEY,
-    disabledFirst: false,
     wrongUsage: notForKem
   },
   {
@@ -143,7 +131,6 @@ const operations: {
     action: ProjectPermissionCmekActions.Decapsulate,
     run: (service, keyId, actor) => service.unwrapKey({ keyId, wrappedKey: data, actor }),
     key: KEM_KEY,
-    disabledFirst: false,
     wrongUsage: notForKem
   }
 ];
@@ -159,7 +146,7 @@ const failureOf = (promise: Promise<unknown>) =>
 const { Admin, NoAccess, KmsCryptographicOperator } = ProjectMembershipRole;
 
 describe("CmekCryptoService refusals", () => {
-  describe.each(operations)("$name", ({ run, action, key: ownKey, disabledFirst, wrongUsage }) => {
+  describe.each(operations)("$name", ({ run, action, key: ownKey, wrongUsage }) => {
     test("should answer a missing key and another org's key with the same 404", async () => {
       // Setup
       const cmek = buildCmek();
@@ -215,7 +202,7 @@ describe("CmekCryptoService refusals", () => {
       expect(failure).toEqual(new RuleViolationError({ message: "Key is disabled" }));
     });
 
-    test(`should check ${disabledFirst ? "that the key is enabled before the permission" : "the permission before that the key is enabled"}`, async () => {
+    test("should not tell an actor without the permission that the key is disabled", async () => {
       // Setup
       const cmek = buildCmek();
       const key = await cmek.newKey({ ...ownKey, isDisabled: true });
@@ -224,8 +211,7 @@ describe("CmekCryptoService refusals", () => {
       const failure = await failureOf(run(cmek.cmekCryptoService, key.id, cmek.newActor(NoAccess)));
 
       // Assert
-      expect(failure.message === "Key is disabled").toBe(disabledFirst);
-      expect(failure instanceof PermissionDeniedError).toBe(!disabledFirst);
+      expect(failure).toMatchObject({ name: "PermissionDenied", denial: { action } });
     });
 
     test("should say a key is disabled before saying it is of another use", async () => {

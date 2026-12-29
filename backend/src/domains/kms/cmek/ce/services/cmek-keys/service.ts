@@ -306,11 +306,7 @@ export class CmekKeysService implements TCmekKeysService {
     if (keyIds.length === 0) throw new RuleViolationError({ message: "At least one key ID is required" });
 
     const keys = await this.requireCmeks([...new Set(keyIds)], actor);
-    const projectIds = keys.map((key) => {
-      const projectId = key.assertCustomerManaged({ withId: true });
-      key.assertEnabled({ withId: true });
-      return projectId;
-    });
+    const projectIds = keys.map((key) => key.assertCustomerManaged({ withId: true }));
     const [projectId] = projectIds;
     if (projectIds.some((id) => id !== projectId)) {
       throw new RuleViolationError({ message: "All keys must belong to the same project" });
@@ -318,6 +314,7 @@ export class CmekKeysService implements TCmekKeysService {
 
     const permission = await this.kmsPermissionService.getKmsPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionCmekActions.ExportPrivateKey, subject: ProjectPermissionSub.Cmek });
+    keys.forEach((key) => key.assertEnabled({ withId: true }));
     keys.forEach((key) => key.assertExportable());
 
     const materials = await this.kmsKeyService.getBulkKeyMaterial(

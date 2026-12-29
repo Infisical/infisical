@@ -13,10 +13,10 @@ import { Cmek } from "../../models/cmek";
 
 type TFindKeyInput = { keyId: string; actor: TActorContext };
 
-type TKeyPermissionInput = {
-  key: Cmek;
-  actor: TActorContext;
-  // Refuses a disabled key before looking at the actor's permission. Without it the caller decides if and when to.
+type TKeyPermissionInput = { key: Cmek; actor: TActorContext };
+
+type TKeyActionInput = TKeyPermissionInput & {
+  action: ProjectPermissionCmekActions;
   mustBeEnabled?: boolean;
 };
 
@@ -55,19 +55,20 @@ export const requireCmek = async (
 
 export const getKeyPermission = async (
   kmsPermissionService: TKmsPermissionService,
-  { key, actor, mustBeEnabled = false }: TKeyPermissionInput
+  { key, actor }: TKeyPermissionInput
 ): Promise<{ projectId: string; permission: ProjectPermission }> => {
   const projectId = key.assertCustomerManaged();
-  if (mustBeEnabled) key.assertEnabled();
   const permission = await kmsPermissionService.getKmsPermission({ actor, projectId });
   return { projectId, permission };
 };
 
+// The permission comes first, so only an actor allowed to use the key learns that it is disabled.
 export const authorizeKeyAction = async (
   kmsPermissionService: TKmsPermissionService,
-  { action, ...input }: TKeyPermissionInput & { action: ProjectPermissionCmekActions }
+  { key, actor, action, mustBeEnabled = false }: TKeyActionInput
 ): Promise<{ projectId: string; permission: ProjectPermission }> => {
-  const access = await getKeyPermission(kmsPermissionService, input);
+  const access = await getKeyPermission(kmsPermissionService, { key, actor });
   access.permission.assert({ action, subject: ProjectPermissionSub.Cmek });
+  if (mustBeEnabled) key.assertEnabled();
   return access;
 };

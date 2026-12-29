@@ -7,9 +7,8 @@ signing, MACs and key encapsulation with them. Owns no table: keys are KMS Core'
 - **What counts as a CMEK** is `Cmek.isCmek`: not reserved, not external. Encrypt and decrypt skip that filter
   (`findKeyInOrg`, not `requireCmek`): they refuse the org's reserved keys and keys with no project as not customer
   managed, where every other operation calls them missing.
-- **Two check orders, both part of the API.** Most use operations refuse a disabled key before looking at the
-  permission (`mustBeEnabled`). `getPublicKey` and key encapsulation check the permission first. Pick the one the
-  neighboring operation uses, and don't unify them: the refusal a caller gets would change.
+- **The permission is checked before the key's state.** `authorizeKeyAction` looks at `mustBeEnabled` last, and code that
+  checks a permission itself calls `assertEnabled` after it, so nobody else learns that a key exists and is disabled.
 - **Key material and key encapsulation read the primary**, because a key is often used right after it is created.
 - **A duplicate name** is a unique violation KMS Core lets through. This domain words it: a 400 on create and update, an
   entry in `errors` on bulk import, which never fails as a whole for one key.

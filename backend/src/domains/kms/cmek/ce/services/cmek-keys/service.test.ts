@@ -73,8 +73,7 @@ const importEntry = (name: string, overrides: Partial<TImportCmekEntry> = {}): T
 type TKeyOperation = {
   name: string;
   action: ProjectPermissionCmekActions;
-  // Whether a disabled key is refused, and if that comes before the actor's permission is looked at.
-  disabled: "allowed" | "refused-before-permission" | "refused-after-permission";
+  disabled: "allowed" | "refused";
   notFound: (keyId: string) => string;
   run: (service: TCmekKeysService, keyId: string, actor: TActorContext) => Promise<unknown>;
 };
@@ -93,7 +92,7 @@ const keyOperations: TKeyOperation[] = [
   {
     name: "rotateCmek",
     action: ProjectPermissionCmekActions.Rotate,
-    disabled: "refused-before-permission",
+    disabled: "refused",
     notFound: unquoted,
     run: (service, keyId, actor) => service.rotateCmek({ keyId, actor })
   },
@@ -114,14 +113,14 @@ const keyOperations: TKeyOperation[] = [
   {
     name: "getPublicKey",
     action: ProjectPermissionCmekActions.Read,
-    disabled: "refused-after-permission",
+    disabled: "refused",
     notFound: quoted,
     run: (service, keyId, actor) => service.getPublicKey({ keyId, actor })
   },
   {
     name: "exportPrivateKey",
     action: ProjectPermissionCmekActions.ExportPrivateKey,
-    disabled: "refused-before-permission",
+    disabled: "refused",
     notFound: quoted,
     run: (service, keyId, actor) => service.exportPrivateKey({ keyId, actor })
   }
@@ -176,7 +175,7 @@ describe("CmekKeysService refusals", () => {
       expect(await cmek.kmsKeyService.findKeyById(key.id)).toEqual(key);
     });
 
-    test(`should treat a disabled key as ${disabled}`, async () => {
+    test(`should treat a disabled key as ${disabled}, only for an actor with the permission`, async () => {
       // Setup
       const cmek = buildCmek();
       const key = await cmek.newKey({ ...(name === "getPublicKey" ? SIGNING_KEY : AES_KEY), isDisabled: true });
@@ -194,7 +193,7 @@ describe("CmekKeysService refusals", () => {
         name: "PermissionDenied",
         denial: expect.objectContaining({ action }) as unknown
       }) as unknown;
-      expect(denied).toEqual(disabled === "refused-before-permission" ? isDisabled : lacksPermission);
+      expect(denied).toEqual(lacksPermission);
       expect(allowed).toEqual(disabled === "allowed" ? "allowed" : isDisabled);
     });
   });
@@ -850,16 +849,18 @@ describe("CmekKeysService.bulkExportPrivateKeys", () => {
     expect(empty).toEqual(refusal("At least one key ID is required"));
   });
 
-  test("should name a disabled key, before looking at the permission", async () => {
+  test("should name a disabled key, only to an actor who may export", async () => {
     // Setup
     const { cmekKeysService, newActor, newKey } = buildCmek();
     const keyIds = [(await newKey()).id, (await newKey({ isDisabled: true })).id];
 
     // Action
-    const failure = await failureOf(cmekKeysService.bulkExportPrivateKeys({ keyIds, actor: newActor(NoAccess) }));
+    const refused = await failureOf(cmekKeysService.bulkExportPrivateKeys({ keyIds, actor: newActor(Admin) }));
+    const denied = await failureOf(cmekKeysService.bulkExportPrivateKeys({ keyIds, actor: newActor(NoAccess) }));
 
     // Assert
-    expect(failure).toEqual(refusal(`Key with ID "${keyIds[1]}" is disabled`));
+    expect(refused).toEqual(refusal(`Key with ID "${keyIds[1]}" is disabled`));
+    expect(denied).toMatchObject({ denial: { action: ProjectPermissionCmekActions.ExportPrivateKey } });
   });
 
   test("should refuse all when one key can't be exported or the actor may not export", async () => {
