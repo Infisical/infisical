@@ -153,6 +153,16 @@ export const azureDevOpsSyncFactory = ({
       );
     } else {
       const url = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${encodeURIComponent(orgName)}/_apis/distributedtask/variablegroups/${groupId}?api-version=7.1`;
+      let mergedVariables = variables;
+
+      if (secretSync.syncOptions?.disableSecretDeletion) {
+        const existingGroup = await request.get<AzureDevOpsVariableGroup>(url, {
+          headers: {
+            Authorization: getAuthHeader(accessToken, isBearer)
+          }
+        });
+        mergedVariables = { ...existingGroup?.data?.variables, ...variables };
+      }
 
       await request.put(
         url,
@@ -160,7 +170,7 @@ export const azureDevOpsSyncFactory = ({
           name: groupName,
           description: groupName,
           type: "Vsts",
-          variables,
+          variables: mergedVariables,
           variableGroupProjectReferences: [
             {
               description: groupName,
