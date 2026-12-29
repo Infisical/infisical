@@ -86,6 +86,7 @@ import { valueKey } from "../bridge/view-model";
 import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
 import { useOpenEdit } from "./batch/open-edits";
 import type { PendingType } from "./batch/pending";
+import { isSaveShortcut } from "./batch/save-shortcut";
 import {
   draftKey,
   type UnsavedChange,
@@ -757,6 +758,7 @@ function CellEditor({
       event.preventDefault();
       finish();
     }
+    if (isSaveShortcut(event)) finish();
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

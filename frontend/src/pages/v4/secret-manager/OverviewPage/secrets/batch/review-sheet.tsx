@@ -19,6 +19,7 @@ import { ResourceKindIcon } from "../../../resource-kind-icon";
 import { readableValue } from "../../secrets-model";
 import { type DiffViewItem, SecretVersionDiffView } from "../commits/diff-view";
 import { type PendingChange, type PendingResource, pendingTarget } from "./pending";
+import { isSaveShortcut } from "./save-shortcut";
 
 import styles from "./batch.module.css";
 
@@ -75,6 +76,10 @@ export function ReviewSheet({
 }) {
   const [message, setMessage] = useState("");
   const single = pending.length === 1;
+  const commit = () => {
+    onCommit(message);
+    setMessage("");
+  };
   const shown = groups ?? [
     {
       label: "Folders",
@@ -89,7 +94,16 @@ export function ReviewSheet({
   ];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className={styles.reviewSheet}>
+      <SheetContent
+        className={styles.reviewSheet}
+        onKeyDown={(event) => {
+          const isCommitKey =
+            isSaveShortcut(event) || ((event.metaKey || event.ctrlKey) && event.key === "Enter");
+          if (!isCommitKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (!event.repeat) commit();
+        }}
+      >
         <SheetHeader>
           <SheetTitle>
             <span className={styles.titleLine}>
@@ -144,13 +158,7 @@ export function ReviewSheet({
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button
-                icon="check"
-                onClick={() => {
-                  onCommit(message);
-                  setMessage("");
-                }}
-              >
+              <Button icon="check" onClick={commit}>
                 {commitLabel(pending.length)}
               </Button>
             </Inline>
