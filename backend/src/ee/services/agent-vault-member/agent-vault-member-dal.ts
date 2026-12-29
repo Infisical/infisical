@@ -7,7 +7,8 @@ import {
   ProjectMembershipRole,
   RESOURCE_SCOPE,
   ResourceType,
-  TableName
+  TableName,
+  TMemberships
 } from "@app/db/schemas";
 import {
   AGENT_VAULT_ACTOR_COLUMN,
@@ -476,5 +477,25 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findProductMembers, findAvailableActors, findLiveProjectRoles };
+  const findLiveResourceGrants = async (
+    projectId: string,
+    resourceType: ResourceType,
+    resourceIds: string[],
+    now: Date
+  ) => {
+    const conn = db.replicaNode();
+    try {
+      const query = conn<TMemberships>(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeProjectId: projectId, scopeResourceType: resourceType, isActive: true })
+        .whereIn("scopeResourceId", resourceIds);
+      if (resourceType !== ResourceType.AgentVaultSkill) {
+        void query.whereExists(liveAgentVaultGrantRoles(conn, TableName.Membership, now));
+      }
+      return await query;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault live resource grants" });
+    }
+  };
+
+  return { findProductMembers, findAvailableActors, findLiveProjectRoles, findLiveResourceGrants };
 };

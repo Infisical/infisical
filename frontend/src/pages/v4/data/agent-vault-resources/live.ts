@@ -141,11 +141,14 @@ const useListAgentVaultGrantMembers = (
       const previous = queryClient.getQueryData<typeof data>(queryKey);
       if (
         previous &&
-        previous.totalCount !== data.totalCount &&
+        (params.search || params.actorType || previous.totalCount !== data.totalCount) &&
         target.type !== AgentVaultGrantTargetType.Skill
       ) {
         queryClient.invalidateQueries({
           queryKey: agentVaultKeys.serviceList(orgId, projectId, {})
+        });
+        queryClient.invalidateQueries({
+          predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
         });
         if (target.type === AgentVaultGrantTargetType.AccessBundle) {
           queryClient.invalidateQueries({

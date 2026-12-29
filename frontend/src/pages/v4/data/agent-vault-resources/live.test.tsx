@@ -17,9 +17,14 @@ vi.mock("@tanstack/react-router", () => ({
   useMatches: () => ""
 }));
 
-it.each([AgentVaultGrantTargetType.Service, AgentVaultGrantTargetType.AccessBundle])(
-  "refreshes filtered counts and candidates when a %s grant expires on another page",
-  async (type) => {
+it.each([
+  { type: AgentVaultGrantTargetType.Service, search: "agent", totalAfter: 3, refresh: true },
+  { type: AgentVaultGrantTargetType.AccessBundle, search: "agent", totalAfter: 3, refresh: true },
+  { type: AgentVaultGrantTargetType.Service, totalAfter: 2, refresh: true },
+  { type: AgentVaultGrantTargetType.AccessBundle, totalAfter: 3, refresh: false }
+])(
+  "refreshes related lists and details for $type with search $search and resulting count $totalAfter",
+  async ({ type, search, totalAfter, refresh }) => {
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const client = new QueryClient();
@@ -28,16 +33,18 @@ it.each([AgentVaultGrantTargetType.Service, AgentVaultGrantTargetType.AccessBund
     const target = { type, id: "target" };
     const services = agentVaultKeys.serviceList("org", "project", { search: "prod" });
     const bundles = agentVaultKeys.accessBundleList("org", "project", { search: "prod" });
+    const detail = agentVaultKeys.accessBundle("org", "project", "bundle");
+    client.setQueryData(detail, {});
     client.setQueryData(services, {});
     client.setQueryData(bundles, {});
-    const params = { search: "agent", limit: 1 };
+    const params = { search, limit: 1 };
     let expired = false;
     get.mockImplementation(async (url: string) => {
       const available = url.endsWith("/available");
       return {
         data: available
           ? { members: expired ? [{ id: "returned" }] : [], totalCount: expired ? 1 : 0 }
-          : { members: [{ id: "standing", expiresAt: null }], totalCount: expired ? 2 : 3 }
+          : { members: [{ id: "standing", expiresAt: null }], totalCount: expired ? totalAfter : 3 }
       };
     });
     const Lists = () => {
@@ -67,14 +74,16 @@ it.each([AgentVaultGrantTargetType.Service, AgentVaultGrantTargetType.AccessBund
       );
       await React.act(async () => vi.advanceTimersByTimeAsync(10));
       expect(host.textContent).toBe("3 / none");
+      expect(client.getQueryState(detail)?.isInvalidated).toBe(false);
       expect(client.getQueryState(services)?.isInvalidated).toBe(false);
       expect(client.getQueryState(bundles)?.isInvalidated).toBe(false);
       expired = true;
       await React.act(async () => vi.advanceTimersByTimeAsync(30_000));
-      expect(host.textContent).toBe("2 / returned");
-      expect(client.getQueryState(services)?.isInvalidated).toBe(true);
+      expect(host.textContent).toBe(`${totalAfter} / returned`);
+      expect(client.getQueryState(services)?.isInvalidated).toBe(refresh);
+      expect(client.getQueryState(detail)?.isInvalidated).toBe(refresh);
       expect(client.getQueryState(bundles)?.isInvalidated).toBe(
-        type === AgentVaultGrantTargetType.AccessBundle
+        refresh && type === AgentVaultGrantTargetType.AccessBundle
       );
     } finally {
       React.act(() => root.unmount());

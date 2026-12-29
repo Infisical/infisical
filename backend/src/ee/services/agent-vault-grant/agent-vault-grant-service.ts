@@ -1,4 +1,4 @@
-import { RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
@@ -20,8 +20,6 @@ import { AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE, AgentVaultMemberType } from ".
 import {
   AGENT_VAULT_GRANTEE_ACTOR_TYPES,
   agentVaultGrantFnsFactory,
-  agentVaultGrantScope,
-  liveAgentVaultGrantIds,
   otherAccessOf,
   revokedActorIdsOf,
   TAgentVaultGrantFnsDeps,
@@ -38,7 +36,10 @@ type TAgentVaultGrantServiceFactoryDep = {
   >;
   agentVaultSkillDAL: Pick<TAgentVaultSkillDALFactory, "findSummaryByIdInProject" | "lockByIdInProject">;
   agentVaultSkillBundleDAL: Pick<TAgentVaultSkillBundleDALFactory, "findBundlesForSkills">;
-  agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findLiveProjectRoles">;
+  agentVaultMemberDAL: Pick<
+    TAgentVaultMemberDALFactory,
+    "findProductMembers" | "findLiveProjectRoles" | "findLiveResourceGrants"
+  >;
 } & TAgentVaultGrantFnsDeps &
   Pick<TClearPersonalValuesDeps, "agentVaultPersonalValueDAL">;
 
@@ -55,8 +56,6 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     agentVaultSkillBundleDAL,
     agentVaultMemberDAL,
     agentVaultPersonalValueDAL,
-    membershipDAL,
-    membershipRoleDAL,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL
@@ -91,7 +90,13 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
         resourceNoun: "service",
         lockResource: (tx) => agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId }, tx),
         notFoundMessage,
-        name: service.name
+        name: service.name,
+        afterRemove: (rows, tx) =>
+          clearPersonalValuesAfterRevoke(
+            { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+            { projectId, serviceIds: [service.id], ...revokedActorIdsOf(rows) },
+            tx
+          )
       };
     }
 
@@ -120,11 +125,12 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     const userIds = idsOf(AgentVaultMemberType.User);
     const identityIds = idsOf(AgentVaultMemberType.MachineIdentity);
 
+    const now = new Date();
     const [bundlesByItem, itemGrants, userGroups, identityGroups] = await Promise.all([
       resourceType === ResourceType.AgentVaultService
         ? agentVaultServiceDAL.findBundlesForServices([resourceId], null)
         : agentVaultSkillBundleDAL.findBundlesForSkills([resourceId], null),
-      membershipDAL.find({ ...agentVaultGrantScope(projectId, resourceType, resourceId), isActive: true }),
+      agentVaultMemberDAL.findLiveResourceGrants(projectId, resourceType, [resourceId], now),
       userIds.length ? userGroupMembershipDAL.find({ $in: { userId: userIds } }) : [],
       identityIds.length ? identityGroupMembershipDAL.find({ $in: { identityId: identityIds } }) : []
     ]);
@@ -169,26 +175,20 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     );
     const [bundleGrants, namedGroups] = await Promise.all([
       bundles.length
-        ? membershipDAL.find({
-            scope: RESOURCE_SCOPE,
-            scopeProjectId: projectId,
-            scopeResourceType: ResourceType.AgentVaultAccessBundle,
-            isActive: true,
-            $in: { scopeResourceId: bundles.map((bundle) => bundle.id) }
-          })
+        ? agentVaultMemberDAL.findLiveResourceGrants(
+            projectId,
+            ResourceType.AgentVaultAccessBundle,
+            bundles.map((bundle) => bundle.id),
+            now
+          )
         : [],
       namedGroupIds.length ? groupDAL.find({ $in: { id: namedGroupIds } }) : []
     ]);
 
-    const timedGrants =
-      resourceType === ResourceType.AgentVaultService ? [...bundleGrants, ...itemGrants] : bundleGrants;
-    const liveGrants = liveAgentVaultGrantIds(
-      timedGrants.length ? await membershipRoleDAL.findRolesByMembershipIds(timedGrants.map(({ id }) => id)) : []
-    );
     return otherAccessOf(members, {
       bundles,
-      bundleGrants: bundleGrants.filter(({ id }) => liveGrants.has(id)),
-      itemGrants: itemGrants.filter(({ id }) => resourceType === ResourceType.AgentVaultSkill || liveGrants.has(id)),
+      bundleGrants,
+      itemGrants,
       groupIdsByMember,
       groupNameById: new Map(namedGroups.map((group) => [group.id, group.name])),
       adminHolderKeys
@@ -238,13 +238,7 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
       ...target,
       orgId: rest.ctx.org.id,
       actorIds: { userIds, groupIds, machineIdentityIds },
-      expiry,
-      afterReplace: (rows, tx) =>
-        clearPersonalValuesAfterRevoke(
-          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-          { projectId: rest.projectId, serviceIds: [target.resourceId], ...revokedActorIdsOf(rows) },
-          tx
-        )
+      expiry
     });
     return { ...outcome, resource: { id: target.resourceId, name } };
   };
@@ -254,16 +248,7 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     const { name, ...target } = await $resolveTarget(rest);
     const outcome = await revokeGrants({
       ...target,
-      actorIds: { userIds, groupIds, machineIdentityIds },
-      afterRevoke:
-        rest.resource === AgentVaultGrantResource.Service
-          ? (rows, tx) =>
-              clearPersonalValuesAfterRevoke(
-                { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-                { projectId: rest.projectId, serviceIds: [target.resourceId], ...revokedActorIdsOf(rows) },
-                tx
-              )
-          : undefined
+      actorIds: { userIds, groupIds, machineIdentityIds }
     });
     return { ...outcome, resource: { id: target.resourceId, name } };
   };

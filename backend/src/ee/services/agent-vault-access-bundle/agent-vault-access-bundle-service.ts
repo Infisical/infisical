@@ -297,7 +297,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     resourceId: bundleId,
     resourceNoun: "access bundle",
     lockResource: (tx) => agentVaultAccessBundleDAL.lockByIdInProject({ id: bundleId, projectId }, tx),
-    notFoundMessage: `Access bundle with ID '${requestedId}' not found`
+    notFoundMessage: `Access bundle with ID '${requestedId}' not found`,
+    afterRemove: (rows, tx) =>
+      clearPersonalValuesAfterRevoke(
+        { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+        { projectId, accessBundleId: bundleId, ...revokedActorIdsOf(rows) },
+        tx
+      )
   });
 
   const { writeGrants, addGrants, revokeGrants } = agentVaultGrantFnsFactory(deps);
@@ -3256,13 +3262,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
       orgId: rest.ctx.org.id,
       actorIds: { userIds, groupIds, machineIdentityIds },
-      expiry,
-      afterReplace: (rows, tx) =>
-        clearPersonalValuesAfterRevoke(
-          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-          { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
-          tx
-        )
+      expiry
     });
     return { ...outcome, accessBundleName: bundle.name };
   };
@@ -3282,13 +3282,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     const outcome = await revokeGrants({
       ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
-      actorIds: { userIds, groupIds, machineIdentityIds },
-      afterRevoke: (rows, tx) =>
-        clearPersonalValuesAfterRevoke(
-          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-          { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
-          tx
-        )
+      actorIds: { userIds, groupIds, machineIdentityIds }
     });
     return { ...outcome, accessBundleName: bundle.name };
   };

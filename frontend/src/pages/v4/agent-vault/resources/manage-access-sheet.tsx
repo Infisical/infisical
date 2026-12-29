@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -7,6 +8,7 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
+  DiscardChangesAlertDialog,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -16,16 +18,6 @@ import {
   type DataTableColumn,
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import {
   DropdownMenu,
@@ -39,6 +31,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Select } from "@infisical/cipher/ui/select";
@@ -51,7 +44,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Heading, Meta, StatusText } from "@infisical/cipher/ui/text";
+import { Heading, Meta, SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { format } from "date-fns";
 
 import { actorIdsPayload } from "@app/helpers/agentVaultMembers";
@@ -207,6 +200,11 @@ export const ManageAccessPanel = ({
   const [customMember, setCustomMember] = useState<TAgentVaultProductActor>();
   const [duration, setDuration] = useState("");
   const durationError = customTtlError(duration);
+  const completed = useRef(false);
+  const durationGuard = useDiscardChangesGuard({
+    isDirty: Boolean(duration),
+    onDiscard: () => setCustomMember(undefined)
+  });
   const [revoking, setRevoking] = useState<TAgentVaultGrantMember>();
   const searchParam = debouncedSearch.trim() || undefined;
   const actorType = type === ALL ? undefined : type;
@@ -264,7 +262,6 @@ export const ManageAccessPanel = ({
         ...actorIdsPayload([member]),
         ...(expiry !== undefined && { expiry })
       });
-      setCustomMember(undefined);
       if (granted.length) {
         const until = granted[0].expiresAt;
         saved(
@@ -276,8 +273,10 @@ export const ManageAccessPanel = ({
           title: `${name} ${copy.alreadyHolds}`,
           description: "The existing grant is unchanged."
         });
+      return true;
     } catch (error) {
       failed(`Failed to grant ${name} access`, error);
+      return false;
     }
   };
 
@@ -389,6 +388,7 @@ export const ManageAccessPanel = ({
                   key={value}
                   onSelect={() => {
                     if (value === CUSTOM_TTL) {
+                      completed.current = false;
                       setDuration("");
                       setCustomMember(member);
                     } else {
@@ -521,50 +521,55 @@ export const ManageAccessPanel = ({
           />
         </Stack>
       </Stack>
-      <Dialog
+      <MultiStep
+        variant="dialog"
+        completeVariant="accent"
         open={Boolean(customMember)}
         onOpenChange={(open) => {
-          if (!open) setCustomMember(undefined);
+          if (open) return;
+          if (completed.current) setCustomMember(undefined);
+          else durationGuard.requestDiscard();
         }}
-      >
-        <DialogContent pending={addMembers.isPending}>
-          <DialogHeader>
-            <DialogTitle>Grant temporary access</DialogTitle>
-            <DialogDescription>
-              {customMember && `Grant ${memberDisplayName(customMember)} access to ${target.name}.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <Field
-              label="Duration"
-              description="Starts when you confirm."
-              error={duration ? durationError : undefined}
-            >
-              <DurationInput
-                aria-label="Custom expiry"
-                value={duration}
-                invalid={Boolean(duration && durationError)}
-                placeholder="1"
-                onChange={setDuration}
-              />
-            </Field>
-          </DialogBody>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button
-              disabledReason={duration ? durationError : "Enter a duration first"}
-              loading={addMembers.isPending}
-              onClick={() => {
-                if (customMember && !durationError) grant(customMember, duration);
-              }}
-            >
-              Grant access
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="Grant temporary access"
+        completeLabel="Grant access"
+        onComplete={async () => {
+          if (!customMember || durationError) return false;
+          completed.current = await grant(customMember, duration);
+          return completed.current;
+        }}
+        steps={[
+          {
+            title: "Review",
+            disabledReason: duration ? durationError : "Enter a duration first",
+            content: (
+              <Stack gap={12}>
+                {customMember && (
+                  <SmallText muted>
+                    {`Grant ${memberDisplayName(customMember)} access to ${target.name}.`}
+                  </SmallText>
+                )}
+                <Field
+                  label="Duration"
+                  description="Starts when you confirm."
+                  error={duration ? durationError : undefined}
+                >
+                  <DurationInput
+                    aria-label="Custom expiry"
+                    value={duration}
+                    invalid={Boolean(duration && durationError)}
+                    placeholder="1"
+                    onChange={setDuration}
+                  />
+                </Field>
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog
+        {...durationGuard.discardDialogProps}
+        description="The temporary access you set will be lost."
+      />
       <AlertDialog
         open={Boolean(revoking)}
         onOpenChange={(open) => !open && setRevoking(undefined)}

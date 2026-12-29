@@ -125,8 +125,34 @@ describe("Manage access", () => {
       expect(button()).toBeTruthy();
       // Thirty days exceeds the maximum delay of a single browser timeout.
       await enterHours("720");
+      const cancel = Array.from(dialog.querySelectorAll("button")).find(
+        (item) => item.textContent?.trim() === "Cancel"
+      )!;
+      await React.act(async () => cancel.click());
+      const discardDialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+      expect(discardDialog.textContent).toContain("The temporary access you set will be lost.");
+      const discard = Array.from(discardDialog.querySelectorAll("button")).find(
+        (item) => item.textContent?.trim() === "Discard"
+      )!;
+      await React.act(async () => discard.click());
       expect(button()).toBeTruthy();
-      await React.act(async () => confirm.click());
+      await choose("Custom");
+      const newDialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const newAmount = newDialog.querySelector<HTMLInputElement>(
+        'input[aria-label="Custom expiry"]'
+      )!;
+      const newConfirm = Array.from(newDialog.querySelectorAll("button")).find((item) =>
+        item.textContent?.startsWith("Grant access")
+      )!;
+      expect(newAmount.value).toBe("");
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          newAmount,
+          "720"
+        );
+        newAmount.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await React.act(async () => newConfirm.click());
       expect(button()).toBeNull();
       expect(host.textContent).toContain("Expires");
       await React.act(async () => {

@@ -177,11 +177,18 @@ describe("AccessBundlePermissionService.getAccessBundlePermission", () => {
     expect(await bundles.findMembers({ ...page, ...bundle })).toMatchObject({ totalCount: 2 });
     expect((await readCounts()).get(serviceId)).toEqual({ users: 1, groups: 1, machineIdentities: 0 });
     expect(await available()).toMatchObject({ totalCount: 0 });
+    expect(await members.findLiveResourceGrants(projectId, direct.resourceType, [serviceId], new Date())).toMatchObject(
+      [{ actorUserId: userId }]
+    );
 
     vi.setSystemTime(expiresAt);
     try {
       expect(await get()).toMatchObject({ accessBundleIds: [bundleId], grantedServiceIds: [] });
       expect(await bundles.findMembers({ ...page, ...direct })).toEqual({ totalCount: 0, members: [] });
+      expect(await members.findLiveResourceGrants(projectId, direct.resourceType, [serviceId], expiresAt)).toEqual([]);
+      expect(await members.findLiveResourceGrants(projectId, bundle.resourceType, [bundleId], expiresAt)).toMatchObject(
+        [{ actorGroupId: groupId }]
+      );
       const remaining = await bundles.findMembers({ ...page, ...bundle });
       expect(remaining).toMatchObject({ totalCount: 1, members: [{ id: groupId }] });
       expect(remaining.members[0]).not.toHaveProperty("expiresAt");

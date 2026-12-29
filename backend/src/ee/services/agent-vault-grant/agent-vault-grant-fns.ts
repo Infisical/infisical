@@ -155,6 +155,7 @@ export type TAgentVaultGrantTarget = {
   // Takes the resource's row lock, which serializes grants on it, and returns nothing once it is gone.
   lockResource: (tx: Knex) => Promise<unknown>;
   notFoundMessage: string;
+  afterRemove?: TGrantCleanup;
 };
 
 type TGrantCleanup = (rows: TMemberships[], tx: Knex) => Promise<unknown>;
@@ -173,6 +174,11 @@ export const agentVaultGrantFnsFactory = ({
   const resolveActorNames = (actors: TAgentVaultGrantActor[]) =>
     resolveAgentVaultActorNames({ userDAL, groupDAL, machineIdentityService }, actors.map(grantActorRefOf));
 
+  const removeGrants = async (rows: TMemberships[], afterRemove: TGrantCleanup | undefined, tx: Knex) => {
+    await membershipDAL.delete({ $in: { id: rows.map(({ id }) => id) } }, tx);
+    await afterRemove?.(rows, tx);
+  };
+
   const writeGrants = async (
     {
       projectId,
@@ -182,7 +188,7 @@ export const agentVaultGrantFnsFactory = ({
       actors,
       expiry,
       replace,
-      afterReplace
+      afterRemove
     }: {
       projectId: string;
       orgId: string;
@@ -191,7 +197,7 @@ export const agentVaultGrantFnsFactory = ({
       actors: TAgentVaultGrantActor[];
       expiry?: { range: string; milliseconds: number };
       replace?: TMemberships[];
-      afterReplace?: TGrantCleanup;
+      afterRemove?: TGrantCleanup;
     },
     tx: Knex
   ) => {
@@ -222,8 +228,7 @@ export const agentVaultGrantFnsFactory = ({
     }
 
     if (replace?.length) {
-      await membershipDAL.delete({ $in: { id: replace.map(({ id }) => id) } }, tx);
-      await afterReplace?.(replace, tx);
+      await removeGrants(replace, afterRemove, tx);
     }
     const memberships = await membershipDAL.insertMany(
       actors.map(({ actorColumn, actorId }) => ({
@@ -384,13 +389,11 @@ export const agentVaultGrantFnsFactory = ({
     orgId,
     actorIds,
     expiry,
-    afterReplace,
     ...target
   }: TAgentVaultGrantTarget & {
     orgId: string;
     actorIds: TAgentVaultGrantActorIds;
     expiry?: string;
-    afterReplace?: TGrantCleanup;
   }) => {
     const { projectId, resourceType, resourceId, resourceNoun } = target;
     const supportsExpiry = resourceType !== ResourceType.AgentVaultSkill;
@@ -437,7 +440,7 @@ export const agentVaultGrantFnsFactory = ({
             actors: toGrant,
             expiry: expiry && relativeMs ? { range: expiry, milliseconds: relativeMs } : undefined,
             replace,
-            afterReplace
+            afterRemove: target.afterRemove
           },
           tx
         );
@@ -456,15 +459,12 @@ export const agentVaultGrantFnsFactory = ({
     }
   };
 
-  // Actors who don't hold the resource are skipped. `afterRevoke` runs in the revoke's transaction with the rows it
-  // deleted, for the cleanup losing the resource needs.
+  // Actors who don't hold the resource are skipped.
   const revokeGrants = async ({
     actorIds,
-    afterRevoke,
     ...target
   }: TAgentVaultGrantTarget & {
     actorIds: TAgentVaultGrantActorIds;
-    afterRevoke?: TGrantCleanup;
   }) => {
     const actors = requestedGrantActors(actorIds);
     const nameByKey = await resolveActorNames(actors);
@@ -480,8 +480,7 @@ export const agentVaultGrantFnsFactory = ({
       if (!held.length) return { removed: [] as TMemberships[], skipped };
 
       const rows = held.map((actor) => heldByKey.get(grantActorKey(actor))!);
-      await membershipDAL.delete({ $in: { id: rows.map((row) => row.id) } }, tx);
-      if (afterRevoke) await afterRevoke(rows, tx);
+      await removeGrants(rows, target.afterRemove, tx);
       return { removed: rows, skipped };
     });
 
