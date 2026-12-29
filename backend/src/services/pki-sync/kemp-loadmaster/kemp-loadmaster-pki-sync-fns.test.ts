@@ -146,7 +146,7 @@ describe("Kemp Virtual Service binding retention", () => {
 });
 
 describe("Kemp refusals", () => {
-  test("reports the reason the LoadMaster gives when it refuses a certificate", async () => {
+  const syncRefusedCertificate = async (data: string) => {
     execute.mockImplementationOnce(async (operation) =>
       operation(async ({ url }: { url?: string }) => {
         const requestUrl = url ?? "";
@@ -161,7 +161,7 @@ describe("Kemp refusals", () => {
               statusText: "",
               headers: {},
               config: { headers: new AxiosHeaders() },
-              data: '<?xml version="1.0" encoding="UTF-8"?>\n<Response stat="422" code="fail"><Error>Invalid certificate data</Error></Response>'
+              data
             } as AxiosResponse
           );
         }
@@ -186,7 +186,7 @@ describe("Kemp refusals", () => {
       } as never
     });
 
-    const result = await factory.syncCertificates(
+    return factory.syncCertificates(
       {
         id: "sync-1",
         destination: "kemp-loadmaster",
@@ -204,7 +204,21 @@ describe("Kemp refusals", () => {
         }
       } as never
     );
+  };
+
+  test("reports the reason the LoadMaster gives when it refuses a certificate", async () => {
+    const result = await syncRefusedCertificate(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Response stat="422" code="fail"><Error>Invalid certificate data</Error></Response>'
+    );
 
     expect(result.details?.failedUploads).toEqual([expect.objectContaining({ error: "Invalid certificate data" })]);
+  });
+
+  test("keeps the status line when the error body is not parseable XML", async () => {
+    const result = await syncRefusedCertificate("<html");
+
+    expect(result.details?.failedUploads).toEqual([
+      expect.objectContaining({ error: "Request failed with status code 422" })
+    ]);
   });
 });
