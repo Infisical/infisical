@@ -192,7 +192,7 @@ export const issueKmipServerCertificate = async ({
 
   const issued = await signLeaf({
     ca: serverCa,
-    leaf: { subject: `CN=${commonName}`, publicKey, signingAlgorithm },
+    leaf: { subject: createDistinguishedName({ commonName }), publicKey, signingAlgorithm },
     validity,
     keyUsages: SERVER_KEY_USAGES,
     extendedKeyUsage: CertExtendedKeyUsage.SERVER_AUTH,

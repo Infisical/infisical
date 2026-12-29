@@ -324,6 +324,18 @@ describe("issueKmipServerCertificate", () => {
     expect(issued.keyAlgorithm).toBe(CertKeyAlgorithm.ECDSA_P256);
   });
 
+  test.each(["x,O=Other", "a,b", "#1", "a+OU=b"])("should keep %s as one common name", async (commonName) => {
+    // Setup
+    const { cas } = await setup();
+
+    // Action
+    const issued = await issueKmipServerCertificate({ ...cas, ...server, commonName });
+
+    // Assert
+    expect(issued.commonName).toBe(commonName);
+    expect(issued.certificate.subjectName.toJSON()).toEqual([{ CN: [commonName] }]);
+  });
+
   test("should sign with the key's algorithm, not the CA's", async () => {
     // Setup
     const { cas } = await setup();
