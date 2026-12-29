@@ -1,6 +1,8 @@
 import { AxiosError, AxiosHeaders, AxiosResponse } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+// eslint-disable-next-line no-restricted-imports -- the gateway proxy throws this class
+import { BadRequestError } from "@app/lib/errors";
 
 import { toChefError } from "./errors";
 
@@ -54,6 +56,17 @@ describe("toChefError", () => {
     );
 
     expect(error.message).toBe("Failed to list Chef data bags: Request failed with status code 502");
+  });
+
+  test("names the reason Chef gives when the request went through a gateway", () => {
+    const requestError = chefResponseError(403, { error: ["missing create permission"] });
+    const error = toChefError(
+      new BadRequestError({ message: requestError.message, error: requestError }),
+      "create Chef data bag item",
+      "Unable to create Chef data bag item"
+    );
+
+    expect(error.message).toBe("Failed to create Chef data bag item: missing create permission");
   });
 
   test("keeps the message of an error that carries no response", () => {

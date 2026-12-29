@@ -15,7 +15,9 @@ export const toChefError = (error: unknown, failedAction: string, fallbackMessag
   // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
   // both error types to preserve the Chef operation context in the message
   if (error instanceof AxiosError || isBadRequestError(error)) {
-    const reason = error instanceof AxiosError ? chefErrorReason(error) : undefined;
+    // withProxy keeps the failed request on the `error` property of the BadRequestError it throws
+    const cause = isBadRequestError(error) && "error" in error ? error.error : error;
+    const reason = cause instanceof AxiosError ? chefErrorReason(cause) : undefined;
     return new RuleViolationError({
       message: `Failed to ${failedAction}: ${reason || error.message || "Unknown error"}`
     });
