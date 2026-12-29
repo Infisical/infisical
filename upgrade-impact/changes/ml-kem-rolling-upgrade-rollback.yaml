@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: medium
-title: ML-KEM keys break older pods and UI during rolling upgrades or rollback
-description: Projects that contain an encapsulate-decapsulate ML-KEM key cannot be rendered in the previous version's v3 or v4 KMS UI. Previous-version pods lack the ML-KEM endpoints and reject public-key retrieval plus single and bulk private-key exports for those keys.
-action: Finish upgrading all Infisical pods before creating or importing ML-KEM keys or granting the encapsulate or decapsulate permissions. Before rolling back, export any permitted ML-KEM backups while the newer version is running, migrate dependent workloads and rewrap data keys under a key the previous version supports, verify recovery, turn off Delete Protection on any remaining ML-KEM keys, and delete them (or defer rollback).

@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: low
-title: Managed MCP gateway shows as Not Connected on the previous version
-description: The upgrade adds a "Managed by Infisical" MCP gateway to every Agent Vault project. The previous version shows it as Not Connected with no MCP URL and lets an admin delete it.
-action: No action required. Do not delete or rotate that gateway while any pod still runs the previous version, including after a rollback to it. On the new version it works, and one that was deleted is created again.

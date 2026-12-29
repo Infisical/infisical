@@ -1,0 +1,235 @@
+version: v0.167.31
+releasedAt: 2026-12-23T03:26:39+04:00
+sourceTag: v0.167.31
+previousTag: v0.167.29
+impactLevel: medium
+summary: This release has 9 breaking changes, 3 known issues for self-hosted
+  operators to review before upgrading. Startup runs 8 database migrations.
+requiresDbMigration: true
+breakingChanges:
+  - title: Agent Vault refuses heavy response masking patterns
+    description: Creating an Agent Vault service, or adding a response masking
+      pattern to one, now refuses a pattern with a counted repeat on a broad
+      Unicode class, such as `\pL{1,40}`. Patterns already saved on a service
+      keep working.
+    action: Write the pattern with `+` instead of a counted repeat, for example
+      `\pL+` instead of `\pL{1,40}`.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10747"
+        url: https://github.com/Infisical/infisical/pull/10747
+        description: "feat(agent-vault): add a managed MCP gateway served by Infisical
+          (#10747)"
+  - title: Approval policy emails come from alerts
+    description: Secret access and change policies email their approvers through the
+      policy's alerts. The upgrade adds these alerts to existing policies, but a
+      policy created afterwards through the API or Terraform emails no approver
+      until it has one.
+    action: Wherever scripts or Terraform create access or change policies, also
+      create an alert for the policy's requested and bypassed events with an
+      email channel whose recipient is `approvers`.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10485"
+        url: https://github.com/Infisical/infisical/pull/10485
+        description: "Merge pull request #10485 from
+          Infisical/dimitris/access-request-shared-alerts"
+  - title: Classic web UI removed
+    description: The Classic web UI is gone, and users who had switched back to it
+      now open the new UI. Pages that lived under /v4 during the rollout now
+      live at their root paths, and old /v4 links redirect there.
+    action: No action required. OAuth callback URLs registered with providers keep
+      working unchanged.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10644"
+        url: https://github.com/Infisical/infisical/pull/10644
+        description: "breaking(ui): remove the Classic web UI and serve v4 at the root
+          paths (#10644)"
+  - title: GitHub App registration follows Require Gateway Pools
+    description: In organizations with Require Gateway Pools turned on, POST
+      /api/v1/github-apps/manifest/initiate now refuses a gatewayId with a 400,
+      as app connection create and update already do.
+    action: When registering a GitHub App through a gateway in such an organization,
+      pass gatewayPoolId instead of gatewayId.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10762"
+        url: https://github.com/Infisical/infisical/pull/10762
+        description: "improvement(app-connections): move GitHub Apps into the App
+          Connections domain (#10762)"
+  - title: A user can register at most 20 passkeys
+    description: Registering a 21st passkey is now refused with a 400. Users who
+      already have more keep them and can still sign in with them.
+    action: No action required. A user at the limit removes a passkey they no longer
+      use before registering another.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10596"
+        url: https://github.com/Infisical/infisical/pull/10596
+        description: "Merge pull request #10596 from Infisical/ENG-6268"
+  - title: Deprecated certificate issue and sign routes enforce plan caps
+    description: The deprecated POST /api/v1/pki/ca/:caId/issue-certificate,
+      /api/v1/pki/ca/:caId/sign-certificate,
+      /api/v1/pki/certificates/issue-certificate and
+      /api/v1/pki/certificates/sign-certificate routes now enforce your
+      license's maximum certificates, wildcard certificate and SANs per
+      certificate limits, and return 400 once a limit is reached.
+    action: No action required unless your license sets these limits. If it does,
+      keep certificate counts and requested SANs within them or raise the limits
+      before they are reached, since the v3 certificate routes enforce the same
+      limits.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10583"
+        url: https://github.com/Infisical/infisical/pull/10583
+        description: "Merge pull request #10583 from
+          Infisical/carlos/pki-634-tighten-resource-counts-and-add-abuse"
+  - title: Certificate Authorities, Policies, and Profiles require per-resource
+      Admin or Operator access
+    description: Certificate Manager Product Admins no longer get implicit Admin or
+      Operator access on Certificate Authorities, Certificate Policies, and
+      Certificate Profiles they hold no role on. The migration makes existing
+      permanent Product Admins (users, machine identities, and groups) Admins on
+      existing items, and everyone else starts with Read access.
+    action: After upgrading, grant Admin or Operator access under Manage Access (or
+      the resource access API) to temporary Product Admins, custom project role
+      holders, newly added Product Admins, and Terraform machine identities that
+      need to change these items. An item created by a previous-version pod
+      during the rolling deploy has no Admin, so have a Product Admin claim it
+      with "Get admin access".
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10570"
+        url: https://github.com/Infisical/infisical/pull/10570
+        description: "Merge pull request #10570 from
+          Infisical/dawson/pki-618-owners-for-certificate-authorities-profiles"
+  - title: Certificate Manager request input limits
+    description: Certificate Manager routes now reject request lists over 100
+      entries (policy and profile rules, members, approvers, profile and sync
+      certificate IDs, ACME identifiers) and more than 10 approval steps. They
+      also reject ACME identifiers over 253 characters, more than 10 ACME
+      account contacts or contacts over 320 characters, SAN rule values over 255
+      characters, and imported PEMs over 64 KB.
+    action: Before upgrading, update scripts, ACME clients or Terraform that send
+      Certificate Manager values over these limits.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10583"
+        url: https://github.com/Infisical/infisical/pull/10583
+        description: "Merge pull request #10583 from
+          Infisical/carlos/pki-634-tighten-resource-counts-and-add-abuse"
+  - title: Size limits on identity, role, membership and SSO request fields
+    description: The API now refuses with a 422 request bodies past new size limits,
+      among them more than 1000 trusted IPs on an identity auth method, more
+      than 50 metadata entries or JWT/OIDC bound claims, a bound claim value
+      over 8192 characters, more than 500 permission rules on a role or
+      additional privilege, more than 50 roles on a membership, and more than
+      1000 emails or usernames in one project invite.
+    action: No action required for typical setups. If you script these endpoints
+      with very large payloads, split invites into batches of 1000 or fewer;
+      roles, privileges, memberships, metadata and bound claims replace the
+      whole set on each update, so trim those to the limit instead of splitting
+      them.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10596"
+        url: https://github.com/Infisical/infisical/pull/10596
+        description: "Merge pull request #10596 from Infisical/ENG-6268"
+dbSchemaChanges:
+  - title: Database migrations run at startup
+    description: This release adds 8 database migrations.
+    action: No manual action required; Infisical runs migrations during startup.
+      Back up the database before upgrading.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261214120000_honey-token-openai-provider.ts
+        path: backend/src/db/migrations/20261214120000_honey-token-openai-provider.ts
+      - type: file
+        ref: backend/src/db/migrations/20261215120000_add-identity-is-disabled.ts
+        path: backend/src/db/migrations/20261215120000_add-identity-is-disabled.ts
+      - type: file
+        ref: backend/src/db/migrations/20261215120000_pki-resource-access-backfill.ts
+        path: backend/src/db/migrations/20261215120000_pki-resource-access-backfill.ts
+      - type: file
+        ref: backend/src/db/migrations/20261216120000_add-resource-limit-count-indexes.ts
+        path: backend/src/db/migrations/20261216120000_add-resource-limit-count-indexes.ts
+      - type: file
+        ref: backend/src/db/migrations/20261216120000_add-secret-approval-policy-approver-alerts.ts
+        path: backend/src/db/migrations/20261216120000_add-secret-approval-policy-approver-alerts.ts
+      - type: file
+        ref: backend/src/db/migrations/20261217190240_slack-slash-commands.ts
+        path: backend/src/db/migrations/20261217190240_slack-slash-commands.ts
+      - type: file
+        ref: backend/src/db/migrations/20261218120000_agent-vault-redis-cockroachdb-clickhouse.ts
+        path: backend/src/db/migrations/20261218120000_agent-vault-redis-cockroachdb-clickhouse.ts
+      - type: file
+        ref: backend/src/db/migrations/20261219120000_agent-vault-managed-mcp-gateway.ts
+        path: backend/src/db/migrations/20261219120000_agent-vault-managed-mcp-gateway.ts
+configChanges: []
+deploymentNotes: []
+knownIssues:
+  - title: Managed MCP gateway shows as Not Connected on the previous version
+    description: The upgrade adds a "Managed by Infisical" MCP gateway to every
+      Agent Vault project. The previous version shows it as Not Connected with
+      no MCP URL and lets an admin delete it.
+    action: No action required. Do not delete or rotate that gateway while any pod
+      still runs the previous version, including after a rollback to it. On the
+      new version it works, and one that was deleted is created again.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10747"
+        url: https://github.com/Infisical/infisical/pull/10747
+        description: "feat(agent-vault): add a managed MCP gateway served by Infisical
+          (#10747)"
+  - title: Approver emails can be missed or doubled during the upgrade
+    description: While pods of the previous version still run, approvers of a secret
+      access or change request created then can get its email twice or not at
+      all, because only the new version sends it through the policy's alerts.
+    action: No action required. Approvers still get an in-app notification for every
+      request, and once every pod runs the new version each approver gets one
+      email.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10485"
+        url: https://github.com/Infisical/infisical/pull/10485
+        description: "Merge pull request #10485 from
+          Infisical/dimitris/access-request-shared-alerts"
+  - title: ML-KEM keys break older pods and UI during rolling upgrades or rollback
+    description: Projects that contain an encapsulate-decapsulate ML-KEM key cannot
+      be rendered in the previous version's v3 or v4 KMS UI. Previous-version
+      pods lack the ML-KEM endpoints and reject public-key retrieval plus single
+      and bulk private-key exports for those keys.
+    action: Finish upgrading all Infisical pods before creating or importing ML-KEM
+      keys or granting the encapsulate or decapsulate permissions. Before
+      rolling back, export any permitted ML-KEM backups while the newer version
+      is running, migrate dependent workloads and rewrap data keys under a key
+      the previous version supports, verify recovery, turn off Delete Protection
+      on any remaining ML-KEM keys, and delete them (or defer rollback).
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10701"
+        url: https://github.com/Infisical/infisical/pull/10701
+        description: "Merge pull request #10701 from
+          Infisical/carlos/kms-55-add-ml-kem-support-to-kms-2"
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-22T23:55:20.322Z
+  sourceRange:
+    from: v0.167.29
+    to: v0.167.31

@@ -1,0 +1,47 @@
+version: v0.167.32
+releasedAt: 2026-12-27T20:37:10Z
+sourceTag: v0.167.32
+previousTag: v0.167.31
+impactLevel: low
+summary: This release has 1 breaking change, 1 known issue for self-hosted
+  operators to review before upgrading.
+requiresDbMigration: false
+breakingChanges:
+  - title: Agent Vault session list puts active sessions first
+    description: GET /api/v1/agent-vault/sessions lists active sessions before
+      revoked and expired ones, newest first within each group. The previous
+      version ordered every session by creation time alone.
+    action: If a script reads only the first page to find the most recently created
+      sessions, have it read every page and sort by createdAt.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10804"
+        url: https://github.com/Infisical/infisical/pull/10804
+        description: "Merge pull request #10804 from Infisical/scott/av-home-page"
+dbSchemaChanges: []
+configChanges: []
+deploymentNotes: []
+knownIssues:
+  - title: Certificate sync failure alerts can be missed during a rolling upgrade
+    description: While pods of the previous version still run, an older alert worker
+      can claim a certificate sync failure event and mark it failed before an
+      upgraded worker processes it. Existing in-app notifications are
+      unaffected.
+    action: Finish upgrading all backend pods before creating certificate sync
+      failure alerts.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10790"
+        url: https://github.com/Infisical/infisical/pull/10790
+        description: "Merge pull request #10790 from
+          Infisical/carlos/pki-672-add-alerts-for-failed-certificate-syncs"
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-28T14:38:42.405Z
+  sourceRange:
+    from: v0.167.31
+    to: v0.167.32
