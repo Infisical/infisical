@@ -70,6 +70,10 @@ export class KmipServerCertificate {
     );
   }
 
+  isExpired(now: Date = new Date()): boolean {
+    return this.expirationValue.getTime() < now.getTime();
+  }
+
   toJSON(): TKmipServerCertificateRecord {
     return {
       id: this.idValue,

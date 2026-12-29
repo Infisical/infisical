@@ -8,7 +8,7 @@ It never imports CMEK: both sit on KMS Core and the KMS domain's permission serv
   `kmip_org_server_certificates`. Clients belong to a KMS project; servers and CAs belong to the org.
 - **Who may call an operation.** A KMIP server's own token, or a machine identity with the org's KMIP `Proxy` permission
   (`assertKmipProxyAccess`), speaks for a client named in the request headers. `verifySession` runs before every
-  `/kmip/spec` route: the server certificate must be the caller's org's, and the client certificate that client's and
+  `/kmip/spec` route: the server certificate must be the caller's org's, the client certificate that client's, and both
   unexpired. `KmipClient.assertCan` checks the operation itself.
 - **Operations are audited as the client** (`ActorType.KMIP_CLIENT`), so the spec router passes that actor to the
   recorder. Without it the audit names whoever forwarded the call.

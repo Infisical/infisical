@@ -501,7 +501,10 @@ describe("KmipOperationService object lifecycle", () => {
 });
 
 describe("KmipOperationService.verifySession", () => {
-  const seedSession = async ({ expiration = new Date(Date.now() + DAY_MS) }: { expiration?: Date } = {}) => {
+  const seedSession = async ({
+    clientExpiration = new Date(Date.now() + DAY_MS),
+    serverExpiration = new Date(Date.now() + DAY_MS)
+  }: { clientExpiration?: Date; serverExpiration?: Date } = {}) => {
     const context = await setup();
     const caller = await context.seedClient();
     await context.stores.kmipServerCertificateStore.insert(
@@ -513,7 +516,7 @@ describe("KmipOperationService.verifySession", () => {
         serialNumber: SERVER_SERIAL,
         keyAlgorithm: "RSA_2048",
         issuedAt: new Date(),
-        expiration: new Date(Date.now() + DAY_MS),
+        expiration: serverExpiration,
         encryptedCertificate: Buffer.from("certificate"),
         encryptedChain: Buffer.from("chain")
       })
@@ -524,7 +527,7 @@ describe("KmipOperationService.verifySession", () => {
         serialNumber: CLIENT_SERIAL,
         keyAlgorithm: "RSA_2048",
         issuedAt: new Date(),
-        expiration
+        expiration: clientExpiration
       })
     );
     const session = {
@@ -617,12 +620,23 @@ describe("KmipOperationService.verifySession", () => {
 
   test("should refuse an expired client certificate", async () => {
     // Setup
-    const { service, session } = await seedSession({ expiration: new Date(Date.now() - DAY_MS) });
+    const { service, session } = await seedSession({ clientExpiration: new Date(Date.now() - DAY_MS) });
 
     // Action
     const result = service.verifySession(session);
 
     // Assert
     await expect(result).rejects.toThrow(new PermissionDeniedError({ message: "Client certificate has expired" }));
+  });
+
+  test("should refuse an expired server certificate", async () => {
+    // Setup
+    const { service, session } = await seedSession({ serverExpiration: new Date(Date.now() - DAY_MS) });
+
+    // Action
+    const result = service.verifySession(session);
+
+    // Assert
+    await expect(result).rejects.toThrow(new PermissionDeniedError({ message: "KMIP server certificate has expired" }));
   });
 });

@@ -99,6 +99,9 @@ export class KmipOperationService implements TKmipOperationService {
       serial: KmipCertificateSerial.fromPresented(serverCertificateSerialNumber)
     });
     if (!serverCertificate) throw new PermissionDeniedError({ message: "Invalid KMIP server certificate" });
+    if (serverCertificate.isExpired()) {
+      throw new PermissionDeniedError({ message: "KMIP server certificate has expired" });
+    }
 
     const clientCertificate = await this.kmipClientCertificateStore.findBySerial(
       KmipCertificateSerial.fromPresented(clientCertificateSerialNumber)

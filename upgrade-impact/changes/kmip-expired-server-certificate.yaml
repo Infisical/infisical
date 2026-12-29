@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: KMIP servers with an expired certificate are refused
+description: Infisical now refuses KMIP operations from a KMIP server whose own TLS certificate has expired. This can affect KMIP servers started by an older Infisical CLI that doesn't renew the certificate while running.
+action: Update the Infisical CLI on your KMIP servers and restart them. Restarting a KMIP server also issues it a new certificate.
