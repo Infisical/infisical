@@ -9,7 +9,8 @@ const MAX_DYNAMIC_SECRET_TTL_MS = ms("10y");
 
 // ms() returns undefined instead of throwing for a string it cannot parse, such as "1mo".
 export const validateDynamicSecretTtl = (ttl: string, ctx: z.RefinementCtx) => {
-  const ttlMs = ms(ttl);
+  // ms() throws on an empty string
+  const ttlMs = ttl ? ms(ttl) : undefined;
   if (typeof ttlMs !== "number") {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be a valid duration, such as 30m, 8h or 7d" });
     return;

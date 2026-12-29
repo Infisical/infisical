@@ -18,6 +18,10 @@ describe("validateDynamicSecretTtl", () => {
     expect(issuesFor(ttl)).toEqual(["TTL must be a valid duration, such as 30m, 8h or 7d"]);
   });
 
+  test("refuses an empty string", () => {
+    expect(issuesFor("")).toEqual(["TTL must be a valid duration, such as 30m, 8h or 7d"]);
+  });
+
   test("refuses a TTL under a minute", () => {
     expect(issuesFor("30s")).toEqual(["TTL must be greater than 1min"]);
   });

@@ -127,7 +127,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
             .describe(DYNAMIC_SECRETS.UPDATE.defaultTTL)
             .optional()
             .superRefine((val, ctx) => {
-              if (val) validateDynamicSecretTtl(val, ctx);
+              if (val !== undefined) validateDynamicSecretTtl(val, ctx);
             }),
           maxTTL: z
             .string()
