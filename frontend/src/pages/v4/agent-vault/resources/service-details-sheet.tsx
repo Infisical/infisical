@@ -262,16 +262,23 @@ export const ServiceDetailsSheet = ({
             {activeTab === ServiceDetailsTab.DirectAccess ? (
               <Stack gap={16}>
                 <SmallText muted>
-                  Users, groups and machine identities who can use this service without an access
-                  bundle.{" "}
-                  <DocumentationLink
-                    href={AgentVaultDocs.serviceDirectGrants}
-                    subject="direct grants"
-                  />
+                  {isGitHub ? (
+                    "You can revoke existing direct grants here. Grant access to GitHub services through an access bundle."
+                  ) : (
+                    <>
+                      Users, groups and machine identities who can use this service without an
+                      access bundle.{" "}
+                      <DocumentationLink
+                        href={AgentVaultDocs.serviceDirectGrants}
+                        subject="direct grants"
+                      />
+                    </>
+                  )}
                 </SmallText>
                 <ManageAccessPanel
                   key={service.id}
                   projectId={projectId}
+                  canAdd={!isGitHub}
                   target={{
                     type: AgentVaultGrantTargetType.Service,
                     id: service.id,

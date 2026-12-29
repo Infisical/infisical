@@ -188,7 +188,7 @@ const buildService = ({
   const agentVaultGitHubService = {
     revokeForGrants: vi.fn().mockResolvedValue([]),
     revokeForRemovedService: vi.fn().mockResolvedValue(["held-session"]),
-    revokeSessionCredential: vi.fn().mockResolvedValue(undefined)
+    revokeSessionCredentials: vi.fn().mockResolvedValue(undefined)
   };
   const service = agentVaultAccessBundleServiceFactory({
     agentVaultGitHubService,
@@ -287,9 +287,9 @@ describe("GitHub service deletion", () => {
     expect(agentVaultServiceDAL.lockByIdInProject).toHaveBeenCalledBefore(
       agentVaultGitHubService.revokeForRemovedService
     );
-    expect(agentVaultServiceDAL.deleteById).toHaveBeenCalledBefore(agentVaultGitHubService.revokeSessionCredential);
+    expect(agentVaultServiceDAL.deleteById).toHaveBeenCalledBefore(agentVaultGitHubService.revokeSessionCredentials);
     expect(agentVaultGitHubService.revokeForRemovedService).toHaveBeenCalledWith(SERVICE_ID, tx);
-    expect(agentVaultGitHubService.revokeSessionCredential).toHaveBeenCalledWith("held-session");
+    expect(agentVaultGitHubService.revokeSessionCredentials).toHaveBeenCalledWith(["held-session"]);
   });
 });
 

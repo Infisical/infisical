@@ -90,7 +90,7 @@ describe("GitHub App delegation", () => {
     const provider = await installation();
     const scope = await provider.resolveScope(credential);
     const retain = vi.fn();
-    await expect(provider.issueToken(scope, retain)).resolves.toMatchObject({ scope, token: "scoped-token" });
+    await expect(provider.issueToken(scope, retain)).resolves.toEqual(expect.any(Date));
     expect(resolveCredentials).toHaveBeenCalledWith({ orgId: "org", projectId: "project", gitHubAppId: "app" });
     expect(scope.repositories).toEqual([{ id: 41, fullName: "example/first" }]);
     expect(http.request).toHaveBeenNthCalledWith(
@@ -152,6 +152,22 @@ describe("GitHub App delegation", () => {
         false
       );
     }
+  });
+
+  it("fails explicitly and revokes the inventory token if the repository count exceeds the page budget", async () => {
+    http.get
+      .mockReset()
+      .mockResolvedValueOnce({ data: approved })
+      .mockResolvedValueOnce({ data: { total_count: 10_001, repositories: repositories.slice(0, 1) } });
+    const provider = await installation();
+
+    await expect(provider.listRepositories()).rejects.toThrow(/repository listing limit exceeded/);
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.get).toHaveBeenLastCalledWith(
+      "https://api.github.com/installation/repositories?per_page=100&page=1",
+      expect.anything()
+    );
+    expect(http.delete).toHaveBeenCalledOnce();
   });
 
   it("revokes the inventory token when the repository list changes between pages", async () => {

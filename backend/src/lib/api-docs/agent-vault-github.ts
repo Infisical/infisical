@@ -14,7 +14,6 @@ export const AGENT_VAULT_GITHUB = {
   accountLogin: "The GitHub username of the user who owns the installation.",
   accountType: "The account type. Agent Vault supports personal installations.",
   installationPermissions: "The permissions GitHub approved for this installation.",
-  repositorySelection: "Whether the installation has access to all repositories or only selected repositories.",
   installationRepositories: "The repositories available to this installation.",
   repository: "A repository available to this installation.",
   repositoryId: "The GitHub ID of the repository.",

@@ -224,7 +224,7 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
     | "revokeForGrants"
     | "revokeForServiceChange"
     | "revokeForRemovedService"
-    | "revokeSessionCredential"
+    | "revokeSessionCredentials"
   >;
   agentVaultAccessBundleDAL: TAgentVaultAccessBundleDALFactory;
   agentVaultServiceDAL: TAgentVaultServiceDALFactory;
@@ -1349,7 +1349,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       );
       return { deleted: deletedBundle, revoked: revokedSessions };
     });
-    await Promise.all(revoked.map((id) => deps.agentVaultGitHubService.revokeSessionCredential(id)));
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
     return deleted;
   };
 
@@ -2660,9 +2660,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       throw err;
     }
 
-    await Promise.all(
-      result.revokedGitHubSessions.map((id) => deps.agentVaultGitHubService.revokeSessionCredential(id))
-    );
+    await deps.agentVaultGitHubService.revokeSessionCredentials(result.revokedGitHubSessions);
     return {
       service: {
         ...projectService(
@@ -2995,7 +2993,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           : [];
       return { deleted: await agentVaultServiceDAL.deleteById(service.id, tx), revoked: revokedSessions };
     });
-    await Promise.all(revoked.map((id) => deps.agentVaultGitHubService.revokeSessionCredential(id)));
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
     return {
       service: {
         ...projectService(
@@ -3266,7 +3264,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           : [];
       return { service: row, revoked: revokedSessions };
     });
-    await Promise.all(revoked.map((id) => deps.agentVaultGitHubService.revokeSessionCredential(id)));
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
 
     const [view] = await $viewServices(rest, [service], { reach: EVERY_SERVICE }, serviceVisibilityOf(permission));
     return { service: view, accessBundle: { id: bundle.id, name: bundle.name } };
@@ -3361,7 +3359,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         );
       }
     });
-    await Promise.all(revokedGitHubSessions.map((id) => deps.agentVaultGitHubService.revokeSessionCredential(id)));
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revokedGitHubSessions);
     return { ...outcome, accessBundleName: bundle.name };
   };
 

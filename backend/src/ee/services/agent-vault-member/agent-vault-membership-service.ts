@@ -49,7 +49,7 @@ import { TAgentVaultMemberDALFactory } from "./agent-vault-member-dal";
 type TAgentVaultMembershipServiceFactoryDep = {
   federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findAvailableActors">;
-  agentVaultGitHubService: Pick<TAgentVaultGitHubService, "revokeForGrants" | "revokeSessionCredential">;
+  agentVaultGitHubService: Pick<TAgentVaultGitHubService, "revokeForGrants" | "revokeSessionCredentials">;
   membershipDAL: Pick<TMembershipDALFactory, "insertMany" | "find" | "transaction" | "delete">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find" | "insertMany" | "delete">;
@@ -884,7 +884,7 @@ export const agentVaultMembershipServiceFactory = ({
       };
     });
 
-    await Promise.all(written.revoked.map((id) => agentVaultGitHubService.revokeSessionCredential(id)));
+    await agentVaultGitHubService.revokeSessionCredentials(written.revoked);
     return { members: written.removed, skipped: written.skipped };
   };
   return {

@@ -71,6 +71,7 @@ func TestAgentVaultService_GitHubApp(t *testing.T) {
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, installation.StatusCode(), installation.Body)
 		require.Len(t, installation.JSON200.Installation.Repositories, 2)
+		require.NotContains(t, string(installation.Body), `"repositorySelection"`)
 		release := p.NewMachineIdentity(t, fixture.WithRoles("member"))
 		reader := p.NewMachineIdentity(t, fixture.WithRoles("member"))
 		bundle, service := gitHubBundle(t, p, conn, release, "release", repoA, "write", 900)

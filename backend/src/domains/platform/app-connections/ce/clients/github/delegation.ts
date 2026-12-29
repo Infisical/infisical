@@ -19,6 +19,8 @@ import { gitHubAppJwtHeaders, requestGitHubInstallationAccessToken, signGitHubAp
 
 const API_URL = "https://api.github.com";
 const TIMEOUT_MS = 10_000;
+const REPOSITORY_PAGE_SIZE = 100;
+const MAX_REPOSITORY_PAGES = 100;
 const personalAccount = z.object({
   type: z.literal("User"),
   id: z.number().int().positive().safe(),
@@ -27,7 +29,6 @@ const personalAccount = z.object({
 const installation = z.object({
   account: personalAccount,
   suspended_at: z.null(),
-  repository_selection: z.enum(["all", "selected"]),
   permissions: z.record(z.string())
 });
 const repositoryPage = z.object({
@@ -69,17 +70,20 @@ const readRepositories = async (token: string, accountId: number) => {
   const repositories: TGitHubDelegationScope["repositories"] = [];
   const seen = new Set<number>();
   let total: number | undefined;
-  for (let page = 1; total === undefined || seen.size < total; page += 1) {
+  for (let page = 1; page <= MAX_REPOSITORY_PAGES; page += 1) {
     // The next page depends on this page's count and ownership checks.
     // eslint-disable-next-line no-await-in-loop
     const data = await githubRequest(() =>
-      safeRequest.get<unknown>(`${API_URL}/installation/repositories?per_page=100&page=${page}`, {
+      safeRequest.get<unknown>(`${API_URL}/installation/repositories?per_page=${REPOSITORY_PAGE_SIZE}&page=${page}`, {
         headers: gitHubAppJwtHeaders(token),
         timeout: TIMEOUT_MS
       })
     );
     const parsed = repositoryPage.safeParse(data);
     if (!parsed.success) throw new ExternalSystemError({ message: "GitHub returned an invalid repository list." });
+    if (parsed.data.total_count > MAX_REPOSITORY_PAGES * REPOSITORY_PAGE_SIZE) {
+      throw new RuleViolationError({ message: "GitHub installation repository listing limit exceeded." });
+    }
     total ??= parsed.data.total_count;
     if (parsed.data.total_count !== total || (!parsed.data.repositories.length && seen.size < total)) {
       throw new RuleViolationError({ message: "GitHub installation repositories changed. Try again." });
@@ -91,11 +95,12 @@ const readRepositories = async (token: string, accountId: number) => {
       seen.add(repository.id);
       repositories.push({ id: repository.id, fullName: repository.full_name });
     }
+    if (seen.size === total) return repositories;
+    if (seen.size > total) {
+      throw new RuleViolationError({ message: "GitHub installation repositories changed. Try again." });
+    }
   }
-  if (seen.size !== total) {
-    throw new RuleViolationError({ message: "GitHub installation repositories changed. Try again." });
-  }
-  return repositories;
+  throw new RuleViolationError({ message: "GitHub installation repository listing limit exceeded." });
 };
 
 export const getGitHubDelegationInstallation = async (
@@ -130,7 +135,7 @@ export const getGitHubDelegationInstallation = async (
   if (!result.success) {
     throw new RuleViolationError({ message: "Select an active personal GitHub App installation." });
   }
-  const { account, permissions: approvedPermissions, repository_selection: repositorySelection } = result.data;
+  const { account, permissions: approvedPermissions } = result.data;
 
   const mint = (
     data:
@@ -216,8 +221,8 @@ export const getGitHubDelegationInstallation = async (
     ) {
       throw new ExternalSystemError({ message: "GitHub installation token did not match the authorized scope." });
     }
-    return { token, expiresAt, scope };
+    return expiresAt;
   };
 
-  return { account, approvedPermissions, repositorySelection, listRepositories, resolveScope, issueToken };
+  return { account, approvedPermissions, listRepositories, resolveScope, issueToken };
 };

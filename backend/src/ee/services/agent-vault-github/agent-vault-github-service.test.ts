@@ -5,13 +5,11 @@ import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 
 import { AgentVaultCredentialType } from "../agent-vault/agent-vault-enums";
+import { agentVaultGitHubDALFactory } from "./agent-vault-github-dal";
 import { agentVaultGitHubServiceFactory } from "./agent-vault-github-service";
 
 const provider = vi.hoisted(() => ({
-  issueToken:
-    vi.fn<
-      (scope: unknown, retain: (token: string, expiresAt: Date) => Promise<void>) => Promise<{ expiresAt: Date }>
-    >(),
+  issueToken: vi.fn<(scope: unknown, retain: (token: string, expiresAt: Date) => Promise<void>) => Promise<Date>>(),
   resolveScope: vi.fn(),
   revokeToken: vi.fn<(token: string) => Promise<void>>()
 }));
@@ -68,16 +66,20 @@ const buildService = () => {
       where: vi.fn().mockReturnThis(),
       whereRaw: vi.fn().mockReturnThis(),
       whereNull: vi.fn().mockReturnThis(),
+      whereIn: vi.fn().mockReturnThis(),
       forUpdate: vi.fn().mockReturnThis(),
       first: table === TableName.Membership ? grant : async () => row,
       insert: async (data: Partial<typeof lease>) => {
         expect(inTransaction).toBe(false);
         await leaseInsert(data);
       },
-      update: async (data: Partial<typeof lease> | { revokedAt: Date }) => {
-        if ("verified" in data) failVerificationCommit();
-        Object.assign(row, data);
-        return [{ id: ID }];
+      update: (data: Partial<typeof lease> | { revokedAt: Date }, returning?: string) => {
+        const apply = async () => {
+          if ("verified" in data) failVerificationCommit();
+          Object.assign(row, data);
+          return [{ id: ID }];
+        };
+        return returning || table !== TableName.AgentVaultSession ? apply() : { returning: apply };
       }
     };
   };
@@ -89,7 +91,7 @@ const buildService = () => {
   const queue = vi.fn().mockResolvedValue(undefined);
   provider.issueToken.mockImplementation(async (_, retain) => {
     await retain("fixture-token", lease.providerExpiresAt);
-    return { expiresAt: lease.providerExpiresAt };
+    return lease.providerExpiresAt;
   });
   provider.revokeToken.mockResolvedValue(undefined);
   const app = { app: AppConnectionProvider.GitHub, orgId: ID, projectId: ID };
@@ -100,7 +102,7 @@ const buildService = () => {
   };
   const service = agentVaultGitHubServiceFactory({
     connectionAccessService,
-    db,
+    agentVaultGitHubDAL: agentVaultGitHubDALFactory(db as never),
     eventEmitter: { emit },
     queueService: { queue },
     kmsDataKeyService: {
@@ -273,9 +275,9 @@ describe("Agent Vault GitHub revocation durability", () => {
       throw new Error("verification transaction failed");
     });
 
-    await expect(service.issueSessionCredential(session as never, ID)).rejects.toThrow(
-      "verification transaction failed"
-    );
+    await expect(service.issueSessionCredential(session as never, ID)).rejects.toMatchObject({
+      error: new Error("verification transaction failed")
+    });
 
     expect(leaseInsert.mock.calls[0]?.[0].encryptedToken).toBeInstanceOf(Buffer);
     expect(lease.verified).toBe(false);
@@ -293,7 +295,7 @@ describe("Agent Vault GitHub revocation durability", () => {
     provider.issueToken.mockImplementationOnce(async (_, retain) => {
       session.revokedAt = new Date();
       await retain("fixture-token", lease.providerExpiresAt);
-      return { expiresAt: lease.providerExpiresAt };
+      return lease.providerExpiresAt;
     });
 
     await expect(service.issueSessionCredential(session as never, ID)).rejects.toThrow("session is no longer active");

@@ -15,7 +15,6 @@ test("GitHub installation lookup normalizes the connection ID and wraps the inst
   const installation = {
     account: { id: 1, login: "example", type: "User" },
     permissions: { contents: "read" },
-    repositorySelection: "selected",
     repositories: [{ id: 42, fullName: "example/repository" }]
   };
   const describeGitHubInstallation = vi.fn().mockResolvedValue(installation);

@@ -3,14 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Knex } from "knex";
 import { z } from "zod";
 
-import {
-  ResourceType,
-  TableName,
-  TAgentVaultGithubLeases,
-  TAgentVaultServices,
-  TAgentVaultSessions,
-  TMemberships
-} from "@app/db/schemas";
+import { TAgentVaultServices, TAgentVaultSessions } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import {
@@ -37,8 +30,8 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { agentVaultGrantScope } from "../agent-vault-grant/agent-vault-grant-fns";
 import { AgentVaultCredentialType } from "../agent-vault/agent-vault-enums";
+import { TAgentVaultGitHubDALFactory } from "./agent-vault-github-dal";
 import {
   assertGitHubServiceDestination,
   boundedGitHubSessionDeadline,
@@ -72,9 +65,35 @@ export const githubSessionSchema = z.object({
 });
 
 type TGitHubSession = z.infer<typeof githubSessionSchema>;
+type TServicePolicySource = Pick<
+  TAgentVaultServices,
+  "id" | "hostPattern" | "credentialType" | "credentialConfig" | "allowedMethods" | "allowedPathPrefixes"
+>;
+
+const keepsServicePolicy = (
+  service: TServicePolicySource,
+  original: TGitHubSession["services"][number],
+  snapshot: TGitHubSession,
+  deadline: Date
+) => {
+  if (
+    service.id !== original.id ||
+    service.hostPattern !== original.host ||
+    service.credentialType !== AgentVaultCredentialType.GitHubApp
+  )
+    return false;
+
+  const credential = GitHubDelegationCredentialSchema.safeParse(service.credentialConfig);
+  return (
+    credential.success &&
+    keepsGitHubScope(credential.data, snapshot.credential) &&
+    Date.parse(snapshot.issuedAt) + credential.data.maxSessionSeconds * 1000 >= deadline.getTime() &&
+    keepsGitHubHttpPolicy(service, original.httpPolicy)
+  );
+};
 type TAgentVaultGitHubDeps = {
   gitHubAppCredentials: TGitHubAppCredentialsSource;
-  db: Knex;
+  agentVaultGitHubDAL: TAgentVaultGitHubDALFactory;
   eventEmitter: TEventEmitter;
   kmsDataKeyService: TKmsDataKeyService;
   queueService: TQueueServiceFactory;
@@ -83,15 +102,9 @@ type TAgentVaultGitHubDeps = {
 
 const GITHUB_REVOCATION_EVENT = "agent-vault.github-token.revoked";
 const githubRevocationEventSchema = z.object({ sessionId: z.string().uuid() });
-const ORPHAN_LEASE_BATCH_SIZE = 1000;
 
 export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
-  const { db, queueService, kmsDataKeyService } = deps;
-  const sessions = (tx = db) => tx<TAgentVaultSessions>(TableName.AgentVaultSession);
-  const ownedSessions = (tx = db) => sessions(tx).whereRaw('("userId" IS NOT NULL OR "identityId" IS NOT NULL)');
-  const activeSessions = (tx: Knex) => ownedSessions(tx).whereNull("revokedAt").where("expiresAt", ">", new Date());
-  const leases = (tx = db) => tx<TAgentVaultGithubLeases>(TableName.AgentVaultGitHubLease);
-  const grants = (tx = db) => tx<TMemberships>(TableName.Membership);
+  const { agentVaultGitHubDAL, queueService, kmsDataKeyService } = deps;
 
   const connect = async (connectionId: string, projectId: string, actor: TActorContext) => {
     const connection = await deps.connectionAccessService.connectForProject<TGitHubConnection>(
@@ -137,7 +150,6 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     return {
       account: provider.account,
       permissions: provider.approvedPermissions,
-      repositorySelection: provider.repositorySelection,
       repositories: await provider.listRepositories()
     };
   };
@@ -164,12 +176,7 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     if (!actor.identityId && !actor.userId)
       throw new ForbiddenRequestError({ message: "GitHub sessions require a user or machine identity." });
     if (!bundleId) throw new ForbiddenRequestError({ message: "GitHub sessions must use a granted access bundle." });
-    const grant = await grants(tx)
-      .where(agentVaultGrantScope(projectId, ResourceType.AgentVaultAccessBundle, bundleId))
-      .where({ scopeOrgId: orgId, isActive: true })
-      .where(actor.identityId ? { actorIdentityId: actor.identityId } : { actorUserId: actor.userId })
-      .forUpdate()
-      .first();
+    const grant = await agentVaultGitHubDAL.lockGrant({ projectId, bundleId, orgId, actor }, tx);
     if (!grant) throw new ForbiddenRequestError({ message: "The actor needs a direct GitHub access bundle grant." });
     const credential = GitHubDelegationCredentialSchema.parse(githubServices[0].credentialConfig);
     let maxSeconds = credential.maxSessionSeconds;
@@ -219,13 +226,13 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     );
 
   const revokeLease = async (sessionId: string, isExpiry = false) => {
-    const lease = await db.transaction(async (tx) => {
-      const session = await ownedSessions(tx).where({ id: sessionId }).forUpdate().first("revokedAt", "expiresAt");
+    const lease = await agentVaultGitHubDAL.transaction(async (tx) => {
+      const session = await agentVaultGitHubDAL.readOwnedSession(sessionId, tx);
       if (session && !session.revokedAt && (!session.expiresAt || session.expiresAt.getTime() > Date.now())) {
         if (isExpiry) throw new Error("Agent Vault GitHub session is still within its deadline");
         return undefined;
       }
-      const credential = await leases(tx).where({ sessionId }).first();
+      const credential = await agentVaultGitHubDAL.readLease({ sessionId }, tx);
       const endedAt = session?.revokedAt ?? session?.expiresAt;
       if (!credential && endedAt && Date.now() - endedAt.getTime() < 120_000) {
         // An in-flight provider request can still return revocation material after a grant is removed.
@@ -243,11 +250,13 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
         const token = cipher.decryptor({ cipherTextBlob: lease.encryptedToken }).toString("utf8");
         await revokeGitHubDelegationToken(token);
       }
-      await leases()
-        .where({ sessionId })
-        .update({ encryptedToken: null, revokedAt: new Date(), lastRevokeFailureAt: null });
+      await agentVaultGitHubDAL.updateLease(sessionId, {
+        encryptedToken: null,
+        revokedAt: new Date(),
+        lastRevokeFailureAt: null
+      });
     } catch {
-      await leases().where({ sessionId }).update({ lastRevokeFailureAt: new Date() });
+      await agentVaultGitHubDAL.updateLease(sessionId, { lastRevokeFailureAt: new Date() });
       throw new Error("Agent Vault GitHub token revocation must be retried");
     }
   };
@@ -266,19 +275,7 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     });
   };
 
-  const pruneClearedOrphanLeases = async () => {
-    const clearedOrphans = leases()
-      .whereNull("encryptedToken")
-      .whereNotExists(
-        sessions()
-          .select("id")
-          .whereRaw("?? = ??", [`${TableName.AgentVaultSession}.id`, `${TableName.AgentVaultGitHubLease}.sessionId`])
-      )
-      .orderBy("sessionId")
-      .limit(ORPHAN_LEASE_BATCH_SIZE)
-      .select("sessionId");
-    await leases().whereIn("sessionId", clearedOrphans).delete();
-  };
+  const revokeSessionCredentials = (sessionIds: string[]) => Promise.all(sessionIds.map(revokeSessionCredential));
 
   const recordRevokedSessions = async (affected: { id: string }[], tx: Knex) => {
     const sessionIds = affected.map(({ id }) => id);
@@ -287,8 +284,8 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
   };
 
   const denySession = (sessionId: string) =>
-    db.transaction(async (tx) => {
-      const revoked = await activeSessions(tx).where({ id: sessionId }).update({ revokedAt: new Date() }, "id");
+    agentVaultGitHubDAL.transaction(async (tx) => {
+      const revoked = await agentVaultGitHubDAL.revokeSessions([sessionId], tx);
       await recordRevokedSessions(revoked, tx);
     });
 
@@ -314,18 +311,7 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
       await revokeLease(data.sessionId, true);
     });
     // PostgreSQL is authoritative for pending credentials. Rebuild queue work after a backend or Redis restart.
-    const pendingLeases = await leases()
-      .leftJoin(
-        TableName.AgentVaultSession,
-        `${TableName.AgentVaultSession}.id`,
-        `${TableName.AgentVaultGitHubLease}.sessionId`
-      )
-      .whereNotNull("encryptedToken")
-      .select<{ sessionId: string; revokedAt: Date | null; expiresAt: Date | null }[]>(
-        `${TableName.AgentVaultGitHubLease}.sessionId`,
-        `${TableName.AgentVaultSession}.revokedAt`,
-        `${TableName.AgentVaultSession}.expiresAt`
-      );
+    const pendingLeases = await agentVaultGitHubDAL.findPendingLeases();
     const ended: string[] = [];
     const pendingExpiries: Promise<unknown>[] = pendingLeases.flatMap(({ sessionId, expiresAt, revokedAt }) => {
       if (expiresAt && !revokedAt && expiresAt.getTime() > Date.now()) return [enqueueExpiry(sessionId, expiresAt)];
@@ -338,57 +324,28 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
 
   const revokeForGrants = async (grantIds: string[], tx: Knex) => {
     if (!grantIds.length) return [];
-    const query = activeSessions(tx).whereRaw("\"githubDelegation\"->>'grantId' = ANY(?::text[])", [grantIds]);
-    const affected = await query.update({ revokedAt: new Date() }, "id");
+    const affected = await agentVaultGitHubDAL.revokeSessionsForGrants(grantIds, tx);
     return recordRevokedSessions(affected, tx);
   };
 
-  const revokeForServiceChange = async (
-    service: Pick<
-      TAgentVaultServices,
-      "id" | "credentialType" | "credentialConfig" | "hostPattern" | "allowedMethods" | "allowedPathPrefixes"
-    >,
-    tx: Knex
-  ) => {
-    const current =
-      service.credentialType === AgentVaultCredentialType.GitHubApp
-        ? GitHubDelegationCredentialSchema.safeParse(service.credentialConfig)
-        : undefined;
-    const candidates = await activeSessions(tx)
-      .whereRaw("\"githubDelegation\"->'services' @> ?::jsonb", [JSON.stringify([{ id: service.id }])])
-      .select("id", "githubDelegation", "expiresAt");
+  const revokeForServiceChange = async (service: TServicePolicySource, tx: Knex) => {
+    const candidates = await agentVaultGitHubDAL.findActiveSessionsWithService(service.id, tx);
     const affected = candidates.filter(({ githubDelegation, expiresAt }) => {
       const original = githubSessionSchema.parse(githubDelegation);
       return (
-        !current?.success ||
-        !original.services.some(
-          ({ id, host, httpPolicy }) =>
-            id === service.id &&
-            host === service.hostPattern &&
-            httpPolicy &&
-            keepsGitHubHttpPolicy(service, httpPolicy)
-        ) ||
-        !keepsGitHubScope(current.data, original.credential) ||
-        !expiresAt ||
-        Date.parse(original.issuedAt) + current.data.maxSessionSeconds * 1000 < expiresAt.getTime()
+        !expiresAt || !original.services.some((policy) => keepsServicePolicy(service, policy, original, expiresAt))
       );
     });
     if (!affected.length) return [];
-    const revoked = await activeSessions(tx)
-      .whereIn(
-        "id",
-        affected.map(({ id }) => id)
-      )
-      .update({ revokedAt: new Date() }, "id");
+    const revoked = await agentVaultGitHubDAL.revokeSessions(
+      affected.map(({ id }) => id),
+      tx
+    );
     return recordRevokedSessions(revoked, tx);
   };
 
   const revokeForRemovedService = async (serviceId: string, tx: Knex, bundleId?: string) => {
-    const query = activeSessions(tx).whereRaw("\"githubDelegation\"->'services' @> ?::jsonb", [
-      JSON.stringify([{ id: serviceId }])
-    ]);
-    if (bundleId) void query.whereRaw("\"githubDelegation\"->>'bundleId' = ?", [bundleId]);
-    const revoked = await query.update({ revokedAt: new Date() }, "id");
+    const revoked = await agentVaultGitHubDAL.revokeSessionsForService(serviceId, bundleId, tx);
     return recordRevokedSessions(revoked, tx);
   };
 
@@ -401,33 +358,34 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     let issuedToken: string | undefined;
     try {
       await enqueueExpiry(session.id, expiresAt);
-      const current = await ownedSessions().where({ id: session.id }).first("revokedAt");
+      const current = await agentVaultGitHubDAL.readOwnedSession(session.id);
       if (!current || current.revokedAt || expiresAt.getTime() <= Date.now()) {
         throw new ForbiddenRequestError({ message: "This GitHub session is no longer active." });
       }
       const cipher = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
       const provider = await getInstallation(snapshot.credential.connectionId, session.projectId, orgId);
       const scope = await provider.resolveScope(snapshot.credential);
-      const token = await provider.issueToken(scope, async (plainText, providerExpiresAt) => {
+      const providerDeadline = await provider.issueToken(scope, async (plainText, providerExpiresAt) => {
         issuedToken = plainText;
         // Retain revocation material independently of the authorization transaction before making it usable.
-        await leases().insert({
+        await agentVaultGitHubDAL.insertLease({
           sessionId: session.id,
           orgId,
           providerExpiresAt,
           encryptedToken: cipher.encryptor({ plainText: Buffer.from(plainText) }).cipherTextBlob
         });
       });
-      const deadline = token.expiresAt < expiresAt ? token.expiresAt : expiresAt;
-      await db.transaction(async (tx) => {
-        const locked = await ownedSessions(tx).where({ id: session.id }).forUpdate().first("revokedAt");
+      const deadline = providerDeadline < expiresAt ? providerDeadline : expiresAt;
+      await agentVaultGitHubDAL.transaction(async (tx) => {
+        const locked = await agentVaultGitHubDAL.readOwnedSession(session.id, tx);
         if (!locked || locked.revokedAt || deadline.getTime() <= Date.now()) {
           throw new ForbiddenRequestError({ message: "This GitHub session is no longer active." });
         }
-        await sessions(tx)
-          .where({ id: session.id })
-          .update({ githubDelegation: { ...snapshot, scope }, expiresAt: deadline });
-        await leases(tx).where({ sessionId: session.id }).update({ verified: true });
+        await agentVaultGitHubDAL.verifyLease(
+          session.id,
+          { githubDelegation: { ...snapshot, scope }, expiresAt: deadline },
+          tx
+        );
       });
       if (deadline < expiresAt) await enqueueExpiry(session.id, deadline);
       return deadline;
@@ -453,30 +411,16 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     }
   };
 
-  const readSessionPolicies = async (
-    session: TAgentVaultSessions,
-    rows: Pick<
-      TAgentVaultServices,
-      "id" | "hostPattern" | "credentialType" | "credentialConfig" | "allowedMethods" | "allowedPathPrefixes"
-    >[]
-  ) => {
+  const readSessionPolicies = async (session: TAgentVaultSessions, rows: TServicePolicySource[]) => {
     if (!session.githubDelegation) return undefined;
     const snapshot = githubSessionSchema.parse(session.githubDelegation);
-    const current = await ownedSessions().where({ id: session.id }).first("revokedAt", "expiresAt");
+    const current = await agentVaultGitHubDAL.readOwnedSession(session.id);
     if (!current?.expiresAt || current.revokedAt || current.expiresAt.getTime() <= Date.now()) return undefined;
-    const currentDeadline = current.expiresAt.getTime();
-    const grant = await grants().where({ id: snapshot.grantId, isActive: true }).first("id");
-    const scopeStillAllowed = snapshot.services.every(({ id, host, httpPolicy }) => {
-      const row = rows.find((service) => service.id === id && service.hostPattern === host);
-      if (row?.credentialType !== AgentVaultCredentialType.GitHubApp || !httpPolicy) return false;
-      const credential = GitHubDelegationCredentialSchema.safeParse(row.credentialConfig);
-      return (
-        credential.success &&
-        keepsGitHubScope(credential.data, snapshot.credential) &&
-        Date.parse(snapshot.issuedAt) + credential.data.maxSessionSeconds * 1000 >= currentDeadline &&
-        keepsGitHubHttpPolicy(row, httpPolicy)
-      );
-    });
+    const deadline = current.expiresAt;
+    const grant = await agentVaultGitHubDAL.hasActiveGrant(snapshot.grantId);
+    const scopeStillAllowed = snapshot.services.every((policy) =>
+      rows.some((row) => keepsServicePolicy(row, policy, snapshot, deadline))
+    );
     if (!grant || !scopeStillAllowed) return undefined;
     return new Map(snapshot.services.map(({ id, httpPolicy }) => [id, httpPolicy]));
   };
@@ -493,7 +437,7 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
       throw new ForbiddenRequestError({ message: "This GitHub session was revoked after its authorization changed." });
     }
 
-    const lease = await leases().where({ sessionId: session.id, verified: true }).first();
+    const lease = await agentVaultGitHubDAL.readLease({ sessionId: session.id, verified: true });
     if (!lease?.encryptedToken || !lease.providerExpiresAt || lease.providerExpiresAt.getTime() <= Date.now())
       return undefined;
     const cipher = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -514,9 +458,10 @@ export const agentVaultGitHubServiceFactory = (deps: TAgentVaultGitHubDeps) => {
     readSessionPolicies,
     readSessionCredential,
     recordSessionRevocation,
-    pruneClearedOrphanLeases,
+    pruneClearedOrphanLeases: agentVaultGitHubDAL.pruneClearedOrphanLeases,
     revocationConsumer,
     revokeSessionCredential,
+    revokeSessionCredentials,
     revokeForGrants,
     revokeForServiceChange,
     revokeForRemovedService,

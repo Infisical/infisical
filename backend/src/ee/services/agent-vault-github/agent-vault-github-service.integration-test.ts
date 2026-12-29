@@ -4,7 +4,7 @@ import { TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { AgentVaultSessionSource } from "../agent-vault/agent-vault-enums";
-import { agentVaultGitHubServiceFactory } from "./agent-vault-github-service";
+import { agentVaultGitHubDALFactory } from "./agent-vault-github-dal";
 
 describe("Agent Vault GitHub lease cleanup", () => {
   const h = setupIntegration({ freshDatabase: true });
@@ -29,16 +29,14 @@ describe("Agent Vault GitHub lease cleanup", () => {
       { sessionId: pendingId, orgId, encryptedToken: Buffer.from("fixture") },
       ...Array.from({ length: 1001 }, () => ({ sessionId: randomUUID(), orgId, encryptedToken: null }))
     ]);
-    const service = agentVaultGitHubServiceFactory({
-      db: h.db
-    } as Parameters<typeof agentVaultGitHubServiceFactory>[0]);
+    const dal = agentVaultGitHubDALFactory(h.db);
 
-    await service.pruneClearedOrphanLeases();
+    await dal.pruneClearedOrphanLeases();
     const firstBatch = await leases().pluck("sessionId");
     expect(firstBatch).toHaveLength(3);
     expect(firstBatch).toEqual(expect.arrayContaining([sessionId, pendingId]));
 
-    await service.pruneClearedOrphanLeases();
+    await dal.pruneClearedOrphanLeases();
     expect(await leases().pluck("sessionId")).toEqual(expect.arrayContaining([sessionId, pendingId]));
     expect(await leases().pluck("sessionId")).toHaveLength(2);
   });

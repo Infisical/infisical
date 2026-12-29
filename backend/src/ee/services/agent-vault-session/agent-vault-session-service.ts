@@ -723,7 +723,13 @@ export const agentVaultSessionServiceFactory = ({
       service: servicesByName.get(name)!,
       position
     }));
-    const assertNoServiceHostConflicts = async (tx?: Knex) => {
+    const selectedBundle = accessBundle ? bundlesByName.get(accessBundle) : undefined;
+    const readBundleServices = (tx?: Knex) =>
+      selectedBundle ? agentVaultServiceDAL.findByAccessBundleId(selectedBundle.id, tx) : Promise.resolve([]);
+    const assertNoServiceHostConflicts = async (
+      bundleServices: Awaited<ReturnType<typeof readBundleServices>>,
+      tx?: Knex
+    ) => {
       if (!orderedServices.length) return;
       const current = tx
         ? await agentVaultServiceDAL.find({ $in: { id: orderedServices.map(({ service }) => service.id) } }, { tx })
@@ -740,11 +746,7 @@ export const agentVaultSessionServiceFactory = ({
         }
         return { ...service, hostPattern: fresh.hostPattern ?? null };
       });
-      const sessionServices = (
-        await Promise.all(
-          accessBundles.map((name) => agentVaultServiceDAL.findByAccessBundleId(bundlesByName.get(name)!.id, tx))
-        )
-      ).flat();
+      const sessionServices = [...bundleServices];
       const throughBundleIds = new Set(sessionServices.map(({ id }) => id));
       freshServices.forEach((service) => {
         const [conflict] = findHostPatternConflicts(
@@ -777,19 +779,16 @@ export const agentVaultSessionServiceFactory = ({
         assertNoOverrideConflicts(preparedInlineServices, overrides);
       }
     };
-    await assertNoServiceHostConflicts();
-
-    // A fast failure only: the check that counts runs again in the transaction, under the lock renames take.
-    const assertNoBundleConflicts = async (tx?: Knex) => {
-      if (!preparedInlineServices.length) return;
-      for (const name of accessBundles) {
-        const bundle = bundlesByName.get(name)!;
-        // eslint-disable-next-line no-await-in-loop
-        const bundleServices = await agentVaultServiceDAL.findByAccessBundleId(bundle.id, tx);
-        assertNoAccessBundleConflicts(preparedInlineServices, { name: bundle.name, services: bundleServices });
+    const assertNoBundleConflicts = (bundleServices: Awaited<ReturnType<typeof readBundleServices>>) => {
+      if (selectedBundle && preparedInlineServices.length) {
+        assertNoAccessBundleConflicts(preparedInlineServices, { name: selectedBundle.name, services: bundleServices });
       }
     };
-    await assertNoBundleConflicts();
+    if (orderedServices.length || preparedInlineServices.length) {
+      const bundleServices = await readBundleServices();
+      await assertNoServiceHostConflicts(bundleServices);
+      assertNoBundleConflicts(bundleServices);
+    }
 
     // Sealed before the transaction: with an external KMS this is a network call, and the transaction stays short.
     // Each value is sealed on its own, the way a project's services keep them, so the two can share one table. An
@@ -865,11 +864,11 @@ export const agentVaultSessionServiceFactory = ({
       await agentVaultSessionDAL.transaction(async (tx) => {
         if (accessBundle || orderedServices.length) {
           await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultServiceNames(projectId)]);
-          await assertNoBundleConflicts(tx);
-          await assertNoServiceHostConflicts(tx);
         }
-        const bundleId = accessBundle ? bundlesByName.get(accessBundle)!.id : undefined;
-        const bundleServices = bundleId ? await agentVaultServiceDAL.findByAccessBundleId(bundleId, tx) : [];
+        const bundleId = selectedBundle?.id;
+        const bundleServices = await readBundleServices(tx);
+        assertNoBundleConflicts(bundleServices);
+        await assertNoServiceHostConflicts(bundleServices, tx);
         const githubServices = [...bundleServices, ...orderedServices.map(({ service }) => service)].filter(
           (service) => service.credentialType === AgentVaultCredentialType.GitHubApp
         );

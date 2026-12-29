@@ -31,6 +31,7 @@ import {
 } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-dal";
 import { agentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { agentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
+import { agentVaultGitHubDALFactory } from "@app/ee/services/agent-vault-github/agent-vault-github-dal";
 import { agentVaultGitHubServiceFactory } from "@app/ee/services/agent-vault-github/agent-vault-github-service";
 import { agentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
@@ -1507,7 +1508,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultGitHubService = agentVaultGitHubServiceFactory({
-    db,
+    agentVaultGitHubDAL: agentVaultGitHubDALFactory(db),
     queueService,
     kmsDataKeyService,
     eventEmitter,

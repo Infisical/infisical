@@ -224,7 +224,7 @@ const buildService = ({
     agentVaultMemberDAL: { findAvailableActors: vi.fn().mockResolvedValue({ members: [], totalCount: 0 }) },
     agentVaultGitHubService: {
       revokeForGrants: vi.fn().mockResolvedValue(["github-session"]),
-      revokeSessionCredential: vi.fn().mockResolvedValue(undefined)
+      revokeSessionCredentials: vi.fn().mockResolvedValue(undefined)
     },
     userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
     identityGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) }
@@ -344,7 +344,7 @@ describe("agentVaultMembership guards", () => {
     await service.revokeProductMembers({ projectId: PROJECT_ID, ...actorIds, ctx });
 
     expect(deps.agentVaultGitHubService.revokeForGrants).toHaveBeenCalledWith(["github-grant"], txs[0]);
-    expect(deps.agentVaultGitHubService.revokeSessionCredential).toHaveBeenCalledWith("github-session");
+    expect(deps.agentVaultGitHubService.revokeSessionCredentials).toHaveBeenCalledWith(["github-session"]);
   });
 
   // A sub-organization reaches one of its parent's groups through a membership of its own, and the group

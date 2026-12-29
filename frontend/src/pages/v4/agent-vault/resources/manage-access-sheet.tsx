@@ -172,10 +172,12 @@ const TARGET_COPY = {
 // The members granted a target and the ones who could be, changed in place. Changes save as they're made.
 export const ManageAccessPanel = ({
   projectId,
-  target
+  target,
+  canAdd = true
 }: {
   projectId: string;
   target: TManageAccessTarget;
+  canAdd?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const copy = TARGET_COPY[target.type];
@@ -208,7 +210,7 @@ export const ManageAccessPanel = ({
     projectId,
     target,
     { actorType, search: searchParam, limit: AVAILABLE_PREVIEW_LIMIT },
-    true
+    canAdd
   );
   const addMembers = resources.useAddGrants(projectId);
   const revokeMembers = resources.useRevokeGrants(projectId);
@@ -400,37 +402,39 @@ export const ManageAccessPanel = ({
             }
           />
         </Stack>
-        <Stack gap={8}>
-          <Heading level={3} size="subsection">
-            {copy.candidatesTitle}
-          </Heading>
-          <DataTable
-            ghost={false}
-            label={`${copy.candidatesLabel} ${target.name}`}
-            rows={candidates}
-            columns={candidateColumns}
-            getRowId={memberKey}
-            rowLabel={memberDisplayName}
-            loading={isAvailableLoading}
-            loadingRows={2}
-            empty={
-              availableError ? (
-                <EmptyState size="sm" media="bare" icon="alert" title={copy.candidatesError} />
-              ) : (
-                (noResults ?? (
-                  <EmptyState size="sm" media="bare" icon="users" title={copy.everyoneHolds} />
-                ))
-              )
-            }
-            end={
-              candidateCount > candidates.length ? (
-                <Meta mono={false}>
-                  {`Showing the first ${AVAILABLE_PREVIEW_LIMIT} of ${candidateCount}. Search to find someone else.`}
-                </Meta>
-              ) : undefined
-            }
-          />
-        </Stack>
+        {canAdd && (
+          <Stack gap={8}>
+            <Heading level={3} size="subsection">
+              {copy.candidatesTitle}
+            </Heading>
+            <DataTable
+              ghost={false}
+              label={`${copy.candidatesLabel} ${target.name}`}
+              rows={candidates}
+              columns={candidateColumns}
+              getRowId={memberKey}
+              rowLabel={memberDisplayName}
+              loading={isAvailableLoading}
+              loadingRows={2}
+              empty={
+                availableError ? (
+                  <EmptyState size="sm" media="bare" icon="alert" title={copy.candidatesError} />
+                ) : (
+                  (noResults ?? (
+                    <EmptyState size="sm" media="bare" icon="users" title={copy.everyoneHolds} />
+                  ))
+                )
+              }
+              end={
+                candidateCount > candidates.length ? (
+                  <Meta mono={false}>
+                    {`Showing the first ${AVAILABLE_PREVIEW_LIMIT} of ${candidateCount}. Search to find someone else.`}
+                  </Meta>
+                ) : undefined
+              }
+            />
+          </Stack>
+        )}
       </Stack>
       <AlertDialog
         open={Boolean(revoking)}

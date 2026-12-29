@@ -107,7 +107,6 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
                 })
                 .describe(AGENT_VAULT_GITHUB.account),
               permissions: z.record(z.string()).describe(AGENT_VAULT_GITHUB.installationPermissions),
-              repositorySelection: z.enum(["selected", "all"]).describe(AGENT_VAULT_GITHUB.repositorySelection),
               repositories: z
                 .array(
                   z

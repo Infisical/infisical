@@ -326,6 +326,9 @@ const buildMintWithServices = ({
   const lockBundleServices = vi.fn(async (bundleId: string) =>
     (bundleServicesOnPrimary[bundleId] ?? []).filter(({ id }) => !deletedOnPrimary.includes(id))
   );
+  const findBundleServices = vi.fn(
+    async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
+  );
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ raw: vi.fn() })),
@@ -344,9 +347,7 @@ const buildMintWithServices = ({
           .map((entry) => ({ type: AgentVaultServiceType.Http, description: null, ...entry }))
       ),
       lockByAccessBundleId: lockBundleServices,
-      findByAccessBundleId: vi.fn(
-        async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
-      ),
+      findByAccessBundleId: findBundleServices,
       findCatalogByNames: vi.fn(async ({ names }: { names: string[] }) =>
         catalog
           .filter((entry) => names.includes(entry.name))
@@ -367,7 +368,7 @@ const buildMintWithServices = ({
     }),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
-  return { service, insertListedServices, findServiceOverrides, lockBundle, lockBundleServices };
+  return { service, insertListedServices, findServiceOverrides, lockBundle, lockBundleServices, findBundleServices };
 };
 
 const mintWith = (
@@ -514,6 +515,32 @@ describe("mintSession, services listed by name", () => {
       "The services 'github' and 'gh-proxy' both cover api.github.com:443, so one session can't carry both."
     );
     expect(insertListedServices).not.toHaveBeenCalled();
+  });
+
+  test("shares bundle service reads across the preflight and transactional checks without changing the bundle rows", async () => {
+    const held = [{ id: "svc-status", name: "status", hostPattern: "status.example.com" }];
+    const { service, findBundleServices } = buildMintWithServices({
+      isAdmin: true,
+      bundles: [{ id: "bundle-1", name: "engineering" }],
+      bundleServices: { "bundle-1": held }
+    });
+
+    await expect(
+      service.mintSession({
+        projectId: PROJECT_ID,
+        ctx,
+        accessBundle: "engineering",
+        services: ["github", inline("scratch.example.com", "scratch")],
+        actorName: "Ana Silva",
+        actorEmail: null,
+        label: null
+      })
+    ).resolves.toBeDefined();
+
+    expect(findBundleServices).toHaveBeenCalledTimes(2);
+    expect(findBundleServices).toHaveBeenNthCalledWith(1, "bundle-1", undefined);
+    expect(findBundleServices).toHaveBeenNthCalledWith(2, "bundle-1", expect.any(Object));
+    expect(held).toEqual([{ id: "svc-status", name: "status", hostPattern: "status.example.com" }]);
   });
 
   test("refuses a service deleted since the catalog read with the same 400 as an unknown name", async () => {
