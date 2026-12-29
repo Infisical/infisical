@@ -3067,12 +3067,6 @@ const (
 	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountTypeUser DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType = "User"
 )
 
-// Defines values for DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection.
-const (
-	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelectionAll      DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection = "all"
-	DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelectionSelected DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection = "selected"
-)
-
 // Defines values for UpdateAgentVaultServiceJSONBody0AllowedMethods.
 const (
 	UpdateAgentVaultServiceJSONBody0AllowedMethodsDELETE  UpdateAgentVaultServiceJSONBody0AllowedMethods = "DELETE"
@@ -38004,9 +37998,6 @@ type DescribeAgentVaultGitHubInstallationParams struct {
 
 // DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType defines parameters for DescribeAgentVaultGitHubInstallation.
 type DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationAccountType string
-
-// DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection defines parameters for DescribeAgentVaultGitHubInstallation.
-type DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection string
 
 // UpdateAgentVaultServiceJSONBody defines parameters for UpdateAgentVaultService.
 type UpdateAgentVaultServiceJSONBody struct {
@@ -148185,9 +148176,6 @@ type DescribeAgentVaultGitHubInstallationResponse struct {
 				// Id The GitHub ID of the repository.
 				Id float32 `json:"id"`
 			} `json:"repositories"`
-
-			// RepositorySelection Whether the installation has access to all repositories or only selected repositories.
-			RepositorySelection DescribeAgentVaultGitHubInstallation200JSONResponseBodyInstallationRepositorySelection `json:"repositorySelection"`
 		} `json:"installation"`
 	}
 }
