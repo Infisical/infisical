@@ -2,6 +2,7 @@ import Redis from "ioredis";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
+import { getTlsServerNameOptions } from "@app/lib/tls";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -34,7 +35,8 @@ export class RedisClient {
         ...(credentials.sslEnabled && {
           tls: {
             rejectUnauthorized: credentials.sslRejectUnauthorized,
-            ca: credentials.sslCertificate
+            ca: credentials.sslCertificate,
+            ...getTlsServerNameOptions(credentials.host)
           }
         })
       });
