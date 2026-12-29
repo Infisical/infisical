@@ -181,8 +181,7 @@ export const registerCmekCryptoRouter = async (
           type: EventType.CMEK_SIGN,
           metadata: {
             keyId: inputKeyId,
-            signingAlgorithm,
-            signature: result.signature
+            signingAlgorithm
           }
         }
       });
@@ -243,8 +242,7 @@ export const registerCmekCryptoRouter = async (
           metadata: {
             keyId,
             signatureValid: result.signatureValid,
-            signingAlgorithm,
-            signature
+            signingAlgorithm
           }
         }
       });
@@ -299,8 +297,7 @@ export const registerCmekCryptoRouter = async (
           type: EventType.CMEK_GENERATE_MAC,
           metadata: {
             keyId,
-            macAlgorithm: result.macAlgorithm,
-            mac: result.mac
+            macAlgorithm: result.macAlgorithm
           }
         }
       });
@@ -358,7 +355,6 @@ export const registerCmekCryptoRouter = async (
           metadata: {
             keyId,
             macAlgorithm: result.macAlgorithm,
-            mac,
             macValid: result.macValid
           }
         }

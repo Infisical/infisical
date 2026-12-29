@@ -134,7 +134,6 @@ export interface CmekSignEvent {
   metadata: {
     keyId: string;
     signingAlgorithm: SigningAlgorithm;
-    signature: string;
   };
 }
 
@@ -143,7 +142,6 @@ export interface CmekVerifyEvent {
   metadata: {
     keyId: string;
     signingAlgorithm: SigningAlgorithm;
-    signature: string;
     signatureValid: boolean;
   };
 }
@@ -153,7 +151,6 @@ export interface CmekGenerateMacEvent {
   metadata: {
     keyId: string;
     macAlgorithm: HmacAlgorithm;
-    mac: string;
   };
 }
 
@@ -162,7 +159,6 @@ export interface CmekVerifyMacEvent {
   metadata: {
     keyId: string;
     macAlgorithm: HmacAlgorithm;
-    mac: string;
     macValid: boolean;
   };
 }

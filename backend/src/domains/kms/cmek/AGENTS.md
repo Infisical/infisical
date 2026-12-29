@@ -10,6 +10,8 @@ signing, MACs and key encapsulation with them. Owns no table: keys are KMS Core'
 - **The permission is checked before the key's state.** `authorizeKeyAction` looks at `mustBeEnabled` last, and code that
   checks a permission itself calls `assertEnabled` after it, so nobody else learns that a key exists and is disabled.
 - **Key material and key encapsulation read the primary**, because a key is often used right after it is created.
+- **Audit events never hold a signature, a MAC or data**, only the key, the algorithm and whether a check passed: people
+  who read audit logs may not be allowed to use the key.
 - **A duplicate name** is a unique violation KMS Core lets through. This domain words it: a 400 on create and update, an
   entry in `errors` on bulk import, which never fails as a whole for one key.
 

@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: KMS audit logs no longer include signatures and MACs
+description: New cmek-sign and cmek-verify audit log events no longer have signature in their metadata, and new cmek-generate-mac and cmek-verify-mac events no longer have mac. Existing entries keep the values.
+action: Before upgrading, update any script or audit log stream consumer that reads these fields.
