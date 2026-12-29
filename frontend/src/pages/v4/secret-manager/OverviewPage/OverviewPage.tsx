@@ -158,6 +158,7 @@ import {
   withPending
 } from "./secrets/batch/pending";
 import { commitLabel, ReviewSheet } from "./secrets/batch/review-sheet";
+import { isSaveShortcut } from "./secrets/batch/save-shortcut";
 import {
   changeKey,
   type UnsavedChange,
@@ -1671,6 +1672,34 @@ const OverviewPageContent = () => {
     if (updates.length) setSaveStage({ stage: "lookup", changes: updates, message });
     else saveUnsaved(message);
   };
+  const commitFromShortcut = useEffectEvent(async () => {
+    if (!single) {
+      if (unsavedEdits.changes().length) startSave("");
+      return;
+    }
+    if (await hasUnsettledEdit(openEdits)) return;
+    const drafts = pendingIn(pendingRef.current, { project, environment: activeEnvironment, path });
+    if (!drafts.length) return;
+    if (writeBlock) report(writeBlock, "bad");
+    else savePending(drafts, "");
+  });
+  const handleSaveShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!isSaveShortcut(event) || event.defaultPrevented) return;
+    const inOverlay = (event.target as Element | null)?.closest?.(
+      '[role="dialog"], [role="alertdialog"]'
+    );
+    if (inOverlay) return;
+    const hasWork = single
+      ? pendingHere.length > 0 || openEdits.size > 0
+      : unsavedEdits.changes().length > 0 || openEdits.size > 0;
+    if (!hasWork) return;
+    event.preventDefault();
+    commitFromShortcut();
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", handleSaveShortcut);
+    return () => window.removeEventListener("keydown", handleSaveShortcut);
+  }, []);
   const trackDiscard = (kinds: ("secret" | "folder")[], source: "row" | "bulk") => {
     if (!kinds.length) return;
     overviewAnalytics.flow(
