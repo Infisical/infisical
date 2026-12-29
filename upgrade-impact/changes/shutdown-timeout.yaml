@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Infisical exits 25 seconds after it is told to stop
+description: After SIGTERM or SIGINT, Infisical now exits after 25 seconds even if a request or job is still running. The previous version waited without a limit, until the platform killed it.
+action: If you gave Infisical a longer stop grace period so that long jobs can finish, set SHUTDOWN_TIMEOUT to a few seconds less than that period.

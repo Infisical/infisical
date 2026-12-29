@@ -66,6 +66,12 @@ Infisical reads all of its configuration from environment variables. For a minim
   - An interface IP address, such as `192.168.1.100`
 </ParamField>
 
+<ParamField query="SHUTDOWN_TIMEOUT" type="string" default="25s" optional>
+  How long Infisical can take to finish running requests and jobs after it is told to stop, as a
+  duration such as `25s` or `10m`. After that it exits anyway. Keep it a few seconds below the time
+  your platform waits before it kills the process, such as `terminationGracePeriodSeconds` in Kubernetes.
+</ParamField>
+
 <ParamField query="HTTPS_ENABLED" type="bool" default="false" optional>
   Set to `true` to mark session cookies as secure, so browsers send them only over HTTPS. Set it
   only when users reach Infisical over HTTPS, or they can't stay logged in.
