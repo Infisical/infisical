@@ -1,5 +1,5 @@
 // Package issuer is the signing half of a fake certificate authority: a self-signed
-// root that signs the CSRs a fake CA's API receives.
+// root and the intermediates under it that sign the CSRs a fake CA's API receives.
 package issuer
 
 import (
@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// CA is a root that signs leaves.
+// CA is a root or intermediate that signs leaves.
 type CA struct {
 	key  *ecdsa.PrivateKey
 	Cert *x509.Certificate
@@ -40,6 +40,33 @@ func New(commonName string) *CA {
 		IsCA:                  true,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		panic(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		panic(err)
+	}
+	return &CA{key: key, Cert: cert}
+}
+
+// NewIntermediate creates a CA named commonName that parent signs, valid for as long as
+// parent, with its own key to sign leaves.
+func NewIntermediate(parent *CA, commonName string) *CA {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(2),
+		Subject:               pkix.Name{CommonName: commonName},
+		NotBefore:             parent.Cert.NotBefore,
+		NotAfter:              parent.Cert.NotAfter,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := parent.Create(tmpl, &key.PublicKey)
 	if err != nil {
 		panic(err)
 	}
