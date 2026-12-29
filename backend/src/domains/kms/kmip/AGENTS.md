@@ -26,7 +26,7 @@ It never imports CMEK: both sit on KMS Core and the KMS domain's permission serv
   transaction. Login audits have no request actor, so they go on `actorContextService.system({ orgId })` and never fail
   the login.
 - **`KmipReadService` checks no permission.** The auth plugin reads a token's server through `kmipRead`, and org product
-  stats count clients with it.
+  stats count clients with it. The token lookup reads the primary, or a revoked token would work during replica lag.
 - **Declared reader** outside the domain, until its owner migrates: `services/telemetry/telemetry-dal.ts` counts
   `kmip_clients` across the instance. Add no others.
 - **Declared cross-domain reads** in `KmipClientStore`: joins to `projects` and `organizations` for the client's org and

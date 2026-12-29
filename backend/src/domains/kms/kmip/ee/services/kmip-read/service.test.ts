@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectType } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { KmipClient } from "../../models/kmip-client";
@@ -26,6 +27,19 @@ describe("KmipReadService.getServerForToken", () => {
 
     // Assert
     expect(found).toEqual({ id, orgId, tokenVersion: 3 });
+  });
+
+  test("should read the primary, so a revoked token stops working at once", async () => {
+    // Setup
+    const { kmipReadService, kmipServerStore } = setup();
+    const { id, orgId } = KmipServer.create({ orgId: randomUUID(), name: "kmip", hostnamesOrIps: "" });
+    const findInOrg = vi.spyOn(kmipServerStore, "findInOrg");
+
+    // Action
+    await kmipReadService.getServerForToken({ kmipServerId: id, orgId }).catch(() => undefined);
+
+    // Assert
+    expect(findInOrg).toHaveBeenCalledExactlyOnceWith({ id, orgId }, { readFrom: ReadFrom.Primary });
   });
 
   test("should refuse an unknown or another org's server as not found", async () => {

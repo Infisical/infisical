@@ -1,3 +1,5 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
+
 import { TKmipClientStore, TKmipServerStore } from "../dependencies";
 import { loadKmipServer } from "../helpers/load-kmip-server";
 
@@ -19,7 +21,12 @@ export class KmipReadService implements TKmipReadService {
   ) {}
 
   async getServerForToken({ kmipServerId, orgId }: { kmipServerId: string; orgId: string }) {
-    const kmipServer = await loadKmipServer(this.kmipServerStore, { id: kmipServerId, orgId });
+    // A lagging replica would keep accepting a token after its server's access was revoked.
+    const kmipServer = await loadKmipServer(
+      this.kmipServerStore,
+      { id: kmipServerId, orgId },
+      { readFrom: ReadFrom.Primary }
+    );
     return { id: kmipServer.id, orgId: kmipServer.orgId, tokenVersion: kmipServer.tokenVersion };
   }
 
