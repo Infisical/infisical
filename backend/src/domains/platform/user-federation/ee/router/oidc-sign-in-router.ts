@@ -19,11 +19,15 @@ import {
   buildOidcAuthorizationRedirect,
   exchangeOidcCallback,
   hasAuthorizationResponse,
-  isOidcProtocolFailure
+  isOidcProtocolFailure,
+  isTemporaryProviderFailure
 } from "./helpers/oidc-auth-flow";
 import {
+  adoptLegacySessionCookie,
   consumeOidcFailureMessages,
   expiredOidcSessionError,
+  OIDC_SESSION_COOKIE,
+  oidcProviderUnavailableError,
   readOidcAuthRequest,
   readPendingOidcContext,
   saveOidcFailureMessage,
@@ -143,10 +147,12 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
     ttl: 600
   });
 
+  // Must be added before the session plugin, whose own onRequest hook reads the cookie.
+  server.addHook("onRequest", adoptLegacySessionCookie);
   await server.register(fastifySession, {
     secret: server.cookieSigningKey,
     store: redisStore,
-    cookieName: "oidc-session",
+    cookieName: OIDC_SESSION_COOKIE,
     saveUninitialized: false,
     cookie: {
       secure: appCfg.HTTPS_ENABLED,
@@ -233,6 +239,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
       try {
         tokenSet = await exchangeOidcCallback({ client, callbackParams, authRequest });
       } catch (error) {
+        if (isTemporaryProviderFailure(error)) throw oidcProviderUnavailableError(error);
         if (isOidcProtocolFailure(error)) {
           await saveOidcFailureMessage(req.session, issuer, error.message);
           return res.redirect("/api/v1/sso/oidc/login/error");

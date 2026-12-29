@@ -5,7 +5,7 @@ import { AddressInfo } from "node:net";
 import cookie from "@fastify/cookie";
 import Fastify, { FastifyInstance } from "fastify";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { Issuer } from "openid-client";
+import { custom, Issuer } from "openid-client";
 
 import { ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { fastifyErrHandler } from "@app/server/plugins/error-handler";
@@ -51,19 +51,27 @@ type TStoredSession = {
 
 type TIdp = {
   url: string;
-  tokenFailures: { remaining: number; body: string };
+  tokenFailures: { remaining: number; status: number; contentType: string; body: string; hangs: boolean };
   codes: Map<string, { challenge?: string }>;
   close: () => Promise<void>;
 };
 
 const startIdp = async (privateKey: CryptoKey, jwk: object): Promise<TIdp> => {
   const codes = new Map<string, { challenge?: string }>();
-  const tokenFailures = { remaining: 0, body: "<html>maintenance</html>" };
+  const tokenFailures = {
+    remaining: 0,
+    status: 200,
+    contentType: "text/html",
+    body: "<html>maintenance</html>",
+    hangs: false
+  };
   let url = "";
   const respondToToken = async (body: string, res: http.ServerResponse) => {
     if (tokenFailures.remaining > 0) {
       tokenFailures.remaining -= 1;
-      res.setHeader("content-type", "text/html");
+      if (tokenFailures.hangs) return;
+      res.statusCode = tokenFailures.status;
+      res.setHeader("content-type", tokenFailures.contentType);
       res.end(tokenFailures.body);
       return;
     }
@@ -165,6 +173,7 @@ describe("OIDC sign-in router", () => {
       response_types: ["code"],
       id_token_signed_response_alg: "RS256"
     });
+    client[custom.http_options] = () => ({ timeout: 500 });
     signIn = vi.fn().mockResolvedValue({
       result: ProviderAuthResult.SESSION,
       tokens: { access: "access-token", refresh: "refresh-token" },
@@ -287,6 +296,43 @@ describe("OIDC sign-in router", () => {
     expect(storedSessions()).toHaveLength(0);
   });
 
+  test.each([
+    { failure: "an HTML 503", response: { status: 503 } },
+    { failure: "an empty 502", response: { status: 502, body: "" } },
+    { failure: "a 429", response: { status: 429 } },
+    {
+      failure: "temporarily_unavailable",
+      response: { status: 400, contentType: "application/json", body: '{"error":"temporarily_unavailable"}' }
+    },
+    { failure: "no answer before the timeout", response: { hangs: true } }
+  ])("callback can be retried when the token request got $failure", async ({ response }) => {
+    const { cookies, code, state } = await startLogin();
+    Object.assign(idp.tokenFailures, { remaining: 1, ...response });
+
+    const failed = await callback(cookies, code, state);
+    const retried = await callback(cookies, code, state);
+
+    expect(failed.statusCode).toBe(500);
+    expect(failed.json<{ message: string }>().message).toContain("identity provider is temporarily unavailable");
+    expect(retried.statusCode).toBe(302);
+    expect(retried.headers.location).toContain("/login/select-organization");
+    expect(storedSessions()).toHaveLength(0);
+  });
+
+  test("callback ends the login when the identity provider refused it", async () => {
+    const { cookies, state } = await startLogin();
+
+    const refused = await app.inject({
+      method: "GET",
+      url: `/api/v1/sso/oidc/callback?error=access_denied&state=${state}`,
+      headers: { cookie: cookies }
+    });
+
+    expect(refused.statusCode).toBe(302);
+    expect(refused.headers.location).toBe("/api/v1/sso/oidc/login/error");
+    expect(storedSessions()[0].session.oidcAuthRequest).toBeUndefined();
+  });
+
   test("callback after the login completed is refused with a message to start again", async () => {
     const { cookies, code, state } = await startLogin();
     await callback(cookies, code, state);
@@ -327,7 +373,7 @@ describe("OIDC sign-in router", () => {
     expect(storedSessions()).toHaveLength(0);
   });
 
-  test("callback completes a login that an earlier version stored under the issuer host key", async () => {
+  test("callback completes a login an earlier version started, with its cookie name and issuer host key", async () => {
     const { cookies, code, state } = await startLogin();
     const [{ key, session }] = storedSessions();
     const { oidcAuthRequest } = session;
@@ -339,7 +385,7 @@ describe("OIDC sign-in router", () => {
     };
     redis.data.set(key, JSON.stringify(session));
 
-    const res = await callback(cookies, code, state);
+    const res = await callback(cookies.replace("oidc-session=", "sessionId="), code, state);
 
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toContain("/login/select-organization");

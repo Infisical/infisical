@@ -1,6 +1,9 @@
 import { FastifyRequest } from "fastify";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
+
+export const OIDC_SESSION_COOKIE = "oidc-session";
+const LEGACY_SESSION_COOKIE = "sessionId";
 
 export type TOidcSession = FastifyRequest["session"];
 
@@ -32,6 +35,20 @@ export const EXPIRED_OIDC_SESSION_MESSAGE =
   "Your OIDC login session has expired or was not started. Start the login again.";
 
 export const expiredOidcSessionError = () => new RuleViolationError({ message: EXPIRED_OIDC_SESSION_MESSAGE });
+
+export const oidcProviderUnavailableError = (cause: Error) =>
+  new ExternalSystemError({
+    name: "OidcProviderUnavailable",
+    message:
+      "Your identity provider is temporarily unavailable. Refresh this page to try again, or start the login again.",
+    cause
+  });
+
+// A login started on a pod of the previous release comes back with only that release's cookie.
+export const adoptLegacySessionCookie = async (req: FastifyRequest) => {
+  const legacySessionId = req.cookies[LEGACY_SESSION_COOKIE];
+  if (!req.cookies[OIDC_SESSION_COOKIE] && legacySessionId) req.cookies[OIDC_SESSION_COOKIE] = legacySessionId;
+};
 
 const legacyKeyFor = (issuer: string) => {
   try {

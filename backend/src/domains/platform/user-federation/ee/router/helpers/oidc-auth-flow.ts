@@ -61,6 +61,14 @@ export const exchangeOidcCallback = ({
   });
 };
 
+export const isTemporaryProviderFailure = (error: unknown): error is Error => {
+  // openid-client gives a timeout no code or response, so its message is the only way to recognize one.
+  if (error instanceof errors.RPError) return error.message.startsWith("outgoing request timed out");
+  if (!(error instanceof errors.OPError) || !error.response) return false;
+  const { statusCode = 0 } = error.response;
+  return statusCode >= 500 || statusCode === 429 || error.error === "temporarily_unavailable";
+};
+
 export const isOidcProtocolFailure = (error: unknown): error is Error => {
   if (error instanceof errors.RPError) return true;
   if (error instanceof errors.OPError) {
