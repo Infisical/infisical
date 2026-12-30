@@ -181,7 +181,7 @@ Please report any security problems to us before disclosing them publicly. For c
 
 ## Contributing
 
-We welcome bug reports, feature requests, and feedback. We no longer accept external pull requests. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the reasons and the best ways to contribute.
+We welcome bug reports, feature requests, and feedback. We no longer accept external pull requests. See our [contributing guide](https://infisical.com/docs/contributing/getting-started/overview) for the reasons and how you can contribute.
 
 Have a question? Join our <a href="https://community.infisical.com/">community</a> and ask us there.
 

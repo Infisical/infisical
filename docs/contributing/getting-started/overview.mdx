@@ -5,36 +5,30 @@ sidebarTitle: "Contributing"
 icon: "git-pull-request"
 ---
 
-Infisical is open source, and we welcome bug reports, feature requests, and feedback. We don't accept external pull requests. Our [contributing policy](https://github.com/Infisical/infisical/blob/main/CONTRIBUTING.md) explains the reasons for this decision.
+We welcome bug reports, feature requests, and feedback from the community. If something isn't working as expected or there's a way Infisical could better support your workflow, we'd love to hear about it.
 
-<Columns cols={2}>
-  <Card title="Code of Conduct" icon="handshake" href="/contributing/getting-started/code-of-conduct">
-    The standards of behavior for everyone in the Infisical community.
-  </Card>
-  <Card title="Platform" icon="code" href="/contributing/platform/developing">
-    Run Infisical locally and learn how the backend is organized.
-  </Card>
-</Columns>
+Given the sensitive nature of what Infisical protects, we've made the decision to keep code contributions internal to the Infisical team. We no longer accept external pull requests.
 
-## Ways to contribute
+## Why we made this decision
 
-Before you open an issue or a discussion, search the existing ones to check that nobody has already reported the same thing.
+Infisical manages secrets, credentials, and privileged access to critical infrastructure. Even seemingly minor changes to our codebase can have significant security implications.
 
-- **Bug reports:** [Open an issue](https://github.com/Infisical/infisical/issues/new/choose) with steps to reproduce the problem, the expected and actual behavior, and your environment and Infisical version
-- **Feature requests:** [Start a discussion](https://github.com/Infisical/infisical/discussions/new?category=feature-request) that explains your use case and how the feature would help
-- **Documentation:** [Open an issue](https://github.com/Infisical/infisical/issues/new/choose) with a link to the page and a description of the problem
+AI has brought the cost of generating and submitting code changes to virtually any open source repository close to zero. The time and expertise required to thoroughly review and validate those changes, however, remain largely unchanged.
 
-If you've found the root cause of a bug or have a solution in mind, include it in the issue.
+A malicious change can be deliberately concealed within an otherwise legitimate pull request. Even with a rigorous review process, overlooking a single such change could have far-reaching consequences for the teams and organizations that rely on Infisical. Given what's at stake, we've chosen to eliminate that risk by no longer accepting external pull requests.
 
-<Warning>
-  Don't open a public issue for a security vulnerability. Report it privately
-  through our [vulnerability disclosure
-  policy](https://infisical.com/vulnerability-disclosure).
-</Warning>
+## How you can contribute
+
+- **Bug reports:** [Open an issue](https://github.com/Infisical/infisical/issues/new/choose) with steps to reproduce the problem, expected and actual behavior, and details about your environment and Infisical version
+- **Feature requests:** [Start a discussion](https://github.com/Infisical/infisical/discussions/new?category=feature-request) explaining your use case, the limitations you're running into, and how the proposed feature would help
+- **Documentation:** [Open an issue](https://github.com/Infisical/infisical/issues/new/choose) with a link to the relevant page and a description of what's incorrect, unclear, or missing
+- **Security vulnerabilities:** Please report these privately through our [vulnerability disclosure policy](https://infisical.com/vulnerability-disclosure) (don't open a public issue)
+
+A well-documented issue is one of the most valuable contributions you can make. If you've already identified the root cause or have a solution in mind, sharing those details can help us address the problem much faster.
 
 ## Source code
 
-The [Infisical platform](https://github.com/Infisical/infisical) and each SDK have their own repository:
+The [Infisical platform](https://github.com/Infisical/infisical) and each SDK have their own repository. If a problem is in an SDK, open the issue in that SDK's repository:
 
 - [Node.js SDK](https://github.com/Infisical/node-sdk-v2)
 - [Python SDK](https://github.com/Infisical/python-sdk-official)
@@ -50,3 +44,14 @@ The [Infisical platform](https://github.com/Infisical/infisical) and each SDK ha
 Most of Infisical's code is under the MIT license, though some paid feature restrictions are covered by a proprietary license.
 
 Any third party components incorporated into our code are licensed under the original license provided by the applicable component owner.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Code of Conduct" icon="handshake" href="/contributing/getting-started/code-of-conduct">
+    The standards of behavior for everyone in the Infisical community.
+  </Card>
+  <Card title="Local development" icon="code" href="/contributing/platform/developing">
+    Run the Infisical platform on your own machine.
+  </Card>
+</Columns>
