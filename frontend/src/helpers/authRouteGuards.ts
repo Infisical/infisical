@@ -333,7 +333,15 @@ export const acceptSignupInvite = async ({
   context: TAuthRouteContext;
   search: z.infer<typeof SignupInvitePageQueryParamsSchema>;
 }) => {
-  const email = decodeURIComponent(search.to).trim();
+  let email: string;
+  try {
+    email = decodeURIComponent(search.to).trim();
+  } catch {
+    return {
+      inviteEmail: search.to,
+      error: "This invitation link is invalid or has expired."
+    };
+  }
   const { token, organization_id: organizationId } = search;
 
   // Check if user is already logged in
@@ -380,7 +388,7 @@ export const acceptSignupInvite = async ({
     throw redirect({ to: "/login" });
   } catch (error: unknown) {
     // Re-throw redirects
-    if (typeof error === "object" && error !== null && "to" in error) throw error;
+    if (isRedirect(error)) throw error;
 
     // "Already a member" — redirect appropriately
     const message =
