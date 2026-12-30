@@ -1,6 +1,6 @@
 # Local SSO Development (OIDC, SAML, SCIM, LDAP)
 
-This guide is for **contributors** who want to test Infisical's SSO flows against an
+This guide is for **developers** who want to test Infisical's SSO flows against an
 identity provider running locally in Docker. It covers the dev containers that ship
 with `docker-compose.dev.yml`, their default credentials, what to enter in Infisical,
 and how everything is pre-seeded so you can log in within a couple of minutes.

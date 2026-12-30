@@ -1,65 +1,58 @@
 ---
-title: "Contributing"
-description: "How to propose, build, and submit changes to Infisical."
+title: "Contributing to Infisical"
+description: "Report bugs, request features, and share feedback on Infisical."
 sidebarTitle: "Contributing"
 icon: "git-pull-request"
 ---
 
-Infisical is open source, and contributions are welcome. This section covers how we work together and how to get the platform running locally.
+We welcome bug reports, feature requests, and feedback from the community. If something isn't working as expected or there's a way Infisical could better support your workflow, we'd love to hear about it.
 
-<Columns cols={2}>
-  <Card title="Getting started" icon="handshake" href="/contributing/getting-started/code-of-conduct">
-    The code of conduct we hold each other to, and how to open a pull request.
-  </Card>
-  <Card title="Platform" icon="code" href="/contributing/platform/developing">
-    Run Infisical locally, and the guides for working on the backend.
-  </Card>
-</Columns>
+Given the sensitive nature of what Infisical protects, we've made the decision to keep code contributions internal to the Infisical team. We no longer accept external pull requests.
 
-## Code-bases
+## Why we made this decision
 
-Infisical has two major code-bases. One for the platform code, and one for SDKs. The contribution process has some key differences between the two, so we've split the documentation into two sections:
+Infisical manages secrets, credentials, and privileged access to critical infrastructure. Even seemingly minor changes to our codebase can have significant security implications.
 
-- The [Infisical Platform](https://github.com/Infisical/infisical), the Infisical platform itself.
-- The <b>Infisical SDKs</b>, please refer to each individual SDK repositories for more information.
-  - [Node.js SDK](https://github.com/Infisical/node-sdk-v2)
-  - [Python SDK](https://github.com/Infisical/python-sdk-official)
-  - [Java SDK](https://github.com/Infisical/java-sdk)
-  - [.NET SDK](https://github.com/Infisical/infisical-dotnet-sdk)
-  - [Go SDK](https://github.com/Infisical/go-sdk)
-  - [C++ SDK](https://github.com/Infisical/infisical-cpp-sdk)
-  - [PHP SDK](https://github.com/Infisical/php-sdk)
-  - [Rust SDK](https://github.com/Infisical/rust-sdk)
+AI has brought the cost of generating and submitting code changes to virtually any open source repository close to zero. The time and expertise required to thoroughly review and validate those changes, however, remain largely unchanged.
 
-## Community
+A malicious change can be deliberately concealed within an otherwise legitimate pull request. Even with a rigorous review process, overlooking a single such change could have far-reaching consequences for the teams and organizations that rely on Infisical. Given what's at stake, we've chosen to eliminate that risk by no longer accepting external pull requests.
 
-We're building an inclusive community, and this means adhering to the [Code of Conduct](/contributing/getting-started/code-of-conduct).
+## How you can contribute
 
-## Bugs and issues
+- **Bug reports:** [Open an issue](https://github.com/Infisical/infisical/issues/new?template=1.bug_report.yml) with steps to reproduce the problem, expected and actual behavior, and details about your environment and Infisical version.
+- **Feature requests:** [Start a discussion](https://github.com/Infisical/infisical/discussions/new?category=feature-request) explaining your use case, the limitations you're running into, and how the proposed feature would help.
+- **Documentation:** [Open an issue](https://github.com/Infisical/infisical/issues/new?template=2.doc_bug_report.yml) with a link to the relevant page and a description of what's incorrect, unclear, or missing.
+- **Security vulnerabilities:** Please report these privately through our [vulnerability disclosure policy](https://infisical.com/vulnerability-disclosure). Don't open a public issue.
 
-Bug reports help make Infisical a better experience for everyone. When you report a bug, a template will be created automatically containing information we'd like to know.
+A well-documented issue is one of the most valuable contributions you can make. If you've already identified the root cause or have a solution in mind, sharing those details can help us address the problem much faster.
 
-Before raising a new issue, please search existing ones to make sure you're not creating a duplicate.
+## Repositories
 
-<Info>
-  If the issue is related to security, please report it privately through
-  https://infisical.com/vulnerability-disclosure rather than opening an issue.
-</Info>
+Search the existing issues before you open a new one. If your issue is about an SDK, open it in the repository for that SDK:
 
-## Deciding what to work on
-
-You can start by browsing through our list of issues or adding your own that improves on the platform experience. Once you've decided on an issue, leave a comment and wait to get approved; this helps avoid multiple people working on the same issue.
-
-If you're ever in doubt about whether or not a proposed feature aligns with Infisical as a whole, feel free to raise an issue about it and we'll get back to you promptly.
-
-## Writing and submitting code
-
-Anyone can contribute code to Infisical. To get started, check out the local development guide for the platform:
-
-- Local development guide for Platform is [here](/contributing/platform/developing).
+- [Infisical platform](https://github.com/Infisical/infisical)
+- [Node.js SDK](https://github.com/Infisical/node-sdk-v2)
+- [Python SDK](https://github.com/Infisical/python-sdk-official)
+- [Java SDK](https://github.com/Infisical/java-sdk)
+- [.NET SDK](https://github.com/Infisical/infisical-dotnet-sdk)
+- [Go SDK](https://github.com/Infisical/go-sdk)
+- [C++ SDK](https://github.com/Infisical/infisical-cpp-sdk)
+- [PHP SDK](https://github.com/Infisical/php-sdk)
+- [Rust SDK](https://github.com/Infisical/rust-sdk)
 
 ## Licensing
 
 Most of Infisical's code is under the MIT license, though some paid feature restrictions are covered by a proprietary license.
 
 Any third party components incorporated into our code are licensed under the original license provided by the applicable component owner.
+
+## Related pages
+
+<Columns cols={2}>
+  <Card title="Code of conduct" icon="handshake" href="/contributing/getting-started/code-of-conduct">
+    The standards we hold each other to in issues, discussions, and the community forum.
+  </Card>
+  <Card title="Local development" icon="code" href="/contributing/platform/developing">
+    Run Infisical from source, for example to track down the root cause of a bug.
+  </Card>
+</Columns>

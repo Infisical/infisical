@@ -1,3 +1,5 @@
+<!-- Infisical does not accept external pull requests. If you are not on the Infisical team, please open an issue or a discussion instead: https://github.com/Infisical/infisical/blob/main/CONTRIBUTING.md -->
+
 ## Context
 
 <!-- What problem does this solve? What was the behavior before, and what is it now? Add all relevant context. Link related issues/tickets. -->
@@ -32,4 +34,3 @@
 - [ ] Tested locally
 - [ ] Updated docs (if needed)
 - [ ] Updated AGENTS.md files (if needed)
-- [ ] Read the [contributing guide](https://infisical.com/docs/contributing/getting-started/overview)
