@@ -1503,13 +1503,7 @@
             "icon": "git-pull-request",
             "pages": [
               "contributing/getting-started/overview",
-              {
-                "group": "Getting started",
-                "pages": [
-                  "contributing/getting-started/code-of-conduct",
-                  "contributing/getting-started/pull-requests"
-                ]
-              },
+              "contributing/getting-started/code-of-conduct",
               {
                 "group": "Platform",
                 "pages": [
@@ -6129,6 +6123,10 @@
     }
   },
   "redirects": [
+    {
+      "source": "/contributing/getting-started/pull-requests",
+      "destination": "/contributing/getting-started/overview"
+    },
     {
       "source": "/documentation/platform/agent-vault/guides/apps",
       "destination": "/documentation/platform/agent-vault/mcp-gateways"
