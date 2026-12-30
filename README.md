@@ -145,7 +145,7 @@ git clone https://github.com/Infisical/infisical && cd infisical && copy .env.ex
 
 Once running, create an account at [http://localhost:80](http://localhost:80).
 
-> **Contributing?** Check out our guide to see how to [get started](https://infisical.com/docs/contributing/getting-started/overview).
+> **Found a bug or have an idea?** See [how you can contribute](./CONTRIBUTING.md).
 
 ### Scan and prevent secret leaks
 
@@ -181,11 +181,15 @@ Please report any security problems to us before disclosing them publicly. For c
 
 ## Contributing
 
-Whether it's big or small, we love contributions. Check out our guide to see how to [get started](https://infisical.com/docs/contributing/getting-started/overview).
+We welcome bug reports, feature requests, and feedback from the community. Given the sensitive nature of what Infisical protects, code contributions are internal to the Infisical team, and we no longer accept external pull requests.
 
-Not sure where to get started? You can:
+You can contribute by:
 
-- Join our <a href="https://community.infisical.com/">community</a>, and ask us any questions there.
+- Reporting a bug or a documentation problem in an [issue](https://github.com/Infisical/infisical/issues/new/choose).
+- Requesting a feature in a [discussion](https://github.com/Infisical/infisical/discussions/new?category=feature-request).
+- Joining our <a href="https://community.infisical.com/">community</a> to ask questions and share feedback.
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for what to include and why we made this decision.
 
 ## We are hiring!
 
