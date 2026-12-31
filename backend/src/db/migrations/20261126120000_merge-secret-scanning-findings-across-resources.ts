@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
-import { SecretScanningFindingStatus } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
-import { PgSqlLock } from "@app/keystore/keystore";
+import { SECRET_SCANNING_LOCK_IDS } from "@app/domains/secret-scanning/secret-scanning/ee/data-access/secret-scanning-locks";
+import { SecretScanningFindingStatus } from "@app/domains/secret-scanning/secret-scanning/ee/models/secret-scanning-enums";
 
 import { TableName } from "../schemas";
 
@@ -138,8 +138,8 @@ const mergeBatch = async (tx: Knex, values: TValue[]) => {
 
   // Resources before projects, as scans take them. A scan of the previous release takes only its resource's lock, so
   // the batch merges only findings named after resources it locked.
-  await lockAll(tx, resourceIds.map(PgSqlLock.SecretScanningFindingLocations));
-  await lockAll(tx, projectIds.map(PgSqlLock.SecretScanningFindingValues));
+  await lockAll(tx, resourceIds.map(SECRET_SCANNING_LOCK_IDS.findingLocations));
+  await lockAll(tx, projectIds.map(SECRET_SCANNING_LOCK_IDS.findingValues));
 
   const batchFindings = () =>
     tx(`${FINDING} as f`)

@@ -296,6 +296,8 @@ export class SecretScanningEeModule {
     this.legacyPorts.assertRegistered();
     const { queueService, cronJob } = this.deps;
 
+    cronJob.register({ ...STUCK_SCAN_REAPER, handler: () => this.stuckScansService.recoverStuckScans() });
+
     const runFullScan = (job: TWorkerJob) => this.scanExecutionService.runFullScan(toJobRun<TFullScanJob>(job));
     const runRealtimeScan = (job: TWorkerJob) =>
       this.scanExecutionService.runRealtimeScan(toJobRun<TRealtimeScanJob>(job));
@@ -314,7 +316,5 @@ export class SecretScanningEeModule {
         await this.providerEventsService.processQueuedEvent(job.data as TProviderEventJob);
       }
     });
-
-    cronJob.register({ ...STUCK_SCAN_REAPER, handler: () => this.stuckScansService.recoverStuckScans() });
   }
 }

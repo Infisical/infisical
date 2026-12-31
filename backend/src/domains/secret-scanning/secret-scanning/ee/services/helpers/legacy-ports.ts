@@ -14,7 +14,7 @@ export class LegacyPorts {
   }
 
   get(): TSecretScanningLegacyPorts {
-    if (!this.ports) throw new Error("SecretScanningModule.registerLegacyPorts has not been called");
+    if (!this.ports) throw new Error("SecretScanningEeModule.registerLegacyPorts has not been called");
     return this.ports;
   }
 }

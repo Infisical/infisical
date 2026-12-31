@@ -50,10 +50,6 @@ export const PgSqlLock = {
     pgAdvisoryLockHashText(`clear-agent-vault-personal-values:${projectId}`),
   AccessSharedSecret: (sharedSecretId: string) => pgAdvisoryLockHashText(`access-shared-secret:${sharedSecretId}`),
   ScimGroupUpdate: (groupId: string) => pgAdvisoryLockHashText(`scim-group-update:${groupId}`),
-  SecretScanningFindingLocations: (resourceId: string) =>
-    pgAdvisoryLockHashText(`secret-scanning-finding-locations:${resourceId}`),
-  SecretScanningFindingValues: (projectId: string) =>
-    pgAdvisoryLockHashText(`secret-scanning-finding-values:${projectId}`),
   OrgAccessReconcile: (actorId: string) => pgAdvisoryLockHashText(`org-access-reconcile:${actorId}`),
   OrgAccessReconcileScope: (rootOrgId: string) => pgAdvisoryLockHashText(`org-access-reconcile-scope:${rootOrgId}`),
   LastAdminGuard: (scope: "org" | "project", scopeId: string) =>
@@ -115,9 +111,6 @@ export const KeyStorePrefixes = {
   OidcIssuerKeyRotationLock: (orgId: string) => `oidc-issuer-key-rotation-mutex-${orgId}` as const,
   OidcIssuerJwks: (orgId: string) => `oidc-issuer-jwks:${orgId}` as const,
   CmekPublicJwks: (keyId: string) => `cmek-public-jwks:${keyId}` as const,
-  SecretScanningFullScanLease: (resourceId: string) => `secret-scanning-v2-full-scan-lease-${resourceId}` as const,
-  SecretScanningDataSourceLock: (dataSourceId: string) =>
-    `secret-scanning-v2-data-source-mutex-${dataSourceId}` as const,
   IdentityLockoutLock: (lockoutKey: string) => `identity-lockout-lock-${lockoutKey}` as const,
   CaOrderCertificateForSubscriberLock: (subscriberId: string) =>
     `ca-order-certificate-for-subscriber-lock-${subscriberId}` as const,

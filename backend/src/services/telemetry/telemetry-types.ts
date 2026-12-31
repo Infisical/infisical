@@ -1,4 +1,9 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import type {
+  SecretScanningDataSource,
+  SecretScanningFindingStatus,
+  SecretScanningScanType
+} from "@app/domains/domains";
 import type { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
@@ -28,11 +33,6 @@ import {
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
-import {
-  SecretScanningDataSource,
-  SecretScanningFindingStatus,
-  SecretScanningScanType
-} from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 import { SecretSharingAccessType } from "@app/lib/types";

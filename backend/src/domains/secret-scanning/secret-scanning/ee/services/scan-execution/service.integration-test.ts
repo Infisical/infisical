@@ -58,6 +58,34 @@ const matchOf = (secretValue: string, commit: string): TScanMatch => ({
   secretValue
 });
 
+// What the scanner CLI reported for a token planted in a cloned repository, with the token itself replaced.
+const reportedMatch = (commit: string): TScanMatch => ({
+  fingerprint: `${commit}:config.yml:github-pat:2:10`,
+  rule: "github-pat",
+  severity: SecretScanningFindingSeverity.High,
+  details: {
+    description:
+      "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+    startLine: 2,
+    endLine: 2,
+    startColumn: 10,
+    endColumn: 49,
+    file: "config.yml",
+    symlinkFile: "",
+    commit,
+    entropy: 4.6841836,
+    author: "Dev",
+    email: "dev@example.com",
+    date: "2026-12-31T22:59:22Z",
+    message: "add config",
+    tags: [],
+    ruleID: "github-pat",
+    fingerprint: `${commit}:config.yml:github-pat:2`,
+    link: ""
+  },
+  secretValue: "planted-token"
+});
+
 // Every test has the database to itself, so any lock wait in it is the one the test caused.
 const waitForLockWait = (db: Knex) =>
   vi.waitFor(
@@ -221,7 +249,7 @@ describe("ScanExecutionService on Postgres", () => {
       .mockRejectedValueOnce(new Error("killed"));
     await expect(service.runFullScan(given.runOf(0))).rejects.toThrow("killed");
     const interrupted = { scan: await given.savedScan(), counts: await stores.findingStore.countByScanId(scan.id) };
-    scanHistory.mockResolvedValueOnce([matchOf("two", COMMITS[2])]).mockResolvedValueOnce([matchOf("one", COMMITS[4])]);
+    scanHistory.mockResolvedValueOnce([reportedMatch(COMMITS[2])]).mockResolvedValueOnce([matchOf("one", COMMITS[4])]);
 
     // Action
     await service.runFullScan(given.runOf(1));
@@ -238,6 +266,10 @@ describe("ScanExecutionService on Postgres", () => {
       lastScannedCommit: COMMITS[4]
     });
     expect(await stores.findingStore.countByScanId(scan.id)).toMatchObject({ locations: 3, findings: 2 });
+    const { fingerprint, details } = reportedMatch(COMMITS[2]);
+    expect(await h.db(TableName.SecretScanningFindingLocation).where({ fingerprint }).first("details")).toEqual({
+      details
+    });
     expect(await emittedTypes()).toEqual([SecretScanningAlertEvent.SecretsDetected]);
   });
 

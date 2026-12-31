@@ -2,6 +2,7 @@ import { MongoAbility, subject } from "@casl/ability";
 import { Knex } from "knex";
 
 import { SecretType, TableName, TSecretApprovalRequestsSecretsV2Insert } from "@app/db/schemas";
+import type { TSecretValuePolicyService } from "@app/domains/domains";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ProjectPermissionSecretActions,
@@ -28,7 +29,6 @@ import { TSecretValidationRuleServiceFactory } from "@app/services/secret-valida
 import { TValidateSecretsDTO } from "@app/services/secret-validation-rule/secret-validation-rule-types";
 import { SecretOperations } from "@app/services/secret/secret-types";
 
-import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scanning-v2-fns";
 import { TGenerateSecretApprovalRequestV2BridgeDTO } from "./secret-change-request-types";
 
 type TSecretApprovalRequestCommitFnsFactoryDep = {
@@ -40,6 +40,7 @@ type TSecretApprovalRequestCommitFnsFactoryDep = {
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestVersionMany">;
   secretTagDAL: Pick<TSecretTagDALFactory, "findManyTagsById">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
+  secretValuePolicyService: Pick<TSecretValuePolicyService, "assertSecretValuesAllowed">;
 };
 
 export type TBuildSecretApprovalCommitsDTO = Omit<
@@ -91,7 +92,8 @@ export const secretApprovalRequestCommitFnsFactory = ({
   secretV2BridgeDAL,
   secretVersionV2BridgeDAL,
   secretTagDAL,
-  secretValidationRuleService
+  secretValidationRuleService,
+  secretValuePolicyService
 }: TSecretApprovalRequestCommitFnsFactoryDep) => {
   // Which secret already holds a duplicated value is only named to a writer who may read there, so the
   // message is resolved against their permission rather than formatted inside validation.
@@ -166,20 +168,20 @@ export const secretApprovalRequestCommitFnsFactory = ({
 
     const project = await projectDAL.findById(projectId, providedTx);
 
-    // scanSecretPolicyViolations is an expensive operation, so it only runs it if we are not in a transaction
+    // Each value starts a scanner process, which must not hold the caller's transaction open.
     if (!providedTx) {
-      await scanSecretPolicyViolations(
+      await secretValuePolicyService.assertSecretValuesAllowed({
         projectId,
         secretPath,
-        [
+        secrets: [
           ...(data[SecretOperations.Create] || []),
           ...(data[SecretOperations.Update] || []).filter((el) => el.secretValue)
         ].map((el) => ({
           secretKey: el.secretKey,
           secretValue: el.secretValue as string
         })),
-        project.secretDetectionIgnoreValues || []
-      );
+        ignoreValues: project.secretDetectionIgnoreValues || []
+      });
     }
 
     const secretsToValidate: { key: string; value?: string; secretId?: string }[] = [];

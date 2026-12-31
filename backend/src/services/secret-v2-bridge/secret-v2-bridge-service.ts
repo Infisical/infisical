@@ -2,6 +2,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { ProjectMembershipRole, SecretsV2Schema, SecretType, TableName, TSecretsV2 } from "@app/db/schemas";
+import type { TSecretValuePolicyService } from "@app/domains/domains";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -14,7 +15,6 @@ import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secret
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
-import { scanSecretPolicyViolations } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { compressZstd, decompressZstd } from "@app/lib/compression";
@@ -197,6 +197,7 @@ type TSecretV2BridgeServiceFactoryDep = {
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
+  secretValuePolicyService: Pick<TSecretValuePolicyService, "assertSecretValuesAllowed">;
 };
 
 export type TSecretV2BridgeServiceFactory = ReturnType<typeof secretV2BridgeServiceFactory>;
@@ -225,7 +226,8 @@ export const secretV2BridgeServiceFactory = ({
   reminderService,
   secretValidationRuleService,
   projectFolderGrantDAL,
-  orgDAL
+  orgDAL,
+  secretValuePolicyService
 }: TSecretV2BridgeServiceFactoryDep) => {
   // Which secret already holds a duplicated value is only named to a writer who may read there, so the
   // message is resolved against their permission rather than formatted inside validation.
@@ -408,17 +410,17 @@ export const secretV2BridgeServiceFactory = ({
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
     );
-    await scanSecretPolicyViolations(
+    await secretValuePolicyService.assertSecretValuesAllowed({
       projectId,
       secretPath,
-      [
+      secrets: [
         {
           secretKey: inputSecret.secretName,
           secretValue: inputSecret.secretValue
         }
       ],
-      project.secretDetectionIgnoreValues || []
-    );
+      ignoreValues: project.secretDetectionIgnoreValues || []
+    });
 
     await $validateSecrets(
       {
@@ -686,17 +688,17 @@ export const secretV2BridgeServiceFactory = ({
       const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
         projectDAL.findById(projectId)
       );
-      await scanSecretPolicyViolations(
+      await secretValuePolicyService.assertSecretValuesAllowed({
         projectId,
         secretPath,
-        [
+        secrets: [
           {
             secretKey: inputSecret.newSecretName || secretName,
             secretValue
           }
         ],
-        project.secretDetectionIgnoreValues || []
-      );
+        ignoreValues: project.secretDetectionIgnoreValues || []
+      });
     }
 
     // Validate against secret validation rules (key rename and/or value change)
@@ -2251,12 +2253,12 @@ export const secretV2BridgeServiceFactory = ({
       : await requestMemoize(requestMemoKeys.projectFindById(projectId), () => projectDAL.findById(projectId));
 
     if (!providedTx) {
-      await scanSecretPolicyViolations(
+      await secretValuePolicyService.assertSecretValuesAllowed({
         projectId,
         secretPath,
-        deduplicatedSecrets,
-        project.secretDetectionIgnoreValues || []
-      );
+        secrets: deduplicatedSecrets,
+        ignoreValues: project.secretDetectionIgnoreValues || []
+      });
     }
 
     await $validateSecrets(
@@ -2662,17 +2664,17 @@ export const secretV2BridgeServiceFactory = ({
         const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
           projectDAL.findById(projectId)
         );
-        await scanSecretPolicyViolations(
+        await secretValuePolicyService.assertSecretValuesAllowed({
           projectId,
           secretPath,
-          secretsToUpdate
+          secrets: secretsToUpdate
             .filter((el) => el.secretValue)
             .map((el) => ({
               secretKey: el.newSecretName || el.secretKey,
               secretValue: el.secretValue as string
             })),
-          project.secretDetectionIgnoreValues || []
-        );
+          ignoreValues: project.secretDetectionIgnoreValues || []
+        });
 
         // Validate against secret validation rules for all secrets being updated or created (upsert)
         const secretsToValidate = [

@@ -1,16 +1,14 @@
 import { vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import { ChangeType, ResourceType } from "@app/services/folder-commit/folder-commit-service";
 
-import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scanning-v2-fns";
 import { pitServiceFactory } from "./pit-service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" }) }));
-vi.mock("../secret-scanning-v2/secret-scanning-v2-fns", () => ({ scanSecretPolicyViolations: vi.fn() }));
 
 const actor = {
   principal: { type: ActorType.USER, id: "user-1", authMethod: null },
@@ -135,7 +133,8 @@ describe("processNewCommitRaw", () => {
         createManySecret: vi.fn().mockResolvedValue([]),
         updateManySecret: vi.fn().mockResolvedValue([])
       },
-      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) }
+      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) },
+      secretValuePolicyService: { assertSecretValuesAllowed: vi.fn().mockResolvedValue(undefined) }
     };
     const service = pitServiceFactory(deps as unknown as Parameters<typeof pitServiceFactory>[0]);
     const run = (secrets: object) =>
@@ -152,42 +151,38 @@ describe("processNewCommitRaw", () => {
 
   test("scans created and updated values before opening the transaction when a policy applies", async () => {
     const { deps, run } = build();
-    const scan = vi.mocked(scanSecretPolicyViolations);
-    scan.mockReset();
-    scan.mockImplementationOnce(() => {
-      throw new BadRequestError({ message: "Secret value detected in TOKEN." });
-    });
+    const { assertSecretValuesAllowed } = deps.secretValuePolicyService;
+    assertSecretValuesAllowed.mockRejectedValueOnce(
+      new RuleViolationError({ message: "Secret value detected in TOKEN.", name: "SecretPolicyViolation" })
+    );
 
     await expect(
       run({ create: [{ secretKey: "TOKEN", secretValue: "leak" }], update: [{ secretKey: "OTHER", secretValue: "v" }] })
     ).rejects.toThrow("Secret value detected in TOKEN.");
 
-    expect(scan).toHaveBeenCalledWith(
-      "project-1",
-      "/",
-      [
+    expect(assertSecretValuesAllowed).toHaveBeenCalledWith({
+      projectId: "project-1",
+      secretPath: "/",
+      secrets: [
         { secretKey: "TOKEN", secretValue: "leak" },
         { secretKey: "OTHER", secretValue: "v" }
       ],
-      ["ignored"]
-    );
+      ignoreValues: ["ignored"]
+    });
     expect(deps.folderCommitDAL.transaction).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestService.generateSecretApprovalRequestV2Bridge).not.toHaveBeenCalled();
   });
 
   test("leaves direct updates to updateManySecret's own scan when no policy applies", async () => {
-    const { run } = build({ withPolicy: false });
-    const scan = vi.mocked(scanSecretPolicyViolations);
-    scan.mockReset();
+    const { deps, run } = build({ withPolicy: false });
 
     await run({ update: [{ secretKey: "OTHER", secretValue: "v" }] });
 
-    expect(scan).not.toHaveBeenCalled();
+    expect(deps.secretValuePolicyService.assertSecretValuesAllowed).not.toHaveBeenCalled();
   });
 
   test("opens the request in the caller's transaction and notifies approvers only after it commits", async () => {
     const { deps, run } = build();
-    vi.mocked(scanSecretPolicyViolations).mockReset();
 
     const result = await run({ update: [{ secretKey: "OTHER", secretValue: "v" }] });
 
@@ -206,7 +201,6 @@ describe("processNewCommitRaw", () => {
 
   test("a failed notification does not fail the save", async () => {
     const { deps, run } = build();
-    vi.mocked(scanSecretPolicyViolations).mockReset();
     deps.secretChangeRequestService.createSecretApprovalSideEffects.mockRejectedValueOnce(new Error("smtp down"));
 
     await expect(run({ update: [{ secretKey: "OTHER", secretValue: "v" }] })).resolves.toMatchObject({

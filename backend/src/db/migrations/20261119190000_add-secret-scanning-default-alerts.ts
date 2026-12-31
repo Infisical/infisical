@@ -5,7 +5,7 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import {
   SECRET_SCANNING_DEFAULT_ALERTS,
   SECRET_SCANNING_RESOURCE_TYPE
-} from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-events";
+} from "@app/domains/secret-scanning/secret-scanning/ee/models/secret-scanning-alert-defaults";
 import { initLogger, logger } from "@app/lib/logger";
 
 import { TableName } from "../schemas";

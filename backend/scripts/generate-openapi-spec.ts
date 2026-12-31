@@ -19,11 +19,11 @@ import { Redis } from "ioredis";
 // (/api/docs/yaml) and tags/<slug>.json (/api/docs/json?tag=<slug>).
 import { mkdir, writeFile } from "node:fs/promises";
 
+import { registerSecretScanningWebhookRouter } from "@app/domains/domains";
 import { initEnvConfig } from "@app/lib/config/env";
 import { initLogger } from "@app/lib/logger";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";
 import { registerResponseSchemaHooks } from "@app/server/plugins/response-schema-hooks";
-import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
 import {
   fastifySwagger,
   filterSpecByTag,
@@ -94,8 +94,9 @@ const run = async () => {
   await server.register(cookie, { secret: server.cookieSigningKey });
 
   const instanceConfigService = registrationServices.instanceConfigService as never;
-  await server.register(registerSecretScanningV2Webhooks, {
+  await server.register(registerSecretScanningWebhookRouter, {
     prefix: "/secret-scanning/webhooks",
+    providerEventsService: domainsStub as never,
     instanceConfigService
   });
   await registerApiRoutes(server, {

@@ -11,7 +11,13 @@ import { logger } from "@app/lib/logger";
 
 import { SecretScanningAlertEvent } from "../models/secret-scanning-alert-defaults";
 import { SecretScanningDataSource } from "../models/secret-scanning-enums";
-import { buildRouterTestServer, ORG_ID, PROJECT_ID, recordedEntries, REQUEST_ACTOR } from "./build-router-test-server";
+import {
+  buildRouterTestServer,
+  ORG_ID,
+  PROJECT_ID,
+  recordedEntries,
+  REQUEST_ACTOR
+} from "../testing/build-router-test-server";
 import { registerSecretScanningDataSourceRouters } from "./data-source-router";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -165,9 +171,11 @@ describe("Secret Scanning data source routes", () => {
         dataSourceId: DATA_SOURCE_ID,
         actor: REQUEST_ACTOR
       });
+      const [createAudited, resourcesAudited] = services.auditLogRecorderService.record.mock.invocationCallOrder;
+      const [createCounted, resourcesCounted] = services.telemetry.record.mock.invocationCallOrder;
       const [addedAt] = services.resourcesService.addAllResources.mock.invocationCallOrder;
-      expect(services.auditLogRecorderService.record.mock.invocationCallOrder[0]).toBeLessThan(addedAt);
-      expect(services.telemetry.record.mock.invocationCallOrder[0]).toBeLessThan(addedAt);
+      const order = [createAudited, createCounted, addedAt, resourcesCounted, resourcesAudited];
+      expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(recordedEntries(services.telemetry.record)).toEqual([
         {
           event: PostHogEventTypes.SecretScanningDataSourceCreated,
@@ -272,7 +280,7 @@ describe("Secret Scanning data source routes", () => {
     test.each([
       { route: addOne, method: "addResource" as const },
       { route: addAll, method: "addAllResources" as const }
-    ])("should send nothing when $method adds nothing", async ({ route, method }) => {
+    ])("should audit $method but not count it when it adds nothing", async ({ route, method }) => {
       // Setup
       const { app: server, services } = await build();
       services.resourcesService[method].mockResolvedValue(added());
@@ -283,6 +291,14 @@ describe("Secret Scanning data source routes", () => {
       // Assert
       expect(res.statusCode).toBe(200);
       expect(services.telemetry.record).not.toHaveBeenCalled();
+      expect(recordedEntries(services.auditLogRecorderService.record)).toMatchObject([
+        {
+          event: {
+            type: EventType.SECRET_SCANNING_RESOURCE_ADD,
+            metadata: { dataSourceId: DATA_SOURCE_ID, resources: [] }
+          }
+        }
+      ]);
     });
 
     test("should send nothing when discovery adds nothing", async () => {
@@ -302,7 +318,60 @@ describe("Secret Scanning data source routes", () => {
     });
   });
 
+  test.each([
+    {
+      name: "an update",
+      request: { method: "PATCH" as const, payload: { name: "renamed" } },
+      event: {
+        type: EventType.SECRET_SCANNING_DATA_SOURCE_UPDATE,
+        metadata: { dataSourceId: DATA_SOURCE_ID, type: TYPE, name: "renamed" }
+      }
+    },
+    {
+      name: "a delete",
+      request: { method: "DELETE" as const },
+      event: {
+        type: EventType.SECRET_SCANNING_DATA_SOURCE_DELETE,
+        metadata: { type: TYPE, dataSourceId: DATA_SOURCE_ID }
+      }
+    }
+  ])("should audit $name under the data source's project", async ({ request, event }) => {
+    // Setup
+    const { app: server, services } = await build();
+    services.dataSourcesService.updateDataSource.mockResolvedValue({
+      dataSource: dataSource(),
+      isDiscoveryNewlyEnabled: false
+    });
+    services.dataSourcesService.deleteDataSource.mockResolvedValue(dataSource());
+
+    // Action
+    const res = await server.inject({ ...request, url: `${BASE_URL}/${DATA_SOURCE_ID}` });
+
+    // Assert
+    expect(res.statusCode).toBe(200);
+    expect(recordedEntries(services.auditLogRecorderService.record)).toEqual([
+      { projectId: "project-of-data-source", event }
+    ]);
+  });
+
   describe("auth modes", () => {
+    test.each([
+      { method: "POST" as const, url: BASE_URL },
+      { method: "PATCH" as const, url: `${BASE_URL}/${DATA_SOURCE_ID}` },
+      { method: "DELETE" as const, url: `${BASE_URL}/${DATA_SOURCE_ID}` },
+      { method: "POST" as const, url: `${BASE_URL}/${DATA_SOURCE_ID}/resources` },
+      { method: "DELETE" as const, url: `${BASE_URL}/${DATA_SOURCE_ID}/resources/${DATA_SOURCE_ID}` }
+    ])("should refuse an OAuth app on $method $url", async (request) => {
+      // Setup
+      const { app: server } = await build({ authMode: AuthMode.OAUTH });
+
+      // Action
+      const res = await server.inject(request);
+
+      // Assert
+      expect(res.statusCode).toBe(403);
+    });
+
     const item = `${BASE_URL}/${DATA_SOURCE_ID}`;
     const routes = [
       { method: "POST" as const, url: `${item}/resources/all`, allowed: [AuthMode.JWT] },

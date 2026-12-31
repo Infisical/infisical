@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 
 import { TSecretFolders } from "@app/db/schemas";
+import type { TSecretValuePolicyService } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -40,7 +41,6 @@ import { shouldApplyPolicy } from "../secret-change-policy/secret-change-policy-
 import { TSecretChangePolicyServiceFactory } from "../secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "../secret-change-request/secret-change-request-service";
 import { TCreateSecretApprovalSideEffectsDTO } from "../secret-change-request/secret-change-request-types";
-import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scanning-v2-fns";
 
 type TPitServiceFactoryDep = {
   folderCommitService: TFolderCommitServiceFactory;
@@ -63,6 +63,7 @@ type TPitServiceFactoryDep = {
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
   licenseService: Pick<TLicenseService, "getPlan">;
+  secretValuePolicyService: Pick<TSecretValuePolicyService, "assertSecretValuesAllowed">;
 };
 
 export type TPitServiceFactory = ReturnType<typeof pitServiceFactory>;
@@ -81,7 +82,8 @@ export const pitServiceFactory = ({
   secretV2BridgeDAL,
   folderCommitDAL,
   secretQueueService,
-  licenseService
+  licenseService,
+  secretValuePolicyService
 }: TPitServiceFactoryDep) => {
   const getCommitsCount = async ({
     actor,
@@ -610,15 +612,15 @@ export const pitServiceFactory = ({
         : [])
     ];
     if (secretsToScan.length) {
-      await scanSecretPolicyViolations(
+      await secretValuePolicyService.assertSecretValuesAllowed({
         projectId,
         secretPath,
-        secretsToScan.map((el) => ({
+        secrets: secretsToScan.map((el) => ({
           secretKey: "newSecretName" in el && el.newSecretName ? el.newSecretName : el.secretKey,
           secretValue: el.secretValue as string
         })),
-        project.secretDetectionIgnoreValues || []
-      );
+        ignoreValues: project.secretDetectionIgnoreValues || []
+      });
     }
 
     // Notifying approvers reaches Slack, Teams and SMTP, so it waits until the request has committed

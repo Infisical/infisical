@@ -8,6 +8,7 @@ import {
   TSecretApprovalRequestsSecretsV2Insert,
   TSecretFolders
 } from "@app/db/schemas";
+import type { TSecretValuePolicyService } from "@app/domains/domains";
 import {
   TApprovalLifecycleService,
   TApprovalPolicyService,
@@ -400,4 +401,5 @@ export type TSecretChangeRequestServiceFactoryDep = {
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  secretValuePolicyService: Pick<TSecretValuePolicyService, "assertSecretValuesAllowed">;
 };

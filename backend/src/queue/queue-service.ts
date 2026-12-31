@@ -11,7 +11,13 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
-import type { TStreamFlushJob } from "@app/domains/domains";
+import type {
+  TSecretScanningFullScanJob,
+  TSecretScanningNotificationJob,
+  TSecretScanningProviderEventJob,
+  TSecretScanningRealtimeScanJob,
+  TStreamFlushJob
+} from "@app/domains/domains";
 import {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
@@ -22,13 +28,6 @@ import {
   TSecretRotationRotateSecretsJobPayload,
   TSecretRotationSendNotificationJobPayload
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import {
-  TQueueSecretScanningDataSourceEvent,
-  TQueueSecretScanningDataSourceFullScan,
-  TQueueSecretScanningResourceDiffScan,
-  TQueueSecretScanningResourceDiffScanPayload,
-  TQueueSecretScanningSendNotification
-} from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import {
   TScanFullRepoEventPayload,
   TScanPushEventPayload
@@ -506,27 +505,27 @@ export type TQueueJobTypes = {
   [QueueName.SecretScanningV2]:
     | {
         name: QueueJobs.SecretScanningV2FullScan;
-        payload: TQueueSecretScanningDataSourceFullScan;
+        payload: TSecretScanningFullScanJob;
       }
     | {
         name: QueueJobs.SecretScanningV2DiffScan;
-        payload: TQueueSecretScanningResourceDiffScan;
+        payload: TSecretScanningRealtimeScanJob;
       }
     | {
         name: QueueJobs.SecretScanningV2SendNotification;
-        payload: TQueueSecretScanningSendNotification;
+        payload: TSecretScanningNotificationJob;
       }
     | {
         name: QueueJobs.SecretScanningV2DataSourceEvent;
-        payload: TQueueSecretScanningDataSourceEvent;
+        payload: TSecretScanningProviderEventJob;
       };
   [QueueName.SecretScanningV2FullScan]: {
     name: QueueJobs.SecretScanningV2FullScan;
-    payload: TQueueSecretScanningDataSourceFullScan;
+    payload: TSecretScanningFullScanJob;
   };
   [QueueName.SecretScanningV2RealtimeScan]: {
     name: QueueJobs.SecretScanningV2DiffScan;
-    payload: TQueueSecretScanningResourceDiffScanPayload;
+    payload: TSecretScanningRealtimeScanJob;
   };
   [QueueName.CaLifecycle]: {
     name: QueueJobs.CaOrderCertificateForSubscriber;

@@ -1,4 +1,6 @@
-import { SecretScanningEeModule, type TSecretScanningDeps } from "./module";
+import { ScannerClient } from "./clients/scanner/client";
+import { ScanStore } from "./data-access/scan-store";
+import { SecretScanningEeModule, type TSecretScanningDeps, type TSecretScanningEnvConfig } from "./module";
 import type { TSecretScanningLegacyPorts } from "./services/dependencies";
 import { ProviderEventsService } from "./services/provider-events/service";
 import { ScanExecutionService } from "./services/scan-execution/service";
@@ -11,30 +13,33 @@ type TStartedQueue = { handler: (job: TJob) => Promise<void>; options?: object }
 
 const legacyPorts = {} as TSecretScanningLegacyPorts;
 
-const buildModule = () => {
+const buildModule = ({ envConfig = {} }: { envConfig?: Partial<TSecretScanningEnvConfig> } = {}) => {
+  const started: string[] = [];
   const queues = new Map<string, TStartedQueue>();
   const crons = new Map<string, { pattern: string; handler: () => Promise<void> }>();
   const secretScanning = new SecretScanningEeModule({
     db: {},
     keyStore: {},
-    envConfig: {},
+    envConfig,
     queueService: {
       start: (name: string, handler: TStartedQueue["handler"], options?: object) => {
+        started.push(name);
         queues.set(name, { handler, options });
       }
     },
     cronJob: {
       register: ({ name, ...cron }: { name: string; pattern: string; handler: () => Promise<void> }) => {
+        started.push(name);
         crons.set(name, cron);
       }
     }
   } as unknown as TSecretScanningDeps);
 
-  return { secretScanning, queues, crons };
+  return { secretScanning, started, queues, crons };
 };
 
-const startModule = () => {
-  const module = buildModule();
+const startModule = (options?: Parameters<typeof buildModule>[0]) => {
+  const module = buildModule(options);
   module.secretScanning.registerLegacyPorts(legacyPorts);
   module.secretScanning.start();
   return module;
@@ -69,9 +74,15 @@ describe("SecretScanningEeModule.start", () => {
 
   test("should start each queue with its own limits, and the reaper every 10 minutes", () => {
     // Action
-    const { queues, crons } = startModule();
+    const { started, queues, crons } = startModule();
 
     // Assert
+    expect(started).toEqual([
+      "secret-scanning-stuck-scan-reaper",
+      "secret-scanning-v2-full-scan",
+      "secret-scanning-v2-realtime-scan",
+      "secret-scanning-v2"
+    ]);
     expect([...queues].map(([name, { options }]) => [name, options])).toEqual([
       ["secret-scanning-v2-full-scan", { concurrency: 1, maxStalledCount: 2 }],
       ["secret-scanning-v2-realtime-scan", { concurrency: 2 }],
@@ -174,5 +185,55 @@ describe("SecretScanningEeModule.start", () => {
 
     // Assert
     expect(recover).toHaveBeenCalledOnce();
+  });
+});
+
+describe("SecretScanningEeModule settings", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test("should give up on scans older than SECRET_SCANNING_STUCK_SCAN_TIMEOUT", async () => {
+    // Setup
+    vi.useFakeTimers({ now: new Date("2026-01-01T02:00:00.000Z") });
+    vi.spyOn(ScanStore.prototype, "listFullScansQueuedBefore").mockResolvedValue([]);
+    const listStuck = vi.spyOn(ScanStore.prototype, "listStuck").mockResolvedValue([]);
+    const { crons } = startModule({ envConfig: { SECRET_SCANNING_STUCK_SCAN_TIMEOUT: 60 * 60 * 1000 } });
+
+    // Action
+    await crons.get("secret-scanning-stuck-scan-reaper")!.handler();
+
+    // Assert
+    expect(listStuck).toHaveBeenCalledWith({ before: new Date("2026-01-01T01:00:00.000Z"), limit: 100 });
+  });
+
+  test("should refuse a secret value under a path of PARAMS_FOLDER_SECRET_DETECTION_PATHS", async () => {
+    // Setup
+    vi.spyOn(ScannerClient.prototype, "createTempFolder").mockResolvedValue("/tmp/policy");
+    vi.spyOn(ScannerClient.prototype, "deleteTempFolder").mockResolvedValue();
+    const writeConfig = vi
+      .spyOn(ScannerClient.prototype, "writeConfig")
+      .mockImplementation(async ({ content }) => ({ path: "/tmp/policy/config.toml", content }));
+    vi.spyOn(ScannerClient.prototype, "containsSecret").mockResolvedValue(true);
+    const { secretScanning } = buildModule({
+      envConfig: {
+        PARAMS_FOLDER_SECRET_DETECTION_ENABLED: true,
+        PARAMS_FOLDER_SECRET_DETECTION_PATHS: [{ projectId: "project-1", secretPath: "/params" }],
+        PARAMS_FOLDER_SECRET_DETECTION_ENTROPY: 4.2
+      }
+    });
+    const assertAllowed = (secretPath: string) =>
+      secretScanning.secretValuePolicyService.assertSecretValuesAllowed({
+        projectId: "project-1",
+        secretPath,
+        secrets: [{ secretKey: "TOKEN", secretValue: "leak" }],
+        ignoreValues: []
+      });
+
+    // Assert
+    await expect(assertAllowed("/params")).rejects.toThrow("Secret value detected in TOKEN");
+    expect(writeConfig.mock.calls[0][0].content).toContain("entropy = 4.2");
+    await expect(assertAllowed("/other")).resolves.toBeUndefined();
   });
 });

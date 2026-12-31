@@ -63,6 +63,7 @@ import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
 import { UserFederationEeModule } from "./platform/user-federation/ee/module";
 import { WorkflowIntegrationsModule } from "./platform/workflow-integrations/ce/module";
+import { SecretScanningEeModule, type TSecretScanningEnvConfig } from "./secret-scanning/secret-scanning/ee/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -132,7 +133,8 @@ export type TDomainDeps = {
     | "NODE_ENV"
     | "isDailyResourceCleanUpDevelopmentMode"
   > &
-    TKmsCoreEnvConfig;
+    TKmsCoreEnvConfig &
+    TSecretScanningEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
   onProjectAccess?: TProjectAccessListener;
 };
@@ -249,6 +251,23 @@ export type {
   TIacVcsConnectionService,
   TIacProjectSettingsService
 } from "./iac/iac-management/ee/module";
+export {
+  registerSecretScanningDataSourceRouters,
+  registerSecretScanningRouter,
+  registerSecretScanningWebhookRouter,
+  SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP,
+  SecretScanningDataSource,
+  SecretScanningFindingStatus,
+  SecretScanningScanStatus,
+  SecretScanningScanType
+} from "./secret-scanning/secret-scanning/ee/module";
+export type {
+  TSecretScanningFullScanJob,
+  TSecretScanningNotificationJob,
+  TSecretScanningProviderEventJob,
+  TSecretScanningRealtimeScanJob,
+  TSecretValuePolicyService
+} from "./secret-scanning/secret-scanning/ee/module";
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
 export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
@@ -761,6 +780,24 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
+  const secretScanning = new SecretScanningEeModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    projectPermissionService,
+    projectsService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    licenseService: license.licenseService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    connectionAccessService: appConnections.connectionAccessService,
+    alertLifecycleService: alerting.alertLifecycleService,
+    eventEmitterService: events.eventEmitterService,
+    auditLogRecorderService: auditLogCore.auditLogRecorderService,
+    envConfig: deps.envConfig
+  });
+  alerting.registerProvider(secretScanning.alertProvider);
+
   const ai = new AiModule({
     orgPermissionService: organizations.orgPermissionService,
     organizationsService,
@@ -1008,6 +1045,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     certManager,
     codeSigning,
     kms,
+    secretScanning,
     agentVault,
     resourceAuthEe,
     gatewayEe,

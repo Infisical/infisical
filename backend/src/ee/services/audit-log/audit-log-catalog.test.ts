@@ -1,6 +1,15 @@
 import { describe, expectTypeOf, test } from "vitest";
 
-import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
+import type {
+  SamlProviders,
+  SecretScanningDataSource,
+  SecretScanningFindingStatus,
+  SecretScanningScanStatus,
+  SecretScanningScanType,
+  TDomains,
+  TLdapConfigAuditFields,
+  TSamlConfigAuditFields
+} from "@app/domains/domains";
 import type {
   AppConnectionProvider,
   TCreateAppConnectionDTO,
@@ -34,19 +43,6 @@ import type {
   TSecretRotationV2Raw,
   TUpdateSecretRotationV2DTO
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import type {
-  SecretScanningDataSource,
-  SecretScanningFindingStatus,
-  SecretScanningScanStatus,
-  SecretScanningScanType
-} from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
-import type {
-  TCreateSecretScanningDataSourceDTO,
-  TDeleteSecretScanningDataSourceDTO,
-  TTriggerSecretScanningDataSourceDTO,
-  TUpdateSecretScanningDataSourceDTO,
-  TUpdateSecretScanningFindingDTO
-} from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import type { KemAlgorithm } from "@app/lib/crypto/kem";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
 import type {
@@ -161,11 +157,23 @@ describe("audit log catalog", () => {
     expectTypeOf<TUpdateSecretRotationV2DTO>().toExtend<Catalog.TAuditLogSecretRotationUpdate>();
     expectTypeOf<TDeleteSecretRotationV2DTO>().toExtend<Catalog.TAuditLogSecretRotationDelete>();
     expectTypeOf<TSecretRotationV2Raw>().toExtend<Catalog.TAuditLogSecretRotationRaw>();
-    expectTypeOf<TCreateSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceCreate>();
-    expectTypeOf<TUpdateSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceUpdate>();
-    expectTypeOf<TDeleteSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceDelete>();
-    expectTypeOf<TTriggerSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceTrigger>();
-    expectTypeOf<TUpdateSecretScanningFindingDTO>().toExtend<Catalog.TAuditLogSecretScanningFindingUpdate>();
+    type TSecretScanning = TDomains["secretScanning"];
+    type TDataSources = TSecretScanning["dataSourcesService"];
+    expectTypeOf<
+      Parameters<TDataSources["createDataSource"]>[0]
+    >().toExtend<Catalog.TAuditLogSecretScanningDataSourceCreate>();
+    expectTypeOf<
+      Parameters<TDataSources["updateDataSource"]>[0]
+    >().toExtend<Catalog.TAuditLogSecretScanningDataSourceUpdate>();
+    expectTypeOf<
+      Parameters<TDataSources["deleteDataSource"]>[0]
+    >().toExtend<Catalog.TAuditLogSecretScanningDataSourceDelete>();
+    expectTypeOf<
+      Parameters<TSecretScanning["scansService"]["triggerScan"]>[0]
+    >().toExtend<Catalog.TAuditLogSecretScanningDataSourceTrigger>();
+    expectTypeOf<
+      Parameters<TSecretScanning["findingsService"]["updateFinding"]>[0]
+    >().toExtend<Catalog.TAuditLogSecretScanningFindingUpdate>();
     expectTypeOf<TSamlConfigAuditFields>().toExtend<Catalog.TAuditLogSamlConfigFields>();
     expectTypeOf<TLdapConfigAuditFields>().toExtend<Catalog.TAuditLogLdapConfigFields>();
   });

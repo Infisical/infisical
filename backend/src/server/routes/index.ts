@@ -5,7 +5,11 @@ import { Knex } from "knex";
 import { OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { AGENT_VAULT_CONNECTION_PROVIDERS } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { CERT_MANAGER_CONNECTION_PROVIDERS } from "@app/domains/certificates/cert-manager/ce/module";
-import { TDomains } from "@app/domains/domains";
+import {
+  registerSecretScanningWebhookRouter,
+  SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP,
+  TDomains
+} from "@app/domains/domains";
 import { KMS_CONNECTION_PROVIDERS } from "@app/domains/kms/kms/ce/module";
 import { PAM_CONNECTION_PROVIDERS } from "@app/domains/pam/pam/ce/module";
 import { recordDeliveryFailureAuditLog } from "@app/domains/platform/alerting/ce/module";
@@ -215,14 +219,9 @@ import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotat
 import { getSecretRotationConnectionApps } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
 import { secretRotationV2QueueServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-queue";
 import { secretRotationV2ServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-service";
+import { secretScanningNotificationServiceFactory } from "@app/ee/services/secret-scanning-notification/secret-scanning-notification-service";
 import { secretScanningInstanceServiceFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-instance-service";
 import { secretScanningProjectResolverFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-project-resolver";
-import { secretScanningAlertDALFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-alert-dal";
-import { secretScanningAlertProviderFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-alert-provider";
-import { secretScanningV2DALFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-dal";
-import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
-import { secretScanningV2QueueServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-queue";
-import { secretScanningV2ServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-service";
 import { gitAppDALFactory } from "@app/ee/services/secret-scanning/git-app-dal";
 import { gitAppInstallSessionDALFactory } from "@app/ee/services/secret-scanning/git-app-install-session-dal";
 import { secretScanningDALFactory } from "@app/ee/services/secret-scanning/secret-scanning-dal";
@@ -242,7 +241,6 @@ import { logger } from "@app/lib/logger";
 import { RunMode } from "@app/lib/types";
 import { workerHeartbeatFactory } from "@app/lib/worker-heartbeat/worker-heartbeat";
 import { TQueueServiceFactory } from "@app/queue";
-import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
 import { registerApiRoutes } from "@app/server/routes/api-routes";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -480,6 +478,7 @@ import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
 import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
@@ -537,6 +536,7 @@ export const registerRoutes = async (
   const { actorGrantsService } = domains.accessControl;
   const { projectPermissionService } = domains.projects;
   const { secretsPermissionService } = domains.secrets;
+  const { secretValuePolicyService } = domains.secretScanning;
   const { kmsPermissionService } = domains.kms;
   const { pamPermissionService } = domains.pam;
   const { applicationPermissionService } = domains.certManager;
@@ -572,8 +572,9 @@ export const registerRoutes = async (
   }
 
   if (envConfig.isApiRunModeEnabled) {
-    await server.register(registerSecretScanningV2Webhooks, {
+    await server.register(registerSecretScanningWebhookRouter, {
       prefix: "/secret-scanning/webhooks",
+      providerEventsService: domains.secretScanning.providerEventsService,
       instanceConfigService
     });
   }
@@ -672,7 +673,6 @@ export const registerRoutes = async (
   const orgAgentProxyConfigDAL = orgAgentProxyConfigDALFactory(db);
 
   const secretRotationV2DAL = secretRotationV2DALFactory(db, folderDAL);
-  const secretScanningV2DAL = secretScanningV2DALFactory(db);
   const keyValueStoreDAL = keyValueStoreDALFactory(db);
 
   const membershipDAL = membershipDALFactory(db);
@@ -890,12 +890,6 @@ export const registerRoutes = async (
       certManagerProjectResolver,
       alertDispatchService: alerting.alertDispatchService,
       recordDeliveryFailure: recordAlertDeliveryFailure
-    })
-  );
-  alerting.registerProvider(
-    secretScanningAlertProviderFactory({
-      secretScanningAlertDAL: secretScanningAlertDALFactory(db),
-      projectPermissionService
     })
   );
   alerting.registerProvider(
@@ -2133,7 +2127,8 @@ export const registerRoutes = async (
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     inAppNotificationService,
     queueService,
-    telemetryService
+    telemetryService,
+    secretValuePolicyService
   });
 
   const secretV2BridgeService = secretV2BridgeServiceFactory({
@@ -2157,7 +2152,8 @@ export const registerRoutes = async (
     keyStore,
     secretValidationRuleService,
     projectFolderGrantDAL,
-    orgDAL
+    orgDAL,
+    secretValuePolicyService
   });
 
   const secretService = secretServiceFactory({
@@ -2317,7 +2313,8 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     folderCommitDAL,
     secretQueueService,
-    licenseService
+    licenseService,
+    secretValuePolicyService
   });
 
   const convertorService = convertorServiceFactory({
@@ -4240,22 +4237,28 @@ export const registerRoutes = async (
     pamAccountHeartbeatService
   });
 
-  const secretScanningV2Queue = secretScanningV2QueueServiceFactory({
-    auditLogService,
-    secretScanningV2DAL,
-    queueService,
-    cronJob,
+  const secretScanningNotificationService = secretScanningNotificationServiceFactory({
     projectDAL,
     projectMembershipDAL,
-    smtpService,
-    kmsDataKeyService,
-    instanceConfigService,
-    keyStore,
-    connectionAccessService,
     inAppNotificationService,
-    telemetryService,
-    eventEmitter
+    smtpService
   });
+
+  domains.secretScanning.registerLegacyPorts({
+    processNotification: secretScanningNotificationService.processNotification,
+    recordScanCompleted: ({ projectId, orgId, ...properties }) => {
+      void telemetryService
+        .sendPostHogEvents({
+          event: PostHogEventTypes.SecretScanningScanCompleted,
+          distinctId: `platform/${projectId}`,
+          organizationId: orgId,
+          properties
+        })
+        .catch(() => {});
+    },
+    actorContextService
+  });
+  domains.secretScanning.start();
 
   const secretScanningProjectResolver = secretScanningProjectResolverFactory({
     db,
@@ -4268,19 +4271,6 @@ export const registerRoutes = async (
     orgPermissionService,
     projectDAL,
     secretScanningProjectResolver
-  });
-
-  const secretScanningV2Service = secretScanningV2ServiceFactory({
-    projectPermissionService,
-    connectionAccessService,
-    licenseService,
-    secretScanningV2DAL,
-    secretScanningV2Queue,
-    kmsDataKeyService,
-    instanceConfigService,
-    keyStore,
-    projectDAL,
-    alertLifecycleService
   });
 
   const migrationService = externalMigrationServiceFactory({
@@ -4509,7 +4499,6 @@ export const registerRoutes = async (
     proxiedService: proxiedServiceService,
     agentProxyCa: agentProxyCaService,
     folderCommit: folderCommitService,
-    secretScanningV2: secretScanningV2Service,
     secretScanningInstance: secretScanningInstanceService,
     secretScanningProjectResolver,
     reminder: reminderService,

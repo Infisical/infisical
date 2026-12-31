@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { SecretScanningScanStatus } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
+import { SecretScanningScanStatus } from "@app/domains/secret-scanning/secret-scanning/ee/models/secret-scanning-enums";
 
 import { TableName } from "../schemas";
 

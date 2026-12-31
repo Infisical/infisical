@@ -9,7 +9,13 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 
 import { Finding } from "../models/finding";
 import { SecretScanningDataSource, SecretScanningFindingStatus } from "../models/secret-scanning-enums";
-import { buildRouterTestServer, ORG_ID, PROJECT_ID, recordedEntries, REQUEST_ACTOR } from "./build-router-test-server";
+import {
+  buildRouterTestServer,
+  ORG_ID,
+  PROJECT_ID,
+  recordedEntries,
+  REQUEST_ACTOR
+} from "../testing/build-router-test-server";
 import { registerSecretScanningRouter } from "./secret-scanning-router";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -244,6 +250,17 @@ describe("Secret Scanning routes", () => {
   });
 
   describe("auth modes", () => {
+    test("should refuse an OAuth app on PATCH /configs", async () => {
+      // Setup
+      const { app: server } = await build({ authMode: AuthMode.OAUTH });
+
+      // Action
+      const res = await server.inject({ method: "PATCH", url: "/configs", payload: { content: null } });
+
+      // Assert
+      expect(res.statusCode).toBe(403);
+    });
+
     test.each([{ url: "/data-sources-dashboard?projectId=project-1" }, { url: "/unresolved-findings-count" }])(
       "should refuse a machine identity on GET $url",
       async ({ url }) => {

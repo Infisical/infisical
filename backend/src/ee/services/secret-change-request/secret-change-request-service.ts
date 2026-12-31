@@ -114,7 +114,8 @@ export const secretChangeRequestServiceFactory = ({
   secretsChatNotificationService,
   inAppNotificationService,
   queueService,
-  telemetryService
+  telemetryService,
+  secretValuePolicyService
 }: TSecretChangeRequestServiceFactoryDep) => {
   const { buildSecretApprovalCommits, validateSecrets } = secretApprovalRequestCommitFnsFactory({
     secretsPermissionService,
@@ -124,7 +125,8 @@ export const secretChangeRequestServiceFactory = ({
     secretV2BridgeDAL,
     secretVersionV2BridgeDAL,
     secretTagDAL,
-    secretValidationRuleService
+    secretValidationRuleService,
+    secretValuePolicyService
   });
 
   const {

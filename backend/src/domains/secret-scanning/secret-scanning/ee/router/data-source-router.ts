@@ -47,7 +47,6 @@ const DATA_SOURCE_ROUTERS: Record<SecretScanningDataSource, TRegisterDataSourceR
     })
 };
 
-// Mounted in the same scope as registerSecretScanningRouter.
 export const registerSecretScanningDataSourceRouters = async (
   server: FastifyInstance,
   services: TSecretScanningRouterServices

@@ -5,7 +5,7 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { fastifyErrHandler } from "@app/server/plugins/error-handler";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";
 
-import type { TSecretScanningRouterServices } from "./types";
+import type { TSecretScanningRouterServices } from "../router/types";
 
 export const ORG_ID = "3f1c3b5e-0e6c-4a43-9a5b-0d8e1a2c4b6d";
 export const PROJECT_ID = "project-from-scope";

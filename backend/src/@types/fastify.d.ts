@@ -94,7 +94,6 @@ import { TSecretReadActivityServiceFactory } from "@app/ee/services/secret-read-
 import { TSecretRotationV2ServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-service";
 import { TSecretScanningInstanceServiceFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-instance-service";
 import { TSecretScanningProjectResolverFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-project-resolver";
-import { TSecretScanningV2ServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-service";
 import { TSecretScanningServiceFactory } from "@app/ee/services/secret-scanning/secret-scanning-service";
 import { TSubOrgServiceFactory } from "@app/ee/services/sub-org/sub-org-service";
 import { TTrustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-types";
@@ -434,7 +433,6 @@ declare module "fastify" {
     agentProxyCa: TAgentProxyCaServiceFactory;
     folderCommit: TFolderCommitServiceFactory;
     pit: TPitServiceFactory;
-    secretScanningV2: TSecretScanningV2ServiceFactory;
     internalCertificateAuthority: TInternalCertificateAuthorityServiceFactory;
     certificateAuthorityCrossSignedCert: TCertificateAuthorityCrossSignedCertServiceFactory;
     pkiTemplate: TPkiTemplatesServiceFactory;

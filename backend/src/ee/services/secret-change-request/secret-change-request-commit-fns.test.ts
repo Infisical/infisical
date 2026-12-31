@@ -1,6 +1,6 @@
 import { createMongoAbility } from "@casl/ability";
 import { Knex } from "knex";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -17,12 +17,7 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { SecretOperations } from "@app/services/secret/secret-types";
 
-import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scanning-v2-fns";
 import { pickApprovalCommitColumns, secretApprovalRequestCommitFnsFactory } from "./secret-change-request-commit-fns";
-
-vi.mock("../secret-scanning-v2/secret-scanning-v2-fns", () => ({
-  scanSecretPolicyViolations: vi.fn().mockResolvedValue(undefined)
-}));
 
 const TX = { isTransaction: true, executionPromise: Promise.resolve() } as unknown as Knex;
 const FOLDER = { id: "folder-1", envId: "env-1" };
@@ -65,6 +60,7 @@ const buildFns = ({
     within: vi.fn(() => kmsDataKeyService)
   };
   const deps = {
+    secretValuePolicyService: { assertSecretValuesAllowed: vi.fn().mockResolvedValue(undefined) },
     secretsPermissionService: {
       getSecretsPermission: vi.fn().mockResolvedValue({
         permission: Object.assign(Permission.fromRules<ProjectPermissionSet>({ rules: permission.rules }), {
@@ -124,10 +120,6 @@ const input = (overrides: Partial<TBuildInput> = {}): TBuildInput =>
   }) as TBuildInput;
 
 describe("buildSecretApprovalCommits", () => {
-  beforeEach(() => {
-    vi.mocked(scanSecretPolicyViolations).mockClear();
-  });
-
   test("rejects service tokens before touching the database", async () => {
     const { fns, deps } = buildFns();
 
@@ -190,7 +182,7 @@ describe("buildSecretApprovalCommits", () => {
       }),
       undefined
     );
-    expect(scanSecretPolicyViolations).toHaveBeenCalledTimes(1);
+    expect(deps.secretValuePolicyService.assertSecretValuesAllowed).toHaveBeenCalledTimes(1);
   });
 
   test("threads the caller's transaction into every read and skips secret scanning", async () => {
@@ -207,7 +199,7 @@ describe("buildSecretApprovalCommits", () => {
       })
     );
 
-    expect(scanSecretPolicyViolations).not.toHaveBeenCalled();
+    expect(deps.secretValuePolicyService.assertSecretValuesAllowed).not.toHaveBeenCalled();
     expect(deps.folderDAL.findBySecretPath).toHaveBeenCalledWith("project-1", "dev", "/", TX);
     expect(deps.kmsDataKeyService.within).toHaveBeenCalledTimes(1);
     expect(deps.kmsDataKeyService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);

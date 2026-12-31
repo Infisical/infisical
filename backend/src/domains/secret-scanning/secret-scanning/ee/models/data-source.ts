@@ -46,7 +46,7 @@ export type TNewDataSourceInput = TScanOptionsInput & {
   description?: string | null;
   type: SecretScanningDataSource;
   config: TSecretScanningDataSourceConfig;
-  connectionId?: string | null;
+  connectionId?: string;
   projectId: string;
 };
 
