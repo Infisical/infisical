@@ -119,6 +119,35 @@ describe("Scan.fail", () => {
   });
 });
 
+describe("Scan.summarize", () => {
+  const [day1, day2, day3] = [1, 2, 3].map((day) => new Date(Date.UTC(2026, 0, day)));
+
+  test("should take the status from the newest scan and the time from the latest one that started", () => {
+    // Setup
+    const queued = { status: SecretScanningScanStatus.Queued, statusMessage: null, createdAt: day3, startedAt: null };
+    const failed = { status: SecretScanningScanStatus.Failed, statusMessage: "boom", createdAt: day2, startedAt: day2 };
+    const completed = {
+      status: SecretScanningScanStatus.Completed,
+      statusMessage: null,
+      createdAt: day1,
+      startedAt: day1
+    };
+
+    // Action
+    const summaries = [Scan.summarize([completed, queued, failed]), Scan.summarize([completed, failed])];
+
+    // Assert
+    expect(summaries).toEqual([
+      { lastScannedAt: day2, lastScanStatus: SecretScanningScanStatus.Queued, lastScanStatusMessage: null },
+      { lastScannedAt: day2, lastScanStatus: SecretScanningScanStatus.Failed, lastScanStatusMessage: "boom" }
+    ]);
+  });
+
+  test("should be empty when there are no scans", () => {
+    expect(Scan.summarize([])).toEqual({ lastScannedAt: null, lastScanStatus: null, lastScanStatusMessage: null });
+  });
+});
+
 describe("Scan.selectResourcesToScan", () => {
   test("should leave out a resource with a full scan in flight", () => {
     expect(

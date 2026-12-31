@@ -47,7 +47,8 @@ export type TDataSourceDetails = {
   resourceCount: number;
 };
 
-// Every fetch leaves out a data source with no connection, which nothing can scan.
+// Every fetch but the alert lookups (listByIds, findNamesInOrg) leaves out a data source with no connection, which
+// nothing can scan.
 export type TDataSourceStore = {
   findById(id: string, options?: TReadOptions): Promise<DataSource | null>;
   findByIdAndType(
@@ -78,7 +79,7 @@ export type TDataSourceStore = {
     dataSource: DataSource,
     changes: TDataSourceSettingsChanges & { encryptedCredentials?: Buffer | null }
   ): Promise<DataSource | null>;
-  // Throws when it's gone, so the transaction rolls back and the caller reverts its webhook change.
+  // This and the two below throw when it's gone, so the transaction rolls back and the caller reverts its webhook change.
   saveCredentials(input: { dataSourceId: string; encryptedCredentials: Buffer }): Promise<void>;
   markDisconnected(dataSourceId: string): Promise<void>;
   // Cascades to its resources and scans, and to findings still pointing at them: call detachResources first.
@@ -111,8 +112,8 @@ export type TResourceStore = {
     input: { dataSourceId: string; filter: TResourceFilter },
     options?: TReadOptions
   ): Promise<{ resources: (TResourceRecord & TResourceDetails)[]; totalCount: number }>;
-  // Locks the rows until the transaction ends, in ID order, so two requests can't both see no scan in flight and queue
-  // the same resource twice.
+  // Only call it in a transaction. Locks the rows until it ends, in ID order, so two requests can't both see no scan in
+  // flight and queue the same resource twice.
   listByDataSourceIdForUpdate(input: { dataSourceId: string; externalId?: string }): Promise<Resource[]>;
   // One the data source already has keeps its ID and takes the new name.
   upsertMany(resources: Resource[]): Promise<Resource[]>;
@@ -243,11 +244,12 @@ export type TFindingStore = {
    */
   detachResources(scope: TFindingScope): Promise<void>;
   // Detaches up to `limit` of the scope's findings and returns how many it took, less than `limit` when none are left.
-  // Only call it in a transaction of its own: it takes the project's lock, and sets a statement timeout for the rest of
-  // the transaction.
+  // Run it until then before the transaction that deletes the scope: every scan saving findings in the project waits on
+  // the project's lock, so one transaction must not hold it for all of a large scope's findings. Only call it in a
+  // transaction of its own, since it also sets a statement timeout for the rest of the transaction.
   detachResourcesBatch(scope: TFindingScope, limit: number): Promise<number>;
-  // Locks the finding until the transaction ends. A finding merged into another is found by the ID it had, which its
-  // oldest location keeps.
+  // Only call it in a transaction. Locks the finding until it ends. A finding merged into another is found by the ID it
+  // had, which its oldest location keeps.
   findByIdOrLocationIdForUpdate(id: string): Promise<Finding | null>;
   // Same, for the findings of `ids` that have a place in the resource. In ID order.
   listByIdsOrLocationIdsForUpdate(input: { resourceId: string; ids: string[] }): Promise<Finding[]>;
@@ -310,8 +312,8 @@ export type TFullScanLeaseCache = {
 // A data source's webhook lives both with the provider and in its stored credentials, so changes that can touch it
 // run one at a time; two at once would each act on the same credentials and undo each other's webhook.
 export type TDataSourceMutexCache = {
-  // Throws StateConflictError when another change holds it. A failed release is only logged: a slow provider can
-  // outlive the lock's TTL, and releasing an expired lock throws.
+  // Throws StateConflictError when another change holds it. A failed release is only logged, since a slow provider can
+  // outlive the lock's TTL.
   runExclusive<T>(dataSourceId: string, work: () => Promise<T>): Promise<T>;
 };
 

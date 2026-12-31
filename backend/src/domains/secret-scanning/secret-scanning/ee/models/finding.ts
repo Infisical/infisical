@@ -44,6 +44,14 @@ export type TFindingTriageChanges = Partial<
 
 // One secret value in a project, wherever its resources hold it.
 export class Finding {
+  // The order a list sorted by status shows them in.
+  static readonly STATUS_DISPLAY_ORDER: readonly SecretScanningFindingStatus[] = [
+    SecretScanningFindingStatus.Unresolved,
+    SecretScanningFindingStatus.Resolved,
+    SecretScanningFindingStatus.FalsePositive,
+    SecretScanningFindingStatus.Ignore
+  ];
+
   private constructor(
     readonly id: string,
     readonly resourceId: string,

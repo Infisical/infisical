@@ -42,15 +42,21 @@ export type TScanTransition = {
   >;
 };
 
-export type TScanFailure = { statusMessage: string; fromStatuses?: readonly SecretScanningScanStatus[] };
+export type TScanSummary = {
+  lastScannedAt: Date | null;
+  lastScanStatus: SecretScanningScanStatus | null;
+  lastScanStatusMessage: string | null;
+};
 
-const IN_FLIGHT_STATUSES: readonly SecretScanningScanStatus[] = [
-  SecretScanningScanStatus.Queued,
-  SecretScanningScanStatus.Scanning
-];
+export type TScanFailure = { statusMessage: string; fromStatuses?: readonly SecretScanningScanStatus[] };
 
 // One read of a resource: its whole history, or the commits of one push or pull request.
 export class Scan {
+  static readonly IN_FLIGHT_STATUSES: readonly SecretScanningScanStatus[] = [
+    SecretScanningScanStatus.Queued,
+    SecretScanningScanStatus.Scanning
+  ];
+
   private constructor(
     readonly id: string,
     readonly status: SecretScanningScanStatus,
@@ -118,7 +124,7 @@ export class Scan {
   // threw, the queue hands the whole job back, and a completed scan must not start again.
   static start({ trackProgress }: { trackProgress: boolean }, now: Date = new Date()): TScanTransition {
     return {
-      fromStatuses: IN_FLIGHT_STATUSES,
+      fromStatuses: Scan.IN_FLIGHT_STATUSES,
       set: {
         status: SecretScanningScanStatus.Scanning,
         startedAt: now,
@@ -150,12 +156,29 @@ export class Scan {
   // `queued` is accepted alongside `scanning` by default because a failure before the status was set leaves the scan
   // `queued`.
   static fail(
-    { statusMessage, fromStatuses = IN_FLIGHT_STATUSES }: TScanFailure,
+    { statusMessage, fromStatuses = Scan.IN_FLIGHT_STATUSES }: TScanFailure,
     now: Date = new Date()
   ): TScanTransition {
     return {
       fromStatuses,
       set: { status: SecretScanningScanStatus.Failed, statusMessage, completedAt: now }
+    };
+  }
+
+  // The status is the newest scan's. A queued scan has no start time yet, so the last scan time comes from the latest scan
+  // that actually started. Of scans created at the same time, the first given counts as the newest.
+  static summarize(scans: Pick<TScanRecord, "status" | "statusMessage" | "createdAt" | "startedAt">[]): TScanSummary {
+    const lastScan = scans.length
+      ? scans.reduce((latest, scan) => (scan.createdAt > latest.createdAt ? scan : latest))
+      : null;
+    const lastScannedAt = scans.reduce<Date | null>(
+      (latest, { startedAt }) => (startedAt && (!latest || startedAt > latest) ? startedAt : latest),
+      null
+    );
+    return {
+      lastScannedAt,
+      lastScanStatus: lastScan?.status ?? null,
+      lastScanStatusMessage: lastScan?.statusMessage ?? null
     };
   }
 
