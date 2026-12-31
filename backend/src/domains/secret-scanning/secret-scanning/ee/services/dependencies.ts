@@ -323,7 +323,6 @@ export type TScannerConfigFile = { path: string; content: string };
 // SecretScanningExecError.
 export type TScannerClient = {
   createTempFolder(): Promise<string>;
-  // A failure is only logged.
   deleteTempFolder(path: string): Promise<void>;
   writeConfig(input: { folder: string; content: string }): Promise<TScannerConfigFile>;
   isConfigValid(content: string): Promise<boolean>;
@@ -332,8 +331,8 @@ export type TScannerClient = {
 
   // Bare. The URL carries the credentials.
   cloneRepository(input: { cloneUrl: string; repoPath: string }): Promise<void>;
-  // Call it before cloning. Never fails a scan because the size couldn't be read, since assertClonedSizeWithinLimit
-  // applies the same limit after the clone.
+  // Call it before cloning, since a clone too large to scan has already cost its time, network and disk. Never fails a
+  // scan because the size couldn't be read: assertClonedSizeWithinLimit applies the same limit after the clone.
   assertReportedSizeWithinLimit(
     resourceName: string,
     readSizeBytes: () => Promise<number | string | null | undefined>
