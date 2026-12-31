@@ -43,6 +43,7 @@ src/domains/
 ├── agent-vault/agent-vault/
 ├── certificates/cert-manager/
 ├── certificates/code-signing/
+├── secret-scanning/secret-scanning/   # ee/ only
 └── kms/kms/
 ```
 
@@ -53,7 +54,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-storage](platform/audit-log-storage/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
 [app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md), [approvals](platform/approvals/AGENTS.md),
-[machine-identities](platform/machine-identities/AGENTS.md).
+[machine-identities](platform/machine-identities/AGENTS.md), [secret-scanning](secret-scanning/secret-scanning/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
 `index.ts` and keeps its test doubles in its own `testing/`:
