@@ -1467,7 +1467,7 @@ Key plugins in `src/server/plugins/`:
 - `inject-rate-limits.ts` — per-route rate limiting
 - `secrets-org-budget.ts`: decorates `server.secretsOrgBudget(req, reply)`, the per-root-org budget for reading secrets; see `src/server/plugins/AGENTS.md`
 - `secret-read-concurrency-limit.ts`: decorates `server.secretReadSlot(req, reply)`, which counts the secrets list requests hold in memory on the instance, held until the wrapped work finishes even if the client disconnects, and in enforce mode refuses a request the instance has no room for with a 503 and `Retry-After: 1`; see `src/server/plugins/AGENTS.md`
-- `secret-scanner.ts` — secret scanning V1 webhooks
+- `secret-scanner.ts`: secret scanning V1 webhooks
 - `serve-ui.ts` — frontend asset serving
 - `swagger.ts` — Swagger/OpenAPI UI and the spec routes, served in production from the files `npm run build` writes
 - `maintenanceMode.ts` — maintenance mode middleware
