@@ -92,8 +92,8 @@ import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-chang
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { TSecretReadActivityServiceFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-service";
 import { TSecretRotationV2ServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-service";
-import { TSecretScanningV2InstanceServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-instance-service";
-import { TSecretScanningV2ProjectResolverFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-resolver";
+import { TSecretScanningInstanceServiceFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-instance-service";
+import { TSecretScanningProjectResolverFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-project-resolver";
 import { TSecretScanningV2ServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-service";
 import { TSecretScanningServiceFactory } from "@app/ee/services/secret-scanning/secret-scanning-service";
 import { TSubOrgServiceFactory } from "@app/ee/services/sub-org/sub-org-service";
@@ -357,8 +357,8 @@ declare module "fastify" {
     pkiApplicationEnrollment: TPkiApplicationEnrollmentServiceFactory;
     certManagerProjectResolver: TCertManagerProjectResolverFactory;
     pamProjectResolver: TPamProjectResolverFactory;
-    secretScanningV2Instance: TSecretScanningV2InstanceServiceFactory;
-    secretScanningV2ProjectResolver: TSecretScanningV2ProjectResolverFactory;
+    secretScanningInstance: TSecretScanningInstanceServiceFactory;
+    secretScanningProjectResolver: TSecretScanningProjectResolverFactory;
     agentVaultProjectResolver: TAgentVaultProjectResolverFactory;
     agentVaultAccessBundle: TAgentVaultAccessBundleServiceFactory;
     agentVaultGrant: TAgentVaultGrantServiceFactory;

@@ -3,21 +3,21 @@ import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/mo
 import { TActorInput } from "@app/lib/types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import { TSecretScanningV2ProjectResolverFactory } from "./secret-scanning-v2-project-resolver";
+import { TSecretScanningProjectResolverFactory } from "./secret-scanning-project-resolver";
 
-type TSecretScanningV2InstanceServiceDeps = {
+type TSecretScanningInstanceServiceDeps = {
   projectDAL: Pick<TProjectDALFactory, "find">;
   orgPermissionService: TOrgPermissionService;
-  secretScanningV2ProjectResolver: Pick<TSecretScanningV2ProjectResolverFactory, "resolve">;
+  secretScanningProjectResolver: Pick<TSecretScanningProjectResolverFactory, "resolve">;
 };
 
-export type TSecretScanningV2InstanceServiceFactory = ReturnType<typeof secretScanningV2InstanceServiceFactory>;
+export type TSecretScanningInstanceServiceFactory = ReturnType<typeof secretScanningInstanceServiceFactory>;
 
-export const secretScanningV2InstanceServiceFactory = ({
+export const secretScanningInstanceServiceFactory = ({
   projectDAL,
   orgPermissionService,
-  secretScanningV2ProjectResolver
-}: TSecretScanningV2InstanceServiceDeps) => {
+  secretScanningProjectResolver
+}: TSecretScanningInstanceServiceDeps) => {
   // Token validation only checks membership, so this is what enforces org access rules before anything is read or
   // lazily created.
   const $assertOrgAccess = async ({ actor }: TActorInput) => {
@@ -26,7 +26,7 @@ export const secretScanningV2InstanceServiceFactory = ({
 
   const resolveActiveProjectId = async ({ actor }: TActorInput) => {
     await $assertOrgAccess({ actor });
-    return secretScanningV2ProjectResolver.resolve(actor.org.id);
+    return secretScanningProjectResolver.resolve(actor.org.id);
   };
 
   const getInstanceState = async ({ actor }: TActorInput) => {

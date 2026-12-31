@@ -30,9 +30,9 @@ type TOrgAdminRow = {
   actorGroupId: string | null;
 };
 
-export type TSecretScanningV2ProjectResolverFactory = ReturnType<typeof secretScanningV2ProjectResolverFactory>;
+export type TSecretScanningProjectResolverFactory = ReturnType<typeof secretScanningProjectResolverFactory>;
 
-export const secretScanningV2ProjectResolverFactory = ({
+export const secretScanningProjectResolverFactory = ({
   db,
   projectDAL,
   membershipDAL,

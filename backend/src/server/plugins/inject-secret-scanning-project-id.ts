@@ -57,7 +57,7 @@ export const injectSecretScanningProjectId: FastifyPluginAsync = fp(async (serve
 
     const explicit = readProjectIdFromRequest(req, location);
     if (explicit) {
-      const isValidForOrg = await server.services.secretScanningV2ProjectResolver.isSecretScanningProject(
+      const isValidForOrg = await server.services.secretScanningProjectResolver.isSecretScanningProject(
         explicit,
         req.actor.orgId
       );
@@ -74,7 +74,7 @@ export const injectSecretScanningProjectId: FastifyPluginAsync = fp(async (serve
     // rejected, since the user never typed it.
     const fromCookie = readProjectIdFromCookie(req.cookies, req.actor.orgId);
     if (fromCookie) {
-      const isValidForOrg = await server.services.secretScanningV2ProjectResolver.isSecretScanningProject(
+      const isValidForOrg = await server.services.secretScanningProjectResolver.isSecretScanningProject(
         fromCookie,
         req.actor.orgId
       );
@@ -85,7 +85,7 @@ export const injectSecretScanningProjectId: FastifyPluginAsync = fp(async (serve
     }
 
     // Never creates the project: these routes accept tokens whose scopes are only checked later, against it.
-    const activeProjectId = await server.services.secretScanningV2ProjectResolver.findActiveProjectId(req.actor.orgId);
+    const activeProjectId = await server.services.secretScanningProjectResolver.findActiveProjectId(req.actor.orgId);
     if (!activeProjectId) {
       throw new BadRequestError({
         message:

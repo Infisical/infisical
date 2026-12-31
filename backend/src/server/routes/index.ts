@@ -215,12 +215,12 @@ import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotat
 import { getSecretRotationConnectionApps } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
 import { secretRotationV2QueueServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-queue";
 import { secretRotationV2ServiceFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-service";
+import { secretScanningInstanceServiceFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-instance-service";
+import { secretScanningProjectResolverFactory } from "@app/ee/services/secret-scanning-project/secret-scanning-project-resolver";
 import { secretScanningAlertDALFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-alert-dal";
 import { secretScanningAlertProviderFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-alert-provider";
 import { secretScanningV2DALFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-dal";
-import { secretScanningV2InstanceServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-instance-service";
 import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
-import { secretScanningV2ProjectResolverFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-resolver";
 import { secretScanningV2QueueServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-queue";
 import { secretScanningV2ServiceFactory } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-service";
 import { gitAppDALFactory } from "@app/ee/services/secret-scanning/git-app-dal";
@@ -4257,17 +4257,17 @@ export const registerRoutes = async (
     eventEmitter
   });
 
-  const secretScanningV2ProjectResolver = secretScanningV2ProjectResolverFactory({
+  const secretScanningProjectResolver = secretScanningProjectResolverFactory({
     db,
     projectDAL,
     membershipDAL,
     membershipRoleDAL
   });
 
-  const secretScanningV2InstanceService = secretScanningV2InstanceServiceFactory({
+  const secretScanningInstanceService = secretScanningInstanceServiceFactory({
     orgPermissionService,
     projectDAL,
-    secretScanningV2ProjectResolver
+    secretScanningProjectResolver
   });
 
   const secretScanningV2Service = secretScanningV2ServiceFactory({
@@ -4510,8 +4510,8 @@ export const registerRoutes = async (
     agentProxyCa: agentProxyCaService,
     folderCommit: folderCommitService,
     secretScanningV2: secretScanningV2Service,
-    secretScanningV2Instance: secretScanningV2InstanceService,
-    secretScanningV2ProjectResolver,
+    secretScanningInstance: secretScanningInstanceService,
+    secretScanningProjectResolver,
     reminder: reminderService,
     eventBus: eventBusService,
     projectEvents: projectEventsService,

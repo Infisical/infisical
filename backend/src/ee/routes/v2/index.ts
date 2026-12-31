@@ -10,6 +10,7 @@ import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectSecretScanningProjectId } from "@app/server/plugins/inject-secret-scanning-project-id";
 
 import { registerSecretApprovalPolicyRouter } from "./secret-approval-policy-router";
+import { registerSecretScanningProjectRouter } from "./secret-scanning-project-router";
 import { registerSecretVersionRouter } from "./secret-version-router";
 
 export const registerV2EERoutes = async (server: FastifyZodProvider) => {
@@ -31,6 +32,7 @@ export const registerV2EERoutes = async (server: FastifyZodProvider) => {
   await server.register(
     async (secretScanningV2Router) => {
       await secretScanningV2Router.register(injectSecretScanningProjectId);
+      await secretScanningV2Router.register(registerSecretScanningProjectRouter);
 
       // register generic secret scanning endpoints
       await secretScanningV2Router.register(registerSecretScanningV2Router);

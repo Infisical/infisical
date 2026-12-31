@@ -2,7 +2,7 @@ import type { TSubOrgService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
-import { bootstrapSecretScanningProject } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-bootstrap";
+import { bootstrapSecretScanningProject } from "@app/ee/services/secret-scanning-project/secret-scanning-project-bootstrap";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { bootstrapCertManagerProject } from "@app/services/cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
