@@ -68,13 +68,54 @@ export const initialPullRequestScanMetadata = (
   checkRunId: payload.checkRunId
 });
 
-// A later check skips this one's commits only if it scanned all of them in full.
-const didScanEveryCommit = (details: TGitHubRealtimeScanDetails) =>
-  !details.truncatedCommitShas.length &&
-  !details.oversizedFiles.length &&
-  details.scannedCommitCount + (details.skippedMergeCommitCount ?? 0) + (details.covered?.commitShas.length ?? 0) >=
-    details.totalCommitCount;
+// How much of a pull request its check covered. Neither a skipped merge commit (the data source's setting) nor a commit
+// an earlier check scanned is a gap; only GitHub's API limits leave one.
+const coverageOf = ({
+  scannedCommitCount,
+  totalCommitCount,
+  skippedMergeCommitCount = 0,
+  covered,
+  oversizedFiles,
+  truncatedCommitShas
+}: TGitHubRealtimeScanDetails) => {
+  const listedCommitCount = scannedCommitCount + skippedMergeCommitCount + (covered?.commitShas.length ?? 0);
+  const hasUnlistedCommits = listedCommitCount < totalCommitCount;
 
+  return {
+    listedCommitCount,
+    hasUnlistedCommits,
+    isComplete: !hasUnlistedCommits && !truncatedCommitShas.length && !oversizedFiles.length
+  };
+};
+
+// A secret is a finding, however many places of the pull request it was found in.
+const countSecrets = (locations: { id: string }[]) => new Set(locations.map(({ id }) => id)).size;
+
+// What a finished scan means for the pull request. Only a finding triaged with one of the skip actions stops counting: a
+// resolved one is back in the pull request's commits. A gap in coverage makes a check neutral rather than passed.
+export const judgePullRequestScan = <T extends Pick<TScannedLocation, "id" | "status">>({
+  findings,
+  details
+}: {
+  findings: T[];
+  details: TGitHubRealtimeScanDetails;
+}) => {
+  const coverage = coverageOf(details);
+  const failingFindings = findings.filter(({ status }) => !isPullRequestCheckSkipStatus(status));
+  const secretCount = countSecrets(failingFindings);
+  const conclusionWithoutFindings = coverage.isComplete ? ("success" as const) : ("neutral" as const);
+
+  return {
+    conclusion: failingFindings.length ? ("failure" as const) : conclusionWithoutFindings,
+    failingFindings,
+    secretCount,
+    skippedSecretCount: countSecrets(findings) - secretCount,
+    coverage,
+    isSkipOffered: failingFindings.length > 0
+  };
+};
+
+// A later check skips this one's commits only if it covered all of them, so completeness is saved with the settings.
 // The scan's finding IDs are kept so a skip from the check run can triage exactly the findings it failed on.
 export const completedPullRequestScanMetadata = (
   metadata: TGitHubPullRequestScanMetadata,
@@ -85,7 +126,7 @@ export const completedPullRequestScanMetadata = (
   ...(details?.scanSettingsDigest && {
     scanSettingsDigest: details.scanSettingsDigest,
     fingerprints: findings.map(({ fingerprint }) => fingerprint),
-    isComplete: didScanEveryCommit(details)
+    isComplete: coverageOf(details).isComplete
   })
 });
 

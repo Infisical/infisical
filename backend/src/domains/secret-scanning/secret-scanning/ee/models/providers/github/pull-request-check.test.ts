@@ -13,6 +13,7 @@ import {
   initialPullRequestScanMetadata,
   isGitHubPullRequestScanPayload,
   isPullRequestCheckSkipStatus,
+  judgePullRequestScan,
   planPullRequestScan,
   pullRequestScanMetadataOf,
   pullRequestSkipComment,
@@ -150,6 +151,89 @@ describe("completedPullRequestScanMetadata", () => {
     expect(
       completedPullRequestScanMetadata(startMetadata, { findings: [], details: buildDetails(overrides) }).isComplete
     ).toBe(expected);
+  });
+});
+
+describe("judgePullRequestScan", () => {
+  const { FalsePositive, Ignore, Resolved, Unresolved } = SecretScanningFindingStatus;
+
+  const judge = (
+    findings: [id: string, status: SecretScanningFindingStatus][],
+    details?: Partial<TGitHubRealtimeScanDetails>
+  ) =>
+    judgePullRequestScan({
+      findings: findings.map(([id, status], index) => ({ ...buildLocation(id, `a:file:rule:${index}:1`), status })),
+      details: buildDetails(details)
+    });
+
+  test("should fail on a finding that isn't skipped, a resolved one included, and offer to skip it", () => {
+    // Action
+    const verdict = judge([
+      ["one", FalsePositive],
+      ["two", Resolved],
+      ["three", Unresolved]
+    ]);
+
+    // Assert
+    expect(verdict).toMatchObject({
+      conclusion: "failure",
+      secretCount: 2,
+      skippedSecretCount: 1,
+      isSkipOffered: true
+    });
+    expect(verdict.failingFindings.map(({ id }) => id)).toEqual(["two", "three"]);
+  });
+
+  test("should count a secret once however many places it was found in", () => {
+    // Action
+    const verdict = judge([
+      ["one", Unresolved],
+      ["one", Unresolved],
+      ["two", Ignore],
+      ["two", Ignore]
+    ]);
+
+    // Assert
+    expect(verdict).toMatchObject({ secretCount: 1, skippedSecretCount: 1 });
+    expect(verdict.failingFindings).toHaveLength(2);
+  });
+
+  test("should pass, with nothing to skip, when every finding is already skipped", () => {
+    expect(
+      judge([
+        ["one", FalsePositive],
+        ["two", Ignore]
+      ])
+    ).toMatchObject({ conclusion: "success", secretCount: 0, skippedSecretCount: 2, isSkipOffered: false });
+  });
+
+  test("should not take a skipped merge commit or one an earlier check scanned for a gap", () => {
+    // Action
+    const { conclusion, coverage } = judge([], {
+      scannedCommitCount: 1,
+      totalCommitCount: 4,
+      skippedMergeCommitCount: 1,
+      covered: { commitShas: ["a", "b"], fingerprints: [] }
+    });
+
+    // Assert
+    expect(conclusion).toBe("success");
+    expect(coverage).toEqual({ listedCommitCount: 4, hasUnlistedCommits: false, isComplete: true });
+  });
+
+  test.each([
+    ["commits GitHub didn't list", { scannedCommitCount: 2 }, true],
+    ["a commit with files GitHub didn't list", { truncatedCommitShas: ["a"] }, false],
+    ["a file too large to scan", { oversizedFiles: [{ commitSha: "a", filename: "big.txt" }] }, false]
+  ])("should be neutral with %s, and fail all the same on a finding", (_name, details, hasUnlistedCommits) => {
+    // Action
+    const verdict = judge([], details);
+
+    // Assert
+    expect(verdict.conclusion).toBe("neutral");
+    expect(verdict.coverage).toMatchObject({ hasUnlistedCommits, isComplete: false });
+    expect(judge([["one", Ignore]], details).conclusion).toBe("neutral");
+    expect(judge([["one", Unresolved]], details).conclusion).toBe("failure");
   });
 });
 
