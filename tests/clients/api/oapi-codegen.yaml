@@ -1243,3 +1243,15 @@ output-options:
     - listAccessibleOrganizationsWithSubOrgs
     - listIdentityProjectAdditionalPrivileges
     - listProjectRolesV1
+    - createGitLabAppConnection
+    - createGitLabDataSource
+    - addGitLabDataSourceResource
+    - getGitLabDataSource
+    - updateGitLabDataSource
+    - deleteGitLabDataSource
+    - listSecretScanningFindings
+    - updateSecretScanningFinding
+    - receiveGitLabSecretScanningWebhook
+    - createGitHubRadarAppConnection
+    - createGitHubDataSource
+    - receiveGitHubSecretScanningWebhook

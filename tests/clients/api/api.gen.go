@@ -3718,6 +3718,37 @@ const (
 	CreateGitHubIacAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateGitHubIacAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
 )
 
+// Defines values for CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabled.
+const (
+	CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabled = false
+)
+
+// Defines values for CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentials.
+const (
+	CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentials = false
+)
+
+// Defines values for CreateGitHubRadarAppConnectionJSONBody0Method.
+const (
+	CreateGitHubRadarAppConnectionJSONBody0MethodGithubApp CreateGitHubRadarAppConnectionJSONBody0Method = "github-app"
+)
+
+// Defines values for CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0App.
+const (
+	CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0AppGithubRadar CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0App = "github-radar"
+)
+
+// Defines values for CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0Method.
+const (
+	CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0MethodGithubApp CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0Method = "github-app"
+)
+
+// Defines values for CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
+const (
+	CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
+	CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
+)
+
 // Defines values for DeleteGitHubAppConnection200JSONResponseBodyAppConnection0App.
 const (
 	DeleteGitHubAppConnection200JSONResponseBodyAppConnection0AppGithub DeleteGitHubAppConnection200JSONResponseBodyAppConnection0App = "github"
@@ -3872,6 +3903,72 @@ const (
 const (
 	GetGitHubAppConnection200JSONResponseBodyAppConnection2RotationRotationStatusFailed  GetGitHubAppConnection200JSONResponseBodyAppConnection2RotationRotationStatus = "failed"
 	GetGitHubAppConnection200JSONResponseBodyAppConnection2RotationRotationStatusSuccess GetGitHubAppConnection200JSONResponseBodyAppConnection2RotationRotationStatus = "success"
+)
+
+// Defines values for CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabled.
+const (
+	CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabled = false
+)
+
+// Defines values for CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentials.
+const (
+	CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentials = false
+)
+
+// Defines values for CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType.
+const (
+	CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenTypeGroup    CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType = "group"
+	CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenTypePersonal CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType = "personal"
+	CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenTypeProject  CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType = "project"
+)
+
+// Defines values for CreateGitLabAppConnectionJSONBody0Method.
+const (
+	CreateGitLabAppConnectionJSONBody0MethodAccessToken CreateGitLabAppConnectionJSONBody0Method = "access-token"
+)
+
+// Defines values for CreateGitLabAppConnectionJSONBody1Method.
+const (
+	CreateGitLabAppConnectionJSONBody1MethodOauth CreateGitLabAppConnectionJSONBody1Method = "oauth"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection0App.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0AppGitlab CreateGitLabAppConnection200JSONResponseBodyAppConnection0App = "gitlab"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenTypeGroup    CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType = "group"
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenTypePersonal CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType = "personal"
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenTypeProject  CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType = "project"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection0Method.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0MethodAccessToken CreateGitLabAppConnection200JSONResponseBodyAppConnection0Method = "access-token"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection1App.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection1AppGitlab CreateGitLabAppConnection200JSONResponseBodyAppConnection1App = "gitlab"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection1Method.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection1MethodOauth CreateGitLabAppConnection200JSONResponseBodyAppConnection1Method = "oauth"
+)
+
+// Defines values for CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus.
+const (
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusFailed  CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "failed"
+	CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusSuccess CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "success"
 )
 
 // Defines values for CreateGodaddyAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -23384,6 +23481,263 @@ const (
 	RotatePostgreSQLCredentialsRotation200JSONResponseBodySecretRotationTypePostgresCredentials RotatePostgreSQLCredentialsRotation200JSONResponseBodySecretRotationType = "postgres-credentials"
 )
 
+// Defines values for CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType.
+const (
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeEmail          CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "email"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeIncidentIo     CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "incident-io"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeMicrosoftTeams CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "microsoft-teams"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypePagerduty      CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "pagerduty"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeSlack          CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "slack"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeSlackApp       CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "slack-app"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsChannelTypeWebhook        CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType = "webhook"
+)
+
+// Defines values for CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType.
+const (
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeApprovers      CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "approvers"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeEmail          CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "email"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeGroup          CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "group"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeProjectAdmins  CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "project-admins"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeProjectMembers CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "project-members"
+	CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeUser           CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "user"
+)
+
+// Defines values for CreateGitHubDataSourceJSONBodyAlertsEventType.
+const (
+	CreateGitHubDataSourceJSONBodyAlertsEventTypeSecretScanningDataSourceScanFailed      CreateGitHubDataSourceJSONBodyAlertsEventType = "secret-scanning.data-source.scan-failed"
+	CreateGitHubDataSourceJSONBodyAlertsEventTypeSecretScanningDataSourceSecretsDetected CreateGitHubDataSourceJSONBodyAlertsEventType = "secret-scanning.data-source.secrets-detected"
+)
+
+// Defines values for CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionApp.
+const (
+	CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionAppGithubRadar CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionApp = "github-radar"
+)
+
+// Defines values for CreateGitHubDataSource200JSONResponseBodyDataSourceType.
+const (
+	CreateGitHubDataSource200JSONResponseBodyDataSourceTypeGithub CreateGitHubDataSource200JSONResponseBodyDataSourceType = "github"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType.
+const (
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeEmail          CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "email"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeIncidentIo     CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "incident-io"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeMicrosoftTeams CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "microsoft-teams"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypePagerduty      CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "pagerduty"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeSlack          CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "slack"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeSlackApp       CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "slack-app"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsChannelTypeWebhook        CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType = "webhook"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType.
+const (
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeApprovers      CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "approvers"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeEmail          CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "email"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeGroup          CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "group"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeProjectAdmins  CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "project-admins"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeProjectMembers CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "project-members"
+	CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalTypeUser           CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType = "user"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyAlertsEventType.
+const (
+	CreateGitLabDataSourceJSONBodyAlertsEventTypeSecretScanningDataSourceScanFailed      CreateGitLabDataSourceJSONBodyAlertsEventType = "secret-scanning.data-source.scan-failed"
+	CreateGitLabDataSourceJSONBodyAlertsEventTypeSecretScanningDataSourceSecretsDetected CreateGitLabDataSourceJSONBodyAlertsEventType = "secret-scanning.data-source.secrets-detected"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyConfig0Scope.
+const (
+	CreateGitLabDataSourceJSONBodyConfig0ScopeGroup CreateGitLabDataSourceJSONBodyConfig0Scope = "group"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyConfig1Scope.
+const (
+	CreateGitLabDataSourceJSONBodyConfig1ScopeAccount CreateGitLabDataSourceJSONBodyConfig1Scope = "account"
+)
+
+// Defines values for CreateGitLabDataSourceJSONBodyConfig2Scope.
+const (
+	CreateGitLabDataSourceJSONBodyConfig2ScopeProject CreateGitLabDataSourceJSONBodyConfig2Scope = "project"
+)
+
+// Defines values for CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope.
+const (
+	CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0ScopeGroup CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope = "group"
+)
+
+// Defines values for CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope.
+const (
+	CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1ScopeAccount CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope = "account"
+)
+
+// Defines values for CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope.
+const (
+	CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2ScopeProject CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope = "project"
+)
+
+// Defines values for CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp.
+const (
+	CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionAppGitlab CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp = "gitlab"
+)
+
+// Defines values for CreateGitLabDataSource200JSONResponseBodyDataSourceType.
+const (
+	CreateGitLabDataSource200JSONResponseBodyDataSourceTypeGitlab CreateGitLabDataSource200JSONResponseBodyDataSourceType = "gitlab"
+)
+
+// Defines values for DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope.
+const (
+	DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0ScopeGroup DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope = "group"
+)
+
+// Defines values for DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope.
+const (
+	DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1ScopeAccount DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope = "account"
+)
+
+// Defines values for DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope.
+const (
+	DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2ScopeProject DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope = "project"
+)
+
+// Defines values for DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionApp.
+const (
+	DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionAppGitlab DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionApp = "gitlab"
+)
+
+// Defines values for DeleteGitLabDataSource200JSONResponseBodyDataSourceType.
+const (
+	DeleteGitLabDataSource200JSONResponseBodyDataSourceTypeGitlab DeleteGitLabDataSource200JSONResponseBodyDataSourceType = "gitlab"
+)
+
+// Defines values for GetGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope.
+const (
+	GetGitLabDataSource200JSONResponseBodyDataSourceConfig0ScopeGroup GetGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope = "group"
+)
+
+// Defines values for GetGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope.
+const (
+	GetGitLabDataSource200JSONResponseBodyDataSourceConfig1ScopeAccount GetGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope = "account"
+)
+
+// Defines values for GetGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope.
+const (
+	GetGitLabDataSource200JSONResponseBodyDataSourceConfig2ScopeProject GetGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope = "project"
+)
+
+// Defines values for GetGitLabDataSource200JSONResponseBodyDataSourceConnectionApp.
+const (
+	GetGitLabDataSource200JSONResponseBodyDataSourceConnectionAppGitlab GetGitLabDataSource200JSONResponseBodyDataSourceConnectionApp = "gitlab"
+)
+
+// Defines values for GetGitLabDataSource200JSONResponseBodyDataSourceType.
+const (
+	GetGitLabDataSource200JSONResponseBodyDataSourceTypeGitlab GetGitLabDataSource200JSONResponseBodyDataSourceType = "gitlab"
+)
+
+// Defines values for UpdateGitLabDataSourceJSONBodyConfig0Scope.
+const (
+	UpdateGitLabDataSourceJSONBodyConfig0ScopeGroup UpdateGitLabDataSourceJSONBodyConfig0Scope = "group"
+)
+
+// Defines values for UpdateGitLabDataSourceJSONBodyConfig1Scope.
+const (
+	UpdateGitLabDataSourceJSONBodyConfig1ScopeAccount UpdateGitLabDataSourceJSONBodyConfig1Scope = "account"
+)
+
+// Defines values for UpdateGitLabDataSourceJSONBodyConfig2Scope.
+const (
+	UpdateGitLabDataSourceJSONBodyConfig2ScopeProject UpdateGitLabDataSourceJSONBodyConfig2Scope = "project"
+)
+
+// Defines values for UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope.
+const (
+	UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0ScopeGroup UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope = "group"
+)
+
+// Defines values for UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope.
+const (
+	UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1ScopeAccount UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope = "account"
+)
+
+// Defines values for UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope.
+const (
+	UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2ScopeProject UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope = "project"
+)
+
+// Defines values for UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp.
+const (
+	UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionAppGitlab UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp = "gitlab"
+)
+
+// Defines values for UpdateGitLabDataSource200JSONResponseBodyDataSourceType.
+const (
+	UpdateGitLabDataSource200JSONResponseBodyDataSourceTypeGitlab UpdateGitLabDataSource200JSONResponseBodyDataSourceType = "gitlab"
+)
+
+// Defines values for ListSecretScanningFindingsParamsStatus.
+const (
+	ListSecretScanningFindingsParamsStatusFalsePositive ListSecretScanningFindingsParamsStatus = "false-positive"
+	ListSecretScanningFindingsParamsStatusIgnore        ListSecretScanningFindingsParamsStatus = "ignore"
+	ListSecretScanningFindingsParamsStatusResolved      ListSecretScanningFindingsParamsStatus = "resolved"
+	ListSecretScanningFindingsParamsStatusUnresolved    ListSecretScanningFindingsParamsStatus = "unresolved"
+)
+
+// Defines values for ListSecretScanningFindingsParamsOrderBy.
+const (
+	ListSecretScanningFindingsParamsOrderByAuthor         ListSecretScanningFindingsParamsOrderBy = "author"
+	ListSecretScanningFindingsParamsOrderByCreatedAt      ListSecretScanningFindingsParamsOrderBy = "createdAt"
+	ListSecretScanningFindingsParamsOrderByLastDetectedAt ListSecretScanningFindingsParamsOrderBy = "lastDetectedAt"
+	ListSecretScanningFindingsParamsOrderByLocationCount  ListSecretScanningFindingsParamsOrderBy = "locationCount"
+	ListSecretScanningFindingsParamsOrderByResourceName   ListSecretScanningFindingsParamsOrderBy = "resourceName"
+	ListSecretScanningFindingsParamsOrderByRule           ListSecretScanningFindingsParamsOrderBy = "rule"
+	ListSecretScanningFindingsParamsOrderByStatus         ListSecretScanningFindingsParamsOrderBy = "status"
+)
+
+// Defines values for ListSecretScanningFindingsParamsOrderDirection.
+const (
+	ListSecretScanningFindingsParamsOrderDirectionAsc  ListSecretScanningFindingsParamsOrderDirection = "asc"
+	ListSecretScanningFindingsParamsOrderDirectionDesc ListSecretScanningFindingsParamsOrderDirection = "desc"
+)
+
+// Defines values for ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceType.
+const (
+	ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceTypeGithub ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceType = "github"
+)
+
+// Defines values for ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceType.
+const (
+	ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceTypeBitbucket ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceType = "bitbucket"
+)
+
+// Defines values for ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceType.
+const (
+	ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceTypeGitlab ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceType = "gitlab"
+)
+
+// Defines values for UpdateSecretScanningFindingJSONBodyStatus.
+const (
+	UpdateSecretScanningFindingJSONBodyStatusFalsePositive UpdateSecretScanningFindingJSONBodyStatus = "false-positive"
+	UpdateSecretScanningFindingJSONBodyStatusIgnore        UpdateSecretScanningFindingJSONBodyStatus = "ignore"
+	UpdateSecretScanningFindingJSONBodyStatusResolved      UpdateSecretScanningFindingJSONBodyStatus = "resolved"
+	UpdateSecretScanningFindingJSONBodyStatusUnresolved    UpdateSecretScanningFindingJSONBodyStatus = "unresolved"
+)
+
+// Defines values for UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceType.
+const (
+	UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceTypeGithub UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceType = "github"
+)
+
+// Defines values for UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceType.
+const (
+	UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceTypeBitbucket UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceType = "bitbucket"
+)
+
+// Defines values for UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceType.
+const (
+	UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceTypeGitlab UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceType = "gitlab"
+)
+
 // Defines values for CreateServiceTokenJSONBodyPermissions.
 const (
 	CreateServiceTokenJSONBodyPermissionsRead  CreateServiceTokenJSONBodyPermissions = "read"
@@ -37388,6 +37742,152 @@ type ListGitHubIacBranchesParams struct {
 	Repository string `form:"repository" json:"repository"`
 }
 
+// CreateGitHubRadarAppConnectionJSONBody defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody struct {
+	// Description An optional description for the GitHub Radar Connection.
+	Description *string `json:"description,omitempty"`
+
+	// GatewayId Not supported for GitHub Radar Connections.
+	GatewayId *CreateGitHubRadarAppConnectionJSONBody_GatewayId `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId Not supported for GitHub Radar Connections.
+	GatewayPoolId *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId `json:"gatewayPoolId,omitempty"`
+
+	// IsAutoRotationEnabled Not supported for GitHub Radar Connections.
+	IsAutoRotationEnabled *CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
+
+	// IsPlatformManagedCredentials Not supported for GitHub Radar Connections.
+	IsPlatformManagedCredentials *CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Name The name of the GitHub Radar Connection to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the GitHub Radar Connection in.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation Not supported for GitHub Radar Connections.
+	Rotation *CreateGitHubRadarAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
+	union    json.RawMessage
+}
+
+// CreateGitHubRadarAppConnectionJSONBodyGatewayId0 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyGatewayId0 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBodyGatewayId1 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyGatewayId1 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBody_GatewayId defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody_GatewayId struct {
+	union json.RawMessage
+}
+
+// CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId struct {
+	union json.RawMessage
+}
+
+// CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyIsAutoRotationEnabled bool
+
+// CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyIsPlatformManagedCredentials bool
+
+// CreateGitHubRadarAppConnectionJSONBodyRotation0 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyRotation0 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBodyRotation1 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBodyRotation1 = interface{}
+
+// CreateGitHubRadarAppConnectionJSONBody_Rotation defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody_Rotation struct {
+	union json.RawMessage
+}
+
+// CreateGitHubRadarAppConnectionJSONBody0 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody0 struct {
+	// Credentials The credentials used to connect with GitHub Radar.
+	Credentials struct {
+		Code           string `json:"code"`
+		InstallationId string `json:"installationId"`
+	} `json:"credentials"`
+
+	// Method The method used to authenticate with GitHub Radar.
+	Method CreateGitHubRadarAppConnectionJSONBody0Method `json:"method"`
+}
+
+// CreateGitHubRadarAppConnectionJSONBody0Method defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionJSONBody0Method string
+
+// CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0 struct {
+	App                          CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0App    `json:"app"`
+	CreatedAt                    time.Time                                                             `json:"createdAt"`
+	Credentials                  map[string]interface{}                                                `json:"credentials"`
+	CredentialsHash              *string                                                               `json:"credentialsHash,omitempty"`
+	Description                  *string                                                               `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                                   `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                                   `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                                    `json:"id"`
+	IsAutoRotationEnabled        *bool                                                                 `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                                 `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
+	Name                         string                                                                `json:"name"`
+	OrgId                        openapi_types.UUID                                                    `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0App string
+
+// CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0Method string
+
+// CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
+
+// CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection defines parameters for CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection struct {
+	union json.RawMessage
+}
+
 // DeleteGitHubAppConnection200JSONResponseBodyAppConnection0 defines parameters for DeleteGitHubAppConnection.
 type DeleteGitHubAppConnection200JSONResponseBodyAppConnection0 struct {
 	App         DeleteGitHubAppConnection200JSONResponseBodyAppConnection0App `json:"app"`
@@ -37835,6 +38335,277 @@ type GetGitHubAppConnection200JSONResponseBodyAppConnection2RotationRotationStat
 
 // GetGitHubAppConnection200JSONResponseBody_AppConnection defines parameters for GetGitHubAppConnection.
 type GetGitHubAppConnection200JSONResponseBody_AppConnection struct {
+	union json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBody defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody struct {
+	// Description An optional description for the GitLab Connection.
+	Description *string `json:"description,omitempty"`
+
+	// GatewayId Not supported for GitLab Connections.
+	GatewayId *CreateGitLabAppConnectionJSONBody_GatewayId `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId Not supported for GitLab Connections.
+	GatewayPoolId *CreateGitLabAppConnectionJSONBody_GatewayPoolId `json:"gatewayPoolId,omitempty"`
+
+	// IsAutoRotationEnabled Not supported for GitLab Connections.
+	IsAutoRotationEnabled *CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
+
+	// IsPlatformManagedCredentials Not supported for GitLab Connections.
+	IsPlatformManagedCredentials *CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Name The name of the GitLab Connection to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the GitLab Connection in.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation Not supported for GitLab Connections.
+	Rotation *CreateGitLabAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
+	union    json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBodyGatewayId0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyGatewayId0 = interface{}
+
+// CreateGitLabAppConnectionJSONBodyGatewayId1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyGatewayId1 = interface{}
+
+// CreateGitLabAppConnectionJSONBody_GatewayId defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody_GatewayId struct {
+	union json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBodyGatewayPoolId0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyGatewayPoolId0 = interface{}
+
+// CreateGitLabAppConnectionJSONBodyGatewayPoolId1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyGatewayPoolId1 = interface{}
+
+// CreateGitLabAppConnectionJSONBody_GatewayPoolId defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody_GatewayPoolId struct {
+	union json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyIsAutoRotationEnabled bool
+
+// CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyIsPlatformManagedCredentials bool
+
+// CreateGitLabAppConnectionJSONBodyRotation0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyRotation0 = interface{}
+
+// CreateGitLabAppConnectionJSONBodyRotation1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBodyRotation1 = interface{}
+
+// CreateGitLabAppConnectionJSONBody_Rotation defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody_Rotation struct {
+	union json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBody0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody0 struct {
+	// Credentials The credentials used to connect with GitLab.
+	Credentials struct {
+		// AccessToken The Access Token used to access GitLab.
+		AccessToken string `json:"accessToken"`
+
+		// AccessTokenType The type of token used to connect with GitLab.
+		AccessTokenType CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType `json:"accessTokenType"`
+
+		// InstanceUrl The GitLab instance URL to connect with.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
+
+	// Method The method used to authenticate with GitLab.
+	Method CreateGitLabAppConnectionJSONBody0Method `json:"method"`
+}
+
+// CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody0CredentialsAccessTokenType string
+
+// CreateGitLabAppConnectionJSONBody0Method defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody0Method string
+
+// CreateGitLabAppConnectionJSONBody1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody1 struct {
+	// Credentials The credentials used to connect with GitLab.
+	Credentials CreateGitLabAppConnectionJSONBody_1_Credentials `json:"credentials"`
+
+	// Method The method used to authenticate with GitLab.
+	Method CreateGitLabAppConnectionJSONBody1Method `json:"method"`
+}
+
+// CreateGitLabAppConnectionJSONBody1Credentials0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody1Credentials0 struct {
+	// Code The OAuth code to use to connect with GitLab.
+	Code string `json:"code"`
+
+	// InstanceUrl The GitLab instance URL to connect with.
+	InstanceUrl *string `json:"instanceUrl,omitempty"`
+}
+
+// CreateGitLabAppConnectionJSONBody1Credentials1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody1Credentials1 struct {
+	// InstanceUrl The GitLab instance URL to connect with.
+	InstanceUrl  *string `json:"instanceUrl,omitempty"`
+	RefreshToken string  `json:"refreshToken"`
+}
+
+// CreateGitLabAppConnectionJSONBody1Credentials2 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody1Credentials2 struct {
+	AccessToken string    `json:"accessToken"`
+	CreatedAt   *string   `json:"createdAt,omitempty"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+
+	// InstanceUrl The GitLab instance URL to connect with.
+	InstanceUrl  *string `json:"instanceUrl,omitempty"`
+	RefreshToken string  `json:"refreshToken"`
+	TokenType    *string `json:"tokenType,omitempty"`
+}
+
+// CreateGitLabAppConnectionJSONBody_1_Credentials defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody_1_Credentials struct {
+	union json.RawMessage
+}
+
+// CreateGitLabAppConnectionJSONBody1Method defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnectionJSONBody1Method string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection0 struct {
+	App         CreateGitLabAppConnection200JSONResponseBodyAppConnection0App `json:"app"`
+	CreatedAt   time.Time                                                     `json:"createdAt"`
+	Credentials struct {
+		// AccessTokenType The type of token used to connect with GitLab.
+		AccessTokenType CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType `json:"accessTokenType"`
+
+		// InstanceUrl The GitLab instance URL to connect with.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                          `json:"credentialsHash,omitempty"`
+	Description                  *string                                                          `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                              `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                              `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                               `json:"id"`
+	IsAutoRotationEnabled        *bool                                                            `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                            `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       CreateGitLabAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
+	Name                         string                                                           `json:"name"`
+	OrgId                        openapi_types.UUID                                               `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection0App string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection0CredentialsAccessTokenType string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection0Method string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection1 defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection1 struct {
+	App         CreateGitLabAppConnection200JSONResponseBodyAppConnection1App `json:"app"`
+	CreatedAt   time.Time                                                     `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The GitLab instance URL to connect with.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                          `json:"credentialsHash,omitempty"`
+	Description                  *string                                                          `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                              `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                              `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                               `json:"id"`
+	IsAutoRotationEnabled        *bool                                                            `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                            `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       CreateGitLabAppConnection200JSONResponseBodyAppConnection1Method `json:"method"`
+	Name                         string                                                           `json:"name"`
+	OrgId                        openapi_types.UUID                                               `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection1App defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection1App string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection1Method defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection1Method string
+
+// CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus string
+
+// CreateGitLabAppConnection200JSONResponseBody_AppConnection defines parameters for CreateGitLabAppConnection.
+type CreateGitLabAppConnection200JSONResponseBody_AppConnection struct {
 	union json.RawMessage
 }
 
@@ -69719,6 +70490,977 @@ type RotatePostgreSQLCredentialsRotation200JSONResponseBodySecretRotationConnect
 // RotatePostgreSQLCredentialsRotation200JSONResponseBodySecretRotationType defines parameters for RotatePostgreSQLCredentialsRotation.
 type RotatePostgreSQLCredentialsRotation200JSONResponseBodySecretRotationType string
 
+// CreateGitHubDataSourceJSONBody defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSourceJSONBody struct {
+	// Alerts The alerts to create with this Data Source, at most one per event. Leave it out to get the default alerts, which email project admins when secrets are detected and when a scan fails. Pass an empty list to create none.
+	Alerts *[]struct {
+		// Channels Where the alert is sent. Takes the same channels as the alert API.
+		Channels []struct {
+			ChannelType CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType `json:"channelType"`
+			Config      *map[string]interface{}                                 `json:"config,omitempty"`
+			Enabled     *bool                                                   `json:"enabled,omitempty"`
+			Name        string                                                  `json:"name"`
+			Recipients  *[]struct {
+				PrincipalId   string                                                              `json:"principalId"`
+				PrincipalType CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType `json:"principalType"`
+			} `json:"recipients,omitempty"`
+		} `json:"channels"`
+
+		// EventType The event the alert fires on.
+		EventType CreateGitHubDataSourceJSONBodyAlertsEventType `json:"eventType"`
+	} `json:"alerts,omitempty"`
+	Config struct {
+		// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+		IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+	} `json:"config"`
+
+	// ConnectionId The ID of the GitHub Radar Connection to use for this Data Source.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// Description An optional description for the GitHub Data Source.
+	Description *string `json:"description,omitempty"`
+
+	// IsAutoScanEnabled Deprecated: use isHistoricalScanEnabled and isScanNewCommitsEnabled. Sets both when they are not provided.
+	IsAutoScanEnabled *bool `json:"isAutoScanEnabled,omitempty"`
+
+	// IsDiscoveryEnabled Whether repositories added to the provider after setup are scanned automatically. Defaults to true, except for GitLab project scope, which does not support it.
+	IsDiscoveryEnabled *bool `json:"isDiscoveryEnabled,omitempty"`
+
+	// IsHistoricalScanEnabled Whether a full scan of existing history runs for repositories when this Data Source is created, and for repositories added to its configuration later. Defaults to true.
+	IsHistoricalScanEnabled *bool `json:"isHistoricalScanEnabled,omitempty"`
+
+	// IsScanNewCommitsEnabled Whether a scan runs when a push occurs to repositories associated with this Data Source. Defaults to true.
+	IsScanNewCommitsEnabled *bool `json:"isScanNewCommitsEnabled,omitempty"`
+
+	// Name The name of the GitHub Data Source to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the GitHub Data Source in. Defaults to the organization's active Secret Scanning project.
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
+// CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSourceJSONBodyAlertsChannelsChannelType string
+
+// CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType string
+
+// CreateGitHubDataSourceJSONBodyAlertsEventType defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSourceJSONBodyAlertsEventType string
+
+// CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionApp defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionApp string
+
+// CreateGitHubDataSource200JSONResponseBodyDataSourceType defines parameters for CreateGitHubDataSource.
+type CreateGitHubDataSource200JSONResponseBodyDataSourceType string
+
+// CreateGitLabDataSourceJSONBody defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBody struct {
+	// Alerts The alerts to create with this Data Source, at most one per event. Leave it out to get the default alerts, which email project admins when secrets are detected and when a scan fails. Pass an empty list to create none.
+	Alerts *[]struct {
+		// Channels Where the alert is sent. Takes the same channels as the alert API.
+		Channels []struct {
+			ChannelType CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType `json:"channelType"`
+			Config      *map[string]interface{}                                 `json:"config,omitempty"`
+			Enabled     *bool                                                   `json:"enabled,omitempty"`
+			Name        string                                                  `json:"name"`
+			Recipients  *[]struct {
+				PrincipalId   string                                                              `json:"principalId"`
+				PrincipalType CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType `json:"principalType"`
+			} `json:"recipients,omitempty"`
+		} `json:"channels"`
+
+		// EventType The event the alert fires on.
+		EventType CreateGitLabDataSourceJSONBodyAlertsEventType `json:"eventType"`
+	} `json:"alerts,omitempty"`
+	Config CreateGitLabDataSourceJSONBody_Config `json:"config"`
+
+	// ConnectionId The ID of the GitLab Connection to use for this Data Source.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// Description An optional description for the GitLab Data Source.
+	Description *string `json:"description,omitempty"`
+
+	// IsAutoScanEnabled Deprecated: use isHistoricalScanEnabled and isScanNewCommitsEnabled. Sets both when they are not provided.
+	IsAutoScanEnabled *bool `json:"isAutoScanEnabled,omitempty"`
+
+	// IsDiscoveryEnabled Whether projects added to the provider after setup are scanned automatically. Defaults to true, except for GitLab project scope, which does not support it.
+	IsDiscoveryEnabled *bool `json:"isDiscoveryEnabled,omitempty"`
+
+	// IsHistoricalScanEnabled Whether a full scan of existing history runs for projects when this Data Source is created, and for projects added to its configuration later. Defaults to true.
+	IsHistoricalScanEnabled *bool `json:"isHistoricalScanEnabled,omitempty"`
+
+	// IsScanNewCommitsEnabled Whether a scan runs when a push occurs to projects associated with this Data Source. Defaults to true.
+	IsScanNewCommitsEnabled *bool `json:"isScanNewCommitsEnabled,omitempty"`
+
+	// Name The name of the GitLab Data Source to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the GitLab Data Source in. Defaults to the organization's active Secret Scanning project.
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
+// CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyAlertsChannelsChannelType string
+
+// CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyAlertsChannelsRecipientsPrincipalType string
+
+// CreateGitLabDataSourceJSONBodyAlertsEventType defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyAlertsEventType string
+
+// CreateGitLabDataSourceJSONBodyConfig0 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSourceJSONBodyConfig0Scope `json:"scope"`
+}
+
+// CreateGitLabDataSourceJSONBodyConfig0Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig0Scope string
+
+// CreateGitLabDataSourceJSONBodyConfig1 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSourceJSONBodyConfig1Scope `json:"scope"`
+}
+
+// CreateGitLabDataSourceJSONBodyConfig1Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig1Scope string
+
+// CreateGitLabDataSourceJSONBodyConfig2 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSourceJSONBodyConfig2Scope `json:"scope"`
+}
+
+// CreateGitLabDataSourceJSONBodyConfig2Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBodyConfig2Scope string
+
+// CreateGitLabDataSourceJSONBody_Config defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSourceJSONBody_Config struct {
+	union json.RawMessage
+}
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope `json:"scope"`
+}
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope string
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope `json:"scope"`
+}
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope string
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2 defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope `json:"scope"`
+}
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope string
+
+// CreateGitLabDataSource200JSONResponseBody_DataSource_Config defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBody_DataSource_Config struct {
+	union json.RawMessage
+}
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp string
+
+// CreateGitLabDataSource200JSONResponseBodyDataSourceType defines parameters for CreateGitLabDataSource.
+type CreateGitLabDataSource200JSONResponseBodyDataSourceType string
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0 defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope `json:"scope"`
+}
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope string
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1 defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope `json:"scope"`
+}
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope string
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2 defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope `json:"scope"`
+}
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope string
+
+// DeleteGitLabDataSource200JSONResponseBody_DataSource_Config defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBody_DataSource_Config struct {
+	union json.RawMessage
+}
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionApp defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionApp string
+
+// DeleteGitLabDataSource200JSONResponseBodyDataSourceType defines parameters for DeleteGitLabDataSource.
+type DeleteGitLabDataSource200JSONResponseBodyDataSourceType string
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig0 defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope GetGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope `json:"scope"`
+}
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope string
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig1 defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope GetGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope `json:"scope"`
+}
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope string
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig2 defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope GetGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope `json:"scope"`
+}
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope string
+
+// GetGitLabDataSource200JSONResponseBody_DataSource_Config defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBody_DataSource_Config struct {
+	union json.RawMessage
+}
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceConnectionApp defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceConnectionApp string
+
+// GetGitLabDataSource200JSONResponseBodyDataSourceType defines parameters for GetGitLabDataSource.
+type GetGitLabDataSource200JSONResponseBodyDataSourceType string
+
+// UpdateGitLabDataSourceJSONBody defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBody struct {
+	Config *UpdateGitLabDataSourceJSONBody_Config `json:"config,omitempty"`
+
+	// Description The updated description of the GitLab Data Source.
+	Description *string `json:"description,omitempty"`
+
+	// IsAutoScanEnabled Deprecated: use isHistoricalScanEnabled and isScanNewCommitsEnabled. Sets both when they are not provided.
+	IsAutoScanEnabled *bool `json:"isAutoScanEnabled,omitempty"`
+
+	// IsDiscoveryEnabled Whether projects added to the provider after setup are scanned automatically. Not supported for GitLab project scope.
+	IsDiscoveryEnabled *bool `json:"isDiscoveryEnabled,omitempty"`
+
+	// IsHistoricalScanEnabled Whether a full scan of existing history runs for projects added to this Data Source's configuration.
+	IsHistoricalScanEnabled *bool `json:"isHistoricalScanEnabled,omitempty"`
+
+	// IsScanNewCommitsEnabled Whether a scan runs when a push occurs to projects associated with this Data Source.
+	IsScanNewCommitsEnabled *bool `json:"isScanNewCommitsEnabled,omitempty"`
+
+	// Name The updated name of the GitLab Data Source. Must be slug-friendly.
+	Name *string `json:"name,omitempty"`
+}
+
+// UpdateGitLabDataSourceJSONBodyConfig0 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSourceJSONBodyConfig0Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSourceJSONBodyConfig0Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig0Scope string
+
+// UpdateGitLabDataSourceJSONBodyConfig1 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSourceJSONBodyConfig1Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSourceJSONBodyConfig1Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig1Scope string
+
+// UpdateGitLabDataSourceJSONBodyConfig2 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSourceJSONBodyConfig2Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSourceJSONBodyConfig2Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBodyConfig2Scope string
+
+// UpdateGitLabDataSourceJSONBody_Config defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSourceJSONBody_Config struct {
+	union json.RawMessage
+}
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0 struct {
+	// GroupId The ID of the group to scan projects from.
+	GroupId float32 `json:"groupId"`
+
+	// GroupName The name of the group to scan projects from.
+	GroupName *string `json:"groupName,omitempty"`
+
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0Scope string
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1Scope string
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2 defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2 struct {
+	// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+	IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+
+	// ProjectId The ID of the project to scan.
+	ProjectId float32 `json:"projectId"`
+
+	// ProjectName The name of the project to scan.
+	ProjectName *string `json:"projectName,omitempty"`
+
+	// Scope Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).
+	Scope UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope `json:"scope"`
+}
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2Scope string
+
+// UpdateGitLabDataSource200JSONResponseBody_DataSource_Config defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBody_DataSource_Config struct {
+	union json.RawMessage
+}
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp string
+
+// UpdateGitLabDataSource200JSONResponseBodyDataSourceType defines parameters for UpdateGitLabDataSource.
+type UpdateGitLabDataSource200JSONResponseBodyDataSourceType string
+
+// AddGitLabDataSourceResourceJSONBody defines parameters for AddGitLabDataSourceResource.
+type AddGitLabDataSourceResourceJSONBody struct {
+	// ResourceName The full name of the GitLab resource to scan, as the App Connection lists it. A resource already added is ignored.
+	ResourceName string `json:"resourceName"`
+}
+
+// ListSecretScanningFindingsParams defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindingsParams struct {
+	// ProjectId The ID of the project to list Secret Scanning Findings from. Defaults to the organization's active Secret Scanning project.
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// Status Only return findings with this status.
+	Status *ListSecretScanningFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// DataSourceId Only return findings found in this Data Source, in any of its resources.
+	DataSourceId *openapi_types.UUID `form:"dataSourceId,omitempty" json:"dataSourceId,omitempty"`
+
+	// ResourceId Only return findings found in this resource, such as a repository or project. A finding is also found in any other resource with the same secret.
+	ResourceId *openapi_types.UUID `form:"resourceId,omitempty" json:"resourceId,omitempty"`
+
+	// ScanId Only return findings this scan found in a new location.
+	ScanId *openapi_types.UUID `form:"scanId,omitempty" json:"scanId,omitempty"`
+
+	// OrderBy The field to sort findings by. Sorting by `author` and by `resourceName` is deprecated: a finding can span several resources, so they sort by one of its locations.
+	OrderBy *ListSecretScanningFindingsParamsOrderBy `form:"orderBy,omitempty" json:"orderBy,omitempty"`
+
+	// OrderDirection The direction to sort findings in.
+	OrderDirection *ListSecretScanningFindingsParamsOrderDirection `form:"orderDirection,omitempty" json:"orderDirection,omitempty"`
+
+	// Offset The number of findings to skip, for pagination.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The maximum number of findings to return, from 1 to 100.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSecretScanningFindingsParamsStatus defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindingsParamsStatus string
+
+// ListSecretScanningFindingsParamsOrderBy defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindingsParamsOrderBy string
+
+// ListSecretScanningFindingsParamsOrderDirection defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindingsParamsOrderDirection string
+
+// ListSecretScanningFindings200JSONResponseBodyFindings0 defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings0 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceType defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings0DataSourceType string
+
+// ListSecretScanningFindings200JSONResponseBodyFindings1 defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings1 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceType defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings1DataSourceType string
+
+// ListSecretScanningFindings200JSONResponseBodyFindings2 defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings2 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceType defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBodyFindings2DataSourceType string
+
+// ListSecretScanningFindings200JSONResponseBody_Findings_Item defines parameters for ListSecretScanningFindings.
+type ListSecretScanningFindings200JSONResponseBody_Findings_Item struct {
+	union json.RawMessage
+}
+
+// UpdateSecretScanningFindingJSONBody defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFindingJSONBody struct {
+	// Status The updated status of the specified Secret Scanning Finding.
+	Status *UpdateSecretScanningFindingJSONBodyStatus `json:"status,omitempty"`
+
+	// TriageComment A comment explaining the status given to this finding.
+	TriageComment *string `json:"triageComment,omitempty"`
+}
+
+// UpdateSecretScanningFindingJSONBodyStatus defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFindingJSONBodyStatus string
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding0 defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding0 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceType defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding0DataSourceType string
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding1 defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding1 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceType defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding1DataSourceType string
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding2 defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding2 struct {
+	Confidence      *string             `json:"confidence,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+	CreatedByScanId *openapi_types.UUID `json:"createdByScanId,omitempty"`
+
+	// DataSourceId Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceId openapi_types.UUID `json:"dataSourceId"`
+
+	// DataSourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	DataSourceName string                                                               `json:"dataSourceName"`
+	DataSourceType UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceType `json:"dataSourceType"`
+
+	// Details Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Details struct {
+		Author      string   `json:"author"`
+		Commit      string   `json:"commit"`
+		Date        string   `json:"date"`
+		Description string   `json:"description"`
+		Email       string   `json:"email"`
+		EndColumn   float32  `json:"endColumn"`
+		EndLine     float32  `json:"endLine"`
+		Entropy     float32  `json:"entropy"`
+		File        string   `json:"file"`
+		Fingerprint string   `json:"fingerprint"`
+		Link        string   `json:"link"`
+		Message     string   `json:"message"`
+		RuleID      string   `json:"ruleID"`
+		StartColumn float32  `json:"startColumn"`
+		StartLine   float32  `json:"startLine"`
+		SymlinkFile string   `json:"symlinkFile"`
+		Tags        []string `json:"tags"`
+	} `json:"details"`
+
+	// Fingerprint Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	Fingerprint    string             `json:"fingerprint"`
+	Id             openapi_types.UUID `json:"id"`
+	LastDetectedAt time.Time          `json:"lastDetectedAt"`
+	LocationCount  float32            `json:"locationCount"`
+	ProjectId      string             `json:"projectId"`
+	ResolvedAt     *time.Time         `json:"resolvedAt,omitempty"`
+	ResourceId     openapi_types.UUID `json:"resourceId"`
+
+	// ResourceName Deprecated: describes only one of the resources the secret was found in. Use `resources` instead.
+	ResourceName string `json:"resourceName"`
+
+	// Resources Every resource the secret was found in, with how many places in each. The resource a list was filtered by comes first.
+	Resources []struct {
+		DataSourceId   openapi_types.UUID `json:"dataSourceId"`
+		DataSourceName string             `json:"dataSourceName"`
+		DataSourceType string             `json:"dataSourceType"`
+		Id             openapi_types.UUID `json:"id"`
+		LocationCount  float32            `json:"locationCount"`
+		Name           string             `json:"name"`
+	} `json:"resources"`
+	Rule string `json:"rule"`
+
+	// ScanId Deprecated: describes only the first place the secret was found. Use the finding's locations instead.
+	ScanId          openapi_types.UUID  `json:"scanId"`
+	Severity        string              `json:"severity"`
+	Status          *string             `json:"status,omitempty"`
+	TriageComment   *string             `json:"triageComment,omitempty"`
+	TriagedAt       *time.Time          `json:"triagedAt,omitempty"`
+	TriagedByUserId *openapi_types.UUID `json:"triagedByUserId,omitempty"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceType defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBodyFinding2DataSourceType string
+
+// UpdateSecretScanningFinding200JSONResponseBody_Finding defines parameters for UpdateSecretScanningFinding.
+type UpdateSecretScanningFinding200JSONResponseBody_Finding struct {
+	union json.RawMessage
+}
+
 // CreateServiceTokenJSONBody defines parameters for CreateServiceToken.
 type CreateServiceTokenJSONBody struct {
 	EncryptedKey string                                  `json:"encryptedKey"`
@@ -71345,6 +73087,12 @@ type CreateGitHubAppConnectionJSONRequestBody = CreateGitHubAppConnectionJSONBod
 // CreateGitHubIacAppConnectionJSONRequestBody defines body for CreateGitHubIacAppConnection for application/json ContentType.
 type CreateGitHubIacAppConnectionJSONRequestBody = CreateGitHubIacAppConnectionJSONBody
 
+// CreateGitHubRadarAppConnectionJSONRequestBody defines body for CreateGitHubRadarAppConnection for application/json ContentType.
+type CreateGitHubRadarAppConnectionJSONRequestBody = CreateGitHubRadarAppConnectionJSONBody
+
+// CreateGitLabAppConnectionJSONRequestBody defines body for CreateGitLabAppConnection for application/json ContentType.
+type CreateGitLabAppConnectionJSONRequestBody = CreateGitLabAppConnectionJSONBody
+
 // CreateGodaddyAppConnectionJSONRequestBody defines body for CreateGodaddyAppConnection for application/json ContentType.
 type CreateGodaddyAppConnectionJSONRequestBody = CreateGodaddyAppConnectionJSONBody
 
@@ -72773,6 +74521,21 @@ type UpdatePostgreSQLCredentialsRotationJSONRequestBody = UpdatePostgreSQLCreden
 
 // MovePostgreSQLCredentialsRotationJSONRequestBody defines body for MovePostgreSQLCredentialsRotation for application/json ContentType.
 type MovePostgreSQLCredentialsRotationJSONRequestBody = MovePostgreSQLCredentialsRotationJSONBody
+
+// CreateGitHubDataSourceJSONRequestBody defines body for CreateGitHubDataSource for application/json ContentType.
+type CreateGitHubDataSourceJSONRequestBody = CreateGitHubDataSourceJSONBody
+
+// CreateGitLabDataSourceJSONRequestBody defines body for CreateGitLabDataSource for application/json ContentType.
+type CreateGitLabDataSourceJSONRequestBody = CreateGitLabDataSourceJSONBody
+
+// UpdateGitLabDataSourceJSONRequestBody defines body for UpdateGitLabDataSource for application/json ContentType.
+type UpdateGitLabDataSourceJSONRequestBody = UpdateGitLabDataSourceJSONBody
+
+// AddGitLabDataSourceResourceJSONRequestBody defines body for AddGitLabDataSourceResource for application/json ContentType.
+type AddGitLabDataSourceResourceJSONRequestBody = AddGitLabDataSourceResourceJSONBody
+
+// UpdateSecretScanningFindingJSONRequestBody defines body for UpdateSecretScanningFinding for application/json ContentType.
+type UpdateSecretScanningFindingJSONRequestBody = UpdateSecretScanningFindingJSONBody
 
 // CreateServiceTokenJSONRequestBody defines body for CreateServiceToken for application/json ContentType.
 type CreateServiceTokenJSONRequestBody = CreateServiceTokenJSONBody
@@ -84007,6 +85770,394 @@ func (t *CreateGitHubIacAppConnection200JSONResponseBody_AppConnection) Unmarsha
 	return err
 }
 
+// AsCreateGitHubRadarAppConnectionJSONBody0 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody as a CreateGitHubRadarAppConnectionJSONBody0
+func (t CreateGitHubRadarAppConnectionJSONBody) AsCreateGitHubRadarAppConnectionJSONBody0() (CreateGitHubRadarAppConnectionJSONBody0, error) {
+	var body CreateGitHubRadarAppConnectionJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBody0 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody as the provided CreateGitHubRadarAppConnectionJSONBody0
+func (t *CreateGitHubRadarAppConnectionJSONBody) FromCreateGitHubRadarAppConnectionJSONBody0(v CreateGitHubRadarAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBody0 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody, using the provided CreateGitHubRadarAppConnectionJSONBody0
+func (t *CreateGitHubRadarAppConnectionJSONBody) MergeCreateGitHubRadarAppConnectionJSONBody0(v CreateGitHubRadarAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitHubRadarAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Description != nil {
+		object["description"], err = json.Marshal(t.Description)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'description': %w", err)
+		}
+	}
+
+	if t.GatewayId != nil {
+		object["gatewayId"], err = json.Marshal(t.GatewayId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
+		}
+	}
+
+	if t.GatewayPoolId != nil {
+		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if t.IsAutoRotationEnabled != nil {
+		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if t.IsPlatformManagedCredentials != nil {
+		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	object["name"], err = json.Marshal(t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	if t.ProjectId != nil {
+		object["projectId"], err = json.Marshal(t.ProjectId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
+		}
+	}
+
+	if t.Rotation != nil {
+		object["rotation"], err = json.Marshal(t.Rotation)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *CreateGitHubRadarAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["description"]; found {
+		err = json.Unmarshal(raw, &t.Description)
+		if err != nil {
+			return fmt.Errorf("error reading 'description': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayId': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayPoolId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayPoolId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if raw, found := object["isAutoRotationEnabled"]; found {
+		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
+		if err != nil {
+			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if raw, found := object["isPlatformManagedCredentials"]; found {
+		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
+		if err != nil {
+			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &t.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+	}
+
+	if raw, found := object["projectId"]; found {
+		err = json.Unmarshal(raw, &t.ProjectId)
+		if err != nil {
+			return fmt.Errorf("error reading 'projectId': %w", err)
+		}
+	}
+
+	if raw, found := object["rotation"]; found {
+		err = json.Unmarshal(raw, &t.Rotation)
+		if err != nil {
+			return fmt.Errorf("error reading 'rotation': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyGatewayId0 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId as a CreateGitHubRadarAppConnectionJSONBodyGatewayId0
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayId) AsCreateGitHubRadarAppConnectionJSONBodyGatewayId0() (CreateGitHubRadarAppConnectionJSONBodyGatewayId0, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyGatewayId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyGatewayId0 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId as the provided CreateGitHubRadarAppConnectionJSONBodyGatewayId0
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayId) FromCreateGitHubRadarAppConnectionJSONBodyGatewayId0(v CreateGitHubRadarAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyGatewayId0 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId, using the provided CreateGitHubRadarAppConnectionJSONBodyGatewayId0
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayId) MergeCreateGitHubRadarAppConnectionJSONBodyGatewayId0(v CreateGitHubRadarAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyGatewayId1 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId as a CreateGitHubRadarAppConnectionJSONBodyGatewayId1
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayId) AsCreateGitHubRadarAppConnectionJSONBodyGatewayId1() (CreateGitHubRadarAppConnectionJSONBodyGatewayId1, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyGatewayId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyGatewayId1 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId as the provided CreateGitHubRadarAppConnectionJSONBodyGatewayId1
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayId) FromCreateGitHubRadarAppConnectionJSONBodyGatewayId1(v CreateGitHubRadarAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyGatewayId1 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayId, using the provided CreateGitHubRadarAppConnectionJSONBodyGatewayId1
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayId) MergeCreateGitHubRadarAppConnectionJSONBodyGatewayId1(v CreateGitHubRadarAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId as a CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) AsCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0() (CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId as the provided CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) FromCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0(v CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId, using the provided CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) MergeCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0(v CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId as a CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) AsCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1() (CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId as the provided CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) FromCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1(v CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId, using the provided CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) MergeCreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1(v CreateGitHubRadarAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitHubRadarAppConnectionJSONBody_GatewayPoolId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyRotation0 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation as a CreateGitHubRadarAppConnectionJSONBodyRotation0
+func (t CreateGitHubRadarAppConnectionJSONBody_Rotation) AsCreateGitHubRadarAppConnectionJSONBodyRotation0() (CreateGitHubRadarAppConnectionJSONBodyRotation0, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyRotation0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation as the provided CreateGitHubRadarAppConnectionJSONBodyRotation0
+func (t *CreateGitHubRadarAppConnectionJSONBody_Rotation) FromCreateGitHubRadarAppConnectionJSONBodyRotation0(v CreateGitHubRadarAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation, using the provided CreateGitHubRadarAppConnectionJSONBodyRotation0
+func (t *CreateGitHubRadarAppConnectionJSONBody_Rotation) MergeCreateGitHubRadarAppConnectionJSONBodyRotation0(v CreateGitHubRadarAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitHubRadarAppConnectionJSONBodyRotation1 returns the union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation as a CreateGitHubRadarAppConnectionJSONBodyRotation1
+func (t CreateGitHubRadarAppConnectionJSONBody_Rotation) AsCreateGitHubRadarAppConnectionJSONBodyRotation1() (CreateGitHubRadarAppConnectionJSONBodyRotation1, error) {
+	var body CreateGitHubRadarAppConnectionJSONBodyRotation1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation as the provided CreateGitHubRadarAppConnectionJSONBodyRotation1
+func (t *CreateGitHubRadarAppConnectionJSONBody_Rotation) FromCreateGitHubRadarAppConnectionJSONBodyRotation1(v CreateGitHubRadarAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateGitHubRadarAppConnectionJSONBody_Rotation, using the provided CreateGitHubRadarAppConnectionJSONBodyRotation1
+func (t *CreateGitHubRadarAppConnectionJSONBody_Rotation) MergeCreateGitHubRadarAppConnectionJSONBodyRotation1(v CreateGitHubRadarAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitHubRadarAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitHubRadarAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection as a CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0
+func (t CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection) AsCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0() (CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0, error) {
+	var body CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection as the provided CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection) FromCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0(v CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection, using the provided CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection) MergeCreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0(v CreateGitHubRadarAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsDeleteGitHubAppConnection200JSONResponseBodyAppConnection0CredentialsInstanceType0 returns the union data inside the DeleteGitHubAppConnection200JSONResponseBody_AppConnection_0_Credentials_InstanceType as a DeleteGitHubAppConnection200JSONResponseBodyAppConnection0CredentialsInstanceType0
 func (t DeleteGitHubAppConnection200JSONResponseBody_AppConnection_0_Credentials_InstanceType) AsDeleteGitHubAppConnection200JSONResponseBodyAppConnection0CredentialsInstanceType0() (DeleteGitHubAppConnection200JSONResponseBodyAppConnection0CredentialsInstanceType0, error) {
 	var body DeleteGitHubAppConnection200JSONResponseBodyAppConnection0CredentialsInstanceType0
@@ -84551,6 +86702,534 @@ func (t GetGitHubAppConnection200JSONResponseBody_AppConnection) MarshalJSON() (
 }
 
 func (t *GetGitHubAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBody0 returns the union data inside the CreateGitLabAppConnectionJSONBody as a CreateGitLabAppConnectionJSONBody0
+func (t CreateGitLabAppConnectionJSONBody) AsCreateGitLabAppConnectionJSONBody0() (CreateGitLabAppConnectionJSONBody0, error) {
+	var body CreateGitLabAppConnectionJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBody0 overwrites any union data inside the CreateGitLabAppConnectionJSONBody as the provided CreateGitLabAppConnectionJSONBody0
+func (t *CreateGitLabAppConnectionJSONBody) FromCreateGitLabAppConnectionJSONBody0(v CreateGitLabAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBody0 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody, using the provided CreateGitLabAppConnectionJSONBody0
+func (t *CreateGitLabAppConnectionJSONBody) MergeCreateGitLabAppConnectionJSONBody0(v CreateGitLabAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBody1 returns the union data inside the CreateGitLabAppConnectionJSONBody as a CreateGitLabAppConnectionJSONBody1
+func (t CreateGitLabAppConnectionJSONBody) AsCreateGitLabAppConnectionJSONBody1() (CreateGitLabAppConnectionJSONBody1, error) {
+	var body CreateGitLabAppConnectionJSONBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBody1 overwrites any union data inside the CreateGitLabAppConnectionJSONBody as the provided CreateGitLabAppConnectionJSONBody1
+func (t *CreateGitLabAppConnectionJSONBody) FromCreateGitLabAppConnectionJSONBody1(v CreateGitLabAppConnectionJSONBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBody1 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody, using the provided CreateGitLabAppConnectionJSONBody1
+func (t *CreateGitLabAppConnectionJSONBody) MergeCreateGitLabAppConnectionJSONBody1(v CreateGitLabAppConnectionJSONBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Description != nil {
+		object["description"], err = json.Marshal(t.Description)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'description': %w", err)
+		}
+	}
+
+	if t.GatewayId != nil {
+		object["gatewayId"], err = json.Marshal(t.GatewayId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
+		}
+	}
+
+	if t.GatewayPoolId != nil {
+		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if t.IsAutoRotationEnabled != nil {
+		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if t.IsPlatformManagedCredentials != nil {
+		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	object["name"], err = json.Marshal(t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	if t.ProjectId != nil {
+		object["projectId"], err = json.Marshal(t.ProjectId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
+		}
+	}
+
+	if t.Rotation != nil {
+		object["rotation"], err = json.Marshal(t.Rotation)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *CreateGitLabAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["description"]; found {
+		err = json.Unmarshal(raw, &t.Description)
+		if err != nil {
+			return fmt.Errorf("error reading 'description': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayId': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayPoolId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayPoolId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if raw, found := object["isAutoRotationEnabled"]; found {
+		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
+		if err != nil {
+			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if raw, found := object["isPlatformManagedCredentials"]; found {
+		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
+		if err != nil {
+			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &t.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+	}
+
+	if raw, found := object["projectId"]; found {
+		err = json.Unmarshal(raw, &t.ProjectId)
+		if err != nil {
+			return fmt.Errorf("error reading 'projectId': %w", err)
+		}
+	}
+
+	if raw, found := object["rotation"]; found {
+		err = json.Unmarshal(raw, &t.Rotation)
+		if err != nil {
+			return fmt.Errorf("error reading 'rotation': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyGatewayId0 returns the union data inside the CreateGitLabAppConnectionJSONBody_GatewayId as a CreateGitLabAppConnectionJSONBodyGatewayId0
+func (t CreateGitLabAppConnectionJSONBody_GatewayId) AsCreateGitLabAppConnectionJSONBodyGatewayId0() (CreateGitLabAppConnectionJSONBodyGatewayId0, error) {
+	var body CreateGitLabAppConnectionJSONBodyGatewayId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyGatewayId0 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_GatewayId as the provided CreateGitLabAppConnectionJSONBodyGatewayId0
+func (t *CreateGitLabAppConnectionJSONBody_GatewayId) FromCreateGitLabAppConnectionJSONBodyGatewayId0(v CreateGitLabAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyGatewayId0 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_GatewayId, using the provided CreateGitLabAppConnectionJSONBodyGatewayId0
+func (t *CreateGitLabAppConnectionJSONBody_GatewayId) MergeCreateGitLabAppConnectionJSONBodyGatewayId0(v CreateGitLabAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyGatewayId1 returns the union data inside the CreateGitLabAppConnectionJSONBody_GatewayId as a CreateGitLabAppConnectionJSONBodyGatewayId1
+func (t CreateGitLabAppConnectionJSONBody_GatewayId) AsCreateGitLabAppConnectionJSONBodyGatewayId1() (CreateGitLabAppConnectionJSONBodyGatewayId1, error) {
+	var body CreateGitLabAppConnectionJSONBodyGatewayId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyGatewayId1 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_GatewayId as the provided CreateGitLabAppConnectionJSONBodyGatewayId1
+func (t *CreateGitLabAppConnectionJSONBody_GatewayId) FromCreateGitLabAppConnectionJSONBodyGatewayId1(v CreateGitLabAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyGatewayId1 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_GatewayId, using the provided CreateGitLabAppConnectionJSONBodyGatewayId1
+func (t *CreateGitLabAppConnectionJSONBody_GatewayId) MergeCreateGitLabAppConnectionJSONBodyGatewayId1(v CreateGitLabAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnectionJSONBody_GatewayId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabAppConnectionJSONBody_GatewayId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyGatewayPoolId0 returns the union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId as a CreateGitLabAppConnectionJSONBodyGatewayPoolId0
+func (t CreateGitLabAppConnectionJSONBody_GatewayPoolId) AsCreateGitLabAppConnectionJSONBodyGatewayPoolId0() (CreateGitLabAppConnectionJSONBodyGatewayPoolId0, error) {
+	var body CreateGitLabAppConnectionJSONBodyGatewayPoolId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyGatewayPoolId0 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId as the provided CreateGitLabAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateGitLabAppConnectionJSONBody_GatewayPoolId) FromCreateGitLabAppConnectionJSONBodyGatewayPoolId0(v CreateGitLabAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyGatewayPoolId0 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId, using the provided CreateGitLabAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateGitLabAppConnectionJSONBody_GatewayPoolId) MergeCreateGitLabAppConnectionJSONBodyGatewayPoolId0(v CreateGitLabAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyGatewayPoolId1 returns the union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId as a CreateGitLabAppConnectionJSONBodyGatewayPoolId1
+func (t CreateGitLabAppConnectionJSONBody_GatewayPoolId) AsCreateGitLabAppConnectionJSONBodyGatewayPoolId1() (CreateGitLabAppConnectionJSONBodyGatewayPoolId1, error) {
+	var body CreateGitLabAppConnectionJSONBodyGatewayPoolId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyGatewayPoolId1 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId as the provided CreateGitLabAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateGitLabAppConnectionJSONBody_GatewayPoolId) FromCreateGitLabAppConnectionJSONBodyGatewayPoolId1(v CreateGitLabAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyGatewayPoolId1 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_GatewayPoolId, using the provided CreateGitLabAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateGitLabAppConnectionJSONBody_GatewayPoolId) MergeCreateGitLabAppConnectionJSONBodyGatewayPoolId1(v CreateGitLabAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnectionJSONBody_GatewayPoolId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabAppConnectionJSONBody_GatewayPoolId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyRotation0 returns the union data inside the CreateGitLabAppConnectionJSONBody_Rotation as a CreateGitLabAppConnectionJSONBodyRotation0
+func (t CreateGitLabAppConnectionJSONBody_Rotation) AsCreateGitLabAppConnectionJSONBodyRotation0() (CreateGitLabAppConnectionJSONBodyRotation0, error) {
+	var body CreateGitLabAppConnectionJSONBodyRotation0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_Rotation as the provided CreateGitLabAppConnectionJSONBodyRotation0
+func (t *CreateGitLabAppConnectionJSONBody_Rotation) FromCreateGitLabAppConnectionJSONBodyRotation0(v CreateGitLabAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_Rotation, using the provided CreateGitLabAppConnectionJSONBodyRotation0
+func (t *CreateGitLabAppConnectionJSONBody_Rotation) MergeCreateGitLabAppConnectionJSONBodyRotation0(v CreateGitLabAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBodyRotation1 returns the union data inside the CreateGitLabAppConnectionJSONBody_Rotation as a CreateGitLabAppConnectionJSONBodyRotation1
+func (t CreateGitLabAppConnectionJSONBody_Rotation) AsCreateGitLabAppConnectionJSONBodyRotation1() (CreateGitLabAppConnectionJSONBodyRotation1, error) {
+	var body CreateGitLabAppConnectionJSONBodyRotation1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_Rotation as the provided CreateGitLabAppConnectionJSONBodyRotation1
+func (t *CreateGitLabAppConnectionJSONBody_Rotation) FromCreateGitLabAppConnectionJSONBodyRotation1(v CreateGitLabAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_Rotation, using the provided CreateGitLabAppConnectionJSONBodyRotation1
+func (t *CreateGitLabAppConnectionJSONBody_Rotation) MergeCreateGitLabAppConnectionJSONBodyRotation1(v CreateGitLabAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBody1Credentials0 returns the union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as a CreateGitLabAppConnectionJSONBody1Credentials0
+func (t CreateGitLabAppConnectionJSONBody_1_Credentials) AsCreateGitLabAppConnectionJSONBody1Credentials0() (CreateGitLabAppConnectionJSONBody1Credentials0, error) {
+	var body CreateGitLabAppConnectionJSONBody1Credentials0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBody1Credentials0 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as the provided CreateGitLabAppConnectionJSONBody1Credentials0
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) FromCreateGitLabAppConnectionJSONBody1Credentials0(v CreateGitLabAppConnectionJSONBody1Credentials0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBody1Credentials0 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials, using the provided CreateGitLabAppConnectionJSONBody1Credentials0
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) MergeCreateGitLabAppConnectionJSONBody1Credentials0(v CreateGitLabAppConnectionJSONBody1Credentials0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBody1Credentials1 returns the union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as a CreateGitLabAppConnectionJSONBody1Credentials1
+func (t CreateGitLabAppConnectionJSONBody_1_Credentials) AsCreateGitLabAppConnectionJSONBody1Credentials1() (CreateGitLabAppConnectionJSONBody1Credentials1, error) {
+	var body CreateGitLabAppConnectionJSONBody1Credentials1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBody1Credentials1 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as the provided CreateGitLabAppConnectionJSONBody1Credentials1
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) FromCreateGitLabAppConnectionJSONBody1Credentials1(v CreateGitLabAppConnectionJSONBody1Credentials1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBody1Credentials1 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials, using the provided CreateGitLabAppConnectionJSONBody1Credentials1
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) MergeCreateGitLabAppConnectionJSONBody1Credentials1(v CreateGitLabAppConnectionJSONBody1Credentials1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnectionJSONBody1Credentials2 returns the union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as a CreateGitLabAppConnectionJSONBody1Credentials2
+func (t CreateGitLabAppConnectionJSONBody_1_Credentials) AsCreateGitLabAppConnectionJSONBody1Credentials2() (CreateGitLabAppConnectionJSONBody1Credentials2, error) {
+	var body CreateGitLabAppConnectionJSONBody1Credentials2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnectionJSONBody1Credentials2 overwrites any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials as the provided CreateGitLabAppConnectionJSONBody1Credentials2
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) FromCreateGitLabAppConnectionJSONBody1Credentials2(v CreateGitLabAppConnectionJSONBody1Credentials2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnectionJSONBody1Credentials2 performs a merge with any union data inside the CreateGitLabAppConnectionJSONBody_1_Credentials, using the provided CreateGitLabAppConnectionJSONBody1Credentials2
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) MergeCreateGitLabAppConnectionJSONBody1Credentials2(v CreateGitLabAppConnectionJSONBody1Credentials2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnectionJSONBody_1_Credentials) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabAppConnectionJSONBody_1_Credentials) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection as a CreateGitLabAppConnection200JSONResponseBodyAppConnection0
+func (t CreateGitLabAppConnection200JSONResponseBody_AppConnection) AsCreateGitLabAppConnection200JSONResponseBodyAppConnection0() (CreateGitLabAppConnection200JSONResponseBodyAppConnection0, error) {
+	var body CreateGitLabAppConnection200JSONResponseBodyAppConnection0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection as the provided CreateGitLabAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateGitLabAppConnection200JSONResponseBody_AppConnection) FromCreateGitLabAppConnection200JSONResponseBodyAppConnection0(v CreateGitLabAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection, using the provided CreateGitLabAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateGitLabAppConnection200JSONResponseBody_AppConnection) MergeCreateGitLabAppConnection200JSONResponseBodyAppConnection0(v CreateGitLabAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabAppConnection200JSONResponseBodyAppConnection1 returns the union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection as a CreateGitLabAppConnection200JSONResponseBodyAppConnection1
+func (t CreateGitLabAppConnection200JSONResponseBody_AppConnection) AsCreateGitLabAppConnection200JSONResponseBodyAppConnection1() (CreateGitLabAppConnection200JSONResponseBodyAppConnection1, error) {
+	var body CreateGitLabAppConnection200JSONResponseBodyAppConnection1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabAppConnection200JSONResponseBodyAppConnection1 overwrites any union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection as the provided CreateGitLabAppConnection200JSONResponseBodyAppConnection1
+func (t *CreateGitLabAppConnection200JSONResponseBody_AppConnection) FromCreateGitLabAppConnection200JSONResponseBodyAppConnection1(v CreateGitLabAppConnection200JSONResponseBodyAppConnection1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabAppConnection200JSONResponseBodyAppConnection1 performs a merge with any union data inside the CreateGitLabAppConnection200JSONResponseBody_AppConnection, using the provided CreateGitLabAppConnection200JSONResponseBodyAppConnection1
+func (t *CreateGitLabAppConnection200JSONResponseBody_AppConnection) MergeCreateGitLabAppConnection200JSONResponseBodyAppConnection1(v CreateGitLabAppConnection200JSONResponseBodyAppConnection1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -114410,6 +117089,710 @@ func (t *UpdateSecretApprovalPolicyJSONBody_Bypassers_Item) UnmarshalJSON(b []by
 	return err
 }
 
+// AsCreateGitLabDataSourceJSONBodyConfig0 returns the union data inside the CreateGitLabDataSourceJSONBody_Config as a CreateGitLabDataSourceJSONBodyConfig0
+func (t CreateGitLabDataSourceJSONBody_Config) AsCreateGitLabDataSourceJSONBodyConfig0() (CreateGitLabDataSourceJSONBodyConfig0, error) {
+	var body CreateGitLabDataSourceJSONBodyConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSourceJSONBodyConfig0 overwrites any union data inside the CreateGitLabDataSourceJSONBody_Config as the provided CreateGitLabDataSourceJSONBodyConfig0
+func (t *CreateGitLabDataSourceJSONBody_Config) FromCreateGitLabDataSourceJSONBodyConfig0(v CreateGitLabDataSourceJSONBodyConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSourceJSONBodyConfig0 performs a merge with any union data inside the CreateGitLabDataSourceJSONBody_Config, using the provided CreateGitLabDataSourceJSONBodyConfig0
+func (t *CreateGitLabDataSourceJSONBody_Config) MergeCreateGitLabDataSourceJSONBodyConfig0(v CreateGitLabDataSourceJSONBodyConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabDataSourceJSONBodyConfig1 returns the union data inside the CreateGitLabDataSourceJSONBody_Config as a CreateGitLabDataSourceJSONBodyConfig1
+func (t CreateGitLabDataSourceJSONBody_Config) AsCreateGitLabDataSourceJSONBodyConfig1() (CreateGitLabDataSourceJSONBodyConfig1, error) {
+	var body CreateGitLabDataSourceJSONBodyConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSourceJSONBodyConfig1 overwrites any union data inside the CreateGitLabDataSourceJSONBody_Config as the provided CreateGitLabDataSourceJSONBodyConfig1
+func (t *CreateGitLabDataSourceJSONBody_Config) FromCreateGitLabDataSourceJSONBodyConfig1(v CreateGitLabDataSourceJSONBodyConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSourceJSONBodyConfig1 performs a merge with any union data inside the CreateGitLabDataSourceJSONBody_Config, using the provided CreateGitLabDataSourceJSONBodyConfig1
+func (t *CreateGitLabDataSourceJSONBody_Config) MergeCreateGitLabDataSourceJSONBodyConfig1(v CreateGitLabDataSourceJSONBodyConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabDataSourceJSONBodyConfig2 returns the union data inside the CreateGitLabDataSourceJSONBody_Config as a CreateGitLabDataSourceJSONBodyConfig2
+func (t CreateGitLabDataSourceJSONBody_Config) AsCreateGitLabDataSourceJSONBodyConfig2() (CreateGitLabDataSourceJSONBodyConfig2, error) {
+	var body CreateGitLabDataSourceJSONBodyConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSourceJSONBodyConfig2 overwrites any union data inside the CreateGitLabDataSourceJSONBody_Config as the provided CreateGitLabDataSourceJSONBodyConfig2
+func (t *CreateGitLabDataSourceJSONBody_Config) FromCreateGitLabDataSourceJSONBodyConfig2(v CreateGitLabDataSourceJSONBodyConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSourceJSONBodyConfig2 performs a merge with any union data inside the CreateGitLabDataSourceJSONBody_Config, using the provided CreateGitLabDataSourceJSONBodyConfig2
+func (t *CreateGitLabDataSourceJSONBody_Config) MergeCreateGitLabDataSourceJSONBodyConfig2(v CreateGitLabDataSourceJSONBodyConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabDataSourceJSONBody_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabDataSourceJSONBody_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0 returns the union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as a CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t CreateGitLabDataSource200JSONResponseBody_DataSource_Config) AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0() (CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0, error) {
+	var body CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0 overwrites any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0 performs a merge with any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig0(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1 returns the union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as a CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t CreateGitLabDataSource200JSONResponseBody_DataSource_Config) AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1() (CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1, error) {
+	var body CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1 overwrites any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1 performs a merge with any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig1(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2 returns the union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as a CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t CreateGitLabDataSource200JSONResponseBody_DataSource_Config) AsCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2() (CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2, error) {
+	var body CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2 overwrites any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) FromCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2 performs a merge with any union data inside the CreateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeCreateGitLabDataSource200JSONResponseBodyDataSourceConfig2(v CreateGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateGitLabDataSource200JSONResponseBody_DataSource_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateGitLabDataSource200JSONResponseBody_DataSource_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0 returns the union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as a DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0() (DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0, error) {
+	var body DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0 overwrites any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0 performs a merge with any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1 returns the union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as a DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1() (DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1, error) {
+	var body DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1 overwrites any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1 performs a merge with any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2 returns the union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as a DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) AsDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2() (DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2, error) {
+	var body DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2 overwrites any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config as the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) FromDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2 performs a merge with any union data inside the DeleteGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) MergeDeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2(v DeleteGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteGitLabDataSource200JSONResponseBody_DataSource_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig0 returns the union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as a GetGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t GetGitLabDataSource200JSONResponseBody_DataSource_Config) AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig0() (GetGitLabDataSource200JSONResponseBodyDataSourceConfig0, error) {
+	var body GetGitLabDataSource200JSONResponseBodyDataSourceConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig0 overwrites any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig0(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig0 performs a merge with any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig0(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig1 returns the union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as a GetGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t GetGitLabDataSource200JSONResponseBody_DataSource_Config) AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig1() (GetGitLabDataSource200JSONResponseBodyDataSourceConfig1, error) {
+	var body GetGitLabDataSource200JSONResponseBodyDataSourceConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig1 overwrites any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig1(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig1 performs a merge with any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig1(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig2 returns the union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as a GetGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t GetGitLabDataSource200JSONResponseBody_DataSource_Config) AsGetGitLabDataSource200JSONResponseBodyDataSourceConfig2() (GetGitLabDataSource200JSONResponseBodyDataSourceConfig2, error) {
+	var body GetGitLabDataSource200JSONResponseBodyDataSourceConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig2 overwrites any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config as the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) FromGetGitLabDataSource200JSONResponseBodyDataSourceConfig2(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig2 performs a merge with any union data inside the GetGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided GetGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) MergeGetGitLabDataSource200JSONResponseBodyDataSourceConfig2(v GetGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetGitLabDataSource200JSONResponseBody_DataSource_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetGitLabDataSource200JSONResponseBody_DataSource_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateGitLabDataSourceJSONBodyConfig0 returns the union data inside the UpdateGitLabDataSourceJSONBody_Config as a UpdateGitLabDataSourceJSONBodyConfig0
+func (t UpdateGitLabDataSourceJSONBody_Config) AsUpdateGitLabDataSourceJSONBodyConfig0() (UpdateGitLabDataSourceJSONBodyConfig0, error) {
+	var body UpdateGitLabDataSourceJSONBodyConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSourceJSONBodyConfig0 overwrites any union data inside the UpdateGitLabDataSourceJSONBody_Config as the provided UpdateGitLabDataSourceJSONBodyConfig0
+func (t *UpdateGitLabDataSourceJSONBody_Config) FromUpdateGitLabDataSourceJSONBodyConfig0(v UpdateGitLabDataSourceJSONBodyConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSourceJSONBodyConfig0 performs a merge with any union data inside the UpdateGitLabDataSourceJSONBody_Config, using the provided UpdateGitLabDataSourceJSONBodyConfig0
+func (t *UpdateGitLabDataSourceJSONBody_Config) MergeUpdateGitLabDataSourceJSONBodyConfig0(v UpdateGitLabDataSourceJSONBodyConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGitLabDataSourceJSONBodyConfig1 returns the union data inside the UpdateGitLabDataSourceJSONBody_Config as a UpdateGitLabDataSourceJSONBodyConfig1
+func (t UpdateGitLabDataSourceJSONBody_Config) AsUpdateGitLabDataSourceJSONBodyConfig1() (UpdateGitLabDataSourceJSONBodyConfig1, error) {
+	var body UpdateGitLabDataSourceJSONBodyConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSourceJSONBodyConfig1 overwrites any union data inside the UpdateGitLabDataSourceJSONBody_Config as the provided UpdateGitLabDataSourceJSONBodyConfig1
+func (t *UpdateGitLabDataSourceJSONBody_Config) FromUpdateGitLabDataSourceJSONBodyConfig1(v UpdateGitLabDataSourceJSONBodyConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSourceJSONBodyConfig1 performs a merge with any union data inside the UpdateGitLabDataSourceJSONBody_Config, using the provided UpdateGitLabDataSourceJSONBodyConfig1
+func (t *UpdateGitLabDataSourceJSONBody_Config) MergeUpdateGitLabDataSourceJSONBodyConfig1(v UpdateGitLabDataSourceJSONBodyConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGitLabDataSourceJSONBodyConfig2 returns the union data inside the UpdateGitLabDataSourceJSONBody_Config as a UpdateGitLabDataSourceJSONBodyConfig2
+func (t UpdateGitLabDataSourceJSONBody_Config) AsUpdateGitLabDataSourceJSONBodyConfig2() (UpdateGitLabDataSourceJSONBodyConfig2, error) {
+	var body UpdateGitLabDataSourceJSONBodyConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSourceJSONBodyConfig2 overwrites any union data inside the UpdateGitLabDataSourceJSONBody_Config as the provided UpdateGitLabDataSourceJSONBodyConfig2
+func (t *UpdateGitLabDataSourceJSONBody_Config) FromUpdateGitLabDataSourceJSONBodyConfig2(v UpdateGitLabDataSourceJSONBodyConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSourceJSONBodyConfig2 performs a merge with any union data inside the UpdateGitLabDataSourceJSONBody_Config, using the provided UpdateGitLabDataSourceJSONBodyConfig2
+func (t *UpdateGitLabDataSourceJSONBody_Config) MergeUpdateGitLabDataSourceJSONBodyConfig2(v UpdateGitLabDataSourceJSONBodyConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateGitLabDataSourceJSONBody_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateGitLabDataSourceJSONBody_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0 returns the union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as a UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0() (UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0, error) {
+	var body UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0 overwrites any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0 performs a merge with any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1 returns the union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as a UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1() (UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1, error) {
+	var body UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1 overwrites any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1 performs a merge with any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2 returns the union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as a UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) AsUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2() (UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2, error) {
+	var body UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2 overwrites any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config as the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) FromUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2 performs a merge with any union data inside the UpdateGitLabDataSource200JSONResponseBody_DataSource_Config, using the provided UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) MergeUpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2(v UpdateGitLabDataSource200JSONResponseBodyDataSourceConfig2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateGitLabDataSource200JSONResponseBody_DataSource_Config) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListSecretScanningFindings200JSONResponseBodyFindings0 returns the union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as a ListSecretScanningFindings200JSONResponseBodyFindings0
+func (t ListSecretScanningFindings200JSONResponseBody_Findings_Item) AsListSecretScanningFindings200JSONResponseBodyFindings0() (ListSecretScanningFindings200JSONResponseBodyFindings0, error) {
+	var body ListSecretScanningFindings200JSONResponseBodyFindings0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListSecretScanningFindings200JSONResponseBodyFindings0 overwrites any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as the provided ListSecretScanningFindings200JSONResponseBodyFindings0
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) FromListSecretScanningFindings200JSONResponseBodyFindings0(v ListSecretScanningFindings200JSONResponseBodyFindings0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListSecretScanningFindings200JSONResponseBodyFindings0 performs a merge with any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item, using the provided ListSecretScanningFindings200JSONResponseBodyFindings0
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) MergeListSecretScanningFindings200JSONResponseBodyFindings0(v ListSecretScanningFindings200JSONResponseBodyFindings0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListSecretScanningFindings200JSONResponseBodyFindings1 returns the union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as a ListSecretScanningFindings200JSONResponseBodyFindings1
+func (t ListSecretScanningFindings200JSONResponseBody_Findings_Item) AsListSecretScanningFindings200JSONResponseBodyFindings1() (ListSecretScanningFindings200JSONResponseBodyFindings1, error) {
+	var body ListSecretScanningFindings200JSONResponseBodyFindings1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListSecretScanningFindings200JSONResponseBodyFindings1 overwrites any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as the provided ListSecretScanningFindings200JSONResponseBodyFindings1
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) FromListSecretScanningFindings200JSONResponseBodyFindings1(v ListSecretScanningFindings200JSONResponseBodyFindings1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListSecretScanningFindings200JSONResponseBodyFindings1 performs a merge with any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item, using the provided ListSecretScanningFindings200JSONResponseBodyFindings1
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) MergeListSecretScanningFindings200JSONResponseBodyFindings1(v ListSecretScanningFindings200JSONResponseBodyFindings1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListSecretScanningFindings200JSONResponseBodyFindings2 returns the union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as a ListSecretScanningFindings200JSONResponseBodyFindings2
+func (t ListSecretScanningFindings200JSONResponseBody_Findings_Item) AsListSecretScanningFindings200JSONResponseBodyFindings2() (ListSecretScanningFindings200JSONResponseBodyFindings2, error) {
+	var body ListSecretScanningFindings200JSONResponseBodyFindings2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListSecretScanningFindings200JSONResponseBodyFindings2 overwrites any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item as the provided ListSecretScanningFindings200JSONResponseBodyFindings2
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) FromListSecretScanningFindings200JSONResponseBodyFindings2(v ListSecretScanningFindings200JSONResponseBodyFindings2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListSecretScanningFindings200JSONResponseBodyFindings2 performs a merge with any union data inside the ListSecretScanningFindings200JSONResponseBody_Findings_Item, using the provided ListSecretScanningFindings200JSONResponseBodyFindings2
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) MergeListSecretScanningFindings200JSONResponseBodyFindings2(v ListSecretScanningFindings200JSONResponseBodyFindings2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListSecretScanningFindings200JSONResponseBody_Findings_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListSecretScanningFindings200JSONResponseBody_Findings_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateSecretScanningFinding200JSONResponseBodyFinding0 returns the union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as a UpdateSecretScanningFinding200JSONResponseBodyFinding0
+func (t UpdateSecretScanningFinding200JSONResponseBody_Finding) AsUpdateSecretScanningFinding200JSONResponseBodyFinding0() (UpdateSecretScanningFinding200JSONResponseBodyFinding0, error) {
+	var body UpdateSecretScanningFinding200JSONResponseBodyFinding0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateSecretScanningFinding200JSONResponseBodyFinding0 overwrites any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as the provided UpdateSecretScanningFinding200JSONResponseBodyFinding0
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) FromUpdateSecretScanningFinding200JSONResponseBodyFinding0(v UpdateSecretScanningFinding200JSONResponseBodyFinding0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateSecretScanningFinding200JSONResponseBodyFinding0 performs a merge with any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding, using the provided UpdateSecretScanningFinding200JSONResponseBodyFinding0
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) MergeUpdateSecretScanningFinding200JSONResponseBodyFinding0(v UpdateSecretScanningFinding200JSONResponseBodyFinding0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateSecretScanningFinding200JSONResponseBodyFinding1 returns the union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as a UpdateSecretScanningFinding200JSONResponseBodyFinding1
+func (t UpdateSecretScanningFinding200JSONResponseBody_Finding) AsUpdateSecretScanningFinding200JSONResponseBodyFinding1() (UpdateSecretScanningFinding200JSONResponseBodyFinding1, error) {
+	var body UpdateSecretScanningFinding200JSONResponseBodyFinding1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateSecretScanningFinding200JSONResponseBodyFinding1 overwrites any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as the provided UpdateSecretScanningFinding200JSONResponseBodyFinding1
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) FromUpdateSecretScanningFinding200JSONResponseBodyFinding1(v UpdateSecretScanningFinding200JSONResponseBodyFinding1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateSecretScanningFinding200JSONResponseBodyFinding1 performs a merge with any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding, using the provided UpdateSecretScanningFinding200JSONResponseBodyFinding1
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) MergeUpdateSecretScanningFinding200JSONResponseBodyFinding1(v UpdateSecretScanningFinding200JSONResponseBodyFinding1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateSecretScanningFinding200JSONResponseBodyFinding2 returns the union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as a UpdateSecretScanningFinding200JSONResponseBodyFinding2
+func (t UpdateSecretScanningFinding200JSONResponseBody_Finding) AsUpdateSecretScanningFinding200JSONResponseBodyFinding2() (UpdateSecretScanningFinding200JSONResponseBodyFinding2, error) {
+	var body UpdateSecretScanningFinding200JSONResponseBodyFinding2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateSecretScanningFinding200JSONResponseBodyFinding2 overwrites any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding as the provided UpdateSecretScanningFinding200JSONResponseBodyFinding2
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) FromUpdateSecretScanningFinding200JSONResponseBodyFinding2(v UpdateSecretScanningFinding200JSONResponseBodyFinding2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateSecretScanningFinding200JSONResponseBodyFinding2 performs a merge with any union data inside the UpdateSecretScanningFinding200JSONResponseBody_Finding, using the provided UpdateSecretScanningFinding200JSONResponseBodyFinding2
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) MergeUpdateSecretScanningFinding200JSONResponseBodyFinding2(v UpdateSecretScanningFinding200JSONResponseBodyFinding2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateSecretScanningFinding200JSONResponseBody_Finding) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateSecretScanningFinding200JSONResponseBody_Finding) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsDeactivateUserMfaJSONBody0 returns the union data inside the DeactivateUserMfaJSONBody as a DeactivateUserMfaJSONBody0
 func (t DeactivateUserMfaJSONBody) AsDeactivateUserMfaJSONBody0() (DeactivateUserMfaJSONBody0, error) {
 	var body DeactivateUserMfaJSONBody0
@@ -118425,6 +121808,27 @@ func (c *ClientWithResponses) ListGitHubIacRepositoriesWithResponse(ctx context.
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateGitHubRadarAppConnectionResponse is the answer to CreateGitHubRadarAppConnection.
+type CreateGitHubRadarAppConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		AppConnection CreateGitHubRadarAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
+	}
+}
+
+// CreateGitHubRadarAppConnectionWithResponse calls POST /api/v1/app-connections/github-radar with a typed body.
+func (c *ClientWithResponses) CreateGitHubRadarAppConnectionWithResponse(ctx context.Context, body CreateGitHubRadarAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitHubRadarAppConnectionResponse, error) {
+	return c.CreateGitHubRadarAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGitHubRadarAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/github-radar.
+func (c *ClientWithResponses) CreateGitHubRadarAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitHubRadarAppConnectionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/github-radar")
+	req.setBody(contentType, body)
+	res := new(CreateGitHubRadarAppConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteGitHubAppConnectionResponse is the answer to DeleteGitHubAppConnection.
 type DeleteGitHubAppConnectionResponse struct {
 	Response
@@ -118454,6 +121858,27 @@ func (c *ClientWithResponses) GetGitHubAppConnectionWithResponse(ctx context.Con
 	req := c.newRequest(http.MethodGet, "/api/v1/app-connections/github/{connectionId}")
 	req.pathParam("connectionId", connectionId)
 	res := new(GetGitHubAppConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateGitLabAppConnectionResponse is the answer to CreateGitLabAppConnection.
+type CreateGitLabAppConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		AppConnection CreateGitLabAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
+	}
+}
+
+// CreateGitLabAppConnectionWithResponse calls POST /api/v1/app-connections/gitlab with a typed body.
+func (c *ClientWithResponses) CreateGitLabAppConnectionWithResponse(ctx context.Context, body CreateGitLabAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitLabAppConnectionResponse, error) {
+	return c.CreateGitLabAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGitLabAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/gitlab.
+func (c *ClientWithResponses) CreateGitLabAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitLabAppConnectionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/gitlab")
+	req.setBody(contentType, body)
+	res := new(CreateGitLabAppConnectionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -162442,6 +165867,288 @@ func (c *ClientWithResponses) RotatePostgreSQLCredentialsRotationWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateGitHubDataSourceResponse is the answer to CreateGitHubDataSource.
+type CreateGitHubDataSourceResponse struct {
+	Response
+	JSON200 *struct {
+		DataSource struct {
+			Config struct {
+				// IsScanMergeCommitsEnabled Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true.
+				IsScanMergeCommitsEnabled *bool `json:"isScanMergeCommitsEnabled,omitempty"`
+			} `json:"config"`
+			Connection struct {
+				App  CreateGitHubDataSource200JSONResponseBodyDataSourceConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId            openapi_types.UUID                                      `json:"connectionId"`
+			CreatedAt               time.Time                                               `json:"createdAt"`
+			Description             *string                                                 `json:"description,omitempty"`
+			ExternalId              *string                                                 `json:"externalId,omitempty"`
+			Id                      openapi_types.UUID                                      `json:"id"`
+			IsAutoScanEnabled       *bool                                                   `json:"isAutoScanEnabled,omitempty"`
+			IsDisconnected          *bool                                                   `json:"isDisconnected,omitempty"`
+			IsDiscoveryEnabled      *bool                                                   `json:"isDiscoveryEnabled,omitempty"`
+			IsHistoricalScanEnabled *bool                                                   `json:"isHistoricalScanEnabled,omitempty"`
+			IsScanNewCommitsEnabled *bool                                                   `json:"isScanNewCommitsEnabled,omitempty"`
+			Name                    string                                                  `json:"name"`
+			ProjectId               string                                                  `json:"projectId"`
+			Type                    CreateGitHubDataSource200JSONResponseBodyDataSourceType `json:"type"`
+			UpdatedAt               time.Time                                               `json:"updatedAt"`
+		} `json:"dataSource"`
+	}
+}
+
+// CreateGitHubDataSourceWithResponse calls POST /api/v2/secret-scanning/data-sources/github with a typed body.
+func (c *ClientWithResponses) CreateGitHubDataSourceWithResponse(ctx context.Context, body CreateGitHubDataSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitHubDataSourceResponse, error) {
+	return c.CreateGitHubDataSourceWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGitHubDataSourceWithBodyWithResponse calls POST /api/v2/secret-scanning/data-sources/github.
+func (c *ClientWithResponses) CreateGitHubDataSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitHubDataSourceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/secret-scanning/data-sources/github")
+	req.setBody(contentType, body)
+	res := new(CreateGitHubDataSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateGitLabDataSourceResponse is the answer to CreateGitLabDataSource.
+type CreateGitLabDataSourceResponse struct {
+	Response
+	JSON200 *struct {
+		DataSource struct {
+			Config     CreateGitLabDataSource200JSONResponseBody_DataSource_Config `json:"config"`
+			Connection struct {
+				App  CreateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId            openapi_types.UUID                                      `json:"connectionId"`
+			CreatedAt               time.Time                                               `json:"createdAt"`
+			Description             *string                                                 `json:"description,omitempty"`
+			ExternalId              *string                                                 `json:"externalId,omitempty"`
+			Id                      openapi_types.UUID                                      `json:"id"`
+			IsAutoScanEnabled       *bool                                                   `json:"isAutoScanEnabled,omitempty"`
+			IsDisconnected          *bool                                                   `json:"isDisconnected,omitempty"`
+			IsDiscoveryEnabled      *bool                                                   `json:"isDiscoveryEnabled,omitempty"`
+			IsHistoricalScanEnabled *bool                                                   `json:"isHistoricalScanEnabled,omitempty"`
+			IsScanNewCommitsEnabled *bool                                                   `json:"isScanNewCommitsEnabled,omitempty"`
+			Name                    string                                                  `json:"name"`
+			ProjectId               string                                                  `json:"projectId"`
+			Type                    CreateGitLabDataSource200JSONResponseBodyDataSourceType `json:"type"`
+			UpdatedAt               time.Time                                               `json:"updatedAt"`
+		} `json:"dataSource"`
+	}
+}
+
+// CreateGitLabDataSourceWithResponse calls POST /api/v2/secret-scanning/data-sources/gitlab with a typed body.
+func (c *ClientWithResponses) CreateGitLabDataSourceWithResponse(ctx context.Context, body CreateGitLabDataSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitLabDataSourceResponse, error) {
+	return c.CreateGitLabDataSourceWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGitLabDataSourceWithBodyWithResponse calls POST /api/v2/secret-scanning/data-sources/gitlab.
+func (c *ClientWithResponses) CreateGitLabDataSourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGitLabDataSourceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/secret-scanning/data-sources/gitlab")
+	req.setBody(contentType, body)
+	res := new(CreateGitLabDataSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteGitLabDataSourceResponse is the answer to DeleteGitLabDataSource.
+type DeleteGitLabDataSourceResponse struct {
+	Response
+	JSON200 *struct {
+		DataSource struct {
+			Config     DeleteGitLabDataSource200JSONResponseBody_DataSource_Config `json:"config"`
+			Connection struct {
+				App  DeleteGitLabDataSource200JSONResponseBodyDataSourceConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId            openapi_types.UUID                                      `json:"connectionId"`
+			CreatedAt               time.Time                                               `json:"createdAt"`
+			Description             *string                                                 `json:"description,omitempty"`
+			ExternalId              *string                                                 `json:"externalId,omitempty"`
+			Id                      openapi_types.UUID                                      `json:"id"`
+			IsAutoScanEnabled       *bool                                                   `json:"isAutoScanEnabled,omitempty"`
+			IsDisconnected          *bool                                                   `json:"isDisconnected,omitempty"`
+			IsDiscoveryEnabled      *bool                                                   `json:"isDiscoveryEnabled,omitempty"`
+			IsHistoricalScanEnabled *bool                                                   `json:"isHistoricalScanEnabled,omitempty"`
+			IsScanNewCommitsEnabled *bool                                                   `json:"isScanNewCommitsEnabled,omitempty"`
+			Name                    string                                                  `json:"name"`
+			ProjectId               string                                                  `json:"projectId"`
+			Type                    DeleteGitLabDataSource200JSONResponseBodyDataSourceType `json:"type"`
+			UpdatedAt               time.Time                                               `json:"updatedAt"`
+		} `json:"dataSource"`
+	}
+}
+
+// DeleteGitLabDataSourceWithResponse calls DELETE /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}.
+func (c *ClientWithResponses) DeleteGitLabDataSourceWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteGitLabDataSourceResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}")
+	req.pathParam("dataSourceId", dataSourceId)
+	res := new(DeleteGitLabDataSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetGitLabDataSourceResponse is the answer to GetGitLabDataSource.
+type GetGitLabDataSourceResponse struct {
+	Response
+	JSON200 *struct {
+		DataSource struct {
+			Config     GetGitLabDataSource200JSONResponseBody_DataSource_Config `json:"config"`
+			Connection struct {
+				App  GetGitLabDataSource200JSONResponseBodyDataSourceConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                            `json:"id"`
+				Name string                                                        `json:"name"`
+			} `json:"connection"`
+			ConnectionId            openapi_types.UUID                                   `json:"connectionId"`
+			CreatedAt               time.Time                                            `json:"createdAt"`
+			Description             *string                                              `json:"description,omitempty"`
+			ExternalId              *string                                              `json:"externalId,omitempty"`
+			Id                      openapi_types.UUID                                   `json:"id"`
+			IsAutoScanEnabled       *bool                                                `json:"isAutoScanEnabled,omitempty"`
+			IsDisconnected          *bool                                                `json:"isDisconnected,omitempty"`
+			IsDiscoveryEnabled      *bool                                                `json:"isDiscoveryEnabled,omitempty"`
+			IsHistoricalScanEnabled *bool                                                `json:"isHistoricalScanEnabled,omitempty"`
+			IsScanNewCommitsEnabled *bool                                                `json:"isScanNewCommitsEnabled,omitempty"`
+			Name                    string                                               `json:"name"`
+			ProjectId               string                                               `json:"projectId"`
+			Type                    GetGitLabDataSource200JSONResponseBodyDataSourceType `json:"type"`
+			UpdatedAt               time.Time                                            `json:"updatedAt"`
+		} `json:"dataSource"`
+	}
+}
+
+// GetGitLabDataSourceWithResponse calls GET /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}.
+func (c *ClientWithResponses) GetGitLabDataSourceWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetGitLabDataSourceResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}")
+	req.pathParam("dataSourceId", dataSourceId)
+	res := new(GetGitLabDataSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateGitLabDataSourceResponse is the answer to UpdateGitLabDataSource.
+type UpdateGitLabDataSourceResponse struct {
+	Response
+	JSON200 *struct {
+		DataSource struct {
+			Config     UpdateGitLabDataSource200JSONResponseBody_DataSource_Config `json:"config"`
+			Connection struct {
+				App  UpdateGitLabDataSource200JSONResponseBodyDataSourceConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId            openapi_types.UUID                                      `json:"connectionId"`
+			CreatedAt               time.Time                                               `json:"createdAt"`
+			Description             *string                                                 `json:"description,omitempty"`
+			ExternalId              *string                                                 `json:"externalId,omitempty"`
+			Id                      openapi_types.UUID                                      `json:"id"`
+			IsAutoScanEnabled       *bool                                                   `json:"isAutoScanEnabled,omitempty"`
+			IsDisconnected          *bool                                                   `json:"isDisconnected,omitempty"`
+			IsDiscoveryEnabled      *bool                                                   `json:"isDiscoveryEnabled,omitempty"`
+			IsHistoricalScanEnabled *bool                                                   `json:"isHistoricalScanEnabled,omitempty"`
+			IsScanNewCommitsEnabled *bool                                                   `json:"isScanNewCommitsEnabled,omitempty"`
+			Name                    string                                                  `json:"name"`
+			ProjectId               string                                                  `json:"projectId"`
+			Type                    UpdateGitLabDataSource200JSONResponseBodyDataSourceType `json:"type"`
+			UpdatedAt               time.Time                                               `json:"updatedAt"`
+		} `json:"dataSource"`
+	}
+}
+
+// UpdateGitLabDataSourceWithResponse calls PATCH /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId} with a typed body.
+func (c *ClientWithResponses) UpdateGitLabDataSourceWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, body UpdateGitLabDataSourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGitLabDataSourceResponse, error) {
+	return c.UpdateGitLabDataSourceWithBodyWithResponse(ctx, dataSourceId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateGitLabDataSourceWithBodyWithResponse calls PATCH /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}.
+func (c *ClientWithResponses) UpdateGitLabDataSourceWithBodyWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGitLabDataSourceResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}")
+	req.pathParam("dataSourceId", dataSourceId)
+	req.setBody(contentType, body)
+	res := new(UpdateGitLabDataSourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddGitLabDataSourceResourceResponse is the answer to AddGitLabDataSourceResource.
+type AddGitLabDataSourceResourceResponse struct {
+	Response
+	JSON200 *struct {
+		Resources []struct {
+			CreatedAt    time.Time          `json:"createdAt"`
+			DataSourceId openapi_types.UUID `json:"dataSourceId"`
+			ExternalId   string             `json:"externalId"`
+			Id           openapi_types.UUID `json:"id"`
+			Name         string             `json:"name"`
+			UpdatedAt    time.Time          `json:"updatedAt"`
+		} `json:"resources"`
+	}
+}
+
+// AddGitLabDataSourceResourceWithResponse calls POST /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}/resources with a typed body.
+func (c *ClientWithResponses) AddGitLabDataSourceResourceWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, body AddGitLabDataSourceResourceJSONRequestBody, reqEditors ...RequestEditorFn) (*AddGitLabDataSourceResourceResponse, error) {
+	return c.AddGitLabDataSourceResourceWithBodyWithResponse(ctx, dataSourceId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddGitLabDataSourceResourceWithBodyWithResponse calls POST /api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}/resources.
+func (c *ClientWithResponses) AddGitLabDataSourceResourceWithBodyWithResponse(ctx context.Context, dataSourceId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddGitLabDataSourceResourceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/secret-scanning/data-sources/gitlab/{dataSourceId}/resources")
+	req.pathParam("dataSourceId", dataSourceId)
+	req.setBody(contentType, body)
+	res := new(AddGitLabDataSourceResourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListSecretScanningFindingsResponse is the answer to ListSecretScanningFindings.
+type ListSecretScanningFindingsResponse struct {
+	Response
+	JSON200 *struct {
+		Findings   []ListSecretScanningFindings200JSONResponseBody_Findings_Item `json:"findings"`
+		TotalCount float32                                                       `json:"totalCount"`
+	}
+}
+
+// ListSecretScanningFindingsWithResponse calls GET /api/v2/secret-scanning/findings.
+func (c *ClientWithResponses) ListSecretScanningFindingsWithResponse(ctx context.Context, params *ListSecretScanningFindingsParams, reqEditors ...RequestEditorFn) (*ListSecretScanningFindingsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/secret-scanning/findings")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("status", params.Status)
+		req.queryParam("dataSourceId", params.DataSourceId)
+		req.queryParam("resourceId", params.ResourceId)
+		req.queryParam("scanId", params.ScanId)
+		req.queryParam("orderBy", params.OrderBy)
+		req.queryParam("orderDirection", params.OrderDirection)
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListSecretScanningFindingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateSecretScanningFindingResponse is the answer to UpdateSecretScanningFinding.
+type UpdateSecretScanningFindingResponse struct {
+	Response
+	JSON200 *struct {
+		Finding UpdateSecretScanningFinding200JSONResponseBody_Finding `json:"finding"`
+	}
+}
+
+// UpdateSecretScanningFindingWithResponse calls PATCH /api/v2/secret-scanning/findings/{findingId} with a typed body.
+func (c *ClientWithResponses) UpdateSecretScanningFindingWithResponse(ctx context.Context, findingId string, body UpdateSecretScanningFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSecretScanningFindingResponse, error) {
+	return c.UpdateSecretScanningFindingWithBodyWithResponse(ctx, findingId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateSecretScanningFindingWithBodyWithResponse calls PATCH /api/v2/secret-scanning/findings/{findingId}.
+func (c *ClientWithResponses) UpdateSecretScanningFindingWithBodyWithResponse(ctx context.Context, findingId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSecretScanningFindingResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v2/secret-scanning/findings/{findingId}")
+	req.pathParam("findingId", findingId)
+	req.setBody(contentType, body)
+	res := new(UpdateSecretScanningFindingResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // RedactSecretVersionValueResponse is the answer to RedactSecretVersionValue.
 type RedactSecretVersionValueResponse struct {
 	Response
@@ -163900,5 +167607,29 @@ func (c *ClientWithResponses) PostScepOperationWithBodyWithResponse(ctx context.
 	}
 	req.setBody(contentType, body)
 	res := new(PostScepOperationResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// ReceiveGitHubSecretScanningWebhookResponse is the answer to ReceiveGitHubSecretScanningWebhook.
+type ReceiveGitHubSecretScanningWebhookResponse struct {
+	Response
+}
+
+// ReceiveGitHubSecretScanningWebhookWithResponse calls POST /secret-scanning/webhooks/github.
+func (c *ClientWithResponses) ReceiveGitHubSecretScanningWebhookWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReceiveGitHubSecretScanningWebhookResponse, error) {
+	req := c.newRequest(http.MethodPost, "/secret-scanning/webhooks/github")
+	res := new(ReceiveGitHubSecretScanningWebhookResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// ReceiveGitLabSecretScanningWebhookResponse is the answer to ReceiveGitLabSecretScanningWebhook.
+type ReceiveGitLabSecretScanningWebhookResponse struct {
+	Response
+}
+
+// ReceiveGitLabSecretScanningWebhookWithResponse calls POST /secret-scanning/webhooks/gitlab.
+func (c *ClientWithResponses) ReceiveGitLabSecretScanningWebhookWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReceiveGitLabSecretScanningWebhookResponse, error) {
+	req := c.newRequest(http.MethodPost, "/secret-scanning/webhooks/gitlab")
+	res := new(ReceiveGitLabSecretScanningWebhookResponse)
 	return send(ctx, req, reqEditors, res)
 }

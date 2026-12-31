@@ -33,6 +33,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/f5bigip"
 	"github.com/Infisical/infisical/tests/fakes/gcp"
 	"github.com/Infisical/infisical/tests/fakes/github"
+	"github.com/Infisical/infisical/tests/fakes/gitlab"
 	"github.com/Infisical/infisical/tests/fakes/godaddy"
 	"github.com/Infisical/infisical/tests/fakes/imperva"
 	"github.com/Infisical/infisical/tests/fakes/incidentio"
@@ -85,6 +86,7 @@ func main() {
 		webhook.Splunk,
 		vercel.Service,
 		buildkite.Service,
+		gitlab.Service,
 		oauth.Google, oauth.GitHub, oauth.GitLab, oauth.GCPCertificateManager, oauth.GCPCloudDNS, oauth.GCPCAService,
 		gcp.STS, gcpIAMCredentials{},
 		kubernetes.Service, azure.Service, azure.KeyVault, azure.DNS, azure.Graph, azure.BotConnector, slack.Service, alicloud.Service, oci.Service,

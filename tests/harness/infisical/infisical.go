@@ -197,6 +197,14 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 	env["INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY"] = github.IacAppPrivateKeyPEM
 	env["INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET"] = github.IacAppWebhookSecret
 
+	// The Radar GitHub App, which secret scanning acts as.
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_ID"] = oauth.GitHubClientID
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_SECRET"] = oauth.GitHubClientSecret
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG"] = github.RadarAppSlug
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_ID"] = github.RadarAppID
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY"] = github.RadarAppPrivateKeyPEM
+	env["INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET"] = github.RadarAppWebhookSecret
+
 	// The service account the instance impersonates GCP App Connections' accounts with,
 	// for the GCP Certificate Manager sync. Instance-wide, so it also enables GCP dynamic
 	// secrets and PAM GCP for every shared suite. The oauth fake verifies its signature.

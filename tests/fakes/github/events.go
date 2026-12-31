@@ -25,5 +25,21 @@ type CommentPosted struct {
 	Comment
 }
 
+type CheckRunDetail struct {
+	Repo string `json:"repo"`
+	CheckRun
+}
+
+type CheckRunCreated struct{ CheckRunDetail }
+type CheckRunUpdated struct{ CheckRunDetail }
+
+// CheckRunCompleted is published when a check run gets its conclusion, whether it was created
+// with one or updated to it.
+type CheckRunCompleted struct{ CheckRunDetail }
+
+func (CheckRunCreated) EventName() string   { return "github.check-run-created" }
+func (CheckRunUpdated) EventName() string   { return "github.check-run-updated" }
+func (CheckRunCompleted) EventName() string { return "github.check-run-completed" }
+
 func (CommitStatusSet) EventName() string { return "github.commit-status-set" }
 func (CommentPosted) EventName() string   { return "github.comment-posted" }

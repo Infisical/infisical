@@ -74,6 +74,9 @@ export const registerSecretScanningV2Webhooks = async (
   server.route({
     method: "POST",
     url: "/github",
+    schema: {
+      operationId: "receiveGitHubSecretScanningWebhook"
+    },
     config: {
       rateLimit: writeLimit
     },
@@ -160,6 +163,9 @@ export const registerSecretScanningV2Webhooks = async (
   server.route({
     method: "POST",
     url: "/gitlab",
+    schema: {
+      operationId: "receiveGitLabSecretScanningWebhook"
+    },
     config: {
       rateLimit: writeLimit
     },

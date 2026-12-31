@@ -283,6 +283,13 @@ host by the username of each login. Seed and read it through the admin API.
 Both Teams token endpoints answer for whatever client id and secret they are given: the
 instance's Teams credentials are not known to the fake.
 
+## Secret Scanning
+
+| Fake | Host | Scope | Used by |
+|---|---|---|---|
+| `gitlab` | `gitlab.harness.test`, passed as the connection's instance URL (`gitlab.com` belongs to `oauth`) | access token | GitLab App Connections and data sources: projects (`WithProject`), project webhooks with the token and custom headers GitLab never returns (`ControlPlane.Hooks`), commits and their diffs. `ControlPlane.Push` adds commits and returns the push event GitLab would send; `fixture/secretscanning` delivers it with the webhook's own token and headers |
+| `github` | `api.github.com` | the connection's code, which is also its user token; an app's JWT and installation token lead back to it | GitHub data sources, which act as the Radar GitHub App (`RadarInstalled`): commits (`CommitAt`, `FileAdded`), comparisons, and check runs, written only with that app's installation token. `CheckRunCompleted` is published when a check concludes, and `ControlPlane.Checks` is what a pull request shows: the newest run of each check. The instance boots with the app's key and `RadarAppWebhookSecret`, which a test signs webhooks with |
+
 ## Test plumbing once
 
 Secret sync is tested end to end through GitHub. A new sync provider gets tests only for

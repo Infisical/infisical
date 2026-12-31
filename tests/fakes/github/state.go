@@ -28,6 +28,9 @@ type Account struct {
 	// Installed is whether the IaC GitHub App is installed on the account. The installation's id is
 	// InstallationID of the account's credential.
 	Installed bool `json:"installed,omitempty"`
+	// RadarInstalled is the same for the Radar GitHub App, whose installation has its own id,
+	// RadarInstallationID.
+	RadarInstalled bool `json:"radarInstalled,omitempty"`
 	// Repositories by full name that the installation covers and the user who connects it cannot access.
 	HiddenFromUser map[string]bool `json:"hiddenFromUser,omitempty"`
 
@@ -90,13 +93,75 @@ type Repo struct {
 	Files map[string]string `json:"files,omitempty"`
 	// Pull request number to the commit at its head.
 	PullRequests map[string]Commit `json:"pullRequests,omitempty"`
-	Statuses     []CommitStatus    `json:"statuses,omitempty"`
-	Comments     []Comment         `json:"comments,omitempty"`
+	// Commit sha to its parents and changes, for reading one commit or comparing two.
+	Commits   map[string]CommitDetail `json:"commits,omitempty"`
+	Statuses  []CommitStatus          `json:"statuses,omitempty"`
+	CheckRuns []CheckRun              `json:"checkRuns,omitempty"`
+	Comments  []Comment               `json:"comments,omitempty"`
 }
 
 type Commit struct {
 	SHA     string `json:"sha"`
 	Message string `json:"message,omitempty"`
+}
+
+// CommitDetail is a commit as GET /repos/{owner}/{repo}/commits/{ref} describes it.
+type CommitDetail struct {
+	Commit
+	Parents []string     `json:"parents,omitempty"`
+	Author  CommitAuthor `json:"author"`
+	Files   []CommitFile `json:"files,omitempty"`
+}
+
+type CommitAuthor struct {
+	Name  string    `json:"name"`
+	Email string    `json:"email"`
+	Date  time.Time `json:"date"`
+}
+
+// CommitFile is one file a commit changed. Patch is its unified diff from the first hunk on.
+type CommitFile struct {
+	Filename string `json:"filename"`
+	Status   string `json:"status"`
+	Patch    string `json:"patch"`
+}
+
+// CheckRun is one run of an app's check on a commit.
+type CheckRun struct {
+	ID          int64             `json:"id"`
+	AppID       string            `json:"appId"`
+	Name        string            `json:"name"`
+	HeadSHA     string            `json:"headSha"`
+	ExternalID  string            `json:"externalId,omitempty"`
+	DetailsURL  string            `json:"detailsUrl,omitempty"`
+	Status      string            `json:"status"`
+	Conclusion  string            `json:"conclusion,omitempty"`
+	Title       string            `json:"title,omitempty"`
+	Summary     string            `json:"summary,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Annotations []CheckAnnotation `json:"annotations,omitempty"`
+	// The buttons GitHub shows on the check.
+	Actions []CheckAction `json:"actions,omitempty"`
+	// Every body the app sent for the run, since a later update replaces what an earlier one showed.
+	Writes []string `json:"writes"`
+}
+
+// CheckAnnotation is a note a check leaves on lines of a file.
+type CheckAnnotation struct {
+	Path            string `json:"path"`
+	StartLine       int    `json:"start_line"`
+	EndLine         int    `json:"end_line"`
+	AnnotationLevel string `json:"annotation_level"`
+	Title           string `json:"title,omitempty"`
+	Message         string `json:"message"`
+	RawDetails      string `json:"raw_details,omitempty"`
+}
+
+// CheckAction is a button on a check. GitHub sends its identifier to the app when someone presses it.
+type CheckAction struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Identifier  string `json:"identifier"`
 }
 
 type CommitStatus struct {

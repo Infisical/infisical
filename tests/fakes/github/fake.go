@@ -28,29 +28,30 @@ func (s service) Host() string           { return s.host }
 // Scope is the token. Two tenants syncing to the same repository at the same time are
 // told apart by what they authenticate with.
 //
-// The IaC GitHub App reaches the same account three ways: the user token its install callback
-// yields, the app's own JWT naming the installation in the path, and the installation token
-// that exchange mints.
+// A GitHub App of the instance reaches the same account three ways: the user token its install
+// callback yields, the app's own JWT naming the installation in the path, and the installation
+// token that exchange mints.
 func (service) Scope(r *http.Request) (string, bool) {
 	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 	if !ok || token == "" {
 		return "", false
 	}
 	if id := installationPath(r); id != "" {
-		credential, known := installations.Load(id)
-		if !known || !strings.EqualFold(scheme, "Bearer") || verifyAppJWT(token) != nil {
+		found, known := installations.Load(id)
+		if !known || !strings.EqualFold(scheme, "Bearer") {
 			return "", false
 		}
-		return credential.(string), true
+		target := found.(installation)
+		return target.credential, target.app.verifyJWT(token) == nil
 	}
 	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "token") {
 		return "", false
 	}
-	token = strings.TrimPrefix(token, installationTokenPrefix)
+	credential, _ := splitToken(token)
 	if r.URL.Path == "/user/installations" {
-		installations.Store(strconv.FormatInt(InstallationID(token), 10), token)
+		learnInstallations(credential)
 	}
-	return token, true
+	return credential, true
 }
 
 func (service) New(events fakenet.Emitter) fakenet.Fake {
@@ -82,6 +83,8 @@ func (a *Account) routes() *http.ServeMux {
 	}
 
 	a.repoRoutes(mux)
+	a.commitRoutes(mux)
+	a.checkRoutes(mux)
 	a.appRoutes(mux)
 
 	return mux
@@ -235,11 +238,12 @@ func (a *Account) Snapshot() ([]byte, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return json.Marshal(struct {
-		Login     string            `json:"login"`
-		Stores    map[string]*Store `json:"stores"`
-		Repos     map[string]*Repo  `json:"repos,omitempty"`
-		Installed bool              `json:"installed,omitempty"`
-	}{a.Login, a.Stores, a.Repos, a.Installed})
+		Login          string            `json:"login"`
+		Stores         map[string]*Store `json:"stores"`
+		Repos          map[string]*Repo  `json:"repos,omitempty"`
+		Installed      bool              `json:"installed,omitempty"`
+		RadarInstalled bool              `json:"radarInstalled,omitempty"`
+	}{a.Login, a.Stores, a.Repos, a.Installed, a.RadarInstalled})
 }
 
 // Seed merges a partial account in, so a test names only what it cares about.
@@ -256,6 +260,9 @@ func (a *Account) Seed(raw []byte) error {
 	}
 	if in.Installed {
 		a.Installed = true
+	}
+	if in.RadarInstalled {
+		a.RadarInstalled = true
 	}
 	if in.ID != 0 {
 		a.ID = in.ID
@@ -285,6 +292,12 @@ func (a *Account) Seed(raw []byte) error {
 				dst.PullRequests = map[string]Commit{}
 			}
 			dst.PullRequests[number] = commit
+		}
+		for sha, commit := range repo.Commits {
+			if dst.Commits == nil {
+				dst.Commits = map[string]CommitDetail{}
+			}
+			dst.Commits[sha] = commit
 		}
 	}
 	for key, st := range in.Stores {
@@ -344,7 +357,7 @@ func storeKey(r *http.Request) string {
 
 // page is the slice of items the request's page and per_page select, with the Link header
 // GitHub sends while more pages follow.
-func page(w http.ResponseWriter, r *http.Request, items []string) []string {
+func page[T any](w http.ResponseWriter, r *http.Request, items []T) []T {
 	perPage := intParam(r, "per_page", 30)
 	at := intParam(r, "page", 1)
 	last := max((len(items)+perPage-1)/perPage, 1)

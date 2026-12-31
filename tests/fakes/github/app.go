@@ -53,20 +53,102 @@ lgFpPAytA2EyGvQ7jHhyON2w+298t+yD4X/XlkBg8cr5H0LxtjMi9Iuoe8r7ptkm
 LS9jR9AKvUFhmfr8e0r7E/mW
 -----END PRIVATE KEY-----
 `
-
-	installationTokenPrefix = "ghs_"
 )
 
-// Installation id to the credential of the account it is installed on. Learned when the account's
-// user lists their installations, which Infisical does before it stores an installation id.
-var installations sync.Map
+// What the instance boots with as its Radar GitHub App, which secret scanning acts as.
+const (
+	RadarAppID            = "535353"
+	RadarAppSlug          = "infisical-radar-harness"
+	RadarAppWebhookSecret = "harness-radar-webhook-secret"
+	RadarAppPrivateKeyPEM = `-----BEGIN PRIVATE KEY-----
+MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDPMJKRoraQaOAt
+QUIy56j+6bCfXQgtBWlEw6Bf17gUTDvRVXhC1eXxYaT0gObKbm5U8AxYtp7UasLA
+tbXdiZfYYlESc60+Zb/o6vyw6XAN5RtA7jSnR+3hpxIdLh8cFRquVKU6BoMpxkXn
+cyPTQiX+tXBecI5e+m9vzVWXkCSV2czD2QrO6grrkC3aQF7NFo3sh4kCss+ME6Y2
+RYjGBKuNY6dtmdeHRmgghebDWKfDakfYnhn520LJAySBh+pFqG7ENYt2s9V/O5bm
+CpPq9+ptHWmi3zjy6hFq1J7N7zKFh0IO9V+8O2MwwY8xntv9eCbAn0ziWYiYDlHU
+jArHroI3AgMBAAECggEAY80ZZPaUazZhedsb+KpXYMcPkYw+InWfUgTLjS87l+dq
+zviVL9iZ5S5sR2yJ/0u3cMmaoOcC1f5BJpPA8WBUWOJu++zlsA9SJG+A3fTsSX0p
+Jhs4GLYQs6gHFTBAwwW1bvEOD8fQSYCc7pKrWJld9PXQFWWxZrXKlPe7OYEw5k7/
+XxeTEpVNNlPXHEQWfyxC5bW6fMnOUXAoMRXjDjW8xUO0dAEMj1GPJP5KNmhkKzCm
+oZsaXlwDuMBUTGZl6ybQqSo81TCdKWe80IHNOJiQpEKoxkynfdnwwCRM0KoU/MK1
+eT6OHFWXldffXY4j+hLG2nBbKZbeQdxQJLDFYUT0wQKBgQD67KHQzfNgEfwzcoEV
+m1BGPKsCJ3mjif4Qiw4bmKYtbpXreYkls0vGSUsTK4EkhzSAiThxgNyxWirszqTu
+8amzsR17mESN3RO+V23fMgLcWEFZQeEHVyycntd2CN6flbrX67vEBi36aG1noWGw
+HTbjx4dH0u2WdwuJ0JQ4e5tedwKBgQDTYXfp3KFwlUwBDddfYzowwQL96/ZzjQe1
+X9j605WF2kJzRpPsda/FYjNDTUeTOvA42NlC2cKaVLISH0t+Ehi5Bei1HBDw3w/N
+0X0u3L7buU15EzFCkrTwysviFb3PCEZkvslU2CzE0OmuX7RWiJMX+bqM8vUlJJxg
+XJyvGSQqQQKBgQCBZHLRHNLKkJuv3/UGsk+D2JcKhlaoaWk1GK/OtTnEJclzYvnB
+EiMZ/gOTwBRZRMtjGN+dUCj935RRBwJwIPg0rDma2VtImF8tASKsPLrS60PPhjRH
+N8HOhe5vdIVwX6K441uw6src3OrFzKd2TKpYbTSqae+QbpTpnUBBnCPzYwKBgQCp
+ETJaCK/PXnpV9X4nuzPVvurnsY2DSm+58BmaNRVI5BN2JCM4Y8DcvPiHgg4XgnKU
+5UyQnZ961PdAa2t0QIEpq8I+6V3bam43jrDzhHfbQlDm4CTsPG8gkPOVtxIDv3ie
+J8Lca7MTEI13fPC+raoI6SL+jWzp8mho4mon2pIEgQKBgQDWUTulLrXk2y0RR9TM
+2sjNXNUNUDfgAIYv92EUqaVCxyPAVDhm8SWtJJJ9xrgD9b3zZ4TuEpbaj9faYvQl
+dHZ9qaKl8cpb5r1yxkHS+0qFiE4Nt8/N6M5PcHLjGXIP7wVmFyjN4XqbZckY7O3Q
+9yikWs2tL3lJaK8Gv9QhE5v9Xg==
+-----END PRIVATE KEY-----
+`
+)
 
-// InstallationID is the id of the IaC GitHub App's installation on the account a credential addresses.
-func InstallationID(credential string) int64 {
+// app is a GitHub App the instance acts as. An installation token starts with the prefix of the
+// app it was minted for, since what a token may do depends on the app's permissions.
+type app struct {
+	id          string
+	publicKey   func() *rsa.PublicKey
+	tokenPrefix string
+	permissions map[string]string
+	installed   func(*Account) bool
+	// Mixed into the installation id, so two apps on one account have different ones.
+	salt string
+}
+
+var (
+	iacApp = &app{
+		id:          IacAppID,
+		publicKey:   publicKeyOf(IacAppPrivateKeyPEM),
+		tokenPrefix: "ghs_",
+		permissions: map[string]string{"contents": "read", "statuses": "write", "pull_requests": "write"},
+		installed:   func(a *Account) bool { return a.Installed },
+	}
+	radarApp = &app{
+		id:          RadarAppID,
+		publicKey:   publicKeyOf(RadarAppPrivateKeyPEM),
+		tokenPrefix: "ghs_radar_",
+		permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read", "pull_requests": "read"},
+		installed:   func(a *Account) bool { return a.RadarInstalled },
+		salt:        "radar/",
+	}
+	// Ordered so that a token matches its own app's prefix before the shorter one it also starts with.
+	apps = []*app{radarApp, iacApp}
+)
+
+func (p *app) installationID(credential string) int64 {
 	h := fnv.New64a()
-	_, _ = h.Write([]byte(credential))
+	_, _ = h.Write([]byte(p.salt + credential))
 	return int64(h.Sum64() >> 12)
 }
+
+type installation struct {
+	app        *app
+	credential string
+}
+
+// Installation id to the installation. Learned when the account's user lists their installations,
+// which Infisical does before it stores an installation id.
+var installations sync.Map
+
+func learnInstallations(credential string) {
+	for _, p := range apps {
+		installations.Store(strconv.FormatInt(p.installationID(credential), 10), installation{app: p, credential: credential})
+	}
+}
+
+// InstallationID is the id of the IaC GitHub App's installation on the account a credential addresses.
+func InstallationID(credential string) int64 { return iacApp.installationID(credential) }
+
+// RadarInstallationID is the id of the Radar GitHub App's installation on the account a credential addresses.
+func RadarInstallationID(credential string) int64 { return radarApp.installationID(credential) }
 
 func installationPath(r *http.Request) string {
 	rest, ok := strings.CutPrefix(r.URL.Path, "/app/installations/")
@@ -77,18 +159,20 @@ func installationPath(r *http.Request) string {
 	return id
 }
 
-var iacAppPublicKey = sync.OnceValue(func() *rsa.PublicKey {
-	block, _ := pem.Decode([]byte(IacAppPrivateKeyPEM))
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		panic(err)
-	}
-	return &key.(*rsa.PrivateKey).PublicKey
-})
+func publicKeyOf(privateKeyPEM string) func() *rsa.PublicKey {
+	return sync.OnceValue(func() *rsa.PublicKey {
+		block, _ := pem.Decode([]byte(privateKeyPEM))
+		key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			panic(err)
+		}
+		return &key.(*rsa.PrivateKey).PublicKey
+	})
+}
 
-// verifyAppJWT accepts what GitHub does from an app: RS256 under the app's key, issued by the
+// verifyJWT accepts what GitHub does from an app: RS256 under the app's key, issued by the
 // app, not expired.
-func verifyAppJWT(token string) error {
+func (p *app) verifyJWT(token string) error {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return errors.New("not a JWT")
@@ -98,7 +182,7 @@ func verifyAppJWT(token string) error {
 		return err
 	}
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(iacAppPublicKey(), crypto.SHA256, digest[:], signature); err != nil {
+	if err := rsa.VerifyPKCS1v15(p.publicKey(), crypto.SHA256, digest[:], signature); err != nil {
 		return err
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
@@ -112,7 +196,7 @@ func verifyAppJWT(token string) error {
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		return err
 	}
-	if strings.Trim(string(claims.Iss), `"`) != IacAppID {
+	if strings.Trim(string(claims.Iss), `"`) != p.id {
 		return errors.New("issued by another app")
 	}
 	if time.Now().Unix() >= claims.Exp {
@@ -171,18 +255,39 @@ func (a *Account) userInstallationRepositories(w http.ResponseWriter, r *http.Re
 
 func bearer(r *http.Request) string {
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return strings.TrimPrefix(token, installationTokenPrefix)
+	credential, _ := splitToken(token)
+	return credential
+}
+
+// splitToken separates an installation token into the account's credential and the app it was
+// minted for. The app is nil for a user's token.
+func splitToken(token string) (string, *app) {
+	for _, p := range apps {
+		if credential, ok := strings.CutPrefix(token, p.tokenPrefix); ok {
+			return credential, p
+		}
+	}
+	return token, nil
+}
+
+// callingApp is the app whose installation token a request carries, nil for a user's token.
+func callingApp(r *http.Request) *app {
+	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	_, p := splitToken(token)
+	return p
 }
 
 func (a *Account) userInstallations(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	list := []map[string]any{}
-	if a.Installed {
-		list = append(list, map[string]any{
-			"id":      InstallationID(bearer(r)),
-			"account": map[string]any{"login": a.Login, "type": "User", "id": 1},
-		})
+	for _, p := range apps {
+		if p.installed(a) {
+			list = append(list, map[string]any{
+				"id":      p.installationID(bearer(r)),
+				"account": map[string]any{"login": a.Login, "type": "User", "id": 1},
+			})
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(list), "installations": list})
 }
@@ -190,9 +295,11 @@ func (a *Account) userInstallations(w http.ResponseWriter, r *http.Request) {
 // installationToken mints a token that addresses the account the installation is on. Scope
 // already checked the app's JWT and resolved the installation.
 func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
+	found, _ := installations.Load(r.PathValue("id"))
+	target := found.(installation)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.Installed {
+	if !target.app.installed(a) {
 		writeErr(w, http.StatusNotFound, "Not Found")
 		return
 	}
@@ -205,11 +312,10 @@ func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	credential, _ := installations.Load(r.PathValue("id"))
 	body := map[string]any{
-		"token":                installationTokenPrefix + credential.(string),
+		"token":                target.app.tokenPrefix + target.credential,
 		"expires_at":           time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-		"permissions":          map[string]string{"contents": "read", "statuses": "write", "pull_requests": "write"},
+		"permissions":          target.app.permissions,
 		"repository_selection": "all",
 	}
 	if len(scope.Repositories) > 0 {
@@ -236,7 +342,11 @@ func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
 func (a *Account) installationRepositories(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.Installed {
+	p := callingApp(r)
+	if p == nil {
+		p = iacApp
+	}
+	if !p.installed(a) {
 		writeErr(w, http.StatusForbidden, "Resource not accessible by integration")
 		return
 	}
@@ -250,6 +360,9 @@ func (a *Account) installationRepositories(w http.ResponseWriter, r *http.Reques
 
 // AppInstalled seeds the IaC GitHub App as installed on the account.
 func AppInstalled() any { return Account{Installed: true} }
+
+// RadarInstalled seeds the Radar GitHub App as installed on the account.
+func RadarInstalled() any { return Account{RadarInstalled: true} }
 
 // HiddenFromUser seeds a repository the installation covers but the user who connects it cannot access.
 func HiddenFromUser(repo string) any { return Account{HiddenFromUser: map[string]bool{repo: true}} }

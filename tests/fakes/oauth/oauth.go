@@ -81,6 +81,11 @@ func (s service) Scope(r *http.Request) (string, bool) {
 		code := r.PostForm.Get("code")
 		return code, code != ""
 	}
+	// GitHub also redeems a code sent in the query of a GET.
+	if s.provider == providerGitHub && r.URL.Path == "/login/oauth/access_token" {
+		code := r.URL.Query().Get("code")
+		return code, code != ""
+	}
 	// Google's userinfo call carries the token as a query parameter rather than a
 	// header.
 	if token := r.URL.Query().Get("access_token"); token != "" {
@@ -155,6 +160,7 @@ func (g *Grant) routes() *http.ServeMux {
 		})
 	case providerGitHub:
 		mux.HandleFunc("POST /login/oauth/access_token", g.token(GitHubClientID, GitHubClientSecret))
+		mux.HandleFunc("GET /login/oauth/access_token", g.token(GitHubClientID, GitHubClientSecret))
 	case providerGitLab:
 		mux.HandleFunc("POST /oauth/token", g.token(GitLabClientID, GitLabClientSecret))
 		mux.HandleFunc("GET /api/v4/user", g.gitlabUser)
@@ -166,18 +172,22 @@ func (g *Grant) routes() *http.ServeMux {
 // this scope.
 func (g *Grant) token(clientID, clientSecret string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		form := r.PostForm
+		if r.Method == http.MethodGet {
+			form = r.URL.Query()
+		}
 		id, secret, ok := r.BasicAuth()
 		if !ok {
-			id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+			id, secret = form.Get("client_id"), form.Get("client_secret")
 		}
 		if id != clientID || secret != clientSecret {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 			return
 		}
-		code := r.PostForm.Get("code")
+		code := form.Get("code")
 		g.mu.Lock()
 		if g.CodeChallenge != "" {
-			sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+			sum := sha256.Sum256([]byte(form.Get("code_verifier")))
 			if base64.RawURLEncoding.EncodeToString(sum[:]) != g.CodeChallenge {
 				g.mu.Unlock()
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant", "error_description": "PKCE verification failed"})
