@@ -28,8 +28,6 @@ export type TFakeProviderMethod =
   | "findResourceName"
   | "cloneResource"
   | "scanChanges"
-  | "registerWebhook"
-  | "bindWebhook"
   | "createWebhook"
   | "updateWebhook"
   | "removeWebhook";
@@ -48,9 +46,8 @@ export type TFakeProviderCall = {
   input?: unknown;
 };
 
-// A hook as the provider holds it. `dataSourceId` is null until it is bound, and `resourceName` is set for a hook on
-// one project of a GitLab account.
-export type TFakeWebhook = { hookId: string; dataSourceId: string | null; resourceName?: string };
+// A hook as the provider holds it. `resourceName` is set for a hook on one project of a GitLab account.
+export type TFakeWebhook = { hookId: string; dataSourceId: string; resourceName?: string };
 
 const hookIdsOf = (credentials: TSecretScanningDataSourceCredentials) => {
   if ("projectHooks" in credentials) return credentials.projectHooks.map(({ hookId }) => String(hookId));
@@ -151,29 +148,6 @@ export class FakeScanProviderClient implements TScanProviderClient {
     return { findings: this.changeFindings, details: this.changeDetails };
   }
 
-  async registerWebhook(dataSource: TSecretScanningConnectedDataSource) {
-    this.record("registerWebhook", dataSource);
-
-    if (this.type === SecretScanningDataSource.GitHub || this.isGitLabAccount(dataSource)) return undefined;
-
-    return this.addSingleHook(null);
-  }
-
-  async bindWebhook(input: {
-    dataSource: TSecretScanningConnectedDataSource;
-    credentials: TSecretScanningDataSourceCredentials;
-  }) {
-    this.record("bindWebhook", input);
-
-    if (this.type === SecretScanningDataSource.GitHub || this.isGitLabAccount(input.dataSource)) return;
-
-    const [hookId] = hookIdsOf(input.credentials);
-    const hook = this.webhooks.get(hookId);
-    if (!hook) throw new Error(`No webhook with ID ${hookId}`);
-
-    hook.dataSourceId = input.dataSource.id;
-  }
-
   async createWebhook(input: { dataSource: TSecretScanningConnectedDataSource; resourceNames: string[] }) {
     this.record("createWebhook", input);
 
@@ -246,7 +220,7 @@ export class FakeScanProviderClient implements TScanProviderClient {
     );
   }
 
-  private addSingleHook(dataSourceId: string | null) {
+  private addSingleHook(dataSourceId: string) {
     this.lastHookId += 1;
     const hookId = this.lastHookId;
     this.webhooks.set(String(hookId), { hookId: String(hookId), dataSourceId });

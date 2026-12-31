@@ -161,16 +161,6 @@ export class GitHubScanProviderClient implements TScanProviderClient {
   }
 
   // eslint-disable-next-line class-methods-use-this
-  async registerWebhook(): Promise<undefined> {
-    return undefined;
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  async bindWebhook(): Promise<void> {
-    // Nothing was registered.
-  }
-
-  // eslint-disable-next-line class-methods-use-this
   async createWebhook(): Promise<undefined> {
     return undefined;
   }

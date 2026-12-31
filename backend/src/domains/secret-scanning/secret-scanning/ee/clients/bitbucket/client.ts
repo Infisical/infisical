@@ -221,47 +221,6 @@ export class BitbucketScanProviderClient implements TScanProviderClient {
     return { findings };
   }
 
-  // Inactive until bindWebhook, which gives Bitbucket the secret and the data source's ID.
-  async registerWebhook(dataSource: TSecretScanningConnectedDataSource): Promise<TBitbucketDataSourceCredentials> {
-    const { connection, config } = dataSource as TBitbucketConnectedDataSource;
-
-    const { data } = await request.post<{ uuid: string }>(
-      workspaceHooksUrl(config.workspaceSlug),
-      {
-        description: "Infisical webhook for push events",
-        url: this.hookUrl,
-        active: false,
-        events: ["repo:push"]
-      },
-      { headers: headersFor(connection) }
-    );
-
-    return { webhookId: data.uuid, webhookSecret: alphaNumericNanoId(64) };
-  }
-
-  async bindWebhook({
-    dataSource,
-    credentials
-  }: {
-    dataSource: TSecretScanningConnectedDataSource;
-    credentials: TSecretScanningDataSourceCredentials;
-  }): Promise<void> {
-    const { id, connection, config } = dataSource as TBitbucketConnectedDataSource;
-    const { webhookId, webhookSecret } = credentials as TBitbucketDataSourceCredentials;
-
-    await request.put(
-      `${workspaceHooksUrl(config.workspaceSlug)}/${encodeURIComponent(webhookId)}`,
-      {
-        description: "Infisical webhook for push events",
-        url: `${this.hookUrl}?dataSourceId=${id}`,
-        active: true,
-        events: ["repo:push"],
-        secret: webhookSecret
-      },
-      { headers: headersFor(connection) }
-    );
-  }
-
   async createWebhook({
     dataSource
   }: {

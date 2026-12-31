@@ -328,7 +328,6 @@ describe("GitHubScanProviderClient webhooks", () => {
     const { client } = setup();
 
     // Assert
-    await expect(client.registerWebhook()).resolves.toBeUndefined();
     await expect(client.createWebhook()).resolves.toBeUndefined();
     expect("updateWebhook" in client).toBe(false);
   });

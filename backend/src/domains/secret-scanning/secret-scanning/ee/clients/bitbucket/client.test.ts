@@ -37,39 +37,6 @@ beforeEach(() => {
 });
 
 describe("BitbucketScanProviderClient webhooks", () => {
-  test("should register an inactive hook and activate it with the data source's ID on bind", async () => {
-    http.post.mockResolvedValue({ data: { uuid: "{hook}" } });
-
-    const credentials = await client.registerWebhook(dataSourceWith());
-    await client.bindWebhook({ dataSource: dataSourceWith(), credentials });
-
-    expect(http.post).toHaveBeenCalledWith(
-      `${API}/workspaces/my%20space/hooks`,
-      { description: "Infisical webhook for push events", url: HOOK_URL, active: false, events: ["repo:push"] },
-      { headers }
-    );
-    expect(http.put).toHaveBeenCalledWith(
-      `${API}/workspaces/my%20space/hooks/%7Bhook%7D`,
-      {
-        description: "Infisical webhook for push events",
-        url: `${HOOK_URL}?dataSourceId=ds-1`,
-        active: true,
-        events: ["repo:push"],
-        secret: credentials.webhookSecret
-      },
-      { headers }
-    );
-  });
-
-  test("should leave the hook for the caller to remove when binding fails", async () => {
-    http.put.mockRejectedValue(httpError(403));
-
-    await expect(
-      client.bindWebhook({ dataSource: dataSourceWith(), credentials: { webhookId: "h", webhookSecret: "s" } })
-    ).rejects.toThrow("failed");
-    expect(http.delete).not.toHaveBeenCalled();
-  });
-
   test("should create an active hook in one call", async () => {
     http.post.mockResolvedValue({ data: { uuid: "h" } });
 

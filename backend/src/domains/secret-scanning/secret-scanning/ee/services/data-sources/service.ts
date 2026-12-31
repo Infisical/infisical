@@ -191,12 +191,15 @@ export class DataSourcesService implements TDataSourcesService {
     }
 
     const connected = draft.connectedWith(connection);
-    const credentials = draft.isWebhookRequired ? await client.registerWebhook(connected) : undefined;
+    const cipher = draft.isWebhookRequired ? await this.webhookCredentialCipher.forProject(projectId) : undefined;
+    // Before the transaction, so a slow provider never holds a database connection.
+    const credentials = draft.isWebhookRequired
+      ? await client.createWebhook({ dataSource: connected, resourceNames: [] })
+      : undefined;
 
     let dataSource: DataSource;
     try {
-      const encryptedCredentials =
-        credentials && (await this.webhookCredentialCipher.forProject(projectId)).encrypt(credentials);
+      const encryptedCredentials = credentials && cipher?.encrypt(credentials);
 
       dataSource = await this.transactionRunner.run(async ({ stores, tx }) => {
         const inserted = await stores.dataSourceStore.insert(
@@ -208,8 +211,6 @@ export class DataSourcesService implements TDataSourcesService {
           // eslint-disable-next-line no-await-in-loop -- one shared connection, so writes must be serial
           await alertLifecycle.applyPreparedAlert(alert);
         }
-
-        if (credentials) await client.bindWebhook({ dataSource: connected, credentials });
 
         return inserted;
       });

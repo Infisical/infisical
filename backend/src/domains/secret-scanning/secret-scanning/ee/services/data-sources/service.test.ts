@@ -413,17 +413,43 @@ describe("DataSourcesService.createDataSource", () => {
     await expect(service.createDataSource(newInput(Bitbucket, { actor }))).resolves.toMatchObject({ name: "acme" });
   });
 
-  test("should remove the webhook and save nothing when binding it fails", async () => {
+  test("should finish creating the webhook before the transaction, so a slow provider holds no database connection", async () => {
     // Setup
-    const { service, newInput, state, providerClients, hooksOf } = await setup();
-    providerClients[Bitbucket].failures.set("bindWebhook", new Error("provider update failed"));
+    const { service, newInput, providerClients, transactionRunner, hooksOf } = await setup();
+    const run = vi.spyOn(transactionRunner, "run");
+    const client = providerClients[Bitbucket];
+    const createWebhook = client.createWebhook.bind(client);
+    const answer = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    vi.spyOn(client, "createWebhook").mockImplementation(async (input) => {
+      asked.resolve();
+      await answer.promise;
+      return createWebhook(input);
+    });
+
+    // Action
+    const result = service.createDataSource(newInput(Bitbucket));
+    await asked.promise;
+    await new Promise(setImmediate);
+    const transactionsWhileWaiting = run.mock.calls.length;
+    answer.resolve();
+    const { id } = await result;
+
+    // Assert
+    expect(transactionsWhileWaiting).toBe(0);
+    expect(hooksOf(Bitbucket)).toEqual([expect.objectContaining({ dataSourceId: id })]);
+  });
+
+  test("should save nothing when the provider refuses the webhook", async () => {
+    // Setup
+    const { service, newInput, state, providerClients } = await setup();
+    providerClients[Bitbucket].failures.set("createWebhook", new Error("provider refused"));
 
     // Action
     const result = service.createDataSource(newInput(Bitbucket));
 
     // Assert
-    await expect(result).rejects.toThrow("provider update failed");
-    expect(hooksOf(Bitbucket)).toEqual([]);
+    await expect(result).rejects.toThrow("provider refused");
     expect(state.dataSources.size).toBe(0);
   });
 
@@ -440,27 +466,26 @@ describe("DataSourcesService.createDataSource", () => {
     expect(state.dataSources.size).toBe(0);
   });
 
-  test("should remove the webhook when its credentials can't be encrypted", async () => {
+  test("should create no webhook when the key for its credentials can't be read", async () => {
     // Setup
-    const { service, newInput, kmsDataKeyService, hooksOf } = await setup();
+    const { service, newInput, kmsDataKeyService, providerClients } = await setup();
     vi.spyOn(kmsDataKeyService, "createCipherPairWithDataKey").mockRejectedValue(new Error("KMS is down"));
 
     // Assert
     await expect(service.createDataSource(newInput(Bitbucket))).rejects.toThrow("KMS is down");
-    expect(hooksOf(Bitbucket)).toEqual([]);
+    expect(providerClients[Bitbucket].callsTo("createWebhook")).toEqual([]);
   });
 
   test("should report the original failure and log the webhook it couldn't remove", async () => {
     // Setup
-    const { service, newInput, project, providerClients } = await setup();
-    providerClients[Bitbucket].failures.set("bindWebhook", new Error("provider update failed"));
+    const { serviceFailingToCommit, newInput, project, providerClients } = await setup();
     providerClients[Bitbucket].failures.set("removeWebhook", new Error("provider is down"));
 
     // Action
-    const result = service.createDataSource(newInput(Bitbucket));
+    const result = serviceFailingToCommit().createDataSource(newInput(Bitbucket));
 
     // Assert
-    await expect(result).rejects.toThrow("provider update failed");
+    await expect(result).rejects.toThrow("commit failed");
     expect(logger.error).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ message: "provider is down" }),
       `Failed to remove the webhook of a Secret Scanning Data Source that was not created [projectId=${project.projectId}]`

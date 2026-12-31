@@ -183,14 +183,14 @@ describe("GitLabScanProviderClient.listResources", () => {
   });
 });
 
-describe("GitLabScanProviderClient.registerWebhook and bindWebhook", () => {
-  test("should add an unbound group hook and then point it at the data source", async () => {
+describe("GitLabScanProviderClient.createWebhook", () => {
+  test("should add a group hook and point it at the data source", async () => {
     groups.show.mockResolvedValue({ id: GROUP_ID });
     groupHooks.add.mockResolvedValue({ id: 5 });
 
-    const credentials = await client.registerWebhook(dataSourceWith(groupConfig));
-    await client.bindWebhook({ dataSource: dataSourceWith(groupConfig), credentials: credentials! });
+    const credentials = await client.createWebhook({ dataSource: dataSourceWith(groupConfig), resourceNames: [] });
 
+    expect(credentials).toEqual({ token: expect.any(String) as string, hookId: 5 });
     expect(groupHooks.add).toHaveBeenCalledWith(GROUP_ID, HOOK_URL, {
       token: credentials!.token,
       pushEvents: true,
@@ -203,32 +203,15 @@ describe("GitLabScanProviderClient.registerWebhook and bindWebhook", () => {
     });
   });
 
-  test("should register nothing for an account", async () => {
-    await expect(client.registerWebhook(dataSourceWith(accountConfig))).resolves.toBeUndefined();
-    expect(projectHooks.add).not.toHaveBeenCalled();
-    expect(groupHooks.add).not.toHaveBeenCalled();
-  });
-
   test("should report GitLab's reason when the hook is refused", async () => {
     projects.show.mockResolvedValue(project());
     projectHooks.add.mockRejectedValue(gitbeakerError("insufficient role"));
 
-    await expect(client.registerWebhook(dataSourceWith(projectConfig))).rejects.toThrow(
-      new RuleViolationError({ message: "Forbidden: insufficient role" })
-    );
-  });
-
-  test("should leave the hook for the caller to remove when binding fails", async () => {
-    projectHooks.edit.mockRejectedValue(new Error("edit failed"));
-
     await expect(
-      client.bindWebhook({ dataSource: dataSourceWith(projectConfig), credentials: { token: "t", hookId: 5 } })
-    ).rejects.toThrow("edit failed");
-    expect(projectHooks.remove).not.toHaveBeenCalled();
+      client.createWebhook({ dataSource: dataSourceWith(projectConfig), resourceNames: [] })
+    ).rejects.toThrow(new RuleViolationError({ message: "Forbidden: insufficient role" }));
   });
-});
 
-describe("GitLabScanProviderClient.createWebhook", () => {
   test("should remove the hook it added when binding fails", async () => {
     projects.show.mockResolvedValue(project());
     projectHooks.add.mockResolvedValue({ id: 5 });
@@ -274,6 +257,8 @@ describe("GitLabScanProviderClient.createWebhook", () => {
     await expect(
       client.createWebhook({ dataSource: dataSourceWith(accountConfig), resourceNames: [] })
     ).resolves.toBeUndefined();
+    expect(projectHooks.add).not.toHaveBeenCalled();
+    expect(groupHooks.add).not.toHaveBeenCalled();
   });
 
   test("should remove the hooks it added when one project refuses", async () => {

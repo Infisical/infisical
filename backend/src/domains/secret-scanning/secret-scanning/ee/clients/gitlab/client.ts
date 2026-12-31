@@ -270,36 +270,6 @@ export class GitLabScanProviderClient implements TScanProviderClient {
     return { findings };
   }
 
-  async registerWebhook(
-    dataSource: TSecretScanningConnectedDataSource
-  ): Promise<TGitLabDataSourceCredentials | undefined> {
-    const { connection, config, name } = dataSource as TGitLabConnectedDataSource;
-
-    // An account data source starts with no projects; each one gets its hook as it is added.
-    if (config.scope === GitLabDataSourceScope.Account) return undefined;
-
-    const client = await this.createSdkClient(connection);
-    const token = alphaNumericNanoId(64);
-    const hookId = await this.createHook(client, config, token, name);
-
-    return { token, hookId };
-  }
-
-  async bindWebhook({
-    dataSource,
-    credentials
-  }: {
-    dataSource: TSecretScanningConnectedDataSource;
-    credentials: TSecretScanningDataSourceCredentials;
-  }): Promise<void> {
-    const { id, connection, config } = dataSource as TGitLabConnectedDataSource;
-
-    if (!("hookId" in credentials) || config.scope === GitLabDataSourceScope.Account) return;
-
-    const client = await this.createSdkClient(connection);
-    await this.bindHookToDataSource(client, config, credentials.hookId, id);
-  }
-
   async createWebhook({
     dataSource,
     resourceNames
@@ -479,8 +449,6 @@ export class GitLabScanProviderClient implements TScanProviderClient {
     }
   }
 
-  // Registration and binding are separate calls so a new data source can register its hook before its row is
-  // inserted.
   private async bindHookToDataSource(
     client: TGitLabSdkClient,
     config: THookableConfig,

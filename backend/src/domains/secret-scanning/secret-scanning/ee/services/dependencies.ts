@@ -423,21 +423,10 @@ export type TScanProviderClient = {
 
   // The app installation whose events the data source receives. Only providers whose events come through one have it.
   getInstallationId?(connection: TSecretScanningConnectedDataSource["connection"]): string;
-  // Registers the webhook of a data source not saved yet, so its events reach no data source until bindWebhook. Call it
-  // only when DataSource.isWebhookRequired. Undefined for GitHub, whose events come through the app installation, and
-  // for a GitLab account, which hooks each project as it is added.
-  registerWebhook(
-    dataSource: TSecretScanningConnectedDataSource
-  ): Promise<TSecretScanningDataSourceCredentials | undefined>;
-  // Points it at the data source, inside the transaction that inserts it. A failure rolls the row and its alerts back,
-  // then the caller removes the webhook and only logs a failed removal.
-  bindWebhook(input: {
-    dataSource: TSecretScanningConnectedDataSource;
-    credentials: TSecretScanningDataSourceCredentials;
-  }): Promise<void>;
-  // Registers and binds the webhook of a saved data source. Call it only when DataSource.isWebhookRequired. When it
-  // fails part way it removes what it registered, since the caller never gets the credentials to do it. Undefined for
-  // GitHub, and for a GitLab account with no resources.
+  // Works for a data source not saved yet, whose events are ignored until it is. Call it only when
+  // DataSource.isWebhookRequired, and outside a transaction. When it fails part way it removes what it registered, since
+  // the caller never gets the credentials to do it. Undefined for GitHub, whose events come through the app installation,
+  // and for a GitLab account with no resources, which hooks each project as it is added.
   createWebhook(input: {
     dataSource: TSecretScanningConnectedDataSource;
     resourceNames: string[];
