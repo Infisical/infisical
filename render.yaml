@@ -16,7 +16,7 @@ projects:
             name: infisical
             runtime: image
             image:
-              url: docker.io/infisical/infisical:v0.167.6
+              url: docker.io/infisical/infisical:v0.167.32
             # Migrations on first boot use more than Starter's 512 MB.
             plan: standard
             region: oregon
