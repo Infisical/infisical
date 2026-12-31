@@ -52,3 +52,34 @@ export const runShutdownSteps = async ({
     clearTimeout(timer);
   }
 };
+
+// npm and "tsx watch" pass a Ctrl-C on to a process that the terminal has already signalled, so one key press arrives
+// twice within a few milliseconds
+const DUPLICATE_SIGNAL_WINDOW_MS = 1000;
+
+/**
+ * The first signal starts the shutdown. A later one means that somebody does not want to wait for it any longer.
+ */
+export const createSignalHandler = ({
+  shutdown,
+  forceExit,
+  logger
+}: {
+  shutdown: () => Promise<void>;
+  forceExit: () => void;
+  logger: Pick<CustomLogger, "error">;
+}) => {
+  let startedAt: number | undefined;
+
+  return (signal: NodeJS.Signals) => {
+    if (startedAt === undefined) {
+      startedAt = performance.now();
+      void shutdown();
+      return;
+    }
+    if (performance.now() - startedAt < DUPLICATE_SIGNAL_WINDOW_MS) return;
+
+    logger.error(`Received ${signal} again during the shutdown, exiting now`);
+    forceExit();
+  };
+};

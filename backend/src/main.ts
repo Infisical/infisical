@@ -20,7 +20,7 @@ import { axiosResponseInterceptor } from "./lib/config/request";
 import { removeTemporaryBaseDirectory } from "./lib/files";
 import { initLogger } from "./lib/logger";
 import { CustomLogger } from "./lib/logger/logger";
-import { runShutdownSteps } from "./lib/shutdown/shutdown";
+import { createSignalHandler, runShutdownSteps } from "./lib/shutdown/shutdown";
 import { registerInfrastructureMetrics } from "./lib/telemetry/metrics";
 import { queueServiceFactory } from "./queue";
 import { main } from "./server/app";
@@ -96,11 +96,7 @@ const run = async () => {
 
   const bootstrap = await bootstrapCheck({ db, smtp });
 
-  let isShuttingDown = false;
   const shutdown = async () => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-
     const exitCode = await runShutdownSteps({
       steps: [
         { name: "close the HTTP server", run: () => server.close() },
@@ -114,8 +110,9 @@ const run = async () => {
     process.exit(exitCode);
   };
 
-  process.on("SIGINT", () => void shutdown());
-  process.on("SIGTERM", () => void shutdown());
+  const onSignal = createSignalHandler({ shutdown, forceExit: () => process.exit(1), logger });
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
 
   if (!envConfig.isDevelopmentMode) {
     process.on("uncaughtException", (error) => {

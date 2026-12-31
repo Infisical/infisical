@@ -68,8 +68,9 @@ Infisical reads all of its configuration from environment variables. For a minim
 
 <ParamField query="SHUTDOWN_TIMEOUT" type="string" default="25s" optional>
   How long Infisical can take to finish running requests and jobs after it is told to stop, as a
-  duration such as `25s` or `10m`. After that it exits anyway. Keep it a few seconds below the time
-  your platform waits before it kills the process, such as `terminationGracePeriodSeconds` in Kubernetes.
+  duration such as `25s` or `10m`. After that it exits anyway. A second signal, such as another
+  Ctrl-C, makes it exit at once. Keep the value a few seconds below the time your platform waits
+  before it kills the process, such as `terminationGracePeriodSeconds` in Kubernetes.
 </ParamField>
 
 <ParamField query="HTTPS_ENABLED" type="bool" default="false" optional>

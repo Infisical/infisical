@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { runShutdownSteps } from "./shutdown";
+import { createSignalHandler, runShutdownSteps } from "./shutdown";
 
 const never = () => new Promise<void>(() => {});
 const logger = { error: vi.fn() };
@@ -64,5 +64,37 @@ describe("runShutdownSteps", () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(settled).not.toHaveBeenCalled();
+  });
+});
+
+describe("createSignalHandler", () => {
+  const setup = () => {
+    const shutdown = vi.fn(never);
+    const forceExit = vi.fn();
+    return { shutdown, forceExit, onSignal: createSignalHandler({ shutdown, forceExit, logger }) };
+  };
+
+  test("a second signal exits without waiting for the shutdown", async () => {
+    const { shutdown, forceExit, onSignal } = setup();
+
+    onSignal("SIGTERM");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(forceExit).not.toHaveBeenCalled();
+    onSignal("SIGINT");
+
+    expect(shutdown).toHaveBeenCalledOnce();
+    expect(forceExit).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith("Received SIGINT again during the shutdown, exiting now");
+  });
+
+  test("a Ctrl-C that npm passes on a second time does not cut the shutdown short", async () => {
+    const { shutdown, forceExit, onSignal } = setup();
+
+    onSignal("SIGINT");
+    await vi.advanceTimersByTimeAsync(5);
+    onSignal("SIGINT");
+
+    expect(shutdown).toHaveBeenCalledOnce();
+    expect(forceExit).not.toHaveBeenCalled();
   });
 });
