@@ -1,4 +1,4 @@
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { Resource } from "./resource";
 
@@ -29,6 +29,18 @@ describe("Resource.selectNew", () => {
         ]
       )
     ).toEqual([{ externalId: "2", name: "group/two" }]);
+  });
+});
+
+describe("Resource.assertAnyToScan", () => {
+  test("should refuse an empty scan, naming the resource when only one was asked for", () => {
+    expect(() => Resource.assertAnyToScan([])).toThrow(
+      new RuleViolationError({ message: "This data source has no resources to scan. Add one, then try again." })
+    );
+    expect(() => Resource.assertAnyToScan([], { externalId: "1" })).toThrow(
+      new RuleViolationError({ message: "This resource is no longer in the data source." })
+    );
+    expect(() => Resource.assertAnyToScan([createResource()])).not.toThrow();
   });
 });
 

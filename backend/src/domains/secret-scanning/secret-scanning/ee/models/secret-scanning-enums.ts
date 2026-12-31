@@ -70,8 +70,7 @@ export enum PushDecision {
   IgnoreDiscoveryDisabled = "ignore-discovery-disabled",
   ScanDiff = "scan-diff",
   Add = "add",
-  AddAndScanDiff = "add-and-scan-diff",
-  AddAndScanHistory = "add-and-scan-history"
+  AddAndScanDiff = "add-and-scan-diff"
 }
 
 export enum PullRequestDecision {

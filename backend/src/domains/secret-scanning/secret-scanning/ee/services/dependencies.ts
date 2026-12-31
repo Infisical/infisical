@@ -498,8 +498,9 @@ export type TProjectWebhookCredentialCipher = {
 };
 
 export type TSecretScanningLegacyPorts = {
-  // Sends the notification of a job a pod of the previous release queued. Only called when the job's data source still
-  // exists. May throw, and then the job is retried.
+  // Sends the notification of a job a pod of the previous release queued. Its scan emitted no alert, so dropping the job
+  // would lose the notification. Only called when the job's data source still exists. May throw, and then the job is
+  // retried.
   processNotification(job: TNotificationJob): Promise<void>;
   // Fire and forget: must not throw or be waited for.
   recordScanCompleted(input: {

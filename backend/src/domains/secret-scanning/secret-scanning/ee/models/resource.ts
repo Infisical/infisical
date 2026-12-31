@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { TProviderResource } from "./scanned-resource";
 
@@ -49,6 +49,17 @@ export class Resource {
   static selectNew<T extends TProviderResource>(existing: Resource[], provided: T[]): T[] {
     const existingExternalIds = new Set(existing.map(({ externalId }) => externalId));
     return provided.filter(({ externalId }) => !existingExternalIds.has(externalId));
+  }
+
+  // Without an external ID the scan was asked for every resource of the data source.
+  static assertAnyToScan(resources: Resource[], { externalId }: { externalId?: string } = {}) {
+    if (resources.length) return;
+
+    throw new RuleViolationError({
+      message: externalId
+        ? "This resource is no longer in the data source."
+        : "This data source has no resources to scan. Add one, then try again."
+    });
   }
 
   rename(name: string): Resource {

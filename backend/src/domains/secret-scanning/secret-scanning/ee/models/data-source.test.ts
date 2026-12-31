@@ -300,8 +300,8 @@ describe("DataSource.decidePush", () => {
     { known: true, commits: true, discovers: false, history: true, expected: PushDecision.ScanDiff },
     { known: true, commits: false, discovers: true, history: true, expected: PushDecision.IgnoreNewCommitsDisabled },
     { known: false, commits: true, discovers: false, history: true, expected: PushDecision.IgnoreDiscoveryDisabled },
-    { known: false, commits: true, discovers: true, history: true, expected: PushDecision.AddAndScanHistory },
-    { known: false, commits: false, discovers: true, history: true, expected: PushDecision.AddAndScanHistory },
+    { known: false, commits: true, discovers: true, history: true, expected: PushDecision.Add },
+    { known: false, commits: false, discovers: true, history: true, expected: PushDecision.Add },
     { known: false, commits: true, discovers: true, history: false, expected: PushDecision.AddAndScanDiff },
     { known: false, commits: false, discovers: true, history: false, expected: PushDecision.Add }
   ])(

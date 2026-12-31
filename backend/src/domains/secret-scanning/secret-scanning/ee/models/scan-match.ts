@@ -97,4 +97,13 @@ export const toCommitScanMatch = (match: TSecretMatch): TScanMatch => {
   return toScanMatch({ ...match, Fingerprint: fingerprint }, fingerprint);
 };
 
+// The covered places a scan has yet to count as matched: the ones it didn't match itself.
+export const coveredFingerprintsLeft = (
+  coveredFingerprints: string[],
+  scannedLocations: Pick<TScannedLocation, "fingerprint">[]
+): string[] => {
+  const scannedFingerprints = new Set(scannedLocations.map(({ fingerprint }) => fingerprint));
+  return coveredFingerprints.filter((fingerprint) => !scannedFingerprints.has(fingerprint));
+};
+
 export const commitShaOf = (fingerprint: string): string => fingerprint.split(":")[0];

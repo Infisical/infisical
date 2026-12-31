@@ -278,9 +278,9 @@ export class DataSource {
   decidePush({ isKnownResource }: { isKnownResource: boolean }): PushDecision {
     if (isKnownResource) return this.scansNewCommits ? PushDecision.ScanDiff : PushDecision.IgnoreNewCommitsDisabled;
     if (!this.isDiscoveryEnabled) return PushDecision.IgnoreDiscoveryDisabled;
-    // The historical scan covers the pushed commits too, so it replaces the diff scan.
-    if (this.isHistoricalScanEnabled) return PushDecision.AddAndScanHistory;
-    return this.scansNewCommits ? PushDecision.AddAndScanDiff : PushDecision.Add;
+    // An added resource gets a historical scan when those are on. It covers the pushed commits too, so it replaces the
+    // diff scan.
+    return this.scansNewCommits && !this.isHistoricalScanEnabled ? PushDecision.AddAndScanDiff : PushDecision.Add;
   }
 
   // Unlike a push, a pull request is checked only while new commits are scanned, whether or not its repository is known.

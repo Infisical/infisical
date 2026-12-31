@@ -1,4 +1,10 @@
-import { commitShaOf, toCommitScanMatch, toHistoryScanMatch, TSecretMatch } from "./scan-match";
+import {
+  commitShaOf,
+  coveredFingerprintsLeft,
+  toCommitScanMatch,
+  toHistoryScanMatch,
+  TSecretMatch
+} from "./scan-match";
 import { SecretScanningFindingSeverity } from "./secret-scanning-enums";
 
 const buildMatch = (overrides: Partial<TSecretMatch> = {}): TSecretMatch => ({
@@ -72,5 +78,14 @@ describe("toCommitScanMatch", () => {
 describe("commitShaOf", () => {
   test("should read the commit a fingerprint starts with", () => {
     expect(commitShaOf("abc:src/a.ts:rule:3:9")).toBe("abc");
+  });
+});
+
+describe("coveredFingerprintsLeft", () => {
+  test("should leave out the places the scan matched itself", () => {
+    expect(coveredFingerprintsLeft(["a:1", "b:1", "c:1"], [{ fingerprint: "b:1" }, { fingerprint: "d:1" }])).toEqual([
+      "a:1",
+      "c:1"
+    ]);
   });
 });
