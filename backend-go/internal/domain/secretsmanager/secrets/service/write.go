@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
 	"github.com/infisical/gocasl"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secrets/models"
@@ -18,6 +19,7 @@ import (
 // Cipher encrypts secret fields and derives the blind index of a value.
 type Cipher interface {
 	Encrypt(plainText []byte) ([]byte, error)
+	Decrypt(cipherText []byte) ([]byte, error)
 	SecretBlindIndex(secretValue []byte) (string, error)
 }
 
@@ -59,6 +61,7 @@ type Approvals interface {
 
 // Changed is what a committed write tells the rest of the system.
 type Changed struct {
+	Kind        ChangeKind
 	ProjectID   string
 	Folder      *Folder
 	SecretPath  string
@@ -67,6 +70,15 @@ type Changed struct {
 	ReminderSet bool
 }
 
+// ChangeKind is what a write did to the secrets it reports.
+type ChangeKind string
+
+const (
+	ChangeCreated ChangeKind = "created"
+	ChangeUpdated ChangeKind = "updated"
+	ChangeDeleted ChangeKind = "deleted"
+)
+
 // WriteEffects run after a write commits: cache invalidation, secret sync, reminders.
 type WriteEffects interface {
 	SecretsChanged(ctx context.Context, actor *auth.Identity, change *Changed) error
@@ -74,12 +86,18 @@ type WriteEffects interface {
 
 // WriteDeps are what the write use cases need on top of the read path.
 type WriteDeps struct {
-	Tx        pgtx.Runner[store.Store]
-	Ciphers   Ciphers
-	Folders   Folders
-	Tags      Tags
-	Approvals Approvals
-	Effects   WriteEffects
+	Tx          pgtx.Runner[store.Store]
+	Ciphers     Ciphers
+	Folders     Folders
+	Tags        Tags
+	Approvals   Approvals
+	HoneyTokens HoneyTokens
+	Effects     WriteEffects
+}
+
+// HoneyTokens tells whether a secret is the decoy value of a honey token.
+type HoneyTokens interface {
+	IsHoneyToken(ctx context.Context, secretID uuid.UUID) (bool, error)
 }
 
 // CreateInput is a single raw secret create.
@@ -185,7 +203,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 	}
 	subject := project.SecretSubject{Environment: in.Environment, SecretPath: in.SecretPath, SecretName: name, SecretTags: slugList(tags)}
 	if in.Type == models.TypePersonal {
-		if !gocasl.Can(ability, project.SecretActionDescribeSecret, subject) {
+		if !permsecretsvc.NewSecretAccessChecker(ability).CanDescribeSecret(in.Environment, in.SecretPath, name, subject.SecretTags) {
 			return nil, forbidden("describeSecret")
 		}
 	} else if !gocasl.Can(ability, project.SecretActionCreate, subject) {
@@ -207,7 +225,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 	}
 	rec := created.Record()
 	if err := w.Effects.SecretsChanged(ctx, actor, &Changed{
-		ProjectID: in.ProjectID, Folder: folder, SecretPath: in.SecretPath, Secrets: []models.Record{rec},
+		Kind: ChangeCreated, ProjectID: in.ProjectID, Folder: folder, SecretPath: in.SecretPath, Secrets: []models.Record{rec},
 		Shared: in.Type == models.TypeShared, ReminderSet: in.ReminderRepeatDays != nil && *in.ReminderRepeatDays > 0,
 	}); err != nil {
 		return nil, err

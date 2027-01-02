@@ -29,11 +29,21 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
+	deleteIn *service.DeleteInput
+	deleted  *service.Deleted
 	listIn   *service.ListInput
 	getIn    *service.GetInput
 	err      error
 	secret   *service.ProcessedSecret
 	createIn *service.CreateInput
+}
+
+func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
+	f.deleteIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.deleted, nil
 }
 
 func (f *fakeSecrets) Create(_ context.Context, _ *auth.Identity, in *service.CreateInput) (*service.Created, error) {
@@ -284,4 +294,30 @@ func TestCreate_RejectsInvalidBodyWithoutCallingService(t *testing.T) {
 		assert.Nil(t, h.secrets.createIn, name)
 		assert.Empty(t, h.recorder.entries, name)
 	}
+}
+
+func TestDeleteV4_ReturnsHiddenFlagAndAudits(t *testing.T) {
+	h := newHarness(t)
+	id := uuid.MustParse("33333333-3333-3333-3333-333333333333")
+	h.secrets.deleted = &service.Deleted{
+		Secret: models.Record{ID: id, Version: 4, Type: models.TypeShared, Key: "DB_URL"}, Value: "<hidden-by-infisical>", ValueHidden: true,
+	}
+	status, out := h.send(t, http.MethodDelete, "/api/v4/secrets/DB_URL", `{"projectId":"`+projectID+`","environment":"dev"}`)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, &service.DeleteInput{ProjectID: projectID, Environment: "dev", SecretPath: "/", SecretName: "DB_URL", Type: models.TypeShared}, h.secrets.deleteIn)
+	secret := out["secret"].(map[string]any)
+	assert.Equal(t, true, secret["secretValueHidden"])
+	assert.Equal(t, "<hidden-by-infisical>", secret["secretValue"])
+	require.Len(t, h.recorder.entries, 1)
+	assert.Equal(t, audit.EventTypeDeleteSecret, h.recorder.entries[0].kind)
+	assert.Equal(t, 4, h.recorder.entries[0].metadata["secretVersion"])
+}
+
+func TestDelete_ServiceErrorLeavesNoAudit(t *testing.T) {
+	h := newHarness(t)
+	h.secrets.err = errutil.NotFound("Secret not found")
+	status, _ := h.send(t, http.MethodDelete, "/api/v3/secrets/raw/DB_URL", `{"workspaceId":"`+projectID+`","environment":"dev","type":"personal"}`)
+	assert.Equal(t, http.StatusNotFound, status)
+	assert.Equal(t, models.TypePersonal, h.secrets.deleteIn.Type)
+	assert.Empty(t, h.recorder.entries)
 }

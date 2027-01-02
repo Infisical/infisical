@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"testing"
@@ -33,6 +34,9 @@ func (p rulesPermission) SecretAbility(context.Context, *auth.Identity, string) 
 type plainCipher struct{ prefix string }
 
 func (c plainCipher) Encrypt(p []byte) ([]byte, error) { return append([]byte("enc:"), p...), nil }
+func (c plainCipher) Decrypt(p []byte) ([]byte, error) {
+	return bytes.TrimPrefix(p, []byte("enc:")), nil
+}
 func (c plainCipher) SecretBlindIndex(v []byte) (string, error) {
 	return c.prefix + string(v), nil
 }
@@ -73,6 +77,10 @@ func (a fakeApprovals) PolicyApplies(context.Context, *auth.Identity, string, st
 	return bool(a), nil
 }
 
+type fakeHoneyTokens map[uuid.UUID]bool
+
+func (f fakeHoneyTokens) IsHoneyToken(_ context.Context, id uuid.UUID) (bool, error) { return f[id], nil }
+
 type recordedEffects struct{ changes []*service.Changed }
 
 func (e *recordedEffects) SecretsChanged(_ context.Context, _ *auth.Identity, c *service.Changed) error {
@@ -87,6 +95,7 @@ type createHarness struct {
 	folder  *service.Folder
 	user    *auth.Identity
 	tagID   uuid.UUID
+	honey   fakeHoneyTokens
 }
 
 func newCreateHarness(t *testing.T, approval bool, rules ...gocasl.Rule[project.SecretSubject]) *createHarness {
@@ -102,15 +111,20 @@ func newCreateHarness(t *testing.T, approval bool, rules ...gocasl.Rule[project.
 		folder:  &service.Folder{ID: uuid.New(), EnvID: uuid.New(), Environment: "dev", EnvName: "Development"},
 		user:    &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()},
 		tagID:   uuid.New(),
+		honey:   fakeHoneyTokens{},
 	}
-	h.svc = service.NewService(context.Background(), slog.Default(), &service.Deps{
+	h.svc = h.build(approval, rules)
+	return h
+}
+
+func (h *createHarness) build(approval bool, rules []gocasl.Rule[project.SecretSubject]) *service.Service {
+	return service.NewService(context.Background(), slog.Default(), &service.Deps{
 		Permission: rulesPermission{rules},
 		Writes: &service.WriteDeps{
 			Tx: pgtx.NewInMemoryRunner[store.Store](h.store, h.store.Snapshot), Ciphers: fakeCiphers{}, Folders: fakeFolders{h.folder},
-			Tags: fakeTags{h.tagID: "prod"}, Approvals: fakeApprovals(approval), Effects: h.effects,
+			Tags: fakeTags{h.tagID: "prod"}, Approvals: fakeApprovals(approval), HoneyTokens: h.honey, Effects: h.effects,
 		},
 	})
-	return h
 }
 
 func (h *createHarness) input(name string, typ models.Type) *service.CreateInput {

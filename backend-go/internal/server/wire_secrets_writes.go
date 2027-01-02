@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	projecteventsmodels "github.com/infisical/api/internal/domain/platform/projectevents/models"
@@ -29,13 +30,40 @@ import (
 func secretWriteDeps(w *Wiring) *secretsservice.WriteDeps {
 	db := w.Infra.DB
 	return &secretsservice.WriteDeps{
-		Tx:        pgtx.NewRunner(db, func(c pgtx.Conn) secretsstore.Store { return secretsstore.NewPostgres(c) }),
-		Ciphers:   secretCiphers{w},
-		Folders:   secretFolders{db: db, folders: w.Services.SecretManager.SecretFolder},
-		Tags:      secretTags{db},
-		Approvals: secretApprovals{db},
-		Effects:   secretWriteEffects{w},
+		Tx:          rotatedSecretGuard{pgtx.NewRunner(db, func(c pgtx.Conn) secretsstore.Store { return secretsstore.NewPostgres(c) })},
+		HoneyTokens: secretHoneyTokens{db},
+		Ciphers:     secretCiphers{w},
+		Folders:     secretFolders{db: db, folders: w.Services.SecretManager.SecretFolder},
+		Tags:        secretTags{db},
+		Approvals:   secretApprovals{db},
+		Effects:     secretWriteEffects{w},
 	}
+}
+
+// rotatedSecretGuard maps the deferred rotation-mapping foreign key, which fails at COMMIT, to the TS message.
+type rotatedSecretGuard struct {
+	pgtx.Runner[secretsstore.Store]
+}
+
+func (g rotatedSecretGuard) Run(ctx context.Context, work func(ctx context.Context, st secretsstore.Store, tx *pgtx.Tx) error) error {
+	err := g.Runner.Run(ctx, work)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.TableName == "secret_rotation_v2_secret_mappings" {
+		return errutil.BadRequest("Cannot delete rotated secrets")
+	}
+	return err
+}
+
+// TODO(port): honey-tokens
+type secretHoneyTokens struct{ db pg.DB }
+
+func (h secretHoneyTokens) IsHoneyToken(ctx context.Context, secretID uuid.UUID) (bool, error) {
+	var exists bool
+	err := h.db.Replica().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM honey_token_secret_mappings WHERE "secretId" = $1)`, secretID).Scan(&exists)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to check honey token").WithErrf("secretHoneyTokens.IsHoneyToken: %w", err)
+	}
+	return exists, nil
 }
 
 // secretCiphers resolves the KMS data keys on use: kmscore is built independently of this domain.
@@ -168,12 +196,12 @@ type secretSyncJob struct {
 
 const secretSyncDebounce = 3 * time.Second
 
-// SecretsChanged ports the post-commit half of createSecret: secret cache invalidation, reminder, and syncSecrets.
+// SecretsChanged ports the post-commit half of the bridge writes: secret cache invalidation, reminder, and syncSecrets.
 func (e secretWriteEffects) SecretsChanged(ctx context.Context, actor *auth.Identity, c *secretsservice.Changed) error {
 	if err := (secretCache{db: e.w.Infra.DB, keyStore: e.w.Infra.KeyStore}).InvalidateProject(ctx, c.ProjectID); err != nil {
 		return err
 	}
-	if c.ReminderSet {
+	if c.Kind == secretsservice.ChangeCreated && c.ReminderSet {
 		reminders := Resolve[*reminderservice.Service](e.w, reminderServiceName)
 		for _, rec := range c.Secrets {
 			err := reminders.Create(ctx, actor, rec.ID.String(), reminderservice.Input{
@@ -187,7 +215,19 @@ func (e secretWriteEffects) SecretsChanged(ctx context.Context, actor *auth.Iden
 	if !c.Shared {
 		return nil
 	}
-	return e.syncSecrets(ctx, actor, c, projecteventsmodels.SecretCreate)
+	return e.syncSecrets(ctx, actor, c, projectEventFor(c.Kind))
+}
+
+func projectEventFor(kind secretsservice.ChangeKind) projecteventsmodels.Event {
+	switch kind {
+	case secretsservice.ChangeCreated:
+		return projecteventsmodels.SecretCreate
+	case secretsservice.ChangeUpdated:
+		return projecteventsmodels.SecretUpdate
+	case secretsservice.ChangeDeleted:
+		return projecteventsmodels.SecretDelete
+	}
+	panic(fmt.Sprintf("unknown secret change kind %q", kind))
 }
 
 func (e secretWriteEffects) syncSecrets(ctx context.Context, actor *auth.Identity, c *secretsservice.Changed, event projecteventsmodels.Event) error {
