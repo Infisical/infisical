@@ -60,24 +60,24 @@ func (n named) ExpireOverdueRequests(context.Context) (int, error) {
 	return n.o.expiredRequests, n.o.call("approvalRequests")
 }
 
-func allJobs(o *ops) resourcecleanup.Jobs {
+func allJobs(o *ops) *resourcecleanup.Jobs {
 	n := named{o: o}
-	return resourcecleanup.Jobs{
-		DailyCleanup: &resourcecleanup.DailyCleanup{
+	return &resourcecleanup.Jobs{
+		DailyCleanup: resourcecleanup.DailyCleanup{
 			ClientSecrets: n, SharedSecrets: n, Notifications: n, KeyValues: n,
 			ScepTransactions: n, DeviceVerifications: n, TokenRevocations: n,
 		},
-		SecretVersionCleanup: &resourcecleanup.SecretVersionCleanup{
+		SecretVersionCleanup: resourcecleanup.SecretVersionCleanup{
 			SecretVersions:   named{o: o, prefix: "v1:"},
 			SecretVersionsV2: named{o: o, prefix: "v2:"},
 			FolderVersions:   named{o: o, prefix: "folder:"},
 		},
-		DailyNotification: &resourcecleanup.DailyNotification{
+		DailyNotification: resourcecleanup.DailyNotification{
 			ServiceTokens: named{o: o, prefix: "serviceToken:"},
 			ScimTokens:    named{o: o, prefix: "scim:"},
 			Invitations:   n, AuditLogStorage: n,
 		},
-		FrequentCleanup: &resourcecleanup.FrequentCleanup{
+		FrequentCleanup: resourcecleanup.FrequentCleanup{
 			AccessTokens: n, Approvals: n, CertificateRequests: n, HoneyTokens: n,
 			AgentVaultSecrets: n, AgentVaultFiles: n,
 		},
@@ -154,16 +154,32 @@ func TestRegister_SecondaryInstanceDisablesEveryJob(t *testing.T) {
 	}
 }
 
-func TestRegister_NilJobsAreNotScheduled(t *testing.T) {
-	reg := &registrar{}
-	jobs := allJobs(&ops{})
-	jobs.SecretVersionCleanup = nil
-	jobs.DailyNotification = nil
-	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, jobs); err != nil {
-		t.Fatalf("Register: %v", err)
+func TestHandlers_UnwiredOperationsAreSkipped(t *testing.T) {
+	o := &ops{expiredRequests: 1}
+	n := named{o: o}
+	jobs := &resourcecleanup.Jobs{
+		DailyCleanup:         resourcecleanup.DailyCleanup{SharedSecrets: n, TokenRevocations: n},
+		SecretVersionCleanup: resourcecleanup.SecretVersionCleanup{SecretVersionsV2: named{o: o, prefix: "v2:"}},
+		FrequentCleanup:      resourcecleanup.FrequentCleanup{Approvals: n, AgentVaultFiles: n},
 	}
-	if len(reg.jobs) != 2 || reg.jobs[cron.JobDailyResourceCleanup].Handler == nil || reg.jobs[cron.JobFrequentResourceCleanup].Handler == nil {
-		t.Fatalf("registered = %v", reg.jobs)
+	reg := &registrar{}
+	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.jobs) != 4 {
+		t.Fatalf("registered %d jobs, want 4", len(reg.jobs))
+	}
+	for _, name := range []string{
+		cron.JobDailyResourceCleanup, cron.JobDailySecretVersionCleanup,
+		cron.JobDailyResourceNotification, cron.JobFrequentResourceCleanup,
+	} {
+		if err := reg.jobs[name].Handler(context.Background()); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	want := []string{"sharedSecrets", "secretRequests", "revocations", "v2:orphaned", "v2:excess", "approvalRequests", "grants", "vaultFiles"}
+	if !slices.Equal(o.calls, want) {
+		t.Fatalf("calls = %v\nwant    %v", o.calls, want)
 	}
 }
 

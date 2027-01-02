@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -163,58 +162,47 @@ func provided[T any](w *Wiring, name string) (T, bool) {
 	return svc, ok
 }
 
-// resourceCleanupJobs assembles each housekeeping cron from operations the
-// owning domains Provide under "platform/resourcecleanup/<operation>". A job
-// missing any operation is left unscheduled rather than run partially.
+// resourceCleanupJobs fills each housekeeping cron with the operations the
+// owning domains Provide under "platform/resourcecleanup/<operation>", typed as
+// the resourcecleanup interface of that field. An operation nobody provides is skipped.
 // TODO(port): each owning unit provides its operation under the name below.
-func resourceCleanupJobs(ctx context.Context, w *Wiring) resourcecleanup.Jobs {
-	var jobs resourcecleanup.Jobs
+func resourceCleanupJobs(ctx context.Context, w *Wiring) *resourcecleanup.Jobs {
+	jobs := &resourcecleanup.Jobs{}
+	unported := []string{}
+	for _, ported := range []struct {
+		name  string
+		found bool
+	}{
+		{"client-secrets", operation(w, "client-secrets", &jobs.DailyCleanup.ClientSecrets)},
+		{"shared-secrets", operation(w, "shared-secrets", &jobs.DailyCleanup.SharedSecrets)},
+		{"notifications", operation(w, "notifications", &jobs.DailyCleanup.Notifications)},
+		{"key-values", operation(w, "key-values", &jobs.DailyCleanup.KeyValues)},
+		{"scep-transactions", operation(w, "scep-transactions", &jobs.DailyCleanup.ScepTransactions)},
+		{"pam-device-verifications", operation(w, "pam-device-verifications", &jobs.DailyCleanup.DeviceVerifications)},
+		{"token-revocations", operation(w, "token-revocations", &jobs.DailyCleanup.TokenRevocations)},
 
-	daily := resourcecleanup.DailyCleanup{}
-	if operation(w, "client-secrets", &daily.ClientSecrets) &&
-		operation(w, "shared-secrets", &daily.SharedSecrets) &&
-		operation(w, "notifications", &daily.Notifications) &&
-		operation(w, "key-values", &daily.KeyValues) &&
-		operation(w, "scep-transactions", &daily.ScepTransactions) &&
-		operation(w, "pam-device-verifications", &daily.DeviceVerifications) &&
-		operation(w, "token-revocations", &daily.TokenRevocations) {
-		jobs.DailyCleanup = &daily
-	}
+		{"secret-versions", operation(w, "secret-versions", &jobs.SecretVersionCleanup.SecretVersions)},
+		{"secret-versions-v2", operation(w, "secret-versions-v2", &jobs.SecretVersionCleanup.SecretVersionsV2)},
+		{"folder-versions", operation(w, "folder-versions", &jobs.SecretVersionCleanup.FolderVersions)},
 
-	versions := resourcecleanup.SecretVersionCleanup{}
-	if operation(w, "secret-versions", &versions.SecretVersions) &&
-		operation(w, "secret-versions-v2", &versions.SecretVersionsV2) &&
-		operation(w, "folder-versions", &versions.FolderVersions) {
-		jobs.SecretVersionCleanup = &versions
-	}
+		{"service-tokens", operation(w, "service-tokens", &jobs.DailyNotification.ServiceTokens)},
+		{"scim-tokens", operation(w, "scim-tokens", &jobs.DailyNotification.ScimTokens)},
+		{"invitations", operation(w, "invitations", &jobs.DailyNotification.Invitations)},
+		{"audit-log-storage", operation(w, "audit-log-storage", &jobs.DailyNotification.AuditLogStorage)},
 
-	notification := resourcecleanup.DailyNotification{}
-	if operation(w, "service-tokens", &notification.ServiceTokens) &&
-		operation(w, "scim-tokens", &notification.ScimTokens) &&
-		operation(w, "invitations", &notification.Invitations) &&
-		operation(w, "audit-log-storage", &notification.AuditLogStorage) {
-		jobs.DailyNotification = &notification
-	}
-
-	frequent := resourcecleanup.FrequentCleanup{}
-	if operation(w, "access-tokens", &frequent.AccessTokens) &&
-		operation(w, "approvals", &frequent.Approvals) &&
-		operation(w, "certificate-requests", &frequent.CertificateRequests) &&
-		operation(w, "honey-tokens", &frequent.HoneyTokens) &&
-		operation(w, "agent-vault-secrets", &frequent.AgentVaultSecrets) &&
-		operation(w, "agent-vault-files", &frequent.AgentVaultFiles) {
-		jobs.FrequentCleanup = &frequent
-	}
-
-	for name, scheduled := range map[string]bool{
-		cron.JobDailyResourceCleanup:      jobs.DailyCleanup != nil,
-		cron.JobDailySecretVersionCleanup: jobs.SecretVersionCleanup != nil,
-		cron.JobDailyResourceNotification: jobs.DailyNotification != nil,
-		cron.JobFrequentResourceCleanup:   jobs.FrequentCleanup != nil,
+		{"access-tokens", operation(w, "access-tokens", &jobs.FrequentCleanup.AccessTokens)},
+		{"approvals", operation(w, "approvals", &jobs.FrequentCleanup.Approvals)},
+		{"certificate-requests", operation(w, "certificate-requests", &jobs.FrequentCleanup.CertificateRequests)},
+		{"honey-tokens", operation(w, "honey-tokens", &jobs.FrequentCleanup.HoneyTokens)},
+		{"agent-vault-secrets", operation(w, "agent-vault-secrets", &jobs.FrequentCleanup.AgentVaultSecrets)},
+		{"agent-vault-files", operation(w, "agent-vault-files", &jobs.FrequentCleanup.AgentVaultFiles)},
 	} {
-		if !scheduled {
-			w.Logger.WarnContext(ctx, fmt.Sprintf("cron[%s]: not scheduled, some of its operations are not ported yet", name))
+		if !ported.found {
+			unported = append(unported, ported.name)
 		}
+	}
+	if len(unported) > 0 {
+		w.Logger.WarnContext(ctx, "resource cleanup crons skip operations that are not ported yet", slog.Any("operations", unported))
 	}
 	return jobs
 }

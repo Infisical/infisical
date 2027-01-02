@@ -90,16 +90,29 @@ type DailyCleanup struct {
 }
 
 func (j *DailyCleanup) run(ctx context.Context) error {
-	return inOrder(ctx,
-		j.ClientSecrets.PruneExpiredClientSecrets,
-		j.SharedSecrets.PruneExpiredSharedSecrets,
-		j.SharedSecrets.PruneExpiredSecretRequests,
-		j.Notifications.PruneExpiredNotifications,
-		j.KeyValues.PruneExpiredKeys,
-		j.ScepTransactions.PruneExpiredTransactions,
-		j.DeviceVerifications.PruneExpired,
-		j.TokenRevocations.PruneExpiredRevocations,
-	)
+	var steps []step
+	if j.ClientSecrets != nil {
+		steps = append(steps, j.ClientSecrets.PruneExpiredClientSecrets)
+	}
+	if j.SharedSecrets != nil {
+		steps = append(steps, j.SharedSecrets.PruneExpiredSharedSecrets, j.SharedSecrets.PruneExpiredSecretRequests)
+	}
+	if j.Notifications != nil {
+		steps = append(steps, j.Notifications.PruneExpiredNotifications)
+	}
+	if j.KeyValues != nil {
+		steps = append(steps, j.KeyValues.PruneExpiredKeys)
+	}
+	if j.ScepTransactions != nil {
+		steps = append(steps, j.ScepTransactions.PruneExpiredTransactions)
+	}
+	if j.DeviceVerifications != nil {
+		steps = append(steps, j.DeviceVerifications.PruneExpired)
+	}
+	if j.TokenRevocations != nil {
+		steps = append(steps, j.TokenRevocations.PruneExpiredRevocations)
+	}
+	return inOrder(ctx, steps)
 }
 
 // SecretVersionCleanup runs at 01:30; it is the heavy one.
@@ -110,12 +123,20 @@ type SecretVersionCleanup struct {
 }
 
 func (j *SecretVersionCleanup) run(ctx context.Context) error {
-	return inOrder(ctx,
-		j.SecretVersionsV2.PruneOrphanedVersions,
-		j.SecretVersions.PruneExcessVersions,
-		j.SecretVersionsV2.PruneExcessVersions,
-		j.FolderVersions.PruneExcessVersions,
-	)
+	var steps []step
+	if j.SecretVersionsV2 != nil {
+		steps = append(steps, j.SecretVersionsV2.PruneOrphanedVersions)
+	}
+	if j.SecretVersions != nil {
+		steps = append(steps, j.SecretVersions.PruneExcessVersions)
+	}
+	if j.SecretVersionsV2 != nil {
+		steps = append(steps, j.SecretVersionsV2.PruneExcessVersions)
+	}
+	if j.FolderVersions != nil {
+		steps = append(steps, j.FolderVersions.PruneExcessVersions)
+	}
+	return inOrder(ctx, steps)
 }
 
 // DailyNotification runs at midnight.
@@ -127,12 +148,20 @@ type DailyNotification struct {
 }
 
 func (j *DailyNotification) run(ctx context.Context) error {
-	return inOrder(ctx,
-		j.ServiceTokens.NotifyExpiringTokens,
-		j.ScimTokens.NotifyExpiringTokens,
-		j.Invitations.NotifyInvitedUsers,
-		j.AuditLogStorage.CheckVolumeMigrationAlert,
-	)
+	var steps []step
+	if j.ServiceTokens != nil {
+		steps = append(steps, j.ServiceTokens.NotifyExpiringTokens)
+	}
+	if j.ScimTokens != nil {
+		steps = append(steps, j.ScimTokens.NotifyExpiringTokens)
+	}
+	if j.Invitations != nil {
+		steps = append(steps, j.Invitations.NotifyInvitedUsers)
+	}
+	if j.AuditLogStorage != nil {
+		steps = append(steps, j.AuditLogStorage.CheckVolumeMigrationAlert)
+	}
+	return inOrder(ctx, steps)
 }
 
 // FrequentCleanup runs every hour.
@@ -146,42 +175,55 @@ type FrequentCleanup struct {
 }
 
 func (j *FrequentCleanup) run(ctx context.Context) error {
-	if err := j.AccessTokens.PruneExpiredTokens(ctx); err != nil {
-		return err
+	var steps []step
+	if j.AccessTokens != nil {
+		steps = append(steps, j.AccessTokens.PruneExpiredTokens)
 	}
+	if j.Approvals != nil {
+		steps = append(steps, j.expireApprovalRequests, j.Approvals.ExpireOverdueGrants)
+	}
+	if j.HoneyTokens != nil {
+		steps = append(steps, j.HoneyTokens.QueueFolderlessHoneyTokenCleanup)
+	}
+	if j.AgentVaultSecrets != nil {
+		steps = append(steps, j.AgentVaultSecrets.DeleteSecretsOfEndedSessions)
+	}
+	if j.AgentVaultFiles != nil {
+		steps = append(steps, j.AgentVaultFiles.DeleteFilesOfEndedSessions)
+	}
+	return inOrder(ctx, steps)
+}
+
+// expireApprovalRequests rejects the certificate requests whose approval just expired.
+func (j *FrequentCleanup) expireApprovalRequests(ctx context.Context) error {
 	newlyExpired, err := j.Approvals.ExpireOverdueRequests(ctx)
 	if err != nil {
 		return err
 	}
-	if newlyExpired > 0 {
-		if err := j.CertificateRequests.MarkExpiredApprovalRequests(ctx); err != nil {
-			return err
-		}
+	if newlyExpired > 0 && j.CertificateRequests != nil {
+		return j.CertificateRequests.MarkExpiredApprovalRequests(ctx)
 	}
-	return inOrder(ctx,
-		j.Approvals.ExpireOverdueGrants,
-		j.HoneyTokens.QueueFolderlessHoneyTokenCleanup,
-		j.AgentVaultSecrets.DeleteSecretsOfEndedSessions,
-		j.AgentVaultFiles.DeleteFilesOfEndedSessions,
-	)
+	return nil
 }
 
-func inOrder(ctx context.Context, steps ...func(context.Context) error) error {
-	for _, step := range steps {
-		if err := step(ctx); err != nil {
+type step func(context.Context) error
+
+func inOrder(ctx context.Context, steps []step) error {
+	for _, run := range steps {
+		if err := run(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Jobs are the four crons. A nil job is not scheduled; a non-nil job must have
-// every field set.
+// Jobs are the four crons. An operation left nil is skipped: its owning
+// capability is not wired, and the rest of the job still runs.
 type Jobs struct {
-	DailyCleanup         *DailyCleanup
-	SecretVersionCleanup *SecretVersionCleanup
-	DailyNotification    *DailyNotification
-	FrequentCleanup      *FrequentCleanup
+	DailyCleanup         DailyCleanup
+	SecretVersionCleanup SecretVersionCleanup
+	DailyNotification    DailyNotification
+	FrequentCleanup      FrequentCleanup
 }
 
 type Config struct {
@@ -198,8 +240,8 @@ const (
 	devPattern         = "*/5 * * * *"
 )
 
-// Register schedules the non-nil jobs on the cron manager.
-func Register(ctx context.Context, registrar cron.Registrar, logger *slog.Logger, cfg Config, jobs Jobs) error {
+// Register schedules the four jobs on the cron manager.
+func Register(ctx context.Context, registrar cron.Registrar, logger *slog.Logger, cfg Config, jobs *Jobs) error {
 	if cfg.DevelopmentMode {
 		logger.WarnContext(ctx, "Daily Resource Clean Up is in development mode.")
 	}
@@ -225,25 +267,14 @@ func Register(ctx context.Context, registrar cron.Registrar, logger *slog.Logger
 		return nil
 	}
 
-	if job := jobs.DailyCleanup; job != nil {
-		if err := schedule(cron.JobDailyResourceCleanup, "30 0 * * *", 15*time.Minute, dailyRunHashTTL, job.run); err != nil {
-			return err
-		}
+	if err := schedule(cron.JobDailyResourceCleanup, "30 0 * * *", 15*time.Minute, dailyRunHashTTL, jobs.DailyCleanup.run); err != nil {
+		return err
 	}
-	if job := jobs.SecretVersionCleanup; job != nil {
-		if err := schedule(cron.JobDailySecretVersionCleanup, "30 1 * * *", 45*time.Minute, dailyRunHashTTL, job.run); err != nil {
-			return err
-		}
+	if err := schedule(cron.JobDailySecretVersionCleanup, "30 1 * * *", 45*time.Minute, dailyRunHashTTL, jobs.SecretVersionCleanup.run); err != nil {
+		return err
 	}
-	if job := jobs.DailyNotification; job != nil {
-		if err := schedule(cron.JobDailyResourceNotification, "0 0 * * *", 15*time.Minute, dailyRunHashTTL, job.run); err != nil {
-			return err
-		}
+	if err := schedule(cron.JobDailyResourceNotification, "0 0 * * *", 15*time.Minute, dailyRunHashTTL, jobs.DailyNotification.run); err != nil {
+		return err
 	}
-	if job := jobs.FrequentCleanup; job != nil {
-		if err := schedule(cron.JobFrequentResourceCleanup, "0 * * * *", 10*time.Minute, frequentRunHashTTL, job.run); err != nil {
-			return err
-		}
-	}
-	return nil
+	return schedule(cron.JobFrequentResourceCleanup, "0 * * * *", 10*time.Minute, frequentRunHashTTL, jobs.FrequentCleanup.run)
 }
