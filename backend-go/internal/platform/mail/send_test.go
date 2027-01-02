@@ -1,10 +1,15 @@
 package mail_test
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/mail/mailtest"
 )
@@ -37,6 +42,22 @@ func TestSendOrFail_Failure(t *testing.T) {
 			}
 			if domainErr.Name != "SmtpError" || domainErr.Status != 500 || domainErr.Message != tc.message {
 				t.Fatalf("got %+v", domainErr)
+			}
+			response := httptest.NewRecorder()
+			httpx.NewErrorWriter(discard).Write(response, httptest.NewRequest(http.MethodPost, "/", http.NoBody), err)
+			var body struct {
+				StatusCode int    `json:"statusCode"`
+				Message    string `json:"message"`
+				Error      string `json:"error"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != 500 || body.StatusCode != 500 || body.Error != "SmtpError" || body.Message != tc.message {
+				t.Fatalf("response %d %s", response.Code, response.Body)
+			}
+			if strings.Contains(response.Body.String(), "ECONNREFUSED") {
+				t.Fatalf("response leaks the SMTP failure: %s", response.Body)
 			}
 			if len(mailer.Sent()) != 0 {
 				t.Fatal("a mail was recorded")

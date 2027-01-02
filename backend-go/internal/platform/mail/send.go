@@ -19,5 +19,5 @@ func SendOrFail(ctx context.Context, logger *slog.Logger, mailer Mailer, message
 	if isCloud {
 		text = "We could not send you an email. Please try again later."
 	}
-	return errutil.InternalServer("%s", text).WithName("SmtpError").WithErr(err)
+	return errutil.InternalServer("%s", text).WithName("SmtpError").WithShownMessage().WithErr(err)
 }

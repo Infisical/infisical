@@ -17,6 +17,15 @@ type Error struct {
 	Details any
 	// Err is the underlying error, if any. Never exposed to clients.
 	Err error
+	// ShowMessage sends Message to the client even on a 5xx.
+	ShowMessage bool
+}
+
+// WithShownMessage keeps Message in the response of a 5xx, which is otherwise masked. Only for a
+// message written for the user that names nothing internal.
+func (e *Error) WithShownMessage() *Error {
+	e.ShowMessage = true
+	return e
 }
 
 func (e *Error) WithName(name string) *Error {

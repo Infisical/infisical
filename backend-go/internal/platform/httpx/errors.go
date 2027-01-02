@@ -53,7 +53,10 @@ func (e *ErrorWriter) Write(w http.ResponseWriter, r *http.Request, err error) {
 	attrs := []any{slog.String("reqId", body.ReqID), slog.Int("status", body.StatusCode), slog.String("name", body.Error), slog.Any("cause", err)}
 	if body.StatusCode >= http.StatusInternalServerError {
 		e.Logger.ErrorContext(ctx, "server error", attrs...)
-		body.Message, body.Details = "Something went wrong", nil
+		if domainErr == nil || !domainErr.ShowMessage {
+			body.Message = "Something went wrong"
+		}
+		body.Details = nil
 	} else {
 		e.Logger.WarnContext(ctx, "client error", attrs...)
 	}
