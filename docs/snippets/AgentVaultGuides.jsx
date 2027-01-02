@@ -20,7 +20,8 @@ export const AgentVaultGuides = ({ children }) => {
     Daytona: "/images/agent-vault-agents/daytona.svg",
     E2B: "/images/agent-vault-agents/e2b.svg",
     Vercel: "/images/agent-vault-agents/vercel.svg",
-    "VS Code": "/images/agent-vault-agents/vs-code.svg"
+    "VS Code": "/images/agent-vault-agents/vs-code.svg",
+    boxd: "/images/agent-vault-agents/boxd.svg"
   };
 
   const DARK_LOGOS = {
