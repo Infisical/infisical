@@ -25,7 +25,7 @@ const GroupIdentityResponseSchema = IdentitiesSchema.pick({
   name: true
 });
 
-// Member/identity search matches free-form user names, emails, and machine-identity names, so allow
+// Member/identity/project search matches free-form user names, emails, machine-identity and project names, so allow
 // letters/digits (any script), spaces, and the punctuation those values commonly contain.
 const MEMBER_SEARCH_ALLOWED_CHARACTERS = [
   CharacterType.UnicodeLettersAndDigits,
@@ -324,8 +324,8 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
         search: z
           .string()
           .trim()
-          .refine((val) => characterValidator([CharacterType.AlphaNumeric, CharacterType.Hyphen])(val), {
-            message: "Invalid pattern: only alphanumeric characters, - are allowed."
+          .refine(characterValidator(MEMBER_SEARCH_ALLOWED_CHARACTERS), {
+            message: MEMBER_SEARCH_INVALID_MESSAGE
           })
           .optional()
           .describe(GROUPS.LIST_PROJECTS.search),
