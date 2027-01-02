@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	"github.com/infisical/api/internal/domain/platform/resourceauth/models"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -20,48 +20,21 @@ const (
 	tokenReviewProbeToken = "test-token-for-permission-validation" //nolint:gosec // a placeholder the API server is expected to reject
 )
 
-// Options are the instance settings that decide which hosts may be dialed.
-type Options struct {
-	// DevelopmentMode and AllowInternalIPConnections lift the refusal of private and internal addresses.
-	DevelopmentMode            bool
-	AllowInternalIPConnections bool
-}
-
 type Client struct {
-	logger    *slog.Logger
-	hosts     *hostPolicy
+	logger *slog.Logger
+	// policy decides whether a host Infisical dials directly may be reached.
+	policy    egress.Policy
 	roundTrip func(transport *http.Transport, req *http.Request) (*http.Response, error)
 }
 
-func New(logger *slog.Logger, opts Options) *Client {
+func New(logger *slog.Logger, policy egress.Policy) *Client {
 	return &Client{
 		logger: logger,
-		hosts:  &hostPolicy{developmentMode: opts.DevelopmentMode, allowInternal: opts.AllowInternalIPConnections, lookup: lookupIPs},
+		policy: policy,
 		roundTrip: func(transport *http.Transport, req *http.Request) (*http.Response, error) {
 			return transport.RoundTrip(req)
 		},
 	}
-}
-
-// AssertHostAllowed refuses a host that resolves to a private or internal
-// address. The host is operator-supplied and Infisical POSTs to it on every
-// login, so without this an org admin could use the auth config to reach
-// hosts inside Infisical's own network. It does a DNS lookup.
-func (c *Client) AssertHostAllowed(ctx context.Context, kubernetesHost string) error {
-	target, err := url.Parse(withHostScheme(kubernetesHost))
-	if err != nil {
-		return errutil.InternalServer("Failed to validate Kubernetes host").WithErrf("AssertHostAllowed: %w", err)
-	}
-	_, err = c.hosts.resolvePublic(ctx, target)
-	var refusal *errutil.Error
-	if errors.As(err, &refusal) {
-		return errutil.BadRequest("Kubernetes host '%s' is not an allowed address: %s. Use an address Infisical can reach over the public internet, or use Token or AWS auth for a private cluster.",
-			kubernetesHost, refusal.Message).WithErr(err)
-	}
-	if err != nil {
-		return errutil.InternalServer("Failed to validate Kubernetes host").WithErrf("AssertHostAllowed(%s): %w", kubernetesHost, err)
-	}
-	return nil
 }
 
 // ReachabilityCheck is the config-time probe of a Kubernetes destination.
@@ -85,6 +58,9 @@ func (c *Client) ValidateReachable(ctx context.Context, check ReachabilityCheck)
 			return errutil.BadRequest("The selected gateway could not review the token with its own service account. Gateway as Reviewer requires that gateway to run as a pod inside the cluster with the system:auth-delegator ClusterRole. Use the token reviewer JWT mode for a gateway outside the cluster.")
 		}
 		var failed *RequestError
+		if errors.As(err, &failed) && failed.Failure == FailureBlocked {
+			return errutil.BadRequest("Kubernetes host '%s' is not an allowed address: Local IPs not allowed as URL. Use an address Infisical can reach over the public internet, or use Token or AWS auth for a private cluster.", target).WithErr(err)
+		}
 		if errors.As(err, &failed) {
 			return describeRequestError(failed, target, ec, check.TokenReviewerJwt)
 		}

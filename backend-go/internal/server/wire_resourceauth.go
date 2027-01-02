@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -11,10 +11,14 @@ import (
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	resourceauthservice "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	resourceauthstore "github.com/infisical/api/internal/domain/platform/resourceauth/store"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/api/internal/services/kms"
 )
+
+// cloudRequestTimeout bounds a call to AWS STS or the Google certificate endpoints.
+const cloudRequestTimeout = 30 * time.Second
 
 // orgDataKeys hands resource auth the cipher of an organization's KMS data key.
 type orgDataKeys struct{ kms *kms.Service }
@@ -46,11 +50,10 @@ func init() {
 				EnrollmentTokens: resourceauthstore.NewPostgresEnrollmentTokens(pool),
 				IdentityNames:    resourceauthstore.NewPostgresIdentityNames(pool),
 				OrgDataKeys:      orgDataKeys{kms: w.Services.Platform.KMS},
-				AwsSts:           awssts.New(w.Logger, http.DefaultClient),
-				GcpTokens:        gcptoken.New(w.Logger, http.DefaultClient),
-				Kubernetes: kubernetes.New(w.Logger, kubernetes.Options{
-					DevelopmentMode:            cfg.IsDevelopmentMode,
-					AllowInternalIPConnections: cfg.AllowInternalIPConnections,
+				AwsSts:           awssts.New(w.Logger, egress.Policy{}.HTTPClient(cloudRequestTimeout)),
+				GcpTokens:        gcptoken.New(w.Logger, egress.Policy{}.HTTPClient(cloudRequestTimeout)),
+				Kubernetes: kubernetes.New(w.Logger, egress.Policy{
+					AllowInternal: cfg.IsDevelopmentMode || cfg.AllowInternalIPConnections,
 				}),
 				AuthSecret: cfg.AuthSecret,
 			})

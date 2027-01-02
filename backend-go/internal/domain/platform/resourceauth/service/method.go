@@ -534,15 +534,10 @@ func buildConfig(in *BindInput, previous models.MethodConfig) (models.MethodConf
 	return models.MethodConfig{}, nil
 }
 
-// validateKubernetes runs the host check (when Infisical dials it directly),
-// resolves the route to the API server, then probes it.
+// validateKubernetes resolves the route to the API server, then probes it.
+// A host Infisical dials directly is refused by the egress policy on that probe.
 func (s *Service) validateKubernetes(ctx context.Context, orgID string, config KubernetesDestinationInput, proxyResolver KubernetesProxyResolver) error {
 	isProxied := config.GatewayV2ID != "" || config.GatewayPoolID != ""
-	if !isProxied && config.KubernetesHost != "" {
-		if err := s.deps.Kubernetes.AssertHostAllowed(ctx, config.KubernetesHost); err != nil {
-			return err
-		}
-	}
 	isGatewayReviewer := isProxied && config.TokenReviewMode == models.TokenReviewModeGateway
 	target, err := s.kubernetesTarget(ctx, kubernetesRoute{
 		orgID: orgID, isProxied: isProxied, isGatewayReviewer: config.TokenReviewMode == models.TokenReviewModeGateway,

@@ -51,9 +51,9 @@ type GcpTokens interface {
 	Verify(ctx context.Context, authType models.GcpAuthType, jwt, audience string, login models.LoginContext) (models.GcpCaller, error)
 }
 
-// Kubernetes reaches a cluster's API server directly from Infisical.
+// Kubernetes reaches a cluster's API server directly from Infisical, through
+// the egress policy it was built with.
 type Kubernetes interface {
-	AssertHostAllowed(ctx context.Context, kubernetesHost string) error
 	DirectExecutor(kubernetesHost, caCertificate string, verifyTLSCertificate bool) kubernetes.Target
 	ValidateReachable(ctx context.Context, check kubernetes.ReachabilityCheck) error
 	ReviewServiceAccountToken(ctx context.Context, review kubernetes.TokenReview) (models.ReviewedServiceAccount, error)

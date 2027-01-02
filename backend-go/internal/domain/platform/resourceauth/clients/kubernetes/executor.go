@@ -19,6 +19,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/infisical/api/internal/platform/egress"
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 const (
@@ -55,7 +58,9 @@ const (
 	FailureTimeout           Failure = "timeout"
 	FailureSelfSignedCert    Failure = "self_signed_certificate"
 	FailureInvalidCert       Failure = "invalid_certificate"
-	FailureOther             Failure = "other"
+	// FailureBlocked is a host the egress policy refused: a private or internal address.
+	FailureBlocked Failure = "blocked"
+	FailureOther   Failure = "other"
 )
 
 // RequestError is a request that failed in transport, or, for an executor
@@ -85,6 +90,8 @@ func transportFailure(err error) *RequestError {
 	var hostnameErr x509.HostnameError
 	var netErr net.Error
 	switch {
+	case errors.Is(err, egress.ErrBlocked):
+		failure = FailureBlocked
 	case errors.Is(err, syscall.ECONNREFUSED):
 		failure = FailureConnectionRefused
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
@@ -112,10 +119,10 @@ func withHostScheme(kubernetesHost string) string {
 	return "https://" + kubernetesHost
 }
 
-// DirectExecutor sends requests straight from Infisical to the host. Each
-// request resolves the host, refuses a private or internal address, and
-// connects to the addresses it validated, so a hostname that re-resolves to a
-// private address between config time and login cannot be reached.
+// DirectExecutor sends requests straight from Infisical to the host, dialing
+// through the egress policy: the host is operator-supplied and Infisical
+// POSTs to it on every login, so without the policy an org admin could use
+// the auth config to reach hosts inside Infisical's own network.
 func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSCertificate bool) Target {
 	baseURL := withHostScheme(kubernetesHost)
 	executor := func(ctx context.Context, method, path string, body any, headers map[string]string) (*Response, error) {
@@ -126,9 +133,8 @@ func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSC
 		if err != nil {
 			return nil, fmt.Errorf("parse Kubernetes host: %w", err)
 		}
-		pinned, err := c.hosts.resolvePublic(ctx, target)
-		if err != nil {
-			return nil, err
+		if target.User != nil {
+			return nil, errutil.BadRequest("URLs with user credentials (e.g., user:pass@) are not allowed")
 		}
 
 		var payload io.Reader = http.NoBody
@@ -156,7 +162,7 @@ func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSC
 		transport := &http.Transport{
 			TLSClientConfig:   tlsConfig,
 			DisableKeepAlives: true,
-			DialContext:       pinnedDialer(pinned),
+			DialContext:       c.policy.DialContext,
 		}
 		defer transport.CloseIdleConnections()
 
@@ -175,27 +181,4 @@ func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSC
 		return &Response{Status: res.StatusCode, Body: raw}, nil
 	}
 	return Target{Executor: executor, Name: kubernetesHost}
-}
-
-// pinnedDialer connects to the validated addresses whatever the name resolves to now.
-func pinnedDialer(addresses []net.IP) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	dialer := &net.Dialer{Timeout: tokenReviewTimeout}
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if len(addresses) == 0 {
-			return dialer.DialContext(ctx, network, addr)
-		}
-		_, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, err
-		}
-		var lastErr error
-		for _, ip := range addresses {
-			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			lastErr = err
-		}
-		return nil, lastErr
-	}
 }

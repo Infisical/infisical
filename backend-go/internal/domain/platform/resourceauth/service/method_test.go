@@ -61,20 +61,13 @@ func (f *fakeGcpTokens) Verify(_ context.Context, authType models.GcpAuthType, _
 }
 
 type fakeKubernetes struct {
-	hostErr      error
 	reachableErr error
 	reviewed     models.ReviewedServiceAccount
 	reviewErr    error
 
-	hostsChecked []string
-	directHosts  []string
-	probes       []kubernetes.ReachabilityCheck
-	reviews      []kubernetes.TokenReview
-}
-
-func (f *fakeKubernetes) AssertHostAllowed(_ context.Context, host string) error {
-	f.hostsChecked = append(f.hostsChecked, host)
-	return f.hostErr
+	directHosts []string
+	probes      []kubernetes.ReachabilityCheck
+	reviews     []kubernetes.TokenReview
 }
 
 func (f *fakeKubernetes) DirectExecutor(host, _ string, _ bool) kubernetes.Target {
@@ -247,7 +240,7 @@ func TestSetMethod_KubernetesEncryptsSecretsAndHidesTheReviewer(t *testing.T) {
 	if string(rec.EncryptedKubernetesCaCertificate) != "enc:CA-PEM" || string(rec.EncryptedKubernetesTokenReviewerJwt) != "enc:reviewer-jwt" {
 		t.Fatalf("secrets were not stored encrypted: %q %q", rec.EncryptedKubernetesCaCertificate, rec.EncryptedKubernetesTokenReviewerJwt)
 	}
-	if len(h.k8s.hostsChecked) != 1 || len(h.k8s.probes) != 1 || h.k8s.probes[0].TokenReviewerJwt != "reviewer-jwt" {
+	if len(h.k8s.directHosts) != 1 || len(h.k8s.probes) != 1 || h.k8s.probes[0].TokenReviewerJwt != "reviewer-jwt" {
 		t.Fatalf("the destination should be probed once with the reviewer, got %+v", h.k8s.probes)
 	}
 }
@@ -306,16 +299,6 @@ func TestSetMethod_KubernetesFailedProbeLeavesTheBindingUnchanged(t *testing.T) 
 	}
 }
 
-func TestSetMethod_KubernetesRefusesAPrivateHostBeforeProbing(t *testing.T) {
-	h := newHarness()
-	h.k8s.hostErr = errutil.BadRequest("not allowed")
-	_, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: kubernetesInput("https://10.0.0.1", nil, nil)})
-	assertBadRequest(t, err, "not allowed")
-	if len(h.k8s.probes) != 0 {
-		t.Fatal("a refused host must not be probed")
-	}
-}
-
 func TestSetMethod_KubernetesProxiedNeedsAResolver(t *testing.T) {
 	h := newHarness()
 	in := kubernetesInput("", nil, nil)
@@ -337,8 +320,8 @@ func TestSetMethod_KubernetesProxiedNeedsAResolver(t *testing.T) {
 	if got.GatewayV2ID != testGatewayID || got.KubernetesHost != "" || got.OrgID != testOrgID {
 		t.Fatalf("unexpected proxy request %+v", got)
 	}
-	if len(h.k8s.hostsChecked) != 0 {
-		t.Fatal("a proxied host is not dialed from Infisical and must not be host-checked")
+	if len(h.k8s.directHosts) != 0 {
+		t.Fatal("a proxied review must not be dialed from Infisical")
 	}
 	if !h.k8s.probes[0].IsGatewayReviewer || view.Kubernetes.GatewayID != testGatewayID || view.Kubernetes.KubernetesHost != "" {
 		t.Fatalf("unexpected probe/view %+v %+v", h.k8s.probes[0], view.Kubernetes)

@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/infisical/api/internal/domain/platform/resourceauth/models"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -46,7 +48,7 @@ func (s *scripted) target() Target {
 func respond(status int, body string) Response { return Response{Status: status, Body: []byte(body)} }
 
 func newClient() *Client {
-	return New(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{})
+	return New(slog.New(slog.NewTextHandler(io.Discard, nil)), egress.Policy{})
 }
 
 func wantError(t *testing.T, err error, status int, name, message string) {
@@ -65,37 +67,6 @@ func wantRefusal(t *testing.T, err error, reason models.LoginFailureReason, mess
 	}
 	if refusal.Details["resourceId"] != "res-1" {
 		t.Fatalf("refusal lacks the login context: %+v", refusal.Details)
-	}
-}
-
-func TestAssertHostAllowed(t *testing.T) {
-	c := newClient()
-	var looked string
-	c.hosts.lookup = func(_ context.Context, host string) ([]net.IP, error) {
-		looked = host
-		return []net.IP{net.ParseIP("34.120.0.1")}, nil
-	}
-	if err := c.AssertHostAllowed(t.Context(), "k8s.example.com:6443"); err != nil || looked != "k8s.example.com" {
-		t.Fatalf("AssertHostAllowed = %v, looked up %q", err, looked)
-	}
-
-	c.hosts.lookup = func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("10.0.0.5")}, nil }
-	err := c.AssertHostAllowed(t.Context(), "internal.example.com")
-	var e *errutil.Error
-	if !errors.As(err, &e) || e.Status != 400 ||
-		!strings.HasPrefix(e.Message, "Kubernetes host 'internal.example.com' is not an allowed address: ") ||
-		!strings.HasSuffix(e.Message, ". Use an address Infisical can reach over the public internet, or use Token or AWS auth for a private cluster.") {
-		t.Fatalf("unexpected refusal %v", err)
-	}
-
-	if err := c.AssertHostAllowed(t.Context(), "https://169.254.169.254"); err == nil {
-		t.Fatal("the metadata address must be refused")
-	}
-
-	allowed := New(slog.New(slog.NewTextHandler(io.Discard, nil)), Options{AllowInternalIPConnections: true})
-	allowed.hosts.lookup = c.hosts.lookup
-	if err := allowed.AssertHostAllowed(t.Context(), "internal.example.com"); err != nil {
-		t.Fatalf("ALLOW_INTERNAL_IP_CONNECTIONS should lift the refusal, got %v", err)
 	}
 }
 
@@ -250,9 +221,14 @@ func TestRedactCredentials(t *testing.T) {
 	}
 }
 
+func TestValidateReachable_RefusesAHostTheEgressPolicyBlocks(t *testing.T) {
+	blocked := transportFailure(fmt.Errorf("dial tcp: %w", egress.ErrBlocked))
+	err := newClient().ValidateReachable(t.Context(), ReachabilityCheck{Target: (&scripted{answers: []any{blocked}}).target()})
+	wantError(t, err, 400, "BadRequest", "Kubernetes host '"+testHost+"' is not an allowed address: Local IPs not allowed as URL. Use an address Infisical can reach over the public internet, or use Token or AWS auth for a private cluster.")
+}
+
 func TestDirectExecutor_SendsToTheHostWithTheGivenHeaders(t *testing.T) {
 	c := newClient()
-	c.hosts.lookup = func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("34.120.0.1")}, nil }
 	var got *http.Request
 	var sent string
 	c.roundTrip = func(_ *http.Transport, req *http.Request) (*http.Response, error) {
@@ -277,14 +253,21 @@ func TestDirectExecutor_SendsToTheHostWithTheGivenHeaders(t *testing.T) {
 	}
 }
 
-func TestDirectExecutor_RefusesAHostThatResolvesPrivately(t *testing.T) {
-	c := newClient()
-	c.hosts.lookup = func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("127.0.0.1")}, nil }
-	c.roundTrip = func(*http.Transport, *http.Request) (*http.Response, error) {
-		t.Fatal("a private address must not be dialed")
-		return nil, nil
+func TestDirectExecutor_DialsThroughTheEgressPolicy(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"major":"1"}`))
+	}))
+	defer server.Close()
+
+	_, err := newClient().DirectExecutor(server.URL, "", true).Executor(t.Context(), "get", "/version", nil, nil)
+	var failed *RequestError
+	if !errors.As(err, &failed) || failed.Failure != FailureBlocked {
+		t.Fatalf("a loopback host must be refused by the default policy, got %v", err)
 	}
-	if _, err := c.DirectExecutor(testHost, "", true).Executor(t.Context(), "get", "/version", nil, nil); err == nil {
-		t.Fatal("want a refusal")
+
+	allowed := New(slog.New(slog.NewTextHandler(io.Discard, nil)), egress.Policy{AllowInternal: true})
+	res, err := allowed.DirectExecutor(server.URL, "", true).Executor(t.Context(), "get", "/version", nil, nil)
+	if err != nil || res.Status != 200 || string(res.Body) != `{"major":"1"}` {
+		t.Fatalf("Executor = %+v, %v", res, err)
 	}
 }
