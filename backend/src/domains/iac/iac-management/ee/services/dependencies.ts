@@ -73,7 +73,7 @@ export type TIacRunStore = {
   findLastApplied(ref: TIacStackRef, options?: TReadOptions): Promise<IacRun | null>;
   // The most recent run of each of the project's stacks that has one.
   listLatestByProjectId(projectId: string, options?: TReadOptions): Promise<IacRun[]>;
-  // The most recent run a repository event started for the commit, in each of the project's stacks that has one.
+  // The most recent run of the commit that each kind of repository event started, in each of the project's stacks.
   listLatestForCommit(input: { projectId: string; commitSha: string }, options?: TReadOptions): Promise<IacRun[]>;
   // Pull-request runs are counted apart from the rest, so a busy pull request never keeps a push or manual run out.
   countActive(input: { stackId: string; isPullRequest?: boolean }): Promise<number>;
