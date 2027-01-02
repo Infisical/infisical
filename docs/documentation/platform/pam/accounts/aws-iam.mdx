@@ -162,6 +162,8 @@ You can also use the tags in IAM policies as [`aws:PrincipalTag` condition keys]
 
 <Note>
   The role's trust policy must allow the `sts:SetSourceIdentity` and `sts:TagSession` actions, as the policy in [Create an IAM role](#create-an-iam-role) does. If it doesn't, AWS refuses to let Infisical assume the role, so Infisical can't save the account or launch a session. On a self-hosted instance, the AWS credentials that Infisical uses need permission for the same two actions.
+
+  AWS passes the source identity on when a session assumes another role. The trust policy of each role that a session assumes from the account's role must also allow `sts:SetSourceIdentity`, or AWS refuses that role.
 </Note>
 
 Through a Gateway, Infisical also keeps a [session recording](/documentation/platform/pam/sessions/session-recording) of each request.
