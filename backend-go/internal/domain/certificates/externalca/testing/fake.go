@@ -1,0 +1,196 @@
+// Package externalcatest provides the in-memory Store and the contract every Store must pass.
+package externalcatest
+
+import (
+	"context"
+	"maps"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/certificates/externalca/models"
+	"github.com/infisical/api/internal/domain/certificates/externalca/store"
+)
+
+// FakeStore is an in-memory store.Store for service tests. Profiles and OrgOf are set by tests to stand
+// in for the tables other domains own.
+type FakeStore struct {
+	mu       sync.Mutex
+	cas      map[uuid.UUID]models.Record
+	grants   []store.Grant
+	Profiles map[uuid.UUID][]string
+	// OrgOf maps a project to its org, for CountCAs.
+	OrgOf map[string]uuid.UUID
+	seq   int
+}
+
+var _ store.Store = (*FakeStore)(nil)
+
+func NewFakeStore() *FakeStore {
+	return &FakeStore{cas: map[uuid.UUID]models.Record{}, Profiles: map[uuid.UUID][]string{}, OrgOf: map[string]uuid.UUID{}}
+}
+
+// Snapshot captures the state and returns a function restoring it, for pgtx.NewInMemoryRunner.
+func (f *FakeStore) Snapshot() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cas := maps.Clone(f.cas)
+	grants := append([]store.Grant(nil), f.grants...)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.cas, f.grants = cas, grants
+	}
+}
+
+// Grants returns the grants held, for assertions.
+func (f *FakeStore) Grants() []store.Grant {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]store.Grant(nil), f.grants...)
+}
+
+func (f *FakeStore) tick() time.Time {
+	f.seq++
+	return time.Unix(0, 0).Add(time.Duration(f.seq) * time.Millisecond)
+}
+
+func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID, _ bool) (*models.CertificateAuthority, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.cas[id]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	return models.Restore(rec), nil
+}
+
+func (f *FakeStore) ListByProject(_ context.Context, projectID string, typ models.Type) ([]*models.CertificateAuthority, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var recs []models.Record
+	for _, rec := range f.cas {
+		if rec.ProjectID == projectID && rec.Type == typ {
+			recs = append(recs, rec)
+		}
+	}
+	sort.Slice(recs, func(i, j int) bool { return recs[i].CreatedAt.Before(recs[j].CreatedAt) })
+	out := make([]*models.CertificateAuthority, 0, len(recs))
+	for _, rec := range recs {
+		out = append(out, models.Restore(rec))
+	}
+	return out, nil
+}
+
+func (f *FakeStore) nameTaken(projectID, name string, except uuid.UUID) bool {
+	for _, rec := range f.cas {
+		if rec.ProjectID == projectID && rec.Name == name && rec.ID != except {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *FakeStore) Create(_ context.Context, ca *models.CertificateAuthority) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := ca.Record()
+	if f.nameTaken(rec.ProjectID, rec.Name, rec.ID) {
+		return store.ErrDuplicateName
+	}
+	rec.CreatedAt = f.tick()
+	rec.UpdatedAt = rec.CreatedAt
+	rec.Configuration = maps.Clone(rec.Configuration)
+	f.cas[rec.ID] = rec
+	return nil
+}
+
+func (f *FakeStore) Update(_ context.Context, ca *models.CertificateAuthority) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := ca.Record()
+	stored, ok := f.cas[rec.ID]
+	if !ok {
+		return nil
+	}
+	if f.nameTaken(rec.ProjectID, rec.Name, rec.ID) {
+		return store.ErrDuplicateName
+	}
+	stored.Name, stored.Status, stored.HasDeleteProtection = rec.Name, rec.Status, rec.HasDeleteProtection
+	stored.AppConnectionID, stored.DNSAppConnectionID = rec.AppConnectionID, rec.DNSAppConnectionID
+	stored.Configuration = maps.Clone(rec.Configuration)
+	stored.UpdatedAt = f.tick()
+	f.cas[rec.ID] = stored
+	return nil
+}
+
+func (f *FakeStore) DeleteUnprotected(_ context.Context, id uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.cas[id]
+	if !ok || rec.HasDeleteProtection {
+		return false, nil
+	}
+	if len(f.Profiles[id]) > 0 {
+		return false, &store.ErrReferenced{ByProfile: true}
+	}
+	delete(f.cas, id)
+	return true, nil
+}
+
+func (f *FakeStore) LockProjectDeletes(context.Context, string) error { return nil }
+
+func (f *FakeStore) ProfileNamesUsing(_ context.Context, caID uuid.UUID) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Profiles[caID]...), nil
+}
+
+func (f *FakeStore) CountCAs(_ context.Context, orgID *uuid.UUID) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := 0
+	for _, rec := range f.cas {
+		if orgID == nil || f.OrgOf[rec.ProjectID] == *orgID {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *FakeStore) GrantAdmin(_ context.Context, g store.Grant) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if g.UserID == nil && g.IdentityID == nil {
+		return nil
+	}
+	for _, held := range f.grants {
+		if held.CAID == g.CAID && equalID(held.UserID, g.UserID) && equalID(held.IdentityID, g.IdentityID) {
+			return nil
+		}
+	}
+	f.grants = append(f.grants, g)
+	return nil
+}
+
+func (f *FakeStore) DeleteGrants(_ context.Context, _ uuid.UUID, _ string, caID uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	kept := f.grants[:0]
+	for _, g := range f.grants {
+		if g.CAID != caID {
+			kept = append(kept, g)
+		}
+	}
+	f.grants = kept
+	return nil
+}
+
+func equalID(a, b *uuid.UUID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
