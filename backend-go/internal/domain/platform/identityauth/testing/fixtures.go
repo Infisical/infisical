@@ -159,6 +159,23 @@ var KubernetesFixture = Fixture[models.KubernetesAuth]{
 	Base:     func(a *models.KubernetesAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
 
+// TLSCertFixture starts without allow lists, so the nullable columns are covered.
+var TLSCertFixture = Fixture[models.TLSCertAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.TLSCertAuth {
+		return models.NewTLSCertAuth(identityID, NewPolicy(t), models.TLSCertSettings{EncryptedCACertificate: []byte("ca")}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.TLSCertAuth) {
+		names, on := "web,worker", true
+		a.Update(models.TLSCertChanges{
+			EncryptedCACertificate: []byte("next-ca"), AllowedCommonNames: &names,
+			AllowedSubjectAltNames: []string{"DNS:web.example.com", "URI:spiffe://example.com/web"},
+			VerifyChain:            &on, BindTokenToCertificate: &on,
+		}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.TLSCertAuth) any { return a.Record().TLSCertSettings },
+	Base:     func(a *models.TLSCertAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
+
 // LDAPFixture starts without a CA certificate or allowed fields, so the nullable columns are covered.
 var LDAPFixture = Fixture[models.LDAPAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.LDAPAuth {

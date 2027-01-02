@@ -229,6 +229,18 @@ func NewFakeKubernetesStore() *FakeStore[models.KubernetesAuth] {
 		})
 }
 
+var _ store.TLSCertStore = (*FakeStore[models.TLSCertAuth])(nil)
+
+func NewFakeTLSCertStore() *FakeStore[models.TLSCertAuth] {
+	return newFakeStore(
+		func(a *models.TLSCertAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.TLSCertAuth, base mi.AuthMethodRecord) *models.TLSCertAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreTLSCertAuth(rec)
+		})
+}
+
 var _ store.LDAPStore = (*FakeStore[models.LDAPAuth])(nil)
 
 func NewFakeLDAPStore() *FakeStore[models.LDAPAuth] {

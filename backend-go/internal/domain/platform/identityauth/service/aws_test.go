@@ -35,6 +35,7 @@ type world struct {
 	oidc              *identityauthtest.FakeStore[models.OIDCAuth]
 	kubernetes        *identityauthtest.FakeStore[models.KubernetesAuth]
 	ldap              *identityauthtest.FakeStore[models.LDAPAuth]
+	tlsCert           *identityauthtest.FakeStore[models.TLSCertAuth]
 	directory         *ldapDirectory
 	lockouts          *lockouts
 	oidcVerified      service.OIDCVerifyInput
@@ -112,6 +113,9 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	if attached, _ := w.kubernetes.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodKubernetes)
 	}
+	if attached, _ := w.tlsCert.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodTLSCert)
+	}
 	if attached, _ := w.ldap.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodLDAP)
 	}
@@ -186,7 +190,7 @@ func (v azureVerifier) VerifyToken(context.Context, string, string, string) (mod
 }
 
 func (w *world) snapshot() func() {
-	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot(), w.oidc.Snapshot(), w.kubernetes.Snapshot(), w.ldap.Snapshot()}
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot(), w.oidc.Snapshot(), w.tlsCert.Snapshot(), w.kubernetes.Snapshot(), w.ldap.Snapshot()}
 	return func() {
 		for _, restore := range restores {
 			restore()
@@ -288,6 +292,7 @@ func newWorld(t *testing.T) *world {
 		oidc:       identityauthtest.NewFakeOIDCStore(),
 		kubernetes: identityauthtest.NewFakeKubernetesStore(),
 		ldap:       identityauthtest.NewFakeLDAPStore(),
+		tlsCert:    identityauthtest.NewFakeTLSCertStore(),
 		actor:      &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -296,7 +301,7 @@ func newWorld(t *testing.T) *world {
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
 	w.directory, w.lockouts = &ldapDirectory{connects: true}, &lockouts{states: map[service.LockoutKey]mi.LockoutState{}}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, LDAP: w.ldap, Tokens: w}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, LDAP: w.ldap, TLSCert: w.tlsCert, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,

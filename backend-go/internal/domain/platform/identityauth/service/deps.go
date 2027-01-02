@@ -114,6 +114,7 @@ type Stores struct {
 	OIDC       store.OIDCStore
 	Kubernetes store.KubernetesStore
 	LDAP       store.LDAPStore
+	TLSCert    store.TLSCertStore
 	Tokens     TokenRevoker
 }
 

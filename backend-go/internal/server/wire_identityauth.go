@@ -57,6 +57,7 @@ func init() {
 					OIDC:       identityauthstore.NewOIDC(conn),
 					Kubernetes: identityauthstore.NewKubernetes(conn),
 					LDAP:       identityauthstore.NewLDAP(conn),
+					TLSCert:    identityauthstore.NewTLSCert(conn),
 					Tokens:     identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}

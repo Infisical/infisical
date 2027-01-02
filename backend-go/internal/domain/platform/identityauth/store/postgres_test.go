@@ -50,6 +50,9 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("oidc", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewOIDC(conn), identityauthtest.OIDCFixture, identity)
 	})
+	t.Run("tls-cert", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewTLSCert(conn), identityauthtest.TLSCertFixture, identity)
+	})
 	t.Run("ldap", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewLDAP(conn), identityauthtest.LDAPFixture, identity)
 	})

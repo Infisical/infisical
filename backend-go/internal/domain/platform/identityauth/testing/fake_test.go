@@ -16,6 +16,7 @@ func TestFakeStores_Contract(t *testing.T) {
 	t.Run("oci", func(t *testing.T) { RunStoreContract(t, NewFakeOCIStore(), OCIFixture, anyIdentity) })
 	t.Run("jwt", func(t *testing.T) { RunStoreContract(t, NewFakeJWTStore(), JWTFixture, anyIdentity) })
 	t.Run("oidc", func(t *testing.T) { RunStoreContract(t, NewFakeOIDCStore(), OIDCFixture, anyIdentity) })
+	t.Run("tls-cert", func(t *testing.T) { RunStoreContract(t, NewFakeTLSCertStore(), TLSCertFixture, anyIdentity) })
 	t.Run("ldap", func(t *testing.T) { RunStoreContract(t, NewFakeLDAPStore(), LDAPFixture, anyIdentity) })
 	t.Run("kubernetes", func(t *testing.T) {
 		RunStoreContract(t, NewFakeKubernetesStore(), KubernetesFixture, anyIdentity)
