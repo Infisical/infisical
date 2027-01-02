@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/infisical/api/internal/domain/pam/deviceposture/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -68,6 +69,10 @@ func (p *Postgres) Create(ctx context.Context, v *models.Verification) (*models.
 		"accessType": r.AccessType, "forRequest": r.ForRequest, "status": string(r.Status), "message": r.Message,
 		"checks": checks, "expiresAt": r.ExpiresAt, "completedAt": r.CompletedAt,
 	}))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "pam_device_verifications_code_unique" {
+		return nil, ErrCodeTaken
+	}
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to create PAM device verification").WithErrf("deviceposture.Postgres.Create: %w", err)
 	}

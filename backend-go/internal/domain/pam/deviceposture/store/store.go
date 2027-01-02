@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -14,3 +15,6 @@ type Store interface {
 	Create(ctx context.Context, v *models.Verification) (*models.Verification, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Verification, error)
 }
+
+// ErrCodeTaken is a create refused because another pending verification already has the code.
+var ErrCodeTaken = errors.New("device verification code is taken")

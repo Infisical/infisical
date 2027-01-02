@@ -25,6 +25,11 @@ func (f *FakeStore) Create(_ context.Context, v *models.Verification) (*models.V
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r := v.Record()
+	for _, existing := range f.rows {
+		if r.Code != nil && existing.Code != nil && *existing.Code == *r.Code {
+			return nil, store.ErrCodeTaken
+		}
+	}
 	r.CreatedAt = time.Now().UTC()
 	f.rows[r.ID] = r
 	return models.Restore(&r), nil
@@ -38,4 +43,10 @@ func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Verificat
 		return nil, nil
 	}
 	return models.Restore(&r), nil
+}
+
+func (f *FakeStore) Count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.rows)
 }

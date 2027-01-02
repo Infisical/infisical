@@ -1,6 +1,7 @@
 package deviceposturetest
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -46,6 +47,21 @@ func RunStoreContract(t *testing.T, s store.Store, newOwner func(t *testing.T) O
 		got, err := s.FindByID(ctx, uuid.New())
 		if err != nil || got != nil {
 			t.Fatalf("got %v %v", got, err)
+		}
+	})
+
+	t.Run("a taken code is refused", func(t *testing.T) {
+		o := newOwner(t)
+		code := "TAKE-" + uuid.NewString()[:4]
+		newPending := func() *models.Verification {
+			return models.Restore(&models.Record{ID: uuid.New(), ProjectID: o.ProjectID, AccountID: o.AccountID, UserID: o.UserID,
+				Code: &code, AccessType: "session", Status: models.StatusPending, ExpiresAt: time.Now().Add(time.Minute)})
+		}
+		if _, err := s.Create(ctx, newPending()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Create(ctx, newPending()); !errors.Is(err, store.ErrCodeTaken) {
+			t.Fatalf("second create = %v", err)
 		}
 	})
 }

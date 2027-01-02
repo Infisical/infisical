@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -38,6 +39,24 @@ type getReq struct {
 
 type notPorted struct{}
 
+type createReq struct {
+	Body struct {
+		AccountID  uuid.UUID `json:"accountId" validate:"required"`
+		AccessType *string   `json:"accessType" validate:"omitempty,oneof=session credential" enum:"session,credential"`
+		ForRequest *bool     `json:"forRequest" doc:"Check the device for a new access request, which isn't limited to the device an earlier grant was approved for."`
+	}
+}
+
+type ticketWire struct {
+	ID        uuid.UUID `json:"id"`
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type ticketRes struct {
+	Verification ticketWire `json:"verification"`
+}
+
 func toWire(v *models.View) verificationWire {
 	w := verificationWire{ID: v.ID, Status: v.Status, ValidForSeconds: v.ValidForSeconds}
 	if v.ShowsMessage {
@@ -53,7 +72,6 @@ func (h *Handler) Register(r *route.Router) {
 		method, path, operationID string
 		limit                     route.RateLimit
 	}{
-		{http.MethodPost, "/", "createPamDeviceVerification", route.WriteLimit},
 		{http.MethodPost, "/check", "checkPamDevice", ratelimit.PamDeviceCheckLimit},
 		{http.MethodPost, "/complete", "completePamDeviceVerification", ratelimit.PamDeviceCheckLimit},
 	} {
@@ -64,6 +82,27 @@ func (h *Handler) Register(r *route.Router) {
 			},
 		})
 	}
+
+	route.Register(r, route.Route[createReq, ticketRes]{
+		Method: http.MethodPost, Path: "/", OperationID: "createPamDeviceVerification",
+		Description: "Start a device check in the browser. Returns a code the user completes with `infisical pam verify-device <code>` on the device being checked.",
+		RateLimit:   route.WriteLimit, Auth: authJWT,
+		Handler: func(ctx context.Context, req *createReq) (*ticketRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			accessType := models.AccessSession
+			if req.Body.AccessType != nil {
+				accessType = models.AccessType(*req.Body.AccessType)
+			}
+			v, err := h.svc.CreateVerification(ctx, actor, req.Body.AccountID, accessType, req.Body.ForRequest != nil && *req.Body.ForRequest)
+			if err != nil {
+				return nil, err
+			}
+			return &ticketRes{Verification: ticketWire{ID: v.ID(), Code: v.Code(), ExpiresAt: v.ExpiresAt()}}, nil
+		},
+	})
 
 	route.Register(r, route.Route[getReq, verificationRes]{
 		Method: http.MethodGet, Path: "/{verificationId}", OperationID: "getPamDeviceVerification",

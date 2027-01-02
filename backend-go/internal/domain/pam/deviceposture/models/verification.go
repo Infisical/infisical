@@ -3,6 +3,8 @@
 package models
 
 import (
+	"crypto/rand"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +23,9 @@ const (
 
 const (
 	CheckApprovedDevice = "approved-device"
+
+	// CodeTTL is how long a browser-started verification waits for the CLI to complete it.
+	CodeTTL = 5 * time.Minute
 
 	// ValidityWindow is how long a passed verification unlocks access.
 	ValidityWindow = 5 * time.Minute
@@ -114,3 +119,65 @@ func (v *Verification) failedApprovedDevice() bool {
 	}
 	return false
 }
+
+// AccessType is what a verification unlocks: launching a session or revealing credentials.
+type AccessType string
+
+const (
+	AccessSession    AccessType = "session"
+	AccessCredential AccessType = "credential"
+)
+
+// NewPendingInput is a browser-started verification waiting for the CLI on the device.
+type NewPendingInput struct {
+	ProjectID  string
+	AccountID  uuid.UUID
+	UserID     uuid.UUID
+	AccessType AccessType
+	ForRequest bool
+}
+
+// codeChars leaves out characters that read alike (0/O, 1/I).
+const codeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+func NewPending(in *NewPendingInput, now time.Time) (*Verification, error) {
+	if in.ProjectID == "" || in.AccountID == uuid.Nil || in.UserID == uuid.Nil {
+		return nil, errors.New("device verification needs a project, account and user")
+	}
+	code := generateCode()
+	return &Verification{r: Record{ID: uuid.New(), ProjectID: in.ProjectID, AccountID: in.AccountID, UserID: in.UserID,
+		Code: &code, AccessType: string(in.AccessType), ForRequest: in.ForRequest, Status: StatusPending,
+		ExpiresAt: now.Add(CodeTTL)}}, nil
+}
+
+// generateCode is a code like ABCD-2345.
+func generateCode() string {
+	b := make([]byte, 9)
+	for i := range b {
+		if i == 4 {
+			b[i] = '-'
+			continue
+		}
+		b[i] = codeChars[randIndex(len(codeChars))]
+	}
+	return string(b)
+}
+
+func randIndex(n int) int {
+	var buf [1]byte
+	limit := 256 - 256%n
+	for {
+		_, _ = rand.Read(buf[:])
+		if int(buf[0]) < limit {
+			return int(buf[0]) % n
+		}
+	}
+}
+
+func (v *Verification) Code() string {
+	if v.r.Code == nil {
+		return ""
+	}
+	return *v.r.Code
+}
+func (v *Verification) ExpiresAt() time.Time { return v.r.ExpiresAt }
