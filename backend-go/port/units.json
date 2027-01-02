@@ -509,7 +509,7 @@
  },
  {
   "name": "secret-scanning",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/secret-scanning-v2",
    "backend/src/ee/services/secret-scanning",
@@ -526,7 +526,7 @@
  },
  {
   "name": "ca-internal",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/services/certificate-authority",
    "backend/src/ee/services/certificate-authority-crl",
@@ -545,7 +545,7 @@
  },
  {
   "name": "ca-external",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/services/certificate-authority",
    "backend/src/server/routes/v1/certificate-authority-router.ts",
@@ -557,7 +557,7 @@
  },
  {
   "name": "certificates-core",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/domains/certificates/cert-manager",
    "backend/src/services/certificate",
@@ -572,7 +572,7 @@
  },
  {
   "name": "certificate-policies-profiles",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/services/certificate-policy",
    "backend/src/services/certificate-profile",
@@ -601,7 +601,7 @@
  },
  {
   "name": "pki-protocols",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/pki-acme",
    "backend/src/ee/services/pki-scep",
@@ -617,7 +617,7 @@
  },
  {
   "name": "pki-applications",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/services/enrollment-config",
    "backend/src/services/pki-application",
@@ -633,7 +633,7 @@
  },
  {
   "name": "pki-sync-alerts-discovery",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/services/pki-sync",
    "backend/src/services/certificate-sync",
@@ -651,7 +651,7 @@
  },
  {
   "name": "code-signing",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/domains/certificates/code-signing",
    "backend/src/services/signer",
@@ -663,7 +663,7 @@
  },
  {
   "name": "pam-core",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/domains/pam/pam",
    "backend/src/ee/services/pam",
@@ -680,7 +680,7 @@
  },
  {
   "name": "pam-accounts",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/pam-account",
    "backend/src/ee/services/pam-account-template",
@@ -695,7 +695,7 @@
  },
  {
   "name": "pam-sessions",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/pam-session",
    "backend/src/ee/services/pam-session-activity",
@@ -709,7 +709,7 @@
  },
  {
   "name": "pam-access-discovery",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/pam-access-request",
    "backend/src/ee/services/pam-slack-request",
@@ -726,7 +726,7 @@
  },
  {
   "name": "agent-vault-core",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/domains/agent-vault/agent-vault",
    "backend/src/ee/services/agent-vault",
@@ -749,7 +749,7 @@
  },
  {
   "name": "agent-vault-runtime",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/ee/services/agent-vault-session",
    "backend/src/ee/services/agent-vault-session-log",
@@ -765,7 +765,7 @@
  },
  {
   "name": "iac",
-  "wave": 2,
+  "wave": 99,
   "spec": [
    "backend/src/domains/iac/iac-management",
    "backend/src/ee/services/iac-management"
