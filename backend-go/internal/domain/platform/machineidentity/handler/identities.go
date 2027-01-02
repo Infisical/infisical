@@ -115,6 +115,25 @@ type (
 	createIdentityRes struct {
 		Identity createdIdentity `json:"identity"`
 	}
+	updateIdentityReq struct {
+		IdentityID string `path:"identityId" doc:"The ID of the machine identity to update."`
+		Body       struct {
+			Name                *string         `json:"name" doc:"The new name of the machine identity."`
+			Role                *string         `json:"role" doc:"The new role of the machine identity."`
+			HasDeleteProtection *bool           `json:"hasDeleteProtection" doc:"Prevents deletion of the machine identity when enabled."`
+			Metadata            []metadataInput `json:"metadata"`
+		}
+	}
+	updatedIdentity struct {
+		Identity
+		Metadata []IdentityMetadata `json:"metadata"`
+	}
+	updateIdentityRes struct {
+		Identity updatedIdentity `json:"identity"`
+	}
+	deleteIdentityReq struct {
+		IdentityID string `path:"identityId" doc:"The ID of the machine identity to delete."`
+	}
 	identityStatusReq struct {
 		IdentityID string `path:"identityId" validate:"uuid" doc:"The ID of the machine identity to disable or enable."`
 		Body       struct {
@@ -201,6 +220,82 @@ func (h *IdentityHandler) Register(r *route.Router) {
 			return &createIdentityRes{Identity: createdIdentity{
 				Identity: toIdentity(identity), AuthMethods: []string{}, Metadata: toIdentityMetadata(created.Metadata),
 			}}, nil
+		},
+	})
+
+	route.Register(r, route.Route[updateIdentityReq, updateIdentityRes]{
+		Method: http.MethodPatch, Path: "/{identityId}",
+		OperationID: "updateMachineIdentity", Tags: tags, Description: "Update machine identity",
+		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
+		Validate: func(_ context.Context, req *updateIdentityReq) error {
+			body := &req.Body
+			if body.Name != nil {
+				name := strings.TrimSpace(*body.Name)
+				if utf8.RuneCountInString(name) > 255 {
+					return errutil.Invalid("String must contain at most 255 character(s)", "name")
+				}
+				body.Name = &name
+			}
+			if body.Role != nil {
+				role := strings.TrimSpace(*body.Role)
+				if role == "" {
+					return errutil.Invalid("String must contain at least 1 character(s)", "role")
+				}
+				body.Role = &role
+			}
+			return nil
+		},
+		Handler: func(ctx context.Context, req *updateIdentityReq) (*updateIdentityRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			in := service.UpdateIdentityInput{Name: req.Body.Name, Role: req.Body.Role, HasDeleteProtection: req.Body.HasDeleteProtection}
+			if req.Body.Metadata != nil {
+				if in.Metadata, err = parseMetadata(req.Body.Metadata); err != nil {
+					return nil, err
+				}
+			}
+			updated, err := h.identities.Update(ctx, actor, req.IdentityID, in)
+			if err != nil {
+				return nil, err
+			}
+			identity := toIdentity(updated.Identity)
+			identity.OrgID = actor.OrgID.String()
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
+				Type: auditlog.EventTypeUpdateIdentity,
+				Metadata: auditlog.UpdateIdentityEventMetadata{
+					IdentityID: identity.ID, Name: &identity.Name, HasDeleteProtection: &identity.HasDeleteProtection,
+				},
+			}})
+			h.telemetry.Record(ctx, "Machine Identity Updated", identity.OrgID, map[string]any{
+				"identityId": identity.ID, "orgId": identity.OrgID, "name": identity.Name, "hasDeleteProtection": identity.HasDeleteProtection,
+			})
+			return &updateIdentityRes{Identity: updatedIdentity{Identity: identity, Metadata: toIdentityMetadata(updated.Metadata)}}, nil
+		},
+	})
+
+	route.Register(r, route.Route[deleteIdentityReq, identityRes]{
+		Method: http.MethodDelete, Path: "/{identityId}",
+		OperationID: "deleteMachineIdentity", Tags: tags, Description: "Delete machine identity",
+		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
+		Handler: func(ctx context.Context, req *deleteIdentityReq) (*identityRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			deleted, err := h.identities.Delete(ctx, actor, req.IdentityID)
+			if err != nil {
+				return nil, err
+			}
+			identity := toIdentity(deleted)
+			identity.OrgID = actor.OrgID.String()
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
+				Type:     auditlog.EventTypeDeleteIdentity,
+				Metadata: auditlog.DeleteIdentityEventMetadata{IdentityID: identity.ID},
+			}})
+			h.telemetry.Record(ctx, "Machine Identity Deleted", identity.OrgID, map[string]any{"identityId": identity.ID, "orgId": identity.OrgID})
+			return &identityRes{Identity: identity}, nil
 		},
 	})
 

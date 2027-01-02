@@ -31,6 +31,9 @@ type IdentityRoleGrants interface {
 	ResolveOrgRole(ctx context.Context, orgID, slug string) (customRoleID *string, err error)
 	// AssertCanGrant refuses with the message unless the actor may give the role to an identity.
 	AssertCanGrant(ctx context.Context, actor *auth.Identity, role, message string) error
+	// AssertCanManageIdentityOf refuses changing the role of an identity linked from the root org unless the
+	// actor may link identities there.
+	AssertCanManageIdentityOf(ctx context.Context, actor *auth.Identity, identityOrgID string) error
 	// CustomRolesAllowed reports the plan's RBAC feature.
 	CustomRolesAllowed(ctx context.Context, orgID string) bool
 }
@@ -41,11 +44,14 @@ type IdentitySeats interface {
 	AssertRoomIn(ctx context.Context, tx *pgtx.Tx, orgID string) error
 	// Sync reports the new seat count after the identity is committed.
 	Sync(ctx context.Context, orgID string)
+	// SyncAll reports the seat count and every meter after an identity is deleted.
+	SyncAll(ctx context.Context, orgID string)
 }
 
 // IdentityMembershipWriter writes what Access Control owns about an identity, in the identity's transaction.
 type IdentityMembershipWriter interface {
 	AddOrgMemberIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID, role string, customRoleID *string) error
+	ChangeOrgRoleIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID, role string, customRoleID *string) error
 	ReplaceMetadataIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID string, metadata []MetadataEntry) ([]IdentityMetadata, error)
 }
 

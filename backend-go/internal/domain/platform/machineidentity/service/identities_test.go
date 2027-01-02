@@ -46,13 +46,14 @@ func (f *fakeOrgIdentityAccess) FindIdentityRootOrg(context.Context, string) (*s
 
 // fakeIdentityWrites stands in for Access Control's membership writes, the role checks and the seat limit.
 type fakeIdentityWrites struct {
-	customRoles map[string]string
-	rbac        bool
-	cannotGrant bool
-	full        bool
-	members     map[string]string
-	metadata    map[string][]service.MetadataEntry
-	synced      int
+	customRoles   map[string]string
+	rbac          bool
+	cannotGrant   bool
+	full          bool
+	members       map[string]string
+	metadata      map[string][]service.MetadataEntry
+	synced        int
+	alertsDeleted []string
 }
 
 func (f *fakeIdentityWrites) ResolveOrgRole(_ context.Context, _, slug string) (*string, error) {
@@ -81,7 +82,22 @@ func (f *fakeIdentityWrites) AssertRoomIn(context.Context, *pgtx.Tx, string) err
 	return nil
 }
 
-func (f *fakeIdentityWrites) Sync(context.Context, string) { f.synced++ }
+func (f *fakeIdentityWrites) Sync(context.Context, string)    { f.synced++ }
+func (f *fakeIdentityWrites) SyncAll(context.Context, string) { f.synced++ }
+
+func (f *fakeIdentityWrites) AssertCanManageIdentityOf(context.Context, *auth.Identity, string) error {
+	return nil
+}
+
+func (f *fakeIdentityWrites) DeleteForIdentityIn(_ context.Context, _ *pgtx.Tx, identityID string) error {
+	f.alertsDeleted = append(f.alertsDeleted, identityID)
+	return nil
+}
+
+func (f *fakeIdentityWrites) ChangeOrgRoleIn(_ context.Context, _ *pgtx.Tx, _, identityID, role string, _ *string) error {
+	f.members[identityID] = role
+	return nil
+}
 
 func (f *fakeIdentityWrites) AddOrgMemberIn(_ context.Context, _ *pgtx.Tx, _, identityID, role string, _ *string) error {
 	f.members[identityID] = role
@@ -115,7 +131,7 @@ func newIdentitiesHarness(t *testing.T) *identitiesHarness {
 	stores := service.Stores{Identities: h.identities, AccessTokens: h.tokens, Revocations: h.revocations}
 	th.svc = service.NewIdentities(service.IdentitiesDeps{
 		Identities: h.identities, Memberships: h.memberships, Access: th.access, Admins: th.access, RootOrgs: th.access,
-		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes,
+		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes, Alerts: th.writes,
 		AccessTokens: h.accessToken, Now: func() time.Time { return h.now },
 		Tx: pgtx.NewInMemoryRunner(stores, func() func() {
 			restoreIdentities, restoreRevocations := h.identities.Snapshot(), h.revocations.Snapshot()
@@ -319,4 +335,104 @@ func TestIdentitiesCreate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIdentitiesUpdate(t *testing.T) {
+	name, role, on, off := "renamed", "admin", true, false
+
+	t.Run("renames, protects, changes the role and replaces metadata", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		updated, err := th.svc.Update(t.Context(), th.actor, th.identity.ID(), service.UpdateIdentityInput{
+			Name: &name, Role: &role, HasDeleteProtection: &on, Metadata: []service.MetadataEntry{{Key: "k", Value: "v"}},
+		})
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if updated.Identity.Name() != "renamed" || !updated.Identity.HasDeleteProtection() || len(updated.Metadata) != 1 {
+			t.Errorf("updated = %+v, metadata %v", updated.Identity.Record(), updated.Metadata)
+		}
+		if th.writes.members[th.identity.ID()] != "admin" {
+			t.Errorf("org role = %q, want admin", th.writes.members[th.identity.ID()])
+		}
+	})
+
+	t.Run("hasDeleteProtection false alone changes nothing", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		if _, err := th.svc.Update(t.Context(), th.actor, th.identity.ID(), service.UpdateIdentityInput{HasDeleteProtection: &on}); err != nil {
+			t.Fatalf("protect: %v", err)
+		}
+		updated, err := th.svc.Update(t.Context(), th.actor, th.identity.ID(), service.UpdateIdentityInput{HasDeleteProtection: &off})
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if !updated.Identity.HasDeleteProtection() {
+			t.Error("delete protection was turned off by hasDeleteProtection:false alone")
+		}
+	})
+
+	rejections := []struct {
+		name    string
+		arrange func(th *identitiesHarness)
+		status  int
+	}{
+		{"the actor lacks the edit permission", func(th *identitiesHarness) { th.access.denied = true }, http.StatusForbidden},
+		{"a role the actor may not grant", func(th *identitiesHarness) { th.writes.cannotGrant = true }, http.StatusForbidden},
+		{"a more privileged identity", func(th *identitiesHarness) { th.access.outranked = true }, http.StatusForbidden},
+	}
+	for _, tc := range rejections {
+		t.Run(tc.name, func(t *testing.T) {
+			th := newIdentitiesHarness(t)
+			tc.arrange(th)
+			_, err := th.svc.Update(t.Context(), th.actor, th.identity.ID(), service.UpdateIdentityInput{Name: &name, Role: &role})
+			var appErr *errutil.Error
+			if !errors.As(err, &appErr) || appErr.Status != tc.status {
+				t.Fatalf("err = %v, want status %d", err, tc.status)
+			}
+			stored, _ := th.identities.FindByID(t.Context(), th.identity.ID())
+			if stored.Name() == "renamed" || len(th.writes.members) != 0 {
+				t.Errorf("a refused update changed the identity: %q, %v", stored.Name(), th.writes.members)
+			}
+		})
+	}
+}
+
+func TestIdentitiesDelete(t *testing.T) {
+	t.Run("deletes the identity, its alerts and refuses its tokens", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		if _, err := th.svc.Delete(t.Context(), th.actor, th.identity.ID()); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+		if stored, _ := th.identities.FindByID(t.Context(), th.identity.ID()); stored != nil {
+			t.Error("the identity is still stored")
+		}
+		if len(th.writes.alertsDeleted) != 1 || th.writes.synced != 1 {
+			t.Errorf("alerts deleted = %v, seat syncs = %d", th.writes.alertsDeleted, th.writes.synced)
+		}
+	})
+
+	t.Run("refuses a delete-protected identity", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		on := true
+		if _, err := th.svc.Update(t.Context(), th.actor, th.identity.ID(), service.UpdateIdentityInput{HasDeleteProtection: &on}); err != nil {
+			t.Fatalf("protect: %v", err)
+		}
+		_, err := th.svc.Delete(t.Context(), th.actor, th.identity.ID())
+		var appErr *errutil.Error
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusBadRequest {
+			t.Fatalf("err = %v, want 400", err)
+		}
+		if stored, _ := th.identities.FindByID(t.Context(), th.identity.ID()); stored == nil {
+			t.Error("a refused delete removed the identity")
+		}
+	})
+
+	t.Run("an unknown identity is not found before the permission check", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		th.access.denied = true
+		_, err := th.svc.Delete(t.Context(), th.actor, uuid.NewString())
+		var appErr *errutil.Error
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusNotFound {
+			t.Fatalf("err = %v, want 404", err)
+		}
+	})
 }

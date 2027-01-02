@@ -21,15 +21,16 @@ import (
 type IdentityAction string
 
 const (
-	IdentityActionRead        IdentityAction = "read"
-	IdentityActionCreate      IdentityAction = "create"
-	IdentityActionEdit        IdentityAction = "edit"
-	IdentityActionDelete      IdentityAction = "delete"
-	IdentityActionEditAuth    IdentityAction = "edit-auth"
-	IdentityActionRevokeAuth  IdentityAction = "revoke-auth"
-	IdentityActionCreateToken IdentityAction = "create-token"
-	IdentityActionGetToken    IdentityAction = "get-token"
-	IdentityActionDeleteToken IdentityAction = "delete-token"
+	IdentityActionRead            IdentityAction = "read"
+	IdentityActionCreate          IdentityAction = "create"
+	IdentityActionEdit            IdentityAction = "edit"
+	IdentityActionDelete          IdentityAction = "delete"
+	IdentityActionGrantPrivileges IdentityAction = "grant-privileges"
+	IdentityActionEditAuth        IdentityAction = "edit-auth"
+	IdentityActionRevokeAuth      IdentityAction = "revoke-auth"
+	IdentityActionCreateToken     IdentityAction = "create-token"
+	IdentityActionGetToken        IdentityAction = "get-token"
+	IdentityActionDeleteToken     IdentityAction = "delete-token"
 )
 
 // IdentityPermissions checks the actor's permission on an identity: at the

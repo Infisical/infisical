@@ -37,6 +37,8 @@ TOKEN=$(echo "$bootstrap" | field identity.credentials.token)
 ORG_ID=$(echo "$bootstrap" | field organization.id)
 IDENTITY_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-token-auth\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
 BARE_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-bare\",\"organizationId\":\"$ORG_ID\",\"role\":\"no-access\"}" | field identity.id)
+DELETE_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-delete\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
+PROTECTED_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-protected\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\",\"hasDeleteProtection\":true}" | field identity.id)
 SELF_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-self\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
 call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID" '{}' >/dev/null
 SELF_TOKEN=$(call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID/tokens" '{}' | field accessToken)
@@ -183,5 +185,27 @@ step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\"}"
 step POST "$ids" "{\"name\":\" parity-created-full \",\"organizationId\":\"$ORG_ID\",\"role\":\"admin\",\"hasDeleteProtection\":true,\"isDisabled\":true,\"metadata\":[{\"key\":\" team \",\"value\":\"infra\"}]}"
 TOKEN=
 step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\"}"
+
+# Identity update and delete.
+TOKEN=$ADMIN_TOKEN
+step PATCH "$ids/$MISSING" '{"name":"x"}'
+step PATCH "$ids/$DELETE_ID" '{"role":""}'
+step PATCH "$ids/$DELETE_ID" '{"role":"no-such-role"}'
+step PATCH "$ids/$DELETE_ID" '{"metadata":[{"key":"k","value":""}]}'
+step PATCH "$ids/$DELETE_ID" '{}'
+step PATCH "$ids/$DELETE_ID" '{"name":" parity-renamed ","role":"admin","hasDeleteProtection":true,"metadata":[{"key":"team","value":"infra"}]}'
+step PATCH "$ids/$DELETE_ID" '{"hasDeleteProtection":false}'
+step DELETE "$ids/$DELETE_ID"
+step PATCH "$ids/$DELETE_ID" '{"name":"parity-delete","hasDeleteProtection":false,"role":"member","metadata":[]}'
+step PATCH "$ids/$DELETE_ID" '{"name":""}'
+TOKEN=
+step PATCH "$ids/$DELETE_ID" '{"name":"x"}'
+step DELETE "$ids/$DELETE_ID"
+TOKEN=$ADMIN_TOKEN
+step DELETE "$ids/$MISSING"
+step DELETE "$ids/$PROTECTED_ID"
+step DELETE "$ids/$DELETE_ID"
+step DELETE "$ids/$DELETE_ID"
+step PATCH "$ids/$DELETE_ID" '{"name":"x"}'
 
 curl -s "$PROXY/__shadow/summary"

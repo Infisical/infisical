@@ -156,3 +156,56 @@ func (m identityMembershipWriter) ReplaceMetadataIn(ctx context.Context, tx *pgt
 	})
 	return stored, err
 }
+
+// AssertCanManageIdentityOf passes an identity the actor's org owns. One linked from the root org needs the
+// actor's root org permission, which is not ported.
+func (g identityRoleGrants) AssertCanManageIdentityOf(_ context.Context, actor *auth.Identity, identityOrgID string) error {
+	if identityOrgID == actor.OrgID.String() {
+		return nil
+	}
+	return errutil.NotImplemented("Changing the role of an identity linked from a parent organization is not available yet")
+}
+
+func (s identitySeats) SyncAll(ctx context.Context, orgID string) {
+	metering := Resolve[*licenseservice.Metering](s.w, licenseMeteringName)
+	metering.SyncSeats(ctx, orgID)
+	metering.EmitAll(ctx, orgID)
+}
+
+func (m identityMembershipWriter) ChangeOrgRoleIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID, role string, customRoleID *string) error {
+	return m.tx.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		storedRole := role
+		if customRoleID != nil {
+			storedRole = "custom"
+		}
+		_, err := c.Writer().Exec(ctx, `
+			WITH membership AS (
+				SELECT id FROM memberships
+				WHERE scope = 'organization' AND "actorIdentityId" = @identityId::uuid AND "scopeOrgId" = @orgId::uuid
+			), removed AS (
+				DELETE FROM membership_roles WHERE "membershipId" IN (SELECT id FROM membership)
+			)
+			INSERT INTO membership_roles (role, "customRoleId", "membershipId")
+			SELECT @role, @customRoleId::uuid, id FROM membership`,
+			pgx.NamedArgs{"identityId": identityID, "orgId": orgID, "role": storedRole, "customRoleId": customRoleID})
+		if err != nil {
+			return errutil.DatabaseErr("Change identity org role").WithErr(err)
+		}
+		return nil
+	})
+}
+
+// identityAlerts deletes the alerts on a deleted identity's authentication events.
+// TODO(port): alerting — replace with its lifecycle service (deleteAlertsForDeletedResource).
+type identityAlerts struct{ writer identityMembershipWriter }
+
+func (a identityAlerts) DeleteForIdentityIn(ctx context.Context, tx *pgtx.Tx, identityID string) error {
+	return a.writer.tx.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		_, err := c.Writer().Exec(ctx, `DELETE FROM alerts WHERE "resourceType" = 'identity.authentication' AND "resourceId" = @identityId`,
+			pgx.NamedArgs{"identityId": identityID})
+		if err != nil {
+			return errutil.DatabaseErr("Delete identity alerts").WithErr(err)
+		}
+		return nil
+	})
+}
