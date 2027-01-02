@@ -63,7 +63,7 @@ func assertOrgRole(ctx context.Context, permissions *permission.Service, actor *
 			actor.OrgID, actor.Actor)
 	}
 	if !orgRolesCan(roles, action, subject) {
-		return auditlog.Denied(errutil.PermissionDenied(action, subject, nil), auditlog.Denial{Action: action, Subject: subject})
+		return auditlog.Denied(errutil.PermissionDenied(action, subject, []any{}), auditlog.Denial{Action: action, Subject: subject})
 	}
 	return nil
 }

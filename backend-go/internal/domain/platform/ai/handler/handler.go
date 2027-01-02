@@ -90,7 +90,7 @@ func updateInput(req *putReq) (service.UpdateInput, error) {
 	var missing []errutil.Issue
 	for _, field := range []string{"connectionId", "model"} {
 		if _, ok := req.Body.fields[field]; !ok {
-			missing = append(missing, errutil.Issue{Code: "invalid_type", Message: "Required", Path: []any{field}})
+			missing = append(missing, errutil.Issue{Code: "invalid_type", Expected: "string", Received: "undefined", Message: "Required", Path: []any{field}})
 		}
 	}
 	if len(missing) != 0 {

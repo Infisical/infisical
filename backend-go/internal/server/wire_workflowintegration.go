@@ -167,7 +167,7 @@ func (p workflowOrgPermission) AssertSettings(ctx context.Context, actor *auth.I
 		return err
 	}
 	if _, delegated := actor.DelegatedOAuthScopes(); delegated {
-		return audit.Denied(errutil.PermissionDenied(string(action), subject, nil), audit.Denial{Action: string(action), Subject: subject})
+		return audit.Denied(errutil.PermissionDenied(string(action), subject, []any{}), audit.Denial{Action: string(action), Subject: subject})
 	}
 	return nil
 }

@@ -318,7 +318,9 @@ func TestOrgAiModel(t *testing.T) {
 	cases := map[string]func(w *world){
 		"a connection that is not Anthropic": func(w *world) { w.connections.ByID[connectionID].App = "github" },
 		"another org's connection":           func(w *world) { w.connections.ByID[connectionID].OrgID = "other" },
-		"no model chosen":                    func(w *world) { w.organizations.Settings[orgID.String()] = &models.Settings{ConnectionID: connectionID} },
+		"no model chosen": func(w *world) {
+			w.organizations.Settings[orgID.String()] = &models.Settings{ConnectionID: connectionID}
+		},
 	}
 	for name, arrange := range cases {
 		w := newWorld()

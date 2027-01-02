@@ -89,13 +89,15 @@ func (s *Service) prepareCreate(ctx context.Context, actor *auth.Identity, in *C
 	}
 	return plan, p, cipher, nil
 }
+const groupedEmailNotAllowed = "This alert type sends a separate email to each recipient. Remove sendOneEmailToAllRecipients from the email channel config."
+
 func assertGroupedAllowed(p *Provider, channels []ChannelInput) error {
 	if p.AllowsOneEmailToAllRecipients {
 		return nil
 	}
 	for _, ch := range channels {
 		if grouped(ch.Type, ch.Config) {
-			return errutil.BadRequest("This alert type doesn't support sending one email to all recipients")
+			return errutil.BadRequest(groupedEmailNotAllowed)
 		}
 	}
 	return nil
@@ -218,7 +220,7 @@ func (s *Service) prepareUpdate(ctx context.Context, actor *auth.Identity, a *mo
 		c := &in.Channels[i]
 		if old := byID[c.ID]; old != nil {
 			if c.Type == "" && grouped(old.Record().Type, c.Config) && !p.AllowsOneEmailToAllRecipients {
-				return nil, nil, errutil.BadRequest("This alert type doesn't support sending one email to all recipients")
+				return nil, nil, errutil.BadRequest(groupedEmailNotAllowed)
 			}
 			change, err := s.changeChannel(ctx, c, old, scope)
 			if err != nil {

@@ -19,7 +19,7 @@ type recipient struct {
 type channel struct {
 	ID         string             `json:"id,omitempty" validate:"omitempty,uuid"`
 	Name       string             `json:"name" validate:"required,max=255"`
-	Type       models.ChannelType `json:"channelType" validate:"required,oneof=email slack slack-app microsoft-teams pagerduty incident-io webhook"`
+	Type       models.ChannelType `json:"channelType" validate:"required,oneof=email slack slack-app webhook pagerduty microsoft-teams incident-io"`
 	Enabled    *bool              `json:"enabled,omitempty"`
 	Config     json.RawMessage    `json:"config,omitempty"`
 	Recipients []recipient        `json:"recipients,omitempty"`
@@ -28,10 +28,10 @@ type createReq struct {
 	Body struct {
 		Name         string          `json:"name" validate:"required,max=255"`
 		Description  json.RawMessage `json:"description,omitempty"`
-		ResourceType string          `json:"resourceType"`
+		ResourceType string          `json:"resourceType" validate:"required"`
 		ResourceID   *string         `json:"resourceId,omitempty" validate:"omitempty,uuid"`
 		ProjectID    *string         `json:"projectId,omitempty"`
-		EventType    string          `json:"eventType"`
+		EventType    string          `json:"eventType" validate:"required"`
 		Condition    json.RawMessage `json:"condition,omitempty"`
 		Enabled      *bool           `json:"enabled,omitempty"`
 		Channels     []channel       `json:"channels" validate:"required,min=1,max=10,dive"`
@@ -61,12 +61,12 @@ type countReq struct {
 }
 type testReq struct {
 	Body struct {
-		ResourceType string             `json:"resourceType"`
+		ResourceType string             `json:"resourceType" validate:"required"`
 		ResourceID   *string            `json:"resourceId,omitempty" validate:"omitempty,uuid"`
 		ProjectID    *string            `json:"projectId,omitempty"`
 		AlertID      string             `json:"alertId,omitempty" validate:"omitempty,uuid"`
 		ChannelID    string             `json:"channelId,omitempty" validate:"omitempty,uuid"`
-		Type         models.ChannelType `json:"channelType" validate:"required,oneof=email slack slack-app microsoft-teams pagerduty incident-io webhook"`
+		Type         models.ChannelType `json:"channelType" validate:"required,oneof=email slack slack-app webhook pagerduty microsoft-teams incident-io"`
 		Config       json.RawMessage    `json:"config,omitempty"`
 		Recipients   []recipient        `json:"recipients,omitempty"`
 		Description  json.RawMessage    `json:"description,omitempty"`

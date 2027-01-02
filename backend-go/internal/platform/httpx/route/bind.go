@@ -280,9 +280,14 @@ func validateStruct(in any) error {
 		}
 		ns = strings.TrimPrefix(ns, "body.")
 		code, msg := "custom", "Invalid value ("+fe.Tag()+")"
+		var expected, received string
 		switch fe.Tag() {
 		case "required":
 			code, msg = "invalid_type", "Required"
+			expected, received = jsonTypeName(fe.Type()), "undefined"
+			if values := oneofValues(reflect.TypeOf(in), fe.StructNamespace()); values != nil {
+				expected = "'" + strings.Join(values, "' | '") + "'"
+			}
 		case "min", "gte", "gt":
 			code, msg = "too_small", "Must be at least "+fe.Param()
 		case "max", "lte", "lt":
@@ -290,7 +295,7 @@ func validateStruct(in any) error {
 		case "oneof":
 			code, msg = "invalid_enum_value", "Expected one of: "+fe.Param()
 		}
-		issues = append(issues, errutil.Issue{Code: code, Message: msg, Path: splitPath(ns)})
+		issues = append(issues, errutil.Issue{Code: code, Expected: expected, Received: received, Message: msg, Path: splitPath(ns)})
 	}
 	return &errutil.ValidationError{Issues: issues}
 }
@@ -314,6 +319,33 @@ func splitPath(s string) []any {
 		}
 	}
 	return path
+}
+
+// oneofValues returns the oneof= values declared on the field at a validator struct namespace, so a
+// missing enum field reports the allowed values as Zod's nativeEnum does.
+func oneofValues(t reflect.Type, structNS string) []string {
+	parts := strings.Split(structNS, ".")
+	var field reflect.StructField
+	for _, part := range parts[1:] {
+		name, _, _ := strings.Cut(part, "[")
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct {
+			return nil
+		}
+		f, ok := t.FieldByName(name)
+		if !ok {
+			return nil
+		}
+		field, t = f, f.Type
+	}
+	for rule := range strings.SplitSeq(field.Tag.Get("validate"), ",") {
+		if values, ok := strings.CutPrefix(rule, "oneof="); ok {
+			return strings.Fields(values)
+		}
+	}
+	return nil
 }
 
 func jsonTypeName(t reflect.Type) string {

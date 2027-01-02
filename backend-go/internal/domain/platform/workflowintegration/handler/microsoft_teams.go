@@ -61,7 +61,7 @@ type completeTeamsReq struct {
 	Body struct {
 		RedirectURI *string `json:"redirectUri" validate:"required"`
 		TenantID    string  `json:"tenantId" validate:"required,uuid"`
-		Slug        string  `json:"slug"`
+		Slug        string  `json:"slug" validate:"required"`
 		Description *string `json:"description" validate:"omitempty,max=255"`
 		Code        *string `json:"code" validate:"required"`
 	}
