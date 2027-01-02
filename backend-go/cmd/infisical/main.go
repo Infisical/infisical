@@ -165,19 +165,11 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	}
 
 	welcome := bootstrap.Check(ctx, &bootstrap.CheckOptions{
-		Out:    os.Stdout,
-		Logger: logger,
-		DB:     db.Primary(),
-		Redis:  redisPinger{redisClient},
-		VerifySMTP: func(ctx context.Context) error {
-			return bootstrap.VerifySMTP(ctx, &bootstrap.SMTPSettings{
-				Host: cfg.SMTPHost, Port: cfg.SMTPPort,
-				Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
-				IgnoreTLS: cfg.SMTPIgnoreTLS, RequireTLS: cfg.SMTPRequireTLS,
-				TLSRejectUnauthorized: cfg.SMTPTLSRejectUnauthorized,
-				CustomCACert:          cfg.SMTPCustomCACert,
-			})
-		},
+		Out:               os.Stdout,
+		Logger:            logger,
+		DB:                db.Primary(),
+		Redis:             redisPinger{redisClient},
+		VerifySMTP:        srv.VerifySMTP,
 		DevelopmentMode:   cfg.IsDevelopmentMode,
 		RedisSentinelMode: cfg.IsRedisSentinelMode,
 		SMTPHost:          cfg.SMTPHost,

@@ -6,14 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	"github.com/infisical/api/internal/services/kms"
 )
 
 // Mailer is the name other domains Resolve to send email (mail.Mailer).
@@ -24,17 +22,15 @@ func init() {
 		Name: Mailer,
 		Build: func(ctx context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
-			// TODO(port): config-env. SMTP_HELO_HOST and SMTP_OAUTH_* move to config.Config, with
-			// this validation, once that unit lands; until then they are read here.
 			env := mail.Env{
 				Username: cfg.SMTPUsername,
 				Password: cfg.SMTPPassword,
 				OAuth: mail.OAuthConfig{
-					TokenURL:     trimmedEnv("SMTP_OAUTH_TOKEN_URL"),
-					ClientID:     trimmedEnv("SMTP_OAUTH_CLIENT_ID"),
-					ClientSecret: trimmedEnv("SMTP_OAUTH_CLIENT_SECRET"),
-					Scope:        trimmedEnv("SMTP_OAUTH_SCOPE"),
-					RefreshToken: trimmedEnv("SMTP_OAUTH_REFRESH_TOKEN"),
+					TokenURL:     cfg.SMTPOAuthTokenURL,
+					ClientID:     cfg.SMTPOAuthClientID,
+					ClientSecret: cfg.SMTPOAuthClientSecret,
+					Scope:        cfg.SMTPOAuthScope,
+					RefreshToken: cfg.SMTPOAuthRefreshToken,
 				},
 			}
 			if err := env.Validate(); err != nil {
@@ -44,7 +40,7 @@ func init() {
 			smtp := mail.Config{
 				Host:                  cfg.SMTPHost,
 				Port:                  cfg.SMTPPort,
-				HeloHost:              trimmedEnv("SMTP_HELO_HOST"),
+				HeloHost:              cfg.SMTPHeloHost,
 				Username:              cfg.SMTPUsername,
 				Password:              cfg.SMTPPassword,
 				FromName:              cfg.SMTPFromName,
@@ -71,8 +67,7 @@ func init() {
 				refreshTokens := mail.NewRefreshTokenStore(w.Logger, mail.RefreshTokenStoreDeps{
 					Records: mail.NewPostgresRefreshTokens(pgtx.PoolConn(w.Infra.DB)),
 					Lock:    lock,
-					// TODO(port): kms-core. Resolve the root key that unit provides instead of the legacy KMS service.
-					Cipher: legacyRootKeyCipher{w.Services.Platform.KMS},
+					Cipher:  lazyRootKeyCipher{w},
 				})
 				smtp.OAuth = mail.NewOAuthTokens(&env.OAuth, refreshTokens)
 			}
@@ -115,16 +110,13 @@ func (l *keyStoreLock) Unlock(ctx context.Context, key string) error {
 	return err
 }
 
-type legacyRootKeyCipher struct{ kms *kms.Service }
+// lazyRootKeyCipher resolves the KMS root keys on use: Build order is undefined.
+type lazyRootKeyCipher struct{ w *Wiring }
 
-func (c legacyRootKeyCipher) Encrypt(plaintext []byte) ([]byte, error) {
-	return c.kms.EncryptWithRootKey(plaintext)
+func (c lazyRootKeyCipher) Encrypt(plaintext []byte) ([]byte, error) {
+	return Resolve[*kmsservice.RootKeys](c.w, KmsCoreRootKeys).Encrypt(plaintext)
 }
 
-func (c legacyRootKeyCipher) Decrypt(ciphertext []byte) ([]byte, error) {
-	return c.kms.DecryptWithRootKey(ciphertext)
+func (c lazyRootKeyCipher) Decrypt(ciphertext []byte) ([]byte, error) {
+	return Resolve[*kmsservice.RootKeys](c.w, KmsCoreRootKeys).Decrypt(ciphertext)
 }
-
-// trimmedEnv reads a variable the way the TS env schema does: surrounding space is dropped and a
-// blank value counts as unset.
-func trimmedEnv(key string) string { return strings.TrimSpace(os.Getenv(key)) }

@@ -62,7 +62,7 @@ func Resolve[T any](w *Wiring, name string) T {
 	return svc
 }
 
-func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*route.Spec, error) {
+func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*Wiring, error) {
 	spec := route.NewSpec()
 	spec.Full = isOpenAPIFullSpec(infra.Config.NodeEnv)
 	spec.DocumentHiddenRoutes = infra.Config.IsDevelopmentMode
@@ -90,7 +90,7 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 	if err := swaggerui.Mount(mux, "/api/docs"); err != nil {
 		return nil, err
 	}
-	return spec, nil
+	return w, nil
 }
 
 func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices, limiter *ratelimit.Limiter) *route.Hooks {

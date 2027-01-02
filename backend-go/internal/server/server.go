@@ -17,6 +17,7 @@ import (
 	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/httpx"
 	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/server/api"
 )
@@ -27,6 +28,7 @@ type Server struct {
 	config   *config.Config
 	logger   *slog.Logger
 	router   http.Handler
+	wiring   *Wiring
 
 	trustedProxies []netip.Prefix
 	writeError     func(http.ResponseWriter, *http.Request, error)
@@ -67,7 +69,8 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
 	api.RegisterSecretManagerRoutes(router, logger, services.Platform, services.SecretManager)
-	if _, err := registerDomainRoutes(ctx, router, logger, infra, services); err != nil {
+	wiring, err := registerDomainRoutes(ctx, router, logger, infra, services)
+	if err != nil {
 		return nil, err
 	}
 
@@ -81,6 +84,7 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		config:   cfg,
 		logger:   logger,
 		router:   handler,
+		wiring:   wiring,
 
 		trustedProxies: trustedProxies,
 		writeError:     writeError,
@@ -175,4 +179,9 @@ func (s *Server) buildCORSConfig() *middlewares.CORSConfig {
 		}
 	}
 	return cfg
+}
+
+// VerifySMTP reports whether the SMTP server accepts a connection with the configured settings.
+func (s *Server) VerifySMTP(ctx context.Context) bool {
+	return Resolve[mail.Mailer](s.wiring, Mailer).Verify(ctx)
 }

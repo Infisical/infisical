@@ -24,8 +24,8 @@ type CheckOptions struct {
 	Logger *slog.Logger
 	DB     *pgxpool.Pool
 	Redis  Pinger
-	// VerifySMTP connects and authenticates to the configured SMTP server.
-	VerifySMTP func(ctx context.Context) error
+	// VerifySMTP reports whether the configured SMTP server accepts a connection, logging why not.
+	VerifySMTP func(ctx context.Context) bool
 
 	DevelopmentMode   bool
 	RedisSentinelMode bool
@@ -51,8 +51,7 @@ func Check(ctx context.Context, opts *CheckOptions) (welcome func(ctx context.Co
 
 	say("Checking configurations...")
 	say("Testing smtp connection")
-	if err := opts.VerifySMTP(ctx); err != nil {
-		opts.Logger.ErrorContext(ctx, "SMTP error", slog.Any("error", err))
+	if !opts.VerifySMTP(ctx) {
 		say("SMTP - Failed to connect to %s:%d", opts.SMTPHost, opts.SMTPPort)
 	} else {
 		say("SMTP - Verified connection to %s:%d", opts.SMTPHost, opts.SMTPPort)

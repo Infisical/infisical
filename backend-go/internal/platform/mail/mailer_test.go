@@ -167,6 +167,13 @@ func TestVerify(t *testing.T) {
 	}
 }
 
+func TestVerify_RequireTLSWithoutSTARTTLS(t *testing.T) {
+	server := startSMTPServer(t)
+	if newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), RequireTLS: true}).Verify(t.Context()) {
+		t.Fatal("verified without TLS")
+	}
+}
+
 // tokenSource hands out at-1, at-2, ... and counts the fetches.
 type tokenSource struct {
 	tokens []string
