@@ -18,7 +18,7 @@ func (h *harness) session(client *models.Client) service.Session {
 func (h *harness) key(key kmsmodels.KmsKeyDetails) *kmsmodels.KmsKeyDetails {
 	key.ProjectID = &h.projectID
 	key.OrgID = h.actor.OrgID
-	return h.keys.add(&key)
+	return h.keys.Add(&key)
 }
 
 func TestOperationsNeedProxyAccessAndClientPermission(t *testing.T) {
@@ -26,7 +26,7 @@ func TestOperationsNeedProxyAccessAndClientPermission(t *testing.T) {
 	ctx := t.Context()
 	none := h.session(h.client(t))
 	key := h.key(kmsmodels.KmsKeyDetails{Name: "k", IsDisabled: true})
-	keysBefore := len(h.keys.keys)
+	keysBefore := len(h.keys.Keys)
 
 	calls := map[string]func(session service.Session) error{
 		"create": func(s service.Session) error { _, err := h.svc.KmipCreate(ctx, h.actor, s, "aes-256-gcm"); return err },
@@ -50,13 +50,13 @@ func TestOperationsNeedProxyAccessAndClientPermission(t *testing.T) {
 		wantErr(t, call(service.Session{ProjectID: h.projectID, ClientID: uuid.New()}), 403, "Client does not have sufficient permission to perform KMIP "+label)
 	}
 	all := h.session(h.client(t, models.Permissions...))
-	h.permission.noProxy = true
+	h.permission.NoProxy = true
 	for label, call := range calls {
 		if err := call(all); err == nil || err.Error() == "" {
 			t.Fatalf("%s must need the organization's KMIP proxy permission", label)
 		}
 	}
-	if len(h.keys.keys) != keysBefore || len(h.metrics.recorded) != 0 {
+	if len(h.keys.Keys) != keysBefore || len(h.metrics.Recorded) != 0 {
 		t.Fatal("refused operations must change no key and record no metric")
 	}
 
@@ -95,13 +95,13 @@ func TestKmipLifecycle(t *testing.T) {
 	_, err = h.svc.KmipActivate(ctx, h.actor, session, created.ID)
 	wantErr(t, err, 400, "Key with ID "+created.ID.String()+" is revoked and cannot be activated again")
 
-	h.keys.keys[created.ID].HasDeleteProtection = true
+	h.keys.Keys[created.ID].HasDeleteProtection = true
 	_, err = h.svc.KmipDestroy(ctx, h.actor, session, created.ID)
 	wantErr(t, err, 400, "Key with ID "+created.ID.String()+" has delete protection enabled. Disable delete protection on the key before destroying it.")
-	if _, kept := h.keys.keys[created.ID]; !kept {
+	if _, kept := h.keys.Keys[created.ID]; !kept {
 		t.Fatal("a protected key must survive destroy")
 	}
-	h.keys.keys[created.ID].HasDeleteProtection = false
+	h.keys.Keys[created.ID].HasDeleteProtection = false
 	if destroyed, err := h.svc.KmipDestroy(ctx, h.actor, session, created.ID); err != nil || destroyed.ID != created.ID {
 		t.Fatalf("destroy: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestKmipLifecycle(t *testing.T) {
 	wantErr(t, err, 404, "Key with ID "+created.ID.String()+" not found")
 
 	var recorded []service.OperationType
-	for _, metric := range h.metrics.recorded {
+	for _, metric := range h.metrics.Recorded {
 		if metric.OrgID != h.actor.OrgID || metric.ProjectID != h.projectID || metric.ClientID != session.ClientID || metric.ObjectID != created.ID.String() {
 			t.Fatalf("metric: %+v", metric)
 		}
@@ -134,7 +134,7 @@ func TestKmipRefusesReservedExternalAndForeignKeys(t *testing.T) {
 	reserved := h.key(kmsmodels.KmsKeyDetails{Name: "reserved", IsReserved: true, IsDisabled: true})
 	external := h.key(kmsmodels.KmsKeyDetails{Name: "external", IsExternal: true, IsDisabled: true})
 	otherProject := "other"
-	foreign := h.keys.add(&kmsmodels.KmsKeyDetails{Name: "foreign", ProjectID: &otherProject})
+	foreign := h.keys.Add(&kmsmodels.KmsKeyDetails{Name: "foreign", ProjectID: &otherProject})
 
 	_, err := h.svc.KmipGet(ctx, h.actor, session, reserved.ID)
 	wantErr(t, err, 400, "Cannot get reserved keys")
@@ -150,7 +150,7 @@ func TestKmipRefusesReservedExternalAndForeignKeys(t *testing.T) {
 	wantErr(t, err, 400, "Cannot revoke external keys")
 	_, err = h.svc.KmipGet(ctx, h.actor, session, foreign.ID)
 	wantErr(t, err, 404, "Key with ID "+foreign.ID.String()+" not found")
-	if len(h.keys.keys) != 3 {
+	if len(h.keys.Keys) != 3 {
 		t.Fatal("refused operations must delete nothing")
 	}
 
@@ -171,10 +171,10 @@ func TestKmipRegister(t *testing.T) {
 	if err != nil || registered.Name != "My Key" || string(registered.KmipMetadata) != `{"x":"y"}` || *registered.ProjectID != h.projectID {
 		t.Fatalf("register: %+v %v", registered, err)
 	}
-	h.keys.nameTaken = true
+	h.keys.NameTaken = true
 	_, err = h.svc.KmipRegister(ctx, h.actor, session, in)
 	wantErr(t, err, 400, `A key with the name "my-key" already exists in this project`)
-	if len(h.keys.keys) != 1 {
+	if len(h.keys.Keys) != 1 {
 		t.Fatal("a refused register must import nothing")
 	}
 }

@@ -1,7 +1,6 @@
 package service_test
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -20,132 +19,18 @@ import (
 	"github.com/infisical/api/internal/domain/kms/kmip/models"
 	"github.com/infisical/api/internal/domain/kms/kmip/service"
 	kmiptest "github.com/infisical/api/internal/domain/kms/kmip/testing"
-	kmsmodels "github.com/infisical/api/internal/domain/platform/kmscore/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-type fakePermission struct {
-	denied  map[service.Action]bool
-	noProxy bool
-	asked   []service.Action
-}
-
-func (p *fakePermission) AssertKmip(_ context.Context, _ *auth.Identity, _ string, action service.Action) error {
-	p.asked = append(p.asked, action)
-	if p.denied[action] {
-		return errutil.Forbidden("denied %s", action)
-	}
-	return nil
-}
-
-func (p *fakePermission) AssertKmipProxy(context.Context, *auth.Identity) error {
-	if p.noProxy {
-		return errutil.Forbidden("no proxy")
-	}
-	return nil
-}
-
-type fakeLicense struct{ missing bool }
-
-func (l *fakeLicense) HasKmip(context.Context, uuid.UUID) bool { return !l.missing }
-
-// xorCipher is reversible and changes every byte, so a test notices plaintext written to the store.
-type xorCipher struct{}
-
-func (xorCipher) Encrypt(plain []byte) ([]byte, error) {
-	out := make([]byte, len(plain))
-	for i, b := range plain {
-		out[i] = b ^ 0x5a
-	}
-	return out, nil
-}
-func (c xorCipher) Decrypt(sealed []byte) ([]byte, error) { return c.Encrypt(sealed) }
-
-type fakeCiphers struct{}
-
-func (fakeCiphers) OrganizationCipher(context.Context, uuid.UUID) (service.Cipher, error) {
-	return xorCipher{}, nil
-}
-
-type fakeKeys struct {
-	keys      map[uuid.UUID]*kmsmodels.KmsKeyDetails
-	nameTaken bool
-}
-
-func (k *fakeKeys) add(key *kmsmodels.KmsKeyDetails) *kmsmodels.KmsKeyDetails {
-	if key.ID == uuid.Nil {
-		key.ID = uuid.New()
-	}
-	if key.EncryptionAlgorithm == "" {
-		key.EncryptionAlgorithm = "aes-256-gcm"
-	}
-	k.keys[key.ID] = key
-	return key
-}
-
-func (k *fakeKeys) Generate(_ context.Context, orgID uuid.UUID, projectID, algorithm string) (*kmsmodels.KmsKeyDetails, error) {
-	return k.add(&kmsmodels.KmsKeyDetails{OrgID: orgID, ProjectID: &projectID, Name: "generated", EncryptionAlgorithm: algorithm}), nil
-}
-
-func (k *fakeKeys) Import(_ context.Context, key service.ImportedKey) (*kmsmodels.KmsKeyDetails, error) {
-	if k.nameTaken {
-		return nil, service.ErrKeyNameTaken
-	}
-	return k.add(&kmsmodels.KmsKeyDetails{
-		OrgID: key.OrgID, ProjectID: &key.ProjectID, Name: key.Name, EncryptionAlgorithm: key.Algorithm, KmipMetadata: key.KmipMetadata,
-	}), nil
-}
-
-func (k *fakeKeys) FindInProject(_ context.Context, projectID string, id uuid.UUID) (*kmsmodels.KmsKeyDetails, error) {
-	key, ok := k.keys[id]
-	if !ok || key.ProjectID == nil || *key.ProjectID != projectID {
-		return nil, nil //nolint:nilnil // absent key
-	}
-	return key, nil
-}
-
-func (k *fakeKeys) ListNonReserved(_ context.Context, projectID string) ([]*kmsmodels.KmsKeyDetails, error) {
-	var out []*kmsmodels.KmsKeyDetails
-	for _, key := range k.keys {
-		if key.ProjectID != nil && *key.ProjectID == projectID && !key.IsReserved {
-			out = append(out, key)
-		}
-	}
-	return out, nil
-}
-
-func (k *fakeKeys) KeyMaterial(context.Context, uuid.UUID) ([]byte, error) {
-	return []byte("material"), nil
-}
-
-func (k *fakeKeys) Disable(_ context.Context, id uuid.UUID) (*kmsmodels.KmsKeyDetails, error) {
-	k.keys[id].IsDisabled = true
-	return k.keys[id], nil
-}
-
-func (k *fakeKeys) Delete(_ context.Context, id uuid.UUID) (bool, error) {
-	if k.keys[id].HasDeleteProtection {
-		return false, nil
-	}
-	delete(k.keys, id)
-	return true, nil
-}
-
-type fakeMetrics struct{ recorded []service.OperationMetric }
-
-func (m *fakeMetrics) RecordKmipOperation(_ context.Context, metric service.OperationMetric) {
-	m.recorded = append(m.recorded, metric)
-}
-
 type harness struct {
 	svc        *service.Service
 	store      *kmiptest.FakeStore
-	permission *fakePermission
-	license    *fakeLicense
-	keys       *fakeKeys
-	metrics    *fakeMetrics
+	permission *kmiptest.FakePermission
+	license    *kmiptest.FakeLicense
+	keys       *kmiptest.FakeKeys
+	metrics    *kmiptest.FakeMetrics
 	fips       bool
 	now        time.Time
 	actor      *auth.Identity
@@ -155,15 +40,15 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{
-		store: kmiptest.NewFakeStore(), permission: &fakePermission{denied: map[service.Action]bool{}},
-		license: &fakeLicense{}, keys: &fakeKeys{keys: map[uuid.UUID]*kmsmodels.KmsKeyDetails{}}, metrics: &fakeMetrics{},
+		store: kmiptest.NewFakeStore(), permission: &kmiptest.FakePermission{Denied: map[service.Action]bool{}},
+		license: &kmiptest.FakeLicense{}, keys: kmiptest.NewFakeKeys(), metrics: &kmiptest.FakeMetrics{},
 		now:   time.Now(),
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}, projectID: uuid.NewString(),
 	}
 	h.store.AddProject(h.projectID, h.actor.OrgID)
 	h.svc = service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Store: h.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Kmip: h.store}, h.store.Snapshot),
-		ProjectPermission: h.permission, OrgPermission: h.permission, License: h.license, OrgCiphers: fakeCiphers{},
+		ProjectPermission: h.permission, OrgPermission: h.permission, License: h.license, OrgCiphers: kmiptest.FakeCiphers{},
 		Keys: h.keys, Metrics: h.metrics, FIPS: func() bool { return h.fips }, Now: func() time.Time { return h.now },
 	})
 	return h
@@ -207,24 +92,24 @@ func TestCreateClient(t *testing.T) {
 	h.fips = true
 	_, err := h.svc.CreateClient(ctx, h.actor, in)
 	wantErr(t, err, 400, "KMIP is currently not supported in FIPS mode of operation.")
-	if len(h.permission.asked) != 0 {
+	if len(h.permission.Asked) != 0 {
 		t.Fatal("FIPS is refused before the permission check")
 	}
 	h.fips = false
 
-	h.permission.denied[service.ActionCreateClients] = true
-	h.license.missing = true
+	h.permission.Denied[service.ActionCreateClients] = true
+	h.license.Missing = true
 	if _, err = h.svc.CreateClient(ctx, h.actor, in); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("permission is checked before the plan: %v", err)
 	}
-	h.permission.denied = map[service.Action]bool{}
+	h.permission.Denied = map[service.Action]bool{}
 	_, err = h.svc.CreateClient(ctx, h.actor, in)
 	wantErr(t, err, 400, "Failed to create KMIP client. Upgrade your plan to enterprise.")
 	if h.clientCount(t) != 0 {
 		t.Fatal("a refused create must store nothing")
 	}
 
-	h.license.missing = false
+	h.license.Missing = false
 	created, err := h.svc.CreateClient(ctx, h.actor, in)
 	if err != nil || created.Name != "c" || !created.May(models.PermissionGet) || h.clientCount(t) != 1 {
 		t.Fatalf("create: %+v %v", created, err)
@@ -241,18 +126,18 @@ func TestUpdateDeleteGetListClient(t *testing.T) {
 	_, err := h.svc.UpdateClient(ctx, h.actor, service.UpdateClientInput{ID: missing, Name: "x"})
 	wantErr(t, err, 404, "KMIP client with ID "+missing.String()+" does not exist")
 
-	h.license.missing = true
-	h.permission.denied[service.ActionUpdateClients] = true
+	h.license.Missing = true
+	h.permission.Denied[service.ActionUpdateClients] = true
 	_, err = h.svc.UpdateClient(ctx, h.actor, update)
 	wantErr(t, err, 400, "Failed to update KMIP client. Upgrade your plan to enterprise.")
-	h.license.missing = false
+	h.license.Missing = false
 	if _, err = h.svc.UpdateClient(ctx, h.actor, update); err == nil {
 		t.Fatal("update without permission")
 	}
 	if kept, _ := h.store.FindClient(ctx, client.ID); kept.Name != "client" || !kept.May(models.PermissionGet) {
 		t.Fatalf("a refused update must change nothing: %+v", kept)
 	}
-	h.permission.denied = map[service.Action]bool{}
+	h.permission.Denied = map[service.Action]bool{}
 	updated, err := h.svc.UpdateClient(ctx, h.actor, update)
 	if err != nil || updated.Name != "renamed" || !updated.May(models.PermissionCreate) {
 		t.Fatalf("update: %+v %v", updated, err)
@@ -260,14 +145,14 @@ func TestUpdateDeleteGetListClient(t *testing.T) {
 
 	_, err = h.svc.GetClient(ctx, h.actor, missing)
 	wantErr(t, err, 404, "KMIP client with ID "+missing.String()+" does not exist")
-	h.permission.denied[service.ActionReadClients] = true
+	h.permission.Denied[service.ActionReadClients] = true
 	if _, err = h.svc.GetClient(ctx, h.actor, client.ID); err == nil {
 		t.Fatal("get without permission")
 	}
 	if _, _, err = h.svc.ListClients(ctx, h.actor, models.ClientListQuery{ProjectID: h.projectID}); err == nil {
 		t.Fatal("list without permission")
 	}
-	h.permission.denied = map[service.Action]bool{}
+	h.permission.Denied = map[service.Action]bool{}
 	if got, err := h.svc.GetClient(ctx, h.actor, client.ID); err != nil || got.ID != client.ID {
 		t.Fatalf("get: %v", err)
 	}
@@ -275,13 +160,13 @@ func TestUpdateDeleteGetListClient(t *testing.T) {
 		t.Fatalf("list: %d %v", total, err)
 	}
 
-	h.permission.denied[service.ActionDeleteClients] = true
+	h.permission.Denied[service.ActionDeleteClients] = true
 	if _, err = h.svc.DeleteClient(ctx, h.actor, client.ID); err == nil || h.clientCount(t) != 1 {
 		t.Fatal("a refused delete must keep the client")
 	}
-	h.permission.denied = map[service.Action]bool{}
+	h.permission.Denied = map[service.Action]bool{}
 	// Deleting needs no enterprise plan, so a downgraded organization can still clean up.
-	h.license.missing = true
+	h.license.Missing = true
 	if deleted, err := h.svc.DeleteClient(ctx, h.actor, client.ID); err != nil || deleted.ID != client.ID || h.clientCount(t) != 0 {
 		t.Fatalf("delete: %v", err)
 	}
@@ -361,16 +246,16 @@ func TestCreateClientCertificate(t *testing.T) {
 		_, err := h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: missing, TTL: "1h", CSR: csr})
 		wantErr(t, err, 404, "KMIP client with ID "+missing.String()+" does not exist")
 
-		h.license.missing = true
+		h.license.Missing = true
 		_, err = h.svc.CreateClientCertificate(ctx, h.actor, in)
 		wantErr(t, err, 400, "Failed to create KMIP client. Upgrade your plan to enterprise.")
-		h.license.missing = false
+		h.license.Missing = false
 
-		h.permission.denied[service.ActionGenerateClientCertificates] = true
+		h.permission.Denied[service.ActionGenerateClientCertificates] = true
 		if _, err = h.svc.CreateClientCertificate(ctx, h.actor, in); err == nil {
 			t.Fatal("issuance without permission")
 		}
-		h.permission.denied = map[service.Action]bool{}
+		h.permission.Denied = map[service.Action]bool{}
 
 		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "1h"})
 		wantErr(t, err, 400, "keyAlgorithm is required when not providing a CSR")
@@ -434,7 +319,7 @@ func TestRegisterServer(t *testing.T) {
 	_, err = h.svc.RegisterServer(ctx, h.actor, service.RegisterServerInput{HostnamesOrIPs: "localhost", TTL: "30m"})
 	wantErr(t, err, 400, "KMIP server certificate TTL '30m' is below the 1 hour minimum. Update the server's TTL before connecting.")
 
-	h.permission.noProxy = true
+	h.permission.NoProxy = true
 	if _, err = h.svc.RegisterServer(ctx, h.actor, in); err == nil {
 		t.Fatal("a machine identity needs the KMIP proxy permission")
 	}
@@ -466,11 +351,11 @@ func TestRegisterServer(t *testing.T) {
 	_, err = h.svc.ServerCertificateBySerialNumber(ctx, uuid.New(), registration.ServerCertificateSerialNumber)
 	wantErr(t, err, 404, "Server certificate not found")
 
-	h.permission.noProxy = false
+	h.permission.NoProxy = false
 	_, err = h.svc.RegisterServer(ctx, h.actor, service.RegisterServerInput{HostnamesOrIPs: "admin@example.com", TTL: "1y"})
 	wantErr(t, err, 400, `Cannot issue a KMIP server certificate for "admin@example.com". `+models.HostnamesOrIPsMessage+".")
 
-	h.license.missing = true
+	h.license.Missing = true
 	_, err = h.svc.RegisterServer(ctx, h.actor, in)
 	wantErr(t, err, 400, "Failed to register KMIP server. Upgrade your plan to enterprise.")
 	if h.store.ServerCertificateCount() != 1 {
