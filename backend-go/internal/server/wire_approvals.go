@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
@@ -59,6 +60,7 @@ func init() {
 			})
 			registerApprovalTypes(w, svc, approvalsstore.NewPolicyStore(conn))
 			Provide(w, "platform/approvals", svc)
+			Provide(w, "platform/resourcecleanup/approvals", svc)
 			handler = approvalshandler.New(svc, approvalAudit{w.Services.Platform.AuditLog, w.Infra.DB}, map[string]approvalshandler.TypeRoutes{
 				"pam-access":        {AllowRequestCreation: true, RequestAuthModes: []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeOAuth}},
 				"cert-request":      {},
@@ -462,4 +464,12 @@ func approvalRequestSubject(request *approvalsmodels.Request) map[string]any {
 		copyFields("signerId", "signerName")
 	}
 	return out
+}
+
+// approvalDeletedGrants resolves the approvals service at call time: Build order is undefined, so
+// platform/accesscontrol may build its privileges service before approvals exists.
+type approvalDeletedGrants struct{ w *Wiring }
+
+func (a approvalDeletedGrants) CloseDeletedPrivilegeGrants(ctx context.Context, tx *pgtx.Tx, grantIDs []uuid.UUID) error {
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").CloseDeletedPrivilegeGrants(ctx, tx, grantIDs)
 }
