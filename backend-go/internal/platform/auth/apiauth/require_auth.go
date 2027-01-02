@@ -2,6 +2,7 @@ package apiauth
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -125,6 +126,16 @@ func (a *ApiAuthenticator) RequireAuth(opts ...AuthOption) func(http.Handler) ht
 
 			if !cfg.allowedModes[actualMode] {
 				a.errorHandler.HandleError(w, r, http.StatusUnauthorized, errutil.Unauthorized("Authentication method not allowed for this endpoint"))
+				return
+			}
+
+			if err := a.checkActor(ctx, identity, ActorChecks{}); err != nil {
+				status := http.StatusUnauthorized
+				var refused *errutil.Error
+				if errors.As(err, &refused) {
+					status = refused.Status
+				}
+				a.errorHandler.HandleError(w, r, status, err)
 				return
 			}
 

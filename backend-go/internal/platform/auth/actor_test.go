@@ -67,3 +67,28 @@ func TestSsoPolicy_RefusalFor(t *testing.T) {
 		}
 	}
 }
+
+func TestDelegatedOAuthScopes(t *testing.T) {
+	narrowed := &Identity{Actor: ActorTypeUser, OAuthClientID: "oauth_client_e2e", OAuthScopes: []string{}}
+	if scopes, ok := narrowed.DelegatedOAuthScopes(); !ok || scopes == nil || len(scopes) != 0 {
+		t.Fatalf("a narrowed token carries its scopes, even an empty list, got %v, %v", scopes, ok)
+	}
+	if _, ok := (&Identity{Actor: ActorTypeUser, OAuthClientID: "oauth_client_e2e"}).DelegatedOAuthScopes(); ok {
+		t.Fatal("a fully delegated token keeps the user's whole reach")
+	}
+	if _, ok := (&Identity{Actor: ActorTypeUser, OAuthScopes: []string{"secrets:read"}}).DelegatedOAuthScopes(); ok {
+		t.Fatal("a first-party session has no OAuth delegation")
+	}
+}
+
+func TestInvitingOrgID(t *testing.T) {
+	if got := InvitingOrgID([]string{"org-a", "org-b"}, "org-b"); got != "org-b" {
+		t.Fatalf("got %q, want the organization the token was issued for", got)
+	}
+	if got := InvitingOrgID([]string{"org-a"}, "org-b"); got != "" {
+		t.Fatalf("an invitation that is gone attributes nothing, got %q", got)
+	}
+	if got := InvitingOrgID([]string{"org-a"}, ""); got != "" {
+		t.Fatalf("got %q, want nothing without an invited organization", got)
+	}
+}

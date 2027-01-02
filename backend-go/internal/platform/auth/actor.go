@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -85,4 +86,17 @@ func (id *Identity) RequireOrg() error {
 		return errutil.BadRequest("This request is not scoped to an organization. Select an organization and try again.")
 	}
 	return nil
+}
+
+// InvitingOrgID is the organization that invited a user who has not accepted
+// yet: the one the signup token was issued for, and only while it is still
+// one of the user's pending invitations, since the token outlives the
+// invitation. A user can be invited by several organizations before
+// accepting, so nothing is inferred from the memberships alone; "" attributes
+// the signup to no organization.
+func InvitingOrgID(pendingInviteOrgIDs []string, invitedOrgID string) string {
+	if invitedOrgID != "" && slices.Contains(pendingInviteOrgIDs, invitedOrgID) {
+		return invitedOrgID
+	}
+	return ""
 }
