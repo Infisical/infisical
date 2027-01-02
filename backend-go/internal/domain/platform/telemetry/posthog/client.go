@@ -77,9 +77,14 @@ func (c *Client) Capture(event, distinctID string, properties map[string]any, gr
 
 // GroupIdentify sets a group's properties.
 func (c *Client) GroupIdentify(groupType, groupKey, distinctID string, properties map[string]any) {
-	c.enqueue("$groupidentify", distinctID, map[string]any{
+	c.enqueue("$groupidentify", groupDistinctID(groupType, groupKey, distinctID), map[string]any{
 		"$group_type": groupType, "$group_key": groupKey, "$group_set": properties,
 	})
+}
+
+// Identify sets a person's properties.
+func (c *Client) Identify(distinctID string, properties map[string]any) {
+	c.enqueue("$identify", distinctID, map[string]any{"$set": properties})
 }
 
 func (c *Client) enqueue(event, distinctID string, properties map[string]any) {
@@ -161,4 +166,13 @@ func (c *Client) send(ctx context.Context, batch []Message, timeout time.Duratio
 		return &RefusedError{Status: res.StatusCode}
 	}
 	return nil
+}
+
+// groupDistinctID is the person a group identify is attributed to: the actor when there is one,
+// otherwise the placeholder PostHog's own clients use for a group.
+func groupDistinctID(groupType, groupKey, distinctID string) string {
+	if distinctID != "" {
+		return distinctID
+	}
+	return "$" + groupType + "_" + groupKey
 }

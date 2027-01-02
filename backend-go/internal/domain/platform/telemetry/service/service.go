@@ -27,6 +27,8 @@ const (
 type Publisher interface {
 	Capture(event, distinctID string, properties map[string]any, groups map[string]string)
 	GroupIdentify(groupType, groupKey, distinctID string, properties map[string]any)
+	// Identify sets a person's properties.
+	Identify(distinctID string, properties map[string]any)
 }
 
 // KeyStore is the part of the key store telemetry uses.
@@ -63,6 +65,8 @@ type Config struct {
 	Dedicated bool
 	// Region is INTERNAL_REGION; "" when unset.
 	Region string
+	// PlatformVersion is INFISICAL_PLATFORM_VERSION; "" when unset.
+	PlatformVersion string
 }
 
 type Deps struct {
@@ -78,6 +82,12 @@ type Deps struct {
 	Orgs     Orgs
 	Instance Instance
 	Config   Config
+	// The daily usage reports read these; they are set whenever Publisher is.
+	UsageState    UsageState
+	InstanceStats InstanceStats
+	PKIUsage      PKIUsage
+	PAMUsage      PAMUsage
+	GatewayUsage  GatewayUsage
 }
 
 type Service struct {
@@ -88,6 +98,8 @@ type Service struct {
 
 	instanceIDMu sync.Mutex
 	instanceID   string
+
+	identifyFallback recentKeys
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {

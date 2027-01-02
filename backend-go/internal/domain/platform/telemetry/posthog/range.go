@@ -44,7 +44,7 @@ func (b *RangeBatch) Capture(event telemetryservice.RangeEvent) {
 }
 
 func (b *RangeBatch) GroupIdentify(groupType, groupKey, distinctID string, properties map[string]any) {
-	b.add(Message{Event: "$groupidentify", DistinctID: distinctID, Timestamp: b.client.now().UTC(), Properties: map[string]any{
+	b.add(Message{Event: "$groupidentify", DistinctID: groupDistinctID(groupType, groupKey, distinctID), Timestamp: b.client.now().UTC(), Properties: map[string]any{
 		"$group_type": groupType, "$group_key": groupKey, "$group_set": properties,
 	}})
 }

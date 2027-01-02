@@ -22,6 +22,11 @@ type captured struct {
 type fakePublisher struct {
 	captures   []captured
 	identifies []captured
+	persons    []captured
+}
+
+func (p *fakePublisher) Identify(distinctID string, properties map[string]any) {
+	p.persons = append(p.persons, captured{"$identify", distinctID, properties, nil})
 }
 
 func (p *fakePublisher) Capture(event, distinctID string, properties map[string]any, groups map[string]string) {
@@ -49,6 +54,7 @@ func (fakeInstance) InstanceID(context.Context) (string, bool) { return "instanc
 type fakeKeyStore struct {
 	counters map[string]int64
 	markers  map[string]bool
+	err      error
 }
 
 func (k *fakeKeyStore) IncrementBy(_ context.Context, key string, value int64) (int64, error) {
@@ -57,6 +63,9 @@ func (k *fakeKeyStore) IncrementBy(_ context.Context, key string, value int64) (
 }
 
 func (k *fakeKeyStore) SetItemWithExpiryNX(_ context.Context, key string, _ time.Duration, _ string) (bool, error) {
+	if k.err != nil {
+		return false, k.err
+	}
 	if k.markers[key] {
 		return false, nil
 	}
