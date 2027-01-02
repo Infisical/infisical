@@ -11,11 +11,12 @@ import (
 	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	ssohandler "github.com/infisical/api/internal/domain/platform/userfederation/orgssosettings/handler"
 	ssomodels "github.com/infisical/api/internal/domain/platform/userfederation/orgssosettings/models"
 	ssoservice "github.com/infisical/api/internal/domain/platform/userfederation/orgssosettings/service"
 	ssostore "github.com/infisical/api/internal/domain/platform/userfederation/orgssosettings/store"
-	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/mail"
@@ -39,7 +40,7 @@ func init() {
 					return ssoservice.Stores{Settings: ssostore.NewPostgres(conn)}
 				}),
 				Permission: ssoOrgPermission{w.Services.Platform.Permission},
-				License:    ssoPlan{w.Infra.License},
+				License:    ssoPlan{w},
 				Methods:    activeSsoMethods{w.Infra.DB},
 				SMTP:       lazySMTPHealth{w},
 				IsCloud:    w.Infra.Config.IsCloud,
@@ -65,7 +66,7 @@ func (p ssoOrgPermission) AssertRootOrg(ctx context.Context, actor *auth.Identit
 		return errutil.Forbidden(format, args...).WithName("PermissionDenied")
 	}
 	if orgID != actor.OrgID {
-		return denied("Your token is scoped to organization with ID %s, but this resource belongs to a different organization.", actor.OrgID)
+		return errutil.Forbidden("Your token is scoped to organization with ID %s, but this resource belongs to a different organization.", actor.OrgID)
 	}
 	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, orgID)
 	if err != nil {
@@ -110,16 +111,14 @@ func orgGrantsAllow(grants []permission.OrgGrant, action, subject string) bool {
 	return allowed
 }
 
-type ssoPlan struct{ license *license.Service }
+type ssoPlan struct{ w *Wiring }
 
 func (l ssoPlan) GetPlan(ctx context.Context, orgID uuid.UUID) (*ssoservice.Plan, error) {
-	plan, err := l.license.GetPlan(ctx, orgID.String())
-	if err != nil {
-		return nil, err
-	}
+	plan := Resolve[*licenseservice.Service](l.w, licenseServiceName).GetPlan(ctx, orgID.String())
 	return &ssoservice.Plan{
-		SamlSSO: plan.SamlSSO, OidcSSO: plan.OidcSSO, LDAP: plan.LDAP,
-		EnforceGoogleSSO: plan.EnforceGoogleSSO, EnforceMFA: plan.EnforceMfa, SCIM: plan.SCIM,
+		SamlSSO: plan.Has(licensemodels.FeatureSamlSso), OidcSSO: plan.Has(licensemodels.FeatureOidcSso), LDAP: plan.Has(licensemodels.FeatureLdap),
+		EnforceGoogleSSO: plan.Has(licensemodels.FeatureEnforceGoogleSso), EnforceMFA: plan.Has(licensemodels.FeatureEnforceMfa),
+		SCIM: plan.Has(licensemodels.FeatureScim),
 	}, nil
 }
 

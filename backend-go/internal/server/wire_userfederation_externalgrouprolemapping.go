@@ -7,11 +7,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	mappinghandler "github.com/infisical/api/internal/domain/platform/userfederation/externalgrouprolemapping/handler"
 	mappingservice "github.com/infisical/api/internal/domain/platform/userfederation/externalgrouprolemapping/service"
 	mappingstore "github.com/infisical/api/internal/domain/platform/userfederation/externalgrouprolemapping/store"
 	ssoservice "github.com/infisical/api/internal/domain/platform/userfederation/orgssosettings/service"
-	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
@@ -32,7 +33,7 @@ func init() {
 				Store:      mappingstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Runner:     pgtx.NewRunner(w.Infra.DB, mappingstore.NewPostgres),
 				Permission: mappingPermission{w.Services.Platform.Permission},
-				License:    mappingPlan{w.Infra.License},
+				License:    mappingPlan{w},
 				Roles:      orgCustomRoles{w.Infra.DB},
 			})
 			Provide(w, ExternalGroupRoleMappings, svc)
@@ -67,14 +68,11 @@ func (p mappingPermission) AssertGrantBounds(ctx context.Context, actor *auth.Id
 	return errutil.NotImplemented("Changing group role mappings as a non-admin is not available on this server yet")
 }
 
-type mappingPlan struct{ license *license.Service }
+type mappingPlan struct{ w *Wiring }
 
 func (l mappingPlan) HasRBAC(ctx context.Context, orgID uuid.UUID) (bool, error) {
-	plan, err := l.license.GetPlan(ctx, orgID.String())
-	if err != nil {
-		return false, err
-	}
-	return plan.RBAC, nil
+	plan := Resolve[*licenseservice.Service](l.w, licenseServiceName).GetPlan(ctx, orgID.String())
+	return plan.Has(licensemodels.FeatureRbac), nil
 }
 
 // orgCustomRoles ports roleService.listRoles({ orgId }) by reading the roles table.
