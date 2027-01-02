@@ -94,7 +94,7 @@ func init() {
 			Provide(w, KmsCoreExternalKms, externalKms)
 			return nil
 		},
-		// The HSM connector routes are not ported yet.
+		// The HSM connector routes are mounted by wire_hsmconnector.go.
 		Mount: func(w *Wiring) { w.Router.Route("/api/v1/external-kms", externalKmsHandler.Register) },
 	})
 }
