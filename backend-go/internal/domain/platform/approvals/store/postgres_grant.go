@@ -75,6 +75,11 @@ func (s *grantStore) FindByID(ctx context.Context, id string) (*models.Grant, er
 		`SELECT `+grantColumns+` FROM approval_request_grants WHERE id = @id::uuid`, pgx.NamedArgs{"id": id}))
 }
 
+func (s *grantStore) FindByIDPrimary(ctx context.Context, id string) (*models.Grant, error) {
+	return first(s.query(ctx, s.conn.Reader(pgtx.Primary), "GrantStore.FindByIDPrimary",
+		`SELECT `+grantColumns+` FROM approval_request_grants WHERE id = @id::uuid`, pgx.NamedArgs{"id": id}))
+}
+
 func (s *grantStore) FindByIDForUpdate(ctx context.Context, id string) (*models.Grant, error) {
 	return first(s.query(ctx, s.conn.Writer(), "GrantStore.FindByIDForUpdate",
 		`SELECT `+grantColumns+` FROM approval_request_grants WHERE id = @id::uuid FOR UPDATE`, pgx.NamedArgs{"id": id}))
@@ -83,6 +88,15 @@ func (s *grantStore) FindByIDForUpdate(ctx context.Context, id string) (*models.
 func (s *grantStore) List(ctx context.Context, filter GrantFilter) ([]*models.Grant, error) {
 	args := pgx.NamedArgs{"type": filter.Type, "projectId": filter.ProjectID}
 	where := `WHERE type = @type AND "projectId" = @projectId`
+	if filter.Scope != nil && !filter.Scope.Any {
+		if filter.Scope.Type == nil {
+			where += ` AND NOT EXISTS (SELECT 1 FROM approval_requests r WHERE r.id = approval_request_grants."requestId" AND r."scopeType" IS NOT NULL)`
+		} else {
+			args["scopeType"], args["scopeId"] = *filter.Scope.Type, filter.Scope.ID
+			where += ` AND EXISTS (SELECT 1 FROM approval_requests r WHERE r.id = approval_request_grants."requestId"
+				AND r."scopeType" = @scopeType AND r."scopeId" = @scopeId::uuid)`
+		}
+	}
 	if filter.Status != nil {
 		args["status"] = string(*filter.Status)
 		where += ` AND status = @status`

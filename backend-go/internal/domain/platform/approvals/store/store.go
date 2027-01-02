@@ -25,6 +25,7 @@ type PolicyFilter struct {
 	Type      string
 	ProjectID string
 	Scope     ScopeFilter
+	Primary   bool
 }
 
 // PolicyStore persists approval policies with their steps, approvers and bypassers.
@@ -61,8 +62,10 @@ type RequestFilter struct {
 // RequestStore persists approval requests with their steps, eligible approvers and decisions.
 type RequestStore interface {
 	FindByID(ctx context.Context, id string) (*models.Request, error)
+	FindByIDPrimary(ctx context.Context, id string) (*models.Request, error)
 	FindByIDForUpdate(ctx context.Context, id string) (*models.Request, error)
 	ListByIDs(ctx context.Context, ids []string) ([]*models.Request, error)
+	ListByIDsPrimary(ctx context.Context, ids []string) ([]*models.Request, error)
 	// List returns newest first.
 	List(ctx context.Context, filter RequestFilter) ([]*models.Request, error)
 	ListPendingByRequester(ctx context.Context, requestType, projectID string, requester RequesterFilter) ([]*models.Request, error)
@@ -84,11 +87,13 @@ type GrantFilter struct {
 	ProjectID string
 	Status    *models.GrantStatus
 	Grantee   *RequesterFilter
+	Scope     *ScopeFilter
 }
 
 // GrantStore persists the grants approved requests issue.
 type GrantStore interface {
 	FindByID(ctx context.Context, id string) (*models.Grant, error)
+	FindByIDPrimary(ctx context.Context, id string) (*models.Grant, error)
 	FindByIDForUpdate(ctx context.Context, id string) (*models.Grant, error)
 	List(ctx context.Context, filter GrantFilter) ([]*models.Grant, error)
 	ListByRequestIDs(ctx context.Context, requestIDs []string) ([]*models.Grant, error)

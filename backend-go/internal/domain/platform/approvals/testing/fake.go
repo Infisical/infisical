@@ -220,6 +220,14 @@ func (s fakeRequests) FindByIDForUpdate(ctx context.Context, id string) (*models
 	return s.FindByID(ctx, id)
 }
 
+func (s fakeRequests) FindByIDPrimary(ctx context.Context, id string) (*models.Request, error) {
+	return s.FindByID(ctx, id)
+}
+
+func (s fakeRequests) ListByIDsPrimary(ctx context.Context, ids []string) ([]*models.Request, error) {
+	return s.ListByIDs(ctx, ids)
+}
+
 func (s fakeRequests) ListByIDs(_ context.Context, ids []string) ([]*models.Request, error) {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
@@ -350,12 +358,29 @@ func (s fakeGrants) FindByIDForUpdate(ctx context.Context, id string) (*models.G
 	return s.FindByID(ctx, id)
 }
 
+func (s fakeGrants) FindByIDPrimary(ctx context.Context, id string) (*models.Grant, error) {
+	return s.FindByID(ctx, id)
+}
+
 func (s fakeGrants) List(_ context.Context, filter store.GrantFilter) ([]*models.Grant, error) {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
 	return s.filter(func(rec models.GrantRecord) bool {
 		if rec.Type != filter.Type || rec.ProjectID != filter.ProjectID || (filter.Status != nil && rec.Status != *filter.Status) {
 			return false
+		}
+		if filter.Scope != nil && !filter.Scope.Any {
+			var request models.RequestRecord
+			if rec.RequestID != nil {
+				request = s.f.requests[*rec.RequestID]
+			}
+			if filter.Scope.Type == nil && request.ScopeType != nil {
+				return false
+			}
+			if filter.Scope.Type != nil && (request.ScopeType == nil || *request.ScopeType != *filter.Scope.Type ||
+				request.ScopeID == nil || filter.Scope.ID == nil || *request.ScopeID != *filter.Scope.ID) {
+				return false
+			}
 		}
 		return filter.Grantee == nil || models.RestoreGrant(rec).IsHeldBy(filter.Grantee.ID, filter.Grantee.IsMachineIdentity)
 	}), nil

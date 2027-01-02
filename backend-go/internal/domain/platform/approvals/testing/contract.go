@@ -107,6 +107,42 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 		grant, err := s.Grants.FindByID(ctx, missing)
 		require.NoError(t, err)
 		require.Nil(t, grant)
+
+		request, err = s.Requests.FindByIDPrimary(ctx, missing)
+		require.NoError(t, err)
+		require.Nil(t, request)
+		grant, err = s.Grants.FindByIDPrimary(ctx, missing)
+		require.NoError(t, err)
+		require.Nil(t, grant)
+		requests, err := s.Requests.ListByIDsPrimary(ctx, nil)
+		require.NoError(t, err)
+		require.Empty(t, requests)
+	})
+
+	t.Run("grant list inherits request scope", func(t *testing.T) {
+		fx := newFixture(t)
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		require.NoError(t, err)
+		request, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		require.NoError(t, err)
+		fresh, err := s.Requests.ListByIDsPrimary(ctx, []string{request.ID()})
+		require.NoError(t, err)
+		require.Len(t, fresh, 1)
+		require.Equal(t, request.ID(), fresh[0].ID())
+
+		grant, err := s.Grants.Create(ctx, models.IssueGrant(request, json.RawMessage(`{}`), nil, nil, time.Now()))
+		require.NoError(t, err)
+		filter := store.GrantFilter{
+			Type: policy.Type(), ProjectID: fx.ProjectID, Scope: &store.ScopeFilter{Type: policy.ScopeType(), ID: policy.ScopeID()},
+		}
+		scoped, err := s.Grants.List(ctx, filter)
+		require.NoError(t, err)
+		require.Len(t, scoped, 1)
+		require.Equal(t, grant.ID(), scoped[0].ID())
+		filter.Scope = &store.ScopeFilter{}
+		unscoped, err := s.Grants.List(ctx, filter)
+		require.NoError(t, err)
+		require.Empty(t, unscoped)
 	})
 
 	t.Run("a second pam-access policy for one scope is refused", func(t *testing.T) {

@@ -173,6 +173,10 @@ func (s *requestStore) FindByID(ctx context.Context, id string) (*models.Request
 	return first(s.selectWhere(ctx, s.conn.Reader(pgtx.Replica), "RequestStore.FindByID", `WHERE id = @id::uuid`, pgx.NamedArgs{"id": id}))
 }
 
+func (s *requestStore) FindByIDPrimary(ctx context.Context, id string) (*models.Request, error) {
+	return first(s.selectWhere(ctx, s.conn.Reader(pgtx.Primary), "RequestStore.FindByIDPrimary", `WHERE id = @id::uuid`, pgx.NamedArgs{"id": id}))
+}
+
 func (s *requestStore) FindByIDForUpdate(ctx context.Context, id string) (*models.Request, error) {
 	return first(s.selectWhere(ctx, s.conn.Writer(), "RequestStore.FindByIDForUpdate", `WHERE id = @id::uuid FOR UPDATE`, pgx.NamedArgs{"id": id}))
 }
@@ -182,6 +186,13 @@ func (s *requestStore) ListByIDs(ctx context.Context, ids []string) ([]*models.R
 		return []*models.Request{}, nil
 	}
 	return s.selectWhere(ctx, s.conn.Reader(pgtx.Replica), "RequestStore.ListByIDs", `WHERE id = ANY(@ids::uuid[])`, pgx.NamedArgs{"ids": ids})
+}
+
+func (s *requestStore) ListByIDsPrimary(ctx context.Context, ids []string) ([]*models.Request, error) {
+	if len(ids) == 0 {
+		return []*models.Request{}, nil
+	}
+	return s.selectWhere(ctx, s.conn.Reader(pgtx.Primary), "RequestStore.ListByIDsPrimary", `WHERE id = ANY(@ids::uuid[])`, pgx.NamedArgs{"ids": ids})
 }
 
 func (s *requestStore) List(ctx context.Context, filter RequestFilter) ([]*models.Request, error) {

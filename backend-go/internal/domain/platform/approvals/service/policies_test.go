@@ -33,6 +33,21 @@ func (p *fakeProject) ListProjectUserIDs(context.Context, string, string) ([]str
 	return p.members, nil
 }
 
+func (p *fakeProject) AssertProjectAccess(context.Context, *auth.Identity, string) error {
+	return nil
+}
+
+func (p *fakeProject) CanProject(_ context.Context, actor *auth.Identity, _, _, _ string) (bool, error) {
+	return p.admins[actor.ActorID.String()], nil
+}
+
+func (p *fakeProject) AssertOrgMember(_ context.Context, actor *auth.Identity, orgID string) error {
+	if actor.OrgID.String() != orgID {
+		return errutil.Forbidden("User has insufficient privileges")
+	}
+	return nil
+}
+
 type fakeAutoApproval map[string]bool
 
 func (f fakeAutoApproval) PoliciesWithConfig(_ context.Context, policyIDs []string) (map[string]bool, error) {
@@ -48,6 +63,7 @@ func (f fakeAutoApproval) PoliciesWithConfig(_ context.Context, policyIDs []stri
 type harness struct {
 	svc       *service.Service
 	stores    store.Stores
+	tx        pgtx.Runner[store.Stores]
 	project   *fakeProject
 	auto      fakeAutoApproval
 	admin     *auth.Identity
@@ -69,11 +85,13 @@ func newHarness(t *testing.T) *harness {
 		auto:      fakeAutoApproval{},
 	}
 	h.project = &fakeProject{admins: map[string]bool{h.admin.ActorID.String(): true}, members: []string{h.approver}}
+	h.tx = pgtx.NewInMemoryRunner(h.stores, fake.Snapshot)
 	h.svc = service.New(t.Context(), slog.Default(), &service.Deps{
-		Tx:     pgtx.NewInMemoryRunner(h.stores, fake.Snapshot),
+		Tx:     h.tx,
 		Stores: h.stores, ProjectRoles: h.project, ProjectMembers: h.project, AutoApproval: h.auto,
+		ProjectAccess: h.project, OrgAccess: h.project,
 	})
-	h.svc.RegisterType(service.Type{
+	h.svc.RegisterType(&service.Type{
 		Name: fakeType, ProjectWide: true,
 		OnRejected: func(_ context.Context, request *models.Request) error {
 			h.rejected = append(h.rejected, request.ID())
@@ -176,7 +194,7 @@ func TestScopedPolicies(t *testing.T) {
 	h := newHarness(t)
 	folder := models.PolicyScopePamFolder
 	var asked []models.PolicyManagementAction
-	h.svc.RegisterType(service.Type{
+	h.svc.RegisterType(&service.Type{
 		Name: "pam-access", OnePerScope: true, RequiredScope: &folder, SupportsBreakGlass: true,
 		Scopes: []service.Scope{{
 			Type:             folder,
@@ -219,7 +237,7 @@ func TestGetAndListPolicies(t *testing.T) {
 	_, err = h.svc.GetPolicy(t.Context(), h.admin, fakeType, uuid.NewString())
 	requireError(t, err, 404, "Policy not found")
 
-	h.svc.RegisterType(service.Type{Name: "cert-deletion", ProjectWide: true})
+	h.svc.RegisterType(&service.Type{Name: "cert-deletion", ProjectWide: true})
 	_, err = h.svc.GetPolicy(t.Context(), h.admin, "cert-deletion", created.ID())
 	requireError(t, err, 400, "Policy type mismatch: expected cert-deletion, got cert-request")
 

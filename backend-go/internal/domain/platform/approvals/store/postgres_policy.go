@@ -219,7 +219,11 @@ func (s *policyStore) FindByIDForShare(ctx context.Context, id string) (*models.
 func (s *policyStore) ListByScope(ctx context.Context, filter PolicyFilter) ([]*models.Policy, error) {
 	args := pgx.NamedArgs{"type": filter.Type, "projectId": filter.ProjectID}
 	where := `WHERE type = @type AND "projectId" = @projectId` + scopeClause(filter.Scope, args) + ` ORDER BY id ASC`
-	return s.query(ctx, s.conn.Reader(pgtx.Replica), "PolicyStore.ListByScope", where, args)
+	read := pgtx.Replica
+	if filter.Primary {
+		read = pgtx.Primary
+	}
+	return s.query(ctx, s.conn.Reader(read), "PolicyStore.ListByScope", where, args)
 }
 
 func (s *policyStore) FindOneInScope(ctx context.Context, policyType string, scopeType, scopeID *string) (*models.Policy, error) {

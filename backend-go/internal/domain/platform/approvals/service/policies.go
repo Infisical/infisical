@@ -97,6 +97,9 @@ func assertAutoApprovalUntouched(configures bool) error {
 // assertNoStoredAutoApproval refuses to present a policy whose stored auto-approval rules this service cannot
 // read yet, instead of answering as if it had none.
 func (s *Service) assertNoStoredAutoApproval(ctx context.Context, policies ...*models.Policy) error {
+	if s.deps.AutoApproval == nil {
+		return errutil.NotImplemented("Approval auto-approval configuration is not available yet")
+	}
 	ids := make([]string, len(policies))
 	for i, policy := range policies {
 		ids[i] = policy.ID()
@@ -109,6 +112,60 @@ func (s *Service) assertNoStoredAutoApproval(ctx context.Context, policies ...*m
 		return errutil.NotImplemented("Approval policies with auto-approval rules are not available yet")
 	}
 	return nil
+}
+
+func matchPolicy(ctx context.Context, t *Type, projectID string, inputs json.RawMessage) (*models.Policy, error) {
+	if t.MatchPolicy == nil {
+		return nil, errutil.NotImplemented("Policy matching is not available for %s yet", t.Name)
+	}
+	return t.MatchPolicy(ctx, projectID, inputs)
+}
+
+func (s *Service) MatchPolicy(ctx context.Context, policyType, projectID string, inputs json.RawMessage) (*models.Policy, error) {
+	t, err := s.types.get(policyType)
+	if err != nil {
+		return nil, err
+	}
+	return matchPolicy(ctx, t, projectID, inputs)
+}
+
+type PolicyMatch struct {
+	RequiresApproval  bool
+	HasActiveGrant    bool
+	MaxAccessDuration json.RawMessage
+}
+
+func (s *Service) CheckPolicyMatch(ctx context.Context, actor *auth.Identity, policyType, projectID string, inputs json.RawMessage) (PolicyMatch, error) {
+	if s.deps.ProjectAccess == nil {
+		return PolicyMatch{}, errutil.NotImplemented("Approval project permissions are not available yet")
+	}
+	if err := s.deps.ProjectAccess.AssertProjectAccess(ctx, actor, projectID); err != nil {
+		return PolicyMatch{}, err
+	}
+	t, err := s.types.get(policyType)
+	if err != nil {
+		return PolicyMatch{}, err
+	}
+	policy, err := matchPolicy(ctx, t, projectID, inputs)
+	if err != nil || policy == nil {
+		return PolicyMatch{}, err
+	}
+	active, err := s.hasActiveGrant(ctx, actor, t, projectID, inputs)
+	if err != nil {
+		return PolicyMatch{}, err
+	}
+	if err := s.assertNoStoredAutoApproval(ctx, policy); err != nil {
+		return PolicyMatch{}, err
+	}
+	var constraints struct {
+		Constraints struct {
+			AccessDuration struct{ Max json.RawMessage }
+		}
+	}
+	if err := json.Unmarshal(policy.Constraints(), &constraints); err != nil && len(policy.Constraints()) > 0 {
+		return PolicyMatch{}, errutil.DatabaseErr("Invalid stored approval policy constraints").WithErrf("%w", err)
+	}
+	return PolicyMatch{RequiresApproval: !active, HasActiveGrant: active, MaxAccessDuration: constraints.Constraints.AccessDuration.Max}, nil
 }
 
 func ids(approvers []models.Approver) string {

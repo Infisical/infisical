@@ -28,12 +28,28 @@ type AutoApprovalConfigs interface {
 	PoliciesWithConfig(ctx context.Context, policyIDs []string) (map[string]bool, error)
 }
 
+type ProjectAccess interface {
+	AssertProjectAccess(ctx context.Context, actor *auth.Identity, projectID string) error
+	CanProject(ctx context.Context, actor *auth.Identity, projectID, action, subject string) (bool, error)
+}
+
+type OrgAccess interface {
+	AssertOrgMember(ctx context.Context, actor *auth.Identity, orgID string) error
+}
+
+type UserGroups interface {
+	UserGroupIDs(ctx context.Context, actor *auth.Identity, tx *pgtx.Tx) ([]string, error)
+}
+
 type Deps struct {
 	// Tx runs a use case's writes in one transaction; Stores reads outside one.
 	Tx             pgtx.Runner[store.Stores]
 	Stores         store.Stores
 	ProjectRoles   ProjectRoles
 	ProjectMembers ProjectMembers
+	ProjectAccess  ProjectAccess
+	OrgAccess      OrgAccess
+	UserGroups     UserGroups
 	AutoApproval   AutoApprovalConfigs
 	Now            func() time.Time
 }
@@ -52,4 +68,4 @@ func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 }
 
 // RegisterType adds a product's approval type. Call it while wiring, before the server takes requests.
-func (s *Service) RegisterType(t Type) { s.types.register(t) }
+func (s *Service) RegisterType(t *Type) { s.types.register(t) }

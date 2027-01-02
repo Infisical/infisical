@@ -265,6 +265,24 @@ func (r *Request) CurrentStepNamesApprover(identity ApproverIdentity) bool {
 	return step != nil && step.NamesApprover(identity)
 }
 
+func (r *Request) AssertCurrentStepNamesApprover(identity ApproverIdentity) error {
+	step, err := r.stepInProgress()
+	if err != nil {
+		return err
+	}
+	return step.assertNamesApprover(identity)
+}
+
+func (r *Request) AssertHasCurrentStep() error {
+	_, err := r.stepInProgress()
+	return err
+}
+
+func (r *Request) CurrentStepHasDecisionFrom(userID string) bool {
+	step := r.currentStep()
+	return step != nil && step.HasDecisionFrom(userID)
+}
+
 // CurrentStepApprovers lists the approvers of the step in progress.
 func (r *Request) CurrentStepApprovers() []Approver {
 	step := r.currentStep()
