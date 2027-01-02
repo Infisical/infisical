@@ -31,6 +31,8 @@ var DefaultLimits = Limits{
 
 // PlanLimits are the limits an organization's plan sets. A nil field keeps the default.
 type PlanLimits struct {
+	// Slug names the plan in metrics.
+	Slug    string
 	Read    *int
 	Write   *int
 	Secrets *int

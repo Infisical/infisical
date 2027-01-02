@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -36,21 +37,34 @@ func New(deps Deps) *Limiter { return &Limiter{deps: deps} }
 
 func (l *Limiter) Enabled() bool { return l.deps.Enabled }
 
+// plan returns the plan of the request's organization, once per request. ok is
+// false for a request without an organization.
+func (l *Limiter) plan(ctx context.Context) (plan PlanLimits, ok bool, err error) {
+	identity, err := auth.IdentityFromContext(ctx)
+	if err != nil || identity.OrgID == uuid.Nil {
+		return PlanLimits{}, false, nil
+	}
+	orgID := identity.OrgID.String()
+	plan, err = reqctx.Memoize(ctx, "rate-limit:plan:"+orgID, func(ctx context.Context) (PlanLimits, error) {
+		return l.deps.PlanLimits(ctx, orgID)
+	})
+	return plan, err == nil, err
+}
+
 // LimitsFor returns the limits of the request's actor: the defaults without an
 // organization, else the defaults overlaid with the organization plan's limits.
 func (l *Limiter) LimitsFor(ctx context.Context) (Limits, error) {
-	identity, err := auth.IdentityFromContext(ctx)
-	if err != nil || identity.OrgID.String() == "00000000-0000-0000-0000-000000000000" {
-		return DefaultLimits, nil
-	}
-	orgID := identity.OrgID.String()
-	plan, err := reqctx.Memoize(ctx, "rate-limit:plan:"+orgID, func(ctx context.Context) (PlanLimits, error) {
-		return l.deps.PlanLimits(ctx, orgID)
-	})
+	plan, _, err := l.plan(ctx)
 	if err != nil {
 		return Limits{}, err
 	}
 	return DefaultLimits.withPlan(plan), nil
+}
+
+// PlanSlug names the plan of the request's organization for metrics, "" when unknown.
+func (l *Limiter) PlanSlug(ctx context.Context) string {
+	plan, _, _ := l.plan(ctx)
+	return plan.Slug
 }
 
 func tooManyRequests(retryAfterSeconds int) *errutil.Error {
