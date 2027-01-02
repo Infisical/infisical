@@ -23,6 +23,11 @@ import (
 type checker struct {
 	canRead bool
 	denied  service.Action
+	hidden  map[string]bool
+}
+
+func (c checker) CanReadSecretImports(environment, secretPath string) bool {
+	return !c.hidden[environment+":"+secretPath]
 }
 
 func (c checker) Assert(action service.Action) error {
@@ -35,6 +40,7 @@ func (c checker) Assert(action service.Action) error {
 type permissions struct {
 	member, canRead bool
 	denied          service.Action
+	hiddenImports   map[string]bool
 	calls           []string
 }
 
@@ -43,7 +49,7 @@ func (p *permissions) Resolve(_ context.Context, _ *auth.Identity, projectID str
 	if !p.member {
 		return nil, errutil.Forbidden("You are not a member of this project")
 	}
-	return checker{canRead: p.canRead, denied: p.denied}, nil
+	return checker{canRead: p.canRead, denied: p.denied, hidden: p.hiddenImports}, nil
 }
 
 type environments map[string]uuid.UUID
@@ -118,6 +124,7 @@ type fixture struct {
 	autos      autoApprovals
 	env        environments
 	world      *world
+	imports    *imports
 }
 
 func setup(t *testing.T) *fixture {
@@ -140,6 +147,7 @@ func setup(t *testing.T) *fixture {
 		fake.AddEnvironment(models.Environment{ID: id, Name: slug, Slug: slug})
 	}
 	fx.world = newWorld(fx.projectID)
+	fx.imports = &imports{paths: map[string]string{}}
 	stores := service.Stores{Policies: fake, Approvals: fx.approvals, AutoApprovals: fx.autos}
 	fx.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Policies: fake, Permissions: fx.perms,
 		Tx: pgtx.NewInMemoryRunner(stores, func() func() {
@@ -147,7 +155,7 @@ func setup(t *testing.T) *fixture {
 			return func() { a(); b() }
 		}), Lifecycle: fx.life, Alerts: fx.life,
 		Environments: fx.env, AutoApprovals: fx.autos,
-		Projects: fx.world, Plans: fx.world, Users: fx.world, Members: fx.world, Limits: fx.world})
+		Projects: fx.world, Plans: fx.world, Users: fx.world, Members: fx.world, Limits: fx.world, Imports: fx.imports})
 	return fx
 }
 

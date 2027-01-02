@@ -348,6 +348,11 @@ func (h *Handler) update(ctx context.Context, req *updateReq, event telemetrymod
 }
 
 func (h *Handler) registerWritesV2(r *route.Router) {
+	route.Register(r, route.Route[importsReq, importsRes]{
+		Method: http.MethodGet, Path: "/{sapId}/imports", OperationID: "listSecretApprovalPolicyImports", Hidden: true,
+		Description: "List the secret imports into folders a secret approval policy governs.",
+		RateLimit:   route.ReadLimit, Auth: jwtIdentityOAuth, Handler: h.listImports,
+	})
 	route.Register(r, route.Route[createReq, changedRes]{
 		Method: http.MethodPost, Path: "/", OperationID: "createSecretApprovalPolicy", Description: "Create secret approval policy",
 		RateLimit: route.WriteLimit, Auth: jwtIdentity,
@@ -381,4 +386,50 @@ func (h *Handler) registerWritesV1(r *route.Router) {
 			return h.update(ctx, req.toUpdateReq(), "")
 		},
 	})
+}
+
+type importsReq struct {
+	SapID         string  `path:"sapId" validate:"uuid"`
+	IsReplication *string `query:"isReplication" validate:"omitempty,oneof=true false"`
+}
+
+type ImportEnvironment struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+type PolicyImport struct {
+	ID                string            `json:"id"`
+	Environment       ImportEnvironment `json:"environment"`
+	SecretPath        string            `json:"secretPath"`
+	SourceEnvironment ImportEnvironment `json:"sourceEnvironment"`
+	SourceSecretPath  string            `json:"sourceSecretPath"`
+	IsReplication     bool              `json:"isReplication"`
+}
+
+type importsRes struct {
+	Imports []PolicyImport `json:"imports"`
+}
+
+func (h *Handler) listImports(ctx context.Context, req *importsReq) (*importsRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var isReplication *bool
+	if req.IsReplication != nil {
+		v := *req.IsReplication == "true"
+		isReplication = &v
+	}
+	found, err := h.svc.ListImports(ctx, actor, req.SapID, isReplication)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PolicyImport, len(found))
+	for i, imp := range found {
+		out[i] = PolicyImport{ID: imp.ID, Environment: ImportEnvironment{Slug: imp.EnvironmentSlug, Name: imp.EnvironmentName},
+			SecretPath: imp.SecretPath, SourceEnvironment: ImportEnvironment{Slug: imp.SourceEnvironmentSlug, Name: imp.SourceEnvironmentName},
+			SourceSecretPath: imp.SourceSecretPath, IsReplication: imp.IsReplication}
+	}
+	return &importsRes{Imports: out}, nil
 }

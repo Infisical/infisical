@@ -41,13 +41,6 @@ var (
 	jwtIdentityOAu = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 )
 
-// RegisterSecretApprovalPolicies mounts under /api/v2/secret-approvals.
-func RegisterSecretApprovalPolicies(r *route.Router) {
-	register(r, []unportedRoute{
-		{http.MethodGet, "/{sapId}/imports", "listSecretApprovalPolicyImports", "List secret approval policy imports", route.ReadLimit, jwtIdentityOAu, true},
-	})
-}
-
 // RegisterSecretApprovalRequests mounts under /api/v1/secret-approval-requests.
 func RegisterSecretApprovalRequests(r *route.Router) {
 	register(r, []unportedRoute{

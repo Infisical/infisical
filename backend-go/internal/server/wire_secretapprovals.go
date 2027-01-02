@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/google/uuid"
 	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
@@ -52,6 +53,7 @@ func init() {
 				Users:         approverUsers{conn},
 				Members:       projectSubjects{conn},
 				Limits:        approvalPolicyLimits{w},
+				Imports:       policyImports{conn},
 			})
 			Provide(w, "secretsmanager/secretchangepolicy", svc)
 			policies = policyhandler.New(svc, webhookTelemetry{w})
@@ -60,7 +62,6 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v2/secret-approvals", func(r *route.Router) {
 				policies.RegisterV2(r)
-				secretapprovals.RegisterSecretApprovalPolicies(r)
 			})
 			w.Router.Route("/api/v1/secret-approvals", func(r *route.Router) {
 				policies.RegisterV1(r)
@@ -84,6 +85,10 @@ func (p secretApprovalPermissions) Resolve(ctx context.Context, actor *auth.Iden
 		return nil, err
 	}
 	return secretApprovalChecker{ability: result.Permission.Ability}, nil
+}
+
+func (c secretApprovalChecker) CanReadSecretImports(environment, secretPath string) bool {
+	return gocasl.Can(c.ability, project.SecretImportActionRead, project.SecretImportSubject{Environment: environment, SecretPath: secretPath})
 }
 
 type secretApprovalChecker struct{ ability *gocasl.Ability }
@@ -254,4 +259,63 @@ func (p projectSubjects) EffectiveMembers(ctx context.Context, orgID, projectID 
 		return nil, nil, errutil.DatabaseErr("Failed to verify project membership").WithErr(err)
 	}
 	return users, groups, nil
+}
+
+// policyImports ports secretImportDAL.findSameProjectImportsByEnvIds and folderDAL.findSecretPathByFolderIds.
+// TODO(port): secrets — use the secret import and folder stores once they answer these.
+type policyImports struct{ conn pgtx.Conn }
+
+func (p policyImports) FindSameProjectByEnvIDs(ctx context.Context, envIDs []uuid.UUID, isReplication *bool) ([]policyservice.SecretImport, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT i.id::text, i."folderId"::text, i."importPath", COALESCE(i."isReplication", false),
+			d.id, d.slug, d.name, s.slug, s.name
+		FROM secret_imports i
+		JOIN secret_folders f ON f.id = i."folderId"
+		JOIN project_environments d ON d.id = f."envId"
+		JOIN project_environments s ON s.id = i."importEnv"
+		WHERE f."envId" = ANY(@envIds) AND s."projectId" = d."projectId"
+			AND (i."isReserved" = false OR i."isReserved" IS NULL)
+			AND (f."isReserved" = false OR f."isReserved" IS NULL)
+			AND s."deleteAfter" IS NULL AND d."deleteAfter" IS NULL
+			AND (@isReplication::boolean IS NULL
+				OR (@isReplication AND i."isReplication" = true)
+				OR (NOT @isReplication AND (i."isReplication" = false OR i."isReplication" IS NULL)))`,
+		pgx.NamedArgs{"envIds": envIDs, "isReplication": isReplication})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find same project imports").WithErr(err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policyservice.SecretImport, error) {
+		var imp policyservice.SecretImport
+		err := row.Scan(&imp.ID, &imp.FolderID, &imp.SourceSecretPath, &imp.IsReplication, &imp.EnvID,
+			&imp.EnvironmentSlug, &imp.EnvironmentName, &imp.SourceEnvironmentSlug, &imp.SourceEnvironmentName)
+		return imp, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find same project imports").WithErr(err)
+	}
+	return out, nil
+}
+
+func (p policyImports) FolderPaths(ctx context.Context, projectID string, folderIDs []string) (map[string]string, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `WITH RECURSIVE lineage AS (
+			SELECT f.id AS "targetId", f.id, f.name, f."parentId", f."envId", 0 AS depth
+			FROM secret_folders f JOIN project_environments e ON e.id = f."envId"
+			WHERE f.id::text = ANY(@ids) AND e."projectId" = @projectId AND e."deleteAfter" IS NULL
+			UNION ALL
+			SELECT l."targetId", f.id, f.name, f."parentId", f."envId", l.depth + 1
+			FROM lineage l JOIN secret_folders f ON f.id = l."parentId" AND f."envId" = l."envId"
+		)
+		SELECT "targetId"::text, COALESCE(string_agg(name, '/' ORDER BY depth DESC) FILTER (WHERE "parentId" IS NOT NULL), '')
+		FROM lineage GROUP BY "targetId"`, pgx.NamedArgs{"ids": folderIDs, "projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder paths").WithErr(err)
+	}
+	out := map[string]string{}
+	var id, path string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &path}, func() error {
+		out[id] = "/" + path
+		return nil
+	}); err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder paths").WithErr(err)
+	}
+	return out, nil
 }

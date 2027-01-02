@@ -29,6 +29,7 @@ const (
 type Checker interface {
 	// Assert checks an action on the secret-approval subject.
 	Assert(action Action) error
+	CanReadSecretImports(environment, secretPath string) bool
 }
 
 type Permissions interface {
@@ -117,6 +118,7 @@ type Deps struct {
 	Users         Users
 	Members       Members
 	Limits        Limits
+	Imports       Imports
 }
 
 type Service struct {
