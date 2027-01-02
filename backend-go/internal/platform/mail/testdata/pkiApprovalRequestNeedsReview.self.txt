@@ -1,0 +1,1 @@
+A code signing request is awaiting your review. A code signing request is awaiting your review Dan Cooper (dan@infisical.com) has submitted a code signing request. Justification: "Need to sign the v2.1.0 release artifacts." Review Request Email sent via Infisical

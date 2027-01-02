@@ -1,0 +1,7 @@
+{
+ "organizationName": "Example Organization",
+ "inviterFirstName": "Jane",
+ "inviterUsername": "jane@infisical.com",
+ "siteUrl": "https://infisical.com",
+ "callback_url": "https://app.infisical.com"
+}

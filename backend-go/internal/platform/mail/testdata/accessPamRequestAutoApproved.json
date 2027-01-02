@@ -1,0 +1,12 @@
+{
+ "requesterFullName": "Dan Cooper",
+ "requesterEmail": "dan@infisical.com",
+ "folderName": "payments",
+ "accountName": "postgres",
+ "accessDuration": "1h",
+ "accessTypeLabel": "access",
+ "ruleName": "Approved change ticket",
+ "linkedRecords": "Jira ticket PAY-123",
+ "folderUrl": "https://infisical.com",
+ "siteUrl": "https://infisical.com"
+}

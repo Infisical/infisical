@@ -1,0 +1,10 @@
+{
+ "title": "Certificate Request Rejected",
+ "decision": "rejected",
+ "requestType": "certificate request",
+ "requestDescription": "request for the certificate 'payments-api.example.com'",
+ "decidedBy": "Alice Approver",
+ "comment": "Max 90 days for this profile.",
+ "requestUrl": "https://infisical.com",
+ "siteUrl": "https://infisical.com"
+}

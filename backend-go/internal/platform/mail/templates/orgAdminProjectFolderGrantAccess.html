@@ -1,0 +1,14 @@
+{{define "title"}}Project Access Granted to Organization Admin{{end}}
+{{define "preview"}}An organization admin has self-issued direct access to a project in Infisical.{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0">An organization admin has joined the project <strong>{{.projectName}}</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-top:36px;padding-top:24px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:4px;margin-bottom:16px">The organization admin <a href="mailto:{{.email}}" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">{{.email}}</a> has self-issued direct access to the project <strong>{{.projectName}}</strong>.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

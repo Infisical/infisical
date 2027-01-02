@@ -1,0 +1,1 @@
+An import from EnvKey has started. An import from EnvKey to Infisical has been started An import from EnvKey to Infisical is in progress. The import process may take up to 30 minutes. You will receive an email once the import has completed. Email sent via Infisical

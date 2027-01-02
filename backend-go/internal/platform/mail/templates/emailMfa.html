@@ -1,0 +1,23 @@
+{{define "title"}}MFA Code{{end}}
+{{define "preview"}}{{(or .preview "Your request requires further verification.")}}{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>MFA required</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-top:36px;padding-top:8px;text-align:center;padding-bottom:8px;font-size:14px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">Enter the MFA code shown below in the browser where you started {{(or .challengeFor "this request")}}.</p>
+<p style="font-size:24px;line-height:24px;margin-top:16px;margin-bottom:16px"><strong>{{.code}}</strong></p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-top:24px;background-color:#f9fafb;padding-top:2px;padding-bottom:16px;border-width:1px;border-style:solid;border-color:#e5e7eb;padding-left:24px;padding-right:24px;border-radius:6px;color:#1e2939"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:0"><strong>Not you?</strong> {{if .isCloud}}Contact us at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a> immediately{{else}}Contact your administrator immediately{{end}}.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

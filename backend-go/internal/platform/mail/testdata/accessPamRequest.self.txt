@@ -1,0 +1,1 @@
+A PAM access request is awaiting your approval. A PAM access request is awaiting your approval Dan Cooper (dan@infisical.com) has requested access to Production / postgres for 1 hour. Reason provided: "Need to run a migration on the production database." Review Request Email sent via Infisical

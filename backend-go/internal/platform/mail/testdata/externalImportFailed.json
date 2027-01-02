@@ -1,0 +1,5 @@
+{
+ "provider": "EnvKey",
+ "error": "Something went wrong. Please try again.",
+ "siteUrl": "https://infisical.com"
+}

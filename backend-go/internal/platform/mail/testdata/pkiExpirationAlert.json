@@ -1,0 +1,21 @@
+{
+ "alertBeforeDays": 7,
+ "items": [
+  {
+   "type": "Certificate",
+   "friendlyName": "api.production.company.com",
+   "serialNumber": "4B:3E:2F:A1:D6:7C:89:45:B2:E8:7F:1A:3D:9C:5E:8B",
+   "expiryDate": "2025-11-12"
+  },
+  {
+   "type": "Certificate",
+   "friendlyName": "web.company.com",
+   "serialNumber": "8A:7F:1C:E4:92:B5:D3:68:F1:A2:7E:9B:4C:6D:5A:3F",
+   "expiryDate": "2025-11-10"
+  }
+ ],
+ "alertName": "Production SSL Certificate Expiration Alert",
+ "applicationName": "checkout-api",
+ "viewUrl": "https://infisical.com/organizations/org-1/cert-manager/inventory",
+ "siteUrl": "https://infisical.com"
+}

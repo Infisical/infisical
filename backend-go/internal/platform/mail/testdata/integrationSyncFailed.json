@@ -1,0 +1,9 @@
+{
+ "projectName": "Example Project",
+ "secretPath": "/api/secrets",
+ "environment": "Production",
+ "siteUrl": "https://infisical.com",
+ "integrationUrl": "https://infisical.com",
+ "count": 2,
+ "syncMessage": "Secret key cannot contain a colon (:)"
+}

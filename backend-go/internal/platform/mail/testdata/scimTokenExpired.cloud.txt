@@ -1,0 +1,1 @@
+A SCIM token is about to expire. SCIM token expiry notice Your SCIM token Example SCIM Token for Example Organization, created on November 27, 2025, is scheduled to expire on December 27, 2025. If this token is still needed for your external platform sync, please create a new one before it expires to avoid disruption to your workflow. Manage SCIM Tokens Email sent via Infisical

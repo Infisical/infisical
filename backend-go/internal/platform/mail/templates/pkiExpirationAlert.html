@@ -1,0 +1,44 @@
+{{define "title"}}{{(certificateAlert .).Title}}{{end}}
+{{define "preview"}}{{(certificateAlert .).Message}}{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>{{(certificateAlert .).Title}}</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">{{(certificateAlert .).Message}}</p>
+{{if .applicationName}}
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">Application: {{.applicationName}}</p>
+{{end}}</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-bottom:28px"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:12px;font-weight:600">{{(certificateAlert .).ListHeading}}</p>
+{{range $item := .items}}
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-bottom:16px;padding-top:16px;padding-right:16px;padding-bottom:16px;padding-left:16px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:0;margin-bottom:4px;font-weight:600;margin-right:0;margin-left:0">{{$item.friendlyName}}</p>
+<p style="font-size:12px;line-height:24px;margin-top:0;margin-bottom:4px;color:#4a5565;margin-right:0;margin-left:0">Serial: {{$item.serialNumber}}</p>
+<p style="font-size:12px;line-height:24px;margin-top:0;margin-bottom:4px;color:#4a5565;margin-right:0;margin-left:0">Expires: {{longDate $item.expiryDate}}</p>
+{{if $item.revocationReason}}
+<p style="font-size:12px;line-height:24px;margin-top:0;margin-bottom:0;color:#e7000b;margin-right:0;margin-left:0">Revocation Reason: {{$item.revocationReason}}</p>
+{{end}}</td>
+</tr>
+</tbody>
+</table>
+{{end}}</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="text-align:center;margin-top:32px;margin-bottom:16px"><tbody>
+<tr>
+<td>
+<a href="{{.viewUrl}}" target="_blank" style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;border-radius:8px;padding-top:12px;padding-bottom:12px;padding-left:28px;padding-right:28px;margin-top:8px;margin-bottom:8px;text-align:center;font-size:16px;background-color:#EBF852;border-style:solid;border-width:1px;border-color:#d1e309;color:#000000;font-weight:500">View Certificate Alerts</a></td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

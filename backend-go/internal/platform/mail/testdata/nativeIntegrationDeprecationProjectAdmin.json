@@ -1,0 +1,13 @@
+{
+ "siteUrl": "https://infisical.com",
+ "orgName": "Example Organization",
+ "project": {
+  "name": "backend-api",
+  "integrations": [
+   "GitHub",
+   "AWS Parameter Store",
+   "Vercel"
+  ],
+  "url": "https://infisical.com"
+ }
+}

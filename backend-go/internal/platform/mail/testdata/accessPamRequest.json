@@ -1,0 +1,9 @@
+{
+ "requesterFullName": "Dan Cooper",
+ "requesterEmail": "dan@infisical.com",
+ "accountName": "postgres",
+ "folderName": "Production",
+ "accessDuration": "1 hour",
+ "siteUrl": "https://infisical.com",
+ "reason": "Need to run a migration on the production database."
+}

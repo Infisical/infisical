@@ -1,0 +1,7 @@
+{
+ "organizationName": "Example Organization",
+ "inviterFirstName": "Jane",
+ "inviterUsername": "jane@infisical.com",
+ "siteUrl": "https://infisical.com",
+ "callback_url": "https://app.infisical.com/signupinvite?token=preview-token&to=john%40infisical.com&organization_id=1ae1c2c7-8068-461c-b15e-421737868a6a"
+}

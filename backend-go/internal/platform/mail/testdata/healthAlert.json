@@ -1,0 +1,5 @@
+{
+ "type": "gateway",
+ "names": "\"gateway1\", \"gateway2\"",
+ "siteUrl": "https://infisical.com"
+}

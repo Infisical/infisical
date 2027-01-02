@@ -1,0 +1,1 @@
+A PAM access request was approved by an auto-approval rule. A PAM access request was auto-approved in Privileged Access Manager Dan Cooper (dan@infisical.com) was granted access to payments / postgres for 1h by the auto-approval rule Approved change ticket. Linked records: Jira ticket PAY-123 View Folder Email sent via Infisical

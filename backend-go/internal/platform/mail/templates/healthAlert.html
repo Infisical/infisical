@@ -1,0 +1,15 @@
+{{define "title"}}{{if eq .type "gateway"}}Gateway{{else}}Relay{{end}} Health Alert{{end}}
+{{define "preview"}}Some {{.type}}s in your organization have failed their health check.{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0">{{if eq .type "gateway"}}Gateway{{else}}Relay{{end}} Health Alert</h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">The following <strong>{{.type}}</strong>(s) in your organization may be offline as they haven't reported a heartbeat in over an hour: <strong>{{.names}}</strong>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">{{if eq .type "instance-relay"}}If the issue persists, you can contact the Infisical team at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>.{{end}}{{if eq .type "relay"}}Please contact your relay administrators.{{end}}{{if eq .type "gateway"}}Please contact your gateway administrators.{{end}}</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

@@ -1,0 +1,1 @@
+An integration sync error has occurred. 2 integration(s) failed to sync Project Example Project Environment Production Secret Path /api/secrets Failure Reason: "Secret key cannot contain a colon (:)" View Integrations Email sent via Infisical
