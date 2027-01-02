@@ -1,4 +1,38 @@
-import { isFQDN, isValidAzureAppConfigurationUrl, isValidAzureKeyVaultUrl } from "./validate-url";
+import {
+  blockLocalAndPrivateIpAddresses,
+  isFQDN,
+  isValidAzureAppConfigurationUrl,
+  isValidAzureKeyVaultUrl
+} from "./validate-url";
+
+const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
+vi.mock("node:dns/promises", () => ({ default: { lookup: lookupMock }, lookup: lookupMock }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
+
+describe("blockLocalAndPrivateIpAddresses with IPv6 literals", () => {
+  beforeEach(() => {
+    lookupMock.mockReset();
+    lookupMock.mockRejectedValue(new Error("getaddrinfo ENOTFOUND"));
+  });
+
+  test("accepts a public address without a DNS lookup", async () => {
+    await expect(blockLocalAndPrivateIpAddresses("https://[2606:4700:4700::1111]:6443")).resolves.toEqual([
+      "2606:4700:4700::1111"
+    ]);
+    expect(lookupMock).not.toHaveBeenCalled();
+  });
+
+  test.each(["https://[::1]:6443", "https://[fd00::1]", "https://[fe80::1]", "https://[::ffff:127.0.0.1]"])(
+    "rejects the private address %s",
+    async (url) => {
+      await expect(blockLocalAndPrivateIpAddresses(url)).rejects.toThrow("Local IPs not allowed as URL");
+    }
+  );
+
+  test("accepts a private address when internal IPs are allowed", async () => {
+    await expect(blockLocalAndPrivateIpAddresses("https://[fd00::1]:6443", false, true)).resolves.toEqual(["fd00::1"]);
+  });
+});
 
 describe("isFQDN", () => {
   test("Non wildcard", () => {
