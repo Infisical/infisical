@@ -19,8 +19,6 @@ import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { useQueryClient } from "@tanstack/react-query";
-import { addDays, format } from "date-fns";
 import { z } from "zod";
 
 import {
@@ -28,8 +26,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { projectTypeToUrlSlug } from "@app/helpers/project";
-import { type Project, ProjectType } from "@app/hooks/api/projects/types";
-import { secretScanningV2Keys } from "@app/hooks/api/secretScanningV2/queries";
+import type { Project } from "@app/hooks/api/projects/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
@@ -37,18 +34,21 @@ import { failed, saved } from "../../access/toast";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
+import {
+  deleteBlockedReason,
+  type DeleteProjectStep,
+  firstDeleteStep,
+  isRestorableProject
+} from "./delete-project";
+import { DeleteProjectDialogs } from "./delete-project-dialog";
+import { projectNameSchema } from "./project-name";
 
 const noop = () => {};
 
 const RESTRICTED = "Your role doesn't allow this";
 
-const DELETE_CONSEQUENCES: Partial<Record<ProjectType, string>> = {
-  [ProjectType.AgentVault]:
-    "Running agents and proxies stop working, and its session logs can no longer be viewed."
-};
-
 const detailsSchema = z.object({
-  name: z.string().min(1, "Enter a project name").max(64, "Use 64 characters or fewer"),
+  name: projectNameSchema,
   slug: z
     .string()
     .min(1, "Enter a project slug")
@@ -267,38 +267,15 @@ const LeaveProject = ({
 
 const DeleteProject = ({ project, canDelete }: { project: Project; canDelete: boolean }) => {
   const go = useGo();
-  const queryClient = useQueryClient();
   const { orgId } = useProjectScope();
-  const deleteProject = useV4Adapter("projectSettings").useDeleteProject();
-  const [dialog, setDialog] = useState<"schedule" | "delete">();
-  const [pending, setPending] = useState(false);
-  const isRestorable = project.type === ProjectType.SecretManager;
-  const consequence = DELETE_CONSEQUENCES[project.type];
-  let blocked: string | undefined;
-  if (!canDelete) blocked = RESTRICTED;
-  else if (project.hasDeleteProtection)
-    blocked = "Turn off delete protection before deleting this project.";
-
-  const run = async (hardDelete: boolean) => {
-    setPending(true);
-    try {
-      await deleteProject.mutateAsync({ projectID: project.id, hardDelete });
-      saved(isRestorable && !hardDelete ? "Project scheduled for deletion" : "Project deleted");
-      queryClient.removeQueries({ queryKey: secretScanningV2Keys.all });
-      setDialog(undefined);
-      go(orgHref(orgId, `/projects/${projectTypeToUrlSlug(project.type)}`));
-    } finally {
-      setPending(false);
-    }
-  };
-
+  const [step, setStep] = useState<DeleteProjectStep>();
   return (
     <>
       <SettingsCard
         tone="danger"
         title="Delete project"
         description={
-          isRestorable
+          isRestorableProject(project)
             ? "Org admins can restore a deleted project for 14 days. After that, its data is gone."
             : "Permanently deletes this project and all of its data."
         }
@@ -307,74 +284,19 @@ const DeleteProject = ({ project, canDelete }: { project: Project; canDelete: bo
             variant="destructive"
             size="sm"
             icon="trash"
-            disabledReason={blocked}
-            onClick={() => setDialog(isRestorable ? "schedule" : "delete")}
+            disabledReason={deleteBlockedReason(project, canDelete)}
+            onClick={() => setStep(firstDeleteStep(project))}
           >
             Delete project
           </Button>
         }
       />
-      <AlertDialog
-        open={dialog === "schedule"}
-        onOpenChange={(open) => !open && setDialog(undefined)}
-      >
-        <AlertDialogContent tone="danger" pending={pending}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Schedule deletion of {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It becomes inaccessible now and is permanently deleted on{" "}
-              {format(addDays(new Date(), 14), "MMM d, yyyy")}. Org admins can restore it with its
-              secrets, environments, and history until then.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <Button
-              variant="danger-ghost"
-              size="sm"
-              disabledReason={pending ? "Wait for the deletion to be scheduled" : undefined}
-              onClick={() => setDialog("delete")}
-            >
-              Delete now
-            </Button>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={(event) => {
-                event.preventDefault();
-                run(false);
-              }}
-            >
-              Schedule deletion
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog
-        open={dialog === "delete"}
-        onOpenChange={(open) => !open && setDialog(undefined)}
-      >
-        <AlertDialogContent tone="danger" confirmText="delete" pending={pending}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Permanently delete {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              All of its data is deleted and can&apos;t be recovered.
-              {consequence ? ` ${consequence}` : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={(event) => {
-                event.preventDefault();
-                run(isRestorable);
-              }}
-            >
-              Delete project
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteProjectDialogs
+        project={project}
+        step={step}
+        onStepChange={setStep}
+        onDeleted={() => go(orgHref(orgId, `/projects/${projectTypeToUrlSlug(project.type)}`))}
+      />
     </>
   );
 };
