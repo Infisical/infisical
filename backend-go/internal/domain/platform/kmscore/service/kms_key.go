@@ -410,13 +410,36 @@ func (s *KmsKeys) VerifyMac(ctx context.Context, id uuid.UUID, data, mac []byte)
 	return key.VerifyMac(s.deps.RootKey, data, mac)
 }
 
-// AssertKemUsable is the entry point of the ML-KEM operations (encapsulate,
-// decapsulate, wrap key, unwrap key). They are not ported: after the same
-// lookups and checks as TS it fails with 501 NotImplemented.
-func (s *KmsKeys) AssertKemUsable(ctx context.Context, id uuid.UUID) error {
+// Encapsulate returns an ML-KEM ciphertext, its shared secret and the KEM algorithm of the key.
+func (s *KmsKeys) Encapsulate(ctx context.Context, id uuid.UUID) (ciphertext, sharedSecret []byte, algorithm string, err error) {
 	key, err := requireKey(ctx, s.deps.Stores, id)
 	if err != nil {
-		return err
+		return nil, nil, "", err
 	}
-	return key.AssertKemUsable()
+	return key.Encapsulate(s.deps.RootKey)
+}
+
+func (s *KmsKeys) Decapsulate(ctx context.Context, id uuid.UUID, ciphertext []byte) (sharedSecret []byte, algorithm string, err error) {
+	key, err := requireKey(ctx, s.deps.Stores, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return key.Decapsulate(s.deps.RootKey, ciphertext)
+}
+
+func (s *KmsKeys) WrapKey(ctx context.Context, id uuid.UUID, plaintext []byte) (wrappedKey []byte, algorithm string, err error) {
+	key, err := requireKey(ctx, s.deps.Stores, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return key.WrapKey(s.deps.RootKey, plaintext)
+}
+
+// UnwrapKey fails with models.ErrWrappedKeyInvalid when the wrapped key was not made for this key.
+func (s *KmsKeys) UnwrapKey(ctx context.Context, id uuid.UUID, wrappedKey []byte) (plaintext []byte, algorithm string, err error) {
+	key, err := requireKey(ctx, s.deps.Stores, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return key.UnwrapKey(s.deps.RootKey, wrappedKey)
 }

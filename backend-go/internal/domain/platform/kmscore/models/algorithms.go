@@ -127,8 +127,8 @@ func AssertAlgorithmFits(usage KeyUsage, algorithm string, allowed ...KeyUsage) 
 	return nil
 }
 
-// notImplemented marks the post-quantum algorithms the Go standard library
-// does not provide yet (ML-DSA) or that are not ported (ML-KEM).
+// notImplemented marks the post-quantum algorithms the Go standard library does not provide: ML-DSA, ML-KEM-512
+// and ML-KEM private keys stored without their seed.
 func notImplemented(what string) *errutil.Error {
 	return errutil.InternalServer("%s is not implemented in the Go backend yet", what).WithStatus(501).WithName("NotImplemented")
 }

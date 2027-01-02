@@ -82,7 +82,11 @@ func GenerateKeyMaterial(usage KeyUsage, algorithm string) (*KeyMaterial, error)
 		}
 		return &KeyMaterial{bytes: b, Usage: usage, Algorithm: algorithm}, nil
 	case KeyUsageEncapsulateDecapsulate:
-		return nil, notImplemented("Generating ML-KEM keys")
+		privateKey, err := generateKemPrivateKey(algorithm)
+		if err != nil {
+			return nil, err
+		}
+		return &KeyMaterial{bytes: privateKey, Usage: usage, Algorithm: algorithm}, nil
 	}
 	return nil, ruleViolation("Invalid KMS key type. No key material was created for key usage '%s' using algorithm '%s'", usage, algorithm)
 }
@@ -110,7 +114,9 @@ func ImportKeyMaterial(b []byte, usage KeyUsage, algorithm string) (*KeyMaterial
 				minHMACImportKeyLength, maxHMACImportKeyLength, len(b))
 		}
 	case KeyUsageEncapsulateDecapsulate:
-		return nil, notImplemented("Importing ML-KEM keys")
+		if _, err := openKemPrivateKey(b, algorithm); err != nil {
+			return nil, err
+		}
 	}
 	return &KeyMaterial{bytes: b, Usage: usage, Algorithm: algorithm}, nil
 }
@@ -142,13 +148,17 @@ func (m *KeyMaterial) Decrypt(cipherText []byte) ([]byte, error) {
 	return aesGCMDecrypt(cipherText, m.bytes)
 }
 
-// PublicKey returns the SPKI DER public key of a sign-verify key.
+// PublicKey returns the SPKI DER public key of a sign-verify or encapsulate-decapsulate key.
 func (m *KeyMaterial) PublicKey() ([]byte, error) {
 	if err := m.assertUsage(KeyUsageSignVerify, KeyUsageEncapsulateDecapsulate); err != nil {
 		return nil, err
 	}
 	if m.Usage == KeyUsageEncapsulateDecapsulate {
-		return nil, notImplemented("ML-KEM")
+		key, err := openKemPrivateKey(m.bytes, m.Algorithm)
+		if err != nil {
+			return nil, err
+		}
+		return kemPublicKeySPKI(m.Algorithm, key.publicKeyBytes())
 	}
 	return publicKeyFromPrivateKey(m.bytes, m.Algorithm)
 }

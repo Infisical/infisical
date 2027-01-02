@@ -429,16 +429,50 @@ func (k *KmsKey) VerifyMac(rootKey *RootKey, data, mac []byte) (valid bool, algo
 	return valid, material.Algorithm, err
 }
 
-// AssertKemUsable runs the checks every ML-KEM operation starts with. The
-// operations themselves are not ported yet.
-func (k *KmsKey) AssertKemUsable() error {
+// openKemMaterial runs the checks every ML-KEM operation starts with.
+func (k *KmsKey) openKemMaterial(rootKey *RootKey) (*KeyMaterial, error) {
 	if k.IsDisabled {
-		return ruleViolation("Key is disabled")
+		return nil, ruleViolation("Key is disabled")
 	}
-	if _, err := k.requireInternal(KeyUsageEncapsulateDecapsulate); err != nil {
-		return err
+	return k.openMaterial(rootKey, KeyUsageEncapsulateDecapsulate)
+}
+
+// Encapsulate returns an ML-KEM ciphertext, the shared secret it carries and the key's KEM algorithm.
+func (k *KmsKey) Encapsulate(rootKey *RootKey) (ciphertext, sharedSecret []byte, algorithm string, err error) {
+	material, err := k.openKemMaterial(rootKey)
+	if err != nil {
+		return nil, nil, "", err
 	}
-	return notImplemented("ML-KEM")
+	ciphertext, sharedSecret, err = material.Encapsulate()
+	return ciphertext, sharedSecret, material.Algorithm, err
+}
+
+func (k *KmsKey) Decapsulate(rootKey *RootKey, ciphertext []byte) (sharedSecret []byte, algorithm string, err error) {
+	material, err := k.openKemMaterial(rootKey)
+	if err != nil {
+		return nil, "", err
+	}
+	sharedSecret, err = material.Decapsulate(ciphertext)
+	return sharedSecret, material.Algorithm, err
+}
+
+func (k *KmsKey) WrapKey(rootKey *RootKey, plaintext []byte) (wrappedKey []byte, algorithm string, err error) {
+	material, err := k.openKemMaterial(rootKey)
+	if err != nil {
+		return nil, "", err
+	}
+	wrappedKey, err = material.WrapKey(plaintext)
+	return wrappedKey, material.Algorithm, err
+}
+
+// UnwrapKey fails with ErrWrappedKeyInvalid when the wrapped key was not made for this key.
+func (k *KmsKey) UnwrapKey(rootKey *RootKey, wrappedKey []byte) (plaintext []byte, algorithm string, err error) {
+	material, err := k.openKemMaterial(rootKey)
+	if err != nil {
+		return nil, "", err
+	}
+	plaintext, err = material.UnwrapKey(wrappedKey)
+	return plaintext, material.Algorithm, err
 }
 
 func (k *KmsKey) Details() *KmsKeyDetails {
