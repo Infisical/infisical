@@ -115,3 +115,113 @@ func (u gatewayUsage) CountForPools(ctx context.Context, poolIDs []string) (map[
 	}
 	return counts, nil
 }
+
+// The gateway column of each consumer table, and for PAM accounts the template they inherit it from.
+const (
+	pamAccountGatewaySQL = `coalesce(a."gatewayId", t."gatewayId")`
+	liveIacProjectsSQL   = `iac_project_settings s JOIN projects p ON p.id = s."projectId" AND p."orgId" = s."orgId"
+		WHERE p."deleteAfter" IS NULL`
+)
+
+func (u gatewayUsage) ListForGateway(ctx context.Context, gatewayID string) (*gatewaymodels.ConnectedResources, error) {
+	replica := u.db.Replica()
+	var res gatewaymodels.ConnectedResources
+	var err error
+	if res.AppConnections, err = u.listAppConnectionsForGateway(ctx, replica, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.DynamicSecrets, err = collectUsage[gatewaymodels.ConnectedDynamicSecret](ctx, replica, "dynamicSecrets", `
+		SELECT d.id::text, d.name, d.type, d."folderId"::text, e."projectId", p.name, e.slug
+		FROM dynamic_secrets d
+			JOIN secret_folders f ON f.id = d."folderId"
+			JOIN project_environments e ON e.id = f."envId"
+			JOIN projects p ON p.id = e."projectId"
+		WHERE e."deleteAfter" IS NULL AND d."gatewayV2Id" = @id::uuid`, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.KubernetesAuths, err = collectUsage[gatewaymodels.ConnectedKubernetesAuth](ctx, replica, "kubernetesAuths", `
+		SELECT k.id::text, k."identityId"::text, i.name
+		FROM identity_kubernetes_auths k LEFT JOIN identities i ON i.id = k."identityId"
+		WHERE k."gatewayV2Id" = @id::uuid`, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.PkiDiscoveryConfigs, err = collectUsage[gatewaymodels.ConnectedPkiDiscoveryConfig](ctx, replica, "pkiDiscoveryConfigs", `
+		SELECT c.id::text, c.name, c."projectId", p.name
+		FROM pki_discovery_configs c LEFT JOIN projects p ON p.id = c."projectId"
+		WHERE c."gatewayId" = @id::uuid`, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.PamAccounts, err = collectUsage[gatewaymodels.ConnectedPamAccount](ctx, replica, "pamAccounts", `
+		SELECT a.id::text, a.name, t.type, f.name
+		FROM pam_accounts a
+			JOIN pam_account_templates t ON t.id = a."templateId"
+			LEFT JOIN pam_folders f ON f.id = a."folderId"
+		WHERE `+pamAccountGatewaySQL+` = @id::uuid`, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.PamAccountTemplates, err = collectUsage[gatewaymodels.ConnectedPamAccountTemplate](ctx, replica, "pamAccountTemplates", `
+		SELECT id::text, name, type FROM pam_account_templates WHERE "gatewayId" = @id::uuid`, gatewayID); err != nil {
+		return nil, err
+	}
+	if res.IacProjects, err = u.ListIacProjectsForGateway(ctx, gatewayID); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (u gatewayUsage) listAppConnectionsForGateway(ctx context.Context, db *pgxpool.Pool, gatewayID string) ([]gatewaymodels.ConnectedAppConnection, error) {
+	return collectUsage[gatewaymodels.ConnectedAppConnection](ctx, db, "appConnections", `
+		SELECT a.id::text, a.name, a.app, a."projectId", p.name
+		FROM app_connections a LEFT JOIN projects p ON p.id = a."projectId"
+		WHERE a."gatewayId" = @id::uuid`, gatewayID)
+}
+
+// ListAppConnectionsForGateway reads the primary: it guards the gateway delete, and no foreign
+// key would stop a connection saved a moment ago from being left pointing at nothing.
+func (u gatewayUsage) ListAppConnectionsForGateway(ctx context.Context, gatewayID string) ([]gatewaymodels.ConnectedAppConnection, error) {
+	return u.listAppConnectionsForGateway(ctx, u.db.Primary(), gatewayID)
+}
+
+// ListIacProjectsForGateway reads the primary for the same reason as ListIacProjectsForPool.
+func (u gatewayUsage) ListIacProjectsForGateway(ctx context.Context, gatewayID string) ([]gatewaymodels.ConnectedIacProject, error) {
+	return collectUsage[gatewaymodels.ConnectedIacProject](ctx, u.db.Primary(), "iacProjects", `
+		SELECT p.id, p.name
+		FROM `+liveIacProjectsSQL+` AND s."gatewayId" = @id::uuid
+		ORDER BY lower(p.name), p.id`, gatewayID)
+}
+
+func (u gatewayUsage) CountForGateways(ctx context.Context, gatewayIDs []string) (map[string]int, error) {
+	counts := make(map[string]int, len(gatewayIDs))
+	if len(gatewayIDs) == 0 {
+		return counts, nil
+	}
+	query := `
+		SELECT s."gatewayId"::text, count(*)::int FROM ` + liveIacProjectsSQL + ` AND s."gatewayId" = ANY(@ids::uuid[])
+		GROUP BY s."gatewayId"
+		UNION ALL
+		SELECT ` + pamAccountGatewaySQL + `::text, count(*)::int
+		FROM pam_accounts a JOIN pam_account_templates t ON t.id = a."templateId"
+		WHERE ` + pamAccountGatewaySQL + ` = ANY(@ids::uuid[]) GROUP BY 1`
+	for _, consumer := range []struct{ table, column string }{
+		{"app_connections", "gatewayId"}, {"dynamic_secrets", "gatewayV2Id"}, {"identity_kubernetes_auths", "gatewayV2Id"},
+		{"pki_discovery_configs", "gatewayId"}, {"pam_account_templates", "gatewayId"},
+	} {
+		query += `
+		UNION ALL
+		SELECT "` + consumer.column + `"::text, count(*)::int FROM ` + consumer.table + `
+		WHERE "` + consumer.column + `" = ANY(@ids::uuid[]) GROUP BY 1`
+	}
+	rows, err := u.db.Replica().Query(ctx, query, pgx.NamedArgs{"ids": gatewayIDs})
+	if err != nil {
+		return nil, usageErr("CountForGateways", err)
+	}
+	var gatewayID string
+	var count int
+	if _, err := pgx.ForEachRow(rows, []any{&gatewayID, &count}, func() error {
+		counts[gatewayID] += count
+		return nil
+	}); err != nil {
+		return nil, usageErr("CountForGateways", err)
+	}
+	return counts, nil
+}

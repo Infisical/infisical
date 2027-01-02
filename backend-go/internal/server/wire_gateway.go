@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"time"
 
 	gatewayhandler "github.com/infisical/api/internal/domain/platform/gateway/handler"
+	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaystore "github.com/infisical/api/internal/domain/platform/gateway/store"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
@@ -12,8 +15,10 @@ import (
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauthservice "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	resourceauthstore "github.com/infisical/api/internal/domain/platform/resourceauth/store"
+	updatecheckservice "github.com/infisical/api/internal/domain/platform/updatecheck/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/gocasl"
@@ -21,6 +26,7 @@ import (
 
 func init() {
 	var pools *gatewayhandler.PoolHandler
+	var gatewaysV2 *gatewayhandler.GatewayV2Handler
 	RegisterDomain(Domain{
 		Name: "platform/gateway",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -34,10 +40,21 @@ func init() {
 				Reviewers:  gatewayReviewers{w},
 			})
 			pools = gatewayhandler.NewPoolHandler(poolService, w.Services.Platform.AuditLog)
+
+			gatewayService := gatewayservice.NewGatewayService(ctx, w.Logger, &gatewayservice.GatewayDeps{
+				Gateways:    gatewaystore.NewPostgresGateways(conn),
+				Usage:       gatewayUsage{db: w.Infra.DB},
+				Permission:  gatewayPermission{w.Services.Platform.Permission},
+				Reviewers:   gatewayReviewers{w},
+				AuthMethods: gatewayAuthMethods{w},
+				Load:        gatewayReportedLoad{w.Infra.KeyStore},
+			})
+			gatewaysV2 = gatewayhandler.NewGatewayV2Handler(gatewayService, gatewayCLIReleases{w}, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/gateway-pools", pools.Register)
+			w.Router.Route("/api/v2/gateways", gatewaysV2.Register)
 		},
 	})
 }
@@ -141,4 +158,46 @@ func (r gatewayReviewers) ListThroughPool(ctx context.Context, poolID string) ([
 
 func (r gatewayReviewers) ListThroughGateway(ctx context.Context, gatewayID string) ([]gatewayservice.KubernetesReviewer, error) {
 	return r.list(ctx, resourceauthstore.KubernetesReviewer{GatewayID: gatewayID})
+}
+
+type gatewayAuthMethods struct{ w *Wiring }
+
+func (a gatewayAuthMethods) Find(ctx context.Context, gateway *gatewaymodels.Gateway) (*gatewayservice.AuthMethod, error) {
+	resourceAuth := Resolve[*resourceauthservice.Service](a.w, "platform/resourceauth")
+	ref := resourceauthmodels.ResourceRef{Type: resourceauthmodels.ResourceGateway, ID: gateway.ID()}
+	legacyIdentityID := ""
+	if id := gateway.IdentityID(); id != nil {
+		legacyIdentityID = *id
+	}
+	view, err := resourceAuth.GetView(ctx, ref, gateway.OrgID(), legacyIdentityID, pgtx.Replica)
+	if err != nil || view == nil {
+		return nil, err
+	}
+	canRevoke, err := resourceAuth.CanRevoke(ctx, ref, gateway.TokenVersion(), legacyIdentityID)
+	if err != nil {
+		return nil, err
+	}
+	return &gatewayservice.AuthMethod{View: view, CanRevoke: canRevoke}, nil
+}
+
+// gatewayReportedLoadTTL bounds how long pool selection trusts a report (gateway-load-cache.ts).
+const gatewayReportedLoadTTL = 60 * time.Second
+
+type gatewayReportedLoad struct{ keys keystore.KeyStore }
+
+// Record writes "<channels>:<unix ms>", the value pods of the TS backend read and write.
+func (l gatewayReportedLoad) Record(ctx context.Context, gatewayID string, activeChannels int) error {
+	value := fmt.Sprintf("%d:%d", activeChannels, time.Now().UnixMilli())
+	return l.keys.SetItemWithExpiry(ctx, keystore.PrefixGatewayReportedLoad(gatewayID), gatewayReportedLoadTTL, value)
+}
+
+type gatewayCLIReleases struct{ w *Wiring }
+
+func (r gatewayCLIReleases) List(ctx context.Context) []gatewaymodels.CLIRelease {
+	known := Resolve[*updatecheckservice.Service](r.w, updateCheckServiceName).CLIReleases(ctx)
+	releases := make([]gatewaymodels.CLIRelease, len(known))
+	for i, release := range known {
+		releases[i] = gatewaymodels.CLIRelease{Version: release.Version, PublishedAt: release.PublishedAt, IsUrgent: release.Urgent}
+	}
+	return releases
 }
