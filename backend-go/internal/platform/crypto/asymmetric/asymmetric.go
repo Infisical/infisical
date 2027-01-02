@@ -139,7 +139,8 @@ func DecryptNaCl(in DecryptInput) (string, error) {
 // tweetnacl-util rejects anything that is not padded standard base64.
 func decodeStrict(s string) ([]byte, error) {
 	decoded, err := base64.StdEncoding.Strict().DecodeString(s)
-	if err != nil {
+	// The round trip rejects the line breaks Go's decoder skips.
+	if err != nil || base64.StdEncoding.EncodeToString(decoded) != s {
 		return nil, errors.New("invalid encoding")
 	}
 	return decoded, nil

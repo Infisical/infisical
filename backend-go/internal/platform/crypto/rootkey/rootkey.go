@@ -34,8 +34,9 @@ func IsBase64EncryptionKey(value string) bool {
 	if value == "" {
 		return false
 	}
+	// The round trip rejects the line breaks Go's decoder skips.
 	decoded, err := base64.StdEncoding.Strict().DecodeString(value)
-	return err == nil && len(decoded) == 32
+	return err == nil && len(decoded) == 32 && base64.StdEncoding.EncodeToString(decoded) == value
 }
 
 // RelabelEncryptionKeyEnv moves ENCRYPTION_KEY into ROOT_ENCRYPTION_KEY when
