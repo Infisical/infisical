@@ -80,7 +80,7 @@ type identityPermissions struct {
 }
 
 func denied(action miservice.IdentityAction) error {
-	refusal := errutil.Forbidden("You are not allowed to %s on %s", action, identitySubject).WithName("PermissionDenied")
+	refusal := errutil.PermissionDenied(string(action), identitySubject, []any{})
 	return auditlog.Denied(refusal, auditlog.Denial{Action: string(action), Subject: identitySubject})
 }
 

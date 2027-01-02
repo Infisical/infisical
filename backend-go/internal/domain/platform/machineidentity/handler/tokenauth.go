@@ -25,6 +25,11 @@ const (
 	defaultTokenTTL         = int64(2592000)
 )
 
+// ttlExceedsMaxTTL is the refusal of the TS schema refinement, which reports an empty path.
+func ttlExceedsMaxTTL() error {
+	return &errutil.ValidationError{Issues: []errutil.Issue{{Code: "custom", Message: ttlExceedsMaxTTLMessage, Path: []any{}}}}
+}
+
 // TokenAuthHandler serves the Token Auth routes.
 // Spec: backend/src/domains/platform/machine-identities/ce/router/token-auth-router.ts.
 type TokenAuthHandler struct {
@@ -208,7 +213,7 @@ func (h *TokenAuthHandler) Register(r *route.Router) {
 				numUsesLimit = *body.AccessTokenNumUsesLimit
 			}
 			if maxTTL != 0 && ttl > maxTTL {
-				return nil, errutil.Invalid(ttlExceedsMaxTTLMessage)
+				return nil, ttlExceedsMaxTTL()
 			}
 			trustedIPs := []string{"0.0.0.0/0", "::/0"}
 			if body.AccessTokenTrustedIPs != nil {
@@ -243,7 +248,7 @@ func (h *TokenAuthHandler) Register(r *route.Router) {
 			// Zero counts as absent here, as in the TS refinement; the service checks the pair against the stored config.
 			if body.AccessTokenTTL != nil && body.AccessTokenMaxTTL != nil && *body.AccessTokenMaxTTL != 0 &&
 				*body.AccessTokenTTL > *body.AccessTokenMaxTTL {
-				return nil, errutil.Invalid(ttlExceedsMaxTTLMessage)
+				return nil, ttlExceedsMaxTTL()
 			}
 			config, err := h.tokenAuth.Update(ctx, actor, service.TokenAuthSettings{
 				IdentityID: req.IdentityID, TTL: body.AccessTokenTTL, MaxTTL: body.AccessTokenMaxTTL,
