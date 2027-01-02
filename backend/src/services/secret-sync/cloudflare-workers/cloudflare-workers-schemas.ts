@@ -12,7 +12,11 @@ import {
 import { TSyncOptionsConfig } from "@app/services/secret-sync/secret-sync-types";
 
 import { SECRET_SYNC_NAME_MAP } from "../secret-sync-maps";
-import { CloudflareWorkersVariableType } from "./cloudflare-workers-constants";
+import {
+  CLOUDFLARE_WORKERS_BUILD_VARIABLE_TYPES,
+  CloudflareWorkersSyncScope,
+  CloudflareWorkersVariableType
+} from "./cloudflare-workers-constants";
 
 const CloudflareWorkersSyncDestinationConfigSchema = z.object({
   scriptId: z
@@ -34,8 +38,50 @@ const CloudflareWorkersSyncDestinationConfigSchema = z.object({
     .min(1, "Preview name is required")
     .max(255)
     .optional()
-    .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.previewName)
+    .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.previewName),
+  scope: z
+    .nativeEnum(CloudflareWorkersSyncScope)
+    .optional()
+    .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.scope),
+  triggerId: z.string().uuid().optional().describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.triggerId)
 });
+
+const addScopeIssues = (config: z.infer<typeof CloudflareWorkersSyncDestinationConfigSchema>, ctx: z.RefinementCtx) => {
+  if (config.scope !== CloudflareWorkersSyncScope.Build) {
+    if (config.triggerId !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["triggerId"],
+        message: "A build trigger only applies when the scope is build."
+      });
+    }
+    return;
+  }
+
+  if (!config.triggerId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["triggerId"],
+      message: "A build trigger is required when the scope is build."
+    });
+  }
+
+  if (config.previewName !== undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["previewName"],
+      message: "Previews only take runtime variables. Remove the preview or set the scope to runtime."
+    });
+  }
+
+  if (config.variableType && !CLOUDFLARE_WORKERS_BUILD_VARIABLE_TYPES.has(config.variableType)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["variableType"],
+      message: "Build variables can only be secret_text or plain_text."
+    });
+  }
+};
 
 const CloudflareWorkersSyncAdditionalOptionsSchema = z.object({
   syncNonSecretBindings: z
@@ -68,8 +114,12 @@ export const CreateCloudflareWorkersSyncSchema = GenericCreateSecretSyncFieldsSc
     variableType: z
       .nativeEnum(CloudflareWorkersVariableType)
       .default(CloudflareWorkersVariableType.Secret)
-      .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.variableType)
-  })
+      .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.variableType),
+    scope: z
+      .nativeEnum(CloudflareWorkersSyncScope)
+      .default(CloudflareWorkersSyncScope.Runtime)
+      .describe(SecretSyncs.DESTINATION_CONFIG.CLOUDFLARE_WORKERS.scope)
+  }).superRefine(addScopeIssues)
 });
 
 export const UpdateCloudflareWorkersSyncSchema = GenericUpdateSecretSyncFieldsSchema(
@@ -77,7 +127,7 @@ export const UpdateCloudflareWorkersSyncSchema = GenericUpdateSecretSyncFieldsSc
   CloudflareWorkersSyncOptionsConfig,
   CloudflareWorkersSyncAdditionalOptionsSchema
 ).extend({
-  destinationConfig: CloudflareWorkersSyncDestinationConfigSchema.optional()
+  destinationConfig: CloudflareWorkersSyncDestinationConfigSchema.superRefine(addScopeIssues).optional()
 });
 
 export const CloudflareWorkersSyncListItemSchema = z

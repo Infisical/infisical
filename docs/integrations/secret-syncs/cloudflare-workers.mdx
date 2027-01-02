@@ -9,7 +9,7 @@ import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
-A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflare Worker, as Worker secrets or variables. Use it instead of setting each secret with `wrangler secret put`.
+A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflare Worker, as Worker secrets or variables. Use it instead of setting each secret with `wrangler secret put`. It can also push them to the [build variables](#syncing-build-variables) that Workers Builds uses when it builds the Worker.
 
 ## Prerequisites
 
@@ -18,6 +18,7 @@ A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflar
 - A [Cloudflare connection](/integrations/app-connections/cloudflare) that uses your Cloudflare Account ID and an API token with these [permissions](/integrations/app-connections/cloudflare#api-token-permissions):
   - **Account** - **Workers Scripts** - **Edit**
   - **Account** - **Account Settings** - **Read**
+  - **Account** - **Workers Builds Configuration** - **Edit**, only to sync build variables (Workers Builds only accepts user API tokens, not account API tokens)
 
 <Warning>
   If the Worker already has secrets that aren't in the Infisical folder, such as secrets set with `wrangler secret put`, the sync deletes them unless **Prevent secret deletion** is on. This sync can't import the Worker's secrets into Infisical, so **Overwrite** is its only initial sync behavior. To keep secrets you set outside Infisical, leave **Prevent secret deletion** on, or add them to the Infisical folder before the first sync.
@@ -46,7 +47,10 @@ A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflar
 
       - **Cloudflare Connection**: The Cloudflare Connection to authenticate with.
       - **Cloudflare Workers Script**: Choose the Cloudflare Workers script you want to sync secrets to.
-      - **Sync to a Preview**: Turn this on to sync to one of the Worker's Previews instead of production, then select the **Preview** (see [Syncing to a preview](#syncing-to-a-preview))
+      - **Scope**: The kind of variables the sync sets on the Worker
+        - **Runtime**: The Worker's secrets and variables, which the running Worker reads (the default)
+        - **Build**: The build variables of one [Workers Builds trigger](#syncing-build-variables), which you select in **Build trigger**
+      - **Sync to a Preview**: Only for the **Runtime** scope. Turn this on to sync to one of the Worker's Previews instead of production, then select the **Preview** (see [Syncing to a preview](#syncing-to-a-preview))
 
     5. Configure the **Sync Options** to specify how secrets should be synced, then click **Next**.
     ![Configure Options](/images/secret-syncs/cloudflare-workers/cloudflare-workers-sync-options.png)
@@ -152,6 +156,21 @@ A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflar
 
   </Tab>
 </Tabs>
+
+## Syncing build variables
+
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) builds and deploys a Worker from its Git repository. Build variables are available to the Worker's build command but not to the running Worker. Use them for values that a build step needs, such as public values that a framework inlines at build time.
+
+To sync them, set **Scope** to **Build** and select the **Build trigger**. Through the API, set `scope` to `build` and `triggerId` to the UUID of the trigger, which the Cloudflare API [lists for each Worker](https://developers.cloudflare.com/api/builds/triggers/methods/list/).
+
+- Before you create the sync, connect the Worker to a Git repository in Cloudflare
+- Create a sync for each build trigger you want to set, because each trigger has its own build variables
+- Build syncs support only the **Secret** and **Text** variable types
+- A sync of the **Secret** type and a sync of the **Text** type can share a trigger, because each sync only updates and deletes build variables of its own type
+- Unless **Prevent secret deletion** is on, the sync deletes build variables of its type on the trigger that aren't in the Infisical folder
+- If a secret already exists on the trigger as the other type, the sync fails with an error that names it, and nothing on the trigger changes until you delete the variable in Cloudflare or change the sync's variable type
+- Infisical doesn't start a build, so new values take effect at the trigger's next build
+- To sync both the runtime secrets and the build variables of one Worker, create a sync for each
 
 ## Syncing to a preview
 

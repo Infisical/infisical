@@ -196,6 +196,56 @@ describe("CloudflareClient paginated lists", () => {
     });
   });
 
+  it("listWorkersBuildTriggers looks up the Worker's tag, then lists its triggers", async () => {
+    safeRequestMock.get
+      .mockResolvedValueOnce({
+        data: {
+          result: [
+            { id: "other", tag: "t0" },
+            { id: "my-worker", tag: "t1" }
+          ]
+        }
+      })
+      .mockResolvedValueOnce({
+        data: {
+          result: [
+            { trigger_uuid: "u1", trigger_name: "Production", branch_includes: ["main"] },
+            { trigger_uuid: "u2", trigger_name: "Preview" }
+          ]
+        }
+      });
+
+    await expect(client().listWorkersBuildTriggers("my-worker")).resolves.toEqual([
+      { id: "u1", name: "Production", branches: ["main"] },
+      { id: "u2", name: "Preview", branches: [] }
+    ]);
+    expect(safeRequestMock.get.mock.calls).toEqual([
+      [`${ACCOUNT}/workers/scripts`, { headers: AUTH, params: { page: 1, per_page: 50 } }],
+      [`${ACCOUNT}/builds/workers/t1/triggers`, { headers: AUTH, params: { page: 1, per_page: 50 } }]
+    ]);
+  });
+
+  it("listWorkersBuildVariables merges every page into one map", async () => {
+    requestMock.get
+      .mockResolvedValueOnce({
+        data: { result: { A: { is_secret: true, value: null } }, result_info: { total_pages: 2 } }
+      })
+      .mockResolvedValueOnce({
+        data: { result: { B: { is_secret: false, value: "b" } }, result_info: { total_pages: 2 } }
+      });
+
+    await expect(client().listWorkersBuildVariables("t-1")).resolves.toEqual({
+      A: { is_secret: true, value: null },
+      B: { is_secret: false, value: "b" }
+    });
+    expect(requestMock.get.mock.calls).toEqual(
+      [1, 2].map((p) => [
+        `${ACCOUNT}/builds/triggers/t-1/environment_variables`,
+        { headers: AUTH, params: { page: p, per_page: 50 } }
+      ])
+    );
+  });
+
   it("listSecretsStoreSecrets returns raw entries", async () => {
     safeRequestMock.get.mockResolvedValue(page(1, { total_count: 1 }));
     await expect(client().listSecretsStoreSecrets("s1")).resolves.toEqual([{ id: "id1", name: "n1", x: 1 }]);

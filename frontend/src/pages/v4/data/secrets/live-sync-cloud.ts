@@ -5,6 +5,7 @@ import {
 import {
   useCloudflareConnectionListPagesProjects,
   useCloudflareConnectionListSecretsStores,
+  useCloudflareConnectionListWorkersBuildTriggers,
   useCloudflareConnectionListWorkersPreviews,
   useCloudflareConnectionListWorkersScripts
 } from "@app/hooks/api/appConnections/cloudflare";
@@ -36,6 +37,8 @@ export const syncCloudLive: SyncCloudLookups = {
     useCloudflareConnectionListWorkersScripts(connectionId, options),
   useCloudflareWorkersPreviews: ({ connectionId, scriptId }, options) =>
     useCloudflareConnectionListWorkersPreviews(connectionId, scriptId, options),
+  useCloudflareWorkersBuildTriggers: ({ connectionId, scriptId }, options) =>
+    useCloudflareConnectionListWorkersBuildTriggers(connectionId, scriptId, options),
   useCloudflareSecretsStores: (connectionId, options) =>
     useCloudflareConnectionListSecretsStores(connectionId, options)
 };

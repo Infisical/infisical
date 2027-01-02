@@ -40,6 +40,18 @@ export type TCloudflareWorkersPreview = {
   name: string;
 };
 
+export type TCloudflareWorkersBuildTrigger = {
+  id: string;
+  name: string;
+  branches: string[];
+};
+
+/** Cloudflare returns a secret's value as null; only plain build variables come back readable. */
+export type TCloudflareWorkersBuildVariable = {
+  is_secret: boolean;
+  value: string | null;
+};
+
 export type TCloudflareSecretsStore = {
   id: string;
   name: string;

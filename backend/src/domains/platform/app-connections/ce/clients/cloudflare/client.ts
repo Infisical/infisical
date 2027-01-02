@@ -25,6 +25,8 @@ import {
   TCloudflareSecretsStoreQuotaResponse,
   TCloudflareSecretsStoreSecret,
   TCloudflareVerifyTokenResponse,
+  TCloudflareWorkersBuildTrigger,
+  TCloudflareWorkersBuildVariable,
   TCloudflareWorkersDeployment,
   TCloudflareWorkersPreview,
   TCloudflareWorkersScript,
@@ -112,6 +114,28 @@ export class CloudflareClient {
     );
 
     return previews.map((a) => ({ id: a.id, name: a.name }));
+  }
+
+  /** The Builds API identifies a Worker by its tag, not its name, so the name is looked up in the script list. */
+  async getWorkersScriptTag(scriptId: string): Promise<string | undefined> {
+    const scripts = await this.paginate<{ id: string; tag: string }>(`${this.accountUrl}/workers/scripts`);
+
+    return scripts.find((script) => script.id === scriptId)?.tag;
+  }
+
+  async listWorkersBuildTriggers(scriptId: string): Promise<TCloudflareWorkersBuildTrigger[]> {
+    const tag = await this.getWorkersScriptTag(scriptId);
+    if (!tag) return [];
+
+    const triggers = await this.paginate<{ trigger_uuid: string; trigger_name: string; branch_includes?: string[] }>(
+      `${this.accountUrl}/builds/workers/${encodeURIComponent(tag)}/triggers`
+    );
+
+    return triggers.map((trigger) => ({
+      id: trigger.trigger_uuid,
+      name: trigger.trigger_name,
+      branches: trigger.branch_includes ?? []
+    }));
   }
 
   async listSecretsStores(): Promise<TCloudflareSecretsStore[]> {
@@ -290,6 +314,65 @@ export class CloudflareClient {
           "Content-Type": "application/json"
         }
       }
+    );
+
+    return data;
+  }
+
+  /** Cloudflare returns the variables as an object keyed by name, so pages are merged rather than concatenated. */
+  async listWorkersBuildVariables(triggerId: string) {
+    // Null prototype, so a variable named "__proto__" is stored as an ordinary key.
+    const variables = Object.create(null) as Record<string, TCloudflareWorkersBuildVariable>;
+
+    let page = 1;
+    let totalPages = 1;
+
+    while (page <= totalPages && page <= MAX_PAGES) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data } = await request.get<{
+        result: Record<string, TCloudflareWorkersBuildVariable> | null;
+        result_info?: { total_pages?: number };
+      }>(this.workersBuildVariablesUrl(triggerId), {
+        headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken),
+        params: { page, per_page: PER_PAGE }
+      });
+
+      Object.entries(data.result ?? {}).forEach(([key, variable]) => {
+        variables[key] = variable;
+      });
+
+      totalPages = data.result_info?.total_pages ?? 1;
+      page += 1;
+    }
+
+    if (totalPages > MAX_PAGES) {
+      logger.warn(
+        `Cloudflare build trigger has more than ${MAX_PAGES} pages of build variables; read only the first ${MAX_PAGES} [triggerId=${triggerId}]`
+      );
+    }
+
+    return variables;
+  }
+
+  /** Creates or replaces the variables given and leaves the trigger's other variables as they are. */
+  async updateWorkersBuildVariables(
+    triggerId: string,
+    variables: Record<string, { value: string; is_secret: boolean }>
+  ) {
+    const { data } = await request.patch<TCloudflareApiResponse>(this.workersBuildVariablesUrl(triggerId), variables, {
+      headers: {
+        Authorization: `Bearer ${this.apiToken}`,
+        "Content-Type": "application/json"
+      }
+    });
+
+    return data;
+  }
+
+  async deleteWorkersBuildVariable(triggerId: string, key: string) {
+    const { data } = await request.delete<TCloudflareApiResponse>(
+      `${this.workersBuildVariablesUrl(triggerId)}/${encodeURIComponent(key)}`,
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
 
     return data;
@@ -479,6 +562,10 @@ export class CloudflareClient {
 
   private workersScriptUrl(scriptId: string) {
     return `${this.accountUrl}/workers/scripts/${scriptId}`;
+  }
+
+  private workersBuildVariablesUrl(triggerId: string) {
+    return `${this.accountUrl}/builds/triggers/${encodeURIComponent(triggerId)}/environment_variables`;
   }
 
   private workersPreviewLatestDeploymentUrl(scriptId: string, previewName: string) {

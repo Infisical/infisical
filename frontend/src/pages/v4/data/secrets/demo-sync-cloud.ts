@@ -50,6 +50,11 @@ const DEMO_CLOUDFLARE_WORKERS_PREVIEWS = [
   { id: "cf-preview-feature-checkout", name: "feature-checkout" }
 ];
 
+const DEMO_CLOUDFLARE_WORKERS_BUILD_TRIGGERS = [
+  { id: "7a3f1c52-0d4e-4b8a-9f61-2c5e8d9b1a04", name: "Production", branches: ["main"] },
+  { id: "c19e6b07-5f2a-4d3c-8e90-6b4a1f7d2e38", name: "Preview", branches: ["*"] }
+];
+
 const DEMO_CLOUDFLARE_SECRETS_STORES = [
   { id: "cf-store-acme-demo", name: "acme-demo-store" },
   { id: "cf-store-acme-labs", name: "acme-labs-store" }
@@ -74,5 +79,7 @@ export const syncCloudDemo: SyncCloudLookups = {
   useCloudflareWorkersScripts: listOf(DEMO_CLOUDFLARE_WORKERS_SCRIPTS),
   useCloudflareWorkersPreviews: ({ scriptId }, options) =>
     ready(scriptId ? DEMO_CLOUDFLARE_WORKERS_PREVIEWS : [], options?.enabled ?? true),
+  useCloudflareWorkersBuildTriggers: ({ scriptId }, options) =>
+    ready(scriptId ? DEMO_CLOUDFLARE_WORKERS_BUILD_TRIGGERS : [], options?.enabled ?? true),
   useCloudflareSecretsStores: listOf(DEMO_CLOUDFLARE_SECRETS_STORES)
 };

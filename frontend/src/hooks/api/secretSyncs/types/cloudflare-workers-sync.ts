@@ -8,12 +8,19 @@ export enum CloudflareWorkersVariableType {
   Json = "json"
 }
 
+export enum CloudflareWorkersSyncScope {
+  Runtime = "runtime",
+  Build = "build"
+}
+
 export type TCloudflareWorkersSync = TRootSecretSync & {
   destination: SecretSync.CloudflareWorkers;
   destinationConfig: {
     scriptId: string;
     variableType?: CloudflareWorkersVariableType;
     previewName?: string;
+    scope?: CloudflareWorkersSyncScope;
+    triggerId?: string;
   };
   connection: {
     app: AppConnection.Cloudflare;

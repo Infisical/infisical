@@ -12,7 +12,7 @@ The API token needs **Account** - **Account Settings** - **Read** for Infisical 
 
 | Integration | Permissions to add |
 | --- | --- |
-| [Cloudflare Workers sync](/integrations/secret-syncs/cloudflare-workers) | **Account** - **Workers Scripts** - **Edit** |
+| [Cloudflare Workers sync](/integrations/secret-syncs/cloudflare-workers) | **Account** - **Workers Scripts** - **Edit**, plus **Account** - **Workers Builds Configuration** - **Edit** to sync build variables (user API tokens only) |
 | [Cloudflare Pages sync](/integrations/secret-syncs/cloudflare-pages) | **Account** - **Cloudflare Pages** - **Edit** |
 | [Cloudflare Secrets Store sync](/integrations/secret-syncs/cloudflare-secrets-store) | **Account** - **Secrets Store** - **Edit** |
 | [ACME DNS verification](/documentation/platform/pki/ca/acme-ca) | **Zone** - **DNS** - **Edit** |
@@ -73,6 +73,7 @@ The connection also needs your Cloudflare Account ID. The [steps that follow](#c
             **Required Permissions:**
             - **Account** - **Workers Scripts** - **Edit**
             - **Account** - **Account Settings** - **Read**
+            - **Account** - **Workers Builds Configuration** - **Edit**, only to [sync build variables](/integrations/secret-syncs/cloudflare-workers#syncing-build-variables)
 
             Add these permissions to your API token and click **Continue to summary**, then **Create Token** to generate your API token.
           </Accordion>

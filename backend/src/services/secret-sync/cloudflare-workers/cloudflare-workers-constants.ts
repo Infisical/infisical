@@ -8,6 +8,17 @@ export enum CloudflareWorkersVariableType {
   Json = "json"
 }
 
+// Syncs created before scope existed have none and are runtime syncs.
+export enum CloudflareWorkersSyncScope {
+  Runtime = "runtime",
+  Build = "build"
+}
+
+export const CLOUDFLARE_WORKERS_BUILD_VARIABLE_TYPES = new Set<CloudflareWorkersVariableType>([
+  CloudflareWorkersVariableType.Secret,
+  CloudflareWorkersVariableType.Text
+]);
+
 export const CLOUDFLARE_WORKERS_SYNC_LIST_OPTION: TSecretSyncListItem = {
   name: "Cloudflare Workers",
   destination: SecretSync.CloudflareWorkers,

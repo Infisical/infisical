@@ -96,6 +96,30 @@ describe("secret sync destination comparison", () => {
     ).toBe(true);
   });
 
+  test("treats Cloudflare Workers runtime and build syncs as different destinations", () => {
+    const skipFields = SECRET_SYNC_SKIP_FIELDS_MAP[SecretSync.CloudflareWorkers];
+    const legacy = { scriptId: "worker" };
+    const build = { scriptId: "worker", scope: "build", triggerId: "trigger-1" };
+
+    expect(
+      areSecretSyncDestinationConfigsEqual(
+        SecretSync.CloudflareWorkers,
+        legacy,
+        { scriptId: "worker", scope: "runtime" },
+        skipFields
+      )
+    ).toBe(true);
+    expect(areSecretSyncDestinationConfigsEqual(SecretSync.CloudflareWorkers, legacy, build, skipFields)).toBe(false);
+    expect(
+      areSecretSyncDestinationConfigsEqual(
+        SecretSync.CloudflareWorkers,
+        build,
+        { ...build, triggerId: "trigger-2" },
+        skipFields
+      )
+    ).toBe(false);
+  });
+
   test("does not strip empty values in other providers", () => {
     expect(
       areSecretSyncDestinationConfigsEqual(

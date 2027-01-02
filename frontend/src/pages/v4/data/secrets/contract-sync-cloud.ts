@@ -5,6 +5,7 @@ import type {
 import type {
   TCloudflarePagesProject,
   TCloudflareSecretsStore,
+  TCloudflareWorkersBuildTrigger,
   TCloudflareWorkersPreview,
   TCloudflareWorkersScript
 } from "@app/hooks/api/appConnections/cloudflare/types";
@@ -39,5 +40,9 @@ export type SyncCloudLookups = {
     dto: { connectionId: string; scriptId: string },
     options?: QueryOptions
   ) => V4QueryResult<TCloudflareWorkersPreview[]>;
+  useCloudflareWorkersBuildTriggers: (
+    dto: { connectionId: string; scriptId: string },
+    options?: QueryOptions
+  ) => V4QueryResult<TCloudflareWorkersBuildTrigger[]>;
   useCloudflareSecretsStores: ConnectionOptions<TCloudflareSecretsStore>;
 };

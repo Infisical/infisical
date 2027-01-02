@@ -12,6 +12,12 @@ export type TCloudflareWorkersPreview = {
   name: string;
 };
 
+export type TCloudflareWorkersBuildTrigger = {
+  id: string;
+  name: string;
+  branches: string[];
+};
+
 export type TCloudflareSecretsStore = {
   id: string;
   name: string;

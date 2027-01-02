@@ -7,7 +7,10 @@ import {
 } from "@app/hooks/api/secretSyncs";
 import { CloudflarePagesVariableType } from "@app/hooks/api/secretSyncs/types/cloudflare-pages-sync";
 import { CloudflareSecretsStoreScope } from "@app/hooks/api/secretSyncs/types/cloudflare-secrets-store-sync";
-import { CloudflareWorkersVariableType } from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
+import {
+  CloudflareWorkersSyncScope,
+  CloudflareWorkersVariableType
+} from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
 import { CoolifySyncScope } from "@app/hooks/api/secretSyncs/types/coolify-sync";
 import { GcpSyncScope } from "@app/hooks/api/secretSyncs/types/gcp-sync";
 import { GitHubSyncSecretType } from "@app/hooks/api/secretSyncs/types/github-sync";
@@ -567,6 +570,11 @@ export const CLOUDFLARE_WORKERS_VARIABLE_TYPE_LABELS: Record<
   [CloudflareWorkersVariableType.Secret]: "Secret",
   [CloudflareWorkersVariableType.Text]: "Text",
   [CloudflareWorkersVariableType.Json]: "JSON"
+};
+
+export const CLOUDFLARE_WORKERS_SYNC_SCOPE_LABELS: Record<CloudflareWorkersSyncScope, string> = {
+  [CloudflareWorkersSyncScope.Runtime]: "Runtime",
+  [CloudflareWorkersSyncScope.Build]: "Build"
 };
 
 export const JENKINS_SYNC_SCOPE_LABELS: Record<JenkinsSyncScope, string> = {
