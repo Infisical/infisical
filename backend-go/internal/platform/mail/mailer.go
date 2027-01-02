@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +57,7 @@ type Config struct {
 	// Host is SMTP_HOST. When empty, emails are rendered and logged instead of sent.
 	Host string
 	Port int
-	// HeloHost is the name given in EHLO (SMTP_HELO_HOST); the machine's hostname when empty.
+	// HeloHost is the name given in EHLO (SMTP_HELO_HOST).
 	HeloHost    string
 	Username    string
 	Password    string
@@ -160,6 +162,32 @@ func (m *SMTPMailer) withSession(ctx context.Context, work func(*smtp.Client) er
 	return err
 }
 
+var ipv4Hostname = regexp.MustCompile(`^\d+\.\d+\.\d+\.\d+$`)
+
+// heloName is SMTP_HELO_HOST, or what nodemailer announces without it: the machine's hostname
+// when it is fully qualified, an address literal otherwise.
+func (m *SMTPMailer) heloName() string {
+	if m.cfg.HeloHost != "" {
+		return m.cfg.HeloHost
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		hostname = ""
+	}
+	return defaultHeloName(hostname)
+}
+
+func defaultHeloName(hostname string) string {
+	switch {
+	case !strings.Contains(hostname, "."):
+		return "[127.0.0.1]"
+	case ipv4Hostname.MatchString(hostname):
+		return "[" + hostname + "]"
+	default:
+		return hostname
+	}
+}
+
 type authRefusedError struct{ err error }
 
 func (e *authRefusedError) Error() string { return e.err.Error() }
@@ -202,10 +230,8 @@ func (m *SMTPMailer) session(ctx context.Context, renewToken bool, work func(*sm
 	}
 	defer client.Close() //nolint:errcheck // the session result is already decided
 
-	if m.cfg.HeloHost != "" {
-		if err := client.Hello(m.cfg.HeloHost); err != nil {
-			return fmt.Errorf("mail: EHLO: %w", err)
-		}
+	if err := client.Hello(m.heloName()); err != nil {
+		return fmt.Errorf("mail: EHLO: %w", err)
 	}
 	if !implicitTLS && !m.cfg.IgnoreTLS {
 		offered, _ := client.Extension("STARTTLS")

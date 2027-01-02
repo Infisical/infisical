@@ -94,3 +94,17 @@ func TestNewSMTPMailer_CustomCAWithoutCertificate(t *testing.T) {
 		t.Fatal("accepted a custom CA with no PEM certificate")
 	}
 }
+
+func TestDefaultHeloName(t *testing.T) {
+	tests := map[string]string{
+		"mail.example.com": "mail.example.com",
+		"3f9a2c1d7b6e":     "[127.0.0.1]",
+		"":                 "[127.0.0.1]",
+		"10.0.0.5":         "[10.0.0.5]",
+	}
+	for hostname, want := range tests {
+		if got := mail.DefaultHeloName(hostname); got != want {
+			t.Errorf("defaultHeloName(%q) = %q, want %q", hostname, got, want)
+		}
+	}
+}

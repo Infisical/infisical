@@ -9,3 +9,5 @@ func UseImplicitTLSPort(t *testing.T, port int) {
 	implicitTLSPort = port
 	t.Cleanup(func() { implicitTLSPort = previous })
 }
+
+func DefaultHeloName(hostname string) string { return defaultHeloName(hostname) }
