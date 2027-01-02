@@ -203,3 +203,11 @@ func (p *Privilege) IsActive(now time.Time) bool {
 func (p *Privilege) HasExpired(now time.Time) bool {
 	return p.record.IsTemporary && p.record.EndsAt != nil && !p.record.EndsAt.After(now)
 }
+
+// Held is the privilege as a grant check reads it.
+func (p *Privilege) Held() HeldPrivilege {
+	return RestoreHeldPrivilege(HeldPrivilegeRecord{
+		ID: p.record.ID, Name: p.record.Name, Permissions: p.record.Permissions,
+		IsTemporary: p.record.IsTemporary, TemporaryAccessEndTime: p.record.EndsAt,
+	})
+}
