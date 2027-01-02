@@ -96,6 +96,36 @@ func (s *identityPostgres) FindByIDs(ctx context.Context, identityIDs []string) 
 	return identities, nil
 }
 
+func (s *identityPostgres) ListOwned(ctx context.Context, filter OwnedFilter) ([]*models.Identity, int, error) {
+	if !isUUID(filter.OrgID) {
+		return nil, 0, nil
+	}
+	where := ` FROM identities WHERE "orgId" = @orgId::uuid AND "projectId" IS NOT DISTINCT FROM @projectId AND (@search = '' OR name ILIKE @pattern)`
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(filter.Search)
+	args := pgx.NamedArgs{
+		"orgId": filter.OrgID, "projectId": filter.ProjectID, "search": filter.Search, "pattern": "%" + escaped + "%",
+		"limit": filter.Limit, "offset": filter.Offset,
+	}
+	db := s.conn.Reader(pgtx.Replica)
+	var total int
+	if err := db.QueryRow(ctx, `SELECT COUNT(id)`+where, args).Scan(&total); err != nil {
+		return nil, 0, identityErr("identity.ListOwned", err)
+	}
+	rows, err := db.Query(ctx, `SELECT `+identityColumns+where+` LIMIT NULLIF(@limit::int, 0) OFFSET @offset::int`, args)
+	if err != nil {
+		return nil, 0, identityErr("identity.ListOwned", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[identityRow])
+	if err != nil {
+		return nil, 0, identityErr("identity.ListOwned", err)
+	}
+	identities := make([]*models.Identity, len(found))
+	for i := range found {
+		identities[i] = found[i].model()
+	}
+	return identities, total, nil
+}
+
 func (s *identityPostgres) Insert(ctx context.Context, identity *models.Identity) error {
 	r := identity.Record()
 	_, err := s.conn.Writer().Exec(ctx, `

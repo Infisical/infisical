@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +72,26 @@ func (f *FakeIdentityStore) FindByIDs(_ context.Context, identityIDs []string) (
 		}
 	}
 	return found, nil
+}
+
+func (f *FakeIdentityStore) ListOwned(_ context.Context, filter store.OwnedFilter) ([]*models.Identity, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var matches []*models.Identity
+	for _, record := range f.rows {
+		sameProject := (record.ProjectID == nil) == (filter.ProjectID == nil) && (record.ProjectID == nil || *record.ProjectID == *filter.ProjectID)
+		if record.OrgID != filter.OrgID || !sameProject || !strings.Contains(strings.ToLower(record.Name), strings.ToLower(filter.Search)) {
+			continue
+		}
+		matches = append(matches, models.RestoreIdentity(record))
+	}
+	sort.Slice(matches, func(a, b int) bool { return matches[a].ID() < matches[b].ID() })
+	total := len(matches)
+	matches = matches[min(filter.Offset, total):]
+	if filter.Limit > 0 {
+		matches = matches[:min(filter.Limit, len(matches))]
+	}
+	return matches, total, nil
 }
 
 func (f *FakeIdentityStore) Insert(_ context.Context, identity *models.Identity) error {

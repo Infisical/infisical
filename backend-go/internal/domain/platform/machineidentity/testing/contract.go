@@ -50,6 +50,30 @@ func RunStoreContract(t *testing.T, s Stores, newOrg func(t *testing.T) string) 
 	t.Helper()
 	ctx := t.Context()
 
+	t.Run("list owned filters by org and name, and pages", func(t *testing.T) {
+		orgID := newOrg(t)
+		for _, name := range []string{"deploy-api", "deploy-web", "100%_literal"} {
+			newIdentity(t, s.Identities, orgID, name)
+		}
+		newIdentity(t, s.Identities, newOrg(t), "deploy-elsewhere")
+
+		all, total, err := s.Identities.ListOwned(ctx, store.OwnedFilter{OrgID: orgID})
+		if err != nil || total != 3 || len(all) != 3 {
+			t.Fatalf("ListOwned = %d of %d, %v, want 3 of 3", len(all), total, err)
+		}
+		matched, total, err := s.Identities.ListOwned(ctx, store.OwnedFilter{OrgID: orgID, Search: "DEPLOY", Limit: 1, Offset: 1})
+		if err != nil || total != 2 || len(matched) != 1 {
+			t.Fatalf("search page = %d of %d, %v, want 1 of 2", len(matched), total, err)
+		}
+		// A wildcard in the search is matched as itself.
+		if _, total, _ := s.Identities.ListOwned(ctx, store.OwnedFilter{OrgID: orgID, Search: "%_"}); total != 1 {
+			t.Errorf("literal wildcard search matched %d, want 1", total)
+		}
+		project := "not-a-project-of-these"
+		if _, total, _ := s.Identities.ListOwned(ctx, store.OwnedFilter{OrgID: orgID, ProjectID: &project}); total != 0 {
+			t.Errorf("project filter matched %d org identities, want 0", total)
+		}
+	})
 	t.Run("identity: insert, find, update, delete", func(t *testing.T) {
 		orgID := newOrg(t)
 		identity := newIdentity(t, s.Identities, orgID, "ci-runner")
