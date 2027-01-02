@@ -25,7 +25,9 @@ func registerNotPorted(r *route.Router, routes []signInRoute) {
 		provider := rt.provider
 		route.Register(r, route.Route[route.Empty, route.Empty]{
 			Method: rt.method, Path: rt.path, OperationID: rt.operationID, RateLimit: rt.limit,
-			Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, service.SignInNotPorted(provider) },
+			Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
+				return nil, service.SignInNotPorted(provider)
+			},
 		})
 	}
 }
