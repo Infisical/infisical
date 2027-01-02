@@ -41,7 +41,7 @@ var pqcKeyAlgorithmOIDs = map[string]KeyAlgorithm{
 }
 
 // csrKeyAlgorithm names the key of a CSR, refusing the keys a KMIP client certificate cannot use
-// with the TS messages. ML-DSA and SLH-DSA keys are ErrUnsupportedKeyAlgorithm.
+// with the TS messages.
 func csrKeyAlgorithm(csr *x509.CertificateRequest) (KeyAlgorithm, error) {
 	var spki struct {
 		Algorithm pkix.AlgorithmIdentifier
@@ -52,7 +52,7 @@ func csrKeyAlgorithm(csr *x509.CertificateRequest) (KeyAlgorithm, error) {
 			if algorithm.IsComposite() {
 				return "", &CSRRefusedError{Message: fmt.Sprintf("KMIP client certificates can't use composite %s keys. Generate the CSR with an RSA, ECDSA or ML-DSA key.", algorithm)}
 			}
-			return "", fmt.Errorf("%w: %s", ErrUnsupportedKeyAlgorithm, algorithm)
+			return algorithm, nil
 		}
 	}
 	switch key := csr.PublicKey.(type) {

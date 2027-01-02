@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func csrWithKeyOID(t *testing.T, oid asn1.ObjectIdentifier) *x509.CertificateRequest {
+func csrWithKeyOID(t *testing.T, oid asn1.ObjectIdentifier) *CSR {
 	t.Helper()
 	spki, err := asn1.Marshal(struct {
 		Algorithm pkix.AlgorithmIdentifier
@@ -22,7 +22,26 @@ func csrWithKeyOID(t *testing.T, oid asn1.ObjectIdentifier) *x509.CertificateReq
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &x509.CertificateRequest{RawSubjectPublicKeyInfo: spki}
+	return &CSR{request: &x509.CertificateRequest{Raw: []byte("request"), RawSubjectPublicKeyInfo: spki}}
+}
+
+func verifierReturning(t *testing.T, valid bool) (PostQuantumVerifier, *int) {
+	t.Helper()
+	calls := 0
+	return func(requestDER []byte) (bool, error) {
+		calls++
+		if string(requestDER) != "request" {
+			t.Fatalf("verifier got %q", requestDER)
+		}
+		return valid, nil
+	}, &calls
+}
+
+func mustNotVerify(t *testing.T) PostQuantumVerifier {
+	return func([]byte) (bool, error) {
+		t.Fatal("classical CSRs must not reach the post-quantum verifier")
+		return false, nil
+	}
 }
 
 func TestSignClientCSR_RefusesCompositeKeys(t *testing.T) {
@@ -30,21 +49,36 @@ func TestSignClientCSR_RefusesCompositeKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.Client.SignClientCSR(uuid.New(), "project-1", csrWithKeyOID(t, asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 6, 45}), time.Now(), time.Hour)
+	verify, calls := verifierReturning(t, true)
+	_, err = h.Client.SignClientCSR(uuid.New(), "project-1", csrWithKeyOID(t, asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 6, 45}), verify, time.Now(), time.Hour)
 	var refused *CSRRefusedError
 	if !errors.As(err, &refused) || refused.Message != "KMIP client certificates can't use composite MLDSA65-ECDSA-P256-SHA512 keys. Generate the CSR with an RSA, ECDSA or ML-DSA key." {
 		t.Fatalf("got %v", err)
 	}
+	if *calls != 0 {
+		t.Fatal("a refused key must not be verified")
+	}
 }
 
-func TestSignClientCSR_MLDSAKeyIsUnsupported(t *testing.T) {
+func TestSignClientCSR_MLDSAKey(t *testing.T) {
 	h, err := NewHierarchy(uuid.New(), ECDSAP256, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.Client.SignClientCSR(uuid.New(), "project-1", csrWithKeyOID(t, asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}), time.Now(), time.Hour)
-	if !errors.Is(err, ErrUnsupportedKeyAlgorithm) {
-		t.Fatalf("got %v", err)
+	mldsa65 := asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}
+
+	reject, _ := verifierReturning(t, false)
+	if _, err := h.Client.SignClientCSR(uuid.New(), "project-1", csrWithKeyOID(t, mldsa65), reject, time.Now(), time.Hour); !errors.Is(err, ErrInvalidCSR) {
+		t.Fatalf("bad signature: %v", err)
+	}
+
+	accept, calls := verifierReturning(t, true)
+	issued, err := h.Client.SignClientCSR(uuid.New(), "project-1", csrWithKeyOID(t, mldsa65), accept, time.Now(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *calls != 1 || issued.KeyAlgorithm != MLDSA65 || issued.PrivateKeyPEM != "" {
+		t.Fatalf("issued %+v after %d verifications", issued, *calls)
 	}
 }
 
@@ -61,11 +95,11 @@ func TestSignClientCSR_RefusesUnsupportedRSASize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	csr, err := x509.ParseCertificateRequest(der)
+	request, err := x509.ParseCertificateRequest(der)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.Client.SignClientCSR(uuid.New(), "project-1", csr, time.Now(), time.Hour)
+	_, err = h.Client.SignClientCSR(uuid.New(), "project-1", &CSR{request: request}, mustNotVerify(t), time.Now(), time.Hour)
 	var refused *CSRRefusedError
 	if !errors.As(err, &refused) || refused.Message != "Unsupported RSA key size in CSR: 1024. Supported: 2048, 3072, 4096" {
 		t.Fatalf("got %v", err)
@@ -77,7 +111,7 @@ func TestLeafBasicConstraintsAreNotCritical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	issued, err := h.Client.IssueClientCertificate(uuid.New(), "project-1", ECDSAP256, time.Now(), time.Hour)
+	issued, err := h.Client.IssueClientCertificate(uuid.New(), "project-1", mustClassicalKey(t, ECDSAP256), time.Now(), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

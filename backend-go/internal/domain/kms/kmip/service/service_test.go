@@ -272,12 +272,6 @@ func TestCreateClientCertificate(t *testing.T) {
 		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "11y", CSR: csr})
 		wantErr(t, err, 400, "notAfter date is after CA certificate's notAfter date")
 
-		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "1h", KeyAlgorithm: models.MLDSA65})
-		var apiErr *errutil.Error
-		if !errors.As(err, &apiErr) || apiErr.Status != 501 {
-			t.Fatalf("ML-DSA issuance must be a 501: %v", err)
-		}
-
 		if h.store.ClientCertificateCount() != before {
 			t.Fatal("a refused issuance must store no certificate")
 		}

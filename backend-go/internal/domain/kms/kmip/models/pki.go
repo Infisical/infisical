@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -20,10 +21,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/platform/crypto/pqc"
 )
 
 var (
-	// ErrUnsupportedKeyAlgorithm marks a key type the Go standard library cannot put in a certificate.
+	// ErrUnsupportedKeyAlgorithm marks a key type no KMIP certificate can carry.
 	ErrUnsupportedKeyAlgorithm = errors.New("key algorithm is not supported")
 	ErrInvalidCSR              = errors.New("Invalid CSR signature")
 
@@ -148,11 +151,8 @@ func keyAlgorithmOf(pub crypto.PublicKey) (KeyAlgorithm, error) {
 	return "", ErrUnsupportedKeyAlgorithm
 }
 
-func subjectKeyID(pub crypto.PublicKey) ([]byte, error) {
-	spki, err := x509.MarshalPKIXPublicKey(pub)
-	if err != nil {
-		return nil, err
-	}
+// subjectKeyID is the SHA-1 of the subject public key bits, as the TS certificate library computes it.
+func subjectKeyID(spki []byte) ([]byte, error) {
 	var info struct {
 		Algorithm pkix.AlgorithmIdentifier
 		PublicKey asn1.BitString
@@ -162,6 +162,44 @@ func subjectKeyID(pub crypto.PublicKey) ([]byte, error) {
 	}
 	sum := sha1.Sum(info.PublicKey.Bytes) //nolint:gosec // see import
 	return sum[:], nil
+}
+
+// SubjectKey is the key a leaf certificate certifies.
+type SubjectKey struct {
+	Algorithm     KeyAlgorithm
+	PublicKeySPKI []byte
+	// PrivateKeyPEM is PKCS#8; empty when the key came from the caller's CSR.
+	PrivateKeyPEM string
+}
+
+// NewClassicalSubjectKey generates an RSA or ECDSA key pair.
+func NewClassicalSubjectKey(algorithm KeyAlgorithm) (*SubjectKey, error) {
+	key, err := generateKey(algorithm)
+	if err != nil {
+		return nil, err
+	}
+	spki, err := x509.MarshalPKIXPublicKey(key.Public())
+	if err != nil {
+		return nil, err
+	}
+	privatePEM, err := privateKeyPEM(key)
+	if err != nil {
+		return nil, err
+	}
+	return &SubjectKey{Algorithm: algorithm, PublicKeySPKI: spki, PrivateKeyPEM: privatePEM}, nil
+}
+
+// NewPostQuantumSubjectKey wraps an ML-DSA or SLH-DSA key pair generated outside the model,
+// since generating one runs an external process.
+func NewPostQuantumSubjectKey(algorithm KeyAlgorithm, publicKeySPKI, privateKeyPKCS8 []byte) (*SubjectKey, error) {
+	if !algorithm.IsPostQuantum() {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedKeyAlgorithm, algorithm)
+	}
+	return &SubjectKey{
+		Algorithm:     algorithm,
+		PublicKeySPKI: publicKeySPKI,
+		PrivateKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privateKeyPKCS8})),
+	}, nil
 }
 
 // CertificatePEM encodes a DER certificate as PEM without a trailing newline.
@@ -198,7 +236,11 @@ func newAuthority(template *x509.Certificate, parent *x509.Certificate, parentKe
 	template.SerialNumber = serialInt(serial)
 	template.BasicConstraintsValid = true
 	template.IsCA = true
-	if template.SubjectKeyId, err = subjectKeyID(key.Public()); err != nil {
+	spki, err := x509.MarshalPKIXPublicKey(key.Public())
+	if err != nil {
+		return Authority{}, nil, nil, err
+	}
+	if template.SubjectKeyId, err = subjectKeyID(spki); err != nil {
 		return Authority{}, nil, nil, err
 	}
 	if parent == nil {
@@ -320,7 +362,7 @@ func criticalExtKeyUsage(usage asn1.ObjectIdentifier) (pkix.Extension, error) {
 }
 
 // issue signs a leaf certificate valid from now for ttl, refusing a lifetime outside the CA's own.
-func (a *Authority) issue(template *x509.Certificate, pub crypto.PublicKey, extKeyUsage asn1.ObjectIdentifier, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
+func (a *Authority) issue(template *x509.Certificate, key *SubjectKey, extKeyUsage asn1.ObjectIdentifier, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
 	caCert, caKey, err := a.signer()
 	if err != nil {
 		return nil, err
@@ -347,14 +389,47 @@ func (a *Authority) issue(template *x509.Certificate, pub crypto.PublicKey, extK
 	template.NotBefore, template.NotAfter = notBefore, notAfter
 	template.Policies = []x509.OID{oidAnyPolicy}
 	template.ExtraExtensions = append(template.ExtraExtensions, leafBasicConstraints, eku)
-	if template.SubjectKeyId, err = subjectKeyID(pub); err != nil {
+	if template.SubjectKeyId, err = subjectKeyID(key.PublicKeySPKI); err != nil {
 		return nil, err
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, caCert, pub, caKey)
+	var der []byte
+	if key.Algorithm.IsPostQuantum() {
+		der, err = createPostQuantumLeaf(template, key.PublicKeySPKI, caCert, caKey)
+	} else {
+		var pub any
+		if pub, err = x509.ParsePKIXPublicKey(key.PublicKeySPKI); err != nil {
+			return nil, err
+		}
+		der, err = x509.CreateCertificate(rand.Reader, template, caCert, pub, caKey)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &IssuedCertificate{SerialNumber: serial, CertificateDER: der, IssuedAt: notBefore, Expiration: notAfter}, nil
+	return &IssuedCertificate{
+		SerialNumber: serial, KeyAlgorithm: key.Algorithm, CertificateDER: der,
+		PrivateKeyPEM: key.PrivateKeyPEM, IssuedAt: notBefore, Expiration: notAfter,
+	}, nil
+}
+
+// createPostQuantumLeaf certifies an ML-DSA or SLH-DSA key, which crypto/x509 cannot encode. The
+// standard library still builds the names and extensions, in a certificate for the CA's own public
+// key, so both kinds of leaf carry byte-identical extensions; the pqc package then re-signs them
+// around the subject's key with the same signature algorithm.
+func createPostQuantumLeaf(template *x509.Certificate, publicKeySPKI []byte, caCert *x509.Certificate, caKey crypto.Signer) ([]byte, error) {
+	placeholderDER, err := x509.CreateCertificate(rand.Reader, template, caCert, caCert.PublicKey, caKey)
+	if err != nil {
+		return nil, err
+	}
+	placeholder, err := x509.ParseCertificate(placeholderDER)
+	if err != nil {
+		return nil, err
+	}
+	// ClassicalSigner signs in memory, so there is no I/O for a context to bound.
+	return pqc.CreateCertificate(context.Background(), &pqc.CertificateTemplate{
+		SerialNumber: placeholder.SerialNumber, RawIssuer: placeholder.RawIssuer, RawSubject: placeholder.RawSubject,
+		NotBefore: placeholder.NotBefore, NotAfter: placeholder.NotAfter,
+		PublicKeySPKI: publicKeySPKI, Extensions: placeholder.Extensions,
+	}, pqc.ClassicalSigner{Key: caKey, Algorithm: placeholder.SignatureAlgorithm})
 }
 
 const clientKeyUsage = x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment | x509.KeyUsageKeyAgreement
@@ -382,51 +457,55 @@ func clientSubject(clientID uuid.UUID, projectID string, from *pkix.Name) pkix.N
 	return pkix.Name{ExtraNames: names}
 }
 
-// IssueClientCertificate generates a key pair for a KMIP client and certifies it. The subject is
-// the client's ID with its project as the organizational unit, which is how a KMIP server
-// recognizes the client.
-func (a *Authority) IssueClientCertificate(clientID uuid.UUID, projectID string, algorithm KeyAlgorithm, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
-	key, err := generateKey(algorithm)
-	if err != nil {
-		return nil, err
-	}
-	issued, err := a.issue(&x509.Certificate{Subject: clientSubject(clientID, projectID, nil), KeyUsage: clientKeyUsage}, key.Public(), oidClientAuth, now, ttl)
-	if err != nil {
-		return nil, err
-	}
-	issued.KeyAlgorithm = algorithm
-	if issued.PrivateKeyPEM, err = privateKeyPEM(key); err != nil {
-		return nil, err
-	}
-	return issued, nil
+// IssueClientCertificate certifies a key generated for a KMIP client. The subject is the client's
+// ID with its project as the organizational unit, which is how a KMIP server recognizes the client.
+func (a *Authority) IssueClientCertificate(clientID uuid.UUID, projectID string, key *SubjectKey, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
+	return a.issue(&x509.Certificate{Subject: clientSubject(clientID, projectID, nil), KeyUsage: clientKeyUsage}, key, oidClientAuth, now, ttl)
+}
+
+// CSR is a client's certificate signing request.
+type CSR struct {
+	request *x509.CertificateRequest
 }
 
 // ParseCSR decodes a PEM certificate signing request.
-func ParseCSR(csrPEM string) (*x509.CertificateRequest, error) {
+func ParseCSR(csrPEM string) (*CSR, error) {
 	block, _ := pem.Decode([]byte(csrPEM))
 	if block == nil {
 		return nil, errors.New("CSR is not valid PEM")
 	}
-	return x509.ParseCertificateRequest(block.Bytes)
+	request, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	return &CSR{request: request}, nil
 }
 
-// SignClientCSR certifies the key in a client's CSR. Only the organization, locality, province and
-// country of the requested subject are kept; the common name and organizational unit are always
-// the client and its project.
-func (a *Authority) SignClientCSR(clientID uuid.UUID, projectID string, csr *x509.CertificateRequest, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
-	algorithm, err := csrKeyAlgorithm(csr)
+// PostQuantumVerifier checks the signature of a DER certificate request signed with an ML-DSA or
+// SLH-DSA key, which runs an external process.
+type PostQuantumVerifier func(requestDER []byte) (bool, error)
+
+// SignClientCSR certifies the key in a client's CSR once its key type is allowed and its signature
+// verifies. Only the organization, locality, province and country of the requested subject are
+// kept; the common name and organizational unit are always the client and its project.
+func (a *Authority) SignClientCSR(clientID uuid.UUID, projectID string, csr *CSR, verifyPostQuantum PostQuantumVerifier, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
+	algorithm, err := csrKeyAlgorithm(csr.request)
 	if err != nil {
 		return nil, err
 	}
-	if err := csr.CheckSignature(); err != nil {
+	if algorithm.IsPostQuantum() {
+		valid, err := verifyPostQuantum(csr.request.Raw)
+		if err != nil {
+			return nil, err
+		}
+		if !valid {
+			return nil, ErrInvalidCSR
+		}
+	} else if err := csr.request.CheckSignature(); err != nil {
 		return nil, ErrInvalidCSR
 	}
-	issued, err := a.issue(&x509.Certificate{Subject: clientSubject(clientID, projectID, &csr.Subject), KeyUsage: clientKeyUsage}, csr.PublicKey, oidClientAuth, now, ttl)
-	if err != nil {
-		return nil, err
-	}
-	issued.KeyAlgorithm = algorithm
-	return issued, nil
+	key := &SubjectKey{Algorithm: algorithm, PublicKeySPKI: csr.request.RawSubjectPublicKeyInfo}
+	return a.issue(&x509.Certificate{Subject: clientSubject(clientID, projectID, &csr.request.Subject), KeyUsage: clientKeyUsage}, key, oidClientAuth, now, ttl)
 }
 
 // UnissuableAltNameError names the entry of a server's hostname list no certificate can carry.
@@ -436,9 +515,9 @@ func (e *UnissuableAltNameError) Error() string {
 	return fmt.Sprintf("Cannot issue a KMIP server certificate for %q. %s.", e.AltName, HostnamesOrIPsMessage)
 }
 
-// IssueServerCertificate generates a key pair for a KMIP server and certifies it for the
-// comma-separated hostnames and IPs in altNames.
-func (a *Authority) IssueServerCertificate(commonName, altNames string, algorithm KeyAlgorithm, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
+// IssueServerCertificate certifies a key generated for a KMIP server for the comma-separated
+// hostnames and IPs in altNames.
+func (a *Authority) IssueServerCertificate(commonName, altNames string, key *SubjectKey, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
 	template := &x509.Certificate{
 		Subject:  pkix.Name{CommonName: commonName},
 		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -455,19 +534,7 @@ func (a *Authority) IssueServerCertificate(commonName, altNames string, algorith
 			template.DNSNames = append(template.DNSNames, altName)
 		}
 	}
-	key, err := generateKey(algorithm)
-	if err != nil {
-		return nil, err
-	}
-	issued, err := a.issue(template, key.Public(), oidServerAuth, now, ttl)
-	if err != nil {
-		return nil, err
-	}
-	issued.KeyAlgorithm = algorithm
-	if issued.PrivateKeyPEM, err = privateKeyPEM(key); err != nil {
-		return nil, err
-	}
-	return issued, nil
+	return a.issue(template, key, oidServerAuth, now, ttl)
 }
 
 // PublicKeyPEM returns the SPKI public key of a DER certificate as PEM.

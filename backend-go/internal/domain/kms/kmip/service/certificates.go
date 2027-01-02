@@ -7,6 +7,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/kms/kmip/models"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/crypto/pqc"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -150,12 +151,19 @@ func (s *Service) CreateClientCertificate(ctx context.Context, actor *auth.Ident
 			// The TS service lets the PKCS#10 parser throw, so malformed input is an unhandled 500.
 			return nil, errutil.InternalServer("Failed to parse CSR").WithErrf("kmip.CreateClientCertificate(clientId=%s): %w", client.ID, parseErr)
 		}
-		issued, err = authorities.Client.SignClientCSR(client.ID, client.ProjectID, csr, s.deps.Now(), ttl)
+		verifyPostQuantum := func(requestDER []byte) (bool, error) {
+			return pqc.VerifyCertificateRequestSignature(ctx, requestDER)
+		}
+		issued, err = authorities.Client.SignClientCSR(client.ID, client.ProjectID, csr, verifyPostQuantum, s.deps.Now(), ttl)
 	} else {
 		if in.KeyAlgorithm == "" {
 			return nil, errutil.BadRequest("keyAlgorithm is required when not providing a CSR")
 		}
-		issued, err = authorities.Client.IssueClientCertificate(client.ID, client.ProjectID, in.KeyAlgorithm, s.deps.Now(), ttl)
+		key, keyErr := generateSubjectKey(ctx, in.KeyAlgorithm)
+		if keyErr != nil {
+			return nil, issuanceError(keyErr)
+		}
+		issued, err = authorities.Client.IssueClientCertificate(client.ID, client.ProjectID, key, s.deps.Now(), ttl)
 	}
 	if err != nil {
 		return nil, issuanceError(err)
@@ -210,7 +218,11 @@ func (s *Service) GenerateServerCertificate(ctx context.Context, in ServerCertif
 	if err != nil {
 		return nil, errutil.BadRequest("KMIP server certificate TTL '%s' is not a valid duration.", in.TTL)
 	}
-	issued, err := authorities.Server.IssueServerCertificate(in.CommonName, in.AltNames, in.KeyAlgorithm, s.deps.Now(), ttl)
+	key, err := generateSubjectKey(ctx, in.KeyAlgorithm)
+	if err != nil {
+		return nil, issuanceError(err)
+	}
+	issued, err := authorities.Server.IssueServerCertificate(in.CommonName, in.AltNames, key, s.deps.Now(), ttl)
 	if err != nil {
 		return nil, issuanceError(err)
 	}
@@ -365,4 +377,17 @@ func (s *Service) ValidateSessionCertificates(ctx context.Context, in SessionCer
 		return errutil.Forbidden("Client certificate has expired")
 	}
 	return nil
+}
+
+// generateSubjectKey generates the key pair a leaf certificate is issued for. ML-DSA and SLH-DSA
+// keys come from the PQC OpenSSL build, as in the TS backend.
+func generateSubjectKey(ctx context.Context, algorithm models.KeyAlgorithm) (*models.SubjectKey, error) {
+	if !algorithm.IsPostQuantum() {
+		return models.NewClassicalSubjectKey(algorithm)
+	}
+	private, public, err := pqc.GenerateKey(ctx, string(algorithm))
+	if err != nil {
+		return nil, err
+	}
+	return models.NewPostQuantumSubjectKey(algorithm, public.DER, private.DER)
 }

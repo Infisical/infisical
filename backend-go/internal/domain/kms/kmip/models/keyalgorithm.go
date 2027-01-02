@@ -41,7 +41,7 @@ func (a KeyAlgorithm) Valid() bool { return slices.Contains(KeyAlgorithms, a) }
 // IsComposite reports whether the key pairs ML-DSA with a classical algorithm, which KMIP refuses.
 func (a KeyAlgorithm) IsComposite() bool { return slices.Contains(compositeKeyAlgorithms, a) }
 
-// IsClassical reports whether the key is RSA or ECDSA, the types the Go standard library can certify.
+// IsClassical reports whether the key is RSA or ECDSA.
 func (a KeyAlgorithm) IsClassical() bool {
 	switch a {
 	case RSA2048, RSA3072, RSA4096, ECDSAP256, ECDSAP384, ECDSAP521:
@@ -50,3 +50,6 @@ func (a KeyAlgorithm) IsClassical() bool {
 		return false
 	}
 }
+
+// IsPostQuantum reports whether the key is ML-DSA or SLH-DSA.
+func (a KeyAlgorithm) IsPostQuantum() bool { return a.Valid() && !a.IsClassical() }

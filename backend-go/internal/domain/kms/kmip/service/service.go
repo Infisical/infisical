@@ -203,8 +203,6 @@ func issuanceError(err error) error {
 		return errutil.BadRequest("%s", unissuable.Error())
 	case errors.As(err, &refusedCSR):
 		return errutil.BadRequest("%s", refusedCSR.Message)
-	case errors.Is(err, models.ErrUnsupportedKeyAlgorithm):
-		return errutil.NotImplemented("KMIP certificates with ML-DSA or SLH-DSA keys are not supported yet. Use an RSA or ECDSA key.").WithShownMessage()
 	default:
 		return errutil.InternalServer("Failed to issue KMIP certificate").WithErrf("kmip: issue certificate: %w", err)
 	}

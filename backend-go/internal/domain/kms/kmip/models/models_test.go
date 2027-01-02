@@ -1,11 +1,13 @@
 package models
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"strings"
@@ -105,7 +107,7 @@ func TestHierarchyAndIssuance(t *testing.T) {
 		t.Fatal("serial or chain")
 	}
 
-	issued, err := h.Client.IssueClientCertificate(clientID, "project-1", ECDSAP256, now, time.Hour)
+	issued, err := h.Client.IssueClientCertificate(clientID, "project-1", mustClassicalKey(t, ECDSAP256), now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,7 @@ func TestHierarchyAndIssuance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed, err := h.Client.SignClientCSR(clientID, "project-1", csr, now, time.Hour)
+	signed, err := h.Client.SignClientCSR(clientID, "project-1", csr, mustNotVerify(t), now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestHierarchyAndIssuance(t *testing.T) {
 		t.Fatalf("csr leaf: %+v", fromCSR.Subject)
 	}
 
-	server, err := h.Server.IssueServerCertificate("kmip-server", "localhost, 10.0.0.1", RSA2048, now, 24*time.Hour)
+	server, err := h.Server.IssueServerCertificate("kmip-server", "localhost, 10.0.0.1", mustClassicalKey(t, RSA2048), now, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,13 +147,72 @@ func TestHierarchyAndIssuance(t *testing.T) {
 	}
 
 	var unissuable *UnissuableAltNameError
-	if _, err := h.Server.IssueServerCertificate("s", "admin@example.com", RSA2048, now, time.Hour); !errors.As(err, &unissuable) {
+	if _, err := h.Server.IssueServerCertificate("s", "admin@example.com", mustClassicalKey(t, RSA2048), now, time.Hour); !errors.As(err, &unissuable) {
 		t.Fatalf("email SAN: %v", err)
 	}
-	if _, err := h.Server.IssueServerCertificate("s", "localhost", RSA2048, now, 11*365*24*time.Hour); !errors.Is(err, ErrNotAfterAfterCA) {
+	if _, err := h.Server.IssueServerCertificate("s", "localhost", mustClassicalKey(t, RSA2048), now, 11*365*24*time.Hour); !errors.Is(err, ErrNotAfterAfterCA) {
 		t.Fatalf("ttl past CA: %v", err)
 	}
-	if _, err := h.Client.IssueClientCertificate(clientID, "p", MLDSA65, now, time.Hour); !errors.Is(err, ErrUnsupportedKeyAlgorithm) {
-		t.Fatalf("ml-dsa: %v", err)
+	if _, err := NewClassicalSubjectKey(MLDSA65); !errors.Is(err, ErrUnsupportedKeyAlgorithm) {
+		t.Fatalf("classical ml-dsa: %v", err)
+	}
+	if _, err := NewPostQuantumSubjectKey(RSA2048, nil, nil); !errors.Is(err, ErrUnsupportedKeyAlgorithm) {
+		t.Fatalf("post-quantum rsa: %v", err)
+	}
+}
+
+func mustClassicalKey(t *testing.T, algorithm KeyAlgorithm) *SubjectKey {
+	t.Helper()
+	key, err := NewClassicalSubjectKey(algorithm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// The CA signs with its classical key, so a post-quantum leaf needs no OpenSSL to issue or verify;
+// the subject key bytes are opaque to the certificate.
+func TestIssuePostQuantumLeaf(t *testing.T) {
+	now := time.Now()
+	h, err := NewHierarchy(uuid.New(), RSA2048, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := asn1.Marshal(struct {
+		Algorithm pkix.AlgorithmIdentifier
+		PublicKey asn1.BitString
+	}{pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}}, asn1.BitString{Bytes: []byte{4, 5, 6}, BitLength: 24}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := NewPostQuantumSubjectKey(MLDSA44, spki, []byte{7, 8, 9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientID := uuid.New()
+	issued, err := h.Client.IssueClientCertificate(clientID, "project-1", key, now, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issued.KeyAlgorithm != MLDSA44 || !strings.Contains(issued.PrivateKeyPEM, "BEGIN PRIVATE KEY") {
+		t.Fatalf("issued %+v", issued)
+	}
+
+	leaf, err := x509.ParseCertificate(issued.CertificateDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientCA, _ := x509.ParseCertificate(h.Client.CertificateDER)
+	if !bytes.Equal(leaf.RawSubjectPublicKeyInfo, spki) || leaf.Subject.CommonName != clientID.String() {
+		t.Fatalf("leaf subject %+v", leaf.Subject)
+	}
+	if leaf.CheckSignatureFrom(clientCA) != nil {
+		t.Fatal("leaf must verify against the client CA")
+	}
+	if len(leaf.ExtKeyUsage) != 1 || leaf.ExtKeyUsage[0] != x509.ExtKeyUsageClientAuth || !bytes.Equal(leaf.AuthorityKeyId, clientCA.SubjectKeyId) {
+		t.Fatal("leaf extensions")
+	}
+	if _, err := h.Server.IssueServerCertificate("s", "localhost", key, now, 11*365*24*time.Hour); !errors.Is(err, ErrNotAfterAfterCA) {
+		t.Fatalf("ttl past CA: %v", err)
 	}
 }
