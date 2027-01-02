@@ -131,7 +131,7 @@ func (d *directory) UsersByIdentifier(_ context.Context, _ uuid.UUID, identifier
 
 type sessions struct{ closed [][]uuid.UUID }
 
-func (s *sessions) CloseLosingAccess(_ context.Context, _ *pgtx.Tx, _ string, userIDs, identityIDs []uuid.UUID) error {
+func (s *sessions) CloseLosingAccess(_ context.Context, _ *pgtx.Tx, _ string, _ uuid.UUID, userIDs, identityIDs []uuid.UUID) error {
 	s.closed = append(s.closed, append(append([]uuid.UUID{}, userIDs...), identityIDs...))
 	return nil
 }

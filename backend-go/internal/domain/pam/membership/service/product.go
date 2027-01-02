@@ -330,7 +330,7 @@ func (s *Service) RemoveProductMember(ctx context.Context, actor *auth.Identity,
 		if err := st.Members.Delete(ctx, m.ID); err != nil {
 			return err
 		}
-		if err := s.closeSessionsLosingAccess(ctx, st, tx, projectID, subject); err != nil {
+		if err := s.closeSessionsLosingAccess(ctx, st, tx, projectID, actor.ActorID, subject); err != nil {
 			return err
 		}
 		result = &Result{MembershipID: m.ID, Subject: subject}

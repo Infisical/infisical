@@ -218,7 +218,7 @@ func (s *Service) updateResourceMemberRole(ctx context.Context, actor *auth.Iden
 		if err := st.Members.SetRole(ctx, m.ID, role); err != nil {
 			return err
 		}
-		if err := s.closeSessionsLosingAccess(ctx, st, tx, projectID, subject); err != nil {
+		if err := s.closeSessionsLosingAccess(ctx, st, tx, projectID, actor.ActorID, subject); err != nil {
 			return err
 		}
 		result = &Result{MembershipID: m.ID, Subject: subject, Role: role}
@@ -265,7 +265,7 @@ func (s *Service) removeResourceMember(ctx context.Context, actor *auth.Identity
 				return err
 			}
 		}
-		return s.closeSessionsLosingAccess(ctx, st, tx, projectID, subject)
+		return s.closeSessionsLosingAccess(ctx, st, tx, projectID, actor.ActorID, subject)
 	})
 	if err != nil {
 		return nil, err

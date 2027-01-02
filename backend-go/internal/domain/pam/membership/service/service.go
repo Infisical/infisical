@@ -55,9 +55,10 @@ type Directory interface {
 	UsersByIdentifier(ctx context.Context, orgID uuid.UUID, identifiers []string) (found map[string]uuid.UUID, ambiguous []string, err error)
 }
 
-// Sessions closes PAM sessions whose user or identity no longer has launch access.
+// Sessions terminates the live PAM sessions whose user or identity no longer has launch access; by is the principal
+// who changed the membership.
 type Sessions interface {
-	CloseLosingAccess(ctx context.Context, tx *pgtx.Tx, projectID string, userIDs, identityIDs []uuid.UUID) error
+	CloseLosingAccess(ctx context.Context, tx *pgtx.Tx, projectID string, by uuid.UUID, userIDs, identityIDs []uuid.UUID) error
 }
 
 // Approvals drops a user or group from the approver and bypasser lists of PAM folder policies.
@@ -220,7 +221,7 @@ func lockActorForGrant(ctx context.Context, st Stores, orgID uuid.UUID, subject 
 }
 
 // closeSessionsLosingAccess expands a group to its users and identities.
-func (s *Service) closeSessionsLosingAccess(ctx context.Context, st Stores, tx *pgtx.Tx, projectID string, subject models.Subject) error {
+func (s *Service) closeSessionsLosingAccess(ctx context.Context, st Stores, tx *pgtx.Tx, projectID string, by uuid.UUID, subject models.Subject) error {
 	users, identities := idsOf(subject, models.KindUser), idsOf(subject, models.KindIdentity)
 	if subject.Kind == models.KindGroup {
 		var err error
@@ -231,7 +232,7 @@ func (s *Service) closeSessionsLosingAccess(ctx context.Context, st Stores, tx *
 	if len(users)+len(identities) == 0 {
 		return nil
 	}
-	return s.deps.Sessions.CloseLosingAccess(ctx, tx, projectID, users, identities)
+	return s.deps.Sessions.CloseLosingAccess(ctx, tx, projectID, by, users, identities)
 }
 
 func callerFrom(actor *auth.Identity) (permservice.Caller, error) {

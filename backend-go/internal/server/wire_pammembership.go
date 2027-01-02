@@ -43,7 +43,7 @@ func init() {
 				Products:    pamProductPermission{w.Services.Platform.Permission},
 				Permissions: pamPermissions{w},
 				Directory:   pamMembershipDirectory{w.Infra.DB},
-				Sessions:    pamMembershipSessions{w.Infra.DB},
+				Sessions:    newPamSessionRevocations(w),
 				Approvals:   pamMembershipApprovals{w},
 				Limits:      pamMembershipLimits{w},
 				Meter:       pamProjectAdapters{w},
@@ -172,42 +172,82 @@ func (d pamMembershipDirectory) Account(ctx context.Context, id uuid.UUID) (*pam
 	return noRow(a, err)
 }
 
-// UsersByIdentifier matches usernames only.
-// TODO(port): sso-federation. TS also resolves SSO aliases (federatedAccountService.queryOrgMemberAccounts) and reports
-// ambiguous ones; until then an identifier that only matches an alias is rejected as not an org member.
-func (d pamMembershipDirectory) UsersByIdentifier(ctx context.Context, _ uuid.UUID, identifiers []string) (map[string]uuid.UUID, []string, error) {
+// UsersByIdentifier matches usernames exactly, then resolves the rest through the SSO aliases (OIDC, SAML, LDAP) of
+// the org and its root org, exactly and case-sensitively. An identifier whose aliases belong to more than one user is
+// ambiguous; aliases of ghost users never resolve.
+// TODO(port): user-accounts. Spec: federatedAccountService.queryOrgMemberAccounts; call that service once it is ported.
+func (d pamMembershipDirectory) UsersByIdentifier(ctx context.Context, orgID uuid.UUID, identifiers []string) (map[string]uuid.UUID, []string, error) {
 	out := map[string]uuid.UUID{}
 	rows, err := d.db.Primary().Query(ctx, `SELECT id, username FROM users WHERE username = ANY($1)`, identifiers)
 	if err != nil {
 		return nil, nil, errutil.DatabaseErr("Failed to find users").WithErr(err)
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var id uuid.UUID
 		var username string
 		if err := rows.Scan(&id, &username); err != nil {
+			rows.Close()
 			return nil, nil, errutil.DatabaseErr("Failed to find users").WithErr(err)
 		}
 		out[username] = id
 	}
-	return out, nil, rows.Err()
-}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, errutil.DatabaseErr("Failed to find users").WithErr(err)
+	}
 
-// pamMembershipSessions refuses a change that would have to end a live PAM session.
-// TODO(port): pam-sessions. TS terminates the sessions that lose launch access (terminatePamSessionsWithoutLaunchAccess).
-type pamMembershipSessions struct{ db pg.DB }
-
-func (p pamMembershipSessions) CloseLosingAccess(ctx context.Context, _ *pgtx.Tx, projectID string, userIDs, identityIDs []uuid.UUID) error {
-	var live bool
-	err := p.db.Primary().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pam_sessions WHERE "projectId" = $1
-  AND status IN ('active', 'starting') AND ("userId" = ANY($2) OR "identityId" = ANY($3)))`, projectID, userIDs, identityIDs).Scan(&live)
+	unmatched := []string{}
+	for _, identifier := range identifiers {
+		if _, ok := out[identifier]; !ok && identifier != "" {
+			unmatched = append(unmatched, identifier)
+		}
+	}
+	if len(unmatched) == 0 {
+		return out, nil, nil
+	}
+	aliases, err := d.db.Primary().Query(ctx, `SELECT a."externalId", a."userId", COALESCE(u."isGhost", false)
+FROM user_aliases a LEFT JOIN users u ON u.id = a."userId"
+WHERE a."externalId" = ANY(@identifiers) AND a."aliasType" IN ('oidc', 'saml', 'ldap')
+  AND (a."orgId" = @orgId OR a."orgId" = (SELECT "rootOrgId" FROM organizations WHERE id = @orgId))`,
+		pgx.NamedArgs{"identifiers": unmatched, "orgId": orgID})
 	if err != nil {
-		return errutil.DatabaseErr("Failed to find PAM sessions").WithErr(err)
+		return nil, nil, errutil.DatabaseErr("Find user aliases by SSO external ids").WithErr(err)
 	}
-	if live {
-		return errutil.NotImplemented("Ending PAM sessions that lose access is not available yet")
+	defer aliases.Close()
+	owners := map[string]map[uuid.UUID]bool{}
+	ghosts := map[uuid.UUID]bool{}
+	for aliases.Next() {
+		var externalID string
+		var userID uuid.UUID
+		var ghost bool
+		if err := aliases.Scan(&externalID, &userID, &ghost); err != nil {
+			return nil, nil, errutil.DatabaseErr("Find user aliases by SSO external ids").WithErr(err)
+		}
+		if owners[externalID] == nil {
+			owners[externalID] = map[uuid.UUID]bool{}
+		}
+		owners[externalID][userID] = true
+		if ghost {
+			ghosts[userID] = true
+		}
 	}
-	return nil
+	if err := aliases.Err(); err != nil {
+		return nil, nil, errutil.DatabaseErr("Find user aliases by SSO external ids").WithErr(err)
+	}
+	var ambiguous []string
+	for _, identifier := range unmatched {
+		users := owners[identifier]
+		if len(users) > 1 {
+			ambiguous = append(ambiguous, identifier)
+			continue
+		}
+		for userID := range users {
+			if !ghosts[userID] {
+				out[identifier] = userID
+			}
+		}
+	}
+	return out, ambiguous, nil
 }
 
 type pamMembershipApprovals struct{ w *Wiring }
