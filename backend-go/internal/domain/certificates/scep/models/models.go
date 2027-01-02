@@ -3,7 +3,10 @@
 package models
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,6 +16,7 @@ const enrollmentTypeSCEP = "scep"
 type Profile struct {
 	ID             uuid.UUID
 	ProjectID      string
+	Slug           string
 	EnrollmentType string
 	ConfigID       *uuid.UUID
 	// CaID is nil for a self-signed profile, which cannot serve SCEP.
@@ -33,7 +37,36 @@ type Config struct {
 	IncludeCACertInResponse bool
 	// RACertificate is the PEM certificate of the registration authority clients encrypt requests to.
 	RACertificate string
+	// EncryptedRAKey is the RA private key, encrypted with the project's certificate KMS key.
+	EncryptedRAKey          []byte
+	HashedChallengePassword *string
+	ChallengeType           ChallengeType
 }
+
+// ChallengeType is how a SCEP configuration checks the challengePassword of a PKCSReq.
+type ChallengeType string
+
+const (
+	ChallengeStatic          ChallengeType = "static"
+	ChallengeDynamic         ChallengeType = "dynamic"
+	ChallengeMicrosoftIntune ChallengeType = "microsoft-intune"
+)
+
+// HashDynamicChallenge is how dynamic challenges are stored: hex SHA-256 of the one-time password.
+func HashDynamicChallenge(challenge string) string {
+	sum := sha256.Sum256([]byte(challenge))
+	return hex.EncodeToString(sum[:])
+}
+
+// Transaction remembers an enrollment a client may poll for with GetCertInitial.
+type Transaction struct {
+	SignerCertificateDER []byte
+	CertificateRequestID *uuid.UUID
+	ClientCipherOID      *string
+	ExpiresAt            time.Time
+}
+
+func (t *Transaction) Expired(now time.Time) bool { return now.After(t.ExpiresAt) }
 
 // Capabilities is the GetCACaps answer, one capability per line.
 func Capabilities(allowCertBasedRenewal bool) string {

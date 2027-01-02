@@ -60,3 +60,13 @@ func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	sceptest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), fixtures{db: db})
 }
+
+func (f fixtures) DynamicChallenge(t *testing.T, configID uuid.UUID, hashedChallenge string, expiresAt time.Time) {
+	f.insert(t, `INSERT INTO pki_scep_dynamic_challenges ("scepConfigId", "hashedChallenge", "expiresAt") VALUES ($1, $2, $3) RETURNING id`,
+		configID, hashedChallenge, expiresAt)
+}
+
+func (f fixtures) Transaction(t *testing.T, profileID uuid.UUID, transactionID string, expiresAt time.Time) {
+	f.insert(t, `INSERT INTO pki_scep_transactions ("profileId", "transactionId", "senderNonce", "signerCertDer", "expiresAt")
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`, profileID, transactionID, []byte("nonce"), []byte("signer"), expiresAt)
+}
