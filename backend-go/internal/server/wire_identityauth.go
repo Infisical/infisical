@@ -50,6 +50,7 @@ func init() {
 					GCP:      identityauthstore.NewGCP(conn),
 					Azure:    identityauthstore.NewAzure(conn),
 					AliCloud: identityauthstore.NewAliCloud(conn),
+					OCI:      identityauthstore.NewOCI(conn),
 					Tokens:   identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
@@ -68,6 +69,7 @@ func init() {
 				GCP:            &identityauthclients.GCP{HTTP: providerHTTP},
 				Azure:          &identityauthclients.Azure{HTTP: providerHTTP},
 				AliCloudSTS:    &identityauthclients.AliCloudSTS{HTTP: providerHTTP, Logger: w.Logger},
+				OCIIdentity:    &identityauthclients.OCIIdentity{HTTP: providerHTTP, Logger: w.Logger},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -114,7 +116,6 @@ var identityAuthMethodTables = []struct {
 	{auth.IdentityAuthMethodAliCloud, "identity_alicloud_auths"},
 	{auth.IdentityAuthMethodAWS, "identity_aws_auths"},
 	{auth.IdentityAuthMethodAzure, "identity_azure_auths"},
-	{auth.IdentityAuthMethodAliCloud, "identity_alicloud_auths"},
 	{auth.IdentityAuthMethodTLSCert, "identity_tls_cert_auths"},
 	{auth.IdentityAuthMethodOCI, "identity_oci_auths"},
 	{auth.IdentityAuthMethodOIDC, "identity_oidc_auths"},

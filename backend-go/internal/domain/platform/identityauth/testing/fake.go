@@ -180,3 +180,15 @@ func NewFakeAliCloudStore() *FakeStore[models.AliCloudAuth] {
 			return models.RestoreAliCloudAuth(rec)
 		})
 }
+
+var _ store.OCIStore = (*FakeStore[models.OCIAuth])(nil)
+
+func NewFakeOCIStore() *FakeStore[models.OCIAuth] {
+	return newFakeStore(
+		func(a *models.OCIAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.OCIAuth, base mi.AuthMethodRecord) *models.OCIAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreOCIAuth(rec)
+		})
+}

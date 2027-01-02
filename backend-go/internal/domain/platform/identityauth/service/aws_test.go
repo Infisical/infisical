@@ -27,6 +27,7 @@ type world struct {
 	gcp      *identityauthtest.FakeStore[models.GCPAuth]
 	azure    *identityauthtest.FakeStore[models.AzureAuth]
 	aliCloud *identityauthtest.FakeStore[models.AliCloudAuth]
+	oci      *identityauthtest.FakeStore[models.OCIAuth]
 	actor    *auth.Identity
 	identity *mi.Identity
 
@@ -45,6 +46,9 @@ type world struct {
 	aliCloudCaller models.AliCloudCaller
 	aliCloudErr    error
 	aliCloudSigned service.AliCloudSignedRequest
+	ociCaller      models.OCICaller
+	ociErr         error
+	ociCalls       int
 	loginIdentity  bool
 
 	// What the service did.
@@ -72,6 +76,9 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	}
 	if attached, _ := w.aliCloud.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodAliCloud)
+	}
+	if attached, _ := w.oci.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodOCI)
 	}
 	return found, nil
 }
@@ -135,7 +142,7 @@ func (v azureVerifier) VerifyToken(context.Context, string, string, string) (mod
 }
 
 func (w *world) snapshot() func() {
-	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot()}
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot()}
 	return func() {
 		for _, restore := range restores {
 			restore()
@@ -163,6 +170,13 @@ func (c aliCloudSTS) GetCallerIdentity(_ context.Context, _ string, signed servi
 	return c.w.aliCloudCaller, c.w.aliCloudErr
 }
 
+type ociIdentity struct{ w *world }
+
+func (c ociIdentity) GetUser(context.Context, string, string, service.OCISignedHeaders) (models.OCICaller, error) {
+	c.w.ociCalls++
+	return c.w.ociCaller, c.w.ociErr
+}
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	orgID := uuid.New()
@@ -171,6 +185,7 @@ func newWorld(t *testing.T) *world {
 		gcp:      identityauthtest.NewFakeGCPStore(),
 		azure:    identityauthtest.NewFakeAzureStore(),
 		aliCloud: identityauthtest.NewFakeAliCloudStore(),
+		oci:      identityauthtest.NewFakeOCIStore(),
 		actor:    &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -178,11 +193,11 @@ func newWorld(t *testing.T) *world {
 		inOrg: true, ipAllowlisting: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, Tokens: w}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
-		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w},
+		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w},
 	})
 	return w
 }

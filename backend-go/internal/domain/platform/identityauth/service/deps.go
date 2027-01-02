@@ -105,6 +105,7 @@ type Stores struct {
 	GCP      store.GCPStore
 	Azure    store.AzureStore
 	AliCloud store.AliCloudStore
+	OCI      store.OCIStore
 	Tokens   TokenRevoker
 }
 
@@ -164,6 +165,7 @@ type Deps struct {
 	GCP         GCPTokenVerifier
 	Azure       AzureTokenVerifier
 	AliCloudSTS AliCloudSTSClient
+	OCIIdentity OCIIdentityClient
 }
 
 type Service struct {

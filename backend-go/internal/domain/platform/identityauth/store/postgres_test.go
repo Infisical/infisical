@@ -41,4 +41,7 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("alicloud", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewAliCloud(conn), identityauthtest.AliCloudFixture, identity)
 	})
+	t.Run("oci", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewOCI(conn), identityauthtest.OCIFixture, identity)
+	})
 }

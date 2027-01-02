@@ -83,3 +83,22 @@ var AliCloudFixture = Fixture[models.AliCloudAuth]{
 	},
 	Base: func(a *models.AliCloudAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+var OCIFixture = Fixture[models.OCIAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.OCIAuth {
+		usernames := "alice, bob"
+		return models.NewOCIAuth(identityID, NewPolicy(t), models.OCISettings{TenancyOCID: "ocid1.tenancy.oc1..aaaa", AllowedUsernames: &usernames}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.OCIAuth) {
+		a.Update(models.OCISettings{TenancyOCID: "ocid1.tenancy.oc1..bbbb"}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.OCIAuth) any {
+		rec := a.Record()
+		usernames := "<nil>"
+		if rec.AllowedUsernames != nil {
+			usernames = *rec.AllowedUsernames
+		}
+		return [3]string{rec.Type, rec.TenancyOCID, usernames}
+	},
+	Base: func(a *models.OCIAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
