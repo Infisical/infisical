@@ -109,6 +109,10 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, asRotationError(err)
 	}
+	sealed, err := s.deps.Secrets.Seal(ctx, in.ProjectID, actor.OrgID, values)
+	if err != nil {
+		return nil, err
+	}
 	rotation, err := models.New(models.NewInput{
 		Name: in.Name, Description: in.Description, Type: in.Type, Parameters: in.Parameters,
 		SecretsMapping: in.SecretsMapping, EncryptedGeneratedCredentials: encrypted,
@@ -129,7 +133,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		if created, err = rotations.Create(ctx, rotation); err != nil {
 			return err
 		}
-		secretIDs, err := s.deps.Secrets.Insert(ctx, tx, SecretsWrite{Location: *folder, OrgID: connection.OrgID, Actor: actor, Values: values})
+		secretIDs, err := s.deps.Secrets.Insert(ctx, tx, SecretsWrite{Location: *folder, OrgID: connection.OrgID, Actor: actor, Values: sealed})
 		if err != nil {
 			return err
 		}
@@ -364,6 +368,14 @@ func (s *Service) Move(ctx context.Context, actor *auth.Identity, in MoveInput) 
 	}
 	keys := r.SecretsMapping().SecretKeys()
 	orgID := r.Connection().OrgID
+	// TODO(port): secrets-crud — rewrite the references to moved secrets (fnUpdateMovedSecretReferences).
+	referenced, err := s.deps.Secrets.ReferencedKeys(ctx, source, keys)
+	if err != nil {
+		return nil, err
+	}
+	if len(referenced) > 0 {
+		return nil, errutil.NotImplemented("Moving a secret rotation whose secrets other secrets reference is not supported in this version: %s", strings.Join(referenced, ", ")).WithShownMessage()
+	}
 	if err := r.MoveTo(*dest, s.now()); err != nil {
 		return nil, err
 	}
@@ -594,10 +606,14 @@ func (s *Service) reissue(ctx context.Context, r *models.Rotation, opts rotateOp
 		return nil, err
 	}
 	loc, orgID := r.Location(), r.Connection().OrgID
+	sealed, err := s.deps.Secrets.Seal(ctx, loc.ProjectID, orgID, values)
+	if err != nil {
+		return nil, err
+	}
 	now := s.now()
 	var saved *models.Rotation
 	err = s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, tx *pgtx.Tx) error {
-		if err := s.deps.Secrets.UpdateValues(ctx, tx, SecretsWrite{Location: loc, OrgID: orgID, Values: values}); err != nil {
+		if err := s.deps.Secrets.UpdateValues(ctx, tx, SecretsWrite{Location: loc, OrgID: orgID, Values: sealed}); err != nil {
 			return err
 		}
 		r.MarkRotated(models.RotatedInput{EncryptedGeneratedCredentials: encrypted, IsManualRotation: opts.manual, JobID: opts.jobID, Now: now}, s.deps.Clock)

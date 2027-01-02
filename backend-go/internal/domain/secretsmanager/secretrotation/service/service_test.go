@@ -44,6 +44,8 @@ type fakes struct {
 	audits        []auditlog.RecordInput
 	admins        *service.ProjectAdmins
 	notifications []service.FailureNotification
+	secrets       *fakeSecrets
+	providers     *fakeProviders
 }
 
 func (f *fakes) HasSecretRotation(context.Context, uuid.UUID) bool { return f.planAllowed }
@@ -57,7 +59,11 @@ func (f *fakes) Decrypt(_ context.Context, _ string, ciphertext []byte) ([]byte,
 }
 
 func (f *fakes) FindByPath(_ context.Context, projectID, environment, secretPath string) (*models.Location, error) {
-	return &models.Location{ProjectID: projectID, EnvSlug: environment, FolderID: folderID, FolderPath: secretPath}, nil
+	id := folderID
+	if environment != "dev" || secretPath != "/" {
+		id = uuid.NewSHA1(folderID, []byte(environment+secretPath))
+	}
+	return &models.Location{ProjectID: projectID, EnvSlug: environment, FolderID: id, FolderPath: secretPath}, nil
 }
 
 func (f *fakes) DeleteForResourceIDs(_ context.Context, _ *pgtx.Tx, ids []string) error {
@@ -128,7 +134,7 @@ var (
 
 func newService(t *testing.T) (*service.Service, *fakes) {
 	t.Helper()
-	f := &fakes{store: rotationtest.NewFakeStore(), planAllowed: true}
+	f := &fakes{store: rotationtest.NewFakeStore(), planAllowed: true, secrets: newFakeSecrets(), providers: &fakeProviders{}}
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Store: f.store,
 		Runner: pgtx.NewInMemoryRunner[store.Store](f.store, func() func() {
@@ -136,6 +142,7 @@ func newService(t *testing.T) (*service.Service, *fakes) {
 		}),
 		Permissions: allow{}, License: f, Cipher: f, Folders: f, Alerts: f,
 		Connections: f, Projects: f, Limits: f, Locks: f, Queue: f, Audit: f, Notifier: f,
+		Secrets: f.secrets, Providers: f.providers,
 		Clock: models.Clock{Now: func() time.Time { return now }},
 	})
 	return svc, f

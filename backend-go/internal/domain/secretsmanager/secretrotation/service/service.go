@@ -54,6 +54,10 @@ type Alerts interface {
 
 // Secrets writes the secrets a rotation maps. A nil tx reads outside a transaction.
 type Secrets interface {
+	// Seal encrypts values for the project and indexes them for the organization.
+	Seal(ctx context.Context, projectID string, orgID uuid.UUID, values []SecretValue) ([]SealedSecret, error)
+	// ReferencedKeys returns the keys among keys that other secrets reference at loc.
+	ReferencedKeys(ctx context.Context, loc models.Location, keys []string) ([]string, error)
 	ConflictingKeys(ctx context.Context, tx *pgtx.Tx, folderID uuid.UUID, keys []string) ([]string, error)
 	Insert(ctx context.Context, tx *pgtx.Tx, in SecretsWrite) ([]uuid.UUID, error)
 	UpdateValues(ctx context.Context, tx *pgtx.Tx, in SecretsWrite) error

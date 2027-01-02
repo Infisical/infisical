@@ -56,7 +56,7 @@ func init() {
 				Cipher:      rotationCipher{w.Services.Platform.KMS},
 				Folders:     rotationFolders{db: w.Infra.DB},
 				Alerts:      rotationAlerts{w},
-				Secrets:     rotationSecrets{cache: secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore}},
+				Secrets:     newRotationSecrets(w),
 				Providers:   rotationProviders{w},
 				Connections: rotationConnections{w},
 				Projects:    rotationProjects{db: w.Infra.DB},
@@ -183,40 +183,6 @@ func (a rotationAlerts) ListRotationResourceIDs(ctx context.Context, after *stri
 }
 
 const rotationAlertResourceType = "secret.rotation"
-
-// TODO(port): secrets-crud — write rotation secrets through the secrets service (fnSecretBulkInsert,
-// fnSecretBulkUpdate, fnSecretBulkDelete: blind indexes, versions, folder commits, the secret sync queue).
-type rotationSecrets struct{ cache secretCache }
-
-var errRotationSecretsUnsupported = errutil.NotImplemented("Writing the secrets of a secret rotation is not supported in this version")
-
-func (rotationSecrets) ConflictingKeys(context.Context, *pgtx.Tx, uuid.UUID, []string) ([]string, error) {
-	return nil, errRotationSecretsUnsupported
-}
-
-func (rotationSecrets) Insert(context.Context, *pgtx.Tx, rotationservice.SecretsWrite) ([]uuid.UUID, error) {
-	return nil, errRotationSecretsUnsupported
-}
-
-func (rotationSecrets) UpdateValues(context.Context, *pgtx.Tx, rotationservice.SecretsWrite) error {
-	return errRotationSecretsUnsupported
-}
-
-func (rotationSecrets) Rename(context.Context, *pgtx.Tx, rotationservice.SecretsRename) error {
-	return errRotationSecretsUnsupported
-}
-
-func (rotationSecrets) Move(context.Context, *pgtx.Tx, rotationservice.SecretsMove) error {
-	return errRotationSecretsUnsupported
-}
-
-func (rotationSecrets) DeleteShared(context.Context, *pgtx.Tx, rotationmodels.Location, []string) error {
-	return errRotationSecretsUnsupported
-}
-
-func (s rotationSecrets) AfterChange(ctx context.Context, _ uuid.UUID, loc rotationmodels.Location) error {
-	return s.cache.InvalidateProject(ctx, loc.ProjectID)
-}
 
 // TODO(port): secret-rotation — provider clients (SQL, Redis, MongoDB, LDAP, AWS, Azure, GCP, Unix/Linux).
 type rotationProviders struct{ w *Wiring }

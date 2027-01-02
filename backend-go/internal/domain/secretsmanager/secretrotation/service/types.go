@@ -39,13 +39,22 @@ type SecretValue struct {
 	Value string
 }
 
+// SealedSecret is a mapped secret value encrypted with the project's data key, with its project and
+// organization blind indexes. Sealing reaches the KMS, so it happens before a transaction opens.
+type SealedSecret struct {
+	Key            string
+	EncryptedValue []byte
+	BlindIndex     string
+	OrgBlindIndex  string
+}
+
 // SecretsWrite sets the values of the shared secrets a rotation maps in its folder.
 type SecretsWrite struct {
 	Location models.Location
 	OrgID    uuid.UUID
 	// Actor is nil when Infisical writes on nobody's behalf (a scheduled rotation).
 	Actor  *auth.Identity
-	Values []SecretValue
+	Values []SealedSecret
 }
 
 // SecretsRename renames mapped secrets in place, keyed by their current name.
