@@ -160,7 +160,9 @@ Then:
 
 To set a personal value, hover over the secret, select the three dot menu, then select **Add Override**.
 
+To remove your override and go back to the shared value, run [`infisical secrets-manager secrets delete <SECRET_NAME>`](/cli/reference#secrets-manager-secrets-delete). Without `--type`, the command deletes only your personal secret and leaves the shared secret in place.
+
 <Info>
-  Secret reminders don't work with personal overrides.
+  Secret reminders don't work with personal overrides. Only users can have personal overrides: Infisical rejects requests from machine identities to create, update, or delete a personal secret.
 </Info>
 
