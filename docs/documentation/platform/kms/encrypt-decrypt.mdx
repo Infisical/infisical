@@ -9,7 +9,8 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
 ## Prerequisites
 
 - An [Encrypt/Decrypt key](/documentation/platform/kms/keys#create-a-key)
-- The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API steps (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key))
+- The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API or CLI steps, naming the key by its ID in the CLI (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key), and [Authentication](/cli/reference#kms-authentication) for where to find the ID)
+- For the CLI steps, the [Infisical CLI](/cli/overview), logged in with [`infisical login`](/cli/reference#login) or given a machine identity access token in `INFISICAL_TOKEN`
 
 ## Encrypt data
 
@@ -51,6 +52,15 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
       "ciphertext": "<base64-encoded-ciphertext>"
     }
     ```
+  </Tab>
+  <Tab title="CLI">
+    Encrypt a file, or data piped on standard input, with the key's name and project, or with its ID:
+
+    ```bash inline
+    infisical kms keys encrypt <key-id> --file card.json --output-file card.json.enc
+    ```
+
+    The command prints the ciphertext as base64, or writes it to `--output-file`. See [`infisical kms keys encrypt`](/cli/reference#kms-keys-encrypt) for every flag.
   </Tab>
 </Tabs>
 
@@ -94,6 +104,15 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
       "plaintext": "SGVsbG8sIFdvcmxkIQ=="
     }
     ```
+  </Tab>
+  <Tab title="CLI">
+    Decrypt the ciphertext that [`infisical kms keys encrypt`](/cli/reference#kms-keys-encrypt) wrote:
+
+    ```bash inline
+    infisical kms keys decrypt <key-id> --file card.json.enc --output-file card.decrypted.json
+    ```
+
+    The command writes the plaintext as it was, not Base64 encoded. See [`infisical kms keys decrypt`](/cli/reference#kms-keys-decrypt) for every flag.
   </Tab>
 </Tabs>
 
