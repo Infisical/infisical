@@ -5,7 +5,6 @@ import { BlockScope } from "@app/domains/domains";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { TPrincipal } from "@app/lib/auth/principal";
 import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { OrgServiceActor } from "@app/lib/types";
 
@@ -137,7 +136,5 @@ export const injectActorContext = fp(async (server) => {
     };
     // Assign, not spread: an unscoped context's org is a getter that must stay unread.
     req.actor = Object.assign(actorContext, flat);
-
-    logger.info(`injectActorContext: Built actor context for [actorId=${actorId}] [type=${principal.type}]`);
   });
 });

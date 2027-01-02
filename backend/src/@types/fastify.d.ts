@@ -267,6 +267,7 @@ declare module "fastify" {
     actor: TRequestActor;
     rateLimits: RateLimitConfiguration;
     rateLimitPlanSlug: string | null;
+    rateLimitMessage?: string;
     passportUser: TProviderSession;
     passportMachineIdentity: {
       identityId: string;

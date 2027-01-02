@@ -94,7 +94,7 @@ export const createRelayConnection = async ({
   return new Promise((resolve, reject) => {
     try {
       const socket = tls.connect(tlsOptions, () => {
-        logger.info(`Relay TLS connection established successfully [tunnelId=${tunnelId ?? "n/a"}]`);
+        logger.debug(`Relay TLS connection established successfully [tunnelId=${tunnelId ?? "n/a"}]`);
         resolve(socket);
       });
 
@@ -200,7 +200,7 @@ const createGatewayConnection = async (
         // setTimeout is an inactivity timer, not a deadline, and this listener outlives the handshake.
         gatewaySocket.setTimeout(GATEWAY_IDLE_TIMEOUT_MS);
 
-        logger.info(`Gateway mTLS connection established successfully [tunnelId=${tunnelId ?? "n/a"}]`);
+        logger.debug(`Gateway mTLS connection established successfully [tunnelId=${tunnelId ?? "n/a"}]`);
         resolve(gatewaySocket);
       });
 
@@ -245,8 +245,8 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
     let establishedChannel = false;
     const { loadCache, attemptContext } = this;
     let localPort = 0;
-    const tunnelLog = (tunnelId: string, event: string, extra = "") =>
-      logger.info(
+    const tunnelLog = (tunnelId: string, event: string, extra = "", level: "info" | "debug" = "info") =>
+      logger[level](
         `gatewayTunnel: ${event} [tunnelId=${tunnelId}] [gatewayId=${gatewayId}] [protocol=${protocol}] [localPort=${localPort}]${extra}`
       );
 
@@ -328,10 +328,10 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
       }
 
       transportConn.on("close", (hadError: boolean) =>
-        tunnelLog(tunnelId, "transport socket close", ` [hadError=${hadError}]`)
+        tunnelLog(tunnelId, "transport socket close", ` [hadError=${hadError}]`, hadError ? "info" : "debug")
       );
       gatewayConn.on("close", (hadError: boolean) =>
-        tunnelLog(tunnelId, "gateway socket close", ` [hadError=${hadError}]`)
+        tunnelLog(tunnelId, "gateway socket close", ` [hadError=${hadError}]`, hadError ? "info" : "debug")
       );
       transportConn.on("error", (err: Error) => tunnelLog(tunnelId, "transport socket error", ` [err=${err.message}]`));
       gatewayConn.on("error", (err: Error) => tunnelLog(tunnelId, "gateway socket error", ` [err=${err.message}]`));
@@ -430,7 +430,7 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
             const destroyAll = (trigger: string) => {
               if (tornDown) return;
               tornDown = true;
-              tunnelLog(tunnelId, "teardown triggered", ` [trigger=${trigger}]`);
+              tunnelLog(tunnelId, "teardown triggered", ` [trigger=${trigger}]`, "debug");
               releaseChannel();
               clientConn.destroy();
               destroyGatewayTunnel({ transportConn, gatewayConn, tunnelId, trigger });

@@ -192,25 +192,25 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
   const getAnnouncements = async (): Promise<TAnnouncement[]> => {
     const appCfg = getConfig();
     if (!appCfg.ANNOUNCEMENTS_ENABLED) {
-      logger.info("announcements: ANNOUNCEMENTS_ENABLED is false — returning [] (getAnnouncements)");
+      logger.debug("announcements: ANNOUNCEMENTS_ENABLED is false — returning [] (getAnnouncements)");
       return [];
     }
 
     const fromBundle = await loadBundled();
     if (fromBundle) {
       const sliced = fromBundle.slice(0, RECENT_LIMIT);
-      logger.info({ count: sliced.length }, `announcements: Returning bundled announcements [count=${sliced.length}]`);
+      logger.debug({ count: sliced.length }, `announcements: Returning bundled announcements [count=${sliced.length}]`);
       return sliced;
     }
 
-    logger.info("announcements: Resolving via Contentful cache");
+    logger.debug("announcements: Resolving via Contentful cache");
     const result = await withCache({
       keyStore,
       key: KeyStorePrefixes.RecentAnnouncements,
       ttlSeconds: (cached) => (cached.length === 0 ? NEGATIVE_CACHE_TTL_SECONDS : CACHE_TTL_SECONDS),
       fetcher: fetchRecent
     });
-    logger.info(
+    logger.debug(
       { count: result.length },
       `announcements: Returning cached/fetched announcements [count=${result.length}]`
     );
@@ -222,12 +222,12 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
   }: {
     userId: string;
   }): Promise<{ announcements: TAnnouncement[]; lastSeenAnnouncementId: string | null }> => {
-    logger.info("announcements: listRecentAnnouncements called");
+    logger.debug("announcements: listRecentAnnouncements called");
 
     const user = await userDAL.findById(userId);
     const lastSeenAnnouncementId = user?.lastSeenAnnouncementId ?? null;
 
-    logger.info(
+    logger.debug(
       { hasUser: !!user, hasCreatedAt: !!user?.createdAt, lastSeenAnnouncementId },
       `announcements: User lookup result [hasUser=${!!user}] [hasCreatedAt=${!!user?.createdAt}]`
     );
@@ -235,7 +235,7 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
     if (user?.createdAt) {
       const ageMs = Date.now() - new Date(user.createdAt).getTime();
       if (ageMs < NEW_USER_GRACE_PERIOD_MS) {
-        logger.info(
+        logger.debug(
           { createdAt: user.createdAt, ageMs },
           `announcements: User in 7-day grace period — returning [] [ageMs=${ageMs}]`
         );
@@ -244,7 +244,7 @@ export const announcementServiceFactory = ({ userDAL, keyStore }: TAnnouncementS
     }
 
     const announcements = await getAnnouncements();
-    logger.info(
+    logger.debug(
       { count: announcements.length, lastSeenAnnouncementId },
       `announcements: Returning announcements [count=${announcements.length}] [lastSeenAnnouncementId=${lastSeenAnnouncementId ?? "null"}]`
     );

@@ -14,12 +14,9 @@ export function axiosResponseInterceptor(response: AxiosResponse, customLogger: 
     const contentLength = response.headers["content-length"] as string | undefined;
     const responseSize = contentLength ? parseInt(contentLength, 10) : 0;
 
-    let megabyteSize = "";
+    if (responseSize <= MB) return response;
 
-    if (responseSize && responseSize > 1024 * 1024) {
-      megabyteSize = `Large payload: ${(responseSize / 1024 / 1024).toFixed(2)} MB`;
-    }
-
+    const megabyteSize = `Large payload: ${(responseSize / MB).toFixed(2)} MB`;
     const url = sanitizeUrlForLog(response.config.url, response.config.baseURL);
 
     customLogger.info(

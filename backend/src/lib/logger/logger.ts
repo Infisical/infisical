@@ -3,6 +3,7 @@
 // logger follows a singleton pattern
 // easier to use it that's all.
 import { requestContext } from "@fastify/request-context";
+import type { FastifyRequest } from "fastify";
 import pino, { Logger } from "pino";
 
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -130,6 +131,26 @@ const extractOrgId = () => {
   }
 };
 
+const isCloud = () => process.env.INFISICAL_CLOUD === "true";
+
+// Each region's logs are kept apart, so a missing host can only mean that region's main one.
+const MAIN_CLOUD_HOSTS = ["app.infisical.com", "eu.infisical.com"];
+
+export const serializeRequest = (req: FastifyRequest) => ({
+  method: req.method,
+  url: req.url,
+  host: isCloud() && MAIN_CLOUD_HOSTS.includes(req.host) ? undefined : req.host,
+  remoteAddress: req.ip
+});
+
+// On Cloud the log stream already names the container, so these would only add to the log bill.
+export const processBindings = ({ pid, hostname }: pino.Bindings) =>
+  isCloud() ? {} : { pid: pid as number, hostname: hostname as string };
+
+// Google Cloud Logging reads severity. Infisical Cloud doesn't run there, and level says the same.
+export const severityMixin = (_context: object, level: number) =>
+  isCloud() ? {} : { severity: logLevelToSeverityLookup[level] || logLevelToSeverityLookup["30"] };
+
 const getLogLevel = () => process.env.PINO_LOG_LEVEL || "info";
 
 export const initLogger = () => {
@@ -174,17 +195,12 @@ export const initLogger = () => {
 
   logger = pino(
     {
-      mixin(_context, level) {
-        return { severity: logLevelToSeverityLookup[level] || logLevelToSeverityLookup["30"] };
-      },
+      mixin: severityMixin,
       level: getLogLevel(),
       formatters: {
-        bindings: (bindings) => ({
-          pid: bindings.pid,
-          hostname: bindings.hostname
-          // node_version: process.version
-        })
+        bindings: processBindings
       },
+      serializers: { req: serializeRequest },
       redact: loggerRedactPaths
     },
     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
