@@ -1,0 +1,215 @@
+// Package handler exposes a user's own account over HTTP.
+// Spec: backend/src/domains/platform/user-accounts/ce/router/user-router.ts.
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/infisical/api/internal/domain/platform/useraccount/models"
+	"github.com/infisical/api/internal/domain/platform/useraccount/service"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/httpx/route"
+)
+
+// The key material the TS backend has issued since SRP v2; older versions no longer exist.
+const encryptionVersion = 2
+
+type Handler struct {
+	svc *service.Service
+}
+
+func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+
+// userFields is the users row as the API shows it (UsersSchema without hashedPassword).
+type userFields struct {
+	ID                                string              `json:"id"`
+	Email                             *string             `json:"email"`
+	AuthMethods                       []models.AuthMethod `json:"authMethods"`
+	SuperAdmin                        *bool               `json:"superAdmin"`
+	FirstName                         *string             `json:"firstName"`
+	LastName                          *string             `json:"lastName"`
+	IsAccepted                        *bool               `json:"isAccepted"`
+	IsMfaEnabled                      *bool               `json:"isMfaEnabled"`
+	Devices                           json.RawMessage     `json:"devices"`
+	CreatedAt                         time.Time           `json:"createdAt"`
+	UpdatedAt                         time.Time           `json:"updatedAt"`
+	IsGhost                           bool                `json:"isGhost"`
+	Username                          string              `json:"username"`
+	IsEmailVerified                   *bool               `json:"isEmailVerified"`
+	ConsecutiveFailedMfaAttempts      *int                `json:"consecutiveFailedMfaAttempts"`
+	IsLocked                          *bool               `json:"isLocked"`
+	TemporaryLockDateEnd              *time.Time          `json:"temporaryLockDateEnd"`
+	ConsecutiveFailedPasswordAttempts *int                `json:"consecutiveFailedPasswordAttempts"`
+	SelectedMfaMethod                 *string             `json:"selectedMfaMethod"`
+	IsGoogleVerified                  *bool               `json:"isGoogleVerified"`
+	IsGitHubVerified                  *bool               `json:"isGitHubVerified"`
+	IsGitLabVerified                  *bool               `json:"isGitLabVerified"`
+}
+
+func toUserFields(u *models.Record) userFields {
+	devices := u.Devices
+	if len(devices) == 0 {
+		devices = json.RawMessage("null")
+	}
+	return userFields{
+		ID: u.ID, Email: u.Email, AuthMethods: u.AuthMethods, SuperAdmin: u.SuperAdmin, FirstName: u.FirstName,
+		LastName: u.LastName, IsAccepted: u.IsAccepted, IsMfaEnabled: u.IsMfaEnabled, Devices: devices,
+		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, IsGhost: u.IsGhost, Username: u.Username,
+		IsEmailVerified: u.IsEmailVerified, ConsecutiveFailedMfaAttempts: u.ConsecutiveFailedMfaAttempts,
+		IsLocked: u.IsLocked, TemporaryLockDateEnd: u.TemporaryLockDateEnd,
+		ConsecutiveFailedPasswordAttempts: u.ConsecutiveFailedPasswordAttempts, SelectedMfaMethod: u.SelectedMfaMethod,
+		IsGoogleVerified: u.IsGoogleVerified, IsGitHubVerified: u.IsGitHubVerified, IsGitLabVerified: u.IsGitLabVerified,
+	}
+}
+
+// SanitizedUser is the wire shape of SanitizedUserSchema.
+type SanitizedUser struct {
+	Username        string              `json:"username"`
+	Email           *string             `json:"email"`
+	IsEmailVerified *bool               `json:"isEmailVerified"`
+	FirstName       *string             `json:"firstName"`
+	LastName        *string             `json:"lastName"`
+	AuthMethods     []models.AuthMethod `json:"authMethods"`
+	ID              string              `json:"id"`
+}
+
+func toSanitizedUser(user *models.User) SanitizedUser {
+	u := user.Record()
+	return SanitizedUser{
+		Username: u.Username, Email: u.Email, IsEmailVerified: u.IsEmailVerified, FirstName: u.FirstName,
+		LastName: u.LastName, AuthMethods: u.AuthMethods, ID: u.ID,
+	}
+}
+
+type (
+	currentUserV1 struct {
+		userFields
+		LastSeenAnnouncementID *string `json:"lastSeenAnnouncementId"`
+		EncryptionVersion      int     `json:"encryptionVersion"`
+	}
+	currentUserV1Res struct {
+		User currentUserV1 `json:"user"`
+	}
+
+	currentUser struct {
+		userFields
+		// Deprecated: no longer used and always null. Use selectedMfaMethod instead.
+		MfaMethods          []string `json:"mfaMethods"`
+		EncryptedPrivateKey *string  `json:"encryptedPrivateKey"`
+		IV                  *string  `json:"iv"`
+		Tag                 *string  `json:"tag"`
+		Salt                *string  `json:"salt"`
+		ProtectedKey        *string  `json:"protectedKey"`
+		ProtectedKeyIV      *string  `json:"protectedKeyIV"`
+		ProtectedKeyTag     *string  `json:"protectedKeyTag"`
+	}
+	currentUserRes struct {
+		User currentUser `json:"user"`
+	}
+
+	renameReq struct {
+		Body struct {
+			FirstName *string `json:"firstName" validate:"required"`
+			LastName  *string `json:"lastName" validate:"required"`
+		}
+	}
+	authMethodsReq struct {
+		Body struct {
+			AuthMethods []string `json:"authMethods" validate:"required,min=1,dive,oneof=email google github gitlab okta-saml azure-saml jumpcloud-saml google-saml keycloak-saml auth0-saml ldap oidc"`
+		}
+	}
+	sanitizedUserRes struct {
+		User SanitizedUser `json:"user"`
+	}
+)
+
+// RegisterV1 mounts the account's v1 routes; the caller supplies the /api/v1/user prefix.
+func (h *Handler) RegisterV1(r *route.Router) {
+	route.Register(r, route.Route[route.Empty, currentUserV1Res]{
+		Method: http.MethodGet, Path: "/",
+		OperationID: "getCurrentUserV1", Hidden: true, RateLimit: route.ReadLimit, Auth: route.AuthNoOrg(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, _ *route.Empty) (*currentUserV1Res, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			profile, err := h.svc.GetProfile(ctx, actor.ActorID.String())
+			if err != nil {
+				return nil, err
+			}
+			return &currentUserV1Res{User: currentUserV1{
+				userFields:             toUserFields(&profile.User),
+				LastSeenAnnouncementID: profile.User.LastSeenAnnouncementID,
+				EncryptionVersion:      encryptionVersion,
+			}}, nil
+		},
+	})
+}
+
+// RegisterV2 mounts the account's v2 routes; the caller supplies the /api/v2/users prefix.
+func (h *Handler) RegisterV2(r *route.Router) {
+	route.Register(r, route.Route[route.Empty, currentUserRes]{
+		Method: http.MethodGet, Path: "/me",
+		OperationID: "getCurrentUser", Description: "Retrieve the current user on the request",
+		Hidden: true, RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey),
+		Handler: func(ctx context.Context, _ *route.Empty) (*currentUserRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			profile, err := h.svc.GetProfile(ctx, actor.ActorID.String())
+			if err != nil {
+				return nil, err
+			}
+			keys := profile.Keys
+			return &currentUserRes{User: currentUser{
+				userFields:          toUserFields(&profile.User),
+				EncryptedPrivateKey: keys.EncryptedPrivateKey, IV: keys.IV, Tag: keys.Tag, Salt: keys.Salt,
+				ProtectedKey: keys.ProtectedKey, ProtectedKeyIV: keys.ProtectedKeyIV, ProtectedKeyTag: keys.ProtectedKeyTag,
+			}}, nil
+		},
+	})
+
+	route.Register(r, route.Route[renameReq, sanitizedUserRes]{
+		Method: http.MethodPatch, Path: "/me/name",
+		OperationID: "updateUserName", Hidden: true, RateLimit: route.WriteLimit,
+		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey),
+		Handler: func(ctx context.Context, req *renameReq) (*sanitizedUserRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			user, err := h.svc.Rename(ctx, actor.ActorID.String(),
+				strings.TrimSpace(*req.Body.FirstName), strings.TrimSpace(*req.Body.LastName))
+			if err != nil {
+				return nil, err
+			}
+			return &sanitizedUserRes{User: toSanitizedUser(user)}, nil
+		},
+	})
+
+	route.Register(r, route.Route[authMethodsReq, sanitizedUserRes]{
+		Method: http.MethodPut, Path: "/me/auth-methods",
+		OperationID: "updateUserAuthMethods", Hidden: true, RateLimit: route.WriteLimit,
+		Auth: route.AuthNoOrg(auth.AuthModeJWT, auth.AuthModeAPIKey),
+		Handler: func(ctx context.Context, req *authMethodsReq) (*sanitizedUserRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			methods := make([]models.AuthMethod, len(req.Body.AuthMethods))
+			for i, method := range req.Body.AuthMethods {
+				methods[i] = models.AuthMethod(method)
+			}
+			user, err := h.svc.ChangeAuthMethods(ctx, actor.ActorID.String(), methods)
+			if err != nil {
+				return nil, err
+			}
+			return &sanitizedUserRes{User: toSanitizedUser(user)}, nil
+		},
+	})
+}
