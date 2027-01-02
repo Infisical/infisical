@@ -332,7 +332,9 @@ export function formatFileSize(bytes: number): string {
   if (bytes <= 0 || !Number.isFinite(bytes)) return "0 B";
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  let i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  // Move up a unit when rounding reaches it, so 1,048,575 bytes reads "1 MB", not "1024 KB".
+  if (i < sizes.length - 1 && Number((bytes / k ** i).toFixed(1)) >= k) i += 1;
   return `${Number.parseFloat((bytes / k ** i).toFixed(1))} ${sizes[i]}`;
 }
 
