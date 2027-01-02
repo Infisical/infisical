@@ -228,3 +228,15 @@ func NewFakeKubernetesStore() *FakeStore[models.KubernetesAuth] {
 			return models.RestoreKubernetesAuth(rec)
 		})
 }
+
+var _ store.LDAPStore = (*FakeStore[models.LDAPAuth])(nil)
+
+func NewFakeLDAPStore() *FakeStore[models.LDAPAuth] {
+	return newFakeStore(
+		func(a *models.LDAPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.LDAPAuth, base mi.AuthMethodRecord) *models.LDAPAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreLDAPAuth(rec)
+		})
+}

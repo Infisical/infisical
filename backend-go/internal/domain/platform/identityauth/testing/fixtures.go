@@ -158,3 +158,23 @@ var KubernetesFixture = Fixture[models.KubernetesAuth]{
 	Settings: func(a *models.KubernetesAuth) any { return a.Record().KubernetesSettings },
 	Base:     func(a *models.KubernetesAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+// LDAPFixture starts without a CA certificate or allowed fields, so the nullable columns are covered.
+var LDAPFixture = Fixture[models.LDAPAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.LDAPAuth {
+		return models.NewLDAPAuth(identityID, NewPolicy(t), models.LDAPSettings{
+			URL: "ldaps://ldap.example.com", SearchBase: "dc=example,dc=com", SearchFilter: "(uid={{username}})",
+			EncryptedBindDN: []byte("bind-dn"), EncryptedBindPass: []byte("bind-pass"),
+			Lockout: mi.LockoutRecord{Enabled: true, Threshold: 3, DurationSeconds: 300, CounterResetSeconds: 30},
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.LDAPAuth) {
+		url, threshold := "ldaps://other.example.com", 5
+		a.Update(models.LDAPChanges{
+			URL: &url, EncryptedCACertificate: []byte("ca"), LockoutThreshold: &threshold,
+			AllowedFields: []models.LDAPAllowedField{{Key: "memberOf", Value: "admins,devs"}},
+		}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.LDAPAuth) any { return a.Record().LDAPSettings },
+	Base:     func(a *models.LDAPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
