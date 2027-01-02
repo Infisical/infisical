@@ -109,6 +109,7 @@ export const IacRunSchema = z.object({
   projectId: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.projectId),
   stackId: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.stackId),
   status: z.nativeEnum(IacRunStatus).describe(IAC_MANAGEMENT.RUN_RESPONSE.status),
+  isWaitingToApply: z.boolean().describe(IAC_MANAGEMENT.RUN_RESPONSE.isWaitingToApply),
   kind: z.nativeEnum(IacRunKind).describe(IAC_MANAGEMENT.RUN_RESPONSE.kind),
   trigger: z.nativeEnum(IacRunTrigger).describe(IAC_MANAGEMENT.RUN_RESPONSE.trigger),
   message: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.message),
@@ -142,7 +143,11 @@ export const IacRunSchema = z.object({
 
 export const serializeRun = (run: IacRun): z.infer<typeof IacRunSchema> => {
   const { customImage: _image, customCommand: _command, baseStateVersionId: _base, ...record } = run.toJSON();
-  return { ...record, links: vcsSourceLinks({ ...record, provider: record.vcsProvider }) };
+  return {
+    ...record,
+    isWaitingToApply: run.isWaitingToApply,
+    links: vcsSourceLinks({ ...record, provider: record.vcsProvider })
+  };
 };
 
 export const IacStackOverviewSchema = IacStackSchema.extend({

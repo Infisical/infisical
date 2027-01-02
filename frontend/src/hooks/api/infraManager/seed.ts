@@ -247,11 +247,13 @@ export const isInfraRunWithoutChanges = (
 };
 
 export const getInfraRunStatusDisplay = (
-  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">
-): { label: string; tone: InfraTone } =>
-  isInfraRunWithoutChanges(run)
-    ? { label: "No Changes", tone: "success" }
-    : INFRA_RUN_STATUS_DISPLAY[run.status];
+  run: Pick<TInfraRun, "status" | "isWaitingToApply" | "resourceChanges" | "changeCounts">
+): { label: string; tone: InfraTone } => {
+  if (isInfraRunWithoutChanges(run)) return { label: "No Changes", tone: "success" };
+  if (run.status === InfraRunStatus.Applying && run.isWaitingToApply)
+    return { label: "Waiting to Apply", tone: "neutral" };
+  return INFRA_RUN_STATUS_DISPLAY[run.status];
+};
 
 const ACTION_VERB: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Create]: "will be created",

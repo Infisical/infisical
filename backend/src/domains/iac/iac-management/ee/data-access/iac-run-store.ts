@@ -1,10 +1,12 @@
+import { Knex } from "knex";
+
 import { TableName } from "@app/db/schemas";
 import { TIacRuns } from "@app/db/schemas/iac-runs";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
-import { IacRunJobStatus } from "../models/iac-run-job";
+import { IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
 import { IacEngine } from "../models/iac-stack";
 import { IacVcsProvider } from "../models/iac-vcs-connection";
 import { TIacRunPlan, TIacRunStore, TIacStackRef } from "../services/dependencies";
@@ -48,39 +50,60 @@ const COLUMNS = [
   "createdAt"
 ] as const;
 
-type TRunRow = Pick<TIacRuns, (typeof COLUMNS)[number]>;
+type TRunRow = Pick<TIacRuns, (typeof COLUMNS)[number]> & { isApplyQueued: boolean };
+
+const runColumns = (db: Knex) => [
+  ...COLUMNS,
+  db.raw("EXISTS (SELECT 1 FROM ?? WHERE ??.?? = ??.?? AND ??.?? = ? AND ??.?? = ?) AS ??", [
+    TableName.IacRunJob,
+    TableName.IacRunJob,
+    "runId",
+    TableName.IacRun,
+    "id",
+    TableName.IacRunJob,
+    "type",
+    IacRunJobType.Apply,
+    TableName.IacRunJob,
+    "status",
+    IacRunJobStatus.Queued,
+    "isApplyQueued"
+  ])
+];
 
 const toModel = (row: TRunRow) =>
-  IacRun.restore({
-    id: row.id,
-    projectId: row.projectId,
-    stackId: row.stackId,
-    status: row.status as IacRunStatus,
-    kind: row.kind as IacRunKind,
-    trigger: row.trigger as IacRunTrigger,
-    message: row.message,
-    branch: row.branch,
-    commitSha: row.commitSha,
-    repository: row.repository ?? null,
-    vcsProvider: (row.vcsProvider as IacVcsProvider | null | undefined) ?? null,
-    pullRequestNumber: row.pullRequestNumber ?? null,
-    createdByUserId: row.createdByUserId ?? null,
-    confirmedByUserId: row.confirmedByUserId ?? null,
-    autoApply: row.autoApply,
-    engine: row.engine as IacEngine,
-    engineVersion: row.engineVersion,
-    customImage: row.customImage ?? null,
-    customCommand: row.customCommand ?? null,
-    workingDirectory: row.workingDirectory,
-    baseStateVersionId: row.baseStateVersionId ?? null,
-    resourcesToAdd: row.resourcesToAdd ?? null,
-    resourcesToChange: row.resourcesToChange ?? null,
-    resourcesToDestroy: row.resourcesToDestroy ?? null,
-    errorMessage: row.errorMessage ?? null,
-    startedAt: row.startedAt ?? null,
-    finishedAt: row.finishedAt ?? null,
-    createdAt: row.createdAt
-  });
+  IacRun.restore(
+    {
+      id: row.id,
+      projectId: row.projectId,
+      stackId: row.stackId,
+      status: row.status as IacRunStatus,
+      kind: row.kind as IacRunKind,
+      trigger: row.trigger as IacRunTrigger,
+      message: row.message,
+      branch: row.branch,
+      commitSha: row.commitSha,
+      repository: row.repository ?? null,
+      vcsProvider: (row.vcsProvider as IacVcsProvider | null | undefined) ?? null,
+      pullRequestNumber: row.pullRequestNumber ?? null,
+      createdByUserId: row.createdByUserId ?? null,
+      confirmedByUserId: row.confirmedByUserId ?? null,
+      autoApply: row.autoApply,
+      engine: row.engine as IacEngine,
+      engineVersion: row.engineVersion,
+      customImage: row.customImage ?? null,
+      customCommand: row.customCommand ?? null,
+      workingDirectory: row.workingDirectory,
+      baseStateVersionId: row.baseStateVersionId ?? null,
+      resourcesToAdd: row.resourcesToAdd ?? null,
+      resourcesToChange: row.resourcesToChange ?? null,
+      resourcesToDestroy: row.resourcesToDestroy ?? null,
+      errorMessage: row.errorMessage ?? null,
+      startedAt: row.startedAt ?? null,
+      finishedAt: row.finishedAt ?? null,
+      createdAt: row.createdAt
+    },
+    { isApplyQueued: row.isApplyQueued }
+  );
 
 export class IacRunStore implements TIacRunStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -90,7 +113,7 @@ export class IacRunStore implements TIacRunStore {
       const row = await this.connection
         .reader(options)(TableName.IacRun)
         .where({ projectId, stackId, id })
-        .first<TRunRow>(...COLUMNS);
+        .first<TRunRow>(...runColumns(this.connection.reader(options)));
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: findById" });
@@ -122,7 +145,7 @@ export class IacRunStore implements TIacRunStore {
           ])
           .limit(limit)
           .offset(offset)
-          .select<TRunRow[]>(...COLUMNS),
+          .select<TRunRow[]>(...runColumns(reader)),
         base().count<{ count: string }[]>("* as count")
       ]);
       return { runs: rows.map(toModel), totalCount: Number(count.count) };
@@ -138,7 +161,7 @@ export class IacRunStore implements TIacRunStore {
         .where({ projectId })
         .distinctOn("stackId")
         .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
-        .select<TRunRow[]>(...COLUMNS);
+        .select<TRunRow[]>(...runColumns(this.connection.reader(options)));
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: listLatestByProjectId" });
@@ -151,7 +174,7 @@ export class IacRunStore implements TIacRunStore {
         .reader(options)(TableName.IacRun)
         .where({ projectId, stackId, status: IacRunStatus.Applied })
         .orderBy("finishedAt", "desc")
-        .first<TRunRow>(...COLUMNS);
+        .first<TRunRow>(...runColumns(this.connection.reader(options)));
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: findLastApplied" });
@@ -196,7 +219,7 @@ export class IacRunStore implements TIacRunStore {
         .writer()(TableName.IacRun)
         .where({ stackId, trigger: IacRunTrigger.PullRequest, pullRequestNumber })
         .whereIn("status", ACTIVE_STATUSES)
-        .select<TRunRow[]>(...COLUMNS);
+        .select<TRunRow[]>(...runColumns(this.connection.writer()));
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: listActiveForPullRequest" });
@@ -217,7 +240,7 @@ export class IacRunStore implements TIacRunStore {
         .writer()(TableName.IacRun)
         .where({ stackId, trigger, commitSha })
         .whereIn("status", ACTIVE_STATUSES)
-        .first<TRunRow>(...COLUMNS);
+        .first<TRunRow>(...runColumns(this.connection.writer()));
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: findActiveForCommit" });

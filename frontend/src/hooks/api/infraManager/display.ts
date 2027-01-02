@@ -52,7 +52,7 @@ export type InfraTone = "success" | "info" | "warning" | "danger" | "neutral";
 
 export const INFRA_RUN_STATUS_DISPLAY: Record<InfraRunStatus, { label: string; tone: InfraTone }> =
   {
-    [InfraRunStatus.Pending]: { label: "Pending", tone: "neutral" },
+    [InfraRunStatus.Pending]: { label: "Waiting", tone: "neutral" },
     [InfraRunStatus.Planning]: { label: "Planning", tone: "info" },
     [InfraRunStatus.NeedsConfirmation]: {
       label: "Needs Confirmation",
@@ -163,16 +163,28 @@ export type TInfraRunWait = {
   startsOnDiscard?: boolean;
 };
 
-// Why a queued run has not started, when it is the stack's lock rather than the gateway that it waits for. Pull
-// request plans ignore the lock.
+const RUNNER_WAIT: TInfraRunWait = {
+  status: "Waiting for an available runner",
+  title: "This run is waiting for an available runner",
+  description: "It starts once the project's gateway is online and has room for another run."
+};
+
+// What a run that is not executing waits for, or null when it is not waiting. Pull request plans ignore the lock.
 export const getInfraRunWait = (
-  run: Pick<TInfraRun, "id" | "status" | "kind" | "createdAt">,
+  run: Pick<TInfraRun, "id" | "status" | "kind" | "createdAt" | "isWaitingToApply">,
   lock: TInfraSettings["lock"],
   runs: TInfraRun[]
 ): TInfraRunWait | null => {
-  if (run.status !== InfraRunStatus.Pending || run.kind === InfraRunKind.Speculative || !lock) {
-    return null;
+  if (run.status === InfraRunStatus.Applying && run.isWaitingToApply) {
+    return {
+      status: "Waiting to apply",
+      title: "This run is waiting to apply",
+      description:
+        "The apply starts once the project's gateway is online and has room for it, ahead of any waiting plans. The stack stays locked for this run until then."
+    };
   }
+  if (run.status !== InfraRunStatus.Pending) return null;
+  if (run.kind === InfraRunKind.Speculative || !lock) return RUNNER_WAIT;
   if (lock.heldBy !== "run") {
     return {
       status: "Waiting for the stack to unlock",
@@ -180,7 +192,7 @@ export const getInfraRunWait = (
       description: `${lock.lockedBy} locked the stack${lock.reason ? `: ${lock.reason}` : "."} The run starts once it is unlocked.`
     };
   }
-  if (!lock.runId || lock.runId === run.id) return null;
+  if (!lock.runId || lock.runId === run.id) return RUNNER_WAIT;
   const blockingRun = runs.find((candidate) => candidate.id === lock.runId);
   return {
     status: "Waiting for another run",
@@ -228,7 +240,7 @@ export const getInfraRunSections = (
   };
   if (status === InfraRunStatus.Pending)
     Object.assign(plan, {
-      status: wait?.status ?? "Waiting for a gateway",
+      status: wait?.status ?? RUNNER_WAIT.status,
       tone: "neutral",
       isOpen: true
     });
@@ -271,7 +283,9 @@ export const getInfraRunSections = (
       isRunning: false,
       isOpen: true
     };
-    if (status === InfraRunStatus.Applying)
+    if (status === InfraRunStatus.Applying && wait)
+      Object.assign(apply, { status: wait.status, tone: "neutral" });
+    else if (status === InfraRunStatus.Applying)
       Object.assign(apply, {
         status: "Running",
         tone: "info",

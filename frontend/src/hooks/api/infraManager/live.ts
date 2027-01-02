@@ -55,6 +55,7 @@ type TApiRun = {
   id: string;
   projectId: string;
   status: InfraRunStatus;
+  isWaitingToApply: boolean;
   kind: InfraRunKind;
   trigger: InfraRunTrigger;
   message: string;
@@ -682,6 +683,7 @@ export const useInfraProject = (
       projectId: run.projectId,
       message: run.message,
       status: run.status,
+      isWaitingToApply: run.isWaitingToApply,
       kind: run.kind,
       trigger: run.trigger,
       createdAt: run.createdAt,

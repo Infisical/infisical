@@ -6336,6 +6336,8 @@ export const IAC_MANAGEMENT = {
     projectId: "The ID of the project the run belongs to.",
     stackId: "The ID of the stack the run belongs to.",
     status: "Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.",
+    isWaitingToApply:
+      "Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.",
     kind: "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.",
     trigger: "What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.",
     message: "A note on the run, by default the first line of the commit message.",

@@ -228,7 +228,7 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
-    attempt(actions.confirmRun(stack, run.id), "Apply started", "Couldn't confirm the run");
+    attempt(actions.confirmRun(stack, run.id), "Run confirmed", "Couldn't confirm the run");
   };
 
   const links = run.links ?? {};

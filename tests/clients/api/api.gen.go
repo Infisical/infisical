@@ -139215,6 +139215,9 @@ type ListIacStacksResponse struct {
 				// Id The ID of the run.
 				Id string `json:"id"`
 
+				// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+				IsWaitingToApply bool `json:"isWaitingToApply"`
+
 				// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 				Kind ListIacStacks200JSONResponseBodyStacksLatestRunKind `json:"kind"`
 
@@ -139598,6 +139601,9 @@ type ListIacRunsResponse struct {
 			// Id The ID of the run.
 			Id string `json:"id"`
 
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
+
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind ListIacRuns200JSONResponseBodyRunsKind `json:"kind"`
 
@@ -139710,6 +139716,9 @@ type CreateIacRunResponse struct {
 
 			// Id The ID of the run.
 			Id string `json:"id"`
+
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
 
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind CreateIacRun200JSONResponseBodyRunKind `json:"kind"`
@@ -139855,6 +139864,9 @@ type GetIacRunResponse struct {
 			// Id The ID of the run.
 			Id string `json:"id"`
 
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
+
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind GetIacRun200JSONResponseBodyRunKind `json:"kind"`
 
@@ -139960,6 +139972,9 @@ type CancelIacRunResponse struct {
 
 			// Id The ID of the run.
 			Id string `json:"id"`
+
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
 
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind CancelIacRun200JSONResponseBodyRunKind `json:"kind"`
@@ -140067,6 +140082,9 @@ type ConfirmIacRunResponse struct {
 			// Id The ID of the run.
 			Id string `json:"id"`
 
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
+
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind ConfirmIacRun200JSONResponseBodyRunKind `json:"kind"`
 
@@ -140172,6 +140190,9 @@ type DiscardIacRunResponse struct {
 
 			// Id The ID of the run.
 			Id string `json:"id"`
+
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
 
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind DiscardIacRun200JSONResponseBodyRunKind `json:"kind"`
@@ -140352,6 +140373,9 @@ type RetryIacRunResponse struct {
 
 			// Id The ID of the run.
 			Id string `json:"id"`
+
+			// IsWaitingToApply Whether the run is `applying` but its apply has not started, because no gateway has picked it up yet.
+			IsWaitingToApply bool `json:"isWaitingToApply"`
 
 			// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
 			Kind RetryIacRun200JSONResponseBodyRunKind `json:"kind"`

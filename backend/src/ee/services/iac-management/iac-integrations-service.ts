@@ -53,7 +53,7 @@ export type TIacIntegrationsService = TIacIntegrations & {
 };
 
 const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description: string }> = {
-  [IacRunStatus.Pending]: { state: "pending", description: "Waiting for an executor" },
+  [IacRunStatus.Pending]: { state: "pending", description: "Waiting for an available runner" },
   [IacRunStatus.Planning]: { state: "pending", description: "Planning" },
   [IacRunStatus.NeedsConfirmation]: { state: "pending", description: "Plan finished, waiting for confirmation" },
   [IacRunStatus.Applying]: { state: "pending", description: "Applying" },
@@ -63,6 +63,8 @@ const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description:
   [IacRunStatus.Discarded]: { state: "error", description: "Run discarded" },
   [IacRunStatus.Canceled]: { state: "error", description: "Run canceled" }
 };
+
+const WAITING_TO_APPLY_STATUS = { state: "pending", description: "Waiting to apply" } as const;
 
 // Several stacks can run one commit, and each needs its own status on it. The ID, not the name: a rename between
 // two reports would leave the first status pending forever.
@@ -193,7 +195,7 @@ export const iacIntegrationsServiceFactory = ({
       const targetUrl = siteUrl
         ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${record.projectId}/stacks/${record.stackId}/runs/${record.id}`
         : undefined;
-      const status = COMMIT_STATUS[record.status];
+      const status = run.isWaitingToApply ? WAITING_TO_APPLY_STATUS : COMMIT_STATUS[record.status];
       const hasPlan = record.resourcesToAdd !== null;
       await client.setCommitStatus(connection.repository, record.commitSha, {
         state: status.state,
