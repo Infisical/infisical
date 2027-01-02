@@ -119,7 +119,7 @@ func (s *Identities) DeleteOwned(ctx context.Context, actor *auth.Identity, iden
 	if err := identity.AssertDeletable(orgDeleteProtectedMessage); err != nil {
 		return nil, err
 	}
-	if err := s.deleteWithTokens(ctx, identity, actor.OrgID.String()); err != nil {
+	if err := s.deleteWithTokens(ctx, identity, actor.OrgID.String(), nil); err != nil {
 		return nil, err
 	}
 	return identity, nil

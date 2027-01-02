@@ -174,15 +174,21 @@ func (s *Identities) Delete(ctx context.Context, actor *auth.Identity, identityI
 	if err := identity.AssertDeletable(""); err != nil {
 		return nil, err
 	}
-	if err := s.deleteWithTokens(ctx, identity, orgID); err != nil {
+	if err := s.deleteWithTokens(ctx, identity, orgID, nil); err != nil {
 		return nil, err
 	}
 	return identity, nil
 }
 
-// deleteWithTokens deletes the identity, refuses its tokens and recounts the meters of meterOrgID.
-func (s *Identities) deleteWithTokens(ctx context.Context, identity *models.Identity, orgID string) error {
+// deleteWithTokens deletes the identity, refuses its tokens and recounts the meters of orgID. guard, when
+// set, runs first in the same transaction.
+func (s *Identities) deleteWithTokens(ctx context.Context, identity *models.Identity, orgID string, guard func(context.Context, *pgtx.Tx) error) error {
 	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+		if guard != nil {
+			if err := guard(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := s.deps.AccessTokens.InsertIdentityRevocation(ctx, st.Revocations, identity.ID()); err != nil {
 			return err
 		}

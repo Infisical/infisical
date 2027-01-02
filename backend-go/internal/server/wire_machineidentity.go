@@ -89,11 +89,13 @@ func init() {
 			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
 			membershipWriter := newIdentityMembershipWriter(w.Infra.DB)
 			orgAccess := orgIdentityAccess{permissions: identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission}}
+			projectAccess := projectIdentityAccess{permission: w.Services.Platform.Permission, org: orgAccess}
 			identityService := miservice.NewIdentities(miservice.IdentitiesDeps{
 				Identities:       mistore.NewIdentityPostgres(pool),
 				Memberships:      memberships,
 				Access:           orgAccess,
-				ProjectAccess:    projectIdentityAccess{permission: w.Services.Platform.Permission, org: orgAccess},
+				ProjectAccess:    projectAccess,
+				ProjectMembers:   newProjectIdentityMembers(w.Infra.DB, projectAccess),
 				Lockouts:         mistore.NewLockoutCache(w.Infra.KeyStore, w.Logger),
 				Roles:            identityRoleGrants{w: w, access: orgAccess},
 				Seats:            identitySeats{w},

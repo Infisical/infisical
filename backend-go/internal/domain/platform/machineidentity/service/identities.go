@@ -39,6 +39,7 @@ type IdentitiesDeps struct {
 	Memberships      Memberships
 	Access           OrgIdentityAccess
 	ProjectAccess    ProjectIdentityAccess
+	ProjectMembers   ProjectMembers
 	Lockouts         LockedAuthMethods
 	Admins           InstanceAdmins
 	RootOrgs         RootOrgs

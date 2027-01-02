@@ -320,8 +320,8 @@ func (a projectIdentityAccess) Permission(ctx context.Context, actor *auth.Ident
 	return result.Permission.Rules, nil
 }
 
-// AssertOutranks covers the new privilege system, which only asks for the action itself. The legacy
-// comparison against what the identity's project roles grant is not ported.
+// AssertOutranks compares the actor with what the identity's project roles grant now; the new privilege
+// system only asks for the action itself.
 func (a projectIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, projectID, identityID string, action miservice.IdentityAction, message string) error {
 	rules, err := a.Permission(ctx, actor, projectID)
 	if err != nil {
@@ -331,10 +331,14 @@ func (a projectIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.I
 	if err != nil {
 		return err
 	}
-	if !newPrivilegeSystem {
-		return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this organization")
+	var held []casl.RolePermission
+	if identityUUID, parseErr := uuid.Parse(identityID); parseErr == nil {
+		held, err = a.permission.HeldProjectRolePermissions(ctx, auth.ActorTypeIdentity, identityUUID, actor.OrgID, projectID)
+		if err != nil {
+			return err
+		}
 	}
-	return casl.NewActorPermission(rules, true).AssertOutranks(casl.BoundsCheck{
+	return casl.NewActorPermission(rules, newPrivilegeSystem).AssertOutranks(casl.BoundsCheck{
 		Actions: []string{string(action)}, Subject: identitySubject, Fields: map[string]any{"identityId": identityID}, Message: message,
-	}, nil)
+	}, held)
 }

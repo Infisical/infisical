@@ -133,6 +133,7 @@ type identitiesHarness struct {
 	*harness
 	access  *fakeOrgIdentityAccess
 	project *fakeProjectIdentityAccess
+	members *fakeProjectMembers
 	svc     *service.Identities
 	actor   *auth.Identity
 }
@@ -146,8 +147,9 @@ func newIdentitiesHarness(t *testing.T) *identitiesHarness {
 	}
 	stores := service.Stores{Identities: h.identities, AccessTokens: h.tokens, Revocations: h.revocations}
 	th.project = &fakeProjectIdentityAccess{}
+	th.members = &fakeProjectMembers{projectRoles: map[string][]service.ProjectRoleGrant{}, customRoles: map[string]string{"deployer": uuid.NewString()}}
 	th.svc = service.NewIdentities(service.IdentitiesDeps{
-		ProjectAccess: th.project, Lockouts: th.project,
+		ProjectAccess: th.project, ProjectMembers: th.members, Lockouts: th.project,
 		Identities: h.identities, Memberships: h.memberships, Access: th.access, Admins: th.access, RootOrgs: th.access,
 		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes, Metadata: th.writes, Alerts: th.writes,
 		AccessTokens: h.accessToken, Now: func() time.Time { return h.now },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	acmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	"github.com/infisical/api/internal/platform/auth"
@@ -56,12 +57,131 @@ func (s *Identities) requireProjectManaged(ctx context.Context, actor *auth.Iden
 	return identity, nil
 }
 
-// CreateManaged needs Access Control's project membership writes, which are not ported.
-func (s *Identities) CreateManaged(ctx context.Context, actor *auth.Identity, projectID string) error {
+// CreateProjectIdentityInput is a project-managed identity to create, with its project roles; no roles
+// gives the project type's default role.
+type CreateProjectIdentityInput struct {
+	Name                string
+	HasDeleteProtection bool
+	IsDisabled          bool
+	Metadata            []MetadataEntry
+	Roles               []ProjectRoleRequest
+}
+
+// CreateManaged creates an identity the project manages, with a no-access org membership and its project roles.
+func (s *Identities) CreateManaged(ctx context.Context, actor *auth.Identity, projectID string, in CreateProjectIdentityInput) (*IdentityDetails, error) {
 	if _, err := s.assertProjectAccess(ctx, actor, projectID, "", IdentityActionCreate); err != nil {
-		return err
+		return nil, err
 	}
-	return errutil.NotImplemented("Creating a machine identity in a project is not available yet")
+	orgID := actor.OrgID.String()
+	if err := s.deps.Seats.AssertRoom(ctx, orgID); err != nil {
+		return nil, err
+	}
+	projectType, err := s.deps.ProjectMembers.ProjectType(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	policy := projectPolicyFor(projectType)
+	roles := []ProjectRoleGrant{{Role: policy.defaultRole()}}
+	if len(in.Roles) > 0 {
+		if roles, err = s.resolveRequestedProjectRoles(ctx, actor, projectID, policy, in.Roles); err != nil {
+			return nil, err
+		}
+	}
+	identity, err := models.NewIdentity(models.NewIdentityInput{
+		Name: in.Name, OrgID: orgID, ProjectID: &projectID, HasDeleteProtection: in.HasDeleteProtection, IsDisabled: in.IsDisabled,
+	}, s.deps.Now())
+	if err != nil {
+		return nil, err
+	}
+	metadata := []IdentityMetadata{}
+	var stored *models.Identity
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+		if err := st.Identities.Insert(ctx, identity); err != nil {
+			return err
+		}
+		if err := s.deps.MembershipWriter.AddOrgMemberIn(ctx, tx, orgID, identity.ID(), noAccessRole, nil); err != nil {
+			return err
+		}
+		if err := s.deps.ProjectMembers.AddProjectMemberIn(ctx, tx, orgID, projectID, identity.ID(), roles); err != nil {
+			return err
+		}
+		if len(in.Metadata) > 0 {
+			if metadata, err = s.deps.MembershipWriter.ReplaceMetadataIn(ctx, tx, orgID, identity.ID(), in.Metadata); err != nil {
+				return err
+			}
+		}
+		stored, err = st.Identities.FindByIDOnPrimary(ctx, identity.ID())
+		if err == nil && stored == nil {
+			err = errutil.NotFound("The identity was deleted by another request while this one was in progress.")
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.deps.Seats.Sync(ctx, orgID)
+	return &IdentityDetails{Identity: stored, Metadata: metadata}, nil
+}
+
+// resolveRequestedProjectRoles refuses in the order TS does: permanent role, product roles, privilege
+// boundary, plan RBAC, unknown custom roles, temporary mode.
+func (s *Identities) resolveRequestedProjectRoles(ctx context.Context, actor *auth.Identity, projectID string, policy projectPolicy, requested []ProjectRoleRequest) ([]ProjectRoleGrant, error) {
+	permanent := false
+	for _, role := range requested {
+		permanent = permanent || !role.IsTemporary
+	}
+	if !permanent {
+		return nil, errutil.BadRequest("Identity must have at least one permanent role")
+	}
+	if err := policy.assertAllowsRoles(requested); err != nil {
+		return nil, err
+	}
+	var bounded, custom []string
+	for _, role := range requested {
+		if role.Role != noAccessRole {
+			bounded = append(bounded, role.Role)
+		}
+		if !isBuiltInProjectRole(role.Role) {
+			custom = append(custom, role.Role)
+		}
+	}
+	if err := s.deps.ProjectMembers.AssertCanGrantRoles(ctx, actor, projectID, bounded, "Failed to create identity project membership"); err != nil {
+		return nil, err
+	}
+	if len(custom) > 0 && !s.deps.Roles.CustomRolesAllowed(ctx, actor.OrgID.String()) {
+		return nil, errutil.BadRequest(customRoleNeedsRBACMessage)
+	}
+	customRoleIDs := map[string]string{}
+	if len(custom) > 0 {
+		var err error
+		if customRoleIDs, err = s.deps.ProjectMembers.ResolveCustomRoles(ctx, projectID, custom); err != nil {
+			return nil, err
+		}
+		for _, slug := range custom {
+			if _, ok := customRoleIDs[slug]; !ok {
+				return nil, errutil.NotFound("One or more custom roles not found")
+			}
+		}
+	}
+	grants := make([]ProjectRoleGrant, 0, len(requested))
+	for _, role := range requested {
+		grant := ProjectRoleGrant{Role: role.Role}
+		if id, ok := customRoleIDs[role.Role]; ok {
+			grant.CustomRoleID = &id
+		}
+		if role.IsTemporary {
+			if role.TemporaryMode != temporaryModeRelative {
+				return nil, errutil.BadRequest("Only relative temporary permission mode is supported")
+			}
+			window, err := acmodels.TemporaryWindow(role.TemporaryRange, role.TemporaryAccessStartTime, "Temporary range must be a positive number")
+			if err != nil {
+				return nil, err
+			}
+			grant.Temporary = &window
+		}
+		grants = append(grants, grant)
+	}
+	return grants, nil
 }
 
 func (s *Identities) UpdateManaged(ctx context.Context, actor *auth.Identity, projectID, identityID string, in UpdateOwnedInput) (*IdentityDetails, error) {
@@ -157,25 +277,38 @@ func (s *Identities) saveDisabled(ctx context.Context, identity *models.Identity
 
 // DeleteManaged runs the checks in the order clients see them, then stops: removing the identity's
 // project membership under the last-admin rule belongs to Access Control, which is not ported.
-func (s *Identities) DeleteManaged(ctx context.Context, actor *auth.Identity, projectID, identityID string) error {
+func (s *Identities) DeleteManaged(ctx context.Context, actor *auth.Identity, projectID, identityID string) (*models.Identity, error) {
 	if _, err := s.assertProjectAccess(ctx, actor, projectID, identityID, IdentityActionDelete); err != nil {
-		return err
+		return nil, err
 	}
 	err := s.deps.ProjectAccess.AssertOutranks(ctx, actor, projectID, identityID, IdentityActionDelete, "Failed to remove a more privileged identity from the project")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	identity, err := s.requireProjectManaged(ctx, actor, projectID, identityID, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := assertMayModifyInstanceAdmin(ctx, s.deps.Admins, actor, identityID); err != nil {
-		return err
+		return nil, err
 	}
 	if err := identity.AssertDeletable(orgDeleteProtectedMessage); err != nil {
-		return err
+		return nil, err
 	}
-	return errutil.NotImplemented("Deleting a machine identity from a project is not available yet")
+	projectType, err := s.deps.ProjectMembers.ProjectType(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	var keepAdmin func(context.Context, *pgtx.Tx) error
+	if refusal, ok := projectPolicyFor(projectType).retainAdminRefusal(); ok {
+		keepAdmin = func(ctx context.Context, tx *pgtx.Tx) error {
+			return s.deps.ProjectMembers.AssertKeepsAdminIn(ctx, tx, projectID, identityID, refusal)
+		}
+	}
+	if err := s.deleteWithTokens(ctx, identity, actor.OrgID.String(), keepAdmin); err != nil {
+		return nil, err
+	}
+	return identity, nil
 }
 
 func (s *Identities) GetManaged(ctx context.Context, actor *auth.Identity, projectID, identityID string) (*OwnedIdentity, error) {

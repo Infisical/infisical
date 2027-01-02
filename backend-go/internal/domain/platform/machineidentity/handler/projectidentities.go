@@ -3,8 +3,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
+
+	acmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 
 	"github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -120,10 +124,34 @@ func (h *ProjectIdentityHandler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			if _, err := parseMetadata(req.Body.Metadata); err != nil {
+			metadata, err := parseMetadata(req.Body.Metadata)
+			if err != nil {
 				return nil, err
 			}
-			return nil, h.identities.CreateManaged(ctx, actor, strings.TrimSpace(req.ProjectID))
+			roles, auditRoles, err := parseProjectRoles(req.Body.Roles)
+			if err != nil {
+				return nil, err
+			}
+			projectID := strings.TrimSpace(req.ProjectID)
+			created, err := h.identities.CreateManaged(ctx, actor, projectID, service.CreateProjectIdentityInput{
+				Name: *req.Body.Name, HasDeleteProtection: req.Body.HasDeleteProtection, IsDisabled: req.Body.IsDisabled != nil && *req.Body.IsDisabled,
+				Metadata: metadata, Roles: roles,
+			})
+			if err != nil {
+				return nil, err
+			}
+			event := auditlog.CreateIdentityEventMetadata{
+				IdentityID: created.Identity.ID(), Name: *req.Body.Name, HasDeleteProtection: req.Body.HasDeleteProtection,
+				IsDisabled: req.Body.IsDisabled, Roles: auditRoles,
+			}
+			for _, entry := range metadata {
+				event.Metadata = append(event.Metadata, auditlog.CreateIdentityEventMetadataMetadataItem{Key: entry.Key, Value: entry.Value})
+			}
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{
+				ProjectID: projectID, Event: auditlog.Event{Type: auditlog.EventTypeCreateIdentity, Metadata: event},
+			})
+			identity := projectIdentity{ownedIdentity: toOwnedIdentity(created.Identity)}.withMetadata(created.Metadata)
+			return &projectIdentityRes{Identity: identity}, nil
 		},
 	})
 
@@ -199,7 +227,15 @@ func (h *ProjectIdentityHandler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return nil, h.identities.DeleteManaged(ctx, actor, strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.IdentityID))
+			projectID, identityID := strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.IdentityID)
+			deleted, err := h.identities.DeleteManaged(ctx, actor, projectID, identityID)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{
+				ProjectID: projectID, Event: auditlog.Event{Type: auditlog.EventTypeDeleteIdentity, Metadata: auditlog.DeleteIdentityEventMetadata{IdentityID: identityID}},
+			})
+			return &projectIdentityRes{Identity: projectIdentity{ownedIdentity: toOwnedIdentity(deleted)}}, nil
 		},
 	})
 
@@ -249,4 +285,65 @@ func (h *ProjectIdentityHandler) Register(r *route.Router) {
 			return res, nil
 		},
 	})
+}
+
+type projectRoleInput struct {
+	Role                     *string `json:"role"`
+	IsTemporary              bool    `json:"isTemporary"`
+	TemporaryMode            *string `json:"temporaryMode"`
+	TemporaryRange           *string `json:"temporaryRange"`
+	TemporaryAccessStartTime *string `json:"temporaryAccessStartTime"`
+}
+
+type projectRoleAudit struct {
+	Role                     string  `json:"role"`
+	IsTemporary              bool    `json:"isTemporary"`
+	TemporaryMode            *string `json:"temporaryMode,omitempty"`
+	TemporaryRange           *string `json:"temporaryRange,omitempty"`
+	TemporaryAccessStartTime *string `json:"temporaryAccessStartTime,omitempty"`
+}
+
+// parseProjectRoles applies the roles union of the create route: a permanent role, or a temporary one
+// with a mode, a positive range and an ISO start time.
+func parseProjectRoles(raw []json.RawMessage) ([]service.ProjectRoleRequest, []any, error) {
+	roles := make([]service.ProjectRoleRequest, 0, len(raw))
+	audit := make([]any, 0, len(raw))
+	for i, entry := range raw {
+		var in projectRoleInput
+		if err := json.Unmarshal(entry, &in); err != nil || in.Role == nil || *in.Role == "" || len(*in.Role) > 255 {
+			return nil, nil, errutil.Invalid("Invalid input", fmt.Sprintf("roles.%d", i))
+		}
+		role := service.ProjectRoleRequest{Role: *in.Role, IsTemporary: in.IsTemporary}
+		if !in.IsTemporary {
+			roles = append(roles, role)
+			audit = append(audit, projectRoleAudit{Role: role.Role})
+			continue
+		}
+		if in.TemporaryMode == nil || *in.TemporaryMode != "relative" {
+			return nil, nil, errutil.Invalid("Invalid enum value. Expected 'relative'", fmt.Sprintf("roles.%d.temporaryMode", i))
+		}
+		if in.TemporaryRange == nil || len(*in.TemporaryRange) > 64 {
+			return nil, nil, errutil.Invalid("Invalid input", fmt.Sprintf("roles.%d.temporaryRange", i))
+		}
+		if d, ok := acmodels.ParseRange(*in.TemporaryRange); !ok || d <= 0 {
+			return nil, nil, errutil.Invalid("Temporary range must be a positive number", fmt.Sprintf("roles.%d.temporaryRange", i))
+		}
+		if in.TemporaryAccessStartTime == nil {
+			return nil, nil, errutil.Invalid("Required", fmt.Sprintf("roles.%d.temporaryAccessStartTime", i))
+		}
+		startsAt, err := time.Parse(time.RFC3339Nano, *in.TemporaryAccessStartTime)
+		if err != nil || !strings.HasSuffix(*in.TemporaryAccessStartTime, "Z") {
+			return nil, nil, errutil.Invalid("Invalid datetime", fmt.Sprintf("roles.%d.temporaryAccessStartTime", i))
+		}
+		role.TemporaryMode, role.TemporaryRange, role.TemporaryAccessStartTime = *in.TemporaryMode, *in.TemporaryRange, &startsAt
+		roles = append(roles, role)
+		audit = append(audit, projectRoleAudit{
+			Role: role.Role, IsTemporary: true, TemporaryMode: in.TemporaryMode,
+			TemporaryRange: in.TemporaryRange, TemporaryAccessStartTime: in.TemporaryAccessStartTime,
+		})
+	}
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	return roles, audit, nil
 }
