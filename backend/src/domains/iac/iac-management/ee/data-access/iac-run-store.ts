@@ -136,13 +136,8 @@ export class IacRunStore implements TIacRunStore {
       const rows = await this.connection
         .reader(options)(TableName.IacRun)
         .where({ projectId })
-        .distinctOn("stackId", "trigger")
-        .orderBy([
-          { column: "stackId" },
-          { column: "trigger" },
-          { column: "createdAt", order: "desc" },
-          { column: "id", order: "desc" }
-        ])
+        .distinctOn("stackId")
+        .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
         .select<TRunRow[]>(...COLUMNS);
       return rows.map(toModel);
     } catch (error) {
@@ -159,8 +154,13 @@ export class IacRunStore implements TIacRunStore {
         .reader(options)(TableName.IacRun)
         .where({ projectId, commitSha })
         .whereNot({ trigger: IacRunTrigger.Manual })
-        .distinctOn("stackId")
-        .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
+        .distinctOn("stackId", "trigger")
+        .orderBy([
+          { column: "stackId" },
+          { column: "trigger" },
+          { column: "createdAt", order: "desc" },
+          { column: "id", order: "desc" }
+        ])
         .select<TRunRow[]>(...COLUMNS);
       return rows.map(toModel);
     } catch (error) {

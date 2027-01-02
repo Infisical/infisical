@@ -205,6 +205,37 @@ func TestIacGitHubWebhook(t *testing.T) {
 		require.Len(t, proj.gh.Repository(t, proj.repo).Comments, 1, "each report added a comment instead of editing the first")
 	})
 
+	t.Run("should keep a pull request's status on its plan when a push of the same commit waits for confirmation", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, proj.head))
+		opened := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, proj.head, proj.repo))
+		require.NotNilf(t, opened.JSON200, "the webhook returned %d: %s", opened.StatusCode(), apierr.Body(opened.Body))
+		require.Len(t, opened.JSON200.RunIds, 1, "the pull request queued no plan")
+		plan := proj.claim(t)
+		plan.uploadPlan(t)
+		plan.finish(t, 0)
+		pushed := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
+		require.NotNilf(t, pushed.JSON200, "the webhook returned %d: %s", pushed.StatusCode(), apierr.Body(pushed.Body))
+		require.Len(t, pushed.JSON200.RunIds, 1, "the push queued no run")
+		apply := proj.claim(t)
+		apply.uploadPlan(t)
+
+		// Action
+		apply.finish(t, 0)
+
+		// Assert
+		require.Equal(t, "needs-confirmation", proj.runStatus(t, uuid.MustParse(pushed.JSON200.RunIds[0])))
+		statuses := proj.gh.Repository(t, proj.repo).Statuses
+		require.NotEmpty(t, statuses)
+		latest := statuses[len(statuses)-1]
+		require.Equal(t, "success", latest.State, "the push's run replaced the pull request's plan in the status: %s", latest.Description)
+		require.Contains(t, latest.Description, "Plan finished")
+	})
+
 	t.Run("should report every stack's plan of a pull request in one status and one comment", func(t *testing.T) {
 		t.Parallel()
 
