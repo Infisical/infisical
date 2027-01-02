@@ -15,6 +15,8 @@ type Deps struct {
 	Store       store.Store
 	Memberships Memberships
 	MemberRead  MemberReadAccess
+	Orgs        OrgNames
+	SupportDesk SupportDesk
 }
 
 type Service struct {

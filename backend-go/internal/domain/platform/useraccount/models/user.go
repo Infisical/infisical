@@ -94,6 +94,17 @@ type User struct {
 // Restore trusts stored data; only stores call it.
 func Restore(rec Record) *User { return &User{rec: rec} }
 
+// FullName joins the first and last name the way the TS template literal does, "null" for a missing part.
+func (u *User) FullName() string {
+	part := func(v *string) string {
+		if v == nil {
+			return "null"
+		}
+		return *v
+	}
+	return part(u.rec.FirstName) + " " + part(u.rec.LastName)
+}
+
 func (u *User) ID() string     { return u.rec.ID }
 func (u *User) Record() Record { return u.rec }
 

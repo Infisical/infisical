@@ -12,6 +12,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/useraccount/models"
 	"github.com/infisical/api/internal/domain/platform/useraccount/service"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -331,6 +332,31 @@ func (h *Handler) RegisterV2(r *route.Router) {
 				return nil, err
 			}
 			return &sanitizedUserRes{User: ToSanitizedUser(user)}, nil
+		},
+	})
+}
+
+type wishReq struct {
+	Body struct {
+		Text string `json:"text" validate:"required,min=1"`
+	}
+}
+
+// RegisterEngagement mounts /api/v1/user-engagement.
+func (h *Handler) RegisterEngagement(r *route.Router) {
+	route.Register(r, route.Route[wishReq, route.Empty]{
+		Method: http.MethodPost, Path: "/me/wish",
+		OperationID: "createUserWish", RateLimit: ratelimit.UserEngagementLimit,
+		Auth: route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *wishReq) (*route.Empty, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.svc.FileWish(ctx, actor.ActorID.String(), actor.OrgID.String(), req.Body.Text); err != nil {
+				return nil, err
+			}
+			return &route.Empty{}, nil
 		},
 	})
 }

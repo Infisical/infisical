@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -122,4 +123,19 @@ func newUserAccountMemberRead(p *permission.Service) userAccountMemberRead {
 
 func (a userAccountMemberRead) AssertMemberRead(ctx context.Context, actor *auth.Identity) error {
 	return a.org.assert(ctx, actor, "read", "member")
+}
+
+// TODO(port): organizations — replace with the organizations service once it is on the base branch.
+type userAccountOrgNames struct{ conn pgtx.Conn }
+
+func (o userAccountOrgNames) FindOrgName(ctx context.Context, orgID string) (string, bool, error) {
+	var name string
+	err := o.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT name FROM organizations WHERE id = @id`, pgx.NamedArgs{"id": orgID}).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, errutil.DatabaseErr("Failed to find organization").WithErrf("userAccountOrgNames.FindOrgName(org=%s): %w", orgID, err)
+	}
+	return name, true, nil
 }
