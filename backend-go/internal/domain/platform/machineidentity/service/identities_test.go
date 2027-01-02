@@ -44,7 +44,61 @@ func (f *fakeOrgIdentityAccess) FindIdentityRootOrg(context.Context, string) (*s
 	return f.rootOrg, nil
 }
 
+// fakeIdentityWrites stands in for Access Control's membership writes, the role checks and the seat limit.
+type fakeIdentityWrites struct {
+	customRoles map[string]string
+	rbac        bool
+	cannotGrant bool
+	full        bool
+	members     map[string]string
+	metadata    map[string][]service.MetadataEntry
+	synced      int
+}
+
+func (f *fakeIdentityWrites) ResolveOrgRole(_ context.Context, _, slug string) (*string, error) {
+	if id, ok := f.customRoles[slug]; ok {
+		return &id, nil
+	}
+	if slug == "admin" || slug == "member" || slug == "no-access" {
+		return nil, nil //nolint:nilnil // built-in role
+	}
+	return nil, errutil.NotFound("Role not found")
+}
+
+func (f *fakeIdentityWrites) CustomRolesAllowed(context.Context, string) bool { return f.rbac }
+
+func (f *fakeIdentityWrites) AssertCanGrant(_ context.Context, _ *auth.Identity, _, message string) error {
+	if f.cannotGrant {
+		return errutil.Forbidden("%s", message)
+	}
+	return nil
+}
+
+func (f *fakeIdentityWrites) AssertRoomIn(context.Context, *pgtx.Tx, string) error {
+	if f.full {
+		return errutil.BadRequest("Failed to create identity due to identity limit reached. Upgrade plan to create more identities.")
+	}
+	return nil
+}
+
+func (f *fakeIdentityWrites) Sync(context.Context, string) { f.synced++ }
+
+func (f *fakeIdentityWrites) AddOrgMemberIn(_ context.Context, _ *pgtx.Tx, _, identityID, role string, _ *string) error {
+	f.members[identityID] = role
+	return nil
+}
+
+func (f *fakeIdentityWrites) ReplaceMetadataIn(_ context.Context, _ *pgtx.Tx, _, identityID string, metadata []service.MetadataEntry) ([]service.IdentityMetadata, error) {
+	f.metadata[identityID] = metadata
+	stored := make([]service.IdentityMetadata, 0, len(metadata))
+	for _, entry := range metadata {
+		stored = append(stored, service.IdentityMetadata{ID: uuid.NewString(), Key: entry.Key, Value: entry.Value})
+	}
+	return stored, nil
+}
+
 type identitiesHarness struct {
+	writes *fakeIdentityWrites
 	*harness
 	access *fakeOrgIdentityAccess
 	svc    *service.Identities
@@ -55,9 +109,13 @@ func newIdentitiesHarness(t *testing.T) *identitiesHarness {
 	t.Helper()
 	h := newHarness(t)
 	th := &identitiesHarness{harness: h, access: &fakeOrgIdentityAccess{adminIDs: map[string]bool{}}}
+	th.writes = &fakeIdentityWrites{
+		customRoles: map[string]string{"auditor": uuid.NewString()}, members: map[string]string{}, metadata: map[string][]service.MetadataEntry{},
+	}
 	stores := service.Stores{Identities: h.identities, AccessTokens: h.tokens, Revocations: h.revocations}
 	th.svc = service.NewIdentities(service.IdentitiesDeps{
 		Identities: h.identities, Memberships: h.memberships, Access: th.access, Admins: th.access, RootOrgs: th.access,
+		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes,
 		AccessTokens: h.accessToken, Now: func() time.Time { return h.now },
 		Tx: pgtx.NewInMemoryRunner(stores, func() func() {
 			restoreIdentities, restoreRevocations := h.identities.Snapshot(), h.revocations.Snapshot()
@@ -176,5 +234,89 @@ func TestIdentitiesRootOrg(t *testing.T) {
 	org, err := th.svc.RootOrg(t.Context(), th.identity.ID())
 	if err != nil || org == nil || org.Slug != "acme" {
 		t.Fatalf("RootOrg = %v, %v", org, err)
+	}
+}
+
+func TestIdentitiesCreate(t *testing.T) {
+	t.Run("stores the identity with its org role and metadata", func(t *testing.T) {
+		th := newIdentitiesHarness(t)
+		created, err := th.svc.Create(t.Context(), th.actor, service.CreateIdentityInput{
+			OrgID: th.orgID, Name: "ci", Role: "member", HasDeleteProtection: true,
+			Metadata: []service.MetadataEntry{{Key: "team", Value: "infra"}},
+		})
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		stored, err := th.identities.FindByID(t.Context(), created.Identity.ID())
+		if err != nil || stored == nil || stored.Name() != "ci" || !stored.HasDeleteProtection() {
+			t.Fatalf("stored identity = %v, %v", stored, err)
+		}
+		if th.writes.members[stored.ID()] != "member" {
+			t.Errorf("org role = %q, want member", th.writes.members[stored.ID()])
+		}
+		if len(created.Metadata) != 1 || created.Metadata[0].Key != "team" {
+			t.Errorf("metadata = %v", created.Metadata)
+		}
+		if th.writes.synced != 1 {
+			t.Errorf("seat syncs = %d, want 1", th.writes.synced)
+		}
+	})
+
+	rejections := []struct {
+		name    string
+		arrange func(th *identitiesHarness, in *service.CreateIdentityInput)
+		status  int
+		message string
+	}{
+		{
+			name:    "another organization than the token's",
+			arrange: func(_ *identitiesHarness, in *service.CreateIdentityInput) { in.OrgID = uuid.NewString() },
+			status:  http.StatusForbidden,
+		},
+		{
+			name:    "the actor lacks the create permission",
+			arrange: func(th *identitiesHarness, _ *service.CreateIdentityInput) { th.access.denied = true },
+			status:  http.StatusForbidden, message: "denied",
+		},
+		{
+			name:    "a custom role without the RBAC plan feature",
+			arrange: func(_ *identitiesHarness, in *service.CreateIdentityInput) { in.Role = "auditor" },
+			status:  http.StatusBadRequest,
+			message: "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.",
+		},
+		{
+			name:    "a role the actor may not grant",
+			arrange: func(th *identitiesHarness, _ *service.CreateIdentityInput) { th.writes.cannotGrant = true },
+			status:  http.StatusForbidden, message: "Failed to create identity",
+		},
+		{
+			name:    "the plan's identity limit is reached",
+			arrange: func(th *identitiesHarness, _ *service.CreateIdentityInput) { th.writes.full = true },
+			status:  http.StatusBadRequest,
+			message: "Failed to create identity due to identity limit reached. Upgrade plan to create more identities.",
+		},
+		{
+			name:    "a name with control characters",
+			arrange: func(_ *identitiesHarness, in *service.CreateIdentityInput) { in.Name = "ci\x1b[0m" },
+			status:  http.StatusBadRequest,
+		},
+	}
+	for _, tc := range rejections {
+		t.Run(tc.name, func(t *testing.T) {
+			th := newIdentitiesHarness(t)
+			in := service.CreateIdentityInput{OrgID: th.orgID, Name: "ci", Role: "member"}
+			tc.arrange(th, &in)
+			_, err := th.svc.Create(t.Context(), th.actor, in)
+			var appErr *errutil.Error
+			if !errors.As(err, &appErr) || appErr.Status != tc.status {
+				t.Fatalf("err = %v, want status %d", err, tc.status)
+			}
+			if tc.message != "" && appErr.Message != tc.message {
+				t.Errorf("message = %q, want %q", appErr.Message, tc.message)
+			}
+			if len(th.writes.members) != 0 || th.writes.synced != 0 {
+				t.Errorf("a refused create wrote a membership or synced seats: %v, %d", th.writes.members, th.writes.synced)
+			}
+		})
 	}
 }
