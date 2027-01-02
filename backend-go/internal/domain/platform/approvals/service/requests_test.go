@@ -30,7 +30,7 @@ func registerPolicy(t *testing.T, h *harness, typ *service.Type, edit func(*serv
 	h.svc.RegisterType(typ)
 	input := h.input()
 	if edit != nil {
-		edit(&input)
+		edit(input)
 	}
 	var err error
 	policy, err = h.svc.CreatePolicy(t.Context(), h.admin, fakeType, input)

@@ -211,9 +211,9 @@ type approvalAudit struct {
 	db    pg.DB
 }
 
-func (a approvalAudit) Record(ctx context.Context, actor *auth.Identity, event approvalshandler.AuditEvent) {
+func (a approvalAudit) Record(ctx context.Context, actor *auth.Identity, event *approvalshandler.AuditEvent) {
 	if event.Request != nil && event.Request.Type() == string(approvalsmodels.PolicyTypePamAccess) {
-		if ev, ok := a.pamEvent(ctx, actor, &event); ok {
+		if ev, ok := a.pamEvent(ctx, actor, event); ok {
 			a.audit.Record(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
 			return
 		}
@@ -240,7 +240,7 @@ func (a approvalAudit) Record(ctx context.Context, actor *auth.Identity, event a
 		ev.Metadata = auditlog.ApprovalRequestListEventMetadata{PolicyType: event.PolicyType, Count: event.Count}
 	case approvalshandler.AuditRequestCreate, approvalshandler.AuditRequestGet, approvalshandler.AuditRequestApprove,
 		approvalshandler.AuditRequestBreakGlass, approvalshandler.AuditRequestReject, approvalshandler.AuditRequestCancel:
-		ev = approvalRequestAuditEvent(&event)
+		ev = approvalRequestAuditEvent(event)
 	case approvalshandler.AuditGrantList:
 		ev.Type = auditlog.EventTypeApprovalRequestGrantList
 		ev.Metadata = auditlog.ApprovalRequestGrantListEventMetadata{PolicyType: event.PolicyType, Count: event.Count}
@@ -304,16 +304,20 @@ func (a approvalAudit) pamEvent(ctx context.Context, actor *auth.Identity, event
 		AccessType string  `json:"accessType"`
 		Reason     *string `json:"reason"`
 	}
-	_ = json.Unmarshal(request.Payload(), &data)
+	if err := json.Unmarshal(request.Payload(), &data); err != nil {
+		return auditlog.Event{}, false
+	}
 	var accountName, folderName *string
 	var policies json.RawMessage
-	_ = a.db.Replica().QueryRow(ctx, `
+	if err := a.db.Replica().QueryRow(ctx, `
 		SELECT (SELECT a.name FROM pam_accounts a WHERE a.id = @accountId AND a."projectId" = @projectId),
 		       (SELECT f.name FROM pam_folders f WHERE f.id = @folderId AND f."projectId" = @projectId),
 		       (SELECT t.policies FROM pam_accounts a JOIN pam_account_templates t ON t.id = a."templateId"
 		          WHERE a.id = @accountId AND a."projectId" = @projectId)
 	`, pgx.NamedArgs{"accountId": data.AccountID, "folderId": data.FolderID, "projectId": request.ProjectID()}).
-		Scan(&accountName, &folderName, &policies)
+		Scan(&accountName, &folderName, &policies); err != nil {
+		accountName, folderName, policies = nil, nil, nil
+	}
 	requester := request.Requester()
 	ev := auditlog.Event{}
 	switch event.Action {
@@ -421,7 +425,10 @@ func approvalRequestSubject(request *approvalsmodels.Request) map[string]any {
 				out["commonName"] = name
 			}
 		}
-		renewal, _ := data["renewal"].(map[string]any)
+		var renewal map[string]any
+		if fields, ok := data["renewal"].(map[string]any); ok {
+			renewal = fields
+		}
 		for _, key := range []string{"certificateId", "certificateName"} {
 			fallback := "renewalOf" + strings.ToUpper(key[:1]) + key[1:]
 			for _, value := range []any{renewal[key], data[fallback]} {

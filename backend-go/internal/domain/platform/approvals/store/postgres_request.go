@@ -78,7 +78,8 @@ func withRequestSteps(ctx context.Context, q pg.Querier, rows []requestRow) ([]*
 		return []*models.Request{}, nil
 	}
 	ids := make([]string, len(rows))
-	for i, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		ids[i] = row.ID
 	}
 
@@ -153,8 +154,9 @@ func withRequestSteps(ctx context.Context, q pg.Querier, rows []requestRow) ([]*
 	}
 
 	requests := make([]*models.Request, len(rows))
-	for i, row := range rows {
-		requests[i] = models.RestoreRequest(models.RequestRecord{
+	for i := range rows {
+		row := &rows[i]
+		requests[i] = models.RestoreRequest(&models.RequestRecord{
 			ID: row.ID, ProjectID: row.ProjectID, OrganizationID: row.OrganizationID, PolicyID: row.PolicyID,
 			Type: row.Type, Status: models.RequestStatus(row.Status),
 			Requester: models.Requester{
@@ -251,16 +253,17 @@ func (s *requestStore) Create(ctx context.Context, request *models.Request) (*mo
 	if err != nil {
 		return nil, requestErr(op, err)
 	}
-	if err := insertRequestSteps(ctx, w, rec); err != nil {
+	if err := insertRequestSteps(ctx, w, &rec); err != nil {
 		return nil, requestErr(op, err)
 	}
 	return first(s.selectWhere(ctx, w, op, `WHERE id = @id::uuid`, pgx.NamedArgs{"id": rec.ID}))
 }
 
-func insertRequestSteps(ctx context.Context, w pg.Querier, rec models.RequestRecord) error {
+func insertRequestSteps(ctx context.Context, w pg.Querier, rec *models.RequestRecord) error {
 	stepIDs := make([]string, len(rec.Steps))
 	approvers := make([][]models.Approver, len(rec.Steps))
-	for i, step := range rec.Steps {
+	for i := range rec.Steps {
+		step := &rec.Steps[i]
 		stepIDs[i], approvers[i] = step.ID, step.Approvers
 		_, err := w.Exec(ctx, `INSERT INTO approval_request_steps (id, "requestId", "stepNumber", name, status, "requiredApprovals",
 				"notifyApprovers", "startedAt", "completedAt")
@@ -319,13 +322,14 @@ func (s *requestStore) Save(ctx context.Context, request *models.Request) (*mode
 		if _, err := w.Exec(ctx, `DELETE FROM approval_request_steps WHERE "requestId" = @id::uuid`, pgx.NamedArgs{"id": rec.ID}); err != nil {
 			return nil, requestErr(op, err)
 		}
-		if err := insertRequestSteps(ctx, w, rec); err != nil {
+		if err := insertRequestSteps(ctx, w, &rec); err != nil {
 			return nil, requestErr(op, err)
 		}
 		return first(s.selectWhere(ctx, w, op, `WHERE id = @id::uuid`, pgx.NamedArgs{"id": rec.ID}))
 	}
 
-	for _, step := range rec.Steps {
+	for i := range rec.Steps {
+		step := &rec.Steps[i]
 		_, err := w.Exec(ctx, `UPDATE approval_request_steps SET status = @status, "startedAt" = @startedAt, "completedAt" = @completedAt
 			WHERE id = @id::uuid`, pgx.NamedArgs{"id": step.ID, "status": string(step.Status), "startedAt": step.StartedAt, "completedAt": step.CompletedAt})
 		if err != nil {

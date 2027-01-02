@@ -43,7 +43,7 @@ func TestCertificateRequestMatch(t *testing.T) {
 	policies := approvalstest.NewFake().Stores().Policies
 	active := true
 	for _, candidate := range []struct{ id, operation string }{{"first", "issuance"}, {"second", "renewal"}} {
-		_, err := policies.Create(t.Context(), models.RestorePolicy(models.PolicyRecord{
+		_, err := policies.Create(t.Context(), models.RestorePolicy(&models.PolicyRecord{
 			ID: candidate.id, ProjectID: "project", Type: string(models.PolicyTypeCertRequest), IsActive: &active,
 			Conditions:  json.RawMessage(`[{"profileNames":["web"]}]`),
 			Constraints: json.RawMessage(`{"operation":"` + candidate.operation + `"}`),
@@ -74,8 +74,8 @@ func TestCertificateRequestMatch(t *testing.T) {
 }
 
 func TestSecretAccessMatchAndProductGrantWindows(t *testing.T) {
-	wide := models.RestorePolicy(models.PolicyRecord{ID: "wide"})
-	narrow := models.RestorePolicy(models.PolicyRecord{ID: "narrow"})
+	wide := models.RestorePolicy(&models.PolicyRecord{ID: "wide"})
+	narrow := models.RestorePolicy(&models.PolicyRecord{ID: "narrow"})
 	paths := []service.SecretAccessPolicyPath{{Policy: wide, Path: "/apps/**"}, {Policy: narrow, Path: "/apps/*"}}
 	require.Same(t, narrow, service.MatchSecretAccessPath(paths, "/apps/web"))
 	require.Same(t, wide, service.MatchSecretAccessPath(paths, "/apps/**"))

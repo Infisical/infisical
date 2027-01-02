@@ -15,7 +15,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/approvals/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/httpx/middleware"
+	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -48,7 +48,7 @@ type AuditEvent struct {
 
 // Audit records an audit event for the acting identity. It never fails the request.
 type Audit interface {
-	Record(ctx context.Context, actor *auth.Identity, event AuditEvent)
+	Record(ctx context.Context, actor *auth.Identity, event *AuditEvent)
 }
 
 // TypeRoutes says which endpoints a policy type exposes.
@@ -207,7 +207,10 @@ func envelope(key string, value json.RawMessage) json.RawMessage {
 	if len(value) == 0 {
 		value = json.RawMessage("null")
 	}
-	out, _ := json.Marshal(map[string]any{"version": 1, key: value})
+	out, err := json.Marshal(map[string]any{"version": 1, key: value})
+	if err != nil {
+		return nil
+	}
 	return out
 }
 
@@ -332,7 +335,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			if body.EnforcementLevel != "" {
 				enforcement = models.EnforcementLevel(body.EnforcementLevel)
 			}
-			policy, err := h.svc.CreatePolicy(ctx, actor, req.PolicyType, service.CreatePolicyInput{
+			policy, err := h.svc.CreatePolicy(ctx, actor, req.PolicyType, &service.CreatePolicyInput{
 				Scope: models.PolicyScope(body.Scope), ScopeID: body.ScopeID, Name: body.Name, MaxRequestTTL: body.MaxRequestTTL,
 				Conditions: body.Conditions, Constraints: body.Constraints, Steps: fromSteps(body.Steps),
 				BypassForMachineIdentities: body.BypassForMachineIdentities, EnforcementLevel: enforcement,
@@ -341,7 +344,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyCreate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, Name: policy.Name()})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditPolicyCreate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, Name: policy.Name()})
 
 			// The created policy answers with the steps and bypassers exactly as they were sent.
 			res := toPolicy(policy)
@@ -370,7 +373,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(policies)})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditPolicyList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(policies)})
 			res := &listPoliciesRes{Policies: make([]Policy, len(policies))}
 			for i, policy := range policies {
 				res.Policies[i] = toPolicy(policy)
@@ -395,7 +398,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{
+			h.audit.Record(ctx, actor, &AuditEvent{
 				Action: AuditPolicyGet, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
 			})
 			return &policyRes{Policy: toPolicy(policy)}, nil
@@ -444,11 +447,11 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 				bypassers := fromApprovers(*body.Bypassers)
 				in.Bypassers = &bypassers
 			}
-			policy, err := h.svc.UpdatePolicy(ctx, actor, req.PolicyType, req.PolicyID, in)
+			policy, err := h.svc.UpdatePolicy(ctx, actor, req.PolicyType, req.PolicyID, &in)
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{
+			h.audit.Record(ctx, actor, &AuditEvent{
 				Action: AuditPolicyUpdate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
 			})
 			return &policyRes{Policy: toPolicy(policy)}, nil
@@ -471,7 +474,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyDelete, ProjectID: projectID, PolicyType: req.PolicyType, PolicyID: req.PolicyID})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditPolicyDelete, ProjectID: projectID, PolicyType: req.PolicyType, PolicyID: req.PolicyID})
 			return &deletePolicyRes{PolicyID: req.PolicyID}, nil
 		},
 	})

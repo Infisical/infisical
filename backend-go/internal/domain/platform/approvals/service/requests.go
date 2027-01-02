@@ -132,7 +132,7 @@ func (s *Service) CreateRequest(ctx context.Context, actor *auth.Identity, polic
 	if err := requester.Validate(); err != nil {
 		return nil, err
 	}
-	request := models.OpenRequest(models.OpenRequestInput{
+	request := models.OpenRequest(&models.OpenRequestInput{
 		ProjectID: target.ProjectID, OrganizationID: actor.OrgID.String(),
 		Policy:    models.RequestPolicy{ID: policy.ID(), Type: policy.Type(), ScopeType: policy.ScopeType(), ScopeID: policy.ScopeID(), Steps: policy.Steps()},
 		Requester: requester, Payload: in.RequestData, Justification: in.Justification, ExpiresAt: expires,

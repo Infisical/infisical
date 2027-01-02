@@ -231,13 +231,14 @@ func parseSigningScope(raw json.RawMessage) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if *value == "" {
+		switch {
+		case *value == "":
 			delete(in.values, key)
-		} else if limit == 64 && !hexDigest.MatchString(*value) {
+		case limit == 64 && !hexDigest.MatchString(*value):
 			return nil, in.invalid(key, "Expected a 64-character SHA-256 hex string")
-		} else if key == "ipAddress" && net.ParseIP(*value) == nil {
+		case key == "ipAddress" && net.ParseIP(*value) == nil:
 			return nil, in.invalid(key, "Must be a valid IP address")
-		} else if key == "command" {
+		case key == "command":
 			in.values[key] = service.RedactSigningCommand(*value)
 		}
 	}

@@ -59,7 +59,7 @@ const (
 	RequestStatusApproved  RequestStatus = "approved"
 	RequestStatusRejected  RequestStatus = "rejected"
 	RequestStatusExpired   RequestStatus = "expired"
-	RequestStatusCancelled RequestStatus = "cancelled"
+	RequestStatusCancelled RequestStatus = "cancelled" //nolint:misspell // Stored and API status spelling.
 	// Open and Closed are the two statuses of revisable review (secret change requests).
 	RequestStatusOpen   RequestStatus = "open"
 	RequestStatusClosed RequestStatus = "close"
@@ -120,7 +120,7 @@ const (
 type RequestClosure string
 
 const (
-	ClosureCancelled RequestClosure = "cancelled"
+	ClosureCancelled RequestClosure = "cancelled" //nolint:misspell // Stored and API status spelling.
 	ClosureExpired   RequestClosure = "expired"
 )
 

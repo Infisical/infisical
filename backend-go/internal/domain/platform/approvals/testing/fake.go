@@ -86,7 +86,7 @@ func (s fakePolicies) find(id string) *models.Policy {
 	if !ok {
 		return nil
 	}
-	return models.RestorePolicy(rec)
+	return models.RestorePolicy(&rec)
 }
 
 func (s fakePolicies) FindByID(_ context.Context, id string) (*models.Policy, error) {
@@ -107,9 +107,9 @@ func (s fakePolicies) ListByScope(_ context.Context, filter store.PolicyFilter) 
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
 	out := []*models.Policy{}
-	for _, rec := range s.f.policies {
+	for _, rec := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if rec.Type == filter.Type && rec.ProjectID == filter.ProjectID && matchesScope(filter.Scope, rec.ScopeType, rec.ScopeID) {
-			out = append(out, models.RestorePolicy(rec))
+			out = append(out, models.RestorePolicy(&rec))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID() < out[j].ID() })
@@ -119,9 +119,9 @@ func (s fakePolicies) ListByScope(_ context.Context, filter store.PolicyFilter) 
 func (s fakePolicies) FindOneInScope(_ context.Context, policyType string, scopeType, scopeID *string) (*models.Policy, error) {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
-	for _, rec := range s.f.policies {
+	for _, rec := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if rec.Type == policyType && samePtr(rec.ScopeType, scopeType) && samePtr(rec.ScopeID, scopeID) {
-			return models.RestorePolicy(rec), nil
+			return models.RestorePolicy(&rec), nil
 		}
 	}
 	return nil, nil //nolint:nilnil // absent row is not an error, see store.PolicyStore
@@ -144,7 +144,7 @@ func (s fakePolicies) Create(_ context.Context, policy *models.Policy) (*models.
 	defer s.f.mu.Unlock()
 	rec := policy.Record()
 	if rec.Type == string(models.PolicyTypePamAccess) && rec.ScopeID != nil {
-		for _, other := range s.f.policies {
+		for _, other := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
 			if other.Type == rec.Type && samePtr(other.ScopeType, rec.ScopeType) && samePtr(other.ScopeID, rec.ScopeID) {
 				return nil, errutil.BadRequest("An approval policy already governs this scope. Update it instead of creating another.")
 			}
@@ -152,7 +152,7 @@ func (s fakePolicies) Create(_ context.Context, policy *models.Policy) (*models.
 	}
 	rec.CreatedAt, rec.UpdatedAt = s.f.Now(), s.f.Now()
 	s.f.policies[rec.ID] = rec
-	return models.RestorePolicy(rec), nil
+	return models.RestorePolicy(&rec), nil
 }
 
 func (s fakePolicies) Save(_ context.Context, policy *models.Policy) (*models.Policy, error) {
@@ -176,7 +176,7 @@ func (s fakePolicies) Save(_ context.Context, policy *models.Policy) (*models.Po
 		stored.Bypassers = rec.Bypassers
 	}
 	s.f.policies[stored.ID] = stored
-	return models.RestorePolicy(stored), nil
+	return models.RestorePolicy(&stored), nil
 }
 
 func (s fakePolicies) DeleteByID(_ context.Context, id string) error {
@@ -184,7 +184,7 @@ func (s fakePolicies) DeleteByID(_ context.Context, id string) error {
 	defer s.f.mu.Unlock()
 	delete(s.f.policies, id)
 	// The request's policyId foreign key is ON DELETE SET NULL.
-	for requestID, rec := range s.f.requests {
+	for requestID, rec := range s.f.requests { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if rec.PolicyID != nil && *rec.PolicyID == id {
 			rec.PolicyID = nil
 			s.f.requests[requestID] = rec
@@ -197,9 +197,9 @@ type fakeRequests struct{ f *Fake }
 
 func (s fakeRequests) filter(keep func(models.RequestRecord) bool) []*models.Request {
 	out := []*models.Request{}
-	for _, rec := range s.f.requests {
+	for _, rec := range s.f.requests { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if keep(rec) {
-			out = append(out, models.RestoreRequest(rec))
+			out = append(out, models.RestoreRequest(&rec))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID() < out[j].ID() })
@@ -213,7 +213,7 @@ func (s fakeRequests) FindByID(_ context.Context, id string) (*models.Request, e
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.RequestStore
 	}
-	return models.RestoreRequest(rec), nil
+	return models.RestoreRequest(&rec), nil
 }
 
 func (s fakeRequests) FindByIDForUpdate(ctx context.Context, id string) (*models.Request, error) {
@@ -272,7 +272,7 @@ func (s fakeRequests) Create(_ context.Context, request *models.Request) (*model
 	rec := request.Record()
 	rec.CreatedAt, rec.UpdatedAt = s.f.Now(), s.f.Now()
 	s.f.requests[rec.ID] = rec
-	return models.RestoreRequest(rec), nil
+	return models.RestoreRequest(&rec), nil
 }
 
 func (s fakeRequests) Save(_ context.Context, request *models.Request) (*models.Request, error) {
@@ -289,7 +289,7 @@ func (s fakeRequests) Save(_ context.Context, request *models.Request) (*models.
 		rec.AutoApprovedAt, rec.AutoApprovalEvidence = stored.AutoApprovedAt, stored.AutoApprovalEvidence
 	}
 	s.f.requests[rec.ID] = rec
-	return models.RestoreRequest(rec), nil
+	return models.RestoreRequest(&rec), nil
 }
 
 func (s fakeRequests) close(keep func(models.RequestRecord) bool, status models.RequestStatus, limit int) []*models.Request {
@@ -301,7 +301,7 @@ func (s fakeRequests) close(keep func(models.RequestRecord) bool, status models.
 		rec := request.Record()
 		rec.Status, rec.UpdatedAt = status, s.f.Now()
 		s.f.requests[rec.ID] = rec
-		out = append(out, models.RestoreRequest(rec))
+		out = append(out, models.RestoreRequest(&rec))
 	}
 	return out
 }
@@ -335,9 +335,9 @@ type fakeGrants struct{ f *Fake }
 
 func (s fakeGrants) filter(keep func(models.GrantRecord) bool) []*models.Grant {
 	out := []*models.Grant{}
-	for _, rec := range s.f.grants {
+	for _, rec := range s.f.grants { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if keep(rec) {
-			out = append(out, models.RestoreGrant(rec))
+			out = append(out, models.RestoreGrant(&rec))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID() < out[j].ID() })
@@ -351,7 +351,7 @@ func (s fakeGrants) FindByID(_ context.Context, id string) (*models.Grant, error
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.GrantStore
 	}
-	return models.RestoreGrant(rec), nil
+	return models.RestoreGrant(&rec), nil
 }
 
 func (s fakeGrants) FindByIDForUpdate(ctx context.Context, id string) (*models.Grant, error) {
@@ -382,7 +382,7 @@ func (s fakeGrants) List(_ context.Context, filter store.GrantFilter) ([]*models
 				return false
 			}
 		}
-		return filter.Grantee == nil || models.RestoreGrant(rec).IsHeldBy(filter.Grantee.ID, filter.Grantee.IsMachineIdentity)
+		return filter.Grantee == nil || models.RestoreGrant(&rec).IsHeldBy(filter.Grantee.ID, filter.Grantee.IsMachineIdentity)
 	}), nil
 }
 
@@ -415,7 +415,7 @@ func (s fakeGrants) Create(_ context.Context, grant *models.Grant) (*models.Gran
 	now := s.f.Now()
 	rec.CreatedAt = &now
 	s.f.grants[rec.ID] = rec
-	return models.RestoreGrant(rec), nil
+	return models.RestoreGrant(&rec), nil
 }
 
 func (s fakeGrants) Save(_ context.Context, grant *models.Grant) (*models.Grant, error) {
@@ -428,14 +428,14 @@ func (s fakeGrants) Save(_ context.Context, grant *models.Grant) (*models.Grant,
 	}
 	rec := grant.Record()
 	s.f.grants[rec.ID] = rec
-	return models.RestoreGrant(rec), nil
+	return models.RestoreGrant(&rec), nil
 }
 
 func (s fakeGrants) ExpireOverdue(_ context.Context, now time.Time) (int, error) {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
 	count := 0
-	for id, rec := range s.f.grants {
+	for id, rec := range s.f.grants { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if rec.Status == models.GrantStatusActive && rec.ExpiresAt != nil && rec.ExpiresAt.Before(now) {
 			rec.Status = models.GrantStatusExpired
 			s.f.grants[id] = rec

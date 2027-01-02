@@ -67,9 +67,9 @@ func IssueGrant(request *Request, attributes json.RawMessage, expiresAt *time.Ti
 }
 
 // RestoreGrant trusts stored data.
-func RestoreGrant(rec GrantRecord) *Grant {
+func RestoreGrant(rec *GrantRecord) *Grant {
 	status := rec.Status
-	return &Grant{rec: rec, persistedStatus: &status}
+	return &Grant{rec: *rec, persistedStatus: &status}
 }
 
 func (g *Grant) Record() GrantRecord            { return g.rec }
@@ -101,7 +101,7 @@ func (g *Grant) IsHeldBy(actorID string, isMachineIdentity bool) bool {
 }
 
 // Revoke ends an active grant. by is nil when the system revokes it.
-func (g *Grant) Revoke(by *string, reason *string, now time.Time) error {
+func (g *Grant) Revoke(by, reason *string, now time.Time) error {
 	if g.rec.Status != GrantStatusActive {
 		return errutil.BadRequest("Grant is not active")
 	}

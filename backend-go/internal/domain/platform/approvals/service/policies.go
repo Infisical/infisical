@@ -271,7 +271,7 @@ func allApprovers(steps []models.PolicyStep) []models.Approver {
 }
 
 // CreatePolicy adds a policy to a scope.
-func (s *Service) CreatePolicy(ctx context.Context, actor *auth.Identity, policyType string, in CreatePolicyInput) (*models.Policy, error) {
+func (s *Service) CreatePolicy(ctx context.Context, actor *auth.Identity, policyType string, in *CreatePolicyInput) (*models.Policy, error) {
 	t, err := s.types.get(policyType)
 	if err != nil {
 		return nil, err
@@ -313,7 +313,7 @@ func (s *Service) CreatePolicy(ctx context.Context, actor *auth.Identity, policy
 			return nil, err
 		}
 	}
-	policy, err := models.NewPolicy(models.NewPolicyInput{
+	policy, err := models.NewPolicy(&models.NewPolicyInput{
 		ProjectID: target.ProjectID, OrganizationID: actor.OrgID.String(), Type: policyType, Name: in.Name,
 		MaxRequestTTL: in.MaxRequestTTL, Conditions: in.Conditions, Constraints: in.Constraints,
 		Steps: in.Steps, Bypassers: in.Bypassers, BypassForMachineIdentities: in.BypassForMachineIdentities,
@@ -393,7 +393,7 @@ func (s *Service) GetPolicy(ctx context.Context, actor *auth.Identity, policyTyp
 }
 
 // UpdatePolicy changes a policy.
-func (s *Service) UpdatePolicy(ctx context.Context, actor *auth.Identity, policyType, policyID string, in UpdatePolicyInput) (*models.Policy, error) {
+func (s *Service) UpdatePolicy(ctx context.Context, actor *auth.Identity, policyType, policyID string, in *UpdatePolicyInput) (*models.Policy, error) {
 	policy, t, err := s.loadForManagement(ctx, actor, policyID, policyType, models.PolicyActionEdit)
 	if err != nil {
 		return nil, err
@@ -443,7 +443,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor *auth.Identity, policy
 				return err
 			}
 		}
-		if err := locked.Edit(models.PolicyEdit{
+		if err := locked.Edit(&models.PolicyEdit{
 			Name: in.Name, MaxRequestTTL: in.MaxRequestTTL, ClearMaxRequestTTL: in.ClearMaxRequestTTL,
 			Conditions: in.Conditions, Constraints: constraints, BypassForMachineIdentities: in.BypassForMachineIdentities,
 			EnforcementLevel: in.EnforcementLevel, Steps: in.Steps, Bypassers: in.Bypassers,
@@ -465,10 +465,10 @@ func (s *Service) DeletePolicy(ctx context.Context, actor *auth.Identity, policy
 	if err != nil {
 		return "", err
 	}
-	var cancelled []*models.Request
+	var canceled []*models.Request
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
 		var err error
-		if cancelled, err = st.Requests.ClosePendingByPolicy(ctx, policyID, models.ClosureCancelled); err != nil {
+		if canceled, err = st.Requests.ClosePendingByPolicy(ctx, policyID, models.ClosureCancelled); err != nil {
 			return err
 		}
 		return st.Policies.DeleteByID(ctx, policyID)
@@ -477,7 +477,7 @@ func (s *Service) DeletePolicy(ctx context.Context, actor *auth.Identity, policy
 		return "", err
 	}
 	if t.OnRejected != nil {
-		for _, request := range cancelled {
+		for _, request := range canceled {
 			if err := t.OnRejected(ctx, request); err != nil {
 				return "", err
 			}

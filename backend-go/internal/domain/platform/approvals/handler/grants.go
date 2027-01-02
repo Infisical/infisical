@@ -99,7 +99,7 @@ func (h *Handler) registerGrants(r *route.Router, policyType string) {
 			for i := range grants {
 				out = append(out, toGrant(&grants[i]))
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditGrantList, PolicyType: req.PolicyType, ProjectID: projectID, Count: len(out)})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditGrantList, PolicyType: req.PolicyType, ProjectID: projectID, Count: len(out)})
 			return &grantsRes{Grants: out}, nil
 		},
 	})
@@ -115,7 +115,7 @@ func (h *Handler) registerGrants(r *route.Router, policyType string) {
 			if err != nil {
 				return nil, err
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditGrantGet, PolicyType: req.PolicyType, ProjectID: grant.ProjectID, GrantID: grant.ID, Status: string(grant.Status)})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditGrantGet, PolicyType: req.PolicyType, ProjectID: grant.ProjectID, GrantID: grant.ID, Status: string(grant.Status)})
 			return &grantRes{Grant: toGrant(&grant)}, nil
 		},
 	})
@@ -132,7 +132,7 @@ func (h *Handler) registerGrants(r *route.Router, policyType string) {
 				return nil, err
 			}
 			grant := result.Record()
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditGrantRevoke, PolicyType: req.PolicyType, ProjectID: grant.ProjectID, GrantID: grant.ID, Reason: req.Body.RevocationReason, Request: request})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditGrantRevoke, PolicyType: req.PolicyType, ProjectID: grant.ProjectID, GrantID: grant.ID, Reason: req.Body.RevocationReason, Request: request})
 			return &grantRes{Grant: toGrant(&grant)}, nil
 		},
 	})

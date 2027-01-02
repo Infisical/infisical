@@ -23,9 +23,9 @@ type Fixture struct {
 
 func strPtr(s string) *string { return &s }
 
-func contractPolicy(t *testing.T, fx Fixture, policyType string) *models.Policy {
+func contractPolicy(t *testing.T, fx *Fixture, policyType string) *models.Policy {
 	t.Helper()
-	policy, err := models.NewPolicy(models.NewPolicyInput{
+	policy, err := models.NewPolicy(&models.NewPolicyInput{
 		ProjectID: fx.ProjectID, OrganizationID: fx.OrgID, Type: policyType, Name: "contract policy",
 		MaxRequestTTL: strPtr("1h"), Conditions: json.RawMessage(`{"paths": ["/a"]}`), Constraints: json.RawMessage(`{}`),
 		Steps: []models.PolicyStep{
@@ -39,8 +39,8 @@ func contractPolicy(t *testing.T, fx Fixture, policyType string) *models.Policy 
 	return policy
 }
 
-func contractRequest(fx Fixture, policy *models.Policy, expiresAt *time.Time) *models.Request {
-	return models.OpenRequest(models.OpenRequestInput{
+func contractRequest(fx *Fixture, policy *models.Policy, expiresAt *time.Time) *models.Request {
+	return models.OpenRequest(&models.OpenRequestInput{
 		ProjectID: fx.ProjectID, OrganizationID: fx.OrgID,
 		Policy: models.RequestPolicy{
 			ID: policy.ID(), Type: policy.Type(), ScopeType: policy.ScopeType(), ScopeID: policy.ScopeID(), Steps: policy.Steps(),
@@ -59,14 +59,14 @@ func requireConflict(t *testing.T, err error, message string) {
 	require.Equal(t, message, apiErr.Message)
 }
 
-// RunStoreContract is the behaviour every implementation of the approval stores must have.
+// RunStoreContract is the behavior every implementation of the approval stores must have.
 func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T) Fixture) {
 	t.Helper()
 	ctx := t.Context()
 
 	t.Run("policy round-trips with steps, approvers and bypassers", func(t *testing.T) {
 		fx := newFixture(t)
-		policy := contractPolicy(t, fx, "cert-request")
+		policy := contractPolicy(t, &fx, "cert-request")
 		created, err := s.Policies.Create(ctx, policy)
 		require.NoError(t, err)
 		rec := created.Record()
@@ -121,9 +121,9 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("grant list inherits request scope", func(t *testing.T) {
 		fx := newFixture(t)
-		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "cert-request"))
 		require.NoError(t, err)
-		request, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		request, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
 		require.NoError(t, err)
 		fresh, err := s.Requests.ListByIDsPrimary(ctx, []string{request.ID()})
 		require.NoError(t, err)
@@ -147,9 +147,9 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("a second pam-access policy for one scope is refused", func(t *testing.T) {
 		fx := newFixture(t)
-		_, err := s.Policies.Create(ctx, contractPolicy(t, fx, "pam-access"))
+		_, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
 		require.NoError(t, err)
-		_, err = s.Policies.Create(ctx, contractPolicy(t, fx, "pam-access"))
+		_, err = s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
 		require.ErrorContains(t, err, "An approval policy already governs this scope. Update it instead of creating another.")
 		listed, err := s.Policies.ListByScope(ctx, store.PolicyFilter{Type: "pam-access", ProjectID: fx.ProjectID, Scope: store.AnyScope()})
 		require.NoError(t, err)
@@ -158,12 +158,12 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("policy save writes only what changed", func(t *testing.T) {
 		fx := newFixture(t)
-		created, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		created, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "cert-request"))
 		require.NoError(t, err)
 
 		newSteps := []models.PolicyStep{{RequiredApprovals: 1, Approvers: []models.Approver{models.UserApprover(fx.UserIDs[2])}}}
 		soft := models.EnforcementSoft
-		require.NoError(t, created.Edit(models.PolicyEdit{Name: strPtr("renamed"), EnforcementLevel: &soft, Steps: &newSteps, ClearMaxRequestTTL: true}))
+		require.NoError(t, created.Edit(&models.PolicyEdit{Name: strPtr("renamed"), EnforcementLevel: &soft, Steps: &newSteps, ClearMaxRequestTTL: true}))
 		saved, err := s.Policies.Save(ctx, created)
 		require.NoError(t, err)
 		require.Equal(t, "renamed", saved.Name())
@@ -181,9 +181,9 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("request round-trips and records decisions", func(t *testing.T) {
 		fx := newFixture(t)
-		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "cert-request"))
 		require.NoError(t, err)
-		created, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		created, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
 		require.NoError(t, err)
 		require.Equal(t, models.RequestStatusPending, created.Status())
 		require.JSONEq(t, `{"resource": "db"}`, string(created.Payload()))
@@ -218,9 +218,9 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("a stale request save is refused and changes nothing", func(t *testing.T) {
 		fx := newFixture(t)
-		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "cert-request"))
 		require.NoError(t, err)
-		created, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		created, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
 		require.NoError(t, err)
 
 		winner, err := s.Requests.FindByID(ctx, created.ID())
@@ -243,22 +243,22 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("pending requests close by policy and by expiry", func(t *testing.T) {
 		fx := newFixture(t)
-		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "cert-request"))
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "cert-request"))
 		require.NoError(t, err)
 		past := time.Now().Add(-time.Hour)
-		overdue, err := s.Requests.Create(ctx, contractRequest(fx, policy, &past))
+		overdue, err := s.Requests.Create(ctx, contractRequest(&fx, policy, &past))
 		require.NoError(t, err)
 
 		expired, err := s.Requests.CloseOverdue(ctx, time.Now(), 1000)
 		require.NoError(t, err)
-		ids := []string{}
+		ids := make([]string, 0, len(expired))
 		for _, request := range expired {
 			require.Equal(t, models.RequestStatusExpired, request.Status())
 			ids = append(ids, request.ID())
 		}
 		require.Contains(t, ids, overdue.ID())
 
-		open, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		open, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
 		require.NoError(t, err)
 		locked, err := s.Requests.ListPendingByPolicyForUpdate(ctx, policy.ID())
 		require.NoError(t, err)
@@ -277,9 +277,9 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 
 	t.Run("grant is issued, listed and revoked once", func(t *testing.T) {
 		fx := newFixture(t)
-		policy, err := s.Policies.Create(ctx, contractPolicy(t, fx, "pam-access"))
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
 		require.NoError(t, err)
-		request, err := s.Requests.Create(ctx, contractRequest(fx, policy, nil))
+		request, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
 		require.NoError(t, err)
 		expiry := time.Now().Add(time.Hour)
 		created, err := s.Grants.Create(ctx, models.IssueGrant(request, json.RawMessage(`{"accountId": "a"}`), &expiry, nil, time.Now()))

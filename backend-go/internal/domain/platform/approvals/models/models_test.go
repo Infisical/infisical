@@ -20,8 +20,8 @@ func users(ids ...string) []Approver {
 	return out
 }
 
-func twoStepInput() OpenRequestInput {
-	return OpenRequestInput{
+func twoStepInput() *OpenRequestInput {
+	return &OpenRequestInput{
 		ProjectID:      "project-1",
 		OrganizationID: "org-1",
 		Policy: RequestPolicy{
@@ -188,7 +188,7 @@ func TestRequest_IsRequestedBy(t *testing.T) {
 
 func TestRequest_RestoreRoundTrip(t *testing.T) {
 	record := OpenRequest(twoStepInput(), testNow).Record()
-	restored := RestoreRequest(record)
+	restored := RestoreRequest(&record)
 	require.Equal(t, record, restored.Record())
 	require.Equal(t, RequestStatusPending, *restored.PersistedStatus())
 	require.False(t, restored.RowChanged())
@@ -249,7 +249,7 @@ func newTestPolicy(t *testing.T, mutate func(*NewPolicyInput)) *Policy {
 	if mutate != nil {
 		mutate(&in)
 	}
-	policy, err := NewPolicy(in, testNow)
+	policy, err := NewPolicy(&in, testNow)
 	require.NoError(t, err)
 	return policy
 }
@@ -260,16 +260,16 @@ func TestPolicy_Create(t *testing.T) {
 	require.False(t, policy.BypassForMachineIdentities())
 	require.True(t, *policy.Record().IsActive)
 
-	_, err := NewPolicy(NewPolicyInput{Steps: []PolicyStep{{RequiredApprovals: 1}}}, testNow)
+	_, err := NewPolicy(&NewPolicyInput{Steps: []PolicyStep{{RequiredApprovals: 1}}}, testNow)
 	require.EqualError(t, err, "Step 1 has no approvers. Add at least one approver to the step.")
 
-	_, err = NewPolicy(NewPolicyInput{Steps: []PolicyStep{
+	_, err = NewPolicy(&NewPolicyInput{Steps: []PolicyStep{
 		{RequiredApprovals: 1, Approvers: users("a")},
 		{RequiredApprovals: 2, Approvers: users("a", "a")},
 	}}, testNow)
 	require.EqualError(t, err, "Step 2 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.")
 
-	_, err = NewPolicy(NewPolicyInput{Steps: []PolicyStep{{RequiredApprovals: 5, Approvers: []Approver{GroupApprover("g")}}}}, testNow)
+	_, err = NewPolicy(&NewPolicyInput{Steps: []PolicyStep{{RequiredApprovals: 5, Approvers: []Approver{GroupApprover("g")}}}}, testNow)
 	require.NoError(t, err)
 }
 
@@ -306,11 +306,11 @@ func TestPolicy_AllowsBypassBy(t *testing.T) {
 func TestPolicy_Edit(t *testing.T) {
 	policy := newTestPolicy(t, nil)
 	badSteps := []PolicyStep{{RequiredApprovals: 1}}
-	require.Error(t, policy.Edit(PolicyEdit{Name: strPtr("renamed"), Steps: &badSteps}))
+	require.Error(t, policy.Edit(&PolicyEdit{Name: strPtr("renamed"), Steps: &badSteps}))
 	require.Equal(t, "policy", policy.Name())
 	require.Equal(t, PolicyChanges{}, policy.PendingChanges())
 
-	require.NoError(t, policy.Edit(PolicyEdit{Name: strPtr("renamed")}))
+	require.NoError(t, policy.Edit(&PolicyEdit{Name: strPtr("renamed")}))
 	require.Equal(t, PolicyChanges{Row: true}, policy.PendingChanges())
 
 	require.True(t, policy.IsUnchangedSince(testNow))

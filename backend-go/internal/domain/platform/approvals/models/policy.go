@@ -9,9 +9,6 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
-// envelopeVersion is the version written around a policy's conditions and constraints and a request's payload.
-const envelopeVersion = 1
-
 // PolicyRecord is a policy as stored. Conditions and Constraints are the bare values; stores wrap them in the
 // {version, conditions|constraints} envelope the columns hold.
 type PolicyRecord struct {
@@ -80,7 +77,7 @@ type Policy struct {
 }
 
 // NewPolicy builds a policy, refusing steps that can never collect their required approvals.
-func NewPolicy(in NewPolicyInput, now time.Time) (*Policy, error) {
+func NewPolicy(in *NewPolicyInput, now time.Time) (*Policy, error) {
 	if err := AssertStepsCanComplete(in.Steps); err != nil {
 		return nil, err
 	}
@@ -89,7 +86,7 @@ func NewPolicy(in NewPolicyInput, now time.Time) (*Policy, error) {
 	if level == "" {
 		level = EnforcementHard
 	}
-	return RestorePolicy(PolicyRecord{
+	return RestorePolicy(&PolicyRecord{
 		ID:                         uuid.NewString(),
 		ProjectID:                  in.ProjectID,
 		OrganizationID:             in.OrganizationID,
@@ -111,7 +108,8 @@ func NewPolicy(in NewPolicyInput, now time.Time) (*Policy, error) {
 }
 
 // RestorePolicy trusts stored data.
-func RestorePolicy(rec PolicyRecord) *Policy {
+func RestorePolicy(record *PolicyRecord) *Policy {
+	rec := *record
 	rec.Steps = cloneSteps(rec.Steps)
 	rec.Bypassers = append([]Approver{}, rec.Bypassers...)
 	return &Policy{rec: rec}
@@ -162,7 +160,7 @@ func (p *Policy) AllApprovers() []Approver {
 }
 
 // Edit applies the changes and remembers which parts they touched.
-func (p *Policy) Edit(edit PolicyEdit) error {
+func (p *Policy) Edit(edit *PolicyEdit) error {
 	if edit.Steps != nil {
 		if err := AssertStepsCanComplete(*edit.Steps); err != nil {
 			return err

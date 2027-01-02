@@ -103,7 +103,8 @@ func withPolicyRelations(ctx context.Context, q pg.Querier, rows []policyRow) ([
 		return []*models.Policy{}, nil
 	}
 	ids := make([]string, len(rows))
-	for i, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		ids[i] = row.ID
 	}
 
@@ -150,8 +151,9 @@ func withPolicyRelations(ctx context.Context, q pg.Querier, rows []policyRow) ([
 	}
 
 	policies := make([]*models.Policy, len(rows))
-	for i, row := range rows {
-		policies[i] = models.RestorePolicy(models.PolicyRecord{
+	for i := range rows {
+		row := &rows[i]
+		policies[i] = models.RestorePolicy(&models.PolicyRecord{
 			ID: row.ID, ProjectID: row.ProjectID, OrganizationID: row.OrganizationID, Type: row.Type, Name: row.Name,
 			IsActive: row.IsActive, MaxRequestTTL: row.MaxRequestTTL,
 			Conditions:                 unwrap("conditions", row.Conditions),
@@ -239,7 +241,7 @@ func (s *policyStore) ListByIDs(ctx context.Context, ids []string) ([]*models.Po
 	return s.query(ctx, s.conn.Reader(pgtx.Replica), "PolicyStore.ListByIDs", `WHERE id = ANY(@ids::uuid[])`, pgx.NamedArgs{"ids": ids})
 }
 
-func rowArgs(rec models.PolicyRecord) (pgx.NamedArgs, error) {
+func rowArgs(rec *models.PolicyRecord) (pgx.NamedArgs, error) {
 	conditions, err := wrap("conditions", rec.Conditions)
 	if err != nil {
 		return nil, err
@@ -257,7 +259,7 @@ func rowArgs(rec models.PolicyRecord) (pgx.NamedArgs, error) {
 func (s *policyStore) Create(ctx context.Context, policy *models.Policy) (*models.Policy, error) {
 	const op = "PolicyStore.Create"
 	rec := policy.Record()
-	args, err := rowArgs(rec)
+	args, err := rowArgs(&rec)
 	if err != nil {
 		return nil, policyErr(op, err)
 	}
@@ -290,7 +292,7 @@ func (s *policyStore) Save(ctx context.Context, policy *models.Policy) (*models.
 	changes := policy.PendingChanges()
 	w := s.conn.Writer()
 	if changes.Row {
-		args, err := rowArgs(rec)
+		args, err := rowArgs(&rec)
 		if err != nil {
 			return nil, policyErr(op, err)
 		}

@@ -25,6 +25,12 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
+type approvalTypeAccess struct {
+	project approvalProjectRoles
+	conn    pgtx.Conn
+	tx      pgtx.Runner[pgtx.Conn]
+}
+
 func registerApprovalTypes(w *Wiring, svc *service.Service, policies store.PolicyStore) {
 	a := approvalTypeAccess{project: approvalProjectRoles{w.Services.Platform.Permission}, conn: pgtx.PoolConn(w.Infra.DB)}
 	a.tx = pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) pgtx.Conn { return conn })
@@ -231,12 +237,6 @@ func rejectSelfApproval(message string) func(context.Context, *models.Request) e
 	return func(context.Context, *models.Request) error { return errutil.BadRequest("%s", message) }
 }
 
-type approvalTypeAccess struct {
-	project approvalProjectRoles
-	conn    pgtx.Conn
-	tx      pgtx.Runner[pgtx.Conn]
-}
-
 func approvalScopeAllowed(allowed bool, err error, action, subject string) error {
 	if err != nil || allowed {
 		return err
@@ -340,10 +340,10 @@ type approvalPAMAccount struct {
 }
 
 // TODO(port): pam. Replace the account/template read with the PAM account reader.
-func (a approvalTypeAccess) pamAccount(ctx context.Context, projectID string, payload json.RawMessage) (approvalPAMAccount, error) {
-	var account approvalPAMAccount
+func (a approvalTypeAccess) pamAccount(ctx context.Context, projectID string, payload json.RawMessage) (*approvalPAMAccount, error) {
+	account := &approvalPAMAccount{}
 	if json.Unmarshal(payload, &account.PAMSubject) != nil || account.AccountID == "" || account.FolderID == "" {
-		return account, errutil.BadRequest("This request is missing the account it was raised for")
+		return nil, errutil.BadRequest("This request is missing the account it was raised for")
 	}
 	var config []byte
 	// Recheck current account and template configuration, not a stale replica.
@@ -352,20 +352,20 @@ func (a approvalTypeAccess) pamAccount(ctx context.Context, projectID string, pa
 		WHERE a.id = $1 AND a."projectId" = $2 AND a."folderId" = $3
 	`, account.AccountID, projectID, account.FolderID).Scan(&config)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return account, errutil.NotFound("Account not found")
+		return nil, errutil.NotFound("Account not found")
 	}
 	if err != nil {
-		return account, errutil.DatabaseErr("Failed to look up PAM account").WithErr(err)
+		return nil, errutil.DatabaseErr("Failed to look up PAM account").WithErr(err)
 	}
 	if len(config) > 0 {
-		if err := json.Unmarshal(config, &account); err != nil {
-			return account, errutil.DatabaseErr("Invalid PAM account template policies").WithErr(err)
+		if err := json.Unmarshal(config, account); err != nil {
+			return nil, errutil.DatabaseErr("Invalid PAM account template policies").WithErr(err)
 		}
 	}
 	return account, nil
 }
 
-func (a approvalTypeAccess) pamAccountRole(ctx context.Context, actor *auth.Identity, projectID string, account approvalPAMAccount, allows func(string) bool) (bool, error) {
+func (a approvalTypeAccess) pamAccountRole(ctx context.Context, actor *auth.Identity, projectID string, account *approvalPAMAccount, allows func(string) bool) (bool, error) {
 	ok, err := a.allowedResourceRole(ctx, actor, projectID, "pam-folder", account.FolderID, allows)
 	if err != nil || ok {
 		return ok, err
@@ -373,7 +373,7 @@ func (a approvalTypeAccess) pamAccountRole(ctx context.Context, actor *auth.Iden
 	return a.allowedResourceRole(ctx, actor, projectID, "pam-account", account.AccountID, allows)
 }
 
-func (account approvalPAMAccount) allowsAccess(slug string) bool {
+func (account *approvalPAMAccount) allowsAccess(slug string) bool {
 	return slug == "admin" || slug == "operator" || (slug == "connector" && account.AccessType != "credential")
 }
 
@@ -444,14 +444,14 @@ func (a approvalTypeAccess) createPAMRequest(ctx context.Context, actor *auth.Id
 	return nil
 }
 
-func (account approvalPAMAccount) assertPostureAvailable() error {
+func (account *approvalPAMAccount) assertPostureAvailable() error {
 	if len(account.DevicePosture) > 0 && string(account.DevicePosture) != "null" {
 		return errutil.NotImplemented("PAM device posture verification is not available yet")
 	}
 	return nil
 }
 
-func (account approvalPAMAccount) accessCap() time.Duration {
+func (account *approvalPAMAccount) accessCap() time.Duration {
 	if account.RequiresApproval && account.MaxDuration >= 60 && account.MaxDuration <= 604800 {
 		return time.Duration(account.MaxDuration) * time.Second
 	}

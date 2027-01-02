@@ -121,8 +121,7 @@ func certificateOperation(constraints json.RawMessage) string {
 	var value struct {
 		Operation string `json:"operation"`
 	}
-	_ = json.Unmarshal(constraints, &value)
-	if value.Operation == "renewal" {
+	if err := json.Unmarshal(constraints, &value); err == nil && value.Operation == "renewal" {
 		return "renewal"
 	}
 	return "issuance"

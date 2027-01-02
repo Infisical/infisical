@@ -55,7 +55,8 @@ func newRequestStep(requestID string, step PolicyStep, stepNumber int, status St
 	}}
 }
 
-func restoreRequestStep(rec RequestStepRecord) *RequestStep {
+func restoreRequestStep(record *RequestStepRecord) *RequestStep {
+	rec := *record
 	rec.Approvers = append([]Approver{}, rec.Approvers...)
 	rec.Approvals = append([]StepDecision{}, rec.Approvals...)
 	return &RequestStep{rec: rec}

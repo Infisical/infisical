@@ -109,27 +109,28 @@ type Request struct {
 }
 
 // OpenRequest opens a pending request on its first step.
-func OpenRequest(in OpenRequestInput, now time.Time) *Request {
+func OpenRequest(in *OpenRequestInput, now time.Time) *Request {
 	return buildRequest(in, RequestStatusPending, nil, now)
 }
 
 // OpenApprovedRequest opens a request auto-approval already approved: every step is completed.
-func OpenApprovedRequest(in OpenRequestInput, now time.Time) *Request {
+func OpenApprovedRequest(in *OpenRequestInput, now time.Time) *Request {
 	return buildRequest(in, RequestStatusApproved, &now, now)
 }
 
 // OpenRequestForRevision opens a request whose reviews can be revised until it is merged.
-func OpenRequestForRevision(in OpenRequestInput, now time.Time) *Request {
+func OpenRequestForRevision(in *OpenRequestInput, now time.Time) *Request {
 	return buildRequest(in, RequestStatusOpen, nil, now)
 }
 
 // OpenPreApprovedRequest records a request that needed no review: approved, with no steps.
-func OpenPreApprovedRequest(in OpenRequestInput, now time.Time) *Request {
-	in.Policy.Steps = nil
-	return buildRequest(in, RequestStatusApproved, nil, now)
+func OpenPreApprovedRequest(in *OpenRequestInput, now time.Time) *Request {
+	input := *in
+	input.Policy.Steps = nil
+	return buildRequest(&input, RequestStatusApproved, nil, now)
 }
 
-func buildRequest(in OpenRequestInput, status RequestStatus, autoApprovedAt *time.Time, now time.Time) *Request {
+func buildRequest(in *OpenRequestInput, status RequestStatus, autoApprovedAt *time.Time, now time.Time) *Request {
 	id := uuid.NewString()
 	steps := make([]*RequestStep, 0, len(in.Policy.Steps))
 	for index, step := range in.Policy.Steps {
@@ -169,10 +170,11 @@ func buildRequest(in OpenRequestInput, status RequestStatus, autoApprovedAt *tim
 }
 
 // RestoreRequest trusts stored data.
-func RestoreRequest(rec RequestRecord) *Request {
+func RestoreRequest(record *RequestRecord) *Request {
+	rec := *record
 	steps := make([]*RequestStep, len(rec.Steps))
-	for i, step := range rec.Steps {
-		steps[i] = restoreRequestStep(step)
+	for i := range rec.Steps {
+		steps[i] = restoreRequestStep(&rec.Steps[i])
 	}
 	status, stepNumber := rec.Status, rec.CurrentStep
 	rec.Steps = nil

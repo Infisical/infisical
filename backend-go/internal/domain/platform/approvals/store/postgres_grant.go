@@ -59,8 +59,9 @@ func (s *grantStore) query(ctx context.Context, q pg.Querier, op, sql string, ar
 		return nil, grantErr(op, err)
 	}
 	grants := make([]*models.Grant, len(found))
-	for i, row := range found {
-		grants[i] = models.RestoreGrant(models.GrantRecord{
+	for i := range found {
+		row := &found[i]
+		grants[i] = models.RestoreGrant(&models.GrantRecord{
 			ID: row.ID, ProjectID: row.ProjectID, RequestID: row.RequestID, Type: row.Type, Status: models.GrantStatus(row.Status),
 			Attributes: row.Attributes, GranteeUserID: row.GranteeUserID, GranteeMachineIdentityID: row.GranteeMachineIdentityID,
 			IsBreakGlass: row.IsBreakGlass, BypassReason: row.BypassReason, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt,

@@ -43,8 +43,8 @@ func (p allowProject) PoliciesWithConfig(context.Context, []string) (map[string]
 
 type auditEvents []AuditEvent
 
-func (a *auditEvents) Record(_ context.Context, _ *auth.Identity, event AuditEvent) {
-	*a = append(*a, event)
+func (a *auditEvents) Record(_ context.Context, _ *auth.Identity, event *AuditEvent) {
+	*a = append(*a, *event)
 }
 
 func TestApprovalHTTP(t *testing.T) {

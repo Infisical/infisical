@@ -101,8 +101,8 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-func (h *harness) input() service.CreatePolicyInput {
-	return service.CreatePolicyInput{
+func (h *harness) input() *service.CreatePolicyInput {
+	return &service.CreatePolicyInput{
 		Scope: models.PolicyScopeProject, ScopeID: h.projectID, Name: "policy",
 		Conditions: json.RawMessage(`{}`), Constraints: json.RawMessage(`{}`), EnforcementLevel: models.EnforcementHard,
 		Steps: []models.PolicyStep{{RequiredApprovals: 1, Approvers: []models.Approver{models.UserApprover(h.approver)}}},
@@ -252,16 +252,16 @@ func TestUpdatePolicy(t *testing.T) {
 	require.NoError(t, err)
 
 	name := "renamed"
-	updated, err := h.svc.UpdatePolicy(t.Context(), h.admin, fakeType, created.ID(), service.UpdatePolicyInput{Name: &name})
+	updated, err := h.svc.UpdatePolicy(t.Context(), h.admin, fakeType, created.ID(), &service.UpdatePolicyInput{Name: &name})
 	require.NoError(t, err)
 	require.Equal(t, "renamed", updated.Name())
 	require.Len(t, updated.Steps(), 1)
 
 	impossible := []models.PolicyStep{{RequiredApprovals: 3, Approvers: []models.Approver{models.UserApprover(h.approver)}}}
 	other := "other"
-	_, err = h.svc.UpdatePolicy(t.Context(), h.admin, fakeType, created.ID(), service.UpdatePolicyInput{Name: &other, Steps: &impossible})
+	_, err = h.svc.UpdatePolicy(t.Context(), h.admin, fakeType, created.ID(), &service.UpdatePolicyInput{Name: &other, Steps: &impossible})
 	requireError(t, err, 400, "Step 1 requires 3 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.")
-	_, err = h.svc.UpdatePolicy(t.Context(), h.outsider, fakeType, created.ID(), service.UpdatePolicyInput{Name: &other})
+	_, err = h.svc.UpdatePolicy(t.Context(), h.outsider, fakeType, created.ID(), &service.UpdatePolicyInput{Name: &other})
 	requireError(t, err, 403, "User has insufficient privileges")
 
 	stored, err := h.stores.Policies.FindByID(t.Context(), created.ID())
@@ -274,7 +274,7 @@ func TestDeletePolicy(t *testing.T) {
 	h := newHarness(t)
 	created, err := h.svc.CreatePolicy(t.Context(), h.admin, fakeType, h.input())
 	require.NoError(t, err)
-	pending, err := h.stores.Requests.Create(t.Context(), models.OpenRequest(models.OpenRequestInput{
+	pending, err := h.stores.Requests.Create(t.Context(), models.OpenRequest(&models.OpenRequestInput{
 		ProjectID: h.projectID, OrganizationID: h.admin.OrgID.String(),
 		Policy:    models.RequestPolicy{ID: created.ID(), Type: fakeType, Steps: created.Steps()},
 		Requester: models.UserRequester(uuid.NewString(), "R", "r@example.com"), Payload: json.RawMessage(`{}`),
@@ -292,8 +292,8 @@ func TestDeletePolicy(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, h.projectID, projectID)
 	require.Zero(t, h.policyCount(t))
-	cancelled, err := h.stores.Requests.FindByID(t.Context(), pending.ID())
+	canceled, err := h.stores.Requests.FindByID(t.Context(), pending.ID())
 	require.NoError(t, err)
-	require.Equal(t, models.RequestStatusCancelled, cancelled.Status())
+	require.Equal(t, models.RequestStatusCancelled, canceled.Status())
 	require.Equal(t, []string{pending.ID()}, h.rejected)
 }

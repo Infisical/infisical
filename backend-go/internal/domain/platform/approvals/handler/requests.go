@@ -153,7 +153,8 @@ func toRequest(view *service.RequestView) approvalRequest {
 		blocked = &value
 	}
 	steps := make([]requestStep, 0, len(r.Steps))
-	for _, step := range r.Steps {
+	for i := range r.Steps {
+		step := &r.Steps[i]
 		decisions := make([]approvalDecision, 0, len(step.Approvals))
 		for _, d := range step.Approvals {
 			decisions = append(decisions, approvalDecision{ID: d.ID, StepID: d.StepID, ApproverUserID: d.ApproverUserID,
@@ -207,7 +208,7 @@ func auditText(value *string, path ...string) error {
 }
 
 func (h *Handler) requestResult(ctx context.Context, actor *auth.Identity, action AuditAction, view *service.RequestView, comment *string) (*requestRes, error) {
-	h.audit.Record(ctx, actor, AuditEvent{Action: action, ProjectID: view.Request.ProjectID(), Request: view.Request, Comment: comment})
+	h.audit.Record(ctx, actor, &AuditEvent{Action: action, ProjectID: view.Request.ProjectID(), Request: view.Request, Comment: comment})
 	return &requestRes{Request: toRequest(view)}, nil
 }
 
@@ -228,7 +229,7 @@ func (h *Handler) registerRequests(r *route.Router, policyType string) {
 			for i := range views {
 				out = append(out, toRequest(&views[i]))
 			}
-			h.audit.Record(ctx, actor, AuditEvent{Action: AuditRequestList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(out)})
+			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditRequestList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(out)})
 			return &requestsRes{Requests: out}, nil
 		},
 	})
@@ -297,7 +298,7 @@ func (h *Handler) registerRequests(r *route.Router, policyType string) {
 				view.IsBreakGlass, view.BypassReason = true, result.Grant.Record().BypassReason
 				grantID = result.Grant.ID()
 			}
-			h.audit.Record(ctx, actor, AuditEvent{
+			h.audit.Record(ctx, actor, &AuditEvent{
 				Action: AuditRequestBreakGlass, ProjectID: result.Request.ProjectID(), Request: result.Request,
 				Comment: &req.Body.BypassReason, GrantID: grantID,
 			})
@@ -391,6 +392,6 @@ func (h *Handler) createRequest(ctx context.Context, req *createRequestReq) (*re
 	if justification != nil && *justification == "" {
 		justification = nil
 	}
-	h.audit.Record(ctx, actor, AuditEvent{Action: AuditRequestCreate, ProjectID: request.ProjectID(), Request: request, Reason: justification, Duration: duration})
+	h.audit.Record(ctx, actor, &AuditEvent{Action: AuditRequestCreate, ProjectID: request.ProjectID(), Request: request, Reason: justification, Duration: duration})
 	return &requestRes{Request: toRequest(&view)}, nil
 }
