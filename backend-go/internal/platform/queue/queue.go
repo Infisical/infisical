@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/hibiken/asynq"
@@ -220,7 +223,15 @@ func (s *Service) Start(cfg ServerConfig) error {
 	s.logger.InfoContext(context.Background(), "queue started",
 		slog.Int("concurrency", concurrency), slog.Bool("generalWorkers", s.named.modes.GeneralWorkers),
 		slog.Bool("secretScanning", s.named.modes.SecretScanning))
-	<-s.named.stop
+	// The process waits for Start to return before it calls Close, so Start
+	// also returns on the signals that end the process, as asynq's Run does.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
+	select {
+	case <-s.named.stop:
+	case <-signals:
+	}
 	return nil
 }
 
@@ -257,7 +268,9 @@ func (s *Service) Close() error {
 		shutdown.Go(server.Shutdown)
 	}
 	shutdown.Wait()
-	return s.client.Close()
+	// The asynq client shares the Redis connection it was given and refuses
+	// to close it; whoever created the connection closes it.
+	return nil
 }
 
 func buildAsynqOptions(opts *EnqueueOpts) []asynq.Option {
