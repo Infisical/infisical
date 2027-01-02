@@ -46,6 +46,12 @@ type CRUDDeps struct {
 		GetResourceLimits(context.Context, string) license.ResourceLimits
 	}
 	Tx pgtx.Runner[store.Store]
+	// Platform hands a SQL connection's password to Infisical; nil refuses platform-managed credentials.
+	Platform PlatformHandover
+}
+
+type PlatformHandover interface {
+	TransitionToPlatform(ctx context.Context, app models.App, validated []byte, save func(ctx context.Context, credentials []byte) error) error
 }
 
 type ProjectTypes interface {
@@ -286,6 +292,7 @@ type Create struct {
 	Name, Method, ProjectID string
 	Description             *string
 	Credentials             map[string]json.RawMessage
+	PlatformManaged         bool
 	Advanced                bool
 }
 
@@ -342,12 +349,25 @@ func (s *CRUD) Create(ctx context.Context, actor *auth.Identity, req Create) (*C
 	if projectID != "" {
 		scope = &projectID
 	}
-	encrypted, err := s.deps.Cipher.Encrypt(ctx, actor.OrgID, scope, plain)
-	if err != nil {
-		return nil, err
+	var conn *models.Connection
+	createConnection := func(ctx context.Context, credentials []byte) error {
+		encrypted, err := s.deps.Cipher.Encrypt(ctx, actor.OrgID, scope, credentials)
+		if err != nil {
+			return err
+		}
+		managed := req.PlatformManaged
+		conn, err = s.deps.Store.Create(ctx, models.Record{App: app, Name: req.Name, Method: req.Method, Description: req.Description,
+			OrgID: actor.OrgID, ProjectID: scope, EncryptedCredentials: encrypted, PlatformManaged: &managed})
+		return err
 	}
-	conn, err := s.deps.Store.Create(ctx, models.Record{App: app, Name: req.Name, Method: req.Method, Description: req.Description,
-		OrgID: actor.OrgID, ProjectID: scope, EncryptedCredentials: encrypted})
+	switch {
+	case !req.PlatformManaged:
+		err = createConnection(ctx, plain)
+	case s.deps.Platform == nil:
+		err = errutil.NotImplemented("Platform managed credentials are not available").WithShownMessage()
+	default:
+		err = s.deps.Platform.TransitionToPlatform(ctx, app, plain, createConnection)
+	}
 	if err != nil {
 		return nil, err
 	}

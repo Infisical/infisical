@@ -162,14 +162,10 @@ func (l *Lookups) validatePostgres(ctx context.Context, c *protocolCredentials, 
 		return err
 	}
 	c.out["database"] = database
-	cfg, err := pgx.ParseConfig("host=localhost sslmode=disable")
+	cfg, err := l.postgresConfig(c, tlsConfig, database)
 	if err != nil {
-		return errors.New("unable to configure PostgreSQL driver")
+		return err
 	}
-	cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password = c.host, uint16(c.port), database, c.username, c.password
-	cfg.TLSConfig, cfg.Fallbacks, cfg.RuntimeParams = tlsConfig, nil, nil
-	cfg.DialFunc = l.deps.Dial
-	cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
@@ -177,6 +173,19 @@ func (l *Lookups) validatePostgres(ctx context.Context, c *protocolCredentials, 
 	defer conn.Close(ctx) //nolint:errcheck // nothing to do about a failed close of a probe connection
 	_, err = conn.Exec(ctx, "Select 1")
 	return err
+}
+
+func (l *Lookups) postgresConfig(c *protocolCredentials, tlsConfig *tls.Config, database string) (*pgx.ConnConfig, error) {
+	cfg, err := pgx.ParseConfig("host=localhost sslmode=disable")
+	if err != nil {
+		return nil, errors.New("unable to configure PostgreSQL driver")
+	}
+	cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password = c.host, uint16(c.port), database, c.username, c.password
+	cfg.TLSConfig, cfg.Fallbacks, cfg.RuntimeParams = tlsConfig, nil, nil
+	cfg.DialFunc = l.deps.Dial
+	// The egress dialer resolves the host and checks the address it connects to.
+	cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
+	return cfg, nil
 }
 
 func (l *Lookups) validateRedis(ctx context.Context, c *protocolCredentials, tlsConfig *tls.Config) error {

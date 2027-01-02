@@ -168,3 +168,23 @@ func (c *mapCache) SetItemWithExpiry(_ context.Context, key string, _ time.Durat
 	c.items[key] = value
 	return nil
 }
+
+func TestTransitionToPlatform_RefusesUnsupportedProvider(t *testing.T) {
+	lookups := &Lookups{deps: &LookupsDeps{}}
+	saved := false
+	err := lookups.TransitionToPlatform(t.Context(), models.AppRedis, []byte(`{}`), func(context.Context, []byte) error {
+		saved = true
+		return nil
+	})
+	requireBadRequest(t, err, "Redis Connections do not support platform managed credentials.")
+	require.False(t, saved)
+}
+
+func TestAlterLoginStatement(t *testing.T) {
+	require.Equal(t, "ALTER USER `app`@'%' IDENTIFIED BY 'pw';", alterLoginStatement(models.AppMySql, "app", "pw"))
+	require.Equal(t, "ALTER LOGIN [a]]b] WITH PASSWORD = 'pw';", alterLoginStatement(models.AppMsSql, "a]b", "pw"))
+	require.Equal(t, `ALTER USER "APP" IDENTIFIED BY "pw"`, alterLoginStatement(models.AppOracleDB, "APP", "pw"))
+	require.Equal(t, `ALTER USER "a""b" WITH PASSWORD 'pw';`, alterLoginStatement(models.AppPostgres, `a"b`, "pw"))
+	require.Equal(t, "user", roleUsername("user.main", "aws.connect.psdb.cloud"))
+	require.Equal(t, "user.main", roleUsername("user.main", "db.example.org"))
+}

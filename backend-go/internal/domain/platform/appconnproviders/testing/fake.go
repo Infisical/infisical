@@ -80,7 +80,7 @@ func (f *FakeStore) Create(_ context.Context, rec models.Record) (*models.Connec
 	rec.ID, rec.Version = uuid.New(), 1
 	rec.CreatedAt = time.Now()
 	rec.UpdatedAt = rec.CreatedAt
-	managed := false
+	managed := rec.PlatformManaged != nil && *rec.PlatformManaged
 	rec.PlatformManaged = &managed
 	rec.EncryptedCredentials = bytes.Clone(rec.EncryptedCredentials)
 	f.rows[rec.ID] = rec

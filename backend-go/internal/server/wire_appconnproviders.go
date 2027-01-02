@@ -71,6 +71,7 @@ func init() {
 				Limits:   appConnectionLimits{w},
 				Projects: appConnectionProjects{pgtx.PoolConn(w.Infra.DB)},
 				Tx:       pgtx.NewRunner(w.Infra.DB, providersstore.NewPostgres),
+				Platform: lookups,
 			}), w.Services.Platform.AuditLog)
 			return nil
 		},

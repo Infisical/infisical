@@ -98,6 +98,9 @@ type updateConnectionReq struct {
 	Body         mutationBody
 }
 
+// parse reads the fields create and update share. advanced reports a field whose support (gateways,
+// rotation, configuration, platform-managed updates) is not ported; create handles
+// isPlatformManagedCredentials itself.
 func (b *mutationBody) parse() (*string, **string, bool, error) {
 	var desc **string
 	if b.Description != nil {
@@ -122,10 +125,14 @@ func (b *mutationBody) parse() (*string, **string, bool, error) {
 		}
 		name = &clean
 	}
-	present := func(v json.RawMessage) bool { return v != nil && !bytes.Equal(v, []byte("null")) }
-	advanced := (b.PlatformManaged != nil && *b.PlatformManaged) || (b.AutoRotation != nil && *b.AutoRotation) ||
-		present(b.GatewayID) || present(b.GatewayPoolID) || present(b.Rotation) || present(b.Configuration)
+	advanced := (b.PlatformManaged != nil && *b.PlatformManaged) || b.hasUnportedCreateFields()
 	return name, desc, advanced, nil
+}
+
+func (b *mutationBody) hasUnportedCreateFields() bool {
+	present := func(v json.RawMessage) bool { return v != nil && !bytes.Equal(v, []byte("null")) }
+	return (b.AutoRotation != nil && *b.AutoRotation) ||
+		present(b.GatewayID) || present(b.GatewayPoolID) || present(b.Rotation) || present(b.Configuration)
 }
 
 func summarizeConnection(rec models.Record) connectionSummary {
@@ -226,7 +233,10 @@ func (h *Handler) registerProvider(r *route.Router, provider service.Provider) {
 		if req.Body.Credentials == nil {
 			return nil, errutil.Invalid("Required", "credentials")
 		}
-		input := service.Create{App: app, Name: *name, Method: req.Body.Method, ProjectID: req.Body.ProjectID, Credentials: req.Body.Credentials, Advanced: advanced}
+		platformManaged := req.Body.PlatformManaged != nil && *req.Body.PlatformManaged
+		advanced = advanced && (!platformManaged || req.Body.hasUnportedCreateFields())
+		input := service.Create{App: app, Name: *name, Method: req.Body.Method, ProjectID: req.Body.ProjectID, Credentials: req.Body.Credentials,
+			PlatformManaged: platformManaged, Advanced: advanced}
 		if desc != nil {
 			input.Description = *desc
 		}

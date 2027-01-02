@@ -11,7 +11,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/store"
 )
 
-// RunStoreContract is the behaviour every store.Store must have. seed stores the record (with a
+// RunStoreContract is the behavior every store.Store must have. seed stores the record (with a
 // fresh ID and an organization the store accepts) and returns it as stored.
 func RunStoreContract(t *testing.T, s store.Store, seed func(t *testing.T, rec models.Record) models.Record) {
 	t.Helper()
@@ -26,6 +26,15 @@ func RunStoreContract(t *testing.T, s store.Store, seed func(t *testing.T, rec m
 		require.NoError(t, err)
 		require.NotNil(t, created)
 		require.NotEqual(t, uuid.Nil, created.ID())
+		require.False(t, *created.Record().PlatformManaged)
+		managedRecord := heroku
+		managed := true
+		managedRecord.OrgID, managedRecord.Name, managedRecord.PlatformManaged = rec.OrgID, "managed", &managed
+		managedConn, err := s.Create(ctx, managedRecord)
+		require.NoError(t, err)
+		require.True(t, *managedConn.Record().PlatformManaged)
+		_, err = s.Delete(ctx, managedConn.ID())
+		require.NoError(t, err)
 		count, err := s.CountInOrgTree(ctx, rec.OrgID)
 		require.NoError(t, err)
 		require.Equal(t, 2, count)

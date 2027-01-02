@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 	goora "github.com/sijms/go-ora/v2"
@@ -59,9 +60,33 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 		return err
 	}
 	c.out["database"] = database
+	db, err := l.openSQL(app, c, tlsConfig, database)
+	if err != nil {
+		return err
+	}
+	defer closeQuietly(db)
+	var one int
+	return db.QueryRowContext(ctx, sqlProbeQuery(app)).Scan(&one)
+}
+
+func sqlProbeQuery(app models.App) string {
+	if app == models.AppOracleDB {
+		return "SELECT 1 FROM DUAL"
+	}
+	return "Select 1"
+}
+
+// openSQL returns a single-connection pool for the connection's database, dialing through the
+// egress policy.
+func (l *Lookups) openSQL(app models.App, c *protocolCredentials, tlsConfig *tls.Config, database string) (*sql.DB, error) {
 	var db *sql.DB
-	query := "Select 1"
 	switch app {
+	case models.AppPostgres:
+		cfg, err := l.postgresConfig(c, tlsConfig, database)
+		if err != nil {
+			return nil, err
+		}
+		db = stdlib.OpenDB(*cfg)
 	case models.AppMySql:
 		cfg := mysql.NewConfig()
 		cfg.User, cfg.Passwd, cfg.DBName = c.username, c.password, database
@@ -71,13 +96,13 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 		cfg.TLS = tlsConfig
 		connector, err := mysql.NewConnector(cfg)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		db = sql.OpenDB(connector)
 	case models.AppMsSql:
 		cfg, err := msSQLConfig(c, database, tlsConfig)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		connector := mssql.NewConnectorConfig(cfg)
 		connector.Dialer = msSQLDialer{dial: l.deps.Dial, host: c.host}
@@ -90,21 +115,18 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 		}
 		connector, ok := goora.NewConnector(goora.BuildUrl(c.host, c.port, database, c.username, c.password, urlOptions)).(*goora.OracleConnector)
 		if !ok {
-			return errors.New("unexpected go-ora connector type")
+			return nil, errors.New("unexpected go-ora connector type")
 		}
 		connector.Dialer(dialFunc(l.deps.Dial))
 		if tlsConfig != nil {
 			connector.WithTLSConfig(tlsConfig)
 		}
 		db = sql.OpenDB(connector)
-		query = "SELECT 1 FROM DUAL"
 	default:
-		return fmt.Errorf("unhandled SQL connection %s", app)
+		return nil, fmt.Errorf("unhandled SQL connection %s", app)
 	}
-	defer closeQuietly(db)
 	db.SetMaxOpenConns(1)
-	var one int
-	return db.QueryRowContext(ctx, query).Scan(&one)
+	return db, nil
 }
 
 // msSQLConfig mirrors tedious: encrypt only when SSL is on, trusting the server certificate when

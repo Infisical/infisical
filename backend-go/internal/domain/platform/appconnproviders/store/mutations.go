@@ -17,10 +17,10 @@ import (
 
 func (s *postgres) Create(ctx context.Context, rec models.Record) (*models.Connection, error) {
 	return s.write(ctx, rec.Name, `INSERT INTO app_connections AS a
-		(name, description, app, method, "orgId", "projectId", "encryptedCredentials")
-		VALUES (@name, @description, @app, @method, @orgId, @projectId, @encrypted)`,
+		(name, description, app, method, "orgId", "projectId", "encryptedCredentials", "isPlatformManagedCredentials")
+		VALUES (@name, @description, @app, @method, @orgId, @projectId, @encrypted, COALESCE(@platformManaged, false))`,
 		pgx.NamedArgs{"name": rec.Name, "description": rec.Description, "app": string(rec.App), "method": rec.Method,
-			"orgId": rec.OrgID, "projectId": rec.ProjectID, "encrypted": rec.EncryptedCredentials})
+			"orgId": rec.OrgID, "projectId": rec.ProjectID, "encrypted": rec.EncryptedCredentials, "platformManaged": rec.PlatformManaged})
 }
 
 func (s *postgres) Update(ctx context.Context, id uuid.UUID, changes models.Changes) (*models.Connection, error) {
