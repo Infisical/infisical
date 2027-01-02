@@ -83,6 +83,8 @@ type Route[Req, Res any] struct {
 	RateLimit RateLimit
 	// Status is the success status code; defaults to 200.
 	Status int
+	// MaxBodyBytes overrides Hooks.MaxBodyBytes for this route (Fastify's per-route bodyLimit); 0 keeps it.
+	MaxBodyBytes int64
 	// Middleware runs after auth and rate limiting, before binding.
 	Middleware []func(http.Handler) http.Handler
 
@@ -162,6 +164,9 @@ func Register[Req, Res any](r *Router, rt Route[Req, Res]) {
 	maxBody := r.hooks.MaxBodyBytes
 	if maxBody == 0 {
 		maxBody = DefaultMaxBodyBytes
+	}
+	if rt.MaxBodyBytes > 0 {
+		maxBody = rt.MaxBodyBytes
 	}
 	writeErr := r.hooks.WriteError
 

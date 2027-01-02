@@ -102,7 +102,7 @@ var AdminPermissions = []gocasl.JSONRule{
 	{Action: ss(KmsActionEdit.Name()), Subject: ss(SubKms)},
 
 	// Cmek
-	{Action: ss(CmekActionRead.Name(), CmekActionCreate.Name(), CmekActionEdit.Name(), CmekActionDelete.Name(), CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name(), CmekActionExportPrivKey.Name()), Subject: ss(SubCmek)},
+	{Action: ss(CmekActionRead.Name(), CmekActionCreate.Name(), CmekActionEdit.Name(), CmekActionDelete.Name(), CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name(), CmekActionGenerateMac.Name(), CmekActionVerifyMac.Name(), CmekActionEncapsulate.Name(), CmekActionDecapsulate.Name(), CmekActionRotate.Name(), CmekActionExportPrivKey.Name(), CmekActionPublishPubKey.Name()), Subject: ss(SubCmek)},
 
 	// SecretSyncs
 	{Action: ss(SecretSyncActionRead.Name(), SecretSyncActionCreate.Name(), SecretSyncActionEdit.Name(), SecretSyncActionDelete.Name(), SecretSyncActionSyncSecrets.Name(), SecretSyncActionImportSecrets.Name(), SecretSyncActionRemoveSecrets.Name()), Subject: ss(SubSecretSyncs)},
@@ -247,7 +247,7 @@ var MemberPermissions = []gocasl.JSONRule{
 	{Action: ss(PkiSubscriberActionRead.Name()), Subject: ss(SubPkiSubscribers)},
 
 	// Cmek
-	{Action: ss(CmekActionRead.Name(), CmekActionCreate.Name(), CmekActionEdit.Name(), CmekActionDelete.Name(), CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name()), Subject: ss(SubCmek)},
+	{Action: ss(CmekActionRead.Name(), CmekActionCreate.Name(), CmekActionEdit.Name(), CmekActionDelete.Name(), CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name(), CmekActionGenerateMac.Name(), CmekActionVerifyMac.Name(), CmekActionEncapsulate.Name(), CmekActionDecapsulate.Name(), CmekActionRotate.Name()), Subject: ss(SubCmek)},
 
 	// SecretSyncs
 	{Action: ss(SecretSyncActionRead.Name(), SecretSyncActionCreate.Name(), SecretSyncActionEdit.Name(), SecretSyncActionDelete.Name(), SecretSyncActionSyncSecrets.Name(), SecretSyncActionImportSecrets.Name(), SecretSyncActionRemoveSecrets.Name()), Subject: ss(SubSecretSyncs)},
@@ -416,5 +416,5 @@ var NoAccessPermissions = []gocasl.JSONRule{}
 // CryptographicOperatorPermissions defines the permission set for the cryptographic-operator role.
 // Exact port of buildCryptographicOperatorPermissionRules() from default-roles.ts.
 var CryptographicOperatorPermissions = []gocasl.JSONRule{
-	{Action: ss(CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name()), Subject: ss(SubCmek)},
+	{Action: ss(CmekActionEncrypt.Name(), CmekActionDecrypt.Name(), CmekActionSign.Name(), CmekActionVerify.Name(), CmekActionGenerateMac.Name(), CmekActionVerifyMac.Name(), CmekActionEncapsulate.Name(), CmekActionDecapsulate.Name()), Subject: ss(SubCmek)},
 }
