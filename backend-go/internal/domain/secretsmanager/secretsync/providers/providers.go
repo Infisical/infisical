@@ -89,10 +89,6 @@ func parseAzureKeyVault(config map[string]any) (map[string]any, error) {
 }
 
 func init() {
-	register(models.DestinationOnePassword, fields(
-		field{name: "vaultId", trim: true, emptyMessage: "Vault required"},
-		field{name: "valueLabel", trim: true, optional: true},
-	))
 	register(models.DestinationAWSParameterStore, parseParameterStore)
 	register(models.DestinationAWSSecretsManager, parseSecretsManager)
 	register(models.DestinationAzureAppConfiguration, fields(

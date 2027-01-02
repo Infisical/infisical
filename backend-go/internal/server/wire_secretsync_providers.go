@@ -16,6 +16,7 @@ import (
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/hcvault"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/heroku"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/netlify"
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/onepassword"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/provider"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/railway"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/render"
