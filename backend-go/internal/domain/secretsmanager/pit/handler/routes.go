@@ -1,6 +1,7 @@
-// Package handler declares the point-in-time recovery and secret version routes. Folder commit
-// history, rollback, revert and version redaction are not ported yet, so every route answers 501
-// with the TS method, path, auth modes, rate limit and operationId in place.
+// Package handler declares the point-in-time recovery and secret version routes. Commit count, list and
+// authors are served; commit changes, compare, rollback, revert, state-at-commit, batch commit and the
+// secret version routes are not ported yet and answer 501 with the TS method, path, auth modes, rate
+// limit and operationId in place.
 // Spec: backend/src/ee/routes/v1/pit-router.ts, v1/secret-version-router.ts, v2/secret-version-router.ts.
 package handler
 
@@ -14,6 +15,7 @@ import (
 )
 
 var (
+	pitTags                   = []string{"PIT"}
 	userAuth                  = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 	errPITNotImplemented      = errutil.NotImplemented("Point-in-time recovery is not implemented yet")
 	errVersionsNotImplemented = errutil.NotImplemented("Secret versions are not implemented yet")
@@ -34,11 +36,9 @@ func register(r *route.Router, tags []string, err *errutil.Error, routes []pendi
 }
 
 // RegisterPIT mounts the routes; the caller supplies the /api/v1/pit prefix.
-func RegisterPIT(r *route.Router) {
-	register(r, []string{"PIT"}, errPITNotImplemented, []pending{
-		{http.MethodGet, "/commits/count", "getFolderCommitsCount", route.ReadLimit},
-		{http.MethodGet, "/commits", "listFolderCommits", route.ReadLimit},
-		{http.MethodGet, "/commits/authors", "listFolderCommitAuthors", route.ReadLimit},
+func (h *Handler) RegisterPIT(r *route.Router) {
+	h.registerCommitHistory(r)
+	register(r, pitTags, errPITNotImplemented, []pending{
 		{http.MethodGet, "/commits/{commitId}/changes", "getFolderCommitChanges", route.ReadLimit},
 		{http.MethodGet, "/commits/{commitId}/compare", "compareFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/commits/{commitId}/rollback", "rollbackFolderCommit", route.ReadLimit},
