@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -198,7 +199,7 @@ type Attribute struct {
 func (f *Filter) UnmarshalJSON(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return errors.New("searchresource: a filter must be an object")
+		return &json.UnmarshalTypeError{Value: jsonKind(data), Type: reflect.TypeFor[Filter]()}
 	}
 	var filter Filter
 	for decoder.More() {
@@ -326,4 +327,21 @@ func (f Filter) SQL(columns Columns, args pgx.NamedArgs) (string, error) {
 		return "TRUE", nil
 	}
 	return strings.Join(conditions, " AND "), nil
+}
+
+func jsonKind(data []byte) string {
+	switch trimmed := bytes.TrimSpace(data); {
+	case len(trimmed) == 0:
+		return "undefined"
+	case trimmed[0] == '"':
+		return "string"
+	case trimmed[0] == '[':
+		return "array"
+	case trimmed[0] == 't', trimmed[0] == 'f':
+		return "boolean"
+	case trimmed[0] == 'n':
+		return "null"
+	default:
+		return "number"
+	}
 }

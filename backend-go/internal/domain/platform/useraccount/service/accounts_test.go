@@ -102,9 +102,9 @@ func TestProjectFavorites(t *testing.T) {
 		memberships := &fakeMemberships{}
 		svc, _, id := newAccountsService(t, memberships, memberReadAccess{})
 		_, err := svc.GetProjectFavorites(ctx, "org", id)
-		requireRefused(t, err, 403, "PermissionDenied", "User does not belong in the organization.")
+		requireRefused(t, err, 403, "ForbiddenError", "User does not belong in the organization.")
 		_, err = svc.SetProjectFavorites(ctx, "org", id, []string{"p1"})
-		requireRefused(t, err, 403, "PermissionDenied", "User does not belong in the organization.")
+		requireRefused(t, err, 403, "ForbiddenError", "User does not belong in the organization.")
 		require.Empty(t, memberships.saved)
 	})
 

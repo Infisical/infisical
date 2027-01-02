@@ -94,7 +94,7 @@ func (s *Service) GetProjectFavorites(ctx context.Context, orgID, userID string)
 		return nil, err
 	}
 	if len(memberships) == 0 {
-		return nil, errutil.Forbidden(notAnOrgMember).WithName("PermissionDenied")
+		return nil, errutil.Forbidden(notAnOrgMember)
 	}
 	for _, membership := range memberships {
 		if !membership.ViaGroup {
@@ -114,7 +114,7 @@ func (s *Service) SetProjectFavorites(ctx context.Context, orgID, userID string,
 		return nil, err
 	}
 	if len(memberships) == 0 {
-		return nil, errutil.Forbidden(notAnOrgMember).WithName("PermissionDenied")
+		return nil, errutil.Forbidden(notAnOrgMember)
 	}
 	var own *OrgMembership
 	for i := range memberships {
