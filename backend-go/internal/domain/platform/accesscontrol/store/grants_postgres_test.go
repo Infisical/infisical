@@ -149,3 +149,8 @@ func TestIdentityAttributesPostgres_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	accesscontroltest.RunIdentityAttributesContract(t, store.NewIdentityAttributesPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
 }
+
+func TestMembershipsPostgres_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	accesscontroltest.RunMembershipsContract(t, store.NewMembershipsPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
+}
