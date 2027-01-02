@@ -12,7 +12,8 @@ import (
 // Store is every read the insights service makes.
 type Store interface {
 	FindProject(ctx context.Context, projectID string) (*models.Project, error)
-	OrgSecretValueTrackingEnabled(ctx context.Context, orgID string) (bool, error)
+	// FindOrgSecretValueTracking reports whether the org exists and has org-wide value tracking on.
+	FindOrgSecretValueTracking(ctx context.Context, orgID string) (found, enabled bool, err error)
 	FindUsers(ctx context.Context, ids []string) ([]models.User, error)
 
 	FindRotationsDue(ctx context.Context, projectID string, start, end time.Time) ([]models.Rotation, error)

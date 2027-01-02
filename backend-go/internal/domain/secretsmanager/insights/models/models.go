@@ -126,11 +126,9 @@ type Project struct {
 	SecretBlindIndexEnabled bool
 }
 
-// SupportsInsights reports whether the project is a Secret Manager v3 project, the only kind the
+// UsesSecretV2Bridge reports whether the project stores secrets in the v2 model, the only one the
 // project dashboards can read.
-func (p Project) SupportsInsights() bool {
-	return p.Type == "secret-manager" && p.Version == 3
-}
+func (p Project) UsesSecretV2Bridge() bool { return p.Version == 3 }
 
 // User is the name shown for a user actor.
 type User struct {

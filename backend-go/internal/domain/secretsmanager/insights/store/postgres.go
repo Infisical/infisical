@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -62,7 +63,7 @@ func (p *postgres) FindProject(ctx context.Context, projectID string) (*models.P
 	err := p.read().QueryRow(ctx, `SELECT id, "orgId"::text, type, version, "secretBlindIndexEnabled"
 		FROM projects WHERE id = @id`, pgx.NamedArgs{"id": projectID}).
 		Scan(&out.ID, &out.OrgID, &out.Type, &out.Version, &out.SecretBlindIndexEnabled)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -71,17 +72,17 @@ func (p *postgres) FindProject(ctx context.Context, projectID string) (*models.P
 	return &out, nil
 }
 
-func (p *postgres) OrgSecretValueTrackingEnabled(ctx context.Context, orgID string) (bool, error) {
+func (p *postgres) FindOrgSecretValueTracking(ctx context.Context, orgID string) (bool, bool, error) {
 	var enabled bool
 	err := p.read().QueryRow(ctx, `SELECT "orgWideSecretValueTrackingEnabled" FROM organizations WHERE id::text = @id`,
 		pgx.NamedArgs{"id": orgID}).Scan(&enabled)
-	if err == pgx.ErrNoRows {
-		return false, nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
 	}
 	if err != nil {
-		return false, errutil.DatabaseErr("Failed to find organization").WithErrf("insights.OrgSecretValueTrackingEnabled(id=%s): %w", orgID, err)
+		return false, false, errutil.DatabaseErr("Failed to find organization").WithErrf("insights.FindOrgSecretValueTracking(id=%s): %w", orgID, err)
 	}
-	return enabled, nil
+	return true, enabled, nil
 }
 
 func (p *postgres) FindUsers(ctx context.Context, ids []string) ([]models.User, error) {
