@@ -151,6 +151,7 @@ export const registerGatewayV2Router = async (
               outputMasking: z.boolean().optional(),
               columnMasking: z.boolean().optional(),
               maxRowsReturned: z.boolean().optional(),
+              pamWebAccess: z.boolean().optional(),
               certificateScan: z.boolean().optional(),
               windowsCertificateScan: z.boolean().optional(),
               adcsKerberos: z.boolean().optional(),
