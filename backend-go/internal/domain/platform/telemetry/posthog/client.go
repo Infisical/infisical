@@ -33,6 +33,8 @@ type Message struct {
 	Properties map[string]any `json:"properties"`
 	Timestamp  time.Time      `json:"timestamp"`
 	Type       string         `json:"type"`
+	// UUID lets PostHog drop an event it already has; empty for events sent once.
+	UUID string `json:"uuid,omitempty"`
 }
 
 // Client queues messages and sends them in batches. Sending never blocks a request: a full queue
@@ -53,7 +55,7 @@ type Client struct {
 // New starts the sender; it flushes what is queued and stops when ctx ends.
 func New(ctx context.Context, logger *slog.Logger, policy egress.Policy, host, apiKey string) *Client {
 	c := &Client{
-		logger: logger, http: policy.HTTPClient(sendTimeout),
+		logger: logger, http: policy.HTTPClient(rangeSendTimeout),
 		endpoint: strings.TrimRight(host, "/") + "/batch/", apiKey: apiKey, now: time.Now,
 		wake: make(chan struct{}, 1), closed: make(chan struct{}),
 	}
@@ -131,13 +133,15 @@ func (c *Client) Flush(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		if err := c.send(ctx, batch); err != nil {
+		if err := c.send(ctx, batch, sendTimeout); err != nil {
 			c.logger.ErrorContext(ctx, "Failed to send PostHog events", slog.Int("events", len(batch)), slog.Any("error", err))
 		}
 	}
 }
 
-func (c *Client) send(ctx context.Context, batch []Message) error {
+func (c *Client) send(ctx context.Context, batch []Message, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	body, err := json.Marshal(map[string]any{"api_key": c.apiKey, "batch": batch, "sent_at": c.now().UTC()})
 	if err != nil {
 		return fmt.Errorf("encode batch: %w", err)
@@ -154,7 +158,7 @@ func (c *Client) send(ctx context.Context, batch []Message) error {
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
 	if res.StatusCode >= http.StatusBadRequest {
-		return fmt.Errorf("PostHog answered %d", res.StatusCode)
+		return &RefusedError{Status: res.StatusCode}
 	}
 	return nil
 }

@@ -68,23 +68,44 @@ type Config struct {
 type Deps struct {
 	// Publisher is nil when telemetry is disabled: nothing is sent and Redis is not touched.
 	Publisher Publisher
-	KeyStore  KeyStore
-	Orgs      Orgs
-	Instance  Instance
-	Config    Config
+	// RangePublisher, Streams and RangeState carry aggregated events; they are set whenever Publisher is.
+	RangePublisher RangePublisher
+	Streams        Streams
+	RangeState     RangeState
+	// Metrics defaults to reporting nothing.
+	Metrics  Metrics
+	KeyStore KeyStore
+	Orgs     Orgs
+	Instance Instance
+	Config   Config
 }
 
 type Service struct {
 	logger *slog.Logger
 	deps   Deps
 
+	now func() time.Time
+
 	instanceIDMu sync.Mutex
 	instanceID   string
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
-	return &Service{logger: logger, deps: *deps}
+	s := &Service{logger: logger, deps: *deps, now: time.Now}
+	if s.deps.Metrics == nil {
+		s.deps.Metrics = noMetrics{}
+	}
+	return s
 }
+
+type noMetrics struct{}
+
+func (noMetrics) Enabled() bool                                                    { return false }
+func (noMetrics) ProductAnalyticsPublished(context.Context, string, int)           {}
+func (noMetrics) ProductAnalyticsDropped(context.Context, string, DropReason, int) {}
+func (noMetrics) ProductAnalyticsBacklog(context.Context, string, int64)           {}
+
+func groupIdentifyKey(orgID string) string { return "telemetry-group-identify:" + orgID }
 
 // Dedup sends at most one event per key within the window, for events a page fires on every poll.
 type Dedup struct {
@@ -171,20 +192,17 @@ func (s *Service) Send(ctx context.Context, event Event) {
 		}
 	}
 
-	if event.Name.IsAggregated() {
-		// TODO(port): license-telemetry — aggregated events are buffered in Redis streams and rolled
-		// up by a cron. Until that rollup is ported they are not buffered, because nothing would
-		// drain the streams.
-		s.logger.DebugContext(ctx, "aggregated product analytics event not recorded: rollup not ported", slog.String("event", string(event.Name)))
-		return
-	}
-
 	properties := make(map[string]any, len(event.Properties)+3)
 	for key, value := range event.Properties {
 		properties[key] = value
 	}
 	if event.Channel != "" {
 		properties["channel"] = event.Channel
+	}
+
+	if event.Name.IsAggregated() {
+		s.buffer(ctx, event, properties)
+		return
 	}
 
 	// A group identify is itself an event under the distinct ID, so an anonymous event skips it:
@@ -206,7 +224,7 @@ func (s *Service) Send(ctx context.Context, event Event) {
 }
 
 func (s *Service) identifyOrg(ctx context.Context, event Event) {
-	first, err := s.deps.KeyStore.SetItemWithExpiryNX(ctx, "telemetry-group-identify:"+event.OrganizationID, groupIdentifyTTL, "1")
+	first, err := s.deps.KeyStore.SetItemWithExpiryNX(ctx, groupIdentifyKey(event.OrganizationID), groupIdentifyTTL, "1")
 	if err != nil {
 		s.logger.ErrorContext(ctx, "Failed to identify PostHog organization", slog.Any("error", err))
 		return

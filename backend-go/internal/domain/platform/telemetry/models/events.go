@@ -303,15 +303,45 @@ const (
 	EventTrialCardRequired                          Event = "Trial Card Required"
 )
 
-// aggregatedEvents fire too often to send one by one; they are rolled up before they reach PostHog.
-var aggregatedEvents = map[Event]bool{
-	EventSecretPulled: true, EventMachineIdentityLogin: true, EventIssueCert: true, EventSignCert: true,
-	EventPkiSyncExecuted: true, EventCertificateRequestCreated: true, EventCmekEncrypt: true, EventCmekDecrypt: true,
-	EventAgentVaultSessionLogChunkAccepted: true, EventAgentVaultMcpToolCalled: true,
-	EventAgentVaultProxyRequestsBrokered: true, EventSecretScanningScanCompleted: true,
+// AggregatedEvents fire too often to send one by one; they are buffered and rolled up before they
+// reach PostHog. Removing one orphans its buffered events, so keep it listed for one release.
+var AggregatedEvents = []Event{
+	EventSecretPulled, EventMachineIdentityLogin, EventIssueCert, EventSignCert,
+	EventPkiSyncExecuted, EventCertificateRequestCreated, EventCmekEncrypt, EventCmekDecrypt,
+	EventAgentVaultSessionLogChunkAccepted, EventAgentVaultMcpToolCalled,
+	EventAgentVaultProxyRequestsBrokered, EventSecretScanningScanCompleted,
 }
 
-func (e Event) IsAggregated() bool { return aggregatedEvents[e] }
+func (e Event) IsAggregated() bool {
+	for _, aggregated := range AggregatedEvents {
+		if e == aggregated {
+			return true
+		}
+	}
+	return false
+}
+
+// BreakdownDimensions are the properties an aggregated event is split by: each distinct value gets
+// its own aggregated event carrying the value as a flat string, instead of a histogram of values.
+func (e Event) BreakdownDimensions() []string {
+	switch e {
+	case EventPkiSyncExecuted:
+		return []string{"projectId", "destination"}
+	case EventCertificateRequestCreated:
+		return []string{"projectId"}
+	case EventIssueCert:
+		return []string{"projectId", "enrollmentType", "operation"}
+	case EventAgentVaultSessionLogChunkAccepted:
+		return []string{"storageType"}
+	case EventAgentVaultMcpToolCalled:
+		return []string{"orgId", "hosting", "clientKey"}
+	case EventAgentVaultProxyRequestsBrokered:
+		return []string{"orgId"}
+	case EventSecretScanningScanCompleted:
+		return []string{"type", "scanType"}
+	}
+	return nil
+}
 
 // CountsSecrets is true for the events whose numberOfSecrets feeds a self-hosted instance's
 // secret counters.

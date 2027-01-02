@@ -3,11 +3,16 @@ package server
 import (
 	"context"
 	"errors"
-	"github.com/infisical/api/internal/platform/egress"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
+
+	telemetrymetrics "github.com/infisical/api/internal/domain/platform/telemetry/metrics"
+	"github.com/infisical/api/internal/platform/egress"
+	"github.com/infisical/api/internal/platform/keystore"
 
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
@@ -35,9 +40,21 @@ func init() {
 				},
 			}
 			if cfg.TelemetryEnabled && cfg.PosthogProjectAPIKey != "" {
-				deps.Publisher = posthog.New(ctx, w.Logger, egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.IsDevelopmentMode}, cfg.PosthogHost, cfg.PosthogProjectAPIKey)
+				client := posthog.New(ctx, w.Logger, egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.IsDevelopmentMode}, cfg.PosthogHost, cfg.PosthogProjectAPIKey)
+				deps.Publisher, deps.RangePublisher = client, client
+				deps.Streams = telemetryStreams{client: w.Infra.Redis}
+				deps.RangeState = telemetryRangeState{KeyStore: w.Infra.KeyStore, client: w.Infra.Redis}
+				metrics, err := telemetrymetrics.NewProductAnalytics(cfg.OTELTelemetryCollectionEnabled)
+				if err != nil {
+					return err
+				}
+				deps.Metrics = metrics
 			}
-			Provide(w, telemetryServiceName, telemetryservice.New(ctx, w.Logger, deps))
+			svc := telemetryservice.New(ctx, w.Logger, deps)
+			Provide(w, telemetryServiceName, svc)
+			if deps.Publisher != nil {
+				go runAggregatedEventsCron(ctx, w.Logger, w.Infra.KeyStore, svc)
+			}
 			return nil
 		},
 		Mount: func(*Wiring) {},
@@ -95,4 +112,86 @@ func (i telemetryInstance) InstanceID(ctx context.Context) (string, bool) {
 	var instanceID string
 	err := i.db.Replica().QueryRow(ctx, `SELECT "instanceId"::text FROM super_admin LIMIT 1`).Scan(&instanceID)
 	return instanceID, err == nil && instanceID != ""
+}
+
+const (
+	aggregatedEventsInterval = 10 * time.Minute
+	// A run stops starting new ranges short of the next fire: two runs draining one shard publish it twice.
+	aggregatedEventsDrainBudget    = 7 * time.Minute
+	aggregatedEventsNextFireMargin = 15 * time.Second
+	aggregatedEventsLease          = 8 * time.Minute
+)
+
+// runAggregatedEventsCron drains the aggregated event buffer on every tenth minute ("*/10 * * * *")
+// until ctx ends. Every pod's timer fires; the first to take the fire's key runs it.
+// TODO(port): queue-cron. Register with the shared cron manager once it exists.
+func runAggregatedEventsCron(ctx context.Context, logger *slog.Logger, keyStore keystore.KeyStore, svc *telemetryservice.Service) {
+	for {
+		nextFire := time.Now().Truncate(aggregatedEventsInterval).Add(aggregatedEventsInterval)
+		timer := time.NewTimer(time.Until(nextFire))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		acquired, err := keyStore.SetItemWithExpiryNX(ctx, "cron-run:telemetry-aggregated-events:"+nextFire.UTC().Format(time.RFC3339), aggregatedEventsLease, "1")
+		if err != nil || !acquired {
+			continue
+		}
+		now := time.Now()
+		deadline := now.Add(aggregatedEventsDrainBudget)
+		if beforeNextFire := nextFire.Add(aggregatedEventsInterval - aggregatedEventsNextFireMargin); beforeNextFire.Before(deadline) {
+			deadline = beforeNextFire
+		}
+		if err := svc.ProcessAggregatedEvents(ctx, deadline); err != nil {
+			logger.ErrorContext(ctx, "Failed to process aggregated product analytics events", slog.Any("error", err))
+		}
+	}
+}
+
+// telemetryStreams is the Redis stream access of the aggregated event buffer.
+// TODO(port): keystore. Move to the key store once it has stream range, trim and length.
+type telemetryStreams struct{ client redis.UniversalClient }
+
+func (s telemetryStreams) Add(ctx context.Context, key, payload string, maxLen int64, ttl time.Duration) error {
+	pipe := s.client.TxPipeline()
+	pipe.XAdd(ctx, &redis.XAddArgs{Stream: key, MaxLen: maxLen, Approx: true, ID: "*", Values: []string{"data", payload}})
+	pipe.Expire(ctx, key, ttl)
+	_, err := pipe.Exec(ctx)
+	return err
+}
+
+func (s telemetryStreams) Range(ctx context.Context, key, start, end string, count int64) ([]telemetryservice.StreamEntry, error) {
+	messages, err := s.client.XRangeN(ctx, key, start, end, count).Result()
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]telemetryservice.StreamEntry, len(messages))
+	for i, message := range messages {
+		payload, _ := message.Values["data"].(string)
+		entries[i] = telemetryservice.StreamEntry{ID: message.ID, Payload: payload}
+	}
+	return entries, nil
+}
+
+func (s telemetryStreams) TrimBefore(ctx context.Context, key, minID string) (int64, error) {
+	return s.client.XTrimMinID(ctx, key, minID).Result()
+}
+
+func (s telemetryStreams) Len(ctx context.Context, key string) (int64, error) {
+	return s.client.XLen(ctx, key).Result()
+}
+
+type telemetryRangeState struct {
+	keystore.KeyStore
+	client redis.UniversalClient
+}
+
+var deleteIfValueScript = redis.NewScript(`if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0`)
+
+func (s telemetryRangeState) DeleteItemIfValue(ctx context.Context, key, value string) (bool, error) {
+	deleted, err := deleteIfValueScript.Run(ctx, s.client, []string{key}, value).Int64()
+	return deleted == 1, err
 }

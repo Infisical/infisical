@@ -69,6 +69,8 @@ func newService(publisher service.Publisher, cfg service.Config, instanceType st
 	deps := &service.Deps{KeyStore: store, Orgs: fakeOrgs{}, Instance: fakeInstance{instanceType}, Config: cfg}
 	if publisher != nil {
 		deps.Publisher = publisher
+		redis := newFakeRedis(time.Now())
+		deps.RangePublisher, deps.Streams, deps.RangeState = &fakeRanges{}, redis, redis
 	}
 	return service.New(context.Background(), slog.New(slog.DiscardHandler), deps), store
 }
