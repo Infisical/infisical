@@ -113,6 +113,11 @@ type CrlLock interface {
 	TryLock(ctx context.Context, caID uuid.UUID) (unlock func(), ok bool, err error)
 }
 
+// CrlEvents records the REGENERATE_CA_CRL audit event, attributed to the platform.
+type CrlEvents interface {
+	CrlRegenerated(ctx context.Context, ca *models.CA, crl *models.Crl, trigger models.CrlTrigger)
+}
+
 type Deps struct {
 	Store       store.Store
 	Tx          pgtx.Runner[Stores]
@@ -124,6 +129,7 @@ type Deps struct {
 	Profiles    Profiles
 	Revocations Revocations
 	CrlLock     CrlLock
+	CrlEvents   CrlEvents
 	Providers   *Registry
 	// SiteURL is the instance's public URL, used for managed CRL and OCSP endpoints.
 	SiteURL string

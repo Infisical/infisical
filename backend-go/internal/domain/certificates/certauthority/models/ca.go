@@ -117,17 +117,17 @@ func (c *CA) Record() Record {
 	}
 }
 
-func (c *CA) ID() uuid.UUID                    { return c.id }
-func (c *CA) CreatedAt() time.Time             { return c.createdAt }
-func (c *CA) UpdatedAt() time.Time             { return c.updatedAt }
-func (c *CA) ProjectID() string                { return c.projectID }
-func (c *CA) Status() Status                   { return c.status }
-func (c *CA) EnableDirectIssuance() bool       { return c.enableDirectIssuance }
-func (c *CA) RequireTemplateForIssuance() bool { return !c.enableDirectIssuance }
-func (c *CA) Name() string                     { return c.name }
-func (c *CA) HasDeleteProtection() bool        { return c.hasDeleteProtection }
-func (c *CA) IsInternal() bool                 { return c.internal != nil }
-func (c *CA) External() *External              { return c.external }
+func (c *CA) ID() uuid.UUID              { return c.id }
+func (c *CA) CreatedAt() time.Time       { return c.createdAt }
+func (c *CA) UpdatedAt() time.Time       { return c.updatedAt }
+func (c *CA) ProjectID() string          { return c.projectID }
+func (c *CA) Status() Status             { return c.status }
+func (c *CA) EnableDirectIssuance() bool { return c.enableDirectIssuance }
+func (c *CA) TemplateRequired() bool     { return !c.enableDirectIssuance }
+func (c *CA) Name() string               { return c.name }
+func (c *CA) HasDeleteProtection() bool  { return c.hasDeleteProtection }
+func (c *CA) IsInternal() bool           { return c.internal != nil }
+func (c *CA) External() *External        { return c.external }
 
 // Internal returns a copy of the internal configuration, nil for an external CA.
 func (c *CA) Internal() *Internal {
@@ -235,3 +235,6 @@ func (c *CA) InstallCertificate(cert InstalledCertificate) error {
 	c.status = StatusActive
 	return nil
 }
+
+// RequireTemplateForIssuance turns direct issuance off (true) or on (false).
+func (c *CA) RequireTemplateForIssuance(required bool) { c.enableDirectIssuance = !required }
