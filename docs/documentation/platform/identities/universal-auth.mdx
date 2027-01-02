@@ -171,7 +171,7 @@ using the Universal Auth authentication method.
 
     <Note>
       Each identity access token has a time-to-live (TTL) which you can infer from the response of the login operation;
-      the default TTL is `7200` seconds which can be adjusted in the Universal Auth configuration.
+      the default TTL is `2592000` seconds (30 days) which can be adjusted in the Universal Auth configuration.
 
       If an identity access token expires, it can no longer authenticate with the Infisical API. In this case,
       a new access token should be obtained by performing another login operation.

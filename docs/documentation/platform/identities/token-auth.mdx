@@ -109,7 +109,7 @@ using the Token Auth authentication method.
 
     <Note>
       Each identity access token has a time-to-live (TTL) which you can infer from the response of the login operation;
-      the default TTL is `7200` seconds which can be adjusted in the Token Auth configuration.
+      the default TTL is `2592000` seconds (30 days) which can be adjusted in the Token Auth configuration.
 
       If an identity access token expires, it can no longer authenticate with the Infisical API. In this case,
       a new access token should be obtained.
@@ -135,6 +135,14 @@ using the Token Auth authentication method.
 
 A token can be renewed any number of times where each call to renew it can extend the token's lifetime by increments of the access token's TTL.
 Regardless of how frequently an access token is renewed, its lifespan remains bound to the maximum TTL determined at its creation.
+
+</Accordion>
+<Accordion title="Can an access token stay valid indefinitely?">
+  Yes, if you set **Access token max TTL** to `0` and renew the token before it expires. A max TTL of `0` removes the limit on a token's total lifespan.
+
+  Each token still expires at the end of its TTL, and Infisical caps the TTL at 90 days by default. To renew a token, call the [Renew access token](/api-reference/endpoints/universal-auth/renew-access-token) endpoint.
+
+  If you self-host Infisical, you can change the cap with the `MAX_MACHINE_IDENTITY_TOKEN_AGE` environment variable. Set it to a duration with a unit, such as `90d` or `12h`. A number without a unit is read as milliseconds.
 
 </Accordion>
 </AccordionGroup>
