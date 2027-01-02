@@ -225,4 +225,6 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("missing update: %+v, %v", got, err)
 		}
 	})
+
+	runScanContract(t, s, fx)
 }

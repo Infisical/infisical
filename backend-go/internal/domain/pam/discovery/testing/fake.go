@@ -21,6 +21,13 @@ type discovered struct {
 	folderName        *string
 	stale             bool
 	lastDiscoveredAt  *time.Time
+	encryptedDetails  []byte
+}
+
+type dependency struct {
+	models.StoredDependency
+	projectID string
+	data      []byte
 }
 
 // FakeStore is an in-memory store.Store for service tests. Its Add* methods seed what scans write.
@@ -30,7 +37,7 @@ type FakeStore struct {
 	runs         []models.Run
 	discovered   map[uuid.UUID]discovered
 	sourceOf     map[uuid.UUID]uuid.UUID
-	dependencies []models.Dependency
+	dependencies []dependency
 	seq          int
 }
 
@@ -98,9 +105,16 @@ func (f *FakeStore) AddDependency(discoveredAccountID uuid.UUID, name string) mo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tick()
-	dep := models.Dependency{ID: uuid.New(), DiscoveredAccountID: discoveredAccountID, Type: "windows-service", Name: name, Machine: "host-1"}
+	owner := discoveredAccountID
+	dep := dependency{
+		StoredDependency: models.StoredDependency{
+			ID: uuid.New(), Fingerprint: "dep-" + uuid.NewString(), Machine: "host-1", Type: "windows-service", Name: name,
+			DiscoveredAccountID: &owner,
+		},
+		projectID: f.sources[f.sourceOf[discoveredAccountID]].ProjectID, data: []byte(`{}`),
+	}
 	f.dependencies = append(f.dependencies, dep)
-	return dep
+	return models.Dependency{ID: dep.ID, DiscoveredAccountID: owner, Type: dep.Type, Name: name, Machine: dep.Machine}
 }
 
 func (f *FakeStore) FindSource(_ context.Context, id uuid.UUID) (*models.Source, error) {
@@ -151,8 +165,7 @@ func (f *FakeStore) DeleteSource(_ context.Context, id uuid.UUID) (*models.Sourc
 	f.runs = kept
 	for accountID, sourceID := range f.sourceOf {
 		if sourceID == id {
-			delete(f.discovered, accountID)
-			delete(f.sourceOf, accountID)
+			f.deleteDiscovered(accountID)
 		}
 	}
 	return models.RestoreSource(rec), nil
@@ -247,8 +260,8 @@ func (f *FakeStore) DependenciesOf(_ context.Context, discoveredAccountIDs []uui
 	}
 	var deps []models.Dependency
 	for _, d := range f.dependencies {
-		if wanted[d.DiscoveredAccountID] {
-			deps = append(deps, d)
+		if d.DiscoveredAccountID != nil && wanted[*d.DiscoveredAccountID] {
+			deps = append(deps, models.Dependency{ID: d.ID, DiscoveredAccountID: *d.DiscoveredAccountID, Type: d.Type, Name: d.Name, Machine: d.Machine})
 		}
 	}
 	return deps, nil

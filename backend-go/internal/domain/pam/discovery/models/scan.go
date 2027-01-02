@@ -274,3 +274,33 @@ func (s *Source) ProjectID() string { return s.rec.ProjectID }
 
 // GatewayPoolID is the pool the source scans through, when it has one.
 func (s *Source) GatewayPoolID() *uuid.UUID { return s.rec.GatewayPoolID }
+
+// SealedAccount is a discovered account with its details already encrypted under the project key.
+type SealedAccount struct {
+	AccountType      string
+	Name             string
+	Fingerprint      string
+	EncryptedDetails []byte
+}
+
+// DependencyUpsert anchors a dependency to exactly one of a managed account or a staged discovered account.
+type DependencyUpsert struct {
+	ProjectID           string
+	Dependency          DiscoveredDependency
+	AccountID           *uuid.UUID
+	DiscoveredAccountID *uuid.UUID
+}
+
+// DependencyPruneScope limits a prune to one source's accounts on the machines its scan re-checked.
+type DependencyPruneScope struct {
+	ProjectID            string
+	AccountIDs           []uuid.UUID
+	DiscoveredAccountIDs []uuid.UUID
+	ScannedMachines      []string
+	KeepIDs              []uuid.UUID
+}
+
+// IsEmpty says whether the prune could not match any row.
+func (p DependencyPruneScope) IsEmpty() bool {
+	return len(p.ScannedMachines) == 0 || (len(p.AccountIDs) == 0 && len(p.DiscoveredAccountIDs) == 0)
+}
