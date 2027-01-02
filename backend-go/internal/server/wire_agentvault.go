@@ -48,7 +48,9 @@ func (m agentVaultMembership) AssertAgentVaultMember(ctx context.Context, actor 
 	return err
 }
 
-type agentVaultGrants struct{ grants *accesscontrolservice.ActorGrants }
+type agentVaultGrants struct {
+	grants *accesscontrolservice.ActorGrants
+}
 
 func (g agentVaultGrants) ProjectGrants(ctx context.Context, actor accesscontrol.Actor, orgID uuid.UUID, projectID string) (accesscontrol.ActorGrants, error) {
 	return g.grants.GetCachedProjectGrants(ctx, actor, orgID, projectID)

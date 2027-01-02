@@ -21,7 +21,9 @@ import (
 
 type membership struct{ err error }
 
-func (m membership) AssertAgentVaultMember(context.Context, *auth.Identity, string) error { return m.err }
+func (m membership) AssertAgentVaultMember(context.Context, *auth.Identity, string) error {
+	return m.err
+}
 
 type grants struct{ held accesscontrol.ActorGrants }
 
