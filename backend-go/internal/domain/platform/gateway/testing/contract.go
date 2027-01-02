@@ -279,11 +279,11 @@ func RunGatewayStoreContract(t *testing.T, s store.Gateways, fx Fixtures) {
 		if err != nil || len(list) != 2 || list[0].Identity != nil {
 			t.Fatalf("ListByOrg: %+v %v", list, err)
 		}
-		byIDs, err := s.ListByIDs(ctx, root, []string{a.ID(), uuid.NewString(), "not-a-uuid"})
+		byIDs, err := s.ListByIDs(ctx, root, []string{a.ID(), uuid.NewString(), "not-a-uuid"}, pgtx.Replica)
 		if err != nil || len(byIDs) != 1 || byIDs[0].ID() != a.ID() {
 			t.Fatalf("ListByIDs: %+v %v", byIDs, err)
 		}
-		if none, err := s.ListByIDs(ctx, fx.NewOrg(t), []string{b.ID()}); err != nil || len(none) != 0 {
+		if none, err := s.ListByIDs(ctx, fx.NewOrg(t), []string{b.ID()}, pgtx.Primary); err != nil || len(none) != 0 {
 			t.Fatalf("ListByIDs must scope to the org: %+v %v", none, err)
 		}
 		for _, org := range []string{root, sub} {

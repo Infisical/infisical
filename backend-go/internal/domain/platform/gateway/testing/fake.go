@@ -204,7 +204,7 @@ func (f *fakeGateways) ListByOrg(_ context.Context, orgID string) ([]store.Gatew
 	return items, nil
 }
 
-func (f *fakeGateways) ListByIDs(_ context.Context, orgID string, ids []string) ([]*models.Gateway, error) {
+func (f *fakeGateways) ListByIDs(_ context.Context, orgID string, ids []string, _ pgtx.ReadFrom) ([]*models.Gateway, error) {
 	return f.all(func(g models.GatewayRecord) bool { return g.OrgID == orgID && slices.Contains(ids, g.ID) }), nil
 }
 

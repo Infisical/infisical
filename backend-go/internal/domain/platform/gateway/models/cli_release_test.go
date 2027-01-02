@@ -69,3 +69,29 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+func TestOldestAndNewestRelease(t *testing.T) {
+	text := func(s *string) string {
+		if s == nil {
+			return "<nil>"
+		}
+		return *s
+	}
+	cases := []struct {
+		name           string
+		versions       []string
+		oldest, newest string
+	}{
+		{"orders by release number, not text", []string{"0.43.131", "0.45.14-devel", "0.43.9"}, "0.43.9", "0.45.14-devel"},
+		{"skips versions that are not a release number", []string{"devel", "1.2", "1..3", "0.43.131"}, "0.43.131", "0.43.131"},
+		{"reports nothing when no release was reported", []string{"devel"}, "<nil>", "<nil>"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			oldest, newest := OldestAndNewestRelease(tc.versions)
+			if text(oldest) != tc.oldest || text(newest) != tc.newest {
+				t.Fatalf("got %s..%s, want %s..%s", text(oldest), text(newest), tc.oldest, tc.newest)
+			}
+		})
+	}
+}

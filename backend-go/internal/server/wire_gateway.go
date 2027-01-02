@@ -24,6 +24,10 @@ import (
 	"github.com/infisical/gocasl"
 )
 
+// gatewayReadServiceName is what other domains resolve to read gateways, pools and relays:
+// Resolve[*gatewayservice.ReadService](w, gatewayReadServiceName).
+const gatewayReadServiceName = "platform/gateway/read"
+
 func init() {
 	var pools *gatewayhandler.PoolHandler
 	var gatewaysV2 *gatewayhandler.GatewayV2Handler
@@ -31,6 +35,11 @@ func init() {
 		Name: "platform/gateway",
 		Build: func(ctx context.Context, w *Wiring) error {
 			conn := pgtx.PoolConn(w.Infra.DB)
+			Provide(w, gatewayReadServiceName, gatewayservice.NewReadService(ctx, w.Logger, &gatewayservice.ReadDeps{
+				Gateways: gatewaystore.NewPostgresGateways(conn),
+				Pools:    gatewaystore.NewPostgresPools(conn),
+				Relays:   gatewaystore.NewPostgresRelays(conn),
+			}))
 			poolService := gatewayservice.NewPoolService(ctx, w.Logger, &gatewayservice.PoolDeps{
 				Pools:      gatewaystore.NewPostgresPools(conn),
 				Gateways:   gatewaystore.NewPostgresGateways(conn),

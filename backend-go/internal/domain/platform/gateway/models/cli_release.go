@@ -3,6 +3,7 @@ package models
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -102,4 +103,26 @@ func (g *Gateway) RecommendedCLIVersion(releases []CLIRelease, now time.Time) *s
 		return &latest.Version
 	}
 	return nil
+}
+
+// OldestAndNewestRelease picks the oldest and newest of the versions gateways reported, by
+// release order. A reported version may carry a build suffix ("0.43.131-devel"), which is kept
+// in the result and ignored for the ordering; a version with no release number ("devel") is
+// skipped. Both are nil when no version has a release number.
+func OldestAndNewestRelease(versions []string) (oldest, newest *string) {
+	var oldestRelease, newestRelease cliVersion
+	for _, version := range versions {
+		base, _, _ := strings.Cut(version, "-")
+		release, ok := parseReleaseVersion(base)
+		if !ok {
+			continue
+		}
+		if oldest == nil || release.compare(oldestRelease) < 0 {
+			oldest, oldestRelease = &version, release
+		}
+		if newest == nil || release.compare(newestRelease) >= 0 {
+			newest, newestRelease = &version, release
+		}
+	}
+	return oldest, newest
 }

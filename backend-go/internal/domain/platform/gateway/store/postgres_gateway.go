@@ -179,7 +179,7 @@ func (s *postgresGateways) ListByOrg(ctx context.Context, orgID string) ([]Gatew
 	return items, nil
 }
 
-func (s *postgresGateways) ListByIDs(ctx context.Context, orgID string, ids []string) ([]*models.Gateway, error) {
+func (s *postgresGateways) ListByIDs(ctx context.Context, orgID string, ids []string, from pgtx.ReadFrom) ([]*models.Gateway, error) {
 	valid := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if isUUID(id) {
@@ -189,7 +189,7 @@ func (s *postgresGateways) ListByIDs(ctx context.Context, orgID string, ids []st
 	if !isUUID(orgID) || len(valid) == 0 {
 		return []*models.Gateway{}, nil
 	}
-	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+gatewayColumns+` FROM gateways_v2 g
+	rows, err := s.conn.Reader(from).Query(ctx, `SELECT `+gatewayColumns+` FROM gateways_v2 g
 		WHERE g."orgId" = @orgId AND g.id = ANY(@ids::uuid[])`, pgx.NamedArgs{"orgId": orgID, "ids": valid})
 	gateways, err := manyGateways(rows, err)
 	if err != nil {

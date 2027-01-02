@@ -98,7 +98,7 @@ type Gateways interface {
 	// FindByIdentity matches any org when orgID is empty.
 	FindByIdentity(ctx context.Context, identityID, orgID string) (*models.Gateway, error)
 	ListByOrg(ctx context.Context, orgID string) ([]GatewayListItem, error)
-	ListByIDs(ctx context.Context, orgID string, ids []string) ([]*models.Gateway, error)
+	ListByIDs(ctx context.Context, orgID string, ids []string, from pgtx.ReadFrom) ([]*models.Gateway, error)
 	ListByRelay(ctx context.Context, relayID string) ([]*models.Gateway, error)
 	// CountInOrgTree counts on the primary: it guards the gateway limit inside the create transaction.
 	CountInOrgTree(ctx context.Context, orgID string) (int, error)

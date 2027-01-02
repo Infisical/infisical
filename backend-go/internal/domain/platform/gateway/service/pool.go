@@ -12,6 +12,7 @@ import (
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type PoolDeps struct {
@@ -287,7 +288,7 @@ func describeReviewers(ctx context.Context, gateways store.Gateways, orgID strin
 	}
 	gatewayNames := map[string]string{}
 	if len(gatewayIDs) > 0 {
-		found, err := gateways.ListByIDs(ctx, orgID, gatewayIDs)
+		found, err := gateways.ListByIDs(ctx, orgID, gatewayIDs, pgtx.Replica)
 		if err != nil {
 			return nil, err
 		}
