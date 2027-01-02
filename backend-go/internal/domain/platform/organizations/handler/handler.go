@@ -90,6 +90,11 @@ type organization struct {
 	SecretShareBrandConfig                json.RawMessage `json:"secretShareBrandConfig"`
 }
 
+// Organization is the OrganizationsSchema wire shape, for routes outside this domain that return one.
+type Organization = organization
+
+func ToOrganization(view models.View) Organization { return toOrganization(view) }
+
 func toOrganization(view models.View) organization {
 	org := organization(view)
 	if org.SecretShareBrandConfig == nil {

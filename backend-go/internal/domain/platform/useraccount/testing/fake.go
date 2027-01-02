@@ -4,6 +4,9 @@ package useraccounttest
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 	"github.com/infisical/api/internal/domain/platform/useraccount/store"
 	"slices"
 	"strings"
@@ -106,6 +109,20 @@ func (f *FakeStore) SaveAuthMethods(_ context.Context, user *models.User) (*mode
 			stored.HashedPassword = nil
 		}
 	})
+}
+
+func (f *FakeStore) Create(_ context.Context, user *models.User) (*models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := user.Record()
+	rec.ID = uuid.NewString()
+	rec.CreatedAt = time.Now().UTC()
+	rec.UpdatedAt = rec.CreatedAt
+	rec.AuthMethods = slices.Clone(rec.AuthMethods)
+	f.users[rec.ID] = rec
+	f.keys[rec.ID] = models.KeyMaterial{}
+	f.srp[rec.ID] = SrpState{}
+	return models.Restore(rec), nil
 }
 
 func (f *FakeStore) FindByUsername(_ context.Context, username string) (*models.User, error) {

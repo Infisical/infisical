@@ -120,6 +120,21 @@ func (s *postgres) FindByUsername(ctx context.Context, username string) (*models
 	return oneUser(rows, err, "Find user by username")
 }
 
+func (s *postgres) Create(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		INSERT INTO users AS u (email, username, "firstName", "lastName", "superAdmin", "isGhost", "isAccepted",
+			"authMethods", "isEmailVerified", "hashedPassword")
+		VALUES (@email, @username, @firstName, @lastName, @superAdmin, @isGhost, @isAccepted, @authMethods,
+			@isEmailVerified, @hashedPassword)
+		RETURNING `+userColumns, pgx.NamedArgs{
+		"email": rec.Email, "username": rec.Username, "firstName": rec.FirstName, "lastName": rec.LastName,
+		"superAdmin": rec.SuperAdmin, "isGhost": rec.IsGhost, "isAccepted": rec.IsAccepted, "authMethods": rec.AuthMethods,
+		"isEmailVerified": rec.IsEmailVerified, "hashedPassword": rec.HashedPassword,
+	})
+	return oneUser(rows, err, "Create user")
+}
+
 func (s *postgres) ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error) {
 	const operation = "List users by email"
 	rows, err := s.conn.Reader(from).Query(ctx, `SELECT `+userColumns+` FROM users u WHERE u.email = @email ORDER BY u."createdAt"`,

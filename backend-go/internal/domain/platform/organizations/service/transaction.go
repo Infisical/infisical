@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -11,11 +12,34 @@ import (
 )
 
 type Transaction struct {
-	runner pgtx.Runner[store.Store]
+	runner      pgtx.Runner[store.Store]
+	provisioner OrganizationProvisioner
 }
 
 func (s *Service) Within(tx *pgtx.Tx) *Transaction {
-	return &Transaction{runner: s.deps.Tx.Within(tx)}
+	return &Transaction{runner: s.deps.Tx.Within(tx), provisioner: s.deps.Provisioner}
+}
+
+// CreateOrganization creates a root organization administered by creatorID in the caller's
+// transaction; seat usage is synced once that transaction commits.
+func (t *Transaction) CreateOrganization(ctx context.Context, creatorID uuid.UUID, name string) (*models.View, error) {
+	org, err := models.NewRootOrganization(name, creatorID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	var view *models.View
+	err = t.runner.Run(ctx, func(ctx context.Context, st store.Store, tx *pgtx.Tx) error {
+		var err error
+		if view, err = st.Create(ctx, org); err != nil {
+			return err
+		}
+		if err := t.provisioner.Provision(ctx, tx, org.ID(), creatorID); err != nil {
+			return err
+		}
+		tx.AfterCommit(func(ctx context.Context) { t.provisioner.OrganizationCreated(ctx, org.ID()) })
+		return nil
+	})
+	return view, err
 }
 
 // LockAndCountBillableOrgActors counts the root tree, or the whole instance when orgID is nil.
