@@ -23,6 +23,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type adminAccess struct{}
@@ -57,17 +58,31 @@ func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event handle
 	return nil
 }
 
+type noApprovers struct{}
+
+func (noApprovers) RemoveSignerApprover(context.Context, *pgtx.Tx, string, uuid.UUID, models.MemberRef) error {
+	return nil
+}
+
+type telemetryRecorder struct{ events []handler.TelemetryEvent }
+
+func (r *telemetryRecorder) Record(_ context.Context, _ *auth.Identity, event handler.TelemetryEvent, _ map[string]any) {
+	r.events = append(r.events, event)
+}
+
 type harness struct {
-	mux    http.Handler
-	audit  *auditRecorder
-	store  *codesigningtest.FakeStore
-	signer models.Record
+	mux       http.Handler
+	audit     *auditRecorder
+	telemetry *telemetryRecorder
+	store     *codesigningtest.FakeStore
+	signer    models.Record
+	org       uuid.UUID
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	org := uuid.New()
-	h := &harness{audit: &auditRecorder{}, store: codesigningtest.NewFakeStore()}
+	h := &harness{audit: &auditRecorder{}, telemetry: &telemetryRecorder{}, store: codesigningtest.NewFakeStore()}
 	ttl, renew := 365, 14
 	h.signer = h.store.SeedSigner(models.Record{
 		ID: uuid.New(), ProjectID: "project-1", Name: "release-signer", Status: models.StatusActive, OwnerOrgID: org,
@@ -75,9 +90,11 @@ func newHarness(t *testing.T) *harness {
 		CreatedAt: time.Now().Add(-time.Hour), UpdatedAt: time.Now().Add(-time.Hour),
 	})
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
-		Store: h.store, Permission: adminAccess{}, Locker: freeLock{},
+		Store: h.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: h.store}, h.store.Snapshot),
+		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{},
 	})
 	actor := &auth.Identity{ActorID: uuid.New(), OrgID: org, Actor: auth.ActorTypeUser}
+	h.org = org
 	ew := httpx.NewErrorWriter(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	mux := chi.NewRouter()
 	r := route.NewRouter(mux, &route.Hooks{
@@ -90,7 +107,7 @@ func newHarness(t *testing.T) *harness {
 			}
 		},
 	}, nil)
-	r.Route("/api/v1/cert-manager/signers", handler.New(svc, fixedProject{"project-1"}, h.audit).Register)
+	r.Route("/api/v1/cert-manager/signers", handler.New(svc, fixedProject{"project-1"}, h.audit, h.telemetry).Register)
 	h.mux = mux
 	return h
 }

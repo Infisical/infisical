@@ -10,13 +10,13 @@ import (
 	"github.com/infisical/api/internal/domain/certificates/codesigning/models"
 	"github.com/infisical/api/internal/domain/certificates/codesigning/store"
 	codesigningtest "github.com/infisical/api/internal/domain/certificates/codesigning/testing"
+	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtest"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func TestPostgresStore_Contract(t *testing.T) {
-	db := pgtest.New(t)
-	codesigningtest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), codesigningtest.Fixtures{
+func postgresFixtures(db pg.DB) codesigningtest.Fixtures {
+	return codesigningtest.Fixtures{
 		NewProject: func(t *testing.T) (string, uuid.UUID) {
 			project := pgtest.NewProject(t, db)
 			var org uuid.UUID
@@ -46,5 +46,58 @@ func TestPostgresStore_Contract(t *testing.T) {
 			}
 			return op
 		},
+	}
+}
+
+func TestPostgresStore_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	codesigningtest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), postgresFixtures(db))
+}
+
+func TestPostgresStore_MemberContract(t *testing.T) {
+	db := pgtest.New(t)
+	exec := func(t *testing.T, sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Primary().Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codesigningtest.RunMemberStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), codesigningtest.MemberFixtures{
+		Fixtures: postgresFixtures(db),
+		NewPrincipal: func(t *testing.T, orgID uuid.UUID, projectID string, p codesigningtest.Principal) models.MemberRef {
+			ref := models.MemberRef{Kind: p.Kind, ID: uuid.New()}
+			column := `"actorGroupId"`
+			switch p.Kind {
+			case models.MemberUser:
+				username := p.Username
+				if username == "" {
+					username = ref.ID.String() + "@example.com"
+				}
+				exec(t, `INSERT INTO users (id, email, username) VALUES ($1, $2, $2)`, ref.ID, username)
+				column = `"actorUserId"`
+			case models.MemberIdentity:
+				exec(t, `INSERT INTO identities (id, name, "orgId") VALUES ($1, 'identity', $2)`, ref.ID, orgID)
+				column = `"actorIdentityId"`
+			case models.MemberGroup:
+				exec(t, `INSERT INTO groups (id, "orgId", name, slug) VALUES ($1, $2, 'group', $3)`, ref.ID, orgID, "group-"+ref.ID.String())
+			}
+			if p.OrgActive != nil {
+				exec(t, `INSERT INTO memberships (scope, "scopeOrgId", `+column+`, "isActive") VALUES ('organization', $1, $2, $3)`,
+					orgID, ref.ID, *p.OrgActive)
+			}
+			if p.InProject {
+				exec(t, `INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", `+column+`) VALUES ('project', $1, $2, $3)`,
+					orgID, projectID, ref.ID)
+			}
+			return ref
+		},
+		AddToGroup: func(t *testing.T, kind models.MemberKind, groupID, memberID uuid.UUID) {
+			if kind == models.MemberIdentity {
+				exec(t, `INSERT INTO identity_group_membership ("identityId", "groupId") VALUES ($1, $2)`, memberID, groupID)
+				return
+			}
+			exec(t, `INSERT INTO user_group_membership ("userId", "groupId") VALUES ($1, $2)`, memberID, groupID)
+		},
+		Tx: pgtx.NewRunner(db, func(c pgtx.Conn) store.Store { return store.NewPostgres(c) }),
 	})
 }

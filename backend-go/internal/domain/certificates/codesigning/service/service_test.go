@@ -15,6 +15,7 @@ import (
 	codesigningtest "github.com/infisical/api/internal/domain/certificates/codesigning/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type fakePermission struct {
@@ -47,8 +48,9 @@ var now = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 type env struct {
 	store *codesigningtest.FakeStore
 	perm  *fakePermission
-	svc   *service.Service
-	actor *auth.Identity
+	svc       *service.Service
+	actor     *auth.Identity
+	approvers *fakeApprovers
 }
 
 func newEnv(t *testing.T, role models.Role) *env {
@@ -58,16 +60,16 @@ func newEnv(t *testing.T, role models.Role) *env {
 		perm:  &fakePermission{access: roleAccess(role)},
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New(), AuthMode: auth.AuthModeJWT},
 	}
-	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
-		Store: e.store, Permission: e.perm, Locker: fakeLocker{}, Now: func() time.Time { return now },
-	})
+	e.approvers = &fakeApprovers{}
+	e.withLocker(t, fakeLocker{})
 	return e
 }
 
 func (e *env) withLocker(t *testing.T, locker service.Locker) {
 	t.Helper()
 	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
-		Store: e.store, Permission: e.perm, Locker: locker, Now: func() time.Time { return now },
+		Store: e.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: e.store}, e.store.Snapshot),
+		Permission: e.perm, Locker: locker, Approvers: e.approvers, Now: func() time.Time { return now },
 	})
 }
 

@@ -43,20 +43,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/{signerId}/requests", "requestToSign", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/requests/pre-approve", "preApproveSigning", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/requests/{requestId}/revoke", "revokeSignerRequest", route.WriteLimit, readModes, false},
-	{http.MethodGet, "/{signerId}/users", "listSignerUserMembers", route.ReadLimit, readModes, false},
-	{http.MethodPost, "/{signerId}/users", "addSignerUserMembers", route.WriteLimit, writeModes, false},
-	{http.MethodPatch, "/{signerId}/users/{userId}", "updateSignerUserRole", route.WriteLimit, writeModes, false},
-	{http.MethodDelete, "/{signerId}/users/{userId}", "removeSignerUserMember", route.WriteLimit, writeModes, false},
-	{http.MethodGet, "/{signerId}/effective-users", "listSignerEffectiveUserMembers", route.ReadLimit, readModes, false},
-	{http.MethodGet, "/{signerId}/identities", "listSignerIdentityMembers", route.ReadLimit, readModes, false},
-	{http.MethodPost, "/{signerId}/identities", "addSignerIdentityMember", route.WriteLimit, writeModes, false},
-	{http.MethodPatch, "/{signerId}/identities/{identityId}", "updateSignerIdentityRole", route.WriteLimit, writeModes, false},
-	{http.MethodDelete, "/{signerId}/identities/{identityId}", "removeSignerIdentityMember", route.WriteLimit, writeModes, false},
-	{http.MethodGet, "/{signerId}/effective-identities", "listSignerEffectiveIdentityMembers", route.ReadLimit, readModes, false},
-	{http.MethodGet, "/{signerId}/groups", "listSignerGroupMembers", route.ReadLimit, readModes, false},
-	{http.MethodPost, "/{signerId}/groups", "addSignerGroupMember", route.WriteLimit, writeModes, false},
-	{http.MethodPatch, "/{signerId}/groups/{groupId}", "updateSignerGroupRole", route.WriteLimit, writeModes, false},
-	{http.MethodDelete, "/{signerId}/groups/{groupId}", "removeSignerGroupMember", route.WriteLimit, writeModes, false},
 }
 
 func (h *Handler) registerNotImplemented(r *route.Router) {

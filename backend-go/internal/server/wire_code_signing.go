@@ -14,6 +14,11 @@ import (
 	csservice "github.com/infisical/api/internal/domain/certificates/codesigning/service"
 	csstore "github.com/infisical/api/internal/domain/certificates/codesigning/store"
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	approvalsmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
+	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
+	approvalsstore "github.com/infisical/api/internal/domain/platform/approvals/store"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
@@ -32,13 +37,17 @@ func init() {
 			conn := pgtx.PoolConn(db)
 			svc := csservice.New(ctx, w.Logger, &csservice.Deps{
 				Store: csstore.NewPostgres(conn),
+				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) csservice.Stores {
+					return csservice.Stores{Signers: csstore.NewPostgres(c)}
+				}),
+				Approvers: signerApprovers{w: w},
 				Permission: signerPermission{
 					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
 				},
 				Locker: signerLocker{keys: w.Infra.KeyStore, logger: w.Logger},
 			})
 			Provide(w, "certificates/codesigning", svc)
-			handler = cshandler.New(svc, certManagerActiveProject{db}, signerAudit{w.Services.Platform.AuditLog})
+			handler = cshandler.New(svc, certManagerActiveProject{db}, signerAudit{w.Services.Platform.AuditLog}, signerTelemetry{w: w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -216,8 +225,64 @@ func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event csh
 	case cshandler.AuditGetOperation:
 		ev.Type = auditlog.EventTypeGetPkiSigningOperation
 		ev.Metadata = auditlog.GetPkiSigningOperationEventMetadata{SignerID: id, SignerName: event.Name, OperationID: event.OperationID.String()}
+	case cshandler.AuditAddMember:
+		ev.Type = auditlog.EventTypeAddPkiSignerMember
+		ev.Metadata = addSignerMemberMetadata(id, event.Member)
+	case cshandler.AuditUpdateMember:
+		ev.Type = auditlog.EventTypeUpdatePkiSignerMember
+		ev.Metadata = auditlog.UpdatePkiSignerMemberEventMetadata{
+			SignerID: id, Kind: string(event.Member.Kind), MemberID: event.Member.MemberID.String(), Role: event.Member.Role,
+		}
+	case cshandler.AuditRemoveMember:
+		ev.Type = auditlog.EventTypeRemovePkiSignerMember
+		ev.Metadata = auditlog.RemovePkiSignerMemberEventMetadata{
+			SignerID: id, Kind: string(event.Member.Kind), MemberID: event.Member.MemberID.String(),
+		}
 	default:
 		return errutil.InternalServer("Failed to record the audit log").WithErrf("signerAudit.Record: unknown event %q", event.Type)
 	}
 	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
+}
+
+func addSignerMemberMetadata(signerID string, member cshandler.MemberAudit) auditlog.AddPkiSignerMemberEventMetadata {
+	role := member.Role
+	meta := auditlog.AddPkiSignerMemberEventMetadata{SignerID: signerID, Kind: string(member.Kind), Role: &role}
+	memberID := member.MemberID.String()
+	switch member.Kind {
+	case csmodels.MemberUser:
+		meta.Added, meta.UserIDs = member.Added, member.UserIDs
+	case csmodels.MemberIdentity:
+		meta.IdentityID = &memberID
+	case csmodels.MemberGroup:
+		meta.GroupID = &memberID
+	}
+	return meta
+}
+
+// signerApprovers drops a signer member from the steps of the signer's approval policy, in the membership
+// transaction.
+type signerApprovers struct{ w *Wiring }
+
+func (a signerApprovers) RemoveSignerApprover(ctx context.Context, tx *pgtx.Tx, projectID string, signerID uuid.UUID, member csmodels.MemberRef) error {
+	scopeType, scopeID, memberID := string(approvalsmodels.PolicyScopeSigner), signerID.String(), member.ID.String()
+	filter := approvalsstore.ApproverSubjectFilter{ProjectID: projectID, ScopeType: &scopeType, ScopeID: &scopeID}
+	if member.Kind == csmodels.MemberGroup {
+		filter.GroupID = &memberID
+	} else {
+		filter.UserID = &memberID
+	}
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").RemoveApprover(ctx, tx, filter)
+}
+
+type signerTelemetry struct{ w *Wiring }
+
+func (t signerTelemetry) Record(ctx context.Context, actor *auth.Identity, event cshandler.TelemetryEvent, properties map[string]any) {
+	distinctID := telemetryservice.DistinctID(actor)
+	if actor.Actor == auth.ActorTypeUser && actor.Username != "" {
+		distinctID = actor.Username
+	}
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.Event(event), DistinctID: distinctID,
+		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
+	})
 }

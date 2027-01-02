@@ -14,6 +14,7 @@ import (
 	"github.com/infisical/api/internal/domain/certificates/codesigning/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // Permission reads what the actor holds on a signer and on the signer's project.
@@ -32,10 +33,17 @@ type Locker interface {
 	LockSigner(ctx context.Context, signerID uuid.UUID) (unlock func(context.Context), ok bool, err error)
 }
 
+// Stores are the stores a use case writes in one transaction.
+type Stores struct {
+	Signers store.Store
+}
+
 type Deps struct {
 	Store      store.Store
+	Tx         pgtx.Runner[Stores]
 	Permission Permission
 	Locker     Locker
+	Approvers  Approvers
 	Now        func() time.Time
 }
 

@@ -39,6 +39,7 @@ type OperationQuery struct {
 // Store reads and writes pki_signers and reads the signer's operations, requests and revocations.
 // Lookups return (nil, nil) when the row does not exist.
 type Store interface {
+	MemberStore
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Signer, error)
 	FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail, error)
 	List(ctx context.Context, projectID string, q *ListQuery) ([]models.ListItem, error)

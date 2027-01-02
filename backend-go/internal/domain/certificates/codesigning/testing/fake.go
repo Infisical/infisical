@@ -23,6 +23,7 @@ type FakeStore struct {
 	requests     map[uuid.UUID]models.IssuanceRequest
 	revocations  map[uuid.UUID]models.Revocation
 	operations   []models.Operation
+	dir          fakeDirectory
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -33,6 +34,7 @@ func NewFakeStore() *FakeStore {
 		certificates: map[uuid.UUID]models.CertificateDetail{},
 		requests:     map[uuid.UUID]models.IssuanceRequest{},
 		revocations:  map[uuid.UUID]models.Revocation{},
+		dir:          newFakeDirectory(),
 	}
 }
 

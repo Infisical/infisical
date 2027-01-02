@@ -39,6 +39,9 @@ const (
 	AuditDisableSigner  AuditEventType = "disable-pki-signer"
 	AuditListOperations AuditEventType = "get-pki-signing-operations"
 	AuditGetOperation   AuditEventType = "get-pki-signing-operation"
+	AuditAddMember      AuditEventType = "add-pki-signer-member"
+	AuditUpdateMember   AuditEventType = "update-pki-signer-member"
+	AuditRemoveMember   AuditEventType = "remove-pki-signer-member"
 )
 
 // AuditEvent is one signer audit log entry. Only the fields of its Type are recorded.
@@ -51,21 +54,46 @@ type AuditEvent struct {
 	Offset      int
 	Limit       int
 	OperationID uuid.UUID
+	Member      MemberAudit
+}
+
+// MemberAudit is what a signer membership event records. Added and UserIDs are set only for a bulk user add.
+type MemberAudit struct {
+	Kind     models.MemberKind
+	MemberID uuid.UUID
+	Role     string
+	Added    *int
+	UserIDs  []string
 }
 
 type AuditLog interface {
 	Record(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 }
 
-type Handler struct {
-	svc      *service.Service
-	projects ActiveProject
-	audit    AuditLog
-	now      func() time.Time
+// TelemetryEvent names a product analytics event the signer routes send.
+type TelemetryEvent string
+
+const (
+	TelemetryMemberAdded   TelemetryEvent = "Signer Member Added"
+	TelemetryMemberUpdated TelemetryEvent = "Signer Member Updated"
+	TelemetryMemberRemoved TelemetryEvent = "Signer Member Removed"
+)
+
+// Telemetry sends product analytics events. Sending never fails the request.
+type Telemetry interface {
+	Record(ctx context.Context, actor *auth.Identity, event TelemetryEvent, properties map[string]any)
 }
 
-func New(svc *service.Service, projects ActiveProject, audit AuditLog) *Handler {
-	return &Handler{svc: svc, projects: projects, audit: audit, now: time.Now}
+type Handler struct {
+	svc       *service.Service
+	projects  ActiveProject
+	audit     AuditLog
+	telemetry Telemetry
+	now       func() time.Time
+}
+
+func New(svc *service.Service, projects ActiveProject, audit AuditLog, telemetry Telemetry) *Handler {
+	return &Handler{svc: svc, projects: projects, audit: audit, telemetry: telemetry, now: time.Now}
 }
 
 const activeProjectCookiePrefix = "infisical-cm-active-project-"
@@ -169,6 +197,7 @@ type operationRes struct {
 func (h *Handler) Register(r *route.Router) {
 	h.registerLifecycle(r)
 	h.registerOperations(r)
+	h.registerMembers(r)
 	h.registerNotImplemented(r)
 }
 
