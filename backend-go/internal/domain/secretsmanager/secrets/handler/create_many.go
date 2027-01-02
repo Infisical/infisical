@@ -85,7 +85,7 @@ func (h *Handler) registerCreateManyV3(r *route.Router) {
 // validateBatchSize mirrors limitSecretBatchSize plus the zod .min(1) on every batch body.
 func (h *Handler) validateBatchSize(n int) error {
 	if n < 1 {
-		return errutil.Invalid("Array must contain at least 1 element(s)", "secrets")
+		return errutil.Issues(errutil.TooSmall(errutil.SizeArray, 1, "Array must contain at least 1 element(s)", "secrets"))
 	}
 	if h.batchMax != nil && n > *h.batchMax {
 		return errutil.Invalid(fmt.Sprintf("A batch request can include at most %d secrets. Split the secrets into multiple requests.", *h.batchMax), "secrets")

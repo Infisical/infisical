@@ -253,7 +253,7 @@ func TestListV3_DefaultsAndProjectSlug(t *testing.T) {
 	assert.False(t, in.ExpandSecretReferences)
 	assert.False(t, in.IncludeImports)
 	assert.Equal(t, service.PersonalOverridesIncludeAll, in.PersonalOverrides)
-	assert.NotContains(t, out, "imports")
+	assert.Equal(t, []any{}, out["imports"])
 }
 
 func TestListV3_RejectsMissingEnvironment(t *testing.T) {

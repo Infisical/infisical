@@ -203,6 +203,8 @@ func (h *Handler) list(ctx context.Context, actor *auth.Identity, in *service.Li
 	if in.IncludeImports {
 		imports := toImports(result, in.ProjectID)
 		res.Imports = &imports
+	} else {
+		res.Imports = &[]SecretImport{}
 	}
 	h.recorder.Audit(ctx, actor, in.ProjectID, audit.EventTypeGetSecrets, map[string]any{
 		"environment": in.Environment, "secretPath": in.SecretPath, "numberOfSecrets": len(res.Secrets),

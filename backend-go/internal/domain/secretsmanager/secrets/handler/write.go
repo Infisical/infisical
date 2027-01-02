@@ -54,7 +54,7 @@ type writtenRes struct {
 
 type createFields struct {
 	SecretPath               *string          `json:"secretPath"`
-	SecretValue              *string          `json:"secretValue" validate:"required"`
+	SecretValue              *string          `json:"secretValue"`
 	SecretComment            string           `json:"secretComment"`
 	SecretMetadata           []map[string]any `json:"secretMetadata"`
 	TagIDs                   []uuid.UUID      `json:"tagIds"`
@@ -135,6 +135,9 @@ func (f *createFields) validate() error {
 }
 
 func (h *Handler) create(ctx context.Context, actor *auth.Identity, projectID, environment, secretName string, f *createFields) (*writtenRes, error) {
+	if f.SecretValue == nil {
+		return nil, errutil.Issues(errutil.Required("string", "secretValue"))
+	}
 	if err := f.validate(); err != nil {
 		return nil, err
 	}

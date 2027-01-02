@@ -74,7 +74,7 @@ func (h *Handler) registerDeleteManyV3(r *route.Router) {
 
 func (h *Handler) deleteMany(ctx context.Context, actor *auth.Identity, projectID string, body *deleteManyBody) (*modifiedManyRes, error) {
 	if len(body.Secrets) == 0 {
-		return nil, errutil.Invalid("Array must contain at least 1 element(s)", "secrets")
+		return nil, errutil.Issues(errutil.TooSmall(errutil.SizeArray, 1, "Array must contain at least 1 element(s)", "secrets"))
 	}
 	in := &service.DeleteManyInput{ProjectID: strings.TrimSpace(projectID), Environment: strings.TrimSpace(body.Environment), SecretPath: "/"}
 	if body.SecretPath != nil {

@@ -17,10 +17,10 @@ type getByIDReq struct {
 }
 
 func (h *Handler) registerGetByID(r *route.Router, path, operationID string, deprecated bool) {
-	route.Register(r, route.Route[getByIDReq, secretRes]{
+	route.Register(r, route.Route[getByIDReq, secretByIDRes]{
 		Method: http.MethodGet, Path: path, OperationID: operationID, Tags: []string{"Secrets"}, Deprecated: deprecated,
 		Summary: "Get secret by ID", RateLimit: route.SecretsLimit, Auth: noTokenModes,
-		Handler: func(ctx context.Context, req *getByIDReq) (*secretRes, error) {
+		Handler: func(ctx context.Context, req *getByIDReq) (*secretByIDRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -34,7 +34,21 @@ func (h *Handler) registerGetByID(r *route.Router, path, operationID string, dep
 			if err != nil {
 				return nil, err
 			}
-			return &secretRes{Secret: toSecretRaw(&secret.ProcessedSecret, secret.ProjectID)}, nil
+			res := &secretByIDRes{Secret: secretByID{SecretRaw: toSecretRaw(&secret.ProcessedSecret, secret.ProjectID)}}
+			if !deprecated {
+				res.Secret.SecretValueHidden = &res.Secret.SecretRaw.SecretValueHidden
+			}
+			return res, nil
 		},
 	})
+}
+
+type secretByIDRes struct {
+	Secret secretByID `json:"secret"`
+}
+
+// secretByID shadows SecretRaw.secretValueHidden: the v3 route's schema does not include it.
+type secretByID struct {
+	SecretRaw
+	SecretValueHidden *bool `json:"secretValueHidden,omitempty"`
 }
