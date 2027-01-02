@@ -247,6 +247,41 @@ func (f *FakeStore) Insert(_ context.Context, project *models.Project) (*models.
 	return models.Restore(rec), nil
 }
 
+func (f *FakeStore) FindVersion(_ context.Context, id string) (*models.Revision, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.projects[id]
+	if !ok {
+		return nil, nil
+	}
+	return &models.Revision{UpdatedAt: r.UpdatedAt, DeleteAfter: r.DeleteAfter}, nil
+}
+
+func (f *FakeStore) Update(_ context.Context, id string, u *models.Update) (*models.Project, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.projects[id]
+	if !ok || r.DeleteAfter != nil {
+		return nil, nil
+	}
+	now := time.Now()
+	if u.Slug != nil {
+		for _, other := range f.projects {
+			if other.ID == id || other.OrgID != r.OrgID || other.Slug != *u.Slug {
+				continue
+			}
+			if err := models.AssertSlugFree(*u.Slug, other.DeleteAfter, now); err != nil {
+				return nil, err
+			}
+			return nil, errutil.BadRequest(`Failed to update project. A project with the slug "%s" already exists in your organization. Please choose a different slug.`, *u.Slug)
+		}
+	}
+	p := models.Restore(r)
+	p.ApplyUpdate(u, now)
+	f.projects[id] = p.Record()
+	return p, nil
+}
+
 func (f *FakeStore) SoftDelete(_ context.Context, project *models.Project) (*models.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

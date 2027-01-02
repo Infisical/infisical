@@ -119,6 +119,14 @@ func (s *Service) FindIncludingDeleted(ctx context.Context, projectID string) (*
 	return s.store.FindIncludingDeleted(ctx, projectID)
 }
 
+func (s *Service) FindVersion(ctx context.Context, projectID string) (*models.Revision, error) {
+	return s.store.FindVersion(ctx, projectID)
+}
+
+func (s *Service) UpdateProject(ctx context.Context, projectID string, update *models.Update) (*models.Project, error) {
+	return s.store.Update(ctx, projectID, update)
+}
+
 // ListDeletedProjects lists every type when projectType is empty.
 func (s *Service) ListDeletedProjects(ctx context.Context, orgID uuid.UUID, projectType models.Type) ([]models.DeletedProject, error) {
 	return s.store.ListDeleted(ctx, orgID, projectType, time.Now())

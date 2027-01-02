@@ -79,7 +79,8 @@ func (s *postgres) FindBySlug(ctx context.Context, orgID uuid.UUID, slug string)
 }
 
 func (s *postgres) FindIncludingDeleted(ctx context.Context, projectID string) (*models.Project, error) {
-	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx,
+	// Deletion and restoration must see the latest lifecycle state.
+	rows, err := s.conn.Reader(pgtx.Primary).Query(ctx,
 		`SELECT `+columns+` FROM projects p WHERE p.id = @id`, pgx.NamedArgs{"id": projectID})
 	return one(rows, err, "projects.FindIncludingDeleted")
 }

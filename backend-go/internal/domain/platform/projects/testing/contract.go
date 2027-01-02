@@ -54,6 +54,38 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
 
+	t.Run("update preserves omitted fields and refuses a held slug without changing state", func(t *testing.T) {
+		org := fx.NewOrg(t)
+		p := insert(t, s, org, "Before", "before", models.TypeSecretManager)
+		insert(t, s, org, "Taken", "taken", models.TypeSecretManager)
+		name, slug, disable := "After", "taken", false
+		before, err := s.FindVersion(ctx, p.ID())
+		if err != nil || before == nil {
+			t.Fatalf("FindVersion: %v %v", before, err)
+		}
+		_, err = s.Update(ctx, p.ID(), &models.Update{Name: &name, Slug: &slug})
+		assertBadRequest(t, err)
+		unchanged, err := s.FindByID(ctx, p.ID())
+		if err != nil || unchanged == nil || unchanged.Name() != "Before" || unchanged.Slug() != "before" {
+			t.Fatalf("rejected update changed project: %v %v", unchanged, err)
+		}
+		updated, err := s.Update(ctx, p.ID(), &models.Update{Name: &name, SecretSharing: &disable})
+		if err != nil || updated == nil || updated.Name() != name || updated.Slug() != "before" || updated.Record().SecretSharing {
+			t.Fatalf("Update: %v %v", updated, err)
+		}
+		after, err := s.FindVersion(ctx, p.ID())
+		if err != nil || after == nil || !after.UpdatedAt.After(before.UpdatedAt) {
+			t.Fatalf("updated revision: %v %v", after, err)
+		}
+		missing := uuid.NewString()
+		if v, err := s.FindVersion(ctx, missing); v != nil || err != nil {
+			t.Fatalf("FindVersion missing: %v %v", v, err)
+		}
+		if v, err := s.Update(ctx, missing, &models.Update{}); v != nil || err != nil {
+			t.Fatalf("Update missing: %v %v", v, err)
+		}
+	})
+
 	t.Run("insert, find by id and slug, refuse a duplicate slug in the same org", func(t *testing.T) {
 		orgID := fx.NewOrg(t)
 		stored := insert(t, s, orgID, "Payments", "payments", models.TypeSecretManager)

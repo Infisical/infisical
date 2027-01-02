@@ -18,9 +18,12 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type Handler struct{ svc *service.Service }
+type Handler struct {
+	svc   *service.Service
+	audit Audit
+}
 
-func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+func New(svc *service.Service, audit Audit) *Handler { return &Handler{svc: svc, audit: audit} }
 
 // project is SanitizedProjectSchema.
 type project struct {
@@ -220,6 +223,7 @@ var searchNamePattern = regexp.MustCompile(`^[a-zA-Z0-9 -]*$`)
 // Register mounts the routes relative to /api/v1/projects. The static paths are registered
 // before /{projectId} reads them as an id.
 func (h *Handler) Register(r *route.Router) {
+	h.registerWrites(r)
 	tags := []string{"Projects"}
 
 	route.Register(r, route.Route[route.Empty, accessibleRes]{

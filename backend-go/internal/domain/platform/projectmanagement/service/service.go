@@ -84,6 +84,7 @@ type Environments interface {
 }
 
 type Deps struct {
+	Writes        *WriteDeps
 	Projects      Projects
 	OrgPermission OrgPermission
 	ProjectAccess ProjectAccess

@@ -2,17 +2,28 @@ package server
 
 import (
 	"context"
+	"errors"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accessservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
+	kmsstore "github.com/infisical/api/internal/domain/platform/kmscore/store"
+	license "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	pmhandler "github.com/infisical/api/internal/domain/platform/projectmanagement/handler"
 	pmservice "github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
 	projectsservice "github.com/infisical/api/internal/domain/platform/projects/service"
 	projectsstore "github.com/infisical/api/internal/domain/platform/projects/store"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -40,12 +51,313 @@ func init() {
 				ProjectAccess: projectAccess{w.Services.Platform.Permission},
 				Memberships:   projectMemberships{w.Infra.DB},
 				Environments:  projectEnvironments{w.Infra.DB},
+				Writes: &pmservice.WriteDeps{
+					Updates: projects, Deletion: projects, Projects: projects,
+					Permission: projectWritePermission{w}, Plan: projectWritePlan{w},
+					Division:  projectWriteQueries{pgtx.PoolConn(w.Infra.DB)},
+					Roles:     projectWriteQueries{pgtx.PoolConn(w.Infra.DB)},
+					Lock:      projectWriteLock{w.Infra.KeyStore},
+					Lifecycle: projectLifecycle{w},
+					Telemetry: projectTelemetry{w},
+					KMS: projectCreationKMS{
+						tx: pgtx.NewRunner(w.Infra.DB, kmsstore.NewPostgresKeys),
+					},
+					IsCloud: w.Infra.Config.IsCloud, InfraManagementEnabled: w.Infra.Config.InternalInfraManagementEnabled,
+					Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pmservice.Creation { return projectWriteQueries{c} }),
+				},
 			})
-			handler = pmhandler.New(management)
+			handler = pmhandler.New(management, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) { w.Router.Route("/api/v1/projects", handler.Register) },
 	})
+}
+
+// TODO(port): kms-core; resolve the key through the transaction-bound KMS summary API.
+type projectCreationKMS struct {
+	tx pgtx.Runner[kmsstore.KeyStore]
+}
+
+func (k projectCreationKMS) ValidateProjectKey(ctx context.Context, tx *pgtx.Tx, actor *auth.Identity, rawID string) (uuid.UUID, error) {
+	id, err := uuid.Parse(rawID)
+	if err != nil {
+		return uuid.Nil, errutil.NotFound("KMS with ID '%s' not found", rawID)
+	}
+	err = k.tx.Within(tx).Run(ctx, func(ctx context.Context, store kmsstore.KeyStore, _ *pgtx.Tx) error {
+		key, err := store.FindByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		if key == nil {
+			return errutil.NotFound("KMS with ID '%s' not found", rawID)
+		}
+		if key.OrgID != actor.OrgID {
+			return errutil.Forbidden("KMS does not belong in the organization")
+		}
+		if !key.IsExternal() {
+			return errutil.BadRequest("Only an external KMS key can be assigned to a project")
+		}
+		return nil
+	})
+	return id, err
+}
+
+type projectTelemetry struct{ w *Wiring }
+
+func (t projectTelemetry) ProjectCreated(ctx context.Context, actor *auth.Identity, project *projectmodels.Project) {
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.EventProjectCreated, DistinctID: telemetryservice.DistinctID(actor),
+		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName,
+		Properties: map[string]any{"orgId": project.OrgID().String(), "name": project.Name(), "projectType": project.Type()},
+	})
+}
+
+type projectWritePlan struct{ w *Wiring }
+
+func (p projectWritePlan) Plan(ctx context.Context, orgID uuid.UUID) *license.Plan {
+	return Resolve[*licenseservice.Service](p.w, licenseServiceName).GetPlan(ctx, orgID.String())
+}
+
+// TODO(port): projects; use the product-specific Projects Core permission resolver.
+type projectWritePermission struct{ w *Wiring }
+
+func (p projectWritePermission) CanCreate(ctx context.Context, actor *auth.Identity) (bool, error) {
+	org := projectOrgPermission{orgAuditLogRules{p.w.Services.Platform.Permission}}
+	if err := org.AssertMember(ctx, actor); err != nil {
+		return false, err
+	}
+	roles, err := org.rules.roles(ctx, actor)
+	if err != nil {
+		return false, err
+	}
+	if _, scoped := actor.DelegatedOAuthScopes(); scoped || (!orgRolesCan(roles, "create", "workspace") && !orgRolesCan(roles, "create", "project")) {
+		return false, errutil.Forbidden("You don't have permission to create a project")
+	}
+	return orgRolesCan(roles, "read", "kms"), nil
+}
+
+type projectWriteRules struct {
+	result *permission.GetProjectPermissionResult
+	admin  bool
+}
+
+func (p projectWriteRules) Assert(action, subject string, fields map[string]any) error {
+	return p.result.Permission.Rules.Assert(action, subject, fields)
+}
+
+func (p projectWriteRules) HasRole(slug string) bool { return p.result.HasRole(slug) }
+func (p projectWriteRules) HasBuiltInAdmin() bool    { return p.admin }
+
+func (p projectWritePermission) ProjectRules(ctx context.Context, actor *auth.Identity, id string) (pmservice.ProjectRules, error) {
+	result, err := p.w.Services.Platform.Permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ActorOrgID: actor.OrgID, ActorAuthMethod: actor.AuthMethod,
+		ProjectID: id, ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		var refusal *errutil.Error
+		if errors.As(err, &refusal) && strings.HasPrefix(refusal.Message, "You are not a member of this project") {
+			return nil, refusal.WithName("ProjectMembershipNotFound")
+		}
+		return nil, err
+	}
+	effective, err := auth.EffectiveActor(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	actorID, err := uuid.Parse(effective.ID)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := Resolve[*accessservice.ActorGrants](p.w, ActorGrantsServiceName).GetCachedProjectGrants(
+		ctx, accessmodels.Actor{Kind: accessmodels.ActorKind(effective.Kind), ID: actorID}, actor.OrgID, id)
+	if err != nil {
+		return nil, err
+	}
+	return projectWriteRules{result: result, admin: grants.HasActiveBuiltInRole("admin", time.Now())}, nil
+}
+
+type projectWriteLock struct{ keyStore keystore.KeyStore }
+
+func (l projectWriteLock) Lock(ctx context.Context, id string) (func(context.Context) error, error) {
+	lock, err := l.keyStore.AcquireLock(ctx, []string{keystore.PrefixProjectDeleteLock(id)}, 30*time.Second, &keystore.LockSettings{NoRetry: true})
+	if err != nil {
+		return nil, err
+	}
+	return lock.Release, nil
+}
+
+type projectWriteQueries struct{ conn pgtx.Conn }
+
+func (p projectWriteQueries) LockCreation(ctx context.Context, orgID uuid.UUID) error {
+	return p.conn.LockID(ctx, keystore.PgLockCreateProject(orgID.String()))
+}
+
+// TODO(port): access-control; add the creator through the transaction-bound membership service.
+func (p projectWriteQueries) AddCreator(ctx context.Context, project *projectmodels.Project, actor *auth.Identity) error {
+	var user, identity *uuid.UUID
+	switch actor.Actor {
+	case auth.ActorTypeUser:
+		user = &actor.ActorID
+	case auth.ActorTypeIdentity:
+		identity = &actor.ActorID
+	default:
+		return errutil.BadRequest("Invalid actor provided")
+	}
+	_, err := p.conn.Writer().Exec(ctx, `WITH member AS (
+		INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", "actorUserId", "actorIdentityId")
+		VALUES ('project', $1, $2, $3, $4) RETURNING id
+	) INSERT INTO membership_roles (role, "membershipId") SELECT 'admin', id FROM member`,
+		project.OrgID(), project.ID(), user, identity)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to assign project creator").WithErr(err)
+	}
+	return nil
+}
+
+// TODO(port): secrets; write project environments and root folders through their owning services.
+func (p projectWriteQueries) DefaultEnvironments(ctx context.Context, id string) ([]pmservice.Environment, error) {
+	rows, err := p.conn.Writer().Query(ctx, `WITH envs AS (
+		INSERT INTO project_environments (name, slug, "projectId", position)
+		VALUES ('Development', 'dev', $1, 1), ('Staging', 'staging', $1, 2), ('Production', 'prod', $1, 3)
+		RETURNING id, name, slug, position
+	), roots AS (INSERT INTO secret_folders (name, "envId", version) SELECT 'root', id, 1 FROM envs)
+	SELECT id, name, slug FROM envs ORDER BY position`, id)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to provision default environments").WithErr(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pmservice.Environment])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to provision default environments").WithErr(err)
+	}
+	return out, nil
+}
+
+func (p projectWriteQueries) CountProjects(ctx context.Context, orgID uuid.UUID, kind projectmodels.Type, tree bool) (int, error) {
+	var count int
+	err := p.conn.Reader(pgtx.Primary).QueryRow(ctx, `SELECT count(*) FROM projects
+		WHERE type = $2 AND "deleteAfter" IS NULL
+		  AND ("orgId" = $1 OR ($3 AND "orgId" IN (SELECT id FROM organizations WHERE "rootOrgId" = $1)))`, orgID, kind, tree).Scan(&count)
+	if err != nil {
+		return 0, errutil.DatabaseErr("Failed to count active projects").WithErr(err)
+	}
+	return count, nil
+}
+
+// TODO(port): app-connections; count connections through the transaction-bound app connections service.
+func (p projectWriteQueries) CountAppConnections(ctx context.Context, root uuid.UUID, projectID string) (used, adding int, err error) {
+	err = p.conn.Reader(pgtx.Primary).QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE p."deleteAfter" IS NULL), count(*) FILTER (WHERE c."projectId" = $2)
+		FROM app_connections c LEFT JOIN projects p ON p.id = c."projectId"
+		WHERE c."orgId" = $1 OR c."orgId" IN (SELECT id FROM organizations WHERE "rootOrgId" = $1)`,
+		root, projectID).Scan(&used, &adding)
+	if err != nil {
+		return 0, 0, errutil.DatabaseErr("Failed to count app connections").WithErr(err)
+	}
+	return used, adding, nil
+}
+
+// TODO(port): organizations; read the active Certificate Manager project and sharing setting from Organizations.
+func (p projectWriteQueries) DefaultCertProject(ctx context.Context, orgID uuid.UUID) (string, error) {
+	var id string
+	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT coalesce("defaultCertManagerProjectId", '') FROM organizations WHERE id = $1`, orgID).Scan(&id)
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to find active Certificate Manager project").WithErr(err)
+	}
+	return id, nil
+}
+
+func (p projectWriteQueries) SharedTargets(ctx context.Context, orgID uuid.UUID, id string) ([]string, error) {
+	rows, err := p.conn.Reader(pgtx.Primary).Query(ctx, `SELECT name FROM (
+		SELECT DISTINCT p.id, p.name FROM project_folder_grants g
+		JOIN secret_folders f ON f.id = g."sourceFolderId"
+		JOIN project_environments e ON e.id = f."envId"
+		JOIN projects p ON p.id = g."targetProjectId"
+		WHERE g."sourceProjectId" = $1 AND e."deleteAfter" IS NULL AND p."deleteAfter" IS NULL
+		  AND EXISTS (SELECT 1 FROM organizations WHERE id = $2 AND "allowCrossProjectSecretSharing")
+	) targets`, id, orgID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find projects shared with").WithErr(err)
+	}
+	targets, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find projects shared with").WithErr(err)
+	}
+	return targets, nil
+}
+
+// TODO(port): access-control; resolve the role through its owning service.
+func (p projectWriteQueries) FindRoleID(ctx context.Context, projectID, slug string) (string, error) {
+	var id string
+	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT id::text FROM roles WHERE "projectId" = $1 AND slug = $2`, projectID, slug).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to resolve project role").WithErr(err)
+	}
+	return id, nil
+}
+
+type projectLifecycle struct{ w *Wiring }
+
+// TODO(port): honey-tokens; revoke provider credentials before hiding the project.
+func (p projectLifecycle) BeforeDelete(ctx context.Context, id string) error {
+	var found bool
+	err := p.w.Infra.DB.Primary().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM honey_tokens WHERE "projectId" = $1 AND status <> 'revoked')`, id).Scan(&found)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to check project honey tokens").WithErr(err)
+	}
+	if found {
+		return errutil.NotImplemented("Project deletion with unrevoked honey tokens is not implemented")
+	}
+	return nil
+}
+
+// TODO(port): dynamic-secrets; requeue expired lease revocations before restoring.
+func (p projectLifecycle) BeforeRestore(ctx context.Context, project *projectmodels.Project, plan *license.Plan) error {
+	var found bool
+	err := p.w.Infra.DB.Primary().QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM dynamic_secret_leases l JOIN dynamic_secrets d ON d.id = l."dynamicSecretId"
+		JOIN secret_folders f ON f.id = d."folderId" JOIN project_environments e ON e.id = f."envId"
+		WHERE e."projectId" = $1 AND l."expireAt" <= now()
+	)`, project.ID()).Scan(&found)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to check expired project leases").WithErr(err)
+	}
+	if found {
+		return errutil.NotImplemented("Project restore with expired dynamic secret leases is not implemented")
+	}
+	return p.checkRestoreLimits(ctx, project, plan)
+}
+
+func (p projectLifecycle) checkRestoreLimits(ctx context.Context, project *projectmodels.Project, plan *license.Plan) error {
+	for _, limit := range []struct {
+		key            license.PlanLimit
+		table, message string
+	}{
+		{license.LimitHoneyTokens, "honey_tokens", "Failed to restore project due to honey token limit reached. Upgrade plan or revoke an existing honey token."},
+		{license.LimitSecretSyncs, "secret_syncs", "Failed to restore project due to secret sync limit reached. Upgrade plan or remove an existing secret sync."},
+	} {
+		if !plan.IsLimited(limit.key) {
+			continue
+		}
+		var used, adding int
+		err := p.w.Infra.DB.Primary().QueryRow(ctx, `SELECT
+			count(*) FILTER(WHERE p."deleteAfter" IS NULL), count(*) FILTER(WHERE p.id = $1)
+			FROM `+limit.table+` r JOIN projects p ON p.id = r."projectId" WHERE p."orgId" = $2`,
+			project.ID(), project.OrgID()).Scan(&used, &adding)
+		if err != nil {
+			return errutil.DatabaseErr("Failed to check restore limits").WithErr(err)
+		}
+		if adding > 0 && plan.Exceeds(limit.key, used, adding) {
+			return errutil.BadRequest("%s", limit.message)
+		}
+	}
+	return nil
+}
+
+func (p projectLifecycle) InvalidateProject(ctx context.Context, id string) error {
+	return (secretCache{db: p.w.Infra.DB, keyStore: p.w.Infra.KeyStore}).InvalidateProject(ctx, id)
 }
 
 type projectOrgPermission struct{ rules orgAuditLogRules }

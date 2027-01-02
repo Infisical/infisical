@@ -46,6 +46,8 @@ type Store interface {
 	// LockWorkspaceCount serialises workspace-limit checks of one org until the transaction ends.
 	LockWorkspaceCount(ctx context.Context, orgID uuid.UUID) error
 	Insert(ctx context.Context, project *models.Project) (*models.Project, error)
+	Update(ctx context.Context, projectID string, update *models.Update) (*models.Project, error)
+	FindVersion(ctx context.Context, projectID string) (*models.Revision, error)
 	SoftDelete(ctx context.Context, project *models.Project) (*models.Project, error)
 	Expire(ctx context.Context, project *models.Project) (*models.Project, error)
 	Restore(ctx context.Context, projectID string, now time.Time) (*models.Project, error)
