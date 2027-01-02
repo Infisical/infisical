@@ -54,7 +54,15 @@ func (w *world) ProjectDecrypter(_ context.Context, projectID string) (service.D
 	return projectCipher(projectID), nil
 }
 
-func (w *world) SharingAllowed(context.Context, uuid.UUID) (bool, error) { return w.sharing, nil }
+func (w *world) SharingAllowed(context.Context, uuid.UUID) (bool, error)    { return w.sharing, nil }
+func (w *world) PlanAllowsSharing(context.Context, uuid.UUID) (bool, error) { return w.plan, nil }
+func (w *world) ProjectOrgID(_ context.Context, projectID string) (*uuid.UUID, error) {
+	orgID, ok := w.orgs[projectID]
+	if !ok {
+		return nil, nil
+	}
+	return &orgID, nil
+}
 
 func (w *world) GrantedFolders(_ context.Context, target string, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
@@ -265,4 +273,44 @@ func TestListLeavesOutCrossProjectImportsWhenSharingIsDisabled(t *testing.T) {
 	require.Equal(t, []string{"/shared"}, f.paths(t))
 	f.w.sharing = true
 	require.Equal(t, []string{"/shared", "/"}, f.paths(t), "a revoked import is still listed")
+}
+
+func TestCreate_CrossProjectImport(t *testing.T) {
+	f := setup(t)
+	vault := &service.Environment{ID: uuid.New(), ProjectID: otherProjectID, Name: "Vault", Slug: "vault"}
+	f.w.envs["vault"] = vault
+	f.store.AddSource(store.SourceEnv{ID: vault.ID, Slug: vault.Slug, Name: vault.Name, ProjectID: otherProjectID})
+	source := f.folder("vault", "/")
+	in := service.CreateInput{
+		ProjectID: projectID, Environment: "dev", Path: "/app",
+		SourceProjectID: otherProjectID, SourceEnvironment: "vault", SourcePath: "/",
+	}
+	refused := func(want int, msg string) {
+		t.Helper()
+		_, err := f.svc.Create(t.Context(), actor, in)
+		require.Equal(t, want, status(t, err))
+		require.ErrorContains(t, err, msg)
+		require.Empty(t, f.paths(t))
+	}
+
+	refused(http.StatusForbidden, "Cross-project secret sharing is not enabled for this organization")
+	f.w.plan = true
+	refused(http.StatusForbidden, "Cross-project secret sharing is not enabled for this organization")
+	f.w.sharing = true
+	refused(http.StatusNotFound, "Source project not found")
+	f.w.orgs = map[string]uuid.UUID{otherProjectID: uuid.New()}
+	refused(http.StatusNotFound, "Source project not found")
+	f.w.orgs[otherProjectID] = actor.OrgID
+	refused(http.StatusForbidden, "No project grant found allowing this cross-project import")
+	f.w.grants[source.ID] = true
+	f.w.denied["describe"] = true
+
+	in.IsReplication = true
+	refused(http.StatusBadRequest, "Replication is not supported for cross-project imports")
+	in.IsReplication = false
+
+	created, err := f.svc.Create(t.Context(), actor, in)
+	require.NoError(t, err, "the source project's grant replaces the describe check")
+	require.Equal(t, "vault", created.Source.Slug)
+	require.Equal(t, []string{"/"}, f.paths(t))
 }

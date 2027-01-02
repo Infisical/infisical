@@ -32,6 +32,8 @@ type world struct {
 	secrets    map[uuid.UUID][]service.SharedSecret
 	grants     map[uuid.UUID]bool
 	sharing    bool
+	plan       bool
+	orgs       map[string]uuid.UUID
 	sizeKey    string
 	reported   int
 	charged    int
@@ -190,7 +192,7 @@ func TestCreate_RejectionsLeaveImportsUnchanged(t *testing.T) {
 		"forbidden":      {in: service.CreateInput{SourceEnvironment: "prod", SourcePath: "/shared"}, before: func() { f.w.denied[service.ActionCreate] = true }, status: http.StatusForbidden},
 		"describe":       {in: service.CreateInput{SourceEnvironment: "prod", SourcePath: "/shared"}, before: func() { f.w.denied["describe"] = true }, status: http.StatusForbidden},
 		"replication":    {in: service.CreateInput{SourceEnvironment: "prod", SourcePath: "/shared", IsReplication: true}, status: http.StatusNotImplemented},
-		"cross project":  {in: service.CreateInput{SourceProjectID: "other", SourceEnvironment: "prod", SourcePath: "/shared"}, status: http.StatusNotImplemented},
+		"cross project":  {in: service.CreateInput{SourceProjectID: otherProjectID, SourceEnvironment: "prod", SourcePath: "/shared"}, status: http.StatusForbidden},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

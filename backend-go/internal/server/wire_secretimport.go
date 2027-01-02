@@ -64,7 +64,7 @@ func init() {
 				SourceFolders: importSourceFolders{foldersstore.NewPostgres(pgtx.PoolConn(db))},
 				Secrets:       importSecrets{db},
 				Ciphers:       importCiphers{w},
-				CrossProject:  importCrossProject{db},
+				CrossProject:  importCrossProject{db: db, w: w},
 				ReadLimits:    importReadLimits{w},
 			})
 			handler = importshandler.New(svc, folderAudit{w.Services.Platform.AuditLog})
@@ -471,7 +471,26 @@ func (c importCiphers) ProjectDecrypter(ctx context.Context, projectID string) (
 }
 
 // TODO(port): organization, project-folder-grants — replace with their services once they expose these reads.
-type importCrossProject struct{ db pg.DB }
+type importCrossProject struct {
+	db pg.DB
+	w  *Wiring
+}
+
+func (c importCrossProject) PlanAllowsSharing(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	return Resolve[*licenseservice.Service](c.w, licenseServiceName).GetPlan(ctx, orgID.String()).Has(licensemodels.FeatureCrossProjectSecretSharing), nil
+}
+
+func (c importCrossProject) ProjectOrgID(ctx context.Context, projectID string) (*uuid.UUID, error) {
+	var orgID uuid.UUID
+	err := c.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = @id`, pgx.NamedArgs{"id": projectID}).Scan(&orgID)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("importCrossProject.ProjectOrgID: %w", err)
+	}
+	return &orgID, nil
+}
 
 func (c importCrossProject) SharingAllowed(ctx context.Context, orgID uuid.UUID) (bool, error) {
 	var allowed bool

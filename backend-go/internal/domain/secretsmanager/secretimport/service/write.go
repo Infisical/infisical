@@ -27,13 +27,20 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
-	if in.SourceProjectID != "" && in.SourceProjectID != in.ProjectID {
-		return nil, errutil.NotImplemented("Importing secrets from another project is not implemented yet")
-	}
-	if err := assertDescribe(ability, in.SourceEnvironment, in.SourcePath); err != nil {
+	sourceProjectID := in.ProjectID
+	crossProject := in.SourceProjectID != "" && in.SourceProjectID != in.ProjectID
+	if crossProject {
+		sourceProjectID = in.SourceProjectID
+		if err := s.assertCrossProjectImportAllowed(ctx, actor.OrgID, in); err != nil {
+			return nil, err
+		}
+	} else if err := assertDescribe(ability, in.SourceEnvironment, in.SourcePath); err != nil {
 		return nil, err
 	}
 	if in.IsReplication {
+		if crossProject {
+			return nil, errutil.BadRequest("Replication is not supported for cross-project imports")
+		}
 		return nil, errutil.NotImplemented("Secret replication is not implemented yet")
 	}
 	if err := s.deps.Projects.AssertWritable(ctx, in.ProjectID); err != nil {
@@ -43,17 +50,17 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
-	source, err := s.deps.Environments.FindBySlug(ctx, in.ProjectID, in.SourceEnvironment)
+	source, err := s.deps.Environments.FindBySlug(ctx, sourceProjectID, in.SourceEnvironment)
 	if err != nil {
 		return nil, err
 	}
 	if source == nil {
 		return nil, errutil.NotFound("The requested entity is not found")
 	}
-	if source.ID == folder.Environment.ID && in.SourcePath == in.Path {
+	if !crossProject && source.ID == folder.Environment.ID && in.SourcePath == in.Path {
 		return nil, errutil.BadRequest("Cyclic import not allowed")
 	}
-	if err := s.assertNotCyclic(ctx, in.ProjectID, folder, in.Path, source, in.SourcePath); err != nil {
+	if err := s.assertNotCyclic(ctx, sourceProjectID, folder, in.Path, source, in.SourcePath); err != nil {
 		return nil, err
 	}
 	capacity, err := s.deps.Limits.ImportCapacity(ctx, actor.OrgID)
@@ -78,8 +85,10 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		}); err != nil {
 			return err
 		}
-		if err := assertDirectImportAllowed(ctx, st, in.ProjectID, in.Environment, folder.ID); err != nil {
-			return err
+		if !crossProject {
+			if err := assertDirectImportAllowed(ctx, st, in.ProjectID, in.Environment, folder.ID); err != nil {
+				return err
+			}
 		}
 		last, err := st.Imports.LastPosition(ctx, folder.ID)
 		if err != nil {
@@ -102,6 +111,44 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		return nil, err
 	}
 	return &Detailed{Import: created, Source: *source}, nil
+}
+
+// assertCrossProjectImportAllowed requires sharing on the plan and in the organization, a source project of
+// the same organization, and a grant sharing the source folder with the project.
+func (s *Service) assertCrossProjectImportAllowed(ctx context.Context, orgID uuid.UUID, in CreateInput) error {
+	planAllows, err := s.deps.CrossProject.PlanAllowsSharing(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	orgAllows, err := s.deps.CrossProject.SharingAllowed(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if !planAllows || !orgAllows {
+		return errutil.Forbidden("Cross-project secret sharing is not enabled for this organization")
+	}
+	sourceOrg, err := s.deps.CrossProject.ProjectOrgID(ctx, in.SourceProjectID)
+	if err != nil {
+		return err
+	}
+	if sourceOrg == nil || *sourceOrg != orgID {
+		return errutil.NotFound("Source project not found")
+	}
+	sourceFolder, err := s.deps.Folders.FindByPath(ctx, in.SourceProjectID, in.SourceEnvironment, in.SourcePath)
+	if err != nil {
+		return err
+	}
+	if sourceFolder == nil {
+		return errutil.NotFound("Source project not found")
+	}
+	granted, err := s.deps.CrossProject.GrantedFolders(ctx, in.ProjectID, []uuid.UUID{sourceFolder.ID})
+	if err != nil {
+		return err
+	}
+	if !granted[sourceFolder.ID] {
+		return errutil.Forbidden("No project grant found allowing this cross-project import")
+	}
+	return nil
 }
 
 type UpdateInput struct {

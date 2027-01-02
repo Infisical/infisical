@@ -62,7 +62,10 @@ type Ciphers interface {
 }
 
 type CrossProject interface {
+	PlanAllowsSharing(ctx context.Context, orgID uuid.UUID) (bool, error)
 	SharingAllowed(ctx context.Context, orgID uuid.UUID) (bool, error)
+	// ProjectOrgID is nil when the project does not exist.
+	ProjectOrgID(ctx context.Context, projectID string) (*uuid.UUID, error)
 	// GrantedFolders returns which of the source folders are shared with targetProjectID.
 	GrantedFolders(ctx context.Context, targetProjectID string, sourceFolderIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 }
