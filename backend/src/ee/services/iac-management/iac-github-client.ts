@@ -4,6 +4,7 @@ import { GitHubIacClient, TGitHubIacConnection } from "@app/domains/platform/app
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { request as httpRequest } from "@app/lib/config/request";
 import { BadRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const GITHUB_API_URL = "https://api.github.com";
@@ -195,10 +196,17 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
           if (own) return own;
           if (data.length < COMMENTS_PER_PAGE) return null;
         }
-        return null;
+        return "not-searched-fully" as const;
       };
       const { INF_APP_CONNECTION_GITHUB_IAC_APP_ID: appId } = await instanceConfigService.getOverridableEnv();
       const existing = await findOwnComment(appId);
+      if (existing === "not-searched-fully") {
+        // Creating a comment here would add one on every report, each past the pages the next search reads.
+        logger.warn(
+          `iac: the pull request has more than ${MAX_COMMENT_PAGES * COMMENTS_PER_PAGE} comments, so its plan comment was not written [repository=${repository}] [pullRequestNumber=${pullRequestNumber}]`
+        );
+        return;
+      }
       if (existing?.body === body) return;
       if (!existing && !isCreatedWhenMissing) return;
       await request(repository, "comment on the pull request", {
