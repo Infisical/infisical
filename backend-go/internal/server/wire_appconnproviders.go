@@ -12,6 +12,8 @@ import (
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 	providersstore "github.com/infisical/api/internal/domain/platform/appconnproviders/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -38,11 +40,14 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "platform/appconnproviders",
 		Build: func(ctx context.Context, w *Wiring) error {
+			conn := providersstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
+			permission := appConnectionConnectPermission{w.Services.Platform.Permission}
+			cipher := appConnectionCipher{w}
 			access := providersservice.NewAccess(ctx, w.Logger, &providersservice.AccessDeps{
-				Store:      providersstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Permission: appConnectionConnectPermission{w.Services.Platform.Permission},
+				Store:      conn,
+				Permission: permission,
 				Plan:       appConnectionPlan{w.Infra.License},
-				Cipher:     appConnectionCipher{w},
+				Cipher:     cipher,
 			})
 			Provide(w, AppConnectionAccess, access)
 			policy := URLEgressPolicy(w.Infra.Config, false)
@@ -58,6 +63,11 @@ func init() {
 			})
 			Provide(w, AppConnectionLookups, lookups)
 			handler = providershandler.New(lookups)
+			handler.SetCRUD(providersservice.NewCRUD(&providersservice.CRUDDeps{
+				Store: conn, Permission: permission, Cipher: cipher, Plan: appConnectionPlan{w.Infra.License}, Validator: lookups,
+				Limits: appConnectionLimits{w},
+				Tx:     pgtx.NewRunner(w.Infra.DB, providersstore.NewPostgres),
+			}), w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -66,48 +76,71 @@ func init() {
 	})
 }
 
+type appConnectionLimits struct{ w *Wiring }
+
+func (a appConnectionLimits) GetResourceLimits(ctx context.Context, orgID string) licensemodels.ResourceLimits {
+	return Resolve[*licenseservice.Service](a.w, licenseServiceName).GetResourceLimits(ctx, orgID)
+}
+
 // appConnectionConnectPermission checks Connect on one connection: a project connection answers to
 // its project's permissions, an organization connection to its organization's.
 type appConnectionConnectPermission struct{ permission *permission.Service }
 
 func (p appConnectionConnectPermission) AssertConnect(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, projectID *string) error {
 	fields := map[string]any{"connectionId": connectionID.String()}
+	scope, action := "", "connect"
 	if projectID != nil {
+		scope, action = *projectID, appConnectionActionConnect
+	}
+	ability, err := p.ScopeAbility(ctx, actor, scope)
+	if err != nil {
+		return err
+	}
+	return ability.Assert(action, appConnectionSubject, fields)
+}
+
+func (p appConnectionConnectPermission) ScopeAbility(ctx context.Context, actor *auth.Identity, projectID string) (providersservice.ConnectionAbility, error) {
+	if projectID != "" {
 		resolved, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
 			Actor:             actor.Actor,
 			ActorID:           actor.ActorID,
-			ProjectID:         *projectID,
+			ProjectID:         projectID,
 			ActorAuthMethod:   actor.AuthMethod,
 			ActorOrgID:        actor.OrgID,
 			ActionProjectType: permission.ActionProjectTypeAny,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return resolved.Permission.Rules.Assert(appConnectionActionConnect, appConnectionSubject, fields)
+		return resolved.Permission.Rules, nil
 	}
 
+	if actor.AuthMode == auth.AuthModeOAuth && actor.OAuthScopes != nil {
+		return nil, errutil.NotImplemented("App Connection organization permission for scoped OAuth tokens is not available").WithShownMessage()
+	}
 	// TODO(port): organizations. Replace with the org permission service, which also narrows a
 	// delegated OAuth token to what its scopes allow.
 	if actor.Actor != auth.ActorTypeUser && actor.Actor != auth.ActorTypeIdentity {
-		return errutil.BadRequest("Invalid actor provided").WithName("Get permission")
+		return nil, errutil.BadRequest("Invalid actor provided").WithName("Get permission")
 	}
 	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, actor.OrgID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !member {
-		return errutil.Forbidden(
+		return nil, errutil.Forbidden(
 			"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
 			actor.OrgID, actor.Actor)
 	}
-	connect := casl.Rule{Action: casl.StringList{appConnectionActionConnect}, Subject: casl.StringList{appConnectionSubject}}
 	var rules []casl.Rule
 	for _, grant := range grants {
 		switch {
-		// The built-in admin and member roles both hold Connect on every connection.
-		case grant.Role == "admin" || grant.Role == "member":
-			rules = append(rules, connect)
+		case grant.Role == "admin":
+			for _, action := range []string{"read", "create", "edit", "delete", "connect", "rotate-credentials"} {
+				rules = append(rules, casl.Rule{Action: casl.StringList{action}, Subject: casl.StringList{appConnectionSubject}})
+			}
+		case grant.Role == "member":
+			rules = append(rules, casl.Rule{Action: casl.StringList{"connect"}, Subject: casl.StringList{appConnectionSubject}})
 		case grant.Permissions != nil:
 			// Custom roles are stored as packed rules.
 			var packed []gocasl.PackedRule
@@ -128,9 +161,9 @@ func (p appConnectionConnectPermission) AssertConnect(ctx context.Context, actor
 	}
 	ability, err := casl.NewAbility(rules)
 	if err != nil {
-		return errutil.InternalServer("Failed to read organization permissions").WithErrf("appConnectionConnectPermission(orgId=%s): %w", actor.OrgID, err)
+		return nil, errutil.InternalServer("Failed to read organization permissions").WithErrf("appConnectionConnectPermission(orgId=%s): %w", actor.OrgID, err)
 	}
-	return ability.Assert(appConnectionActionConnect, appConnectionSubject, fields)
+	return ability, nil
 }
 
 type appConnectionPlan struct{ license *license.Service }

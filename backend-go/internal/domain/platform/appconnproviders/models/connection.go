@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -22,10 +23,30 @@ type Record struct {
 	GatewayID            *uuid.UUID
 	GatewayPoolID        *uuid.UUID
 	EncryptedCredentials []byte
+	Description          *string
+	Version              int
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	PlatformManaged      *bool
+	AutoRotation         bool
+	Project              *Project
+}
+
+type Project struct {
+	ID   string
+	Name string
+	Type string
+	Slug string
 }
 
 type Connection struct {
 	rec Record
+}
+
+type Changes struct {
+	Name                 *string
+	Description          **string
+	EncryptedCredentials []byte
 }
 
 // Restore rebuilds a connection from stored data without validating it.

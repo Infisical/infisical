@@ -1,5 +1,4 @@
 // Package handler declares the provider-specific lookup routes under /api/v1/app-connections/<app>.
-// The list/get/create/update/delete routes of each provider belong to the app-connections core capability.
 package handler
 
 import (
@@ -15,6 +14,8 @@ import (
 
 type Handler struct {
 	lookups *service.Lookups
+	crud    *service.CRUD
+	audit   CRUDRecorder
 }
 
 func New(lookups *service.Lookups) *Handler { return &Handler{lookups: lookups} }
@@ -36,7 +37,13 @@ func machineAuth() route.AuthSpec {
 
 // Register mounts every provider's lookup routes; r is rooted at /api/v1/app-connections.
 func (h *Handler) Register(r *route.Router) {
+	if h.crud != nil {
+		for _, provider := range service.Providers {
+			r.Route("/"+string(provider.App), func(sub *route.Router) { h.registerProvider(sub, provider) })
+		}
+	}
 	for prefix, register := range map[string]func(*route.Router){
+		"/1password":             h.registerOnePassword,
 		"/hashicorp-vault":       h.registerHCVault,
 		"/hasura-cloud":          h.registerHasuraCloud,
 		"/heroku":                h.registerHeroku,

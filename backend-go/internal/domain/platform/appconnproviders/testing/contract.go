@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/store"
@@ -16,6 +17,38 @@ func RunStoreContract(t *testing.T, s store.Store, seed func(t *testing.T, rec m
 	t.Helper()
 	ctx := t.Context()
 	heroku := models.Record{Name: "heroku-prod", App: models.AppHeroku, Method: "auth-token", EncryptedCredentials: []byte("v1")}
+
+	t.Run("write, list and find by name", func(t *testing.T) {
+		rec := seed(t, heroku)
+		newRecord := heroku
+		newRecord.OrgID, newRecord.Name = rec.OrgID, "another"
+		created, err := s.Create(ctx, newRecord)
+		require.NoError(t, err)
+		require.NotNil(t, created)
+		require.NotEqual(t, uuid.Nil, created.ID())
+		count, err := s.CountInOrgTree(ctx, rec.OrgID)
+		require.NoError(t, err)
+		require.Equal(t, 2, count)
+		items, err := s.List(ctx, heroku.App, rec.OrgID, "", false)
+		require.NoError(t, err)
+		require.Len(t, items, 2)
+		got, err := s.FindByName(ctx, rec.OrgID, "", "another")
+		require.NoError(t, err)
+		require.Equal(t, created.ID(), got.ID())
+		_, err = s.Create(ctx, newRecord)
+		require.ErrorContains(t, err, "already exists")
+		name := "renamed"
+		saved, err := s.Update(ctx, created.ID(), models.Changes{Name: &name})
+		require.NoError(t, err)
+		require.Equal(t, name, saved.Record().Name)
+		assertCredentials(t, s, created.ID(), "v1")
+		missing, err := s.FindByName(ctx, rec.OrgID, "", "another")
+		require.NoError(t, err)
+		require.Nil(t, missing)
+		items, err = s.List(ctx, models.AppOCI, rec.OrgID, "", true)
+		require.NoError(t, err)
+		require.Empty(t, items)
+	})
 
 	t.Run("find by id returns the stored connection", func(t *testing.T) {
 		want := seed(t, heroku)

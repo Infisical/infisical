@@ -1,8 +1,6 @@
 // Package service holds what the provider lookup routes share: loading a connection as an actor
 // (Access) and the per-provider lookups built on it.
 //
-// The create/update/delete routes and the provider catalog belong to the app-connections core
-// capability; this package only reads connections and saves credentials a provider refreshed.
 // Spec: backend/src/domains/platform/app-connections/ce/services/connection-access/service.ts.
 package service
 
