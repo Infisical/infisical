@@ -1,4 +1,4 @@
-.PHONY: lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
+.PHONY: image image-fips image-backend sanitized-schema-sync frontend build-standalone lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
 
 # golangci-lint version - keep in sync with .github/workflows/run-backend-go-tests.yml
 GOLANGCI_LINT_VERSION := v2.12.2
@@ -36,6 +36,28 @@ dev:
 build:
 	go build -o infisical ./cmd/infisical/...
 
+# Build the frontend and copy it where the binary embeds it (internal/platform/webui/dist)
+frontend:
+	cd ../frontend && npm ci --ignore-scripts && npm run build
+	find internal/platform/webui/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R ../frontend/dist/. internal/platform/webui/dist/
+
+# Build the single binary that also serves the frontend (run with STANDALONE_MODE=true)
+build-standalone: frontend build
+
+# Build the production image (same contract as Dockerfile.standalone-infisical).
+# Run the blackbox suite against it with INFISICAL_TEST_IMAGE=$(IMAGE).
+IMAGE ?= infisical/infisical-go:local
+image:
+	docker build -f Dockerfile -t $(IMAGE) ..
+
+# FIPS variant (Dockerfile.fips.standalone-infisical) and the API-only port-4000 variant (backend/Dockerfile).
+image-fips:
+	docker build -f Dockerfile --target production-fips --build-arg GOFIPS140=v1.0.0 -t $(IMAGE)-fips ..
+
+image-backend:
+	docker build -f Dockerfile --target backend -t $(IMAGE)-backend ..
+
 # Regenerate oapi-codegen-dd code from openapi.yml specs
 generate:
 	go generate ./...
@@ -53,3 +75,7 @@ test-hsm: test-hsm-image
 schema-dump:
 	docker exec $(PG_CONTAINER) pg_dump -U infisical --schema-only --no-owner --no-privileges infisical | sed '/^\\/d' > internal/platform/pg/schema/baseline.sql
 	docker exec $(PG_CONTAINER) pg_dump -U infisical --data-only --no-owner --inserts -t infisical_migrations -t infisical_migrations_lock infisical | sed '/^\\/d' > internal/platform/pg/schema/knex_migrations.sql
+
+# Refresh the copy of the sanitized-schema view list the binary embeds.
+sanitized-schema-sync:
+	cp ../backend/src/db/sanitized-schema.yaml internal/platform/pg/migrate/sanitized-schema.yaml

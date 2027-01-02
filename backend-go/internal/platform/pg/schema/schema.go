@@ -42,3 +42,9 @@ func Apply(ctx context.Context, conn *pgx.Conn) error {
 	}
 	return nil
 }
+
+// Baseline is the schema-only dump of a fully migrated database.
+func Baseline() string { return baseline }
+
+// KnexMigrations is the infisical_migrations bookkeeping matching Baseline.
+func KnexMigrations() string { return knexMigrations }
