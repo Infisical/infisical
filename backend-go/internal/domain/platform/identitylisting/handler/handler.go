@@ -166,9 +166,9 @@ func checkSearch(filter *searchresource.Filter, schema searchresource.Schema) er
 		return nil
 	}
 	*filter = schema.Keep(*filter)
-	issues := checkAttributes(filter.Attributes, []any{"body", "search"})
+	issues := checkAttributes(filter.Attributes, []any{"search"})
 	for i, alternative := range filter.Or {
-		issues = append(issues, checkAttributes(alternative.Attributes, []any{"body", "search", "$or", i})...)
+		issues = append(issues, checkAttributes(alternative.Attributes, []any{"search", "$or", i})...)
 	}
 	if len(issues) > 0 {
 		return errutil.Issues(issues...)
