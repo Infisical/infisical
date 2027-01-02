@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -27,8 +28,16 @@ type spiffeTrustBundleRes struct {
 	EndpointURL                 *string    `json:"endpointUrl,omitempty"`
 	CACert                      *string    `json:"caCert,omitempty"`
 	RefreshHintSeconds          *int       `json:"refreshHintSeconds,omitempty"`
-	CachedBundleLastRefreshedAt *time.Time `json:"cachedBundleLastRefreshedAt,omitempty"`
+	CachedBundleLastRefreshedAt *lastRefreshedAt `json:"cachedBundleLastRefreshedAt,omitempty"`
 }
+
+// lastRefreshedAt is null for a remote bundle that was never fetched, where the static profile
+// has no such key at all.
+type lastRefreshedAt struct {
+	at *time.Time
+}
+
+func (l lastRefreshedAt) MarshalJSON() ([]byte, error) { return json.Marshal(l.at) }
 
 type spiffeAuthRes struct {
 	ID                      uuid.UUID            `json:"id"`
@@ -53,7 +62,7 @@ func toSPIFFEAuthRes(config *service.SPIFFEConfig) spiffeAuthRes {
 	} else {
 		bundle.EndpointURL, bundle.CACert = &config.TrustBundle.EndpointURL, &config.TrustBundle.CACert
 		bundle.RefreshHintSeconds = &config.TrustBundle.RefreshHintSeconds
-		bundle.CachedBundleLastRefreshedAt = config.TrustBundle.CachedBundleLastRefreshedAt
+		bundle.CachedBundleLastRefreshedAt = &lastRefreshedAt{config.TrustBundle.CachedBundleLastRefreshedAt}
 	}
 	return spiffeAuthRes{
 		ID: rec.ID, IdentityID: rec.IdentityID, TrustDomain: rec.TrustDomain,
