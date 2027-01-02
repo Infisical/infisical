@@ -129,6 +129,9 @@ func (f *FakeStore) OrgStanding(_ context.Context, orgID string, actors []models
 			st.UsersWithRow[a.ID], st.ActiveUsers[a.ID] = true, active
 		case models.TypeMachineIdentity:
 			st.IdentitiesWithRow[a.ID], st.ActiveIdentities[a.ID] = true, active
+			if p, ok := f.IdentityProject[a.ID]; ok {
+				st.IdentityProject[a.ID] = p
+			}
 		}
 	}
 	return st, nil
@@ -146,8 +149,16 @@ func (f *FakeStore) ActorNames(_ context.Context, actors []models.Ref) (map[stri
 	return out, nil
 }
 
-func (f *FakeStore) IdentityProjects(context.Context, []string) (map[string]string, error) {
-	return map[string]string{}, nil
+func (f *FakeStore) IdentityProjects(_ context.Context, identityIDs []string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, id := range identityIDs {
+		if p, ok := f.IdentityProject[id]; ok {
+			out[id] = p
+		}
+	}
+	return out, nil
 }
 
 func (f *FakeStore) FindMemberships(_ context.Context, projectID string, actors []models.Ref) (map[string]models.Membership, error) {

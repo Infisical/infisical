@@ -31,13 +31,16 @@ type FakeStore struct {
 	PersonalValues map[string]map[string]int
 	AccessRequests map[string]map[string]bool
 	Deactivated    map[string]bool
+	// IdentityProject is the project an identity is scoped to.
+	IdentityProject map[string]string
 }
 
 var _ store.Store = (*FakeStore)(nil)
 
 func NewFakeStore() *FakeStore {
 	return &FakeStore{orgActors: map[string][]models.Actor{}, Grants: map[string]map[string]int{},
-		PersonalValues: map[string]map[string]int{}, AccessRequests: map[string]map[string]bool{}, Deactivated: map[string]bool{}}
+		PersonalValues: map[string]map[string]int{}, AccessRequests: map[string]map[string]bool{}, Deactivated: map[string]bool{},
+		IdentityProject: map[string]string{}}
 }
 
 func (f *FakeStore) Scope(TB) (string, string) { return uuid.NewString(), uuid.NewString() }

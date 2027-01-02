@@ -76,4 +76,86 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("groups = %+v", actors)
 		}
 	})
+
+	t.Run("changes", func(t *testing.T) { runChangeContract(t, s, fx) })
+}
+
+func runChangeContract(t *testing.T, s store.Store, fx Fixtures) {
+	ctx := context.Background()
+	org, project := fx.Scope(t)
+	admin := fx.OrgActor(t, org, models.TypeUser, "admin-"+project+"@example.com")
+	carol := fx.OrgActor(t, org, models.TypeUser, "carol-"+project+"@example.com")
+	ops := fx.OrgActor(t, org, models.TypeGroup, "ops")
+	robot := fx.OrgActor(t, org, models.TypeMachineIdentity, "robot")
+	fx.AddToProject(t, org, project, admin, models.RoleAdmin)
+	adminRef := models.Ref{Type: models.TypeUser, ID: admin}
+	carolRef := models.Ref{Type: models.TypeUser, ID: carol}
+	opsRef := models.Ref{Type: models.TypeGroup, ID: ops}
+	robotRef := models.Ref{Type: models.TypeMachineIdentity, ID: robot}
+
+	t.Run("resolves usernames and names actors", func(t *testing.T) {
+		byName, err := s.UserIDsByUsername(ctx, []string{"carol-" + project + "@example.com", "nobody-" + project})
+		if err != nil || len(byName) != 1 || byName["carol-"+project+"@example.com"] != carol {
+			t.Fatalf("byName = %v, %v", byName, err)
+		}
+		names, err := s.ActorNames(ctx, []models.Ref{carolRef, opsRef, robotRef})
+		if err != nil || names[opsRef.Key()].Name != "ops" || names[robotRef.Key()].Name != "robot" || names[carolRef.Key()].Email == nil {
+			t.Fatalf("names = %+v, %v", names, err)
+		}
+	})
+
+	t.Run("org standing sees active members only", func(t *testing.T) {
+		stranger := models.Ref{Type: models.TypeUser, ID: "00000000-0000-4000-8000-000000000001"}
+		st, err := s.OrgStanding(ctx, org, []models.Ref{carolRef, opsRef, robotRef, stranger})
+		if err != nil || !st.ActiveUsers[carol] || !st.UsersWithRow[carol] || !st.ActiveGroups[ops] || !st.ActiveIdentities[robot] || st.UsersWithRow[stranger.ID] {
+			t.Fatalf("standing = %+v, %v", st, err)
+		}
+		users, identities, err := s.LockOrgAccess(ctx, org, []string{carol, stranger.ID}, []string{robot})
+		if err != nil || !users[carol] || users[stranger.ID] || !identities[robot] {
+			t.Fatalf("locked = %v %v %v", users, identities, err)
+		}
+	})
+
+	t.Run("creates, re-roles and deletes memberships", func(t *testing.T) {
+		created, err := s.CreateMemberships(ctx, org, project, []models.Ref{carolRef, opsRef}, models.RoleMember)
+		if err != nil || len(created) != 2 || created[carolRef.Key()].IsZero() {
+			t.Fatalf("created = %v, %v", created, err)
+		}
+		found, err := s.FindMemberships(ctx, project, []models.Ref{adminRef, carolRef, opsRef, robotRef})
+		if err != nil || len(found) != 3 || !found[carolRef.Key()].HoldsOnly(models.RoleMember) || !found[adminRef.Key()].HoldsOnly(models.RoleAdmin) {
+			t.Fatalf("found = %+v, %v", found, err)
+		}
+		carolID, adminID := found[carolRef.Key()].ID, found[adminRef.Key()].ID
+		if err := s.ReplaceRoles(ctx, []string{carolID}, models.RoleAdmin); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.CountLiveAdmins(ctx, project, []string{adminID}, true); err != nil || n != 1 {
+			t.Fatalf("admins besides admin = %d, %v", n, err)
+		}
+		if n, err := s.CountLiveAdmins(ctx, project, []string{adminID, carolID}, false); err != nil || n != 2 {
+			t.Fatalf("admins among both = %d, %v", n, err)
+		}
+		if err := s.LockMemberships(ctx, []string{carolID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteGrants(ctx, project, []models.Ref{carolRef}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteMemberships(ctx, []string{carolID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ClearPersonalValues(ctx, project, []models.Ref{carolRef, opsRef}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteAccessRequests(ctx, project, []string{carol}); err != nil {
+			t.Fatal(err)
+		}
+		found, err = s.FindMemberships(ctx, project, []models.Ref{carolRef, opsRef})
+		if err != nil || len(found) != 1 {
+			t.Fatalf("after delete = %+v, %v", found, err)
+		}
+		if err := s.LockAdmins(ctx, project); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
