@@ -14,7 +14,8 @@ export const groupBy = <T, Key extends string | number | symbol>(
       acc[groupId].push(item);
       return acc;
     },
-    {} as Record<Key, T[]>
+    // A null prototype keeps a group id like "__proto__" or "constructor" from resolving to an Object member.
+    Object.create(null) as Record<Key, T[]>
   );
 
 /**
@@ -44,11 +45,12 @@ export const unique = <T, K extends string | number | symbol>(array: readonly T[
   const valueMap = array.reduce(
     (acc, item) => {
       const key = toKey ? toKey(item) : (item as unknown as string | number | symbol);
-      if (acc[key]) return acc;
+      if (key in acc) return acc;
       acc[key] = item;
       return acc;
     },
-    {} as Record<string | number | symbol, T>
+    // A null prototype keeps a key like "__proto__" or "constructor" from resolving to an Object member.
+    Object.create(null) as Record<string | number | symbol, T>
   );
   return Object.values(valueMap);
 };
