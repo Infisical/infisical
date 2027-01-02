@@ -39,7 +39,8 @@ export const AcmeCertificateAuthorityConfigurationSchema = z.object({
 });
 
 export const AcmeCertificateAuthorityCredentialsSchema = z.object({
-  accountKey: z.string()
+  accountKey: z.string().optional(),
+  eabHmacKey: z.string().optional()
 });
 
 export const AcmeCertificateAuthoritySchema = BaseCertificateAuthoritySchema.extend({
