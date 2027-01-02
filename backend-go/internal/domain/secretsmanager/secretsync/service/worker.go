@@ -397,6 +397,7 @@ func (s *Service) providerSync(ctx context.Context, sync *models.SecretSync) (*p
 			KeySchema:             sync.KeySchema(),
 			DisableSecretDeletion: models.OptionBool(options, "disableSecretDeletion"),
 			AutoRedeployServices:  models.OptionBool(options, "autoRedeployServices"),
+			AutoRedeploy:          models.OptionBool(options, "autoRedeploy"),
 		},
 		Connection: conn,
 	}, nil

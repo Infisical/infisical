@@ -79,8 +79,8 @@ type jobs struct {
 	locked   bool
 	synced   []uuid.UUID
 	requeued []int
-	imports []models.ImportBehavior
-	removes []bool
+	imports  []models.ImportBehavior
+	removes  []bool
 }
 
 func (j *jobs) IsLocked(context.Context, uuid.UUID) (bool, error) { return j.locked, nil }
@@ -407,4 +407,3 @@ func TestDeleteWithoutPermissionKeepsSync(t *testing.T) {
 	assertError(t, err, 403, "")
 	assertUnchanged(t, e, before)
 }
-

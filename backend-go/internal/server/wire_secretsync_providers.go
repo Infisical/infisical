@@ -11,6 +11,9 @@ import (
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/bitbucket"
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/circleci"
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/flyio"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/hcvault"

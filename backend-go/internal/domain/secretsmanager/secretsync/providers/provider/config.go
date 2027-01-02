@@ -204,3 +204,17 @@ func (r *ConfigReader) EnumList(name string, options []string) (list []string, p
 	}
 	return list, true
 }
+
+// CheckOptionalBoolOption rejects a sync option that is present but not a boolean, the way
+// `z.boolean().optional()` does inside syncOptions.
+func CheckOptionalBoolOption(raw json.RawMessage, name string) error {
+	var options map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &options); err != nil {
+		return nil
+	}
+	v, ok := options[name]
+	if !ok || jsonType(v) == "boolean" {
+		return nil
+	}
+	return errutil.Issues(errutil.InvalidType("boolean", jsonType(v), "syncOptions", name))
+}

@@ -5,6 +5,7 @@ package registry
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 
@@ -64,4 +65,26 @@ func Lookup(d models.Destination) (Provider, bool) {
 	defer mu.RUnlock()
 	p, ok := providers[d]
 	return p, ok
+}
+
+// ParseRaw adapts a destination's registered ParseConfig to the raw-JSON form a runnable
+// provider.Definition takes, so a destination keeps one config parser.
+func ParseRaw(d models.Destination) func(json.RawMessage) (json.RawMessage, error) {
+	return func(raw json.RawMessage) (json.RawMessage, error) {
+		p, ok := Lookup(d)
+		if !ok {
+			return nil, fmt.Errorf("secretsync/registry: %s has no config parser", d)
+		}
+		config := map[string]any{}
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &config); err != nil {
+				return nil, err
+			}
+		}
+		parsed, err := p.ParseConfig(config)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(parsed)
+	}
 }

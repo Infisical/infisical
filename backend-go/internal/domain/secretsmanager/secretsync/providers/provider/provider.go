@@ -61,6 +61,8 @@ type Options struct {
 	DisableSecretDeletion bool
 	// AutoRedeployServices is Render's additional sync option.
 	AutoRedeployServices bool
+	// AutoRedeploy is Fly.io's additional sync option.
+	AutoRedeploy bool
 }
 
 // Sync is one sync as a destination sees it. DestinationConfig is the JSON the Definition's

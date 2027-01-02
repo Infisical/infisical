@@ -45,7 +45,6 @@ func parseConfig(raw json.RawMessage) (json.RawMessage, error) {
 	return r.Result(c)
 }
 
-
 type item struct {
 	ID      string           `json:"id"`
 	Title   string           `json:"title"`
@@ -79,7 +78,9 @@ func open(s *provider.Sync, deps *provider.Deps) (*client, error) {
 	return &client{http: deps.HTTPClient, base: strings.TrimRight(creds.InstanceURL, "/"), token: creds.APIToken, vault: cfg.VaultID, valueLabel: label}, nil
 }
 
-func (c *client) itemsURL() string { return c.base + "/v1/vaults/" + url.PathEscape(c.vault) + "/items" }
+func (c *client) itemsURL() string {
+	return c.base + "/v1/vaults/" + url.PathEscape(c.vault) + "/items"
+}
 
 func (c *client) header() http.Header {
 	return http.Header{"Authorization": {"Bearer " + c.token}, "Accept": {"application/json"}}
