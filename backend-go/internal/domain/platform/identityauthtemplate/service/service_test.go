@@ -45,8 +45,8 @@ func newWorld(t *testing.T) *world {
 	orgID := uuid.New()
 	w := &world{
 		store: identityauthtemplatetest.NewFakeStore(), orgID: orgID.String(),
-		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
-		plan:  service.Plan{AuthTemplates: true, Gateway: true, GatewayPool: true},
+		actor:  &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
+		plan:   service.Plan{AuthTemplates: true, Gateway: true, GatewayPool: true},
 		denied: map[service.Action]bool{}, editDenied: map[string]bool{},
 	}
 	stores := service.Stores{Templates: w.store, Links: w.store}
@@ -58,7 +58,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) Plan(context.Context, string) (service.Plan, error) { return w.plan, nil }
-func (w *world) IsCapped(context.Context, string) bool             { return true }
+func (w *world) IsCapped(context.Context, string) bool              { return true }
 func (w *world) AssertWithin(context.Context, string, int) error {
 	if w.capReached {
 		return errutil.BadRequest("Your organization and its sub-organizations already have the maximum of 1 machine identity auth templates. Delete templates you no longer use before creating another.")
@@ -83,7 +83,7 @@ func (w *world) AssertEditAuth(_ context.Context, _ *auth.Identity, _ string, u 
 	return nil
 }
 
-func (w *world) AdminIdentityIDs(context.Context) ([]string, error) { return w.adminIDs, nil }
+func (w *world) AdminIdentityIDs(context.Context) ([]string, error)        { return w.adminIDs, nil }
 func (w *world) RootOrgID(_ context.Context, orgID string) (string, error) { return orgID, nil }
 func (w *world) OrganizationCipher(context.Context, string) (service.Cipher, error) {
 	return cipher{}, nil
