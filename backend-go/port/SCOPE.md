@@ -31,3 +31,18 @@ Deferred: every other provider (e.g. Auth0, Okta, Buildkite, Camunda, Checkly, C
 Coolify, Databricks, Datadog, Daytona, DBT, DigiCert, DNS Made Easy, Doppler, F5 BIG-IP, GoDaddy, and the
 deferred sync/rotation/dynamic-secret providers above). The generic app-connection routes (list, options,
 get by id/name, delete) must still work for rows of a deferred provider.
+
+## Standing rule (all units)
+
+An integration (provider, vendor API, driver, EDR, account type) with no mature Go library is deferred, not
+hand-built, using the deferred-provider behavior above. List every such deferral in your unit summary. Core
+platform behavior (auth, permissions, secrets, certificates, projects, orgs, approvals) is never deferred.
+
+## PAM
+
+Kept account types: SSH, Postgres, CockroachDB, MySQL, MSSQL, OracleDB, MongoDB, Redis, Kubernetes, AWS IAM,
+GCP service account, Azure CLI.
+
+Deferred: Snowflake, ClickHouse, Windows, Windows AD account types; device posture EDR providers
+(SentinelOne). Folders, accounts, templates, memberships, approvals, sessions and recordings for kept types
+are in scope.
