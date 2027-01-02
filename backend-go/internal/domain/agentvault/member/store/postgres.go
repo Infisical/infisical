@@ -40,7 +40,11 @@ func args(f ListFilter) pgx.NamedArgs {
 		like := "%" + sqlfilter.EscapeLike(f.Search) + "%"
 		term = &like
 	}
-	return pgx.NamedArgs{"projectId": f.ProjectID, "orgId": f.OrgID, "term": term, "limit": f.Limit, "offset": f.Offset}
+	a := pgx.NamedArgs{"projectId": f.ProjectID, "orgId": f.OrgID, "term": term, "limit": f.Limit, "offset": f.Offset}
+	if f.ExcludeGrantOn != nil {
+		a["grantType"], a["grantId"] = f.ExcludeGrantOn.ResourceType, f.ExcludeGrantOn.ResourceID
+	}
+	return a
 }
 
 func dbErr(op string, err error) error {
@@ -95,10 +99,20 @@ func (s *postgres) count(ctx context.Context, from string, a pgx.NamedArgs, op s
 	return total, nil
 }
 
+// notGranted sits inside a kind's block, where its column is known non-null: NULL NOT IN (...) would drop every row.
+func notGranted(f ListFilter, t models.Type) string {
+	if f.ExcludeGrantOn == nil {
+		return ""
+	}
+	col := actorColumn[t]
+	return ` AND m.` + col + ` NOT IN (SELECT ` + col + ` FROM memberships WHERE scope = 'resource' AND "scopeProjectId" = @projectId
+		AND "scopeResourceType" = @grantType AND "scopeResourceId" = @grantId AND ` + col + ` IS NOT NULL)`
+}
+
 func (s *postgres) ListMembers(ctx context.Context, f ListFilter) ([]models.Member, int, error) {
 	from := `FROM memberships m` + actorJoins + `
 		WHERE m.scope = 'project' AND m."scopeProjectId" = @projectId` +
-		typeFilter(f.Types, func(models.Type) string { return "" }) + searchWhere
+		typeFilter(f.Types, func(t models.Type) string { return notGranted(f, t) }) + searchWhere
 	a := args(f)
 	total, err := s.count(ctx, from, a, "find agent vault product members")
 	if err != nil {

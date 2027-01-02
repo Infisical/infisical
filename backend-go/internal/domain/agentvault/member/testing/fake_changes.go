@@ -257,7 +257,7 @@ func (f *FakeStore) DeleteMemberships(_ context.Context, ids []string) error {
 }
 
 // ClearPersonalValues keeps the values of actors still holding a grant or the admin role; groups are not expanded.
-func (f *FakeStore) ClearPersonalValues(_ context.Context, projectID string, actors []models.Ref) error {
+func (f *FakeStore) ClearPersonalValues(_ context.Context, projectID string, actors []models.Ref, _ []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range actors {

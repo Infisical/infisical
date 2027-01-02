@@ -63,6 +63,13 @@ func (s seeder) AddToProject(t membertest.TB, orgID, projectID, actorID, role st
 	s.scan(t, `INSERT INTO membership_roles ("membershipId", role) VALUES ($1, $2) RETURNING id::text`, membership, role)
 }
 
+func (s seeder) GrantOn(t membertest.TB, orgID, projectID, resourceType, resourceID, actorID string) {
+	s.scan(t, `INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", "scopeResourceType", "scopeResourceId", "actorUserId", "actorGroupId", "actorIdentityId")
+		SELECT 'resource', $1, $2, $3, $4, "actorUserId", "actorGroupId", "actorIdentityId" FROM memberships
+		WHERE scope = 'organization' AND "scopeOrgId" = $1 AND $5 IN ("actorUserId", "actorGroupId", "actorIdentityId") RETURNING id::text`,
+		orgID, projectID, resourceType, resourceID, actorID)
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	membertest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), seeder{t: t, db: db})

@@ -21,6 +21,8 @@ type Fixtures interface {
 	// OrgActor adds an active org member; a user's name is its username and email.
 	OrgActor(t TB, orgID string, kind models.Type, name string) string
 	AddToProject(t TB, orgID, projectID, actorID, role string)
+	// GrantOn gives the actor a grant on one of the project's resources.
+	GrantOn(t TB, orgID, projectID, resourceType, resourceID, actorID string)
 }
 
 // RunStoreContract checks behavior every Store must share.
@@ -59,6 +61,21 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 		if _, total, _ := s.ListMembers(ctx, filter("%")); total != 0 {
 			t.Fatal("search is not literal")
+		}
+	})
+
+	t.Run("a grant's candidates leave out its holders", func(t *testing.T) {
+		resourceID := "11111111-1111-4111-8111-111111111111"
+		fx.GrantOn(t, org, project, "agent-vault-skill", resourceID, devs)
+		f := filter("")
+		f.ExcludeGrantOn = &store.GrantOn{ResourceType: "agent-vault-skill", ResourceID: resourceID}
+		members, total, err := s.ListMembers(ctx, f)
+		if err != nil || total != 1 || members[0].ID != alice {
+			t.Fatalf("candidates = %+v, %d, %v", members, total, err)
+		}
+		f.ExcludeGrantOn.ResourceID = "22222222-2222-4222-8222-222222222222"
+		if _, total, _ := s.ListMembers(ctx, f); total != 2 {
+			t.Fatalf("another resource's candidates = %d", total)
 		}
 	})
 
@@ -144,7 +161,7 @@ func runChangeContract(t *testing.T, s store.Store, fx Fixtures) {
 		if err := s.DeleteMemberships(ctx, []string{carolID}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.ClearPersonalValues(ctx, project, []models.Ref{carolRef, opsRef}); err != nil {
+		if err := s.ClearPersonalValues(ctx, project, []models.Ref{carolRef, opsRef}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.DeleteAccessRequests(ctx, project, []string{carol}); err != nil {

@@ -33,6 +33,8 @@ type FakeStore struct {
 	Deactivated    map[string]bool
 	// IdentityProject is the project an identity is scoped to.
 	IdentityProject map[string]string
+	// ResourceGrants holds, per resource, the actors granted it themselves.
+	ResourceGrants map[string]map[string]bool
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -40,7 +42,7 @@ var _ store.Store = (*FakeStore)(nil)
 func NewFakeStore() *FakeStore {
 	return &FakeStore{orgActors: map[string][]models.Actor{}, Grants: map[string]map[string]int{},
 		PersonalValues: map[string]map[string]int{}, AccessRequests: map[string]map[string]bool{}, Deactivated: map[string]bool{},
-		IdentityProject: map[string]string{}}
+		IdentityProject: map[string]string{}, ResourceGrants: map[string]map[string]bool{}}
 }
 
 func (f *FakeStore) Scope(TB) (string, string) { return uuid.NewString(), uuid.NewString() }
@@ -71,6 +73,16 @@ func (f *FakeStore) AddToProject(_ TB, orgID, projectID, actorID, role string) {
 				member: models.Member{Actor: a, Role: role, IsActive: true, AddedAt: time.Now()}})
 		}
 	}
+}
+
+// GrantOn records a grant the actor holds on one resource.
+func (f *FakeStore) GrantOn(_ TB, _, _, _, resourceID, actorID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ResourceGrants[resourceID] == nil {
+		f.ResourceGrants[resourceID] = map[string]bool{}
+	}
+	f.ResourceGrants[resourceID][actorID] = true
 }
 
 func displayName(a models.Actor) string {
@@ -111,7 +123,8 @@ func (f *FakeStore) ListMembers(_ context.Context, filter store.ListFilter) ([]m
 	defer f.mu.Unlock()
 	out := []models.Member{}
 	for _, m := range f.members {
-		if m.projectID == filter.ProjectID && matches(m.member.Actor, filter.Types, filter.Search) {
+		excluded := filter.ExcludeGrantOn != nil && f.ResourceGrants[filter.ExcludeGrantOn.ResourceID][m.member.ID]
+		if m.projectID == filter.ProjectID && !excluded && matches(m.member.Actor, filter.Types, filter.Search) {
 			out = append(out, m.member)
 		}
 	}

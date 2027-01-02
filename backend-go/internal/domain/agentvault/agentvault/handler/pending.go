@@ -75,14 +75,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/variables/{variableId}/authorizations/complete", "completeAgentVaultVariableAuthorization", route.WriteLimit, withOAuth, false},
 	{http.MethodDelete, "/variables/{variableId}", "deleteAgentVaultVariable", route.WriteLimit, withOAuth, false},
 	{http.MethodGet, "/variables/{variableId}/value", "getAgentVaultVariableValue", route.SecretsLimit, withOAuth, false},
-	{http.MethodGet, "/services/{serviceId}/members", "listAgentVaultServiceMembers", route.ReadLimit, withOAuth, false},
-	{http.MethodGet, "/services/{serviceId}/members/available", "listAvailableAgentVaultServiceMembers", route.ReadLimit, withOAuth, false},
-	{http.MethodPost, "/services/{serviceId}/members", "addAgentVaultServiceMembers", route.WriteLimit, userOrIdentity, false},
-	{http.MethodDelete, "/services/{serviceId}/members", "revokeAgentVaultServiceMembers", route.WriteLimit, userOrIdentity, false},
-	{http.MethodGet, "/skills/{skillId}/members", "listAgentVaultSkillMembers", route.ReadLimit, withOAuth, false},
-	{http.MethodGet, "/skills/{skillId}/members/available", "listAvailableAgentVaultSkillMembers", route.ReadLimit, withOAuth, false},
-	{http.MethodPost, "/skills/{skillId}/members", "addAgentVaultSkillMembers", route.WriteLimit, userOrIdentity, false},
-	{http.MethodDelete, "/skills/{skillId}/members", "revokeAgentVaultSkillMembers", route.WriteLimit, userOrIdentity, false},
 }
 
 // RegisterPending declares the routes not ported yet, with the TS method, path, operationId, auth and rate limit.

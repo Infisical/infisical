@@ -68,10 +68,13 @@ func actorFields(a models.Actor) map[string]any {
 
 func (a actorRes) MarshalJSON() ([]byte, error) { return marshal(actorFields(a.Actor)) }
 
-func (m memberRes) MarshalJSON() ([]byte, error) {
+func (m memberRes) MarshalJSON() ([]byte, error) { return marshal(MemberFields(m.Member)) }
+
+// MemberFields is a member as AgentVaultProductMemberSchema writes it.
+func MemberFields(m models.Member) map[string]any {
 	fields := actorFields(m.Actor)
 	fields["role"], fields["isActive"], fields["addedAt"] = m.Role, m.IsActive, m.AddedAt.UTC().Format(time.RFC3339Nano)
-	return marshal(fields)
+	return fields
 }
 
 var controlChars = regexp.MustCompile(`[\x00-\x1f\x7f]`)
@@ -79,35 +82,41 @@ var controlChars = regexp.MustCompile(`[\x00-\x1f\x7f]`)
 const controlCharsMessage = "This can't contain line breaks or other control characters. Check for a stray newline if you pasted it."
 
 func validateList(_ context.Context, req *listReq) error {
-	issues := avhandler.CheckProjectID(req.ProjectID, "projectId")
-	in := service.ListInput{Limit: req.Limit, Offset: req.Offset}
-	if req.ActorType != nil {
-		t := models.Type(*req.ActorType)
+	in, issues := ListQuery(req.ActorType, req.Search, req.Limit, req.Offset)
+	req.input = in
+	return errutil.Issues(append(avhandler.CheckProjectID(req.ProjectID, "projectId"), issues...)...)
+}
+
+// ListQuery checks an actor list's actorType, search, limit and offset, as agentVaultListQuery does.
+func ListQuery(actorType, search *string, limit, offset int) (service.ListInput, []errutil.Issue) {
+	var issues []errutil.Issue
+	in := service.ListInput{Limit: limit, Offset: offset}
+	if actorType != nil {
+		t := models.Type(*actorType)
 		if !t.Valid() {
-			issues = append(issues, errutil.InvalidEnum([]string{"user", "machineIdentity", "group"}, *req.ActorType, "actorType"))
+			issues = append(issues, errutil.InvalidEnum([]string{"user", "machineIdentity", "group"}, *actorType, "actorType"))
 		}
 		in.Type = &t
 	}
-	if req.Search != nil {
-		in.Search = strings.TrimSpace(*req.Search)
+	if search != nil {
+		in.Search = strings.TrimSpace(*search)
 		if len([]rune(in.Search)) > 255 {
 			issues = append(issues, errutil.TooBig(errutil.SizeString, 255, "String must contain at most 255 character(s)", "search"))
 		} else if controlChars.MatchString(in.Search) {
 			issues = append(issues, errutil.Custom(controlCharsMessage, "search"))
 		}
 	}
-	if req.Limit < 1 {
+	if limit < 1 {
 		issues = append(issues, errutil.TooSmall(errutil.SizeNumber, 1, "Number must be greater than or equal to 1", "limit"))
-	} else if req.Limit > 100 {
+	} else if limit > 100 {
 		issues = append(issues, errutil.TooBig(errutil.SizeNumber, 100, "Number must be less than or equal to 100", "limit"))
 	}
-	if req.Offset < 0 {
+	if offset < 0 {
 		issues = append(issues, errutil.TooSmall(errutil.SizeNumber, 0, "Number must be greater than or equal to 0", "offset"))
-	} else if req.Offset > 10000 {
+	} else if offset > 10000 {
 		issues = append(issues, errutil.TooBig(errutil.SizeNumber, 10000, "Number must be less than or equal to 10000", "offset"))
 	}
-	req.input = in
-	return errutil.Issues(issues...)
+	return in, issues
 }
 
 func (h *Handler) resolve(ctx context.Context, req *listReq) (*auth.Identity, error) {

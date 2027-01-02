@@ -470,7 +470,7 @@ func (s *Service) ChangeRole(ctx context.Context, actor *auth.Identity, projectI
 		}
 		// A demoted admin no longer reaches the bundles they hold no grant on, so what they saved there goes.
 		if !slices.Contains(avmodels.RolesReachingEveryBundle, role) {
-			if err := st.Members.ClearPersonalValues(ctx, projectID, changed); err != nil {
+			if err := st.Members.ClearPersonalValues(ctx, projectID, changed, nil); err != nil {
 				return err
 			}
 		}
@@ -561,7 +561,7 @@ func (s *Service) Remove(ctx context.Context, actor *auth.Identity, projectID st
 		if err := st.Members.DeleteMemberships(ctx, membershipIDs); err != nil {
 			return err
 		}
-		if err := st.Members.ClearPersonalValues(ctx, projectID, held); err != nil {
+		if err := st.Members.ClearPersonalValues(ctx, projectID, held, nil); err != nil {
 			return err
 		}
 		for _, a := range held {

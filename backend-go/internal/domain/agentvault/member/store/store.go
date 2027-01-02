@@ -16,6 +16,14 @@ type ListFilter struct {
 	Search string
 	Limit  int
 	Offset int
+	// ExcludeGrantOn leaves out actors who hold a grant on that resource themselves.
+	ExcludeGrantOn *GrantOn
+}
+
+// GrantOn names one Agent Vault resource grants are held on.
+type GrantOn struct {
+	ResourceType string
+	ResourceID   string
 }
 
 type Store interface {
@@ -53,6 +61,6 @@ type Store interface {
 	DeleteGrants(ctx context.Context, projectID string, actors []models.Ref) error
 	DeleteMemberships(ctx context.Context, ids []string) error
 	// ClearPersonalValues deletes the personal values these actors (and the members of these groups) saved on
-	// services they no longer reach through a grant or an admin role.
-	ClearPersonalValues(ctx context.Context, projectID string, actors []models.Ref) error
+	// services they no longer reach through a grant or an admin role. Nil serviceIDs checks every service.
+	ClearPersonalValues(ctx context.Context, projectID string, actors []models.Ref, serviceIDs []string) error
 }

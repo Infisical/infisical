@@ -374,7 +374,7 @@ DELETE FROM agent_vault_personal_values v
 WHERE (v."userId" = ANY(@users::uuid[]) OR v."identityId" = ANY(@identities::uuid[]))
   AND EXISTS (
 	SELECT 1 FROM agent_vault_services s
-	WHERE s."projectId" = @projectId AND s.id = v."serviceId"
+	WHERE s."projectId" = @projectId AND s.id = v."serviceId" AND (@serviceIds::uuid[] IS NULL OR s.id = ANY(@serviceIds::uuid[]))
 	  AND NOT EXISTS (
 		SELECT 1 FROM memberships g JOIN agent_vault_access_bundle_services bs ON bs."accessBundleId"::text = g."scopeResourceId"
 		WHERE bs."serviceId" = s.id AND g.scope = 'resource' AND g."scopeProjectId" = @projectId
@@ -392,14 +392,14 @@ const heldByValueOwner = `(g."actorUserId" = v."userId" OR g."actorIdentityId" =
 	OR g."actorGroupId" IN (SELECT ug."groupId" FROM user_group_membership ug WHERE ug."userId" = v."userId" AND ug."groupId" IN (SELECT * FROM live_groups))
 	OR g."actorGroupId" IN (SELECT ig."groupId" FROM identity_group_membership ig WHERE ig."identityId" = v."identityId" AND ig."groupId" IN (SELECT * FROM live_groups)))`
 
-func (s *postgres) ClearPersonalValues(ctx context.Context, projectID string, actors []models.Ref) error {
+func (s *postgres) ClearPersonalValues(ctx context.Context, projectID string, actors []models.Ref, serviceIDs []string) error {
 	w := s.conn.Writer()
 	if _, err := w.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, keystore.PgLockClearAgentVaultPersonalValues(projectID)); err != nil {
 		return dbErr("ClearPersonalValues", err)
 	}
 	a := pgx.NamedArgs{"projectId": projectID, "users": models.IDsOf(actors, models.TypeUser),
 		"identities": models.IDsOf(actors, models.TypeMachineIdentity), "groups": models.IDsOf(actors, models.TypeGroup),
-		"everyBundleRoles": avmodels.RolesReachingEveryBundle}
+		"everyBundleRoles": avmodels.RolesReachingEveryBundle, "serviceIds": serviceIDs}
 	var users, identities []string
 	if err := w.QueryRow(ctx, `SELECT
 		ARRAY(SELECT DISTINCT x::text FROM unnest(@users::uuid[] || ARRAY(SELECT "userId" FROM user_group_membership WHERE "groupId" = ANY(@groups::uuid[]))) x),
