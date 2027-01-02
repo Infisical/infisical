@@ -115,7 +115,9 @@ func (t Type) SQLRotatable() bool {
 func (t Type) Rotatable() bool { return t.SQLRotatable() || t == Windows || t == WindowsAd }
 
 // Rotatable lists the rotatable types in TS ROTATABLE_ACCOUNT_TYPES order.
-func Rotatable() []Type { return []Type{Postgres, CockroachDB, MySQL, MsSQL, OracleDB, Windows, WindowsAd} }
+func Rotatable() []Type {
+	return []Type{Postgres, CockroachDB, MySQL, MsSQL, OracleDB, Windows, WindowsAd}
+}
 
 // RequiresGateway is false only for types that can be reached without a gateway.
 func (t Type) RequiresGateway() bool { return t != AwsIam }
