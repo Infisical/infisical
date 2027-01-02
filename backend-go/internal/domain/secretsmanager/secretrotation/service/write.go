@@ -556,8 +556,10 @@ func (s *Service) rotate(ctx context.Context, r *models.Rotation, opts rotateOpt
 
 	rotated, err := s.reissue(ctx, r, opts)
 	if err == nil {
+		s.deps.Metrics.RecordOutcome(ctx, r.Type(), true, opts.finalAttempt)
 		return rotated, nil
 	}
+	s.deps.Metrics.RecordOutcome(ctx, r.Type(), false, opts.finalAttempt)
 	message := models.ParseErrorMessage(errorMessage(err))
 	if !opts.finalAttempt {
 		return nil, err
@@ -566,13 +568,16 @@ func (s *Service) rotate(ctx context.Context, r *models.Rotation, opts rotateOpt
 	if encErr != nil {
 		return nil, errors.Join(err, encErr)
 	}
-	r.MarkFailed(encrypted, opts.jobID, s.now(), s.deps.Clock)
+	wasHealthy := r.MarkFailed(encrypted, opts.jobID, s.now(), s.deps.Clock)
 	saveErr := s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, _ *pgtx.Tx) error {
 		_, err := rotations.Save(ctx, r)
 		return err
 	})
 	if saveErr != nil {
 		return nil, errors.Join(err, saveErr)
+	}
+	if wasHealthy {
+		s.deps.Metrics.RecordStatusChange(ctx, r.Type(), "failed")
 	}
 	if opts.notify {
 		if qErr := s.deps.Queue.EnqueueFailureNotification(ctx, FailedRotation{ID: r.ID(), Name: r.Name(), Type: string(r.Type()), ProjectID: r.ProjectID()}); qErr != nil {
@@ -612,16 +617,20 @@ func (s *Service) reissue(ctx context.Context, r *models.Rotation, opts rotateOp
 	}
 	now := s.now()
 	var saved *models.Rotation
+	recovered := false
 	err = s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, tx *pgtx.Tx) error {
 		if err := s.deps.Secrets.UpdateValues(ctx, tx, SecretsWrite{Location: loc, OrgID: orgID, Values: sealed}); err != nil {
 			return err
 		}
-		r.MarkRotated(models.RotatedInput{EncryptedGeneratedCredentials: encrypted, IsManualRotation: opts.manual, JobID: opts.jobID, Now: now}, s.deps.Clock)
+		recovered = r.MarkRotated(models.RotatedInput{EncryptedGeneratedCredentials: encrypted, IsManualRotation: opts.manual, JobID: opts.jobID, Now: now}, s.deps.Clock)
 		saved, err = rotations.Save(ctx, r)
 		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if recovered {
+		s.deps.Metrics.RecordStatusChange(ctx, r.Type(), "healthy")
 	}
 	var params, mapping any
 	_ = json.Unmarshal(r.Parameters(), &params)
@@ -679,3 +688,118 @@ func contains(list []string, v string) bool {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// ReconcileResult is a local account rotation whose active password was reset through the app connection.
+type ReconcileResult struct {
+	View       *View
+	Message    string
+	Reconciled bool
+}
+
+// ReconcileLocalAccount resets the active password of a login-as-target local account rotation with
+// the app connection's credentials, for when the stored password no longer works
+// (reconcileLocalAccountRotation). The active credential is replaced in place and only its password
+// secret is written.
+func (s *Service) ReconcileLocalAccount(ctx context.Context, actor *auth.Identity, rotationType models.Type, id uuid.UUID) (*ReconcileResult, error) {
+	if err := s.assertPlan(ctx, actor, "Failed to reconcile secret rotation due to plan restriction. Upgrade plan to reconcile secret rotations."); err != nil {
+		return nil, err
+	}
+	r, err := s.deps.Store.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, errutil.NotFound(`Could not find Secret Rotation with ID "%s"`, id)
+	}
+	if !r.Type().IsLocalAccount() {
+		return nil, errutil.BadRequest("Reconcile operation is only supported for Unix/Linux Local Account, Windows Local Account, and HP iLO Local Account rotations")
+	}
+	if err := s.assertOn(ctx, actor, r, project.SecretRotationActionRotateSecrets.Name()); err != nil {
+		return nil, err
+	}
+	var params map[string]json.RawMessage
+	if err := json.Unmarshal(r.Parameters(), &params); err != nil {
+		return nil, errutil.InternalServer("Failed to read secret rotation parameters").WithErr(err)
+	}
+	var method string
+	_ = json.Unmarshal(params["rotationMethod"], &method)
+	if method != "login-as-target" {
+		return nil, errutil.BadRequest("Reconcile operation is only supported for login-as-target mode Unix/Linux Local Account, Windows Local Account, and HP iLO Local Account rotations")
+	}
+	if err := r.Type().AssertSupported(); err != nil {
+		return nil, err
+	}
+	creds, err := s.credentials(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	var active struct {
+		Password string `json:"password"`
+	}
+	if r.ActiveIndex() < len(creds) {
+		_ = json.Unmarshal(creds[r.ActiveIndex()], &active)
+	}
+	params["rotationMethod"] = json.RawMessage(`"login-as-root"`)
+	target := targetOf(r)
+	target.Type = rotationType
+	if target.Parameters, err = json.Marshal(params); err != nil {
+		return nil, err
+	}
+	temporary, _ := json.Marshal(map[string]string{"password": active.Password})
+	fresh, err := s.deps.Providers.Issue(ctx, target, temporary)
+	if err != nil {
+		return nil, err
+	}
+	for len(creds) <= r.ActiveIndex() {
+		creds = append(creds, nil)
+	}
+	creds[r.ActiveIndex()] = fresh
+	encrypted, err := s.encryptCredentials(ctx, r.ProjectID(), creds)
+	if err != nil {
+		return nil, err
+	}
+	values, err := s.deps.Providers.SecretsPayload(target, fresh)
+	if err != nil {
+		return nil, err
+	}
+	passwordKey, _ := r.SecretsMapping().Key("password")
+	var passwordValues []SecretValue
+	for _, v := range values {
+		if v.Key == passwordKey {
+			passwordValues = append(passwordValues, v)
+		}
+	}
+	loc, orgID := r.Location(), r.Connection().OrgID
+	sealed, err := s.deps.Secrets.Seal(ctx, loc.ProjectID, orgID, passwordValues)
+	if err != nil {
+		return nil, err
+	}
+	var saved *models.Rotation
+	recovered := false
+	err = s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, tx *pgtx.Tx) error {
+		if err := s.deps.Secrets.UpdateValues(ctx, tx, SecretsWrite{Location: loc, OrgID: orgID, Values: sealed}); err != nil {
+			return err
+		}
+		recovered = r.MarkReconciled(encrypted, s.now())
+		saved, err = rotations.Save(ctx, r)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if recovered {
+		s.deps.Metrics.RecordStatusChange(ctx, rotationType, "healthy")
+	}
+	if err := s.deps.Secrets.AfterChange(ctx, orgID, loc); err != nil {
+		return nil, err
+	}
+	view, err := s.view(ctx, saved)
+	if err != nil {
+		return nil, err
+	}
+	name := "Windows Local Account"
+	if rotationType == models.TypeUnixLinuxLocalAccount {
+		name = "Unix/Linux Local Account"
+	}
+	return &ReconcileResult{View: view, Message: name + " rotation credentials reconciled successfully", Reconciled: true}, nil
+}

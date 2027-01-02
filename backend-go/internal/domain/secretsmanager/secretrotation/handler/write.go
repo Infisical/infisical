@@ -276,4 +276,38 @@ func (h *Handler) registerWrites(r *route.Router, t models.Type, prefix, id stri
 			return &route.Empty{}, h.svc.CheckCredentials(ctx, actor, t, req.RotationID)
 		},
 	})
+
+	if t == models.TypeUnixLinuxLocalAccount {
+		h.registerReconcile(r, t, prefix, id)
+	}
+}
+
+type reconcileRes struct {
+	Message        string   `json:"message"`
+	Reconciled     bool     `json:"reconciled"`
+	SecretRotation Rotation `json:"secretRotation"`
+}
+
+func (h *Handler) registerReconcile(r *route.Router, t models.Type, prefix, id string) {
+	route.Register(r, route.Route[byIDReq, reconcileRes]{
+		Method: http.MethodPost, Path: prefix + "/{rotationId}/reconcile",
+		OperationID: "reconcile" + id + "Rotation", Tags: tags, RateLimit: route.WriteLimit, Auth: authModes,
+		Handler: func(ctx context.Context, req *byIDReq) (*reconcileRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			res, err := h.svc.ReconcileLocalAccount(ctx, actor, t, req.RotationID)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{
+				ProjectID: res.View.Rotation.ProjectID(),
+				Event: auditlog.Event{Type: auditlog.EventTypeReconcileSecretRotation, Metadata: auditlog.ReconcileSecretRotationEventMetadata{
+					Type: string(t), RotationID: req.RotationID.String(), Reconciled: res.Reconciled,
+				}},
+			})
+			return &reconcileRes{Message: res.Message, Reconciled: res.Reconciled, SecretRotation: toRotation(res.View)}, nil
+		},
+	})
 }

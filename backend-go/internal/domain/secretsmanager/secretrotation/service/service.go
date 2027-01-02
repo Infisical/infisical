@@ -94,6 +94,14 @@ type Limits interface {
 	AssertRotationsWithin(ctx context.Context, orgID uuid.UUID, used int, describe func(limitMax int) string) error
 }
 
+// Metrics records rotation outcomes on the infisical.secret_rotation.* instruments.
+type Metrics interface {
+	// RecordOutcome counts a rotation attempt; attemptsExhausted is true on the last attempt.
+	RecordOutcome(ctx context.Context, rotationType models.Type, success, attemptsExhausted bool)
+	// RecordStatusChange counts a rotation whose result flipped to "healthy" or "failed".
+	RecordStatusChange(ctx context.Context, rotationType models.Type, newStatus string)
+}
+
 // Locks serializes work on a rotation across pods.
 type Locks interface {
 	IsRotating(ctx context.Context, rotationID uuid.UUID) (bool, error)
@@ -129,6 +137,7 @@ type Deps struct {
 	Queue       Queue
 	Audit       AuditRecorder
 	Notifier    Notifier
+	Metrics     Metrics
 	Clock       models.Clock
 }
 

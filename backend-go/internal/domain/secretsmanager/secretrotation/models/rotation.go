@@ -329,6 +329,18 @@ func (r *Rotation) MarkRotated(in RotatedInput, clock Clock) (recovered bool) {
 	return recovered
 }
 
+// MarkReconciled replaces the active credential with one reset through the app connection, leaving
+// which credential is active and the schedule alone. It reports whether the rotation recovered
+// from a failed state.
+func (r *Rotation) MarkReconciled(encryptedGeneratedCredentials []byte, now time.Time) (recovered bool) {
+	recovered = r.r.Status == StatusFailed
+	r.r.EncryptedGeneratedCredentials = encryptedGeneratedCredentials
+	r.r.LastRotatedAt = now
+	r.r.Status = StatusSuccess
+	r.r.UpdatedAt = now
+	return recovered
+}
+
 // MarkFailed records a final failed attempt and retries at the next daily slot. It reports
 // whether the rotation was healthy before.
 func (r *Rotation) MarkFailed(encryptedMessage []byte, jobID *string, now time.Time, clock Clock) (wasHealthy bool) {

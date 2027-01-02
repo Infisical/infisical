@@ -249,6 +249,11 @@ func (t Type) AssertSupported() error {
 	return nil
 }
 
+// IsLocalAccount: local account rotations can be reconciled through their app connection.
+func (t Type) IsLocalAccount() bool {
+	return t == TypeUnixLinuxLocalAccount || t == TypeWindowsLocalAccount || t == TypeHpIloLocalAccount
+}
+
 // RotatesOnIntervalChange: providers whose credentials carry an expiry derived from the
 // interval must rotate when the interval changes (SECRET_ROTATIONS_ROTATED_ON_INTERVAL_CHANGE).
 func (t Type) RotatesOnIntervalChange() bool {

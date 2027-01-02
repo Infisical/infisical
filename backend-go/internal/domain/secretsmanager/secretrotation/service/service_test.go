@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -46,6 +47,16 @@ type fakes struct {
 	notifications []service.FailureNotification
 	secrets       *fakeSecrets
 	providers     *fakeProviders
+	outcomes      []string
+	statusChanges []string
+}
+
+func (f *fakes) RecordOutcome(_ context.Context, t models.Type, success, attemptsExhausted bool) {
+	f.outcomes = append(f.outcomes, fmt.Sprintf("%s success=%t exhausted=%t", t, success, attemptsExhausted))
+}
+
+func (f *fakes) RecordStatusChange(_ context.Context, t models.Type, newStatus string) {
+	f.statusChanges = append(f.statusChanges, string(t)+" "+newStatus)
 }
 
 func (f *fakes) HasSecretRotation(context.Context, uuid.UUID) bool { return f.planAllowed }
@@ -141,7 +152,7 @@ func newService(t *testing.T) (*service.Service, *fakes) {
 			return func() {}
 		}),
 		Permissions: allow{}, License: f, Cipher: f, Folders: f, Alerts: f,
-		Connections: f, Projects: f, Limits: f, Locks: f, Queue: f, Audit: f, Notifier: f,
+		Connections: f, Projects: f, Limits: f, Locks: f, Queue: f, Audit: f, Notifier: f, Metrics: f,
 		Secrets: f.secrets, Providers: f.providers,
 		Clock: models.Clock{Now: func() time.Time { return now }},
 	})

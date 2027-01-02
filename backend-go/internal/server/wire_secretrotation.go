@@ -61,6 +61,7 @@ func init() {
 				Queue:       rotationQueue{queue: w.Infra.Queue, developmentMode: w.Infra.Config.IsRotationDevelopmentMode},
 				Audit:       w.Services.Platform.AuditLog,
 				Notifier:    rotationNotifier{w},
+				Metrics:     newRotationMetrics(),
 				Clock: rotationmodels.Clock{
 					Now: nil, DevelopmentMode: w.Infra.Config.IsRotationDevelopmentMode, TestMode: w.Infra.Config.IsTestMode,
 				},
