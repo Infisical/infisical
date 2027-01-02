@@ -46,7 +46,7 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org}
 
 	memberHandler := projectmemberhandler.New(projectmemberservice.New(t.Context(), logger,
-		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}, Usernames: storedUsernames{}}))
+		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}, Usernames: federatedUsernames{members}}))
 	groupHandler := grouphandler.New(groupservice.New(t.Context(), logger,
 		&groupservice.Deps{Store: groups, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
 
@@ -187,6 +187,32 @@ func TestProjectMembershipRoutes(t *testing.T) {
 			want := `{"id":"` + alice.String() + `","username":"alice@example.com","email":"alice@example.com","firstName":null,"lastName":null,"publicKey":""}`
 			if string(res.Membership["user"]) != want {
 				t.Errorf("%s: user = %s", path, res.Membership["user"])
+			}
+		}
+	})
+
+	t.Run("membership details resolve SSO aliases and refuse ambiguity", func(t *testing.T) {
+		const identifier = "IdP-subject"
+		members.AddAlias(org, alice, "oidc", identifier)
+		details := func(prefix string) *httptest.ResponseRecorder {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, prefix+projectID+"/memberships/details", strings.NewReader(`{"username":"IdP-subject"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.Mux().ServeHTTP(rec, req)
+			return rec
+		}
+		for _, prefix := range []string{"/api/v1/projects/", "/api/v1/workspace/"} {
+			rec := details(prefix)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), membershipID.String()) {
+				t.Fatalf("%s: %d %s", prefix, rec.Code, rec.Body)
+			}
+		}
+		members.AddAlias(org, members.NewUser("another@example.com"), "saml", identifier)
+		for _, prefix := range []string{"/api/v1/projects/", "/api/v1/workspace/"} {
+			rec := details(prefix)
+			const message = "Identifier(s) 'IdP-subject' match more than one SSO account in this organization. Use the user's email address instead, or contact support to resolve the duplicate."
+			if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != message {
+				t.Fatalf("%s: %d %s", prefix, rec.Code, rec.Body)
 			}
 		}
 	})

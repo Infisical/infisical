@@ -274,17 +274,15 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	// TODO(port): memberships-groups — membership writes, the permission audit
-	// and leaving a project. The folder access routes belong to the secrets folder permission
-	// service.
+	h.registerRoleUpdate(r)
+	h.registerRemoval(r)
+	h.registerInvitations(r, "inviteProjectMembers")
+
+	// TODO(port): memberships-groups — the permission audit.
+	// TODO(port): folder-permission — user folder access.
 	const member, folderAccess = "/{projectId}/memberships/{membershipId}", "/{projectId}/users/{userId}/secret-folder-access"
 	registerUnported(r, []unported{
 		{http.MethodGet, member + "/permissions/audit", "getProjectMembershipPermissionAudit", route.ReadLimit, getAuth, true},
-		{http.MethodPost, "/{projectId}/memberships", "inviteProjectMembers", route.WriteLimit, writeAuth, false},
-		{http.MethodPatch, member, "updateProjectMembership", route.WriteLimit, writeAuth, false},
-		{http.MethodDelete, "/{projectId}/memberships", "removeProjectMembers", route.WriteLimit, writeAuth, false},
-		{http.MethodDelete, member, "deleteProjectMembership", route.WriteLimit, writeAuth, false},
-		{http.MethodDelete, "/{projectId}/leave", "leaveProject", route.WriteLimit, sessionAuth, false},
 		{http.MethodPost, folderAccess, "createUserFolderAccess", route.WriteLimit, sessionAuth, true},
 		{http.MethodPatch, folderAccess, "updateUserFolderAccess", route.WriteLimit, sessionAuth, true},
 		{http.MethodDelete, folderAccess, "deleteUserFolderAccess", route.WriteLimit, sessionAuth, true},
@@ -319,18 +317,13 @@ func (h *Handler) RegisterWorkspaceV1(r *route.Router) {
 		},
 	})
 
-	const member = "/{workspaceId}/memberships/{membershipId}"
-	registerUnported(r, []unported{
-		{http.MethodPost, "/{workspaceId}/memberships", "", route.WriteLimit, writeAuth, false},
-		{http.MethodPatch, member, "", route.WriteLimit, writeAuth, false},
-		{http.MethodDelete, member, "", route.WriteLimit, writeAuth, false},
-	})
+	h.registerWorkspaceRoleUpdate(r)
+	h.registerWorkspaceRemoval(r)
+	h.registerLegacyInvitations(r)
 }
 
 // RegisterWorkspaceV2 mounts the deprecated write aliases under /api/v2/workspace.
 func (h *Handler) RegisterWorkspaceV2(r *route.Router) {
-	registerUnported(r, []unported{
-		{http.MethodPost, "/{projectId}/memberships", "", route.WriteLimit, writeAuth, false},
-		{http.MethodDelete, "/{projectId}/memberships", "", route.WriteLimit, writeAuth, false},
-	})
+	h.registerBulkRemoval(r, "")
+	h.registerInvitations(r, "")
 }

@@ -43,6 +43,10 @@ func (f fixtures) NewGhostUser() uuid.UUID {
 	return uuid.MustParse(f.insert(`INSERT INTO users (username, "isGhost") VALUES ($1, true) RETURNING id::text`, "ghost-"+uuid.NewString()))
 }
 
+func (f fixtures) AddAlias(org, user uuid.UUID, kind, identifier string) {
+	f.insert(`INSERT INTO user_aliases ("orgId", "userId", "aliasType", "externalId") VALUES ($1, $2, $3, $4) RETURNING id::text`, org, user, kind, identifier)
+}
+
 func (f fixtures) AddMember(projectID string, userID uuid.UUID, roles ...string) uuid.UUID {
 	id := f.insert(`INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", "actorUserId")
 		SELECT 'project', "orgId", id, $2 FROM projects WHERE id = $1 RETURNING id::text`, projectID, userID)
@@ -61,6 +65,10 @@ func (f fixtures) GrantCustomRole(membershipID uuid.UUID, slug string) {
 func (f fixtures) AddOrgMember(orgID, userID uuid.UUID, active bool) {
 	f.insert(`INSERT INTO memberships (scope, "scopeOrgId", "actorUserId", "isActive") VALUES ('organization', $1, $2, $3) RETURNING id::text`,
 		orgID, userID, active)
+}
+
+func (f fixtures) OrgMemberID(orgID, userID uuid.UUID) uuid.UUID {
+	return uuid.MustParse(f.insert(`SELECT id::text FROM memberships WHERE scope = 'organization' AND "scopeOrgId" = $1 AND "actorUserId" = $2`, orgID, userID))
 }
 
 func (f fixtures) AddOrgMemberViaGroup(orgID, userID uuid.UUID) {

@@ -2,15 +2,28 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	groupmodels "github.com/infisical/api/internal/domain/platform/group/models"
+	notificationmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
+	notificationservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	projectmemberhandler "github.com/infisical/api/internal/domain/platform/projectmember/handler"
+	projectmembermodels "github.com/infisical/api/internal/domain/platform/projectmember/models"
 	projectmemberservice "github.com/infisical/api/internal/domain/platform/projectmember/service"
 	projectmemberstore "github.com/infisical/api/internal/domain/platform/projectmember/store"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -20,11 +33,22 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "platform/projectmember",
 		Build: func(ctx context.Context, w *Wiring) error {
+			members := projectmemberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
 			svc := projectmemberservice.New(ctx, w.Logger, &projectmemberservice.Deps{
-				Store:             projectmemberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Usernames:         storedUsernames{},
+				Store:             members,
+				Usernames:         federatedUsernames{members},
 				OrgPermission:     projectMemberOrgPermission{w.Services.Platform.Permission},
 				ProjectPermission: projectMemberPermission{w.Services.Platform.Permission},
+				Update: projectmemberservice.UpdateDeps{
+					Permission: projectMemberUpdatePermission{groupProjectWritePermission{w}},
+					Plan:       groupDeletePlan{w}, Effects: projectMemberUpdateEffects{w},
+					Tx: pgtx.NewRunner(w.Infra.DB, projectmemberstore.NewPostgres),
+				},
+				Removal: projectMemberRemovalEffects{
+					w: w, reader: projectmemberstore.NewRemovalCleanup(pgtx.PoolConn(w.Infra.DB)),
+					runner: pgtx.NewRunner(w.Infra.DB, projectmemberstore.NewRemovalCleanup),
+				},
+				Invitation: projectMemberInvitationEffects{w, projectmemberstore.NewRemovalCleanup(pgtx.PoolConn(w.Infra.DB))},
 			})
 			Provide(w, "platform/projectmember", svc)
 			handler = projectmemberhandler.New(svc)
@@ -43,6 +67,169 @@ func init() {
 }
 
 type projectMemberPermission struct{ permission *permission.Service }
+
+type projectMemberUpdatePermission struct{ groupProjectWritePermission }
+
+func (p projectMemberUpdatePermission) ResolveMemberRoles(ctx context.Context, scope *projectmembermodels.Project, slugs []string, ignoreMissing bool) ([]casl.RolePermission, access.CustomRoleIDs, error) {
+	return p.ResolveProjectRoles(ctx, &groupmodels.ProjectScope{ID: scope.ID, OrgID: scope.OrgID, Type: scope.Type}, slugs, ignoreMissing)
+}
+
+type projectMemberUpdateEffects struct{ w *Wiring }
+
+type projectMemberInvitationEffects struct {
+	w     *Wiring
+	store *projectmemberstore.RemovalCleanup
+}
+
+func (projectMemberInvitationEffects) EnsureOrganizationInvitations(context.Context, *auth.Identity, []string) error {
+	// TODO(port): organizations — use the organization invitation service when it is ported.
+	return errutil.NotImplemented("Organization invitations are not yet supported for project memberships")
+}
+
+func (e projectMemberInvitationEffects) CompleteInvitation(ctx context.Context, actor *auth.Identity, p *projectmembermodels.Project, members []*access.Membership, targets []projectmembermodels.InviteTarget, roles []string, legacy, canonical bool) error {
+	added := make(map[uuid.UUID]bool, len(members))
+	userIDs := make([]string, 0, len(members))
+	ids := make([]uuid.UUID, 0, len(members))
+	auditMembers := make([]map[string]string, 0, len(members))
+	for _, member := range members {
+		id := member.Actor().ID
+		added[id] = true
+		ids = append(ids, id)
+		userIDs = append(userIDs, id.String())
+		auditMember := map[string]string{"userId": id.String(), "email": ""}
+		if !legacy {
+			auditMember["membershipId"] = member.ID().String()
+		}
+		auditMembers = append(auditMembers, auditMember)
+	}
+	if len(ids) > 0 && !legacy {
+		if err := e.store.ClearProjectAccessRequests(ctx, p.ID, ids); err != nil {
+			return err
+		}
+	}
+	var emails []string
+	var notices []notificationservice.CreateInput
+	for _, target := range targets {
+		user := target.User
+		if !added[user.ID] {
+			continue
+		}
+		if legacy {
+			notices = append(notices, notificationservice.CreateInput{UserID: user.ID.String(), OrgID: actor.OrgID.String(),
+				Type: notificationmodels.TypeProjectInvitation, Title: "Project Invitation", Body: fmt.Sprintf("You've been invited to join the project **%s**.", p.Name)})
+		}
+		if user.Email != nil && *user.Email != "" && (legacy || target.DirectStatus == nil || *target.DirectStatus == access.OrgMembershipAccepted) {
+			emails = append(emails, *user.Email)
+		}
+	}
+	if len(notices) > 0 {
+		if err := Resolve[*notificationservice.Service](e.w, InAppNotificationsService).CreateUserNotifications(ctx, notices); err != nil {
+			return err
+		}
+	}
+	if len(emails) > 0 {
+		if _, err := Resolve[mail.Mailer](e.w, Mailer).SendMail(ctx, mail.Message{
+			Template: mail.TemplateWorkspaceInvite, SubjectLine: "Infisical project invitation", Recipients: emails,
+			Substitutions: map[string]string{"workspaceName": p.Name, "callback_url": e.w.Infra.Config.SiteURL + "/login"},
+		}); err != nil {
+			return err
+		}
+	}
+	if len(ids) > 0 {
+		groupIdentityEffects{e.w}.EmitIdentityUsage(ctx, p.OrgID)
+		if !legacy {
+			invalidateProjectMemberRoster(ctx, e.w, p.ID)
+		}
+	}
+	metadata := map[string]any{"members": auditMembers}
+	if !legacy {
+		metadata["roles"] = roles
+	}
+	e.w.Services.Platform.AuditLog.Record(ctx, actor, &auditlog.RecordInput{ProjectID: p.ID, Event: auditlog.Event{
+		Type: auditlog.EventTypeAddBatchProjectMember, Metadata: metadata,
+	}})
+	if canonical {
+		Resolve[*telemetryservice.Service](e.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+			Name: telemetrymodels.EventProjectMembershipCreated, DistinctID: telemetryservice.DistinctID(actor),
+			OrganizationID: actor.OrgID.String(), Properties: map[string]any{"projectId": p.ID, "userIds": userIDs, "roles": roles},
+		})
+	}
+	return nil
+}
+
+type projectMemberRemovalEffects struct {
+	w      *Wiring
+	reader *projectmemberstore.RemovalCleanup
+	runner pgtx.Runner[*projectmemberstore.RemovalCleanup]
+}
+
+func (e projectMemberRemovalEffects) AssertNotApprovers(ctx context.Context, projectID string, users []uuid.UUID, action string) error {
+	return e.reader.AssertNotApprovers(ctx, projectID, users, action)
+}
+
+func (e projectMemberRemovalEffects) CleanRemovedMembers(ctx context.Context, tx *pgtx.Tx, members []*access.Membership, kind projectmemberservice.RemovalKind) error {
+	return e.runner.Within(tx).Run(ctx, func(ctx context.Context, cleanup *projectmemberstore.RemovalCleanup, _ *pgtx.Tx) error {
+		// TODO(port): agent-vault, approvals, alerting — clear personal values, application approvers and out-of-scope recipients.
+		ids := make([]uuid.UUID, 0, len(members))
+		for _, member := range members {
+			ids = append(ids, member.Actor().ID)
+		}
+		projectID := members[0].ProjectID()
+		if err := cleanup.DeleteResourceMemberships(ctx, projectID, ids); err != nil {
+			return err
+		}
+		if kind == projectmemberservice.RemoveOne {
+			return nil
+		}
+		if err := cleanup.DeleteSecretReminders(ctx, projectID, ids); err != nil {
+			return err
+		}
+		if kind == projectmemberservice.RemoveMany {
+			return cleanup.DeleteDirectProjectKeys(ctx, projectID, ids)
+		}
+		return nil
+	})
+}
+
+func (e projectMemberRemovalEffects) RecordRemoval(ctx context.Context, actor *auth.Identity, kind projectmemberservice.RemovalKind, canonical bool, members []*access.Membership) {
+	projectID := members[0].ProjectID()
+	orgID := actor.OrgID
+	if kind == projectmemberservice.Leave {
+		orgID = members[0].OrgID()
+	}
+	groupIdentityEffects{e.w}.EmitIdentityUsage(ctx, orgID)
+	invalidateProjectMemberRoster(ctx, e.w, projectID)
+	ids := make([]string, 0, len(members))
+	for _, member := range members {
+		id := member.Actor().ID.String()
+		ids = append(ids, id)
+		if kind != projectmemberservice.Leave {
+			e.w.Services.Platform.AuditLog.Record(ctx, actor, &auditlog.RecordInput{ProjectID: projectID, Event: auditlog.Event{
+				Type: auditlog.EventTypeRemoveProjectMember, Metadata: auditlog.RemoveProjectMemberEventMetadata{UserID: id},
+			}})
+		}
+	}
+	if canonical {
+		Resolve[*telemetryservice.Service](e.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+			Name: telemetrymodels.EventProjectMembershipDeleted, DistinctID: telemetryservice.DistinctID(actor),
+			OrganizationID: actor.OrgID.String(), Properties: map[string]any{"projectId": projectID, "userIds": ids},
+		})
+	}
+}
+
+func invalidateProjectMemberRoster(ctx context.Context, w *Wiring, projectID string) {
+	const folderRosterTTL = 10 * time.Minute
+	if _, err := w.Infra.KeyStore.IncrementSeededWithExpiry(ctx, "project-folder-access-roster-version:"+projectID, time.Now().UnixMilli(), folderRosterTTL); err != nil {
+		w.Logger.WarnContext(ctx, "Failed to invalidate project folder access roster", "projectId", projectID, "error", err)
+	}
+}
+
+func (e projectMemberUpdateEffects) RecordRoleUpdate(ctx context.Context, actor *auth.Identity, projectID string, userID uuid.UUID, slugs []string) {
+	Resolve[*telemetryservice.Service](e.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.EventProjectMembershipRoleUpdated, DistinctID: telemetryservice.DistinctID(actor),
+		OrganizationID: actor.OrgID.String(), Properties: map[string]any{"projectId": projectID, "userId": userID.String(), "roles": slugs},
+	})
+}
 
 func (p projectMemberPermission) AssertReadMembers(ctx context.Context, actor *auth.Identity, projectID string) error {
 	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
@@ -67,11 +254,15 @@ func (p projectMemberOrgPermission) AssertReadMembers(ctx context.Context, actor
 	return orgAuditLogRules(p).assert(ctx, actor, "read", "member")
 }
 
-// storedUsernames accepts an identifier only when it is the stored username.
-// TODO(port): the federated account service resolves SSO identifiers (an IdP subject or alias)
-// to the member's username; until it is ported those identifiers find no membership.
-type storedUsernames struct{}
+type federatedUsernames struct{ store projectmemberstore.Store }
 
-func (storedUsernames) Canonical(_ context.Context, _, identifier string) (string, error) {
-	return identifier, nil
+func (f federatedUsernames) Canonical(ctx context.Context, projectID, identifier string) (string, error) {
+	username, ambiguous, err := f.store.FindFederatedUsername(ctx, projectID, identifier)
+	if err != nil {
+		return "", err
+	}
+	if ambiguous {
+		return "", errutil.BadRequest("Identifier(s) '%s' match more than one SSO account in this organization. Use the user's email address instead, or contact support to resolve the duplicate.", identifier)
+	}
+	return username, nil
 }

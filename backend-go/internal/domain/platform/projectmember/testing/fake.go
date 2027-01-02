@@ -5,34 +5,47 @@ package projectmembertest
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/projectmember/models"
 	"github.com/infisical/api/internal/domain/platform/projectmember/store"
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 type fakeMembership struct {
 	models.Membership
-	orgID uuid.UUID
-	ghost bool
+	orgID      uuid.UUID
+	ghost      bool
+	writeModel *access.Membership
 }
 
 // FakeStore is an in-memory store.Store. Its seed methods satisfy Fixtures.
 type FakeStore struct {
-	mu          sync.Mutex
-	clock       time.Time
-	projectOrgs map[string]uuid.UUID
-	users       map[uuid.UUID]models.User
-	ghosts      map[uuid.UUID]bool
-	memberships []*fakeMembership
+	mu                sync.Mutex
+	clock             time.Time
+	projectOrgs       map[string]uuid.UUID
+	users             map[uuid.UUID]models.User
+	ghosts            map[uuid.UUID]bool
+	memberships       []*fakeMembership
+	projectKeys       map[string]map[uuid.UUID]models.LegacyProjectKey
+	projectGroupUsers map[string]map[uuid.UUID]bool
 	// orgMembers records each user's own organization membership and whether it is active;
 	// groupMembers holds the users an active organization group brings in.
 	orgMembers   map[uuid.UUID]map[uuid.UUID]bool
+	orgMemberIDs map[uuid.UUID]map[uuid.UUID]uuid.UUID
 	groupMembers map[uuid.UUID]map[uuid.UUID]bool
+	aliases      []fakeAlias
+}
+
+type fakeAlias struct {
+	org, user        uuid.UUID
+	kind, identifier string
 }
 
 var (
@@ -45,10 +58,67 @@ func NewFakeStore() *FakeStore {
 		clock: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), projectOrgs: map[string]uuid.UUID{},
 		users: map[uuid.UUID]models.User{}, ghosts: map[uuid.UUID]bool{},
 		orgMembers: map[uuid.UUID]map[uuid.UUID]bool{}, groupMembers: map[uuid.UUID]map[uuid.UUID]bool{},
+		orgMemberIDs:      map[uuid.UUID]map[uuid.UUID]uuid.UUID{},
+		projectKeys:       map[string]map[uuid.UUID]models.LegacyProjectKey{},
+		projectGroupUsers: map[string]map[uuid.UUID]bool{},
+	}
+}
+
+func (f *FakeStore) SnapshotMutations() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	memberships := make([]*fakeMembership, 0, len(f.memberships))
+	for _, member := range f.memberships {
+		copy := *member
+		memberships = append(memberships, &copy)
+	}
+	keys := make(map[string]map[uuid.UUID]models.LegacyProjectKey, len(f.projectKeys))
+	for id, projectKeys := range f.projectKeys {
+		keys[id] = maps.Clone(projectKeys)
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.memberships, f.projectKeys = memberships, keys
 	}
 }
 
 func (f *FakeStore) NewOrg() uuid.UUID { return uuid.New() }
+
+func (f *FakeStore) AddAlias(org, user uuid.UUID, kind, identifier string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.aliases = append(f.aliases, fakeAlias{org, user, kind, identifier})
+}
+
+func (f *FakeStore) FindFederatedUsername(_ context.Context, projectID, identifier string) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, user := range f.users {
+		if user.Username == identifier {
+			return identifier, false, nil
+		}
+	}
+	org, ok := f.projectOrgs[projectID]
+	if !ok {
+		return "", false, errutil.NotFound("Project with ID '%s' not found", projectID)
+	}
+	users := map[uuid.UUID]struct{}{}
+	for _, alias := range f.aliases {
+		if alias.org == org && identifier != "" && alias.identifier == identifier && !f.ghosts[alias.user] && slices.Contains([]string{"saml", "oidc", "ldap"}, alias.kind) {
+			users[alias.user] = struct{}{}
+		}
+	}
+	if len(users) > 1 {
+		return "", true, nil
+	}
+	for id := range users {
+		if user, exists := f.users[id]; exists && !f.ghosts[id] {
+			return user.Username, false, nil
+		}
+	}
+	return identifier, false, nil
+}
 
 func (f *FakeStore) NewProject(orgID uuid.UUID) string {
 	f.mu.Lock()

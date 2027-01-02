@@ -16,6 +16,9 @@ import (
 // Store reads project memberships held by users. Every method is scoped to one organization;
 // memberships without a role and memberships of ghost users are not returned.
 type Store interface {
+	Updates
+	Removals
+	Additions
 	ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error)
 	FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error)
 	// FindByUsername is not scoped to an organization: the project alone selects the rows.
@@ -25,6 +28,7 @@ type Store interface {
 	FindMemberUserID(ctx context.Context, orgID, membershipID uuid.UUID) (*uuid.UUID, error)
 	// FindProjectOrgID returns the organization owning the project.
 	FindProjectOrgID(ctx context.Context, projectID string) (*uuid.UUID, error)
+	FindFederatedUsername(ctx context.Context, projectID, identifier string) (username string, ambiguous bool, err error)
 	// ListAvailableUsers returns the organization's users who can be added to the project:
 	// active in the organization, directly or only through an active group, and not yet a
 	// direct member of the project. A user whose own organization membership is inactive is

@@ -3,9 +3,13 @@ package projectmembertest
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	"github.com/infisical/api/internal/domain/platform/projectmember/models"
 	"github.com/infisical/api/internal/domain/platform/projectmember/store"
 )
 
@@ -22,8 +26,10 @@ type Fixtures interface {
 	GrantCustomRole(membershipID uuid.UUID, slug string)
 	// AddOrgMember gives the user their own membership in the organization.
 	AddOrgMember(orgID, userID uuid.UUID, active bool)
+	OrgMemberID(orgID, userID uuid.UUID) uuid.UUID
 	// AddOrgMemberViaGroup puts the user in a new group that is an active organization member.
 	AddOrgMemberViaGroup(orgID, userID uuid.UUID)
+	AddAlias(orgID, userID uuid.UUID, kind, identifier string)
 }
 
 // RunStoreContract is what every store.Store must do.
@@ -39,6 +45,92 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	fx.AddMember(projectID, roleless)
 	fx.AddMember(projectID, ghost, "admin")
 	fx.AddMember(other, alice, "member")
+
+	t.Run("project member mutations", func(t *testing.T) {
+		org := fx.NewOrg()
+		projectID := fx.NewProject(org)
+		name := "mutation-" + uuid.NewString()
+		id := fx.NewUser(name)
+		fx.AddOrgMember(org, id, true)
+		targets, err := s.FindInviteTargets(ctx, org, []string{name, "missing-" + uuid.NewString()})
+		require.NoError(t, err)
+		require.Len(t, targets, 2)
+		require.Equal(t, id, targets[0].User.ID)
+		require.True(t, targets[0].ActiveAccess)
+		require.Nil(t, targets[1].User)
+		orgMembers, err := s.FindOrgMembers(ctx, org, []uuid.UUID{fx.OrgMemberID(org, id), uuid.New()})
+		require.NoError(t, err)
+		require.Len(t, orgMembers, 1)
+		require.Equal(t, id, orgMembers[0].Actor().ID)
+		scope := access.ProjectScope(org, projectID)
+		found, err := s.FindProjectMembers(ctx, scope, []uuid.UUID{id})
+		require.NoError(t, err)
+		require.Empty(t, found)
+		m, err := access.NewMembership(access.NewMembershipInput{Scope: scope,
+			Actor: access.Actor{Kind: access.ActorUser, ID: id}, Roles: []access.RoleInput{{Role: "member"}},
+		}, time.Now().UTC())
+		require.NoError(t, err)
+		require.NoError(t, s.InsertMembership(ctx, m))
+		found, err = s.FindProjectMembers(ctx, scope, []uuid.UUID{id})
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		require.Equal(t, m.ID(), found[0].ID())
+		hasGroup, err := s.HasGroupProjectAccess(ctx, projectID, id)
+		require.NoError(t, err)
+		require.False(t, hasGroup)
+		require.NoError(t, s.InsertLegacyProjectKey(ctx, projectID, alice, id, models.LegacyProjectKey{EncryptedKey: "encoded", Nonce: "nonce"}))
+		require.NoError(t, s.DeleteMembers(ctx, []uuid.UUID{m.ID()}))
+		found, err = s.FindProjectMembers(ctx, scope, []uuid.UUID{id})
+		require.NoError(t, err)
+		require.Empty(t, found)
+	})
+
+	t.Run("updates direct membership without affecting another project", func(t *testing.T) {
+		project, err := s.FindProject(ctx, other)
+		require.NoError(t, err)
+		require.Equal(t, org, project.OrgID)
+		user, err := s.FindUser(ctx, alice)
+		require.NoError(t, err)
+		require.Equal(t, alice, user.ID)
+		member, err := s.FindDirectMembership(ctx, project.Scope(), alice)
+		require.NoError(t, err)
+		require.NotNil(t, member)
+		now := time.Now().UTC().Truncate(time.Second)
+		require.NoError(t, member.ChangeRoles([]access.RoleInput{
+			{Role: "viewer"}, {Role: "admin", IsTemporary: true, TemporaryRange: "1h", TemporaryAccessStartTime: &now},
+		}, nil, now))
+		saved, err := s.SaveMembership(ctx, member)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"viewer", "admin"}, saved.BoundedRoleSlugs(now))
+		admins, err := s.CountAdminHolders(ctx, project.Scope(), nil, now)
+		require.NoError(t, err)
+		require.Equal(t, 1, admins)
+		stillAdmin, err := s.FindDirectMembership(ctx, access.ProjectScope(org, projectID), alice)
+		require.NoError(t, err)
+		require.Equal(t, []string{"admin"}, stillAdmin.BoundedRoleSlugs(now))
+	})
+
+	t.Run("federated identifiers respect username precedence and org scope", func(t *testing.T) {
+		identifier := "IdP-" + uuid.NewString()
+		fx.AddAlias(org, bob, "oidc", identifier)
+		fx.AddAlias(org, bob, "saml", identifier)
+		fx.AddAlias(fx.NewOrg(), alice, "saml", identifier)
+		fx.AddAlias(org, alice, "github", identifier)
+		fx.AddAlias(org, alice, "saml", bobName)
+
+		for _, row := range []struct{ identifier, want string }{
+			{identifier, bobName}, {bobName, bobName}, {"unknown", "unknown"}, {"", ""},
+		} {
+			got, ambiguous, err := s.FindFederatedUsername(ctx, projectID, row.identifier)
+			if got != row.want || ambiguous || err != nil {
+				t.Fatalf("FindFederatedUsername(%q) = %q, %t, %v", row.identifier, got, ambiguous, err)
+			}
+		}
+		fx.AddAlias(org, alice, "ldap", identifier)
+		if _, ambiguous, err := s.FindFederatedUsername(ctx, projectID, identifier); !ambiguous || err != nil {
+			t.Fatalf("expected ambiguity; got %t, %v", ambiguous, err)
+		}
+	})
 
 	t.Run("ListByProject returns members with roles, oldest first", func(t *testing.T) {
 		memberships, err := s.ListByProject(ctx, org, projectID)

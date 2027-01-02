@@ -36,6 +36,9 @@ type Deps struct {
 	Store             store.Store
 	OrgPermission     OrgPermission
 	ProjectPermission ProjectPermission
+	Update            UpdateDeps
+	Removal           RemovalEffects
+	Invitation        InvitationEffects
 }
 
 type Service struct {
