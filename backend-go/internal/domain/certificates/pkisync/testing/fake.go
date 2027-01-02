@@ -3,6 +3,7 @@ package pkisynctest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -22,11 +23,18 @@ type LinkedCertificate struct {
 // FakeStore is an in-memory store.Store.
 type FakeStore struct {
 	mu    sync.Mutex
-	syncs map[uuid.UUID]models.Sync
-	links []LinkedCertificate
+	syncs        map[uuid.UUID]models.Sync
+	links        []LinkedCertificate
+	certificates map[uuid.UUID]CertificateFixture
+	applications map[uuid.UUID]ApplicationFixture
 }
 
-func NewFakeStore() *FakeStore { return &FakeStore{syncs: map[uuid.UUID]models.Sync{}} }
+func NewFakeStore() *FakeStore {
+	return &FakeStore{
+		syncs: map[uuid.UUID]models.Sync{}, certificates: map[uuid.UUID]CertificateFixture{},
+		applications: map[uuid.UUID]ApplicationFixture{},
+	}
+}
 
 var _ store.Store = (*FakeStore)(nil)
 
@@ -139,9 +147,10 @@ func (f *FakeStore) Snapshot() (restore func()) {
 		syncs[k] = v
 	}
 	links := slices.Clone(f.links)
+	certificates := maps.Clone(f.certificates)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.syncs, f.links = syncs, links
+		f.syncs, f.links, f.certificates = syncs, links, certificates
 	}
 }
