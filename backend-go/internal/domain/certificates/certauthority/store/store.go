@@ -28,8 +28,8 @@ type Store interface {
 	// ListByProject lists a project's CAs, oldest first, optionally of one type.
 	ListByProject(ctx context.Context, projectID string, caType *models.Type) ([]*models.CA, error)
 	// CountInOrgTree counts the CAs of live projects in the org's tree (the org, its root and the
-	// root's sub-orgs); internalOnly counts internal CAs only.
-	CountInOrgTree(ctx context.Context, orgID uuid.UUID, internalOnly bool) (int, error)
+	// root's sub-orgs), or of the whole instance when orgID is nil; internalOnly counts internal CAs only.
+	CountInOrgTree(ctx context.Context, orgID *uuid.UUID, internalOnly bool) (int, error)
 	Create(ctx context.Context, ca *models.CA) (*models.CA, error)
 	Save(ctx context.Context, ca *models.CA) (*models.CA, error)
 	// LockProjectDeletes serializes CA deletes in a project until the transaction ends.

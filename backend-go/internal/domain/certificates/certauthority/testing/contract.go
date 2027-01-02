@@ -75,8 +75,11 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		if list, _ := s.ListByProject(ctx, fx.ProjectID, &acme); len(list) != 0 {
 			t.Fatalf("ACME list should be empty, got %d", len(list))
 		}
-		if n, err := s.CountInOrgTree(ctx, fx.OrgID, true); err != nil || n < 2 {
+		if n, err := s.CountInOrgTree(ctx, &fx.OrgID, true); err != nil || n < 2 {
 			t.Fatalf("CountInOrgTree = %d, %v", n, err)
+		}
+		if n, err := s.CountInOrgTree(ctx, nil, false); err != nil || n < 2 {
+			t.Fatalf("instance-wide CountInOrgTree = %d, %v", n, err)
 		}
 	})
 

@@ -128,12 +128,12 @@ func (f *FakeStore) ListByProject(_ context.Context, projectID string, caType *m
 	return out, nil
 }
 
-func (f *FakeStore) CountInOrgTree(_ context.Context, orgID uuid.UUID, internalOnly bool) (int, error) {
+func (f *FakeStore) CountInOrgTree(_ context.Context, orgID *uuid.UUID, internalOnly bool) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := 0
 	for _, r := range f.cas {
-		if f.ProjectOrgs[r.ProjectID] == orgID && (!internalOnly || r.Internal != nil) {
+		if (orgID == nil || f.ProjectOrgs[r.ProjectID] == *orgID) && (!internalOnly || r.Internal != nil) {
 			n++
 		}
 	}

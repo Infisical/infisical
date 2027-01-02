@@ -175,7 +175,7 @@ func (s *postgres) ListByProject(ctx context.Context, projectID string, caType *
 	return s.queryCAs(ctx, s.conn.Reader(pgtx.Replica), "certauthority.ListByProject", where+` ORDER BY ca."createdAt" ASC, ca.id ASC`, args)
 }
 
-func (s *postgres) CountInOrgTree(ctx context.Context, orgID uuid.UUID, internalOnly bool) (int, error) {
+func (s *postgres) CountInOrgTree(ctx context.Context, orgID *uuid.UUID, internalOnly bool) (int, error) {
 	join := ""
 	if internalOnly {
 		join = `JOIN internal_certificate_authorities ica ON ica."caId" = ca.id`
@@ -186,7 +186,8 @@ func (s *postgres) CountInOrgTree(ctx context.Context, orgID uuid.UUID, internal
 		SELECT count(*) FROM certificate_authorities ca `+join+`
 		JOIN projects p ON p.id = ca."projectId"
 		WHERE p."deleteAfter" IS NULL
-		AND p."orgId" IN (SELECT o.id FROM organizations o, root WHERE o.id = root.id OR o."rootOrgId" = root.id)`,
+		AND (@orgId::uuid IS NULL OR p."orgId" IN
+			(SELECT o.id FROM organizations o, root WHERE o.id = root.id OR o."rootOrgId" = root.id))`,
 		pgx.NamedArgs{"orgId": orgID}).Scan(&n)
 	if err != nil {
 		return 0, dbErr("certauthority.CountInOrgTree", err)
