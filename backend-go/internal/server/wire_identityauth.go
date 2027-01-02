@@ -20,6 +20,7 @@ import (
 	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
+	resourcek8s "github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -80,7 +81,12 @@ func init() {
 				JWTKeys:        jwtKeys,
 				OIDC:           &identityauthclients.OIDCProvider{Keys: jwtKeys},
 				OIDCTemplates:  identityAuthTemplates{},
-				OrgCipher:      identityAuthOrgCipher{w},
+				Kubernetes: &identityauthclients.KubernetesAPI{
+					Transport: resourcek8s.New(w.Logger, URLEgressPolicy(w.Infra.Config, false)), Logger: w.Logger,
+				},
+				KubernetesGateways:  identityAuthGateways{},
+				KubernetesTemplates: identityAuthKubernetesTemplates{},
+				OrgCipher:           identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -387,3 +393,43 @@ func (t identityAuthTelemetry) Record(ctx context.Context, event, organizationID
 // TODO(port): machine-identities-core - the login telemetry (debounced "Machine Identity Login"
 // event) is owned by the core login pipeline.
 func (identityAuthTelemetry) RecordLogin(context.Context, string, string, auth.IdentityAuthMethod) {}
+
+const identityAuthGatewayUnavailable = "Routing Kubernetes auth through a gateway is not available on this server yet"
+
+// identityAuthGateways refuses gateway-routed Kubernetes auth until the gateway domain is ported.
+// TODO(port): gateway
+type identityAuthGateways struct{}
+
+func (identityAuthGateways) AssertGatewayAttachable(context.Context, *auth.Identity, uuid.UUID, identityauthservice.KubernetesGatewayAttach) error {
+	return errutil.NotImplemented(identityAuthGatewayUnavailable)
+}
+
+func (identityAuthGateways) AssertPoolAttachable(context.Context, *auth.Identity, uuid.UUID, identityauthservice.KubernetesGatewayAttach) error {
+	return errutil.NotImplemented(identityAuthGatewayUnavailable)
+}
+
+func (identityAuthGateways) PickHealthyGateway(context.Context, uuid.UUID) (uuid.UUID, error) {
+	return uuid.Nil, errutil.NotImplemented(identityAuthGatewayUnavailable)
+}
+
+func (identityAuthGateways) Target(identityauthservice.KubernetesGatewayRoute) resourcek8s.Target {
+	return resourcek8s.Target{
+		Name: "gateway",
+		Executor: func(context.Context, string, string, any, map[string]string) (*resourcek8s.Response, error) {
+			return nil, errutil.NotImplemented(identityAuthGatewayUnavailable)
+		},
+	}
+}
+
+// identityAuthKubernetesTemplates refuses Kubernetes auth template links until the enterprise
+// auth templates are ported.
+// TODO(port): machine-identities auth templates (EE)
+type identityAuthKubernetesTemplates struct{}
+
+func (identityAuthKubernetesTemplates) ResolveForLink(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) (*identityauthservice.KubernetesTemplate, error) {
+	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
+}
+
+func (identityAuthKubernetesTemplates) AssertDirectHostAllowed(context.Context, string) error {
+	return errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
+}
