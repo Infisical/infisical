@@ -167,3 +167,71 @@ func floorDiv(a, b int64) int64 {
 	}
 	return q
 }
+
+// Owner is the user or machine identity a session belongs to.
+type Owner struct {
+	Kind OwnerKind
+	ID   uuid.UUID
+}
+
+// NewInput is what launching a session needs.
+type NewInput struct {
+	ProjectID      string
+	AccountID      uuid.UUID
+	AccountType    string
+	AccountName    string
+	FolderName     *string
+	Owner          Owner
+	ActorName      string
+	ActorEmail     string
+	ActorIP        string
+	ActorUserAgent string
+	AccessMethod   AccessMethod
+	ExpiresAt      time.Time
+	Reason         *string
+	GatewayID      *uuid.UUID
+	SelectedHost   *string
+}
+
+// NewGatewaySession returns a session that waits in Starting until the gateway connects.
+func NewGatewaySession(in NewInput) *Session {
+	s := newSession(in)
+	s.rec.Status = StatusStarting
+	return s
+}
+
+// NewDirectSession returns a session the platform serves itself, so it is active at once.
+func NewDirectSession(in NewInput, now time.Time) *Session {
+	s := newSession(in)
+	s.rec.Status = StatusActive
+	s.rec.StartedAt = &now
+	return s
+}
+
+func newSession(in NewInput) *Session {
+	method := string(in.AccessMethod)
+	accountID := in.AccountID
+	rec := Record{
+		ID: uuid.New(), ProjectID: in.ProjectID, AccountID: &accountID, AccountType: in.AccountType,
+		AccountName: in.AccountName, FolderName: in.FolderName, ActorName: in.ActorName,
+		ActorEmail: in.ActorEmail, ActorIP: in.ActorIP, ActorUserAgent: in.ActorUserAgent,
+		ExpiresAt: in.ExpiresAt, AccessMethod: &method, Reason: in.Reason, GatewayID: in.GatewayID,
+		SelectedHost: in.SelectedHost,
+	}
+	ownerID := in.Owner.ID
+	switch in.Owner.Kind {
+	case OwnerUser:
+		rec.UserID = &ownerID
+	case OwnerIdentity:
+		rec.IdentityID = &ownerID
+	}
+	return &Session{rec: rec}
+}
+
+// Listed is a session with the names the list and detail views show beside it.
+type Listed struct {
+	Session           *Session
+	FolderID          *uuid.UUID
+	GatewayName       *string
+	GatewayIdentityID *uuid.UUID
+}
