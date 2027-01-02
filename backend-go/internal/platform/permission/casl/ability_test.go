@@ -3,6 +3,7 @@ package casl
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"testing"
 )
 
@@ -188,5 +189,38 @@ func TestRule_JSONRoundTrip(t *testing.T) {
 	}
 	if string(encoded) != raw {
 		t.Fatalf("got %s", encoded)
+	}
+}
+
+// testdata/can.json holds random rule sets and checks with the answer @casl/ability gave for each,
+// using the TS backend's conditions matcher.
+func TestCan_AgreesWithCASL(t *testing.T) {
+	raw, err := os.ReadFile("testdata/can.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Rules  []Rule `json:"rules"`
+		Checks []struct {
+			Action  string         `json:"action"`
+			Subject string         `json:"subject"`
+			Fields  map[string]any `json:"fields"`
+			Can     bool           `json:"can"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		ability, err := NewAbility(c.Rules)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, check := range c.Checks {
+			if got := ability.Can(check.Action, check.Subject, check.Fields); got != check.Can {
+				rules, _ := json.Marshal(c.Rules)
+				t.Errorf("Can(%s, %s, %v) = %v, CASL says %v; rules %s", check.Action, check.Subject, check.Fields, got, check.Can, rules)
+			}
+		}
 	}
 }
