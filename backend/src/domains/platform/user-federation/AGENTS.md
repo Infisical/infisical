@@ -59,7 +59,7 @@ import it directly.
     on the error (`githubOrgSyncChangesOf`), so the router and the sign-in hook audit them before answering.
   - Never call LDAP, an identity provider or GitHub inside a transaction: `LdapService.updateConfig` binds before it
     saves, the GitHub and OIDC checks run before any write, and the LDAP group search runs before the sign-in.
-- **Sign-in services** take the IdP's assertion from their router (which owns passport, its keys, session prefixes,
+- **Sign-in services** take the IdP's assertion from their router (which owns the IdP protocol handshake, session prefixes,
   cookies and redirects) and provision only through User Accounts' federated account port, in this order:
   `findExternalAccount`, `resolveExternalAccount` and the org membership (both through
   `resolveAndAdmitExternalAccount`), group sync, `signInWithExternalAccount`. The asserted address and

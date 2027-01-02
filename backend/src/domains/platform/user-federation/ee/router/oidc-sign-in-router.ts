@@ -1,14 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unsafe-return */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-import { Authenticator, Strategy } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
 import RedisStore from "connect-redis";
-import { Strategy as OpenIdStrategy, TokenSet } from "openid-client";
+import { TokenSet } from "openid-client";
 import { z } from "zod";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
@@ -21,169 +14,151 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { IdpMfaSignal } from "../models/idp-mfa-signal";
 import { resolveOidcSignInGroups } from "../services/helpers/oidc-group-memberships";
+import { TOidcLoginClient } from "../services/oidc-sign-in/service";
+import {
+  buildOidcAuthorizationRedirect,
+  exchangeOidcCallback,
+  hasAuthorizationResponse,
+  isOidcProtocolFailure,
+  isTemporaryProviderFailure
+} from "./helpers/oidc-auth-flow";
+import {
+  adoptLegacySessionCookie,
+  consumeOidcFailureMessages,
+  expiredOidcSessionError,
+  OIDC_SESSION_COOKIE,
+  oidcProviderUnavailableError,
+  readOidcAuthRequest,
+  readPendingOidcContext,
+  saveOidcFailureMessage,
+  savePendingOidcLogin
+} from "./helpers/oidc-login-session";
 import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TOidcSignInRouterDeps } from "./types";
 
-// The IdP's email_verified claim, undefined when it sent none. Some IdPs send it as a string.
 const readEmailVerifiedClaim = (value: unknown): boolean | undefined => {
   if (value === true || value === "true") return true;
   if (value === false || value === "false") return false;
   return undefined;
 };
 
-// Mounted at /api/v1/sso/oidc: the OIDC login redirect, its callback, and whether the org's config manages groups.
 export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps: TOidcSignInRouterDeps) => {
   const { oidcSignInService, signUpTelemetry } = deps;
   const appCfg = getConfig();
 
-  // Builds the passport strategy for the org a login names. Its verify callback signs the user in and answers passport
-  // itself, so a failed sign-in records the audits it carries here.
-  const getOrgAuthStrategy = async (
-    identifier: string,
-    identifierType: "domain" | "orgSlug" = "domain",
-    callbackPort?: string
-  ) => {
-    const { client, supportsPKCE, org, settings } = await oidcSignInService.buildLoginClient({
-      identifier,
-      identifierType
+  const signInWithTokenSet = async ({
+    tokenSet,
+    loginClient: { client, org, settings },
+    callbackPort
+  }: {
+    tokenSet: TokenSet;
+    loginClient: TOidcLoginClient;
+    callbackPort?: string;
+  }) => {
+    const authMetricStartTime = performance.now();
+    const claims = tokenSet.claims();
+    if (!claims.email) {
+      throw new RuleViolationError({ message: "Invalid request. Missing email claim." });
+    }
+
+    if (!settings.allowsEmail(claims.email)) {
+      throw new PermissionDeniedError({ message: "Email not allowed." });
+    }
+
+    const assertedName = ExternalIdentity.resolveAssertedProfileName({
+      givenName: claims.given_name,
+      familyName: claims.family_name,
+      displayName: claims.name
     });
+    if (!assertedName) {
+      throw new RuleViolationError({ message: "Invalid request. Missing name claim." });
+    }
 
-    return new OpenIdStrategy(
-      {
-        client,
-        passReqToCallback: true,
-        usePKCE: supportsPKCE,
-        params: {
-          prompt: "login",
-          scope: settings.scope,
-          ...(supportsPKCE ? { code_challenge_method: "S256" } : {})
-        }
-      },
-      (_req: any, tokenSet: TokenSet, cb: any) => {
-        const authMetricStartTime = performance.now();
-        const claims = tokenSet.claims();
-        if (!claims.email) {
-          throw new RuleViolationError({
-            message: "Invalid request. Missing email claim."
-          });
-        }
+    const email = claims.email.toLowerCase();
+    const metricAttributes = {
+      "infisical.user.email": email,
+      "infisical.organization.id": org.id,
+      "infisical.organization.name": org.name,
+      "client.address": requestContext.get("ip"),
+      "user_agent.original": requestContext.get("userAgent")
+    };
 
-        if (!settings.allowsEmail(claims.email)) {
-          throw new PermissionDeniedError({
-            message: "Email not allowed."
-          });
-        }
+    try {
+      const groups = await resolveOidcSignInGroups({
+        idTokenClaims: claims,
+        claimName: settings.groupsClaimName,
+        syncsGroups: Boolean(settings.manageGroupMemberships),
+        readUserinfo: client.issuer.userinfo_endpoint ? () => client.userinfo(tokenSet) : undefined
+      });
 
-        const assertedName = ExternalIdentity.resolveAssertedProfileName({
-          givenName: claims?.given_name,
-          familyName: claims?.family_name,
-          displayName: claims?.name
+      const { newUser, ...loginResult } = await oidcSignInService.signIn({
+        email,
+        emailVerified: readEmailVerifiedClaim(claims.email_verified),
+        externalId: claims.sub,
+        firstName: assertedName.firstName,
+        lastName: assertedName.lastName,
+        orgId: org.id,
+        ip: requestContext.get("ip") || "",
+        userAgent: requestContext.get("userAgent") || "",
+        groups,
+        callbackPort,
+        manageGroupMemberships: settings.manageGroupMemberships,
+        idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
+      });
+
+      if (newUser) {
+        signUpTelemetry.recordSignUp({
+          distinctId: newUser.username,
+          orgId: org.id,
+          username: newUser.username,
+          email: newUser.email,
+          signupMethod: "oidc"
         });
-        if (!assertedName) {
-          throw new RuleViolationError({
-            message: "Invalid request. Missing name claim."
-          });
-        }
-
-        const email = claims.email.toLowerCase();
-
-        resolveOidcSignInGroups({
-          idTokenClaims: claims,
-          claimName: settings.groupsClaimName,
-          syncsGroups: Boolean(settings.manageGroupMemberships),
-          readUserinfo: client.issuer.userinfo_endpoint ? () => client.userinfo(tokenSet) : undefined
-        })
-          .then((groups) =>
-            oidcSignInService.signIn({
-              email,
-              emailVerified: readEmailVerifiedClaim(claims.email_verified),
-              externalId: claims.sub,
-              firstName: assertedName.firstName,
-              lastName: assertedName.lastName,
-              orgId: org.id,
-              ip: requestContext.get("ip") || "",
-              userAgent: requestContext.get("userAgent") || "",
-              groups,
-              callbackPort,
-              manageGroupMemberships: settings.manageGroupMemberships,
-              idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
-            })
-          )
-          .then(({ newUser, ...loginResult }) => {
-            if (newUser) {
-              signUpTelemetry.recordSignUp({
-                distinctId: newUser.username,
-                orgId: org.id,
-                username: newUser.username,
-                email: newUser.email,
-                signupMethod: "oidc"
-              });
-            }
-            cb(null, loginResult);
-
-            recordUserSignInAttempt({
-              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.OIDC,
-              result: AuthAttemptAuthResult.SUCCESS,
-              orgId: org.id,
-              attributes: {
-                "infisical.user.email": claims?.email?.toLowerCase(),
-                "infisical.user.id": loginResult.userId,
-                "infisical.organization.id": org.id,
-                "infisical.organization.name": org.name,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              }
-            });
-          })
-          .catch(async (error: unknown) => {
-            await recordSignInAudits(deps, signInAuditsOf(error));
-            recordUserSignInAttempt({
-              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.OIDC,
-              result: AuthAttemptAuthResult.FAILURE,
-              orgId: org.id,
-              error,
-              attributes: {
-                "infisical.user.email": claims?.email?.toLowerCase(),
-                "infisical.organization.id": org.id,
-                "infisical.organization.name": org.name,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              }
-            });
-
-            cb(error);
-          });
       }
-    );
-  };
-  const passport = new Authenticator({ key: "oidc", userProperty: "passportUser" });
 
-  /*
-  - OIDC protocol cannot work without sessions: https://github.com/panva/node-openid-client/issues/190
-  - Current redis usage is not ideal and will eventually have to be refactored to use a better structure
-  - Fastify session <> Redis structure is based on the ff: https://github.com/fastify/session/blob/master/examples/redis.js
-  */
+      recordUserSignInAttempt({
+        countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+        startTime: authMetricStartTime,
+        method: AuthAttemptAuthMethod.OIDC,
+        result: AuthAttemptAuthResult.SUCCESS,
+        orgId: org.id,
+        attributes: { ...metricAttributes, "infisical.user.id": loginResult.userId }
+      });
+
+      return loginResult;
+    } catch (error) {
+      await recordSignInAudits(deps, signInAuditsOf(error));
+      recordUserSignInAttempt({
+        countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+        startTime: authMetricStartTime,
+        method: AuthAttemptAuthMethod.OIDC,
+        result: AuthAttemptAuthResult.FAILURE,
+        orgId: org.id,
+        error,
+        attributes: metricAttributes
+      });
+      throw error;
+    }
+  };
+
   const redisStore = new RedisStore({
     client: server.redis,
     prefix: "oidc-session:",
-    ttl: 600 // 10 minutes
+    ttl: 600
   });
 
+  // Must be added before the session plugin, whose own onRequest hook reads the cookie.
+  server.addHook("onRequest", adoptLegacySessionCookie);
   await server.register(fastifySession, {
     secret: server.cookieSigningKey,
     store: redisStore,
+    cookieName: OIDC_SESSION_COOKIE,
+    saveUninitialized: false,
     cookie: {
       secure: appCfg.HTTPS_ENABLED,
-      sameSite: "lax" // we want cookies to be sent to Infisical in redirects originating from IDP server
+      sameSite: "lax"
     }
   });
-
-  await server.register(passport.initialize());
-  await server.register(passport.secureSession());
 
   server.route({
     url: "/login",
@@ -199,33 +174,27 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
         callbackPort: z.string().trim().optional()
       })
     },
-    preValidation: [
-      async (req, res) => {
-        const { domain, orgSlug, callbackPort } = req.query as {
-          domain?: string;
-          orgSlug?: string;
-          callbackPort?: string;
-        };
-
-        const identifier = domain || orgSlug;
-        if (!identifier) {
-          throw new RuleViolationError({ message: "Missing domain or orgSlug query parameter" });
-        }
-
-        await req.session.regenerate();
-
-        req.session.set<any>("oidcIdentifier", identifier);
-        req.session.set<any>("oidcIdentifierType", domain ? "domain" : "orgSlug");
-
-        if (callbackPort) {
-          req.session.set<any>("callbackPort", callbackPort);
-        }
-
-        const oidcStrategy = await getOrgAuthStrategy(identifier, domain ? "domain" : "orgSlug", callbackPort);
-        return (passport.authenticate(oidcStrategy as Strategy) as any)(req, res);
+    handler: async (req, res) => {
+      const { domain, orgSlug, callbackPort } = req.query;
+      const identifier = domain || orgSlug;
+      if (!identifier) {
+        throw new RuleViolationError({ message: "Missing domain or orgSlug query parameter" });
       }
-    ],
-    handler: () => {}
+      const identifierType = domain ? "domain" : "orgSlug";
+
+      const { client, supportsPKCE, settings } = await oidcSignInService.buildLoginClient({
+        identifier,
+        identifierType
+      });
+      const { authorizationUrl, authRequest } = buildOidcAuthorizationRedirect({
+        client,
+        supportsPKCE,
+        scope: settings.scope || "openid"
+      });
+
+      await savePendingOidcLogin(req, { identifier, identifierType, callbackPort, authRequest });
+      return res.redirect(authorizationUrl);
+    }
   });
 
   server.route({
@@ -240,35 +209,49 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
         })
         .passthrough()
     },
-    preValidation: [
-      async (req, res) => {
-        const oidcIdentifier = req.session.get<any>("oidcIdentifier");
-        // The login session holds which org the callback belongs to; without it (expired, never
-        // started, or already used) there is nothing to resolve the strategy from.
-        if (!oidcIdentifier) {
-          throw new RuleViolationError({
-            message: "Your OIDC login session has expired or was not started. Start the login again."
-          });
-        }
-        const oidcIdentifierType = req.session.get<any>("oidcIdentifierType") || "domain";
-        const callbackPort = req.session.get<any>("callbackPort");
-        const oidcStrategy = await getOrgAuthStrategy(oidcIdentifier, oidcIdentifierType, callbackPort);
-
-        return (
-          passport.authenticate(oidcStrategy as Strategy, {
-            failureRedirect: "/api/v1/sso/oidc/login/error",
-            session: false,
-            failureMessage: true
-          }) as any
-        )(req, res);
-      }
-    ],
     handler: async (req, res) => {
-      await req.session.destroy();
-      const passportResult = req.passportUser;
-      await recordSignInAudits(deps, passportResult.audits);
+      const pending = readPendingOidcContext(req.session);
+      const loginClient = await oidcSignInService.buildLoginClient({
+        identifier: pending.identifier,
+        identifierType: pending.identifierType
+      });
+      const { client } = loginClient;
+      const { issuer } = client.issuer.metadata;
 
-      const nextUrl = ssoCallbackUrl(res, passportResult, {
+      const callbackParams = client.callbackParams(req.raw);
+      if (!hasAuthorizationResponse(callbackParams)) {
+        const { authorizationUrl, authRequest } = buildOidcAuthorizationRedirect({
+          client,
+          supportsPKCE: loginClient.supportsPKCE,
+          scope: loginClient.settings.scope || "openid"
+        });
+        await savePendingOidcLogin(req, { ...pending, authRequest });
+        return res.redirect(authorizationUrl);
+      }
+
+      const authRequest = readOidcAuthRequest(req.session, issuer);
+      if (!authRequest) {
+        await req.session.destroy();
+        throw expiredOidcSessionError();
+      }
+
+      let tokenSet: TokenSet;
+      try {
+        tokenSet = await exchangeOidcCallback({ client, callbackParams, authRequest });
+      } catch (error) {
+        if (isTemporaryProviderFailure(error)) throw oidcProviderUnavailableError(error);
+        if (isOidcProtocolFailure(error)) {
+          await saveOidcFailureMessage(req.session, issuer, error.message);
+          return res.redirect("/api/v1/sso/oidc/login/error");
+        }
+        throw error;
+      }
+      await req.session.destroy();
+
+      const signIn = await signInWithTokenSet({ tokenSet, loginClient, callbackPort: pending.callbackPort });
+      await recordSignInAudits(deps, signIn.audits);
+
+      const nextUrl = ssoCallbackUrl(res, signIn, {
         siteUrl: appCfg.SITE_URL,
         httpsEnabled: appCfg.HTTPS_ENABLED,
         setAuthOriginCookie: true
@@ -282,8 +265,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
     url: "/login/error",
     method: "GET",
     handler: async (req, res) => {
-      const failureMessage = req.session.get<any>("messages");
-      await req.session.destroy();
+      const failureMessage = await consumeOidcFailureMessages(req.session);
 
       return res.status(500).send({
         error: "Authentication error",

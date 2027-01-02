@@ -250,6 +250,10 @@ declare module "fastify" {
     callbackPort: string;
     isAdminLogin: boolean;
     orgSlug?: string;
+    oidcIdentifier?: string;
+    oidcIdentifierType?: "domain" | "orgSlug";
+    oidcAuthRequest?: { state: string; nonce?: string; codeVerifier?: string; responseType: string };
+    messages?: string[];
   }
 
   interface FastifyRequest {
