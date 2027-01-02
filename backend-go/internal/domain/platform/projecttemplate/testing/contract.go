@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
 	"github.com/infisical/api/internal/domain/platform/projecttemplate/models"
 	"github.com/infisical/api/internal/domain/platform/projecttemplate/store"
-	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 

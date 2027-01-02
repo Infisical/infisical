@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/infisical/api/internal/domain/platform/projecttemplate/models"
 	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
+	"github.com/infisical/api/internal/domain/platform/projecttemplate/models"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
