@@ -214,3 +214,9 @@ func accessToken(ctx context.Context, deps *registry.RouteDeps, c *models.Reveal
 	}
 	return updated.String("accessToken"), nil
 }
+
+// AccessToken returns a Google Cloud access token for the connection, refreshing and saving a federated one
+// when it expires.
+func AccessToken(ctx context.Context, deps *registry.RouteDeps, c *models.Revealed) (string, error) {
+	return accessToken(ctx, deps, c)
+}

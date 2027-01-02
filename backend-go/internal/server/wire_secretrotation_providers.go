@@ -13,11 +13,14 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	providersmodels "github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 	rotationmodels "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/awsiamusersecret"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/azureclientsecret"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/gcpserviceaccountkey"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/ldappassword"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/mongocredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/rediscredentials"
@@ -85,6 +88,28 @@ func (p rotationProviders) provider(ctx context.Context, t *rotationservice.Targ
 			Provider: connection.Credentials.String("provider"), URL: connection.Credentials.String("url"),
 			DN: connection.Credentials.String("dn"), Password: connection.Credentials.String("password"),
 		}, t.Parameters, t.ActiveIndex)
+	case rotationmodels.TypeAzureClientSecret:
+		connection, _, err := p.connection(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		connections := Resolve[*appconnservice.Service](p.w, AppConnections)
+		graph := &rotationAzureGraph{
+			deps:       &registry.RouteDeps{Deps: connections.ProviderDeps(), SaveRefreshedCredentials: connections.SaveRefreshedCredentials},
+			connection: connection,
+		}
+		return azureclientsecret.New(graph, t.Parameters, t.RotationInterval)
+	case rotationmodels.TypeGcpServiceAccountKey:
+		connection, _, err := p.connection(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		connections := Resolve[*appconnservice.Service](p.w, AppConnections)
+		iam := &rotationGCPIAM{
+			deps:       &registry.RouteDeps{Deps: connections.ProviderDeps(), SaveRefreshedCredentials: connections.SaveRefreshedCredentials},
+			connection: connection,
+		}
+		return gcpserviceaccountkey.New(iam, t.Parameters, t.ActiveIndex)
 	default:
 		return nil, rotationProviderUnsupported(t.Type)
 	}
@@ -174,6 +199,21 @@ func (p rotationProviders) SecretsPayload(t *rotationservice.Target, credentials
 		idKey, _ := t.SecretsMapping.Key("accessKeyId")
 		secretKey, _ := t.SecretsMapping.Key("secretAccessKey")
 		return []rotationservice.SecretValue{{Key: idKey, Value: c.AccessKeyID}, {Key: secretKey, Value: c.SecretAccessKey}}, nil
+	case rotationmodels.TypeAzureClientSecret:
+		var c azureclientsecret.Credential
+		if err := json.Unmarshal(credentials, &c); err != nil {
+			return nil, errutil.InternalServer("Failed to read secret rotation credentials").WithErr(err)
+		}
+		secretKey, _ := t.SecretsMapping.Key("clientSecret")
+		idKey, _ := t.SecretsMapping.Key("clientId")
+		return []rotationservice.SecretValue{{Key: secretKey, Value: c.ClientSecret}, {Key: idKey, Value: c.ClientID}}, nil
+	case rotationmodels.TypeGcpServiceAccountKey:
+		var c gcpserviceaccountkey.Credential
+		if err := json.Unmarshal(credentials, &c); err != nil {
+			return nil, errutil.InternalServer("Failed to read secret rotation credentials").WithErr(err)
+		}
+		keyKey, _ := t.SecretsMapping.Key("serviceAccountKey")
+		return []rotationservice.SecretValue{{Key: keyKey, Value: c.ServiceAccountKey}}, nil
 	case rotationmodels.TypeLdapPassword:
 		var c ldappassword.Credential
 		if err := json.Unmarshal(credentials, &c); err != nil {

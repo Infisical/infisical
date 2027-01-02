@@ -77,3 +77,8 @@ func list(ctx context.Context, deps *registry.Deps, token string) (*response, er
 	}
 	return out, nil
 }
+
+// Token returns a Microsoft Graph access token for the connection, refreshing and saving it when it expires.
+func Token(ctx context.Context, deps *registry.RouteDeps, conn *models.Revealed) (string, error) {
+	return client.Token(ctx, deps, conn)
+}
