@@ -71,6 +71,8 @@ const WAITING_TO_APPLY_STATUS = { state: "pending", description: "Waiting to app
 const commitStatusContext = (stackId: string) => `infisical/iac/${stackId}`;
 
 const CLAIM_REPORT_WAIT_MS = 10_000;
+// Waiting to apply, applying and the result, with room to spare.
+const MAX_FOLLOW_UP_REPORTS = 5;
 
 // Resolves when `promise` settles or `ms` pass, whichever is first. `promise` must not reject.
 const waitAtMost = async (promise: Promise<void>, ms: number) => {
@@ -317,19 +319,27 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   // A slow report of a step a gateway is about to move past ("waiting to apply", "running") can reach GitHub after the
-  // next one, which would leave the check on the older step. Once it lands, the run is read again and reported once
-  // more if it has moved on.
+  // next one, which would leave the check on the older step. Once it lands, the run is read again and reported again
+  // until a report is still current when it lands. A run moves on only a few times, which bounds the loop.
   const reportPassingStep = async (run: IacRun) => {
-    await postRunStatus(run);
-    try {
-      const { projectId, stackId, id } = run.toJSON();
-      const latest = await iacRunService.findRunForReport({ projectId, stackId, runId: id });
-      if (!latest) return;
+    const { projectId, stackId, id } = run.toJSON();
+    let reported = run;
+    for (let attempt = 0; attempt < MAX_FOLLOW_UP_REPORTS; attempt += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each report must land before the run is read again
+      await postRunStatus(reported);
+      let latest: IacRun | null;
+      try {
+        // eslint-disable-next-line no-await-in-loop -- as above
+        latest = await iacRunService.findRunForReport({ projectId, stackId, runId: id });
+      } catch (error) {
+        logger.warn(error, `iac: could not read the run again to report it [runId=${id}]`);
+        return;
+      }
       const hasMovedOn =
-        latest.toJSON().status !== run.toJSON().status || latest.isWaitingToApply !== run.isWaitingToApply;
-      if (hasMovedOn) await postRunStatus(latest);
-    } catch (error) {
-      logger.warn(error, `iac: could not read the run again to report it [runId=${run.toJSON().id}]`);
+        latest !== null &&
+        (latest.toJSON().status !== reported.toJSON().status || latest.isWaitingToApply !== reported.isWaitingToApply);
+      if (!latest || !hasMovedOn) return;
+      reported = latest;
     }
   };
 
