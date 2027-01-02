@@ -7,7 +7,6 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -99,8 +98,9 @@ func (h *Handler) RegisterWebhooks(r *route.Router) {
 
 func (h *Handler) readWebhookBody(ctx context.Context) ([]byte, *webhookRefusal, error) {
 	r := route.Request(ctx)
-	declared, err := strconv.ParseInt(r.Header.Get("Content-Length"), 10, 64)
-	if err != nil || declared < 0 {
+	// -1 when the request is chunked or declares no length.
+	declared := r.ContentLength
+	if declared < 0 {
 		return nil, &webhookRefusal{status: http.StatusLengthRequired, message: "A webhook delivery must declare its Content-Length"}, nil
 	}
 	if declared > webhookBodyLimit {
