@@ -517,6 +517,17 @@ export const AGENT_VAULT_MCP_TEMPLATES: AgentVaultMcpTemplate[] = [
     transport: AgentVaultMcpTransport.StreamableHttp,
     aliases: ["ashby", "mcp"],
     credential: { type: AgentVaultCredentialType.OAuth }
+  },
+  {
+    serviceType: AgentVaultServiceType.Mcp,
+    key: "atomic-mail-mcp",
+    name: "Atomic Mail MCP",
+    image: "AtomicMail.png",
+    description: "Search an agent inbox, read email, and reply in a thread.",
+    serverUrl: "https://mcp.atomicmail.ai/mcp",
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    aliases: ["atomicmail", "email", "inbox", "mcp"],
+    credential: { type: AgentVaultCredentialType.OAuth }
   }
 ];
 
