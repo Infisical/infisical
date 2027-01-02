@@ -15,8 +15,8 @@ import (
 	"github.com/infisical/api/internal/domain/agentvault/delegation/models"
 	"github.com/infisical/api/internal/domain/agentvault/delegation/service"
 	"github.com/infisical/api/internal/domain/agentvault/delegation/store"
-	member "github.com/infisical/api/internal/domain/agentvault/member/models"
 	memberhandler "github.com/infisical/api/internal/domain/agentvault/member/handler"
+	member "github.com/infisical/api/internal/domain/agentvault/member/models"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -146,7 +146,9 @@ func (d detailRes) MarshalJSON() ([]byte, error) {
 	return json.Marshal(fields)
 }
 
-func (m memberRes) MarshalJSON() ([]byte, error) { return json.Marshal(memberhandler.MemberFields(m.Member)) }
+func (m memberRes) MarshalJSON() ([]byte, error) {
+	return json.Marshal(memberhandler.MemberFields(m.Member))
+}
 
 func checkIdentityID(id string) []errutil.Issue {
 	if validate.IsUUID(id) {
