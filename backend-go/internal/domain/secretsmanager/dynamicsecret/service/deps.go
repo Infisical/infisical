@@ -73,8 +73,14 @@ type Cipher interface {
 type Revocations interface {
 	Schedule(ctx context.Context, leaseID, dynamicSecretID uuid.UUID, expireAt time.Time) error
 	Cancel(ctx context.Context, leaseID uuid.UUID) error
+	CancelRestored(ctx context.Context, leaseID uuid.UUID) error
 	QueueFailed(ctx context.Context, leaseID, dynamicSecretID uuid.UUID) error
 	Prune(ctx context.Context, dynamicSecretID uuid.UUID) error
+}
+
+// Actors names the actor a lease is taken by: a user's username or an identity's name, "" when gone.
+type Actors interface {
+	Name(ctx context.Context, actor *auth.Identity) (string, error)
 }
 
 // Deps lists every dependency of the service.
@@ -88,6 +94,7 @@ type Deps struct {
 	Cipher        Cipher
 	Providers     *providers.Registry
 	Revocations   Revocations
+	Actors        Actors
 	MaxLeaseLimit int
 	Now           func() time.Time
 }
