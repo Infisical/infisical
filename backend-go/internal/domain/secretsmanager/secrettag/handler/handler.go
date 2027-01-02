@@ -93,7 +93,8 @@ type (
 
 // Register mounts the routes; the caller supplies the /api/v1/projects prefix.
 func (h *Handler) Register(r *route.Router) {
-	read := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+	read := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	write := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 	tags := []string{"Folders"}
 
 	route.Register(r, route.Route[listReq, listRes]{
@@ -150,7 +151,7 @@ func (h *Handler) Register(r *route.Router) {
 
 	route.Register(r, route.Route[createReq, tagRes]{
 		Method: http.MethodPost, Path: "/{projectId}/tags",
-		OperationID: "createSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: read,
+		OperationID: "createSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: write,
 		Handler: func(ctx context.Context, req *createReq) (*tagRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
@@ -166,7 +167,7 @@ func (h *Handler) Register(r *route.Router) {
 
 	route.Register(r, route.Route[updateReq, tagRes]{
 		Method: http.MethodPatch, Path: "/{projectId}/tags/{tagId}",
-		OperationID: "updateSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: read,
+		OperationID: "updateSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: write,
 		Handler: func(ctx context.Context, req *updateReq) (*tagRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
@@ -182,7 +183,7 @@ func (h *Handler) Register(r *route.Router) {
 
 	route.Register(r, route.Route[deleteReq, tagRes]{
 		Method: http.MethodDelete, Path: "/{projectId}/tags/{tagId}",
-		OperationID: "deleteSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: read,
+		OperationID: "deleteSecretTag", Tags: tags, RateLimit: route.WriteLimit, Auth: write,
 		Handler: func(ctx context.Context, req *deleteReq) (*tagRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
