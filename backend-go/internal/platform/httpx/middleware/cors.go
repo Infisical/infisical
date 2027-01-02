@@ -31,7 +31,7 @@ func addVary(h http.Header, value string) {
 	h.Add("Vary", value)
 }
 
-// CORS ports the @fastify/cors behaviour of the TS server, including its strict
+// CORS ports the @fastify/cors behavior of the TS server, including its strict
 // preflight: an OPTIONS request without Origin and Access-Control-Request-Method is a 400.
 func CORS(cfg *CORSConfig) func(http.Handler) http.Handler {
 	allowAny := slices.Contains(cfg.AllowedOrigins, "*")

@@ -59,7 +59,7 @@ type rememberedSize struct {
 
 // NewConcurrency sizes the budget. In enforce mode it fails when the memory
 // limit leaves no room for even one secret; observe mode warns and then reports every read.
-func NewConcurrency(logger *slog.Logger, metrics Metrics, cfg ConcurrencyConfig) (*Concurrency, error) {
+func NewConcurrency(logger *slog.Logger, metrics Metrics, cfg *ConcurrencyConfig) (*Concurrency, error) {
 	c := &Concurrency{
 		mode: cfg.Mode, logger: logger, metrics: metrics, defaultWeight: cfg.DefaultSecretWeight,
 		usedByOrg: map[string]int{}, sizes: map[string]*list.Element{}, sizeOrder: list.New(),
@@ -72,6 +72,7 @@ func NewConcurrency(logger *slog.Logger, metrics Metrics, cfg ConcurrencyConfig)
 	available := limit.Bytes - cfg.HeapBaselineBytes - cfg.HeapReserveBytes
 	if budget := available / cfg.PeakBytesPerSecret; available > 0 && budget >= 1 {
 		c.capacity = int(budget)
+		//nolint:sloglint // built at start-up, outside any request
 		logger.Info(fmt.Sprintf("secretReadConcurrencyLimit: secret list requests can hold %d secrets in memory at once, sized from the %s", c.capacity, limit.Name),
 			slog.Int64("memoryLimit", limit.Bytes))
 	} else {
@@ -80,6 +81,7 @@ func NewConcurrency(logger *slog.Logger, metrics Metrics, cfg ConcurrencyConfig)
 		if cfg.Mode == ModeEnforce {
 			return nil, fmt.Errorf("SECRET_READ_CONCURRENCY_LIMIT_MODE is enforce, but %s", problem)
 		}
+		//nolint:sloglint // built at start-up, outside any request
 		logger.Warn("secretReadConcurrencyLimit: " + problem + ". Until then every secret list request is reported as one the limit would refuse, and enforce mode would not start")
 	}
 	if cfg.MultiTenant && c.capacity > 0 {
@@ -174,6 +176,7 @@ func (c *Concurrency) refuse(r *Read, bucket Bucket, weight int) error {
 		if c.orgCapacity > 0 {
 			attrs = append(attrs, slog.Int("orgUsed", c.usedByOrg[r.caller.RootOrgID]), slog.Int("orgCapacity", c.orgCapacity))
 		}
+		//nolint:sloglint // a Read outlives no request but does not carry its context
 		c.logger.Warn("secretReadConcurrencyLimit: "+verb+" a secret list request", attrs...)
 	}
 	outcome := OutcomeWouldRefuse
@@ -209,7 +212,7 @@ func (c *Concurrency) Acquire(caller Caller, w http.ResponseWriter, sizeKey stri
 
 	r.estimate, r.estimateSource = c.defaultWeight, EstimateDefault
 	if remembered, ok := c.sizes[sizeKey]; ok && sizeKey != "" {
-		r.estimate, r.estimateSource = remembered.Value.(rememberedSize).secretCount, EstimateLastKnown
+		r.estimate, r.estimateSource = sizeIn(remembered).secretCount, EstimateLastKnown
 	}
 	r.held = toWeight(r.estimate)
 
@@ -283,6 +286,10 @@ func (c *Concurrency) rememberSize(sizeKey string, secretCount int) {
 	if c.sizeOrder.Len() > maxRememberedSizes {
 		oldest := c.sizeOrder.Front()
 		c.sizeOrder.Remove(oldest)
-		delete(c.sizes, oldest.Value.(rememberedSize).key)
+		delete(c.sizes, sizeIn(oldest).key)
 	}
+}
+
+func sizeIn(element *list.Element) rememberedSize {
+	return element.Value.(rememberedSize) //nolint:errcheck // sizeOrder only ever holds rememberedSize
 }

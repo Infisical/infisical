@@ -41,8 +41,10 @@ func with(r *http.Request, p product, projectID string) *http.Request {
 }
 
 func from(ctx context.Context, p product) string {
-	projectID, _ := ctx.Value(contextKey{p}).(string)
-	return projectID
+	if projectID, ok := ctx.Value(contextKey{p}).(string); ok {
+		return projectID
+	}
+	return ""
 }
 
 // PAM returns the PAM project of the request's organization, "" when the request has no organization.
@@ -97,8 +99,10 @@ func bodyProjectID(r *http.Request) string {
 	if json.Unmarshal(raw, &body) != nil {
 		return ""
 	}
-	projectID, _ := body.ProjectID.(string)
-	return projectID
+	if projectID, ok := body.ProjectID.(string); ok {
+		return projectID
+	}
+	return ""
 }
 
 // PAMResolver finds the PAM project of an organization, creating it on first use.

@@ -37,24 +37,23 @@ func New(deps Deps) *Limiter { return &Limiter{deps: deps} }
 
 func (l *Limiter) Enabled() bool { return l.deps.Enabled }
 
-// plan returns the plan of the request's organization, once per request. ok is
-// false for a request without an organization.
-func (l *Limiter) plan(ctx context.Context) (plan PlanLimits, ok bool, err error) {
+// plan returns the plan of the request's organization, once per request, and
+// the zero PlanLimits for a request without an organization.
+func (l *Limiter) plan(ctx context.Context) (PlanLimits, error) {
 	identity, err := auth.IdentityFromContext(ctx)
 	if err != nil || identity.OrgID == uuid.Nil {
-		return PlanLimits{}, false, nil
+		return PlanLimits{}, nil //nolint:nilerr // an unauthenticated request has no plan; that is not a failure
 	}
 	orgID := identity.OrgID.String()
-	plan, err = reqctx.Memoize(ctx, "rate-limit:plan:"+orgID, func(ctx context.Context) (PlanLimits, error) {
+	return reqctx.Memoize(ctx, "rate-limit:plan:"+orgID, func(ctx context.Context) (PlanLimits, error) {
 		return l.deps.PlanLimits(ctx, orgID)
 	})
-	return plan, err == nil, err
 }
 
 // LimitsFor returns the limits of the request's actor: the defaults without an
 // organization, else the defaults overlaid with the organization plan's limits.
 func (l *Limiter) LimitsFor(ctx context.Context) (Limits, error) {
-	plan, _, err := l.plan(ctx)
+	plan, err := l.plan(ctx)
 	if err != nil {
 		return Limits{}, err
 	}
@@ -63,7 +62,10 @@ func (l *Limiter) LimitsFor(ctx context.Context) (Limits, error) {
 
 // PlanSlug names the plan of the request's organization for metrics, "" when unknown.
 func (l *Limiter) PlanSlug(ctx context.Context) string {
-	plan, _, _ := l.plan(ctx)
+	plan, err := l.plan(ctx)
+	if err != nil {
+		return ""
+	}
 	return plan.Slug
 }
 

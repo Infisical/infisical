@@ -124,7 +124,7 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 	limiter := newRateLimiter(logger, infra)
 	// TODO(port): telemetry. Metrics are discarded until the telemetry unit provides a secretread.Metrics.
 	metrics := secretread.NoMetrics{}
-	concurrency, err := secretread.NewConcurrency(logger, metrics, secretread.ConcurrencyConfig{
+	concurrency, err := secretread.NewConcurrency(logger, metrics, &secretread.ConcurrencyConfig{
 		Mode:                concurrencyMode,
 		MemoryLimit:         secretread.DetectMemoryLimit(),
 		HeapBaselineBytes:   settings["SECRET_READ_HEAP_BASELINE_BYTES"],

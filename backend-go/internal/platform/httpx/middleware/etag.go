@@ -69,7 +69,7 @@ func (w *etagWriter) startStreaming() {
 
 func (w *etagWriter) Flush() {
 	w.startStreaming()
-	_ = http.NewResponseController(w.ResponseWriter).Flush()
+	_ = http.NewResponseController(w.ResponseWriter).Flush() //nolint:errcheck // http.Flusher has no error to return
 }
 
 func (w *etagWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {

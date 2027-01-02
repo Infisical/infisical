@@ -5,6 +5,7 @@ package reqctx
 
 import (
 	"context"
+	"fmt"
 	"sync"
 )
 
@@ -66,5 +67,9 @@ func Memoize[T any](ctx context.Context, key string, fetch func(ctx context.Cont
 		var zero T
 		return zero, err
 	}
-	return value.(T), nil
+	typed, ok := value.(T)
+	if !ok {
+		return typed, fmt.Errorf("request memo %q holds a %T, not the type this caller asked for", key, value)
+	}
+	return typed, nil
 }

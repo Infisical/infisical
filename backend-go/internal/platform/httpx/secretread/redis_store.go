@@ -29,7 +29,10 @@ func (s *redisBudgetStore) Spent(ctx context.Context, key string) (int64, time.D
 		return 0, 0, err
 	}
 	// A TTL failure only costs the caller an exact Retry-After.
-	ttl, _ := s.primary.PTTL(ctx, key).Result()
+	ttl, err := s.primary.PTTL(ctx, key).Result()
+	if err != nil {
+		ttl = 0
+	}
 	return credits, max(0, ttl), nil
 }
 

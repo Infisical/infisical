@@ -140,13 +140,13 @@ func TestSpecMount_FiltersTheJsonSpecByTagSlug(t *testing.T) {
 	require.Contains(t, getSpec(h, "GET", "/api/docs/yaml?tag=secret-tags", "").Body.String(), "things-", "yaml is never filtered")
 }
 
-func TestAppendVary_KeepsExistingEntriesWithoutDuplicates(t *testing.T) {
+func TestVaryOnAcceptEncoding_KeepsExistingEntriesWithoutDuplicates(t *testing.T) {
 	h := http.Header{"Vary": {"Origin"}}
-	appendVary(h, "accept-encoding")
+	varyOnAcceptEncoding(h)
 	require.Equal(t, "Origin, accept-encoding", h.Get("Vary"))
-	appendVary(h, "accept-encoding")
+	varyOnAcceptEncoding(h)
 	require.Equal(t, "Origin, accept-encoding", h.Get("Vary"))
 	star := http.Header{"Vary": {"*"}}
-	appendVary(star, "accept-encoding")
+	varyOnAcceptEncoding(star)
 	require.Equal(t, "*", star.Get("Vary"))
 }

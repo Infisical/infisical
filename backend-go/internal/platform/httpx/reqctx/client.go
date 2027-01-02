@@ -17,8 +17,10 @@ func WithClient(ctx context.Context, client Client) context.Context {
 
 // ClientFrom returns the zero Client outside a request.
 func ClientFrom(ctx context.Context) Client {
-	client, _ := ctx.Value(clientKey{}).(Client)
-	return client
+	if client, ok := ctx.Value(clientKey{}).(Client); ok {
+		return client
+	}
+	return Client{}
 }
 
 // ClientIP is shorthand for ClientFrom(ctx).IP.

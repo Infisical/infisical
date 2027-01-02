@@ -46,7 +46,7 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		if forwardWrites, err = middlewares.ForwardWritesToPrimary(logger, cfg.InfisicalPrimaryInstanceURL, writeError); err != nil {
 			return nil, err
 		}
-		logger.Info("Infisical primary instance is configured: " + cfg.InfisicalPrimaryInstanceURL)
+		logger.InfoContext(ctx, "Infisical primary instance is configured: "+cfg.InfisicalPrimaryInstanceURL)
 	}
 
 	router := chi.NewRouter()

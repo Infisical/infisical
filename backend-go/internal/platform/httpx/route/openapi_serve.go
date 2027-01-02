@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,7 +79,7 @@ func (s *specServer) handler(format string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tag := ""
 		if slug, given := r.URL.Query()["tag"]; given {
-			known := false
+			var known bool
 			if tag, known = s.tagBySlug[slug[0]]; !known {
 				s.writeError(w, r, errutil.Invalid("Invalid enum value. Received '"+slug[0]+"'", "tag"))
 				return
@@ -107,7 +108,7 @@ func (s *specServer) handler(format string) http.HandlerFunc {
 		h.Set("Content-Type", payload.contentType)
 		h.Set("Etag", `"`+etag+`"`)
 		h.Set("Cache-Control", "public, max-age="+strconv.Itoa(specCacheMaxAgeSeconds))
-		appendVary(h, "accept-encoding")
+		varyOnAcceptEncoding(h)
 		if encoding != "" {
 			h.Set("Content-Encoding", encoding)
 		}
@@ -152,19 +153,20 @@ func (s *specServer) payload(format, tag string) (*specPayload, error) {
 
 // filterDocumentByTag keeps the operations carrying tag and drops paths left empty.
 func filterDocumentByTag(document map[string]any, tag string) {
-	paths, _ := document["paths"].(obj)
+	paths, ok := document["paths"].(obj)
+	if !ok {
+		return
+	}
 	kept := obj{}
 	for url, item := range paths {
-		operations, _ := item.(obj)
+		operations, ok := item.(obj)
+		if !ok {
+			continue
+		}
 		matching := obj{}
 		for method, operation := range operations {
-			o, _ := operation.(obj)
-			tags, _ := o["tags"].([]string)
-			for _, t := range tags {
-				if t == tag {
-					matching[method] = operation
-					break
-				}
+			if operationHasTag(operation, tag) {
+				matching[method] = operation
 			}
 		}
 		if len(matching) > 0 {
@@ -172,6 +174,15 @@ func filterDocumentByTag(document map[string]any, tag string) {
 		}
 	}
 	document["paths"] = kept
+}
+
+func operationHasTag(operation any, tag string) bool {
+	o, ok := operation.(obj)
+	if !ok {
+		return false
+	}
+	tags, ok := o["tags"].([]string)
+	return ok && slices.Contains(tags, tag)
 }
 
 func buildSpecPayload(document map[string]any, format string) (*specPayload, error) {
@@ -211,8 +222,9 @@ func buildSpecPayload(document map[string]any, format string) (*specPayload, err
 	return payload, nil
 }
 
-// appendVary adds field unless the header already has it or "*".
-func appendVary(h http.Header, field string) {
+// varyOnAcceptEncoding adds accept-encoding to Vary unless it is already there or Vary is "*".
+func varyOnAcceptEncoding(h http.Header) {
+	const field = "accept-encoding"
 	var existing []string
 	for _, entry := range strings.Split(strings.Join(h.Values("Vary"), ","), ",") {
 		if entry = strings.TrimSpace(entry); entry != "" {

@@ -54,7 +54,7 @@ const mib = 1024 * 1024
 func newLimit(t *testing.T, mode Mode, capacity int, multiTenant bool) (*Concurrency, *recorder) {
 	t.Helper()
 	metrics := &recorder{}
-	limit, err := NewConcurrency(discard, metrics, ConcurrencyConfig{
+	limit, err := NewConcurrency(discard, metrics, &ConcurrencyConfig{
 		Mode:              mode,
 		MemoryLimit:       MemoryLimit{Bytes: 2*mib + int64(capacity)*1024, Name: "container memory limit", Remedy: "Raise the container's memory limit"},
 		HeapBaselineBytes: mib, HeapReserveBytes: mib, PeakBytesPerSecret: 1024,
@@ -80,7 +80,7 @@ func TestNewConcurrency_SizesTheBudgetFromTheMemoryLimit(t *testing.T) {
 }
 
 func TestNewConcurrency_EnforceRefusesToStartWithoutRoom(t *testing.T) {
-	_, err := NewConcurrency(discard, NoMetrics{}, ConcurrencyConfig{
+	_, err := NewConcurrency(discard, NoMetrics{}, &ConcurrencyConfig{
 		Mode: ModeEnforce, MemoryLimit: MemoryLimit{Bytes: mib, Name: "Go memory limit", Remedy: "Raise GOMEMLIMIT"},
 		HeapBaselineBytes: mib, HeapReserveBytes: mib, PeakBytesPerSecret: 1024, DefaultSecretWeight: 10,
 	})
@@ -89,7 +89,7 @@ func TestNewConcurrency_EnforceRefusesToStartWithoutRoom(t *testing.T) {
 
 func TestNewConcurrency_ObserveStartsWithoutRoomAndReportsEveryRead(t *testing.T) {
 	metrics := &recorder{}
-	limit, err := NewConcurrency(discard, metrics, ConcurrencyConfig{
+	limit, err := NewConcurrency(discard, metrics, &ConcurrencyConfig{
 		Mode: ModeObserve, MemoryLimit: MemoryLimit{Bytes: mib},
 		HeapBaselineBytes: mib, HeapReserveBytes: mib, PeakBytesPerSecret: 1024, DefaultSecretWeight: 10,
 	})
@@ -228,7 +228,7 @@ func TestAcquire_RunsAReadLargerThanTheBudgetOnlyWhenTheInstanceIsEmpty(t *testi
 }
 
 func TestAcquire_OffCountsNothing(t *testing.T) {
-	limit, err := NewConcurrency(discard, NoMetrics{}, ConcurrencyConfig{Mode: ModeOff})
+	limit, err := NewConcurrency(discard, NoMetrics{}, &ConcurrencyConfig{Mode: ModeOff})
 	require.NoError(t, err)
 	for range 100 {
 		read, err := limit.Acquire(Caller{}, nil, "")

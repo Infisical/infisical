@@ -66,7 +66,7 @@ func (l *IdentityLoginLimiter) logFailure(ctx context.Context, err error, step, 
 
 func (l *IdentityLoginLimiter) findRootOrgID(ctx context.Context, identityID string) (string, error) {
 	if parsed, err := uuid.Parse(identityID); err != nil || parsed.Version() != 4 {
-		return "", nil
+		return "", nil //nolint:nilerr // an id that cannot name an identity has no organization to limit
 	}
 	cacheKey := identityLoginRootOrgKey + identityID
 	cached, found, err := l.deps.Cache.Get(ctx, cacheKey)

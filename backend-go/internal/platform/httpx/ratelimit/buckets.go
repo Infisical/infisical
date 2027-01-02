@@ -50,7 +50,7 @@ func WithAgentVaultProxyID(ctx context.Context, proxyID string) context.Context 
 
 func agentVaultKey(name string) func(*http.Request) string {
 	return func(r *http.Request) string {
-		if proxyID, _ := r.Context().Value(agentVaultProxyKey{}).(string); proxyID != "" {
+		if proxyID, ok := r.Context().Value(agentVaultProxyKey{}).(string); ok && proxyID != "" {
 			return "agent-vault-" + name + ":" + proxyID
 		}
 		return clientIP(r)

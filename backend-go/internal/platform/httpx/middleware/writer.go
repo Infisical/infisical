@@ -13,7 +13,7 @@ type passthrough struct{ http.ResponseWriter }
 func (p passthrough) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
 func (p passthrough) Flush() {
-	_ = http.NewResponseController(p.ResponseWriter).Flush()
+	_ = http.NewResponseController(p.ResponseWriter).Flush() //nolint:errcheck // http.Flusher has no error to return
 }
 
 func (p passthrough) Hijack() (net.Conn, *bufio.ReadWriter, error) {

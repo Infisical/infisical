@@ -50,11 +50,11 @@ func ExtractIPDetails(ip string) (TrustedIP, error) {
 	network, prefixText, _ := strings.Cut(ip, "/")
 	addr, ok := parseAddr(network)
 	if !ok {
-		return TrustedIP{}, errors.New("Failed to extract IP details")
+		return TrustedIP{}, errors.New("Failed to extract IP details") //nolint:staticcheck // ST1005: the TS message, shown to clients
 	}
 	prefix, err := strconv.Atoi(prefixText)
 	if err != nil {
-		return TrustedIP{}, errors.New("Failed to extract IP details")
+		return TrustedIP{}, errors.New("Failed to extract IP details") //nolint:staticcheck // ST1005: the TS message, shown to clients
 	}
 	return TrustedIP{IPAddress: network, Type: typeOf(addr), Prefix: &prefix}, nil
 }
@@ -94,7 +94,7 @@ func CheckIPAgainstBlocklist(ipAddress string, trustedIPs []TrustedIP) error {
 	denied := errutil.Forbidden("You are not allowed to access this resource from the current IP address")
 	incoming, ok := parseAddr(ipAddress)
 	if !ok {
-		return errors.New("Failed to extract IP details")
+		return errors.New("Failed to extract IP details") //nolint:staticcheck // ST1005: the TS message, shown to clients
 	}
 	for _, trusted := range trustedIPs {
 		addr, ok := parseAddr(trusted.IPAddress)

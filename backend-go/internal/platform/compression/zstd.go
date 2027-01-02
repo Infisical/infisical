@@ -9,9 +9,17 @@ import "github.com/klauspost/compress/zstd"
 
 // Both are safe for concurrent use through EncodeAll / DecodeAll.
 var (
-	encoder, _ = zstd.NewWriter(nil)
-	decoder, _ = zstd.NewReader(nil)
+	encoder = must(zstd.NewWriter(nil))
+	decoder = must(zstd.NewReader(nil))
 )
+
+// must panics at start-up; building a codec without options cannot fail.
+func must[T any](codec T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return codec
+}
 
 func CompressZstd(payload []byte) []byte {
 	return encoder.EncodeAll(payload, make([]byte, 0, len(payload)/2))
