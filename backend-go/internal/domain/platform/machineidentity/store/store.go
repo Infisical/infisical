@@ -67,6 +67,8 @@ type IdentityStore interface {
 	FindByIDOnPrimary(ctx context.Context, identityID string) (*models.Identity, error)
 	// FindByIDs returns the identities found, in no particular order.
 	FindByIDs(ctx context.Context, identityIDs []string) ([]*models.Identity, error)
+	// SearchByName pages through every identity on the instance whose name contains the term, ordered by name.
+	SearchByName(ctx context.Context, term string, offset, limit int) (identities []*models.Identity, total int, err error)
 	Insert(ctx context.Context, identity *models.Identity) error
 	// Update saves the name, delete protection and disabled flag over the version the identity was read at.
 	Update(ctx context.Context, identity *models.Identity) error

@@ -232,3 +232,7 @@ func (u *User) RecordDevice(ip, userAgent string) (isNew bool, err error) {
 	u.rec.Devices = encoded
 	return true, nil
 }
+
+func (u *User) HasAuthMethod(method AuthMethod) bool {
+	return slices.Contains(u.rec.AuthMethods, method)
+}

@@ -89,6 +89,7 @@ func (s *Service) prepareCreate(ctx context.Context, actor *auth.Identity, in *C
 	}
 	return plan, p, cipher, nil
 }
+
 const groupedEmailNotAllowed = "This alert type sends a separate email to each recipient. Remove sendOneEmailToAllRecipients from the email channel config."
 
 func assertGroupedAllowed(p *Provider, channels []ChannelInput) error {
