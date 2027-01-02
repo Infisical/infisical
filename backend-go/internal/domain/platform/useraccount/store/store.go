@@ -10,7 +10,18 @@ import (
 )
 
 // Store lookups and saves return nil when the user does not exist.
+// ServerAdminUserFilter is a page of the server admin console's user list.
+type ServerAdminUserFilter struct {
+	Limit      int
+	Offset     int
+	SearchTerm string
+	AdminsOnly bool
+}
+
 type Store interface {
+	ListForServerAdmin(ctx context.Context, filter ServerAdminUserFilter) ([]*models.User, int, error)
+	CountServerAdmins(ctx context.Context, from pgtx.ReadFrom) (int, error)
+	SaveServerAdmin(ctx context.Context, user *models.User) (*models.User, error)
 	FindByID(ctx context.Context, userID string, from pgtx.ReadFrom) (*models.User, error)
 	FindProfile(ctx context.Context, userID string) (*models.Profile, error)
 	FindByUsername(ctx context.Context, username string) (*models.User, error)

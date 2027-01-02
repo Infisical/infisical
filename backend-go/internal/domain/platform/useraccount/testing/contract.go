@@ -133,6 +133,40 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		require.False(t, found)
 	})
 
+	t.Run("grants, counts, lists and revokes server admins", func(t *testing.T) {
+		user, err := s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		before, err := s.CountServerAdmins(ctx, pgtx.Primary)
+		require.NoError(t, err)
+
+		user.GrantServerAdmin()
+		saved, err := s.SaveServerAdmin(ctx, user)
+		require.NoError(t, err)
+		require.True(t, saved.IsServerAdmin())
+		after, err := s.CountServerAdmins(ctx, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, before+1, after)
+
+		term := "contract-" + userID
+		users, total, err := s.ListForServerAdmin(ctx, store.ServerAdminUserFilter{Limit: 20, SearchTerm: term, AdminsOnly: true})
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+		require.Len(t, users, 1)
+		require.Equal(t, userID, users[0].ID())
+		users, total, err = s.ListForServerAdmin(ctx, store.ServerAdminUserFilter{Limit: 20, Offset: 1, SearchTerm: term})
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+		require.Empty(t, users)
+
+		saved.RevokeServerAdmin()
+		saved, err = s.SaveServerAdmin(ctx, saved)
+		require.NoError(t, err)
+		require.False(t, saved.IsServerAdmin())
+		_, total, err = s.ListForServerAdmin(ctx, store.ServerAdminUserFilter{Limit: 20, SearchTerm: term, AdminsOnly: true})
+		require.NoError(t, err)
+		require.Zero(t, total)
+	})
+
 	t.Run("counts and resets failed password attempts", func(t *testing.T) {
 		require.NoError(t, s.IncrementFailedPasswordAttempts(ctx, userID))
 		require.NoError(t, s.IncrementFailedPasswordAttempts(ctx, userID))

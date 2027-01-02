@@ -4,6 +4,7 @@ package useraccounttest
 
 import (
 	"context"
+	"github.com/infisical/api/internal/domain/platform/useraccount/store"
 	"slices"
 	"strings"
 	"sync"
@@ -222,4 +223,47 @@ func (f *FakeStore) SaveMfaSettings(_ context.Context, user *models.User) (*mode
 	return f.save(user, func(stored *models.Record, changed models.Record) {
 		stored.IsMfaEnabled, stored.SelectedMfaMethod = changed.IsMfaEnabled, changed.SelectedMfaMethod
 	})
+}
+
+func (f *FakeStore) ListForServerAdmin(_ context.Context, filter store.ServerAdminUserFilter) ([]*models.User, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	term := strings.ToLower(filter.SearchTerm)
+	contains := func(field *string) bool { return field != nil && strings.Contains(strings.ToLower(*field), term) }
+	var matches []models.Record
+	for _, rec := range f.users {
+		isGhost := rec.IsGhost
+		isAdmin := rec.SuperAdmin != nil && *rec.SuperAdmin
+		if isGhost || (filter.AdminsOnly && !isAdmin) {
+			continue
+		}
+		// Postgres compares lower("username") with the term as typed, so an upper-case term never matches the username.
+		if term == "" || contains(rec.Email) || contains(rec.FirstName) || contains(rec.LastName) ||
+			strings.Contains(strings.ToLower(rec.Username), filter.SearchTerm) {
+			matches = append(matches, rec)
+		}
+	}
+	slices.SortFunc(matches, func(a, b models.Record) int { return strings.Compare(a.Username, b.Username) })
+	users := []*models.User{}
+	for i := filter.Offset; i < len(matches) && i < filter.Offset+filter.Limit; i++ {
+		users = append(users, models.Restore(matches[i]))
+	}
+	return users, len(matches), nil
+}
+
+func (f *FakeStore) CountServerAdmins(_ context.Context, _ pgtx.ReadFrom) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := 0
+	for _, rec := range f.users {
+		if rec.SuperAdmin != nil && *rec.SuperAdmin {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *FakeStore) SaveServerAdmin(_ context.Context, user *models.User) (*models.User, error) {
+	superAdmin := user.Record().SuperAdmin
+	return f.update(user.ID(), func(rec *models.Record) { rec.SuperAdmin = superAdmin }), nil
 }

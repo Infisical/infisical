@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 
 	"github.com/jackc/pgx/v5"
 
@@ -216,4 +217,57 @@ func (s *postgres) SaveMfaSettings(ctx context.Context, user *models.User) (*mod
 		WHERE u.id = @id RETURNING `+userColumns,
 		pgx.NamedArgs{"id": rec.ID, "isMfaEnabled": rec.IsMfaEnabled, "selectedMfaMethod": rec.SelectedMfaMethod})
 	return oneUser(rows, err, "Save user MFA settings")
+}
+
+const serverAdminUserFilter = `
+	FROM users u
+	WHERE u."isGhost" = false
+	  AND (@term = '' OR u.email ILIKE @like OR u."firstName" ILIKE @like OR u."lastName" ILIKE @like
+	       OR lower(u.username) LIKE @like)
+	  AND (NOT @adminsOnly OR u."superAdmin" = true)`
+
+func (s *postgres) ListForServerAdmin(ctx context.Context, filter ServerAdminUserFilter) ([]*models.User, int, error) {
+	const operation = "List users for server admin"
+	args := pgx.NamedArgs{
+		"term": filter.SearchTerm, "like": "%" + sqlfilter.EscapeLike(filter.SearchTerm) + "%", "adminsOnly": filter.AdminsOnly,
+		"limit": filter.Limit, "offset": filter.Offset,
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx,
+		`SELECT `+userColumns+serverAdminUserFilter+` ORDER BY u.username LIMIT @limit OFFSET @offset`, args)
+	if err != nil {
+		return nil, 0, dbErr(operation, err)
+	}
+	defer rows.Close()
+	var users []*models.User
+	for rows.Next() {
+		var rec models.Record
+		if err := rows.Scan(userFields(&rec)...); err != nil {
+			return nil, 0, dbErr(operation, err)
+		}
+		users = append(users, models.Restore(rec))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, dbErr(operation, err)
+	}
+	var total int
+	if err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT count(*)`+serverAdminUserFilter, args).Scan(&total); err != nil {
+		return nil, 0, dbErr(operation, err)
+	}
+	return users, total, nil
+}
+
+func (s *postgres) CountServerAdmins(ctx context.Context, from pgtx.ReadFrom) (int, error) {
+	var count int
+	if err := s.conn.Reader(from).QueryRow(ctx, `SELECT count(*) FROM users WHERE "superAdmin" = true`).Scan(&count); err != nil {
+		return 0, dbErr("Count server admins", err)
+	}
+	return count, nil
+}
+
+func (s *postgres) SaveServerAdmin(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx,
+		`UPDATE users u SET "superAdmin" = @superAdmin WHERE u.id = @id RETURNING `+userColumns,
+		pgx.NamedArgs{"id": rec.ID, "superAdmin": rec.SuperAdmin})
+	return oneUser(rows, err, "Save user server admin access")
 }
