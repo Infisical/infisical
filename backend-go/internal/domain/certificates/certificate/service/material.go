@@ -146,8 +146,8 @@ func (s *Service) GetPrivateKey(ctx context.Context, actor *auth.Identity, l Loo
 		if !allowed {
 			return nil, errutil.Forbidden("You don't have permission to read this certificate's private key")
 		}
-	} else if !ability.Can(ActionReadPrivateKey, subject) {
-		return nil, forbidden(ActionReadPrivateKey)
+	} else if err := ability.Assert(ActionReadPrivateKey, subject); err != nil {
+		return nil, err
 	}
 	if err := cert.AssertMaterialAvailable(); err != nil {
 		return nil, err

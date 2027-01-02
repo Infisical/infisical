@@ -14,7 +14,8 @@ import (
 	"github.com/infisical/api/internal/domain/certificates/certificate/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
 
 type Action string
@@ -22,6 +23,8 @@ type Action string
 const (
 	ActionRead           Action = "read"
 	ActionReadPrivateKey Action = "read-private-key"
+	ActionEdit           Action = "edit"
+	ActionDelete         Action = "delete"
 )
 
 // PermissionSubject is what project permission conditions on certificates can match.
@@ -37,6 +40,12 @@ type PermissionSubject struct {
 // CertificateAbility answers permission questions for one actor in one project.
 type CertificateAbility interface {
 	Can(action Action, subject PermissionSubject) bool
+	// Assert returns the PermissionDenied error, listing the rules that apply, when action is refused.
+	Assert(action Action, subject PermissionSubject) error
+	// AssertAny refuses an action no rule could allow on any certificate.
+	AssertAny(action Action) error
+	// ReadFilters are the row conditions of the actor's read rules, for searches filtered in SQL.
+	ReadFilters() sqlfilter.PermissionRules
 }
 
 type Permission interface {
@@ -78,6 +87,19 @@ type Deps struct {
 	Crypto       Crypto
 	CaChains     CaChains
 	ActorNames   ActorNames
+	Tx           pgtx.Runner[Stores]
+	Syncs        Syncs
+}
+
+// Stores are the stores a use case writes in one transaction.
+type Stores struct {
+	Certificates store.Store
+}
+
+// Syncs tells certificate syncs that a certificate in an Application changed, so syncs whose filters
+// now match it pick it up.
+type Syncs interface {
+	ReconcileFilters(ctx context.Context, certID, applicationID uuid.UUID) error
 }
 
 type Service struct {
@@ -153,10 +175,6 @@ func (s *Service) permissionSubject(ctx context.Context, cert *models.Certificat
 	return subject, nil
 }
 
-func forbidden(action Action) error {
-	return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubCertificates).WithName("PermissionDenied")
-}
-
 // canViaApplication reports whether the certificate's Application grants the action.
 func (s *Service) canViaApplication(ctx context.Context, actor *auth.Identity, cert *models.Certificate, action Action) (bool, error) {
 	appID := cert.ApplicationID()
@@ -176,7 +194,7 @@ func (s *Service) assertCanRead(ctx context.Context, actor *auth.Identity, abili
 		return err
 	}
 	if !allowed {
-		return forbidden(ActionRead)
+		return ability.Assert(ActionRead, subject)
 	}
 	return nil
 }

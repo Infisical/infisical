@@ -9,50 +9,64 @@ import (
 
 	"github.com/infisical/api/internal/domain/certificates/certificate/models"
 	"github.com/infisical/api/internal/domain/certificates/certificate/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type AuditEventType string
-
-const (
-	AuditGetCert           AuditEventType = "get-cert"
-	AuditGetCertBody       AuditEventType = "get-cert-body"
-	AuditGetCertBundle     AuditEventType = "get-cert-bundle"
-	AuditGetCertPrivateKey AuditEventType = "get-cert-private-key"
-)
-
-// AuditEvent is one certificate audit log entry.
-type AuditEvent struct {
-	Type            AuditEventType
-	ProjectID       string
-	CertID          uuid.UUID
-	CommonName      string
-	SerialNumber    string
-	ApplicationID   *uuid.UUID
-	ApplicationName *string
+type AuditLog interface {
+	RecordOrFail(ctx context.Context, actor *auth.Identity, in *auditlog.RecordInput) error
 }
 
-type AuditLog interface {
-	Record(ctx context.Context, actor *auth.Identity, event AuditEvent) error
+// Telemetry records a product analytics event for the request's actor and org.
+type Telemetry interface {
+	Record(ctx context.Context, event string, properties map[string]any)
 }
 
 type Handler struct {
-	svc   *service.Service
-	audit AuditLog
+	svc       *service.Service
+	audit     AuditLog
+	telemetry Telemetry
+	// certManagerProject picks the Certificate Manager project of routes addressed by organization
+	// (projectid.InjectCertManager).
+	certManagerProject func(http.Handler) http.Handler
 }
 
-func New(svc *service.Service, audit AuditLog) *Handler {
-	return &Handler{svc: svc, audit: audit}
+func New(svc *service.Service, audit AuditLog, telemetry Telemetry, certManagerProject func(http.Handler) http.Handler) *Handler {
+	return &Handler{svc: svc, audit: audit, telemetry: telemetry, certManagerProject: certManagerProject}
 }
 
 var tags = []string{"PKI Certificates"}
 
-func (h *Handler) record(ctx context.Context, actor *auth.Identity, t AuditEventType, cert *models.Certificate, appName *string) error {
-	return h.audit.Record(ctx, actor, AuditEvent{
-		Type: t, ProjectID: cert.ProjectID(), CertID: cert.ID(), CommonName: cert.CommonName(),
-		SerialNumber: cert.SerialNumber(), ApplicationID: cert.ApplicationID(), ApplicationName: appName,
-	})
+func (h *Handler) record(ctx context.Context, actor *auth.Identity, t auditlog.EventType, cert *models.Certificate, appName *string) error {
+	id, cn, serial, appID := cert.ID().String(), cert.CommonName(), cert.SerialNumber(), idString(cert.ApplicationID())
+	var metadata any
+	switch t {
+	case auditlog.EventTypeGetCert:
+		metadata = auditlog.GetCertEventMetadata{CertID: id, Cn: cn, SerialNumber: serial, ApplicationID: appID, ApplicationName: appName}
+	case auditlog.EventTypeGetCertBody:
+		metadata = auditlog.GetCertBodyEventMetadata{CertID: id, Cn: cn, SerialNumber: serial, ApplicationID: appID, ApplicationName: appName}
+	case auditlog.EventTypeGetCertBundle:
+		metadata = auditlog.GetCertBundleEventMetadata{CertID: id, Cn: cn, SerialNumber: serial, ApplicationID: appID, ApplicationName: appName}
+	case auditlog.EventTypeGetCertPrivateKey:
+		metadata = auditlog.GetCertPrivateKeyEventMetadata{CertID: id, Cn: cn, SerialNumber: serial, ApplicationID: appID, ApplicationName: appName}
+	default:
+		return errutil.InternalServer("Failed to record the audit log").WithErrf("certificate handler record: unknown event %q", t)
+	}
+	return h.recordEvent(ctx, actor, cert.ProjectID(), t, metadata)
+}
+
+func (h *Handler) recordEvent(ctx context.Context, actor *auth.Identity, projectID string, t auditlog.EventType, metadata any) error {
+	return h.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{Type: t, Metadata: metadata}, ProjectID: projectID})
+}
+
+func idString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	s := id.String()
+	return &s
 }
 
 func addNoCacheHeaders(ctx context.Context) {
@@ -115,6 +129,7 @@ func trimmedPtr(s *string) *string {
 // Register mounts the routes under /api/v1/cert-manager/certificates.
 func (h *Handler) Register(r *route.Router) {
 	registerPending(r, pendingV1Routes)
+	h.registerManage(r, h.certManagerProject)
 
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: http.MethodGet, Path: "/{id}", OperationID: "getCertificate", Summary: "Get certificate", Tags: tags,
@@ -130,7 +145,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			if err := h.record(ctx, actor, AuditGetCert, view.Details.Certificate, view.Details.ApplicationName); err != nil {
+			if err := h.record(ctx, actor, auditlog.EventTypeGetCert, view.Details.Certificate, view.Details.ApplicationName); err != nil {
 				return nil, err
 			}
 			return &getRes{Certificate: toCertificateDetails(view)}, nil
@@ -175,7 +190,7 @@ func (h *Handler) privateKey(ctx context.Context, l service.Lookup) (*PrivateKey
 	if err != nil {
 		return nil, err
 	}
-	if err := h.record(ctx, actor, AuditGetCertPrivateKey, m.Certificate, m.ApplicationName); err != nil {
+	if err := h.record(ctx, actor, auditlog.EventTypeGetCertPrivateKey, m.Certificate, m.ApplicationName); err != nil {
 		return nil, err
 	}
 	addNoCacheHeaders(ctx)
@@ -192,7 +207,7 @@ func (h *Handler) bundle(ctx context.Context, l service.Lookup) (*bundleRes, err
 	if err != nil {
 		return nil, err
 	}
-	if err := h.record(ctx, actor, AuditGetCertBundle, m.Certificate, m.ApplicationName); err != nil {
+	if err := h.record(ctx, actor, auditlog.EventTypeGetCertBundle, m.Certificate, m.ApplicationName); err != nil {
 		return nil, err
 	}
 	addNoCacheHeaders(ctx)
@@ -211,7 +226,7 @@ func (h *Handler) body(ctx context.Context, l service.Lookup) (*bodyRes, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := h.record(ctx, actor, AuditGetCertBody, m.Certificate, m.ApplicationName); err != nil {
+	if err := h.record(ctx, actor, auditlog.EventTypeGetCertBody, m.Certificate, m.ApplicationName); err != nil {
 		return nil, err
 	}
 	return &bodyRes{

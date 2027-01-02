@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -14,17 +13,17 @@ import (
 // columns and without who revoked or deleted it.
 type Certificate struct {
 	ID                        uuid.UUID       `json:"id"`
-	CreatedAt                 time.Time       `json:"createdAt"`
-	UpdatedAt                 time.Time       `json:"updatedAt"`
+	CreatedAt                 Time            `json:"createdAt"`
+	UpdatedAt                 Time            `json:"updatedAt"`
 	CaID                      *uuid.UUID      `json:"caId"`
 	CertificateTemplateID     *uuid.UUID      `json:"certificateTemplateId"`
 	Status                    string          `json:"status"`
 	SerialNumber              string          `json:"serialNumber"`
 	FriendlyName              string          `json:"friendlyName"`
 	CommonName                string          `json:"commonName"`
-	NotBefore                 time.Time       `json:"notBefore"`
-	NotAfter                  time.Time       `json:"notAfter"`
-	RevokedAt                 *time.Time      `json:"revokedAt"`
+	NotBefore                 Time            `json:"notBefore"`
+	NotAfter                  Time            `json:"notAfter"`
+	RevokedAt                 *Time           `json:"revokedAt"`
 	RevocationReason          *int            `json:"revocationReason"`
 	AltNames                  *string         `json:"altNames"`
 	CaCertID                  *uuid.UUID      `json:"caCertId"`
@@ -58,9 +57,9 @@ type Certificate struct {
 	HsmConnectorID            *uuid.UUID      `json:"hsmConnectorId"`
 	HsmKeyLabel               *string         `json:"hsmKeyLabel"`
 	HsmKeyID                  *string         `json:"hsmKeyId"`
-	HsmPublicKeySpki          []byte          `json:"hsmPublicKeySpki"`
+	HsmPublicKeySpki          Buffer          `json:"hsmPublicKeySpki"`
 	OrderID                   uuid.UUID       `json:"orderId"`
-	DeletedAt                 *time.Time      `json:"deletedAt"`
+	DeletedAt                 *Time           `json:"deletedAt"`
 	DeletedByActorType        *string         `json:"deletedByActorType"`
 	DeletedByActorID          *uuid.UUID      `json:"deletedByActorId"`
 }
@@ -75,9 +74,9 @@ func rawJSON(b []byte) json.RawMessage {
 func toCertificate(c *models.Certificate) Certificate {
 	r := c.Record()
 	return Certificate{
-		ID: r.ID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CaID: r.CaID, CertificateTemplateID: r.CertificateTemplateID,
+		ID: r.ID, CreatedAt: jsTime(r.CreatedAt), UpdatedAt: jsTime(r.UpdatedAt), CaID: r.CaID, CertificateTemplateID: r.CertificateTemplateID,
 		Status: string(r.Status), SerialNumber: r.SerialNumber, FriendlyName: r.FriendlyName, CommonName: r.CommonName,
-		NotBefore: r.NotBefore, NotAfter: r.NotAfter, RevokedAt: r.RevokedAt, RevocationReason: r.RevocationReason,
+		NotBefore: jsTime(r.NotBefore), NotAfter: jsTime(r.NotAfter), RevokedAt: jsTimePtr(r.RevokedAt), RevocationReason: r.RevocationReason,
 		AltNames: r.AltNames, CaCertID: r.CaCertID, KeyUsages: r.KeyUsages, ExtendedKeyUsages: r.ExtendedKeyUsages,
 		ProjectID: r.ProjectID, PkiSubscriberID: r.PkiSubscriberID, ProfileID: r.ProfileID,
 		RenewBeforeDays: r.RenewBeforeDays, RenewedFromCertificateID: r.RenewedFromCertificateID,
@@ -90,7 +89,7 @@ func toCertificate(c *models.Certificate) Certificate {
 		DiscoveryMetadata: rawJSON(r.DiscoveryMetadata), ExternalMetadata: rawJSON(r.ExternalMetadata),
 		CustomExtensions: rawJSON(r.CustomExtensions), ApplicationID: r.ApplicationID, KeySource: r.KeySource,
 		HsmConnectorID: r.HsmConnectorID, HsmKeyLabel: r.HsmKeyLabel, HsmKeyID: r.HsmKeyID,
-		HsmPublicKeySpki: r.HsmPublicKeySpki, OrderID: r.OrderID, DeletedAt: r.DeletedAt,
+		HsmPublicKeySpki: Buffer(r.HsmPublicKeySpki), OrderID: r.OrderID, DeletedAt: jsTimePtr(r.DeletedAt),
 		DeletedByActorType: r.DeletedByActorType, DeletedByActorID: r.DeletedByActorID,
 	}
 }
@@ -142,7 +141,7 @@ type CertificateDetails struct {
 	RevokedByActorID           *uuid.UUID        `json:"revokedByActorId"`
 	RevokedByActorName         *string           `json:"revokedByActorName"`
 	RevokedVia                 *string           `json:"revokedVia"`
-	RenewedAt                  *time.Time        `json:"renewedAt"`
+	RenewedAt                  *Time             `json:"renewedAt"`
 	RenewedByActorType         *string           `json:"renewedByActorType"`
 	RenewedByActorID           *string           `json:"renewedByActorId"`
 	RenewedByActorName         *string           `json:"renewedByActorName"`
@@ -159,7 +158,7 @@ func toCertificateDetails(v *service.View) CertificateDetails {
 		EnrollmentType: d.EnrollmentType, IsRenewedByClient: d.IsRenewedByClient,
 		LatestRenewalCertificateID: v.LatestRenewalCertificateID, DeletedByActorName: v.DeletedByActorName,
 		DeletedVia: r.DeletedVia, RevokedByActorType: r.RevokedByActorType, RevokedByActorID: r.RevokedByActorID,
-		RevokedByActorName: r.RevokedByActorName, RevokedVia: r.RevokedVia, RenewedAt: v.Renewal.RenewedAt,
+		RevokedByActorName: r.RevokedByActorName, RevokedVia: r.RevokedVia, RenewedAt: jsTimePtr(v.Renewal.RenewedAt),
 		RenewedByActorType: v.Renewal.ActorType, RenewedByActorID: v.Renewal.ActorID,
 		RenewedByActorName: v.Renewal.ActorName, RenewedVia: v.Renewal.RenewedVia,
 		Metadata: make([]MetadataEntry, 0, len(v.Metadata)),

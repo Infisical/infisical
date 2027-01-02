@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
+	"log/slog"
 	"math/big"
 	"strings"
 	"testing"
@@ -19,11 +20,24 @@ import (
 	certificatetest "github.com/infisical/api/internal/domain/certificates/certificate/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
 
 type fakeAbility struct{ denied map[Action]bool }
 
 func (a fakeAbility) Can(action Action, _ PermissionSubject) bool { return !a.denied[action] }
+
+func (a fakeAbility) Assert(action Action, s PermissionSubject) error {
+	if a.Can(action, s) {
+		return nil
+	}
+	return errutil.Forbidden("You are not allowed to %s on certificates", action).WithName("PermissionDenied")
+}
+
+func (a fakeAbility) AssertAny(action Action) error { return a.Assert(action, PermissionSubject{}) }
+
+func (fakeAbility) ReadFilters() sqlfilter.PermissionRules { return sqlfilter.PermissionRules{} }
 
 type fakePermission struct {
 	denied   map[Action]bool
@@ -75,6 +89,14 @@ type harness struct {
 	apps       *fakeApplications
 	actor      *auth.Identity
 	projectID  string
+	syncs      *fakeSyncs
+}
+
+type fakeSyncs struct{ reconciled []uuid.UUID }
+
+func (f *fakeSyncs) ReconcileFilters(_ context.Context, certID, _ uuid.UUID) error {
+	f.reconciled = append(f.reconciled, certID)
+	return nil
 }
 
 func newHarness(t *testing.T) *harness {
@@ -83,10 +105,13 @@ func newHarness(t *testing.T) *harness {
 		apps: &fakeApplications{}, projectID: uuid.NewString()}
 	h.actor = &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}
 	h.store.AddProject(h.projectID, h.actor.OrgID)
-	h.svc = New(t.Context(), nil, &Deps{
+	h.syncs = &fakeSyncs{}
+	h.svc = New(t.Context(), slog.New(slog.DiscardHandler), &Deps{
 		Store: h.store, Permission: h.permission, Applications: h.apps,
 		Projects: fakeProjects{map[string]uuid.UUID{h.projectID: h.actor.OrgID}},
 		Crypto:   plainCrypto{}, CaChains: noChains{}, ActorNames: noNames{},
+		Tx:    pgtx.NewInMemoryRunner(Stores{Certificates: h.store}, h.store.Snapshot),
+		Syncs: h.syncs,
 	})
 	return h
 }

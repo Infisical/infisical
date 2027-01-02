@@ -133,8 +133,7 @@ func (s *postgres) FindBySerialNumberInOrg(ctx context.Context, orgID uuid.UUID,
 }
 
 // detailsQuery mirrors the TS findWithFullDetails: the originating request is the first request that
-// produced the certificate, bounded a day ahead because a request's createdAt comes from the clock of
-// the pod that wrote it.
+// produced the certificate.
 const detailsQuery = `
 	SELECT ` + columns + `, ca.name, p.slug,
 		CASE WHEN c."caId" IS NULL THEN NULL WHEN ica.id IS NOT NULL THEN 'internal' ELSE 'external' END,
@@ -164,19 +163,19 @@ const detailsQuery = `
 		ORDER BY originating."createdAt" ASC LIMIT 1
 	) originating_request ON true`
 
-func (s *postgres) findDetails(ctx context.Context, where string, args pgx.NamedArgs) (*models.Details, error) {
-	args["latestCreatedAt"] = time.Now().Add(24 * time.Hour)
+// latestOriginatingRequestCreatedAt bounds the originating-request lookup. certificate_requests is
+// partitioned by createdAt, so the bound must arrive as a value or Postgres opens every partition; it is a
+// day ahead because a request's createdAt comes from the clock of the pod that wrote it.
+func latestOriginatingRequestCreatedAt() time.Time { return time.Now().Add(24 * time.Hour) }
+
+func scanDetails(row pgx.Row) (*models.Details, error) {
 	var r models.Record
 	var d models.Details
 	var caType *string
 	targets := append(scanTargets(&r), &d.CaName, &d.ProfileName, &caType, &d.ApplicationName, &d.HasPrivateKey,
 		&d.CanRenewFromCsr, &d.EnrollmentType, &d.IsRenewedByClient)
-	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, detailsQuery+where, args).Scan(targets...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, dbErr("findDetails", err)
+	if err := row.Scan(targets...); err != nil {
+		return nil, err
 	}
 	if caType != nil {
 		t := models.CaType(*caType)
@@ -184,6 +183,18 @@ func (s *postgres) findDetails(ctx context.Context, where string, args pgx.Named
 	}
 	d.Certificate = models.Restore(r)
 	return &d, nil
+}
+
+func (s *postgres) findDetails(ctx context.Context, where string, args pgx.NamedArgs) (*models.Details, error) {
+	args["latestCreatedAt"] = latestOriginatingRequestCreatedAt()
+	d, err := scanDetails(s.conn.Reader(pgtx.Replica).QueryRow(ctx, detailsQuery+where, args))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, dbErr("findDetails", err)
+	}
+	return d, nil
 }
 
 func (s *postgres) FindDetailsByID(ctx context.Context, id uuid.UUID) (*models.Details, error) {

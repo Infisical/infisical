@@ -257,3 +257,10 @@ func (f *FakeStore) FindRequester(_ context.Context, certID uuid.UUID) (*models.
 	}
 	return &r, nil
 }
+
+// DropSecret removes a certificate's stored private key.
+func (f *FakeStore) DropSecret(certID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.secrets, certID)
+}

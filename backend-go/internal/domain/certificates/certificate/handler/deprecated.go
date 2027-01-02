@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/infisical/api/internal/domain/certificates/certificate/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
@@ -37,7 +38,7 @@ func (h *Handler) RegisterDeprecated(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			if err := h.record(ctx, actor, AuditGetCert, view.Details.Certificate, view.Details.ApplicationName); err != nil {
+			if err := h.record(ctx, actor, auditlog.EventTypeGetCert, view.Details.Certificate, view.Details.ApplicationName); err != nil {
 				return nil, err
 			}
 			return &deprecatedGetRes{Certificate: toCertificate(view.Details.Certificate)}, nil

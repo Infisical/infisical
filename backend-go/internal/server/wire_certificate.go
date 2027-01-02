@@ -5,23 +5,30 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
-	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
 	certhandler "github.com/infisical/api/internal/domain/certificates/certificate/handler"
 	certservice "github.com/infisical/api/internal/domain/certificates/certificate/service"
 	certstore "github.com/infisical/api/internal/domain/certificates/certificate/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
-	auditlog "github.com/infisical/api/internal/platform/audit"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx"
+	"github.com/infisical/api/internal/platform/httpx/projectid"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
+	"github.com/infisical/api/internal/platform/queue"
 )
 
 func init() {
@@ -32,7 +39,11 @@ func init() {
 			db := w.Infra.DB
 			crypto := certCrypto{w}
 			svc := certservice.New(ctx, w.Logger, &certservice.Deps{
-				Store:        certstore.NewPostgres(pgtx.PoolConn(db)),
+				Store: certstore.NewPostgres(pgtx.PoolConn(db)),
+				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) certservice.Stores {
+					return certservice.Stores{Certificates: certstore.NewPostgres(c)}
+				}),
+				Syncs:        certSyncs{w.Infra.Queue},
 				Permission:   certPermission{w.Services.Platform.Permission},
 				Applications: certApplications{db},
 				Projects:     certProjects{db},
@@ -41,7 +52,8 @@ func init() {
 				ActorNames:   certActorNames{db},
 			})
 			Provide(w, "certificates/certificate", svc)
-			handler = certhandler.New(svc, certAudit{w.Services.Platform.AuditLog})
+			handler = certhandler.New(svc, w.Services.Platform.AuditLog, certTelemetry{w},
+				projectid.InjectCertManager(certManagerProjects{db}, httpx.NewErrorWriter(w.Logger).Write))
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -54,15 +66,54 @@ func init() {
 
 type certPermission struct{ permission *permission.Service }
 
-type certAbility struct{ ability *gocasl.Ability }
+type certAbility struct{ rules *casl.Ability }
 
-// Can matches the subject's fields. Metadata conditions are not evaluated: the shared
-// CertificateSubject has no metadata field yet.
+func certFields(s certservice.PermissionSubject) map[string]any {
+	fields := map[string]any{"commonName": s.CommonName, "serialNumber": s.SerialNumber}
+	if s.AltNames != nil {
+		fields["altNames"] = s.AltNames
+	}
+	if s.FriendlyName != "" {
+		fields["friendlyName"] = s.FriendlyName
+	}
+	if s.Status != "" {
+		fields["status"] = s.Status
+	}
+	metadata := make([]any, len(s.Metadata))
+	for i, m := range s.Metadata {
+		metadata[i] = map[string]any{"key": m.Key, "value": m.Value}
+	}
+	fields["metadata"] = metadata
+	return fields
+}
+
 func (a certAbility) Can(action certservice.Action, s certservice.PermissionSubject) bool {
-	return gocasl.Can(a.ability, gocasl.DefineAction[project.CertificateSubject](string(action)), project.CertificateSubject{
-		CommonName: s.CommonName, AltNames: strings.Join(s.AltNames, ","), SerialNumber: s.SerialNumber,
-		FriendlyName: s.FriendlyName, Status: s.Status,
-	})
+	return a.rules.Can(string(action), project.SubCertificates, certFields(s))
+}
+
+func (a certAbility) Assert(action certservice.Action, s certservice.PermissionSubject) error {
+	return a.rules.Assert(string(action), project.SubCertificates, certFields(s))
+}
+
+func (a certAbility) AssertAny(action certservice.Action) error {
+	return a.rules.Assert(string(action), project.SubCertificates, nil)
+}
+
+func (a certAbility) ReadFilters() sqlfilter.PermissionRules {
+	filters := a.rules.FiltersFor(string(certservice.ActionRead), project.SubCertificates)
+	convert := func(in []casl.FieldFilters) []sqlfilter.PermissionRule {
+		out := make([]sqlfilter.PermissionRule, len(in))
+		for i, rule := range in {
+			out[i] = sqlfilter.PermissionRule{}
+			for field, conds := range rule {
+				for _, c := range conds {
+					out[i][field] = append(out[i][field], sqlfilter.PermissionFilter{Operator: c.Operator, Value: c.Value, IsPattern: c.IsPattern})
+				}
+			}
+		}
+		return out
+	}
+	return sqlfilter.PermissionRules{Allow: convert(filters.Allow), Forbid: convert(filters.Forbid)}
 }
 
 func (p certPermission) Certificates(ctx context.Context, actor *auth.Identity, projectID string) (certservice.CertificateAbility, error) {
@@ -74,7 +125,7 @@ func (p certPermission) Certificates(ctx context.Context, actor *auth.Identity, 
 	if err != nil {
 		return nil, err
 	}
-	return certAbility{result.Permission.Ability}, nil
+	return certAbility{result.Permission.Rules}, nil
 }
 
 // TODO(port): pki-applications — Application permissions are not resolved yet, so a certificate in an
@@ -178,31 +229,74 @@ func (a certActorNames) Name(ctx context.Context, actorType, actorID string) (*s
 	return name, nil
 }
 
-type certAudit struct{ audit *auditlog.Service }
+type certTelemetry struct{ w *Wiring }
 
-func (a certAudit) Record(ctx context.Context, actor *auth.Identity, e certhandler.AuditEvent) error {
-	var appID *string
-	if e.ApplicationID != nil {
-		s := e.ApplicationID.String()
-		appID = &s
+func (t certTelemetry) Record(ctx context.Context, event string, properties map[string]any) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return
 	}
-	id := e.CertID.String()
-	var ev auditlog.Event
-	switch e.Type {
-	case certhandler.AuditGetCert:
-		ev.Type = auditlog.EventTypeGetCert
-		ev.Metadata = auditlog.GetCertEventMetadata{CertID: id, Cn: e.CommonName, SerialNumber: e.SerialNumber, ApplicationID: appID, ApplicationName: e.ApplicationName}
-	case certhandler.AuditGetCertBody:
-		ev.Type = auditlog.EventTypeGetCertBody
-		ev.Metadata = auditlog.GetCertBodyEventMetadata{CertID: id, Cn: e.CommonName, SerialNumber: e.SerialNumber, ApplicationID: appID, ApplicationName: e.ApplicationName}
-	case certhandler.AuditGetCertBundle:
-		ev.Type = auditlog.EventTypeGetCertBundle
-		ev.Metadata = auditlog.GetCertBundleEventMetadata{CertID: id, Cn: e.CommonName, SerialNumber: e.SerialNumber, ApplicationID: appID, ApplicationName: e.ApplicationName}
-	case certhandler.AuditGetCertPrivateKey:
-		ev.Type = auditlog.EventTypeGetCertPrivateKey
-		ev.Metadata = auditlog.GetCertPrivateKeyEventMetadata{CertID: id, Cn: e.CommonName, SerialNumber: e.SerialNumber, ApplicationID: appID, ApplicationName: e.ApplicationName}
-	default:
-		return errutil.InternalServer("Failed to record the audit log").WithErrf("certAudit.Record: unknown event %q", e.Type)
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.Event(event), DistinctID: telemetryservice.DistinctID(actor),
+		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
+	})
+}
+
+type certSyncs struct{ queue *queue.Service }
+
+func (s certSyncs) ReconcileFilters(ctx context.Context, certID, applicationID uuid.UUID) error {
+	return s.queue.Enqueue(ctx, queue.QueuePkiSync, queue.JobPkiSyncLinkMatchingCertificates,
+		map[string]string{"certificateId": certID.String(), "applicationId": applicationID.String()},
+		queue.JobOptions{
+			JobID:    fmt.Sprintf("pki-sync-link-%s-%d-%s", certID, time.Now().UnixMilli(), uuid.NewString()[:6]),
+			Attempts: 5, Backoff: &queue.Backoff{Type: queue.BackoffExponential, Delay: 3 * time.Second},
+		})
+}
+
+// TODO(port): certificate-policies-profiles — reads the organization's Certificate Manager projects
+// directly until that unit exposes its resolver.
+type certManagerProjects struct{ db pg.DB }
+
+func (p certManagerProjects) IsCertManagerProject(ctx context.Context, projectID, orgID string) (bool, error) {
+	var found bool
+	err := p.db.Replica().QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM projects WHERE id = @id AND "orgId" = @orgId AND type = 'cert-manager')`,
+		pgx.NamedArgs{"id": projectID, "orgId": orgID}).Scan(&found)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to load the project").WithErrf("certManagerProjects.IsCertManagerProject(%s): %w", projectID, err)
 	}
-	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: e.ProjectID})
+	return found, nil
+}
+
+// Resolve is the organization's only Certificate Manager project, else its default, else "" when it has
+// several and no default.
+func (p certManagerProjects) Resolve(ctx context.Context, orgID string) (string, error) {
+	rows, err := p.db.Replica().Query(ctx, `SELECT id FROM projects WHERE "orgId" = @orgId AND type = 'cert-manager' LIMIT 2`,
+		pgx.NamedArgs{"orgId": orgID})
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to load the projects").WithErrf("certManagerProjects.Resolve(%s): %w", orgID, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to load the projects").WithErrf("certManagerProjects.Resolve(%s): %w", orgID, err)
+	}
+	switch len(ids) {
+	case 0:
+		return "", errutil.BadRequest("Certificate Manager has not been set up for this organization. Contact your administrator.")
+	case 1:
+		return ids[0], nil
+	}
+	var defaultProjectID *string
+	err = p.db.Replica().QueryRow(ctx, `SELECT "defaultCertManagerProjectId" FROM organizations WHERE id = @orgId`,
+		pgx.NamedArgs{"orgId": orgID}).Scan(&defaultProjectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errutil.BadRequest("Organization not found.")
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to load the organization").WithErrf("certManagerProjects.Resolve(%s): %w", orgID, err)
+	}
+	if defaultProjectID == nil {
+		return "", nil
+	}
+	return *defaultProjectID, nil
 }

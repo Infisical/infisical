@@ -30,4 +30,18 @@ type Store interface {
 	FindLatestRenewalOf(ctx context.Context, cert *models.Certificate) (*uuid.UUID, error)
 	// FindRequester reads who asked for the certificate from the first request that produced it.
 	FindRequester(ctx context.Context, certID uuid.UUID) (*models.Requester, error)
+	// FindOriginatingEnrollmentType is the enrollment type of the first request that produced the
+	// certificate, or nil.
+	FindOriginatingEnrollmentType(ctx context.Context, certID uuid.UUID) (*string, error)
+	// CanRenewFromCsr reports whether renewal can reuse the key pair from a CSR Infisical holds.
+	CanRenewFromCsr(ctx context.Context, certID uuid.UUID) (bool, error)
+
+	// Search returns one page of a project's certificates; Count counts every match.
+	Search(ctx context.Context, q SearchQuery) ([]*models.Details, error)
+	Count(ctx context.Context, q SearchQuery) (int, error)
+
+	// FindByIDForShare reads a certificate and holds a share lock on it until the transaction ends.
+	FindByIDForShare(ctx context.Context, id uuid.UUID) (*models.Certificate, error)
+	SetRenewBeforeDays(ctx context.Context, id uuid.UUID, days *int) error
+	ReplaceMetadata(ctx context.Context, certID, orgID uuid.UUID, entries []models.MetadataEntry) error
 }
