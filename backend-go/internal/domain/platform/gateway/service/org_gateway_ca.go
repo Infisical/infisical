@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -62,7 +61,7 @@ func (s *OrgGatewayCAService) FindOrgCAs(ctx context.Context, orgID string) (*pk
 		return nil, err
 	}
 	if stored == nil {
-		return nil, errutil.NotFound(fmt.Sprintf("Gateway Config for org %s not found.", orgID))
+		return nil, errutil.NotFound("Gateway Config for org %s not found.", orgID)
 	}
 	cipher, err := s.deps.OrgCiphers.OrganizationCipher(ctx, orgID)
 	if err != nil {

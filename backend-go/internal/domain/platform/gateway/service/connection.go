@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -89,7 +88,7 @@ func (s *ConnectionService) PlatformConnectionDetails(ctx context.Context, targe
 		if name == "" {
 			name = "reachable"
 		}
-		return nil, errutil.BadRequest(fmt.Sprintf("Gateway does not have a %s transport configured", name))
+		return nil, errutil.BadRequest("Gateway does not have a %s transport configured", name)
 	}
 
 	routing := routingInfo{TargetHost: target.TargetHost, TargetPort: target.TargetPort}
