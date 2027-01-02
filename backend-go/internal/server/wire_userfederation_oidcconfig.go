@@ -13,6 +13,7 @@ import (
 	samlservice "github.com/infisical/api/internal/domain/platform/userfederation/samlconfig/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/iputil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -48,7 +49,10 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/sso/oidc", handler.Register)
+			w.Router.Route("/api/v1/sso/oidc", func(r *route.Router) {
+				handler.Register(r)
+				ssoSignInHandler.RegisterOIDC(r)
+			})
 		},
 	})
 }

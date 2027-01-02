@@ -50,8 +50,14 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/sso/ldap", func(r *route.Router) { handler.Register(r, false) })
-			w.Router.Route("/api/v1/ldap", func(r *route.Router) { handler.Register(r, true) })
+			w.Router.Route("/api/v1/sso/ldap", func(r *route.Router) {
+				handler.Register(r, false)
+				ssoSignInHandler.RegisterLDAP(r, false)
+			})
+			w.Router.Route("/api/v1/ldap", func(r *route.Router) {
+				handler.Register(r, true)
+				ssoSignInHandler.RegisterLDAP(r, true)
+			})
 		},
 	})
 }

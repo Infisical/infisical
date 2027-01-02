@@ -16,6 +16,7 @@ import (
 	samlstore "github.com/infisical/api/internal/domain/platform/userfederation/samlconfig/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -46,7 +47,10 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/sso/saml", handler.Register)
-			w.Router.Route("/api/v1/sso", handler.RegisterLegacy)
+			w.Router.Route("/api/v1/sso", func(r *route.Router) {
+				handler.RegisterLegacy(r)
+				ssoSignInHandler.RegisterSSO(r)
+			})
 		},
 	})
 }
