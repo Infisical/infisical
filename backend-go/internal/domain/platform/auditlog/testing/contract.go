@@ -30,7 +30,7 @@ func ids(logs []*models.Log) []string {
 	return out
 }
 
-// RunStoreContract is the behaviour every store.Store must have.
+// RunStoreContract is the behavior every store.Store must have.
 func RunStoreContract(t *testing.T, s store.Store) {
 	t.Helper()
 	ctx := t.Context()

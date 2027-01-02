@@ -13,6 +13,9 @@ const (
 	PresetInviteUser
 	PresetIdentityCreation
 	PresetProjectCreation
+	PresetAuditLogCount
+	PresetAuditLogExport
+	PresetAiPrompt
 )
 
 // Limits holds rate limits for a request.
@@ -41,6 +44,13 @@ var DefaultLimits = Limits{
 	ProjectCreationLimit:  30,
 }
 
+// Limits no plan changes (rateLimiter.ts).
+const (
+	auditLogCountLimit  = 10
+	auditLogExportLimit = 5
+	aiPromptLimit       = 20
+)
+
 // Get returns the limit value for a given preset.
 func (l Limits) Get(preset Preset) int {
 	switch preset {
@@ -62,6 +72,12 @@ func (l Limits) Get(preset Preset) int {
 		return l.IdentityCreationLimit
 	case PresetProjectCreation:
 		return l.ProjectCreationLimit
+	case PresetAuditLogCount:
+		return auditLogCountLimit
+	case PresetAuditLogExport:
+		return auditLogExportLimit
+	case PresetAiPrompt:
+		return aiPromptLimit
 	default:
 		return DefaultLimits.ReadLimit
 	}

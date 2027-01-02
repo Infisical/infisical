@@ -100,6 +100,9 @@ var (
 		route.InviteUserLimit:       ratelimit.PresetInviteUser,
 		route.IdentityCreationLimit: ratelimit.PresetIdentityCreation,
 		route.ProjectCreationLimit:  ratelimit.PresetProjectCreation,
+		"auditLogCount":             ratelimit.PresetAuditLogCount,
+		"auditLogExport":            ratelimit.PresetAuditLogExport,
+		"aiPrompt":                  ratelimit.PresetAiPrompt,
 	}
 )
 

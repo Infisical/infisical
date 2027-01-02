@@ -93,7 +93,7 @@ var errRecordingRefused = errors.New("audit-log: recording refused")
 
 // Record writes an audit log at most once and never fails the caller: a failure is logged and the
 // event is dropped. Call it after the transaction that did the work has committed.
-func (s *Service) Record(ctx context.Context, actor *auth.Identity, in RecordInput) {
+func (s *Service) Record(ctx context.Context, actor *auth.Identity, in *RecordInput) {
 	if err := s.RecordOrFail(ctx, actor, in); err != nil {
 		reason := "ingest_stream_push_failed"
 		if errors.Is(err, errRecordingRefused) {
@@ -106,7 +106,7 @@ func (s *Service) Record(ctx context.Context, actor *auth.Identity, in RecordInp
 }
 
 // RecordOrFail is Record for callers that must know the event was buffered.
-func (s *Service) RecordOrFail(ctx context.Context, actor *auth.Identity, in RecordInput) error {
+func (s *Service) RecordOrFail(ctx context.Context, actor *auth.Identity, in *RecordInput) error {
 	if s.deps.GenerationDisabled {
 		return nil
 	}
@@ -135,7 +135,7 @@ func (s *Service) RecordOrFail(ctx context.Context, actor *auth.Identity, in Rec
 		}
 	}
 
-	recordedActor := Actor{}
+	var recordedActor Actor
 	if in.Actor != nil {
 		recordedActor = *in.Actor
 	} else {
@@ -145,7 +145,7 @@ func (s *Service) RecordOrFail(ctx context.Context, actor *auth.Identity, in Rec
 		}
 		recordedActor = recordedActor.withPermission(PermissionMetadataFromContext(ctx))
 	}
-	entryInput := NewEntryInput{
+	entryInput := &NewEntryInput{
 		OrgID: orgID, ProjectID: in.ProjectID, ProjectName: projectName,
 		Actor: recordedActor, Event: in.Event,
 		IPAddress: in.IPAddress, UserAgent: in.UserAgent, UserAgentType: in.UserAgentType,
@@ -173,11 +173,11 @@ type ResolvedInput struct {
 }
 
 // RecordResolved buffers an event without looking anything up.
-func (s *Service) RecordResolved(ctx context.Context, in ResolvedInput) error {
+func (s *Service) RecordResolved(ctx context.Context, in *ResolvedInput) error {
 	if s.deps.GenerationDisabled {
 		return nil
 	}
-	return s.append(ctx, NewEntryInput{
+	return s.append(ctx, &NewEntryInput{
 		OrgID: in.OrgID, ProjectID: in.ProjectID, ProjectName: in.ProjectName,
 		Actor: in.Actor, Event: in.Event,
 		IPAddress: in.IPAddress, UserAgent: in.UserAgent, UserAgentType: in.UserAgentType,
@@ -185,7 +185,7 @@ func (s *Service) RecordResolved(ctx context.Context, in ResolvedInput) error {
 	})
 }
 
-func (s *Service) append(ctx context.Context, in NewEntryInput) error {
+func (s *Service) append(ctx context.Context, in *NewEntryInput) error {
 	in.CreatedAt = s.now()
 	id, err := s.nextID()
 	if err != nil {
@@ -243,6 +243,6 @@ func WithPermissionMetadata(ctx context.Context, metadata map[string]any) contex
 }
 
 func PermissionMetadataFromContext(ctx context.Context) map[string]any {
-	metadata, _ := ctx.Value(permissionMetadataKey{}).(map[string]any)
+	metadata, _ := ctx.Value(permissionMetadataKey{}).(map[string]any) //nolint:errcheck // absent means no permission metadata
 	return metadata
 }

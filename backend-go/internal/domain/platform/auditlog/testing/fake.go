@@ -33,8 +33,8 @@ func (f *FakeStore) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	saved := make(map[string]models.Log, len(f.logs))
-	for id, log := range f.logs {
-		saved[id] = log
+	for id := range f.logs {
+		saved[id] = f.logs[id]
 	}
 	return func() {
 		f.mu.Lock()
@@ -99,7 +99,7 @@ func matches(log *models.Log, filter *models.Filter) bool {
 		return false
 	}
 	if filter.Secret.SecretKey != "" && !hasString(log.EventMetadata, "secretKey", filter.Secret.SecretKey) {
-		secrets, _ := log.EventMetadata["secrets"].([]any)
+		secrets, _ := log.EventMetadata["secrets"].([]any) //nolint:errcheck // absent or another shape matches nothing
 		listed := slices.ContainsFunc(secrets, func(secret any) bool {
 			fields, ok := secret.(map[string]any)
 			return ok && hasString(fields, "secretKey", filter.Secret.SecretKey)
@@ -121,7 +121,8 @@ func (f *FakeStore) Find(_ context.Context, filter *models.Filter, page models.P
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	found := []*models.Log{}
-	for _, log := range f.logs {
+	for id := range f.logs {
+		log := f.logs[id]
 		if matches(&log, filter) {
 			found = append(found, &log)
 		}
@@ -135,7 +136,8 @@ func (f *FakeStore) CountMatches(_ context.Context, filter *models.Filter, limit
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	count := 0
-	for _, log := range f.logs {
+	for id := range f.logs {
+		log := f.logs[id]
 		if matches(&log, filter) {
 			count++
 		}
@@ -150,7 +152,8 @@ func (f *FakeStore) DeleteExpired(_ context.Context, before time.Time, limit int
 		return 0, f.DeleteErr
 	}
 	deleted := 0
-	for id, log := range f.logs {
+	for id := range f.logs {
+		log := f.logs[id]
 		if deleted == limit {
 			break
 		}

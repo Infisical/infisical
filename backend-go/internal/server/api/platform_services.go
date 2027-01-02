@@ -1,14 +1,15 @@
 package api
 
 import (
-	"github.com/infisical/api/internal/platform/audit/auditwire"
 	"context"
 	"fmt"
+
+	"github.com/infisical/api/internal/platform/audit/auditwire"
 
 	"github.com/infisical/api/internal/ee/services/externalkms"
 	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/ee/services/ratelimit"
-	"github.com/infisical/api/internal/platform/audit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/server/api/shared"

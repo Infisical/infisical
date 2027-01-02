@@ -93,7 +93,7 @@ func (s *Service) pushToLog(ctx context.Context, dto *CreateAuditLogDTO) error {
 	if err != nil {
 		return err
 	}
-	in := ResolvedInput{
+	in := &ResolvedInput{
 		OrgID: orgID, ProjectID: projectID, Policy: Policy{RetentionDays: retentionDays},
 		Event: dto.Event, Actor: dto.Actor,
 		IPAddress: dto.IPAddress, UserAgent: dto.UserAgent, UserAgentType: dto.UserAgentType,
@@ -225,7 +225,7 @@ func (s *Service) flushCollapsedRepeats(ctx context.Context, flush *collapsedFlu
 	if err != nil {
 		return err
 	}
-	suppressedRepeats, _ := strconv.Atoi(count)
+	suppressedRepeats, _ := strconv.Atoi(count) //nolint:errcheck // an absent or unreadable counter means no repeats
 	if suppressedRepeats == 0 {
 		return nil
 	}
@@ -280,7 +280,7 @@ type PermissionDeniedInput struct {
 
 // RecordPermissionDenied records a permission denial, collapsing repeats of the same denial. It
 // runs while an error response is being written, so it never fails: errors are logged.
-func (s *Service) RecordPermissionDenied(ctx context.Context, in PermissionDeniedInput) {
+func (s *Service) RecordPermissionDenied(ctx context.Context, in *PermissionDeniedInput) {
 	if s.deps.GenerationDisabled {
 		return
 	}
@@ -290,7 +290,7 @@ func (s *Service) RecordPermissionDenied(ctx context.Context, in PermissionDenie
 	}
 }
 
-func (s *Service) recordPermissionDenied(ctx context.Context, in PermissionDeniedInput) error {
+func (s *Service) recordPermissionDenied(ctx context.Context, in *PermissionDeniedInput) error {
 	settings, err := s.deps.Source.RecordingSettings(ctx, in.OrgID, in.ProjectID)
 	if err != nil {
 		return err

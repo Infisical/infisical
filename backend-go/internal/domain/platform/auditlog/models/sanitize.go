@@ -13,7 +13,7 @@ import (
 var (
 	// The OSC terminator is required, or an unterminated `ESC ]` would match to the end and wipe
 	// the rest of the value.
-	ansiEscape         = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-Z\\\\-_])")
+	ansiEscape         = regexp.MustCompile("\x1b(?:\\[[0-?]*[\\x20-\\x2f]*[\\x40-\\x7e]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[\\x40-\\x5a\\x5c-\\x5f])")
 	lineBreakVariants  = regexp.MustCompile("\r\n?|[\u2028\u2029]")
 	verticalWhitespace = regexp.MustCompile(`[\v\f]`)
 	// Every format character except ZWNJ/ZWJ (real text in emoji and several scripts), C0/C1

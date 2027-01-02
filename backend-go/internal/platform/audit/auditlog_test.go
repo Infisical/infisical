@@ -57,17 +57,17 @@ func TestResolveEventClassFilter(t *testing.T) {
 }
 
 func TestNewEntry_RequiresOrganizationAndHonorsPolicy(t *testing.T) {
-	_, err := NewEntry(NewEntryInput{Event: Event{Type: EventTypeGetSecret}})
+	_, err := NewEntry(&NewEntryInput{Event: Event{Type: EventTypeGetSecret}})
 	require.ErrorContains(t, err, "has no organization")
 
-	entry, err := NewEntry(NewEntryInput{OrgID: "org", Event: Event{Type: EventTypeGetSecret}, Policy: Policy{RetentionDays: days(0)}})
+	entry, err := NewEntry(&NewEntryInput{OrgID: "org", Event: Event{Type: EventTypeGetSecret}, Policy: Policy{RetentionDays: days(0)}})
 	require.NoError(t, err)
 	require.Nil(t, entry)
 }
 
 func TestEntryMarshalJSON_FrozenBufferShape(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 678_000_000, time.UTC)
-	entry, err := NewEntry(NewEntryInput{
+	entry, err := NewEntry(&NewEntryInput{
 		ID: "id-1", OrgID: "org-1", Actor: PlatformActor(), CreatedAt: created, Policy: Policy{RetentionDays: days(1)},
 		Event: Event{Type: EventTypeGetSecrets, Metadata: GetSecretsEventMetadata{Environment: "dev", SecretPath: "/", NumberOfSecrets: 2}},
 	})
@@ -95,7 +95,9 @@ type fakeSource struct {
 	settings  *RecordingSettings
 }
 
-func (f *fakeSource) PlanRetentionDays(context.Context, string) (*int, error) { return f.retention, nil }
+func (f *fakeSource) PlanRetentionDays(context.Context, string) (*int, error) {
+	return f.retention, nil
+}
 func (f *fakeSource) Project(_ context.Context, id string) (*ProjectConfig, error) {
 	return f.projects[id], nil
 }
@@ -129,13 +131,13 @@ func TestRecordOrFail_RefusesProjectOfAnotherOrganization(t *testing.T) {
 		"theirs": {OrgID: uuid.NewString(), Name: "Theirs"},
 	}}, buffer)
 
-	err := svc.RecordOrFail(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "theirs"})
+	err := svc.RecordOrFail(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "theirs"})
 	require.ErrorIs(t, err, errRecordingRefused)
-	err = svc.RecordOrFail(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "missing"})
+	err = svc.RecordOrFail(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "missing"})
 	require.ErrorIs(t, err, errRecordingRefused)
 	require.Empty(t, buffer.entries)
 
-	require.NoError(t, svc.RecordOrFail(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "mine"}))
+	require.NoError(t, svc.RecordOrFail(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeGetSecret}, ProjectID: "mine"}))
 	require.Len(t, buffer.entries, 1)
 	require.Equal(t, "Mine", buffer.entries[0].projectName)
 	require.WithinDuration(t, buffer.entries[0].createdAt.AddDate(0, 0, 3), buffer.entries[0].expiresAt, 0)
@@ -145,15 +147,15 @@ func TestRecord_SwallowsBufferFailure(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}
 	buffer := &fakeBuffer{err: errors.New("redis down")}
 	svc := newTestService(&fakeSource{}, buffer)
-	svc.Record(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeGetSecret}})
-	require.Error(t, svc.RecordOrFail(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeGetSecret}}))
+	svc.Record(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeGetSecret}})
+	require.Error(t, svc.RecordOrFail(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeGetSecret}}))
 }
 
 func TestRecordOrFail_DropsSwitchedOffClass(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}
 	buffer := &fakeBuffer{}
 	svc := newTestService(&fakeSource{settings: &RecordingSettings{}}, buffer)
-	require.NoError(t, svc.RecordOrFail(t.Context(), actor, RecordInput{Event: Event{Type: EventTypeLoginIdentityUniversalAuth}}))
+	require.NoError(t, svc.RecordOrFail(t.Context(), actor, &RecordInput{Event: Event{Type: EventTypeLoginIdentityUniversalAuth}}))
 	require.Empty(t, buffer.entries)
 }
 

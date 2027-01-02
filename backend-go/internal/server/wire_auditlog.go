@@ -3,13 +3,25 @@ package server
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
+	auditloghandler "github.com/infisical/api/internal/domain/platform/auditlog/handler"
 	auditlogmodels "github.com/infisical/api/internal/domain/platform/auditlog/models"
 	auditlogservice "github.com/infisical/api/internal/domain/platform/auditlog/service"
 	auditlogstore "github.com/infisical/api/internal/domain/platform/auditlog/store"
+	settingshandler "github.com/infisical/api/internal/domain/platform/auditlogsettings/handler"
+	settingsservice "github.com/infisical/api/internal/domain/platform/auditlogsettings/service"
+	settingsstore "github.com/infisical/api/internal/domain/platform/auditlogsettings/store"
+	"github.com/infisical/api/internal/ee/services/license"
 	auditlog "github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/gocasl"
 )
 
 const (
@@ -20,11 +32,33 @@ const (
 )
 
 func init() {
+	var (
+		logsHandler     *auditloghandler.Handler
+		settingsHandler *settingshandler.Handler
+	)
 	RegisterDomain(Domain{
 		Name: "platform/auditlog",
 		Build: func(ctx context.Context, w *Wiring) error {
 			logger := w.Logger
-			runner := pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) auditlogstore.Store { return auditlogstore.NewPostgres(c) })
+			access := auditLogAccess{permission: w.Services.Platform.Permission}
+			plan := auditLogPlan{license: w.Infra.License}
+			recorder := w.Services.Platform.AuditLog
+
+			settingsRunner := pgtx.NewRunner(w.Infra.DB, settingsstore.NewPostgres)
+			settingsHandler = settingshandler.New(settingsservice.New(ctx, logger, &settingsservice.Deps{
+				Store:      settingsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Runner:     settingsRunner,
+				Cache:      w.Infra.KeyStore,
+				Permission: access,
+				Plan:       plan,
+			}), recorder)
+			logsHandler = auditloghandler.New(auditlogservice.NewQuery(&auditlogservice.QueryDeps{
+				Logs:   auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Access: access,
+				Plan:   plan,
+			}), recorder)
+
+			runner := pgtx.NewRunner(w.Infra.DB, auditlogstore.NewPostgres)
 			retention := auditlogservice.NewRetention(logger, runner)
 			go runDaily(ctx, auditLogPruneHour, auditLogPruneMinute, func(ctx context.Context) {
 				retention.PruneExpired(ctx, time.Now())
@@ -50,8 +84,64 @@ func init() {
 			})
 			return nil
 		},
-		Mount: func(*Wiring) {},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/organization", func(r *route.Router) {
+				settingsHandler.RegisterOrganization(r)
+				logsHandler.RegisterOrganization(r)
+			})
+			w.Router.Route("/api/v1/projects", settingsHandler.RegisterProject)
+			w.Router.Route("/api/v1/workspace", logsHandler.RegisterDeprecatedProject)
+		},
 	})
+}
+
+var auditLogsActionEdit = gocasl.DefineAction[project.AuditLogsSubject]("edit")
+
+// auditLogAccess asserts access to the AuditLogs subject.
+type auditLogAccess struct{ permission *permission.Service }
+
+// TODO(port): access-control - the Go backend has no organization permission service yet, so
+// organization-wide audit log access cannot be decided and is refused as not implemented.
+func (a auditLogAccess) AssertOrg(context.Context, *auth.Identity, settingsservice.Action) error {
+	return errutil.InternalServer("Organization audit log permissions are not implemented in the Go backend yet").
+		WithStatus(http.StatusNotImplemented).WithName("NotImplemented")
+}
+
+func (a auditLogAccess) AssertOrgRead(ctx context.Context, actor *auth.Identity) error {
+	return a.AssertOrg(ctx, actor, settingsservice.ActionRead)
+}
+
+func (a auditLogAccess) AssertProject(ctx context.Context, actor *auth.Identity, projectID string, action settingsservice.Action) error {
+	result, err := a.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		return err
+	}
+	casl := project.AuditLogsActionRead
+	if action == settingsservice.ActionEdit {
+		casl = auditLogsActionEdit
+	}
+	if !gocasl.Can(result.Permission.Ability, casl, project.AuditLogsSubject{}) {
+		return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubAuditLogs).WithName("PermissionDenied")
+	}
+	return nil
+}
+
+func (a auditLogAccess) AssertProjectRead(ctx context.Context, actor *auth.Identity, projectID string) error {
+	return a.AssertProject(ctx, actor, projectID, settingsservice.ActionRead)
+}
+
+type auditLogPlan struct{ license *license.Service }
+
+func (p auditLogPlan) IncludesAuditLogs(ctx context.Context, orgID string) (bool, error) {
+	plan, err := p.license.GetPlan(ctx, orgID)
+	if err != nil {
+		return false, err
+	}
+	return plan.AuditLogs, nil
 }
 
 // runEvery calls work on an interval until ctx, the server's lifetime, ends. Runs never overlap.

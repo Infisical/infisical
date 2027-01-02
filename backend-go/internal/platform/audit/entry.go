@@ -39,7 +39,7 @@ type NewEntryInput struct {
 
 // NewEntry returns nil when the policy drops the event, and an error when there is no organization
 // to record it under.
-func NewEntry(in NewEntryInput) (*Entry, error) {
+func NewEntry(in *NewEntryInput) (*Entry, error) {
 	if in.OrgID == "" {
 		return nil, errutil.BadRequest(
 			"Audit log for event '%s' has no organization. Record it in an organization's context.", in.Event.Type,

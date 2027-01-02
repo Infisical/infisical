@@ -123,7 +123,7 @@ func matching(filter *models.Filter) (string, pgx.NamedArgs) {
 	}
 	if len(filter.EventMetadata) > 0 {
 		// One containment check per key in TypeScript; a single object with every key is the same condition.
-		encoded, _ := json.Marshal(filter.EventMetadata) //nolint:errchkjson // a map of strings always encodes
+		encoded, _ := json.Marshal(filter.EventMetadata) //nolint:errcheck,errchkjson // a map of strings always encodes
 		where = append(where, `"eventMetadata" @> @eventMetadata::jsonb`)
 		args["eventMetadata"] = string(encoded)
 	}
@@ -135,14 +135,14 @@ func matching(filter *models.Filter) (string, pgx.NamedArgs) {
 		if filter.Secret.SecretPath != "" {
 			location["secretPath"] = filter.Secret.SecretPath
 		}
-		encoded, _ := json.Marshal(location) //nolint:errchkjson // a map of strings always encodes
+		encoded, _ := json.Marshal(location) //nolint:errcheck,errchkjson // a map of strings always encodes
 		where = append(where, `"eventMetadata" @> @secretLocation::jsonb`)
 		args["secretLocation"] = string(encoded)
 	}
 	if filter.Secret.SecretKey != "" {
 		// A multi-secret event lists its keys under `secrets`.
-		one, _ := json.Marshal(map[string]string{"secretKey": filter.Secret.SecretKey})      //nolint:errchkjson // a map of strings always encodes
-		many, _ := json.Marshal([]map[string]string{{"secretKey": filter.Secret.SecretKey}}) //nolint:errchkjson // a map of strings always encodes
+		one, _ := json.Marshal(map[string]string{"secretKey": filter.Secret.SecretKey})      //nolint:errcheck,errchkjson // a map of strings always encodes
+		many, _ := json.Marshal([]map[string]string{{"secretKey": filter.Secret.SecretKey}}) //nolint:errcheck,errchkjson // a map of strings always encodes
 		where = append(where, `("eventMetadata" @> @secretKey::jsonb OR "eventMetadata"->'secrets' @> @secretKeys::jsonb)`)
 		args["secretKey"], args["secretKeys"] = string(one), string(many)
 	}

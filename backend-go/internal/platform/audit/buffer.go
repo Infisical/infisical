@@ -65,7 +65,7 @@ func (b *Buffer) Collect(ctx context.Context, batchSize, maxEntries int) (entrie
 			return nil, "", fmt.Errorf("read audit log buffer: %w", err)
 		}
 		for _, message := range batch {
-			data, _ := message.Values["data"].(string)
+			data, _ := message.Values["data"].(string) //nolint:errcheck // an entry without data is skipped as corrupt at ingestion
 			entries = append(entries, BufferedEntry{BufferEntryID: message.ID, Data: data})
 			lastID = message.ID
 		}
@@ -109,7 +109,7 @@ func (b *Buffer) WhileHoldingDrainLock(ctx context.Context, work func(ctx contex
 		return false, nil //nolint:nilerr // an unreachable Redis is the same as a held lock: skip this drain
 	}
 	defer func() {
-		// The request context may already be cancelled; the lock must still be released.
+		// The request context may already be canceled; the lock must still be released.
 		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if releaseErr := releaseLockScript.Run(releaseCtx, b.client, []string{drainLockKey}, value).Err(); releaseErr != nil {

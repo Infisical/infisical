@@ -17,7 +17,7 @@ import (
 // DeleteExpired sets a transaction-local statement timeout, so the contract runs inside one.
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
-	runner := pgtx.NewRunner(db, func(c pgtx.Conn) store.Store { return store.NewPostgres(c) })
+	runner := pgtx.NewRunner(db, store.NewPostgres)
 	err := runner.Run(t.Context(), func(_ context.Context, s store.Store, _ *pgtx.Tx) error {
 		auditlogtest.RunStoreContract(t, s)
 		return nil

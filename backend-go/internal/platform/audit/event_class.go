@@ -103,3 +103,17 @@ func ResolveEventClassFilter(classes []EventClass, eventTypes []EventType) *Even
 	}
 	return &EventClassFilter{EventTypes: EventTypesOf(classes)}
 }
+
+var knownEventTypes = func() map[EventType]struct{} {
+	known := make(map[EventType]struct{}, len(AllEventTypes))
+	for _, eventType := range AllEventTypes {
+		known[eventType] = struct{}{}
+	}
+	return known
+}()
+
+// IsKnown reports whether this build's catalog has the event type.
+func (t EventType) IsKnown() bool {
+	_, ok := knownEventTypes[t]
+	return ok
+}
