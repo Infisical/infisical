@@ -135,6 +135,17 @@ func (s *postgres) Create(ctx context.Context, user *models.User) (*models.User,
 	return oneUser(rows, err, "Create user")
 }
 
+func (s *postgres) CreatePasswordKeys(ctx context.Context, user *models.User) error {
+	rec := user.Record()
+	_, err := s.conn.Writer().Exec(ctx, `
+		INSERT INTO user_encryption_keys ("userId", "encryptionVersion", "hashedPassword") VALUES (@userId, 2, @hashedPassword)`,
+		pgx.NamedArgs{"userId": rec.ID, "hashedPassword": rec.HashedPassword})
+	if err != nil {
+		return dbErr("Create user encryption keys", err)
+	}
+	return nil
+}
+
 func (s *postgres) ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error) {
 	const operation = "List users by email"
 	rows, err := s.conn.Reader(from).Query(ctx, `SELECT `+userColumns+` FROM users u WHERE u.email = @email ORDER BY u."createdAt"`,

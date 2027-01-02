@@ -22,7 +22,7 @@ func (s *Service) Within(tx *pgtx.Tx) *Transaction {
 
 // CreateOrganization creates a root organization administered by creatorID in the caller's
 // transaction; seat usage is synced once that transaction commits.
-func (t *Transaction) CreateOrganization(ctx context.Context, creatorID uuid.UUID, name string) (*models.View, error) {
+func (t *Transaction) CreateOrganization(ctx context.Context, creatorID uuid.UUID, name string) (*models.Created, error) {
 	org, err := models.NewRootOrganization(name, creatorID, time.Now().UTC())
 	if err != nil {
 		return nil, err
@@ -39,7 +39,11 @@ func (t *Transaction) CreateOrganization(ctx context.Context, creatorID uuid.UUI
 		tx.AfterCommit(func(ctx context.Context) { t.provisioner.OrganizationCreated(ctx, org.ID()) })
 		return nil
 	})
-	return view, err
+	if err != nil {
+		return nil, err
+	}
+	rec := org.Record()
+	return &models.Created{View: *view, CreatedByUserID: rec.CreatedByUserID, OrgWideSecretValueTrackingEnabled: rec.OrgWideSecretValueTrackingEnabled}, nil
 }
 
 // LockAndCountBillableOrgActors counts the root tree, or the whole instance when orgID is nil.

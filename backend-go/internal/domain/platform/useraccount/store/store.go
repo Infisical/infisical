@@ -28,6 +28,8 @@ type Store interface {
 	FindByUsername(ctx context.Context, username string) (*models.User, error)
 	// Create inserts a new account and returns it as stored.
 	Create(ctx context.Context, user *models.User) (*models.User, error)
+	// CreatePasswordKeys stores the user's password hash as version 2 key material (user_encryption_keys).
+	CreatePasswordKeys(ctx context.Context, user *models.User) error
 	// ListByEmail matches the email exactly, ghosts included, as the account list for a shared address does.
 	ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error)
 	// ListPasswordHandshakeKeys matches the username whatever its case; ghost users are left out.

@@ -21,6 +21,8 @@ type FakeStore struct {
 	users map[string]models.Record
 	keys  map[string]models.KeyMaterial
 	srp   map[string]SrpState
+
+	passwordKeys map[string]string
 }
 
 // SrpState is the part of a user's key material only the SRP handshake touches.
@@ -31,7 +33,7 @@ type SrpState struct {
 }
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}}
+	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}, passwordKeys: map[string]string{}}
 }
 
 // Seed stores a user as another writer (signup) would have.
@@ -123,6 +125,20 @@ func (f *FakeStore) Create(_ context.Context, user *models.User) (*models.User, 
 	f.keys[rec.ID] = models.KeyMaterial{}
 	f.srp[rec.ID] = SrpState{}
 	return models.Restore(rec), nil
+}
+
+func (f *FakeStore) CreatePasswordKeys(_ context.Context, user *models.User) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.passwordKeys[user.ID()] = *user.Record().HashedPassword
+	return nil
+}
+
+// PasswordKeys is the hash CreatePasswordKeys stored for the user, "" when none.
+func (f *FakeStore) PasswordKeys(userID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.passwordKeys[userID]
 }
 
 func (f *FakeStore) FindByUsername(_ context.Context, username string) (*models.User, error) {

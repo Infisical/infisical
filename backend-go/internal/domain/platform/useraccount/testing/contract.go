@@ -132,6 +132,10 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		found, err := s.FindByUsername(ctx, rec.Username)
 		require.NoError(t, err)
 		require.Equal(t, created.ID(), found.ID())
+		require.NoError(t, s.CreatePasswordKeys(ctx, created))
+		profile, err := s.FindProfile(ctx, created.ID())
+		require.NoError(t, err)
+		require.Nil(t, profile.Keys.PublicKey)
 	})
 
 	t.Run("finds a user by exact username and handshake keys by any case", func(t *testing.T) {

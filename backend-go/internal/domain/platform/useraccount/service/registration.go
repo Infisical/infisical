@@ -23,6 +23,25 @@ func (r *Registration) FindByUsername(ctx context.Context, username string) (*mo
 	return r.store.FindByUsername(ctx, username)
 }
 
+// ListByEmail matches the address exactly, ghost accounts included.
+func (r *Registration) ListByEmail(ctx context.Context, email string) ([]*models.User, error) {
+	return r.store.ListByEmail(ctx, email, pgtx.Replica)
+}
+
+// CreateAccountWithPasswordKeys also stores the password hash as the account's key material, as
+// bootstrapping an instance does.
+func (r *Registration) CreateAccountWithPasswordKeys(ctx context.Context, tx *pgtx.Tx, user *models.User) (*models.User, error) {
+	var created *models.User
+	err := r.tx.Within(tx).Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
+		var err error
+		if created, err = st.Create(ctx, user); err != nil {
+			return err
+		}
+		return st.CreatePasswordKeys(ctx, created)
+	})
+	return created, err
+}
+
 // CreateAccount inserts the account in the caller's transaction.
 func (r *Registration) CreateAccount(ctx context.Context, tx *pgtx.Tx, user *models.User) (*models.User, error) {
 	var created *models.User

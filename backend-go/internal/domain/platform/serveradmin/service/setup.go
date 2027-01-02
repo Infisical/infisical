@@ -24,6 +24,8 @@ const (
 	ErrorInvalidSetupToken     = "SUPER_ADMIN_INVALID_SETUP_TOKEN"
 	ErrorInstanceAlreadySetUp  = "SUPER_ADMIN_INSTANCE_ALREADY_SET_UP"
 	defaultInitialOrganization = "Admin Org"
+	bootstrapAdminFirstName    = "Admin"
+	bootstrapAdminLastName     = "User"
 )
 
 type SetupInstanceConfig interface {
@@ -35,11 +37,24 @@ type SetupInstanceConfig interface {
 
 type SetupAccounts interface {
 	FindByUsername(ctx context.Context, username string) (*usermodels.User, error)
+	ListByEmail(ctx context.Context, email string) ([]*usermodels.User, error)
 	CreateAccount(ctx context.Context, tx *pgtx.Tx, user *usermodels.User) (*usermodels.User, error)
+	CreateAccountWithPasswordKeys(ctx context.Context, tx *pgtx.Tx, user *usermodels.User) (*usermodels.User, error)
+}
+
+// AdminIdentity is the machine identity a bootstrap creates, with its one access token.
+type AdminIdentity struct {
+	ID    string
+	Name  string
+	Token string
+}
+
+type SetupIdentities interface {
+	CreateInstanceAdmin(ctx context.Context, tx *pgtx.Tx, orgID string) (*AdminIdentity, error)
 }
 
 type SetupOrganizations interface {
-	CreateOrganization(ctx context.Context, tx *pgtx.Tx, creatorID uuid.UUID, name string) (*orgmodels.View, error)
+	CreateOrganization(ctx context.Context, tx *pgtx.Tx, creatorID uuid.UUID, name string) (*orgmodels.Created, error)
 }
 
 type SetupSessions interface {
@@ -60,6 +75,7 @@ type SetupDeps struct {
 	InstanceConfig    SetupInstanceConfig
 	Accounts          SetupAccounts
 	Organizations     SetupOrganizations
+	Identities        SetupIdentities
 	Sessions          SetupSessions
 	BreachedPasswords BreachedPasswords
 	License           InstanceLicense
@@ -94,7 +110,7 @@ type AdminSignUpInput struct {
 
 type AdminSignUp struct {
 	User         *usermodels.User
-	Organization *orgmodels.View
+	Organization *orgmodels.Created
 	Tokens       *sessionservice.UserTokens
 }
 
@@ -191,6 +207,83 @@ func (s *Setup) AdminSignUp(ctx context.Context, in *AdminSignUpInput) (*AdminSi
 		UserID: result.User.ID(), AuthMethod: string(usermodels.AuthMethodEmail), IP: in.IP, UserAgent: in.UserAgent,
 	})
 	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+type BootstrapInput struct {
+	Email            string
+	Password         string
+	OrganizationName string
+	SetupToken       *string
+}
+
+type Bootstrap struct {
+	User         *usermodels.User
+	Organization *orgmodels.Created
+	Identity     *AdminIdentity
+}
+
+// Bootstrap sets the instance up without a browser: the admin account, its organization and an
+// admin machine identity whose token the caller automates with.
+func (s *Setup) Bootstrap(ctx context.Context, in *BootstrapInput) (*Bootstrap, error) {
+	initialized, err := s.isInitialized(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if initialized {
+		return nil, errutil.BadRequest("Instance has already been set up").WithName(ErrorInstanceAlreadySetUp)
+	}
+	if err := s.assertSetupToken(in.SetupToken); err != nil {
+		return nil, err
+	}
+	existing, err := s.deps.Accounts.ListByEmail(ctx, usermodels.NormalizeEmail(in.Email))
+	if err != nil {
+		return nil, err
+	}
+	if len(existing) > 0 {
+		return nil, errutil.BadRequest("User already exists").WithName("Instance initialization")
+	}
+	hashedPassword, err := password.Hash(in.Password, s.deps.SaltRounds)
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to hash password").WithErrf("serveradmin.Bootstrap: %w", err)
+	}
+	orgName := in.OrganizationName
+	if orgName == "" {
+		orgName = defaultInitialOrganization
+	}
+
+	var result Bootstrap
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, _ struct{}, tx *pgtx.Tx) error {
+		if err := s.deps.InstanceConfig.ClaimSetup(ctx, tx); err != nil {
+			return err
+		}
+		lastName := bootstrapAdminLastName
+		admin := usermodels.NewFirstServerAdmin(in.Email, bootstrapAdminFirstName, &lastName, hashedPassword)
+		user, err := s.deps.Accounts.CreateAccountWithPasswordKeys(ctx, tx, admin)
+		if err != nil {
+			return err
+		}
+		userID, err := uuid.Parse(user.ID())
+		if err != nil {
+			return errutil.InternalServer("Failed to create admin account").WithErrf("serveradmin.Bootstrap(userId=%s): %w", user.ID(), err)
+		}
+		org, err := s.deps.Organizations.CreateOrganization(ctx, tx, userID, orgName)
+		if err != nil {
+			return err
+		}
+		identity, err := s.deps.Identities.CreateInstanceAdmin(ctx, tx, org.ID.String())
+		if err != nil {
+			return err
+		}
+		result = Bootstrap{User: user, Organization: org, Identity: identity}
+		return s.deps.InstanceConfig.CompleteSetup(ctx, tx, !s.deps.IsCloud, identity.ID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.afterSetup(ctx); err != nil {
 		return nil, err
 	}
 	return &result, nil

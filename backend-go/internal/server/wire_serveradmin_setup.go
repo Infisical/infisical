@@ -7,6 +7,7 @@ import (
 
 	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	orgmodels "github.com/infisical/api/internal/domain/platform/organizations/models"
 	organizationsservice "github.com/infisical/api/internal/domain/platform/organizations/service"
 	serveradminhandler "github.com/infisical/api/internal/domain/platform/serveradmin/handler"
@@ -32,7 +33,11 @@ func init() {
 				InstanceConfig: Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
 				Accounts: useraccountservice.NewRegistration(useraccountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 					pgtx.NewRunner(w.Infra.DB, useraccountstore.NewPostgres)),
-				Organizations:     setupOrganizations{Resolve[*organizationsservice.Service](w, OrganizationsServiceName)},
+				Organizations: setupOrganizations{Resolve[*organizationsservice.Service](w, OrganizationsServiceName)},
+				Identities: setupIdentities{miservice.NewInstanceAdminIdentities(
+					pgtx.NewRunner(w.Infra.DB, machineIdentityStores), newIdentityMembershipWriter(w.Infra.DB),
+					Resolve[*MachineIdentity](w, "platform/machineidentity").AccessTokens,
+				)},
 				Sessions:          Resolve[*usersessionservice.Service](w, UserSessionServiceName),
 				BreachedPasswords: Resolve[*breachedpassword.Checker](w, BreachedPasswordChecker),
 				License:           Resolve[*licenseservice.Service](w, licenseServiceName),
@@ -49,13 +54,25 @@ func init() {
 
 type setupOrganizations struct{ svc *organizationsservice.Service }
 
-func (o setupOrganizations) CreateOrganization(ctx context.Context, tx *pgtx.Tx, creatorID uuid.UUID, name string) (*orgmodels.View, error) {
+func (o setupOrganizations) CreateOrganization(ctx context.Context, tx *pgtx.Tx, creatorID uuid.UUID, name string) (*orgmodels.Created, error) {
 	return o.svc.Within(tx).CreateOrganization(ctx, creatorID, name)
+}
+
+type setupIdentities struct {
+	svc *miservice.InstanceAdminIdentities
+}
+
+func (i setupIdentities) CreateInstanceAdmin(ctx context.Context, tx *pgtx.Tx, orgID string) (*serveradminservice.AdminIdentity, error) {
+	created, err := i.svc.Create(ctx, tx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return &serveradminservice.AdminIdentity{ID: created.Identity.ID(), Name: created.Identity.Name(), Token: created.AccessToken}, nil
 }
 
 type setupTelemetry struct{ w *Wiring }
 
-func (t setupTelemetry) InstanceSetUp(ctx context.Context, user *usermodels.User, org *orgmodels.View, signupMethod string) {
+func (t setupTelemetry) InstanceSetUp(ctx context.Context, user *usermodels.User, org *orgmodels.Created, signupMethod string) {
 	telemetry := Resolve[*telemetryservice.Service](t.w, telemetryServiceName)
 	rec := user.Record()
 	email, userID, superAdmin := "", rec.ID, true
