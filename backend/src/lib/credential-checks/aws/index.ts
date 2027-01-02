@@ -1,4 +1,9 @@
-export { extractPrincipalArn, extractPrincipalArnEntity, parseSignedGetCallerIdentityRequest } from "./aws-fns";
+export {
+  extractPrincipalArn,
+  extractPrincipalArnEntity,
+  isAwsRootPrincipalArn,
+  parseSignedGetCallerIdentityRequest
+} from "./aws-fns";
 export {
   validateAccountIds,
   validateAccountIdsForUpdate,

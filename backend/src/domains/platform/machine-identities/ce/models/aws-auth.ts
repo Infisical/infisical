@@ -1,7 +1,7 @@
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { extractPrincipalArn } from "@app/lib/credential-checks/aws";
+import { extractPrincipalArn, isAwsRootPrincipalArn } from "@app/lib/credential-checks/aws";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
@@ -85,6 +85,14 @@ export class AwsAuth {
   // Null when the caller may log in.
   findCallerRefusal({ accountId, arn }: TAwsCaller): TAwsCallerRefusal | null {
     const { allowedAccountIds, allowedPrincipalArns } = this.record;
+    // A root ARN has no type/name part for the principal checks below to parse, and root credentials should not be
+    // used by workloads.
+    if (isAwsRootPrincipalArn(arn)) {
+      return {
+        reasonCode: "root_principal_not_supported",
+        message: "Access denied: AWS account root principals cannot use AWS Auth."
+      };
+    }
     if (allowedAccountIds && !splitList(allowedAccountIds).some((allowed) => allowed === accountId)) {
       return { reasonCode: "account_id_not_allowed", message: "Access denied: AWS account ID not allowed." };
     }

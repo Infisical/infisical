@@ -137,6 +137,30 @@ describe("AwsAuthService.login", () => {
     });
   });
 
+  test("should refuse an account root principal and issue no token", async () => {
+    // Setup
+    const { service, admin, stsClient, identity } = await build({
+      attached: { allowedAccountIds: ACCOUNT_ID, allowedPrincipalArns: "" }
+    });
+    stsClient.caller = { accountId: ACCOUNT_ID, arn: `arn:aws:iam::${ACCOUNT_ID}:root`, userId: ACCOUNT_ID };
+
+    // Action
+    const result = service.login({ identityId: identity.id, ...LOGIN });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(AuthenticationRefusedError);
+    await expect(result).rejects.toMatchObject({
+      message: "Access denied: AWS account root principals cannot use AWS Auth.",
+      details: {
+        reasonCode: "root_principal_not_supported",
+        identityId: identity.id,
+        orgId: ORG_ID,
+        identityName: "aws-identity"
+      }
+    });
+    expect(admin.accessTokenService.issued).toHaveLength(0);
+  });
+
   test("should answer an identity without AWS Auth as not found before contacting AWS", async () => {
     // Setup
     const { service, stsClient, identity } = await build();
