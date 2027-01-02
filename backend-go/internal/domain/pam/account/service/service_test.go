@@ -1,0 +1,145 @@
+package service_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/pam/account/models"
+	"github.com/infisical/api/internal/domain/pam/account/service"
+	accounttest "github.com/infisical/api/internal/domain/pam/account/testing"
+	"github.com/infisical/api/internal/domain/pam/accounttype"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+const (
+	projectID   = "pam-project"
+	secretField = "pass" + "word"
+)
+
+type fakeProjects struct{}
+
+func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error) { return projectID, nil }
+
+type fakePermissions struct {
+	allowed map[service.Action]bool
+	checked []service.Action
+}
+
+func (p *fakePermissions) AssertAccountAccess(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ *uuid.UUID, a service.Action) error {
+	p.checked = append(p.checked, a)
+	if !p.allowed[a] {
+		return errutil.Forbidden("You are not allowed to %s on this account", a).WithName("PermissionDenied")
+	}
+	return nil
+}
+
+// plainSecrets stores secrets unencrypted so tests can write readable blobs.
+type plainSecrets struct{}
+
+func (plainSecrets) Decrypt(_ context.Context, _ string, blob []byte) ([]byte, error) { return blob, nil }
+
+type env struct {
+	svc   *service.Service
+	store *accounttest.FakeStore
+	perms *fakePermissions
+	actor *auth.Identity
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{store: accounttest.NewFakeStore(), perms: &fakePermissions{allowed: map[service.Action]bool{service.ActionReadAccounts: true}},
+		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}}
+	e.svc = service.New(t.Context(), nil, &service.Deps{Store: e.store, Projects: fakeProjects{}, Permissions: e.perms, Secrets: plainSecrets{}})
+	return e
+}
+
+func (e *env) add(t *testing.T, project string, typ accounttype.Type, conn, creds string, configured bool) *models.Account {
+	t.Helper()
+	tplID := uuid.New()
+	e.store.AddTemplate(tplID, models.Template{Type: typ, Name: "tpl"})
+	a, err := models.New(models.NewInput{ProjectID: project, TemplateID: tplID, Name: "acct",
+		EncryptedConnectionDetails: []byte(conn), EncryptedCredentials: []byte(creds), CredentialConfigured: configured})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := e.store.Create(t.Context(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created
+}
+
+func assertStatus(t *testing.T, err error, status int, message string) {
+	t.Helper()
+	var e *errutil.Error
+	if !errors.As(err, &e) || e.Status != status || (message != "" && e.Message != message) {
+		t.Fatalf("got %v, want %d %q", err, status, message)
+	}
+}
+
+func TestGet_SanitizesCredentials(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.Postgres, `{"host":"db","port":5432}`, `{"username":"app","`+secretField+`":"x"}`, true)
+	v, err := e.svc.Get(t.Context(), e.actor, a.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := v.Credentials[secretField]; leaked {
+		t.Fatal("password returned")
+	}
+	if v.Credentials["username"] != "app" || v.Credentials["authMethod"] != "password" {
+		t.Fatalf("credentials = %v", v.Credentials)
+	}
+	if v.ConnectionDetails["host"] != "db" {
+		t.Fatalf("connection details = %v", v.ConnectionDetails)
+	}
+	if len(v.AccessibilityIssues) != 1 || v.AccessibilityIssues[0] != models.IssueNoGateway {
+		t.Fatalf("issues = %v", v.AccessibilityIssues)
+	}
+}
+
+func TestGet_AccessibilityByType(t *testing.T) {
+	e := newEnv(t)
+	aws := e.add(t, projectID, accounttype.AwsIam, `{}`, `{}`, false)
+	v, err := e.svc.Get(t.Context(), e.actor, aws.ID())
+	if err != nil || len(v.AccessibilityIssues) != 1 || v.AccessibilityIssues[0] != models.IssueNoCredential {
+		t.Fatalf("aws-iam issues = %+v %v", v, err)
+	}
+	if len(v.Credentials) != 0 {
+		t.Fatalf("aws-iam credentials = %v", v.Credentials)
+	}
+	redis := e.add(t, projectID, accounttype.Redis, `{}`, `{"username":"default"}`, false)
+	v, err = e.svc.Get(t.Context(), e.actor, redis.ID())
+	if err != nil || len(v.AccessibilityIssues) != 1 || v.AccessibilityIssues[0] != models.IssueNoGateway {
+		t.Fatalf("redis issues = %+v %v", v, err)
+	}
+}
+
+func TestGet_OtherProjectIsNotFoundBeforePermission(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, "other-project", accounttype.SSH, `{}`, `{}`, true)
+	_, err := e.svc.Get(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusNotFound, "Account with ID '"+a.ID().String()+"' not found")
+	if len(e.perms.checked) != 0 {
+		t.Fatal("permission checked before the project match")
+	}
+	missing := uuid.New()
+	_, err = e.svc.Get(t.Context(), e.actor, missing)
+	assertStatus(t, err, http.StatusNotFound, "Account with ID '"+missing.String()+"' not found")
+}
+
+func TestGet_RequiresReadAccounts(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	e.perms.allowed = map[service.Action]bool{}
+	_, err := e.svc.Get(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusForbidden, "")
+	if len(e.perms.checked) != 1 || e.perms.checked[0] != service.ActionReadAccounts {
+		t.Fatalf("checked %v", e.perms.checked)
+	}
+}

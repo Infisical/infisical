@@ -267,7 +267,7 @@ func TestUpdate_ReschedulesOnlyWhenIntervalsChange(t *testing.T) {
 	if _, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: same}}); err != nil {
 		t.Fatal(err)
 	}
-	want := []accounttemplatetest.Reschedule{{tpl.ID(), "rotation", false}, {tpl.ID(), "heartbeat", false}}
+	want := []accounttemplatetest.Reschedule{{TemplateID: tpl.ID(), Kind: "rotation"}, {TemplateID: tpl.ID(), Kind: "heartbeat"}}
 	if len(e.store.Rescheduled) != 2 || e.store.Rescheduled[0] != want[0] || e.store.Rescheduled[1] != want[1] {
 		t.Fatalf("same intervals: %+v", e.store.Rescheduled)
 	}
