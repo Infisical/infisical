@@ -1,0 +1,31 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
+)
+
+func notPorted(what string) error {
+	return errutil.NotImplemented("%s is not available yet", what)
+}
+
+func (h *Handler) registerUnported(r *route.Router, policyType string) {
+	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+	tags := []string{"Approval Policies"}
+
+	byType := func(method, path, operationID, description string, limit route.RateLimit, spec route.AuthSpec) {
+		registerTypeRoute(r, policyType, route.Route[route.Empty, route.Empty]{
+			Method: method, Path: path, OperationID: operationID, Description: description, Tags: tags, RateLimit: limit, Auth: spec,
+			Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
+				return nil, notPorted(description)
+			},
+		})
+	}
+
+	byType(http.MethodGet, "/{policyType}/auto-approval/catalog", "getApprovalPolicyAutoApprovalCatalog", "Get secret change auto-approval catalog", route.ReadLimit, manage)
+	byType(http.MethodGet, "/{policyType}/auto-approval/options", "listApprovalPolicyAutoApprovalOptions", "List secret change auto-approval options", route.ReadLimit, manage)
+}

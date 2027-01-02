@@ -27,14 +27,12 @@ func init() {
 				FingerprintCheckInterval: accesscontrolservice.DefaultFingerprintCheckInterval,
 			}))
 			Provide(w, RolesServiceName, accesscontrolservice.NewRoles(accesscontrolstore.NewRolesPostgres(pgtx.PoolConn(w.Infra.DB))))
-			// TODO(port): approvals — pass its DeletedGrantCloser; until then deleting a privilege an approval
-			// grant created is refused.
 			Provide(w, PrivilegesServiceName, accesscontrolservice.NewPrivileges(accesscontrolservice.PrivilegesDeps{
 				Privileges: accesscontrolstore.NewPrivilegesPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Runner: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) accesscontrolservice.PrivilegeStores {
 					return accesscontrolservice.PrivilegeStores{Privileges: accesscontrolstore.NewPrivilegesPostgres(conn)}
 				}),
-				DeletedGrants: nil,
+				DeletedGrants: approvalDeletedGrants{w},
 			}))
 			return nil
 		},
