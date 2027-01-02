@@ -140,9 +140,16 @@ func UnprocessableEntity(format string, args ...any) *Error {
 // Issue is one request validation problem, shaped like a Zod issue because
 // clients of the TypeScript backend read `message` as an array of these.
 type Issue struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Path    []any  `json:"path"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Path      []any  `json:"path"`
+	Expected  string `json:"expected,omitempty"`
+	Received  string `json:"received,omitempty"`
+	Minimum   *int   `json:"minimum,omitempty"`
+	Maximum   *int   `json:"maximum,omitempty"`
+	Type      string `json:"type,omitempty"`
+	Inclusive *bool  `json:"inclusive,omitempty"`
+	Exact     *bool  `json:"exact,omitempty"`
 }
 
 // ValidationError is a request that failed schema validation. It renders as

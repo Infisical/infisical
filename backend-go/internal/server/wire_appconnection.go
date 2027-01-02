@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -41,8 +42,11 @@ import (
 // Resolve[*appconnservice.Service](w, AppConnections).
 const AppConnections = "platform/appconnection"
 
+const GitHubAppCredentials = "platform/githubappcredentials"
+
 func init() {
 	var handler *appconnhandler.Handler
+	var gitHubHandler *appconnhandler.GitHubAppsHandler
 	RegisterDomain(Domain{
 		Name: AppConnections,
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -55,8 +59,15 @@ func init() {
 				Env:        appConnectionEnv,
 				SiteURL:    w.Infra.Config.SiteURL,
 			}
+			conn := pgtx.PoolConn(w.Infra.DB)
+			appStore := appconnstore.NewGitHubAppPostgres(conn)
+			connectionStore := appconnstore.NewPostgres(conn)
+			cipher := appConnectionCipher{w.Services.Platform.KMS}
+			appPermission := appConnectionPermission{w.Services.Platform.Permission}
+			plan := appConnectionPlan{license: w.Infra.License, limits: func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }}
+			gitHubCreds := appconnservice.NewGitHubAppCredentialsService(appStore, cipher, gitHubAppEnv)
 			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
-				Store:     appconnstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Store:     connectionStore,
 				Rotations: appconnstore.NewRotationPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Rotation: appconnservice.RotationDeps{
 					Queue: w.Infra.Queue,
@@ -70,18 +81,31 @@ func init() {
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.Stores {
 					return appconnservice.Stores{Connections: appconnstore.NewPostgres(c), Usage: appconnstore.NewUsagePostgres(c), Rotations: appconnstore.NewRotationPostgres(c)}
 				}),
-				Permission: appConnectionPermission{w.Services.Platform.Permission},
+				Permission: appPermission,
 				Projects:   appConnectionProjects{w.Infra.DB},
-				Cipher:     appConnectionCipher{w.Services.Platform.KMS},
-				Plan:       appConnectionPlan{license: w.Infra.License, limits: func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }},
+				Cipher:     cipher,
+				Plan:       plan,
 				Gateways:   appConnectionGateways{},
-				GitHubApps: appConnectionGitHubApps{w.Infra.DB},
+				GitHubApps: gitHubCreds,
 				JobSlots:   appConnectionJobSlots{w.Infra.KeyStore},
 				Telemetry:  appConnectionTelemetry{w: w},
 				Catalog:    appConnectionCatalog,
 				Providers:  providers,
 			})
 			Provide(w, AppConnections, svc)
+			Provide(w, GitHubAppCredentials, gitHubCreds)
+			gitHubApps := appconnservice.NewGitHubAppsService(w.Logger, &appconnservice.GitHubAppsDeps{
+				Permission: appPermission, Plan: plan, Cipher: cipher, Gateways: appConnectionGateways{},
+				Stores: appconnservice.GitHubAppStores{Apps: appStore, Counts: connectionStore},
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.GitHubAppStores {
+					return appconnservice.GitHubAppStores{Apps: appconnstore.NewGitHubAppPostgres(c), Counts: appconnstore.NewPostgres(c)}
+				}),
+				Credentials: gitHubCreds, Signer: appconnregistry.NewGitHubManifestSigner(w.Infra.Config.AuthSecret),
+				Actors: gitHubManifestActors{w.Infra.DB}, Claims: appconnstore.NewGitHubManifestClaimCache(w.Infra.KeyStore),
+				Client:  appconnregistry.NewGitHubAppClient(providerClient, w.Infra.Config.IsCloud),
+				SiteURL: w.Infra.Config.SiteURL, Cloud: w.Infra.Config.IsCloud,
+			})
+			gitHubHandler = appconnhandler.NewGitHubAppsHandler(gitHubApps, w.Services.Platform.AuditLog)
 			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{
 				Deps: providers, Logger: w.Logger, Connect: svc.Connect,
 			})
@@ -110,6 +134,7 @@ func init() {
 				panic("server: registering cron " + job.Name + ": " + err.Error())
 			}
 			w.Router.Route("/api/v1/app-connections", handler.Register)
+			gitHubHandler.Register(w.Router)
 		},
 	})
 }
@@ -379,20 +404,33 @@ func (appConnectionGateways) RunWithPoolFailover(context.Context, uuid.UUID, app
 	return uuid.Nil, gatewaysNotPorted()
 }
 
-type appConnectionGitHubApps struct{ db pg.DB }
+// TODO(port): user-accounts — reconstruct the callback actor through the session actor service.
+type gitHubManifestActors struct{ db pg.DB }
 
-func (g appConnectionGitHubApps) IsOrgApp(ctx context.Context, gitHubAppID string, orgID uuid.UUID) (bool, error) {
-	id, err := uuid.Parse(gitHubAppID)
-	if err != nil {
-		return false, nil
+func (a gitHubManifestActors) ManifestActor(ctx context.Context, id, orgID uuid.UUID, method auth.ActorAuthMethod) (*auth.Identity, error) {
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: id, OrgID: orgID, AuthMethod: method}
+	err := a.db.Primary().QueryRow(ctx, `SELECT username, coalesce(email, ''), coalesce("superAdmin", false) FROM users WHERE id=$1`, id).
+		Scan(&actor.Username, &actor.Email, &actor.IsSuperAdmin)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // deleted user
 	}
-	var found bool
-	err = g.db.Replica().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM github_apps WHERE id = @id AND "orgId" = @orgId)`,
-		pgx.NamedArgs{"id": id, "orgId": orgID}).Scan(&found)
 	if err != nil {
-		return false, errutil.DatabaseErr("Failed to load GitHub App").WithErrf("appConnectionGitHubApps.IsOrgApp(id=%s): %w", gitHubAppID, err)
+		return nil, errutil.DatabaseErr("Failed to load manifest actor").WithErrf("gitHubManifestActors.ManifestActor: %w", err)
 	}
-	return found, nil
+	actor.UserAuthInfo = &auth.UserAuthInfo{}
+	return actor, nil
+}
+
+// TODO(port): instance-config — use getOverridableEnv once it is available.
+func gitHubAppEnv(_ context.Context, prefix string) (map[string]string, error) {
+	env := make(map[string]string)
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, prefix) {
+			env[name] = value
+		}
+	}
+	return env, nil
 }
 
 type appConnectionJobSlots struct{ keyStore keystore.KeyStore }

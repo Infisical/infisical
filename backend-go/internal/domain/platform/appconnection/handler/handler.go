@@ -367,6 +367,10 @@ func (h *Handler) respond(ctx context.Context, actor *auth.Identity, connection 
 }
 
 func (h *Handler) record(ctx context.Context, actor *auth.Identity, projectID string, eventType auditlog.EventType, metadata any) error {
+	return recordAppConnectionAudit(ctx, h.auditLog, actor, projectID, eventType, metadata)
+}
+
+func recordAppConnectionAudit(ctx context.Context, audit AuditLog, actor *auth.Identity, projectID string, eventType auditlog.EventType, metadata any) error {
 	auditActor, err := auditlog.ActorFromIdentity(actor)
 	if err != nil {
 		return errutil.InternalServer("Failed to create audit log").WithErrf("appconnection.record(event=%s): %w", eventType, err)
@@ -379,7 +383,7 @@ func (h *Handler) record(ctx context.Context, actor *auth.Identity, projectID st
 	if projectID != "" {
 		dto.ProjectID = &projectID
 	}
-	if err := h.auditLog.CreateAuditLog(ctx, dto); err != nil {
+	if err := audit.CreateAuditLog(ctx, dto); err != nil {
 		return errutil.InternalServer("Failed to create audit log").WithErrf("appconnection.record(event=%s): %w", eventType, err)
 	}
 	return nil

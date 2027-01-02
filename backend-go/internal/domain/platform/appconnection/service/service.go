@@ -40,13 +40,17 @@ func (s *Service) getVisible(ctx context.Context, actor *auth.Identity, connecti
 // checkerFor resolves the permission a connection answers to: its project's, or its organization's.
 // Pass org when the caller already loaded the connection's organization permission.
 func (s *Service) checkerFor(ctx context.Context, actor *auth.Identity, scope models.Scope, org Checker) (Checker, error) {
+	return connectionChecker(ctx, s.deps.Permission, actor, scope, org)
+}
+
+func connectionChecker(ctx context.Context, permission Permission, actor *auth.Identity, scope models.Scope, org Checker) (Checker, error) {
 	if scope.ProjectID != "" {
-		return s.deps.Permission.Project(ctx, actor, scope.ProjectID)
+		return permission.Project(ctx, actor, scope.ProjectID)
 	}
 	if org != nil {
 		return org, nil
 	}
-	return s.deps.Permission.Org(ctx, actor, scope.OrgID)
+	return permission.Org(ctx, actor, scope.OrgID)
 }
 
 func (s *Service) assert(ctx context.Context, actor *auth.Identity, action Action, connection *models.AppConnection, org Checker) error {
