@@ -157,8 +157,9 @@ func (e *deliveryEnv) queueEvents(t *testing.T, job service.FlushJob, eventTypes
 
 func (e *deliveryEnv) statuses(job service.FlushJob) []models.DeliveryStatus {
 	var out []models.DeliveryStatus
-	for _, row := range e.outbox.Rows(job.StreamID) {
-		out = append(out, row.Status)
+	rows := e.outbox.Rows(job.StreamID)
+	for i := range rows {
+		out = append(out, rows[i].Status)
 	}
 	return out
 }

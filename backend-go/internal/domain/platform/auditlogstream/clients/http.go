@@ -67,8 +67,8 @@ func (h *HTTP) post(ctx context.Context, client *http.Client, url string, body [
 		}
 		return err
 	}
-	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
-	_, _ = io.Copy(io.Discard, res.Body)
+	defer res.Body.Close()               //nolint:errcheck // nothing to do about a failed close
+	_, _ = io.Copy(io.Discard, res.Body) //nolint:errcheck // the body is only drained so the connection is reused
 	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("Request failed with status code %d", res.StatusCode) //nolint:staticcheck // axios' message, shown to the admin
 	}

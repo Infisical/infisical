@@ -151,9 +151,9 @@ func ChunkByBatchLimit(deliveries []*Delivery, limit BatchLimit) [][]*Delivery {
 			}
 			chunks = append(chunks, []*Delivery{delivery})
 			current, currentBytes = nil, 0
-		case len(current)+1 > limit.MaxLogs || currentBytes+size > limit.MaxBytes:
+		case len(current) >= limit.MaxLogs || currentBytes+size > limit.MaxBytes:
 			chunks = append(chunks, current)
-			current, currentBytes = []*Delivery{delivery}, size
+			current, currentBytes = []*Delivery{delivery}, size //nolint:prealloc // a chunk has no useful capacity hint
 		default:
 			current = append(current, delivery)
 			currentBytes += size

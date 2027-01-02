@@ -365,7 +365,7 @@ func (h *Handler) export(ctx context.Context, req *exportReq) (*exportRes, error
 	if err != nil {
 		discard()
 		if ctx.Err() != nil {
-			return &exportRes{clientGone{}}, nil
+			return &exportRes{clientGone{}}, nil //nolint:nilerr // the client left; there is nobody to send an error to
 		}
 		var expected *errutil.Error
 		if errors.As(err, &expected) {

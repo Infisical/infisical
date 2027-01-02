@@ -31,7 +31,7 @@ type ExportResult struct {
 }
 
 // Export hands the newest ExportMaxRows matching logs to write, a batch at a time, newest first.
-// A cancelled ctx returns ctx.Err(); running past ExportDeadline is a gateway timeout.
+// A canceled ctx returns ctx.Err(); running past ExportDeadline is a gateway timeout.
 func (s *Query) Export(ctx context.Context, actor *auth.Identity, in *ReadInput, write func(logs []*models.Log) error) (*ExportResult, error) {
 	deadlineCtx, cancel := context.WithTimeout(ctx, ExportDeadline)
 	defer cancel()

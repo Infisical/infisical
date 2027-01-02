@@ -114,7 +114,7 @@ func parseFilters(raw json.RawMessage) (*models.Filters, []errutil.Issue) {
 				})
 			}
 		}
-		encoded, _ := json.Marshal(products)
+		encoded, _ := json.Marshal(products) //nolint:errcheck // a slice of strings always encodes
 		write("products", encoded)
 	}
 
@@ -131,7 +131,7 @@ func parseFilters(raw json.RawMessage) (*models.Filters, []errutil.Issue) {
 			case activity.IncludeOutput == nil:
 				issues = append(issues, required("filters", "pamSessionActivity", "includeOutput"))
 			default:
-				encoded, _ := json.Marshal(models.SessionActivityOption{IncludeOutput: *activity.IncludeOutput})
+				encoded, _ := json.Marshal(models.SessionActivityOption{IncludeOutput: *activity.IncludeOutput}) //nolint:errcheck // a struct of one bool always encodes
 				write("pamSessionActivity", encoded)
 			}
 		}

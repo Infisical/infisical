@@ -184,7 +184,7 @@ func (d *Delivery) decryptOnce(ctx context.Context, stream *models.Stream, previ
 		// The message reaches the alert and the stream's lastDeliveryError, so the KMS detail stays in the log.
 		d.logger.ErrorContext(ctx, "failed to decrypt stream credentials", slog.Any("error", err),
 			slog.String("provider", job.Provider), slog.String("streamId", job.StreamID.String()), slog.String("orgId", job.OrgID.String()))
-		return &streamCredentials{from: stream.EncryptedCredentials(), err: errors.New(credentialsDecryptMessage)}
+		return &streamCredentials{from: stream.EncryptedCredentials(), err: errors.New(credentialsDecryptMessage)} //nolint:staticcheck // shown to the admin as the stream's last delivery error
 	}
 	return &streamCredentials{from: stream.EncryptedCredentials(), credentials: credentials}
 }

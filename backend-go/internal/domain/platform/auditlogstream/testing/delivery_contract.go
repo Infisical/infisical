@@ -139,9 +139,10 @@ func RunDeliveryStoreContract(t *testing.T, h *DeliveryHarness) {
 		slices.Sort(claimed)
 		slices.Sort(written)
 		require.Equal(t, written, claimed)
-		for _, row := range h.Rows(t, stream.StreamID) {
-			require.Equal(t, models.DeliveryProcessing, row.Status)
-			require.NotNil(t, row.LockedAt)
+		processing := h.Rows(t, stream.StreamID)
+		for i := range processing {
+			require.Equal(t, models.DeliveryProcessing, processing[i].Status)
+			require.NotNil(t, processing[i].LockedAt)
 		}
 		require.Empty(t, claim(t, stream.StreamID, 10))
 	})
@@ -247,8 +248,8 @@ func RunDeliveryStoreContract(t *testing.T, h *DeliveryHarness) {
 		settle(t, claimed)
 		rows := h.Rows(t, stream.StreamID)
 		hourAgo := at(time.Now().Add(-time.Hour))
-		for _, row := range []StoredDelivery{rows[0], rows[1], rows[3]} {
-			h.Patch(t, row.ID, DeliveryPatch{UpdatedAt: hourAgo})
+		for _, id := range []int64{rows[0].ID, rows[1].ID, rows[3].ID} {
+			h.Patch(t, id, DeliveryPatch{UpdatedAt: hourAgo})
 		}
 
 		first, err := h.Store.DeleteDeliveredOlderThan(ctx, 15*time.Minute, 1)
