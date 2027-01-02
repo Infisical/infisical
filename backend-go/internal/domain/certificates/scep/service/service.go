@@ -17,6 +17,12 @@ type Deps struct {
 	Store store.Store
 	CAs   CAs
 	Plans Plans
+
+	RAKeys   RAKeys
+	Signers  Signers
+	Requests CertificateRequests
+	Issuer   Issuer
+	Audit    Audit
 }
 
 // CA is what SCEP needs of a profile's certificate authority. For an internal CA with an active certificate,
@@ -183,12 +189,6 @@ func (s *Service) CACert(ctx context.Context, scope Scope) ([]byte, error) {
 		return nil, errutil.InternalServer("Failed to build the GetCACert response").WithErrf("scep.CACert: %w", err)
 	}
 	return bundle, nil
-}
-
-// TODO(port): certificates-core — PKIOperation needs the CMS envelope handling plus issuance through the profile's CA.
-
-func (s *Service) PKIOperation(context.Context, Scope, []byte, string) ([]byte, error) {
-	return nil, errutil.NotImplemented("SCEP PKIOperation is not available yet")
 }
 
 // TODO(port): certificates-policies — dynamic challenges need the PKI resource and application permission

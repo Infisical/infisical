@@ -76,3 +76,22 @@ func Capabilities(allowCertBasedRenewal bool) string {
 	}
 	return strings.Join(caps, "\n")
 }
+
+// RequestStatus is the state of the certificate request behind a pending SCEP transaction.
+type RequestStatus string
+
+const (
+	RequestPending           RequestStatus = "pending"
+	RequestPendingApproval   RequestStatus = "pending_approval"
+	RequestPendingValidation RequestStatus = "pending_validation"
+	RequestIssued            RequestStatus = "issued"
+)
+
+// Pending reports whether the client should keep polling.
+func (s RequestStatus) Pending() bool {
+	switch s {
+	case RequestPending, RequestPendingApproval, RequestPendingValidation:
+		return true
+	}
+	return false
+}
