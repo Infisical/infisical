@@ -108,7 +108,7 @@ func (f *fakeDeps) IDBySlug(_ context.Context, _ uuid.UUID, slug string) (string
 }
 
 func (f *fakeDeps) Plan(context.Context, uuid.UUID) (service.Plan, error) { return f.plan, nil }
-func (f *fakeDeps) InstanceWidePkiQuota() bool                           { return false }
+func (f *fakeDeps) InstanceWidePkiQuota() bool                            { return false }
 
 func (f *fakeDeps) Encrypt(_ context.Context, _ string, plaintext []byte) ([]byte, error) {
 	return append([]byte("enc:"), plaintext...), nil
@@ -129,7 +129,9 @@ func (f *fakeDeps) RevokedBy(context.Context, pgtx.ReadFrom, uuid.UUID) ([]servi
 	return f.revoked, nil
 }
 
-func (f *fakeDeps) TryLock(context.Context, uuid.UUID) (func(), bool, error) { return func() {}, true, nil }
+func (f *fakeDeps) TryLock(context.Context, uuid.UUID) (func(), bool, error) {
+	return func() {}, true, nil
+}
 
 func (f *fakeDeps) CrlRegenerated(_ context.Context, _ *models.CA, _ *models.Crl, trigger models.CrlTrigger) {
 	f.crlEvents = append(f.crlEvents, trigger)
