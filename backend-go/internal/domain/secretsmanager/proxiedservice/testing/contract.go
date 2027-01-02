@@ -79,6 +79,49 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 	})
 
+	t.Run("lists services for the dashboard a page of names at a time", func(t *testing.T) {
+		folder, project, env := fx.NewFolder(t)
+		otherFolder, otherProject, otherEnv := fx.NewFolder(t)
+		fx.SeedService(t, folder, project, env, "stripe", "api.stripe.com")
+		fx.SeedService(t, folder, project, env, "github", "api.github.com")
+		fx.SeedService(t, folder, project, env, "50%_off", "shop.example.com")
+		fx.SeedService(t, otherFolder, otherProject, otherEnv, "stripe", "api.stripe.com")
+		fx.SeedService(t, otherFolder, otherProject, otherEnv, "aws", "aws.amazon.com")
+		names := func(entries []store.DashboardEntry) []string {
+			out := []string{}
+			for _, e := range entries {
+				out = append(out, e.Service.Name())
+			}
+			return out
+		}
+		both := []string{folder, otherFolder}
+		cases := []struct {
+			name   string
+			filter store.DashboardFilter
+			want   []string
+		}{
+			{"every service by name", store.DashboardFilter{FolderIDs: both}, []string{"50%_off", "aws", "github", "stripe", "stripe"}},
+			{"descending", store.DashboardFilter{FolderIDs: both, Descending: true}, []string{"stripe", "stripe", "github", "aws", "50%_off"}},
+			{"a page keeps a name together", store.DashboardFilter{FolderIDs: both, Limit: 2, Offset: 2}, []string{"github", "stripe", "stripe"}},
+			{"search ignores case", store.DashboardFilter{FolderIDs: both, Search: "STRI"}, []string{"stripe", "stripe"}},
+			{"search wildcards match literally", store.DashboardFilter{FolderIDs: both, Search: "%_"}, []string{"50%_off"}},
+			{"one folder", store.DashboardFilter{FolderIDs: []string{otherFolder}}, []string{"aws", "stripe"}},
+			{"no folder", store.DashboardFilter{FolderIDs: []string{missing}}, []string{}},
+		}
+		for _, tc := range cases {
+			got, err := s.ListForDashboard(t.Context(), tc.filter)
+			if err != nil || !reflect.DeepEqual(names(got), tc.want) {
+				t.Fatalf("%s: ListForDashboard = %v, %v; want %v", tc.name, names(got), err, tc.want)
+			}
+		}
+		if count, err := s.CountNames(t.Context(), both, ""); count != 4 || err != nil {
+			t.Fatalf("CountNames = %d, %v", count, err)
+		}
+		if count, err := s.CountNames(t.Context(), both, "_"); count != 1 || err != nil {
+			t.Fatalf("CountNames(_) = %d, %v", count, err)
+		}
+	})
+
 	t.Run("lists the services of one folder", func(t *testing.T) {
 		folder, project, env := fx.NewFolder(t)
 		otherFolder, otherProject, otherEnv := fx.NewFolder(t)

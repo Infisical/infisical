@@ -11,6 +11,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
 
 type postgres struct {
@@ -233,4 +234,70 @@ func (s *postgres) StampLastUsed(ctx context.Context, id string) error {
 		return dbErr("StampLastUsed", err)
 	}
 	return nil
+}
+
+type dashboardRow struct {
+	serviceRow
+	EnvID   string `db:"envId"`
+	EnvName string `db:"envName"`
+}
+
+func (s *postgres) ListForDashboard(ctx context.Context, filter DashboardFilter) ([]DashboardEntry, error) {
+	// The direction comes from a fixed set, so it is safe to splice into the SQL.
+	direction := "ASC"
+	if filter.Descending {
+		direction = "DESC"
+	}
+	args := pgx.NamedArgs{"folderIds": filter.FolderIDs}
+	query := `
+		WITH w AS (
+			SELECT s.id::text AS id, s.name, s."hostPattern", s."isEnabled", s."folderId"::text AS "folderId",
+			       s."createdAt", s."updatedAt", s."lastUsedAt", e."projectId", e.slug AS "envSlug",
+			       e.id::text AS "envId", e.name AS "envName",
+			       DENSE_RANK() OVER (ORDER BY s.name ` + direction + `) AS rank
+			FROM proxied_services s
+			JOIN secret_folders f ON f.id = s."folderId"
+			JOIN project_environments e ON e.id = f."envId"
+			WHERE e."deleteAfter" IS NULL AND s."folderId" = ANY(@folderIds::uuid[])`
+	if filter.Search != "" {
+		query += ` AND s.name ILIKE @search`
+		args["search"] = "%" + sqlfilter.EscapeLike(filter.Search) + "%"
+	}
+	query += `)
+		SELECT id, name, "hostPattern", "isEnabled", "folderId", "createdAt", "updatedAt", "lastUsedAt",
+		       "projectId", "envSlug", "envId", "envName"
+		FROM w`
+	if filter.Limit > 0 {
+		query += ` WHERE rank >= @from AND rank < @to`
+		args["from"], args["to"] = filter.Offset+1, filter.Offset+1+filter.Limit
+	}
+	query += ` ORDER BY name ` + direction
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, query, args)
+	if err != nil {
+		return nil, dbErr("ListForDashboard", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[dashboardRow])
+	if err != nil {
+		return nil, dbErr("ListForDashboard", err)
+	}
+	entries := make([]DashboardEntry, len(found))
+	for i := range found {
+		entries[i] = DashboardEntry{Service: found[i].model(), EnvironmentID: found[i].EnvID, EnvironmentName: found[i].EnvName}
+	}
+	return entries, nil
+}
+
+// CountNames does not hide environments scheduled for deletion, as the TS count does not.
+func (s *postgres) CountNames(ctx context.Context, folderIDs []string, search string) (int, error) {
+	query := `SELECT COUNT(DISTINCT name) FROM proxied_services WHERE "folderId" = ANY(@folderIds::uuid[])`
+	args := pgx.NamedArgs{"folderIds": folderIDs}
+	if search != "" {
+		query += ` AND name ILIKE @search`
+		args["search"] = "%" + sqlfilter.EscapeLike(search) + "%"
+	}
+	var count int
+	if err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, query, args).Scan(&count); err != nil {
+		return 0, dbErr("CountNames", err)
+	}
+	return count, nil
 }

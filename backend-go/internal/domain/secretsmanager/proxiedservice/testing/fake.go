@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +19,8 @@ type FakeStore struct {
 	services    []models.ServiceRecord
 	credentials []models.Credential
 	seq         int
+	// environments names the environment of a folder, which Postgres reads through joins.
+	environments map[string][2]string
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -155,4 +158,60 @@ func (f *FakeStore) StampLastUsed(_ context.Context, id string) error {
 		f.services[i].LastUsedAt = &now
 	}
 	return nil
+}
+
+// PlaceFolder records the ID and name of the environment a folder is in.
+func (f *FakeStore) PlaceFolder(folderID, environmentID, environmentName string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.environments == nil {
+		f.environments = map[string][2]string{}
+	}
+	f.environments[folderID] = [2]string{environmentID, environmentName}
+}
+
+func (f *FakeStore) matching(folderIDs []string, search string) []models.ServiceRecord {
+	var matched []models.ServiceRecord
+	for _, rec := range f.services {
+		if slices.Contains(folderIDs, rec.FolderID) && strings.Contains(strings.ToLower(rec.Name), strings.ToLower(search)) {
+			matched = append(matched, rec)
+		}
+	}
+	return matched
+}
+
+func (f *FakeStore) ListForDashboard(_ context.Context, filter store.DashboardFilter) ([]store.DashboardEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	matched := f.matching(filter.FolderIDs, filter.Search)
+	slices.SortStableFunc(matched, func(a, b models.ServiceRecord) int {
+		if filter.Descending {
+			return strings.Compare(b.Name, a.Name)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	entries := []store.DashboardEntry{}
+	rank, previous := 0, ""
+	for i, rec := range matched {
+		if i == 0 || rec.Name != previous {
+			rank++
+			previous = rec.Name
+		}
+		if filter.Limit > 0 && (rank <= filter.Offset || rank > filter.Offset+filter.Limit) {
+			continue
+		}
+		env := f.environments[rec.FolderID]
+		entries = append(entries, store.DashboardEntry{Service: models.RestoreService(rec), EnvironmentID: env[0], EnvironmentName: env[1]})
+	}
+	return entries, nil
+}
+
+func (f *FakeStore) CountNames(_ context.Context, folderIDs []string, search string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := map[string]bool{}
+	for _, rec := range f.matching(folderIDs, search) {
+		names[rec.Name] = true
+	}
+	return len(names), nil
 }

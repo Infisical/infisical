@@ -24,4 +24,28 @@ type Store interface {
 	Delete(ctx context.Context, id string) error
 	// StampLastUsed records that the proxy brokered a request for the service just now.
 	StampLastUsed(ctx context.Context, id string) error
+
+	// ListForDashboard returns the services of the folders, ordered by name.
+	ListForDashboard(ctx context.Context, filter DashboardFilter) ([]DashboardEntry, error)
+	// CountNames counts the distinct service names in the folders.
+	CountNames(ctx context.Context, folderIDs []string, search string) (int, error)
+}
+
+// DashboardFilter selects the services the secrets overview shows.
+type DashboardFilter struct {
+	FolderIDs []string
+	// Search keeps services whose name contains it, ignoring case.
+	Search     string
+	Descending bool
+	// Limit and Offset page by distinct name, so services sharing a name across environments
+	// land on the same page. A zero Limit returns every service.
+	Limit  int
+	Offset int
+}
+
+// DashboardEntry is a service with the environment its folder is in.
+type DashboardEntry struct {
+	Service         *models.Service
+	EnvironmentID   string
+	EnvironmentName string
 }

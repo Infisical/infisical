@@ -445,3 +445,52 @@ func TestReportUsage(t *testing.T) {
 		t.Fatal("a report inside the debounce window stamped the service again")
 	}
 }
+
+func TestDashboard(t *testing.T) {
+	query := service.DashboardQuery{ProjectID: projectID, Environments: []string{"dev", "prod"}, SecretPath: "/app/"}
+
+	t.Run("counts distinct names and lists services with credentials", func(t *testing.T) {
+		h := newHarness(t)
+		h.store.PlaceFolder(folderID, "env-1", "Development")
+		count, err := h.svc.DashboardCount(t.Context(), h.actor, query)
+		if err != nil || count != 2 {
+			t.Fatalf("DashboardCount = %d, %v", count, err)
+		}
+		list, err := h.svc.DashboardList(t.Context(), h.actor, service.DashboardPage{DashboardQuery: query, Limit: 1})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("DashboardList = %v, %v", list, err)
+		}
+		got := list[0]
+		if got.Service.Name() != "github" || got.SecretPath != "/app" || got.EnvironmentName != "Development" || got.EnvironmentID != "env-1" || len(got.Credentials) != 0 {
+			t.Fatalf("first page = %+v", got)
+		}
+		list, _ = h.svc.DashboardList(t.Context(), h.actor, service.DashboardPage{DashboardQuery: query, Descending: true})
+		if len(list) != 2 || list[0].Service.Name() != "stripe" || len(list[0].Credentials) != 1 {
+			t.Fatalf("descending = %+v", list)
+		}
+	})
+
+	t.Run("shows nothing without the plan feature, the read permission or the folder", func(t *testing.T) {
+		for name, mutate := range map[string]func(*harness, *service.DashboardQuery){
+			"no plan feature": func(h *harness, _ *service.DashboardQuery) {
+				h.world.features[licensemodels.FeatureSecretsBrokering] = false
+			},
+			"no read permission":    func(h *harness, _ *service.DashboardQuery) { h.world.allowed[service.ActionRead] = false },
+			"no folder at the path": func(_ *harness, q *service.DashboardQuery) { q.SecretPath = "/other" },
+		} {
+			t.Run(name, func(t *testing.T) {
+				h := newHarness(t)
+				q := query
+				mutate(h, &q)
+				count, err := h.svc.DashboardCount(t.Context(), h.actor, q)
+				if err != nil || count != 0 {
+					t.Fatalf("DashboardCount = %d, %v", count, err)
+				}
+				list, err := h.svc.DashboardList(t.Context(), h.actor, service.DashboardPage{DashboardQuery: q})
+				if err != nil || list == nil || len(list) != 0 {
+					t.Fatalf("DashboardList = %v, %v", list, err)
+				}
+			})
+		}
+	})
+}
