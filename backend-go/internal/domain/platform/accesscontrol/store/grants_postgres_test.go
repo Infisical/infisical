@@ -135,3 +135,17 @@ func TestGroupsPostgres_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	accesscontroltest.RunGroupsContract(t, store.NewGroupsPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
 }
+
+func (g grantRows) LinkGroupToOrg(groupID, orgID uuid.UUID) {
+	g.AddMembership(models.OrgScope(orgID), models.Actor{Kind: models.ActorGroup, ID: groupID}, true)
+}
+
+func TestGroupMembersPostgres_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	accesscontroltest.RunGroupMembersContract(t, store.NewGroupMembersPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
+}
+
+func TestIdentityAttributesPostgres_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	accesscontroltest.RunIdentityAttributesContract(t, store.NewIdentityAttributesPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
+}
