@@ -32,6 +32,7 @@ type License interface {
 
 // Instance is what the environment says about this deployment.
 type Instance struct {
+	AllowCronJobTrigger                    bool
 	FipsEnabled                            func() bool
 	MaintenanceMode                        bool
 	DisableSecretScanning                  bool
@@ -51,6 +52,9 @@ type Deps struct {
 	UpdateCheck    UpdateCheck
 	License        License
 	Instance       Instance
+	Cache          CacheAdmin
+	Cron           CronTrigger
+	Telemetry      Telemetry
 }
 
 type Handler struct {
@@ -180,4 +184,5 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: h.getConfig,
 	})
 	h.registerConsoleReads(r)
+	h.registerMaintenance(r)
 }

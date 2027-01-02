@@ -175,7 +175,7 @@ type (
 			ProjectFavorites *[]string `json:"projectFavorites" validate:"required"`
 		}
 	}
-	projectIDList  []string
+	projectIDList []string
 	userGroupsReq struct {
 		Username string `path:"username"`
 	}

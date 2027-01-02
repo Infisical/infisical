@@ -78,13 +78,17 @@ type server struct {
 	auth     *fakeAuthenticator
 	instance handler.Instance
 	updates  fakeUpdateCheck
+	cache    *fakeCache
+	cron     *fakeCron
 }
 
 func ptr[T any](v T) *T { return &v }
 
 func newServer() *server {
 	return &server{
-		auth: &fakeAuthenticator{},
+		auth:  &fakeAuthenticator{},
+		cache: &fakeCache{},
+		cron:  &fakeCron{},
 		config: &fakeInstanceConfig{settings: instanceconfigmodels.Settings{
 			ID: uuid.MustParse("00000000-0000-0000-0000-000000000000"), InstanceID: uuid.MustParse("11111111-1111-4111-8111-111111111111"),
 			Initialized: ptr(true), AllowSignUp: ptr(true), EnabledLoginMethods: []string{"email"},
@@ -106,6 +110,11 @@ func (s *server) get(t *testing.T) (int, map[string]any) {
 // getPath serves one request. Authenticated routes see the caller the fake authenticator holds.
 func (s *server) getPath(t *testing.T, path string) (int, []byte) {
 	t.Helper()
+	return s.serve(t, http.MethodGet, path, "")
+}
+
+func (s *server) serve(t *testing.T, method, path, body string) (int, []byte) {
+	t.Helper()
 	s.mux = chi.NewRouter()
 	errors := httpx.NewErrorWriter(slog.New(slog.DiscardHandler))
 	router := route.NewRouter(s.mux, &route.Hooks{
@@ -124,10 +133,12 @@ func (s *server) getPath(t *testing.T, path string) (int, []byte) {
 	}, nil)
 	router.Route("/api/v1/admin", handler.New(handler.Deps{
 		InstanceConfig: s.config, AdminConsole: s.config, Authenticator: s.auth, UpdateCheck: s.updates,
-		License: fakeLicense{}, Instance: s.instance,
+		License: fakeLicense{}, Instance: s.instance, Cache: s.cache, Cron: s.cron, Telemetry: fakeTelemetry{s.cache},
 	}).Register)
 	res := httptest.NewRecorder()
-	s.mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	s.mux.ServeHTTP(res, req)
 	return res.Code, res.Body.Bytes()
 }
 

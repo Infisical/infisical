@@ -4,7 +4,9 @@ import (
 	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	serveradminhandler "github.com/infisical/api/internal/domain/platform/serveradmin/handler"
+	serveradminservice "github.com/infisical/api/internal/domain/platform/serveradmin/service"
 	updatecheckservice "github.com/infisical/api/internal/domain/platform/updatecheck/service"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/crypto/fips"
 )
 
@@ -21,7 +23,11 @@ func init() {
 				Authenticator:  w.Services.Platform.ApiAuthenticator,
 				UpdateCheck:    Resolve[*updatecheckservice.Service](w, updateCheckServiceName),
 				License:        Resolve[*licenseservice.Service](w, licenseServiceName),
+				Cache:          Resolve[*serveradminservice.CacheInvalidation](w, serverAdminCacheServiceName),
+				Cron:           Resolve[*cron.Manager](w, ProvidedCron),
+				Telemetry:      serverAdminTelemetry{w: w},
 				Instance: serveradminhandler.Instance{
+					AllowCronJobTrigger: cfg.AllowCronJobTrigger,
 					FipsEnabled: func() bool {
 						enabled, err := fips.Enabled()
 						return err == nil && enabled
