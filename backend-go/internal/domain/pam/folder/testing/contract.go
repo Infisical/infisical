@@ -1,6 +1,7 @@
 package pamfoldertest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ type Fixtures interface {
 func ptr[T any](v T) *T { return &v }
 
 func names(folders []models.Listed) []string {
-	out := []string{}
+	out := make([]string, 0, len(folders))
 	for _, f := range folders {
 		out = append(out, f.Name)
 	}
@@ -81,9 +82,9 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 
 	t.Run("list filters, counts and orders by name", func(t *testing.T) {
 		_, projectID := fx.NewPamProject(t)
-		b, _ := s.Create(ctx, projectID, "bravo", nil)
-		a, _ := s.Create(ctx, projectID, "alpha", nil)
-		c, _ := s.Create(ctx, projectID, "charlie_1", nil)
+		b := mustCreate(t, s, projectID, "bravo")
+		a := mustCreate(t, s, projectID, "alpha")
+		c := mustCreate(t, s, projectID, "charlie_1")
 		fx.AddAccount(t, projectID, a.ID, true)
 		fx.AddAccount(t, projectID, a.ID, false)
 		onlyInB := fx.AddAccount(t, projectID, b.ID, true)
@@ -93,15 +94,15 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		if err != nil || len(all) != 3 || names(all)[0] != "alpha" || all[0].AccountCount != 2 || all[1].AccountCount != 2 || all[2].AccountCount != 0 {
 			t.Fatalf("List all = %+v, %v", all, err)
 		}
-		accessible, _ := s.List(ctx, projectID, store.ListFilter{OnlyAccessible: true})
+		accessible := mustList(t, s, projectID, store.ListFilter{OnlyAccessible: true})
 		if accessible[0].AccountCount != 1 {
 			t.Fatalf("accessible count of alpha = %d, want 1", accessible[0].AccountCount)
 		}
-		byIDs, _ := s.List(ctx, projectID, store.ListFilter{FolderIDs: []string{c.ID.String()}, AccountIDs: []string{onlyInB}})
+		byIDs := mustList(t, s, projectID, store.ListFilter{FolderIDs: []string{c.ID.String()}, AccountIDs: []string{onlyInB}})
 		if got := names(byIDs); len(got) != 2 || got[0] != "bravo" || got[1] != "charlie_1" || byIDs[0].AccountCount != 1 {
 			t.Fatalf("List by ids = %+v", byIDs)
 		}
-		searched, _ := s.List(ctx, projectID, store.ListFilter{Search: "E_"})
+		searched := mustList(t, s, projectID, store.ListFilter{Search: "E_"})
 		if got := names(searched); len(got) != 1 || got[0] != "charlie_1" {
 			t.Fatalf("search with a LIKE wildcard = %v", got)
 		}
@@ -126,7 +127,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 
 	t.Run("admin memberships", func(t *testing.T) {
 		orgID, projectID := fx.NewPamProject(t)
-		f, _ := s.Create(ctx, projectID, "folder", nil)
+		f := mustCreate(t, s, projectID, "folder")
 		userID, groupUser := fx.NewUser(t), fx.NewUser(t)
 		actor := store.Actor{UserID: &userID}
 		if m, err := s.LockMember(ctx, projectID, f.ID, actor); err != nil || m != nil {
@@ -161,8 +162,26 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		if gone, err := s.LockMember(ctx, projectID, f.ID, actor); err != nil || gone != nil {
 			t.Fatalf("LockMember after DeleteMembers = %+v, %v", gone, err)
 		}
-		if recipients, _ := s.ListAdminRecipients(ctx, projectID, f.ID, time.Now()); len(recipients) != 0 {
+		if recipients, err := s.ListAdminRecipients(ctx, projectID, f.ID, time.Now()); err != nil || len(recipients) != 0 {
 			t.Fatalf("recipients after DeleteMembers = %+v", recipients)
 		}
 	})
+}
+
+func mustCreate(t *testing.T, s store.Store, projectID, name string) *models.Folder {
+	t.Helper()
+	f, err := s.Create(context.Background(), projectID, name, nil)
+	if err != nil {
+		t.Fatalf("Create(%s): %v", name, err)
+	}
+	return f
+}
+
+func mustList(t *testing.T, s store.Store, projectID string, filter store.ListFilter) []models.Listed {
+	t.Helper()
+	folders, err := s.List(context.Background(), projectID, filter)
+	if err != nil {
+		t.Fatalf("List(%+v): %v", filter, err)
+	}
+	return folders
 }

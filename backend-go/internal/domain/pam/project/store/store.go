@@ -11,7 +11,7 @@ import (
 )
 
 type Store interface {
-	// LockBootstrap serialises bootstraps of one org's PAM project until the transaction ends. A unique constraint
+	// LockBootstrap serializes bootstraps of one org's PAM project until the transaction ends. A unique constraint
 	// cannot, because soft-deleted PAM projects keep their type.
 	LockBootstrap(ctx context.Context, orgID uuid.UUID) error
 	// FindNewestLiveID returns the newest PAM project not pending deletion, or "" when there is none.

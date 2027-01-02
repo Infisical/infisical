@@ -300,7 +300,9 @@ func (h *Handler) Register(r *route.Router) {
 			}
 			in := service.UpdateInput{Name: req.Body.Name}
 			if in.DescriptionSet = len(req.Body.Description) > 0; in.DescriptionSet {
-				in.Description, _ = parseDescription(req.Body.Description)
+				if in.Description, err = parseDescription(req.Body.Description); err != nil {
+					return nil, err
+				}
 			}
 			f, err := h.svc.Update(ctx, actor, projectID, req.FolderID, in)
 			if err != nil {

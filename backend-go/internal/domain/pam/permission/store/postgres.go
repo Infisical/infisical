@@ -28,6 +28,7 @@ func heldBy(actor models.Actor) (string, error) {
 	case models.ActorIdentity:
 		return `(m."actorIdentityId" = @actorId OR (m."actorGroupId" IS NOT NULL AND m."actorGroupId" IN
 			(SELECT gm."groupId" FROM identity_group_membership gm WHERE gm."identityId" = @actorId)))`, nil
+	case models.ActorGroup:
 	}
 	return "", fmt.Errorf("actor kind %q cannot hold memberships of its own", actor.Kind)
 }

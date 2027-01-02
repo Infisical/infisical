@@ -30,6 +30,7 @@ func init() {
 				Projects: pamProjectAdapters{w},
 				Cache:    w.Infra.KeyStore,
 				Meter:    pamProjectAdapters{w},
+				Logger:   w.Logger,
 			})
 			Provide(w, ProvidedPamProject, svc)
 			handler = pamprojecthandler.New(svc)

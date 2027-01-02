@@ -108,7 +108,7 @@ func (s *FakeStore) List(_ context.Context, projectID string, filter store.ListF
 		folderVisible := !filtered || slices.Contains(filter.FolderIDs, f.ID.String())
 		matched, count := folderVisible, 0
 		for _, a := range s.accounts {
-			if a.folderID != f.ID || !(folderVisible || slices.Contains(filter.AccountIDs, a.id)) {
+			if a.folderID != f.ID || !folderVisible && !slices.Contains(filter.AccountIDs, a.id) {
 				continue
 			}
 			matched = true

@@ -47,6 +47,8 @@ func (f fixtures) NewActor(orgID uuid.UUID, kind models.ActorKind) models.Actor 
 	case models.ActorIdentity:
 		f.exec(`INSERT INTO identities (id, name, "orgId") VALUES ($1, $2, $3)`, actor.ID, actor.ID.String(), orgID)
 		f.exec(`INSERT INTO memberships (scope, "scopeOrgId", "actorIdentityId", "isActive") VALUES ('organization', $1, $2, true)`, orgID, actor.ID)
+	case models.ActorGroup:
+		f.t.Fatalf("NewActor: groups are created with NewGroup")
 	}
 	return actor
 }

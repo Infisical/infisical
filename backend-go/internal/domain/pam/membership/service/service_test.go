@@ -85,7 +85,9 @@ func (d *directory) User(_ context.Context, id uuid.UUID) (*models.UserRecord, e
 	return &models.UserRecord{ID: id}, nil
 }
 
-func (d *directory) GroupExists(_ context.Context, id uuid.UUID) (bool, error) { return d.groups[id], nil }
+func (d *directory) GroupExists(_ context.Context, id uuid.UUID) (bool, error) {
+	return d.groups[id], nil
+}
 
 func (d *directory) Identity(_ context.Context, id uuid.UUID) (*models.IdentityRecord, error) {
 	i, ok := d.identities[id]
@@ -143,7 +145,9 @@ func (a *approvals) RemoveFromFolderPolicies(_ context.Context, _ *pgtx.Tx, _ st
 
 type limits struct{ limits licensemodels.ResourceLimits }
 
-func (l *limits) ResourceLimits(context.Context, uuid.UUID) licensemodels.ResourceLimits { return l.limits }
+func (l *limits) ResourceLimits(context.Context, uuid.UUID) licensemodels.ResourceLimits {
+	return l.limits
+}
 
 type meter struct{ calls int }
 
@@ -158,7 +162,7 @@ func (e *events) Record(_ context.Context, _ *auth.Identity, _ string, ev servic
 type noLocks struct{}
 
 func (noLocks) OrgAccess(context.Context, uuid.UUID, []uuid.UUID) error { return nil }
-func (noLocks) ProjectAdmins(context.Context, string) error              { return nil }
+func (noLocks) ProjectAdmins(context.Context, string) error             { return nil }
 
 type env struct {
 	t         *testing.T
@@ -191,8 +195,8 @@ func newEnv(t *testing.T) *env {
 	e.orgID = fake.NewOrg(t)
 	e.projectID = fake.NewPamProject(t, e.orgID)
 	e.svc = service.New(&service.Deps{
-		Tx:          pgtx.NewInMemoryRunner(service.Stores{Members: fake, Locks: noLocks{}}, fake.Snapshot),
-		Members:     fake, Products: e.products, Permissions: e.perms, Directory: e.dir, Sessions: e.sessions,
+		Tx:      pgtx.NewInMemoryRunner(service.Stores{Members: fake, Locks: noLocks{}}, fake.Snapshot),
+		Members: fake, Products: e.products, Permissions: e.perms, Directory: e.dir, Sessions: e.sessions,
 		Approvals: e.approvals, Limits: e.limits, Meter: e.meter, Events: e.events,
 		Now: func() time.Time { return e.now },
 	})

@@ -469,7 +469,7 @@ func (s *Service) notifyFolderAdmins(ctx context.Context, actor *auth.Identity, 
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		if err := s.notify(ctx, actor, folder); err != nil {
-			s.deps.Logger.ErrorContext(ctx, fmt.Sprintf("Failed to notify folder admins of an org admin joining [folderId=%s]", folder.ID), "error", err)
+			s.deps.Logger.ErrorContext(ctx, fmt.Sprintf("Failed to notify folder admins of an org admin joining [folderId=%s]", folder.ID), slog.Any("error", err))
 		}
 	}()
 }

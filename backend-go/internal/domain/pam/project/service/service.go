@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,13 +43,19 @@ type Deps struct {
 	Projects Projects
 	Cache    Cache
 	Meter    Meter
+	Logger   *slog.Logger
 }
 
 type Service struct {
 	deps *Deps
 }
 
-func New(deps *Deps) *Service { return &Service{deps: deps} }
+func New(deps *Deps) *Service {
+	if deps.Logger == nil {
+		deps.Logger = slog.Default()
+	}
+	return &Service{deps: deps}
+}
 
 // FindDefaultProjectID never bootstraps, for checks that must not create PAM as a side effect. "" when absent.
 func (s *Service) FindDefaultProjectID(ctx context.Context, orgID uuid.UUID) (string, error) {
@@ -71,7 +78,9 @@ func (s *Service) Resolve(ctx context.Context, orgID uuid.UUID) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	_ = s.deps.Cache.SetItemWithExpiry(ctx, key, keystore.TTLPamDefaultProject, id)
+	if err := s.deps.Cache.SetItemWithExpiry(ctx, key, keystore.TTLPamDefaultProject, id); err != nil {
+		s.deps.Logger.WarnContext(ctx, "Failed to cache the PAM project", slog.Any("error", err))
+	}
 	return id, nil
 }
 

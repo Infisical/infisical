@@ -347,8 +347,8 @@ func (s *FakeStore) GroupMembers(_ context.Context, groupID uuid.UUID) ([]uuid.U
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	users, identities := slices.Clone(s.groupUsers[groupID]), slices.Clone(s.groupIdents[groupID])
-	slices.SortFunc(users, func(a, b uuid.UUID) int { return compare(a, b) })
-	slices.SortFunc(identities, func(a, b uuid.UUID) int { return compare(a, b) })
+	slices.SortFunc(users, compare)
+	slices.SortFunc(identities, compare)
 	if users == nil {
 		users = []uuid.UUID{}
 	}

@@ -24,7 +24,7 @@ type Stores struct {
 	Locks   Locks
 }
 
-// Locks serialise grants against org offboarding and admin demotion.
+// Locks serialize grants against org offboarding and admin demotion.
 type Locks interface {
 	OrgAccess(ctx context.Context, rootOrgID uuid.UUID, actorIDs []uuid.UUID) error
 	ProjectAdmins(ctx context.Context, projectID string) error

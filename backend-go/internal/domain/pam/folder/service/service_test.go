@@ -91,7 +91,9 @@ func (c *cleanup) FolderDeleted(_ context.Context, _ *pgtx.Tx, id uuid.UUID) err
 	return c.err
 }
 
-type notifier struct{ notices chan service.AdminAccessNotice }
+type notifier struct {
+	notices chan service.AdminAccessNotice
+}
 
 func (n notifier) FolderAdminAccessIssued(_ context.Context, notice service.AdminAccessNotice) error {
 	n.notices <- notice
