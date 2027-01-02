@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/domain/platform/projectevents/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx"
@@ -62,10 +63,10 @@ type fakeSubscriber struct {
 	calls     int
 	actor     *auth.Identity
 	projectID string
-	register  []Registration
+	register  []models.Registration
 }
 
-func (f *fakeSubscriber) Subscribe(_ context.Context, actor *auth.Identity, projectID string, register []Registration) (Stream, error) {
+func (f *fakeSubscriber) Subscribe(_ context.Context, actor *auth.Identity, projectID string, register []models.Registration) (Stream, error) {
 	f.calls++
 	f.actor, f.projectID, f.register = actor, projectID, register
 	if f.err != nil {
@@ -160,13 +161,13 @@ func TestSubscribe_StreamsFramesWithSSEHeaders(t *testing.T) {
 	if len(sub.register) != 3 {
 		t.Fatalf("register = %+v", sub.register)
 	}
-	if r := sub.register[0]; r.Event != "secret:create" || r.HasConditions {
+	if r := sub.register[0]; r != (models.Registration{Event: models.SecretCreate}) {
 		t.Errorf("register[0] = %+v", r)
 	}
-	if r := sub.register[1]; !r.HasConditions || r.SecretPath != "/" || r.EnvironmentSlug == nil || *r.EnvironmentSlug != "dev" {
+	if r := sub.register[1]; r != (models.Registration{Event: r.Event, SecretPath: "/", EnvironmentSlug: "dev"}) {
 		t.Errorf("register[1] = %+v", r)
 	}
-	if r := sub.register[2]; !r.HasConditions || r.SecretPath != "/app/**" || r.EnvironmentSlug != nil {
+	if r := sub.register[2]; r != (models.Registration{Event: r.Event, SecretPath: "/app/**"}) {
 		t.Errorf("register[2] = %+v", r)
 	}
 }

@@ -7,14 +7,13 @@ import (
 	"os"
 	"time"
 
-	eventshandler "github.com/infisical/api/internal/domain/platform/events/handler"
 	"github.com/infisical/api/internal/domain/platform/events/models"
 	eventsservice "github.com/infisical/api/internal/domain/platform/events/service"
 	eventsstore "github.com/infisical/api/internal/domain/platform/events/store"
+	eventshandler "github.com/infisical/api/internal/domain/platform/projectevents/handler"
+	projecteventsservice "github.com/infisical/api/internal/domain/platform/projectevents/service"
 	"github.com/infisical/api/internal/domain/platform/resourcecleanup"
-	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/cron"
-	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/eventbus"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/api/internal/platform/queue"
@@ -48,6 +47,7 @@ func init() {
 		heartbeat *workerheartbeat.Heartbeat
 		bus       *eventbus.Bus
 		events    *eventsservice.Service
+		streams   *projecteventsservice.Service
 	)
 	RegisterDomain(Domain{
 		Name: "platform/queue-cron",
@@ -85,6 +85,8 @@ func init() {
 				GeneralWorkers:      modes.GeneralWorkers,
 			})
 
+			streams = newProjectEvents(ctx, w, bus)
+
 			Provide(w, ProvidedRunModes, modes)
 			Provide(w, ProvidedQueue, queue.Queue(w.Infra.Queue))
 			Provide(w, ProvidedRedlock, locks)
@@ -94,10 +96,10 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
+			// The projects unit owns the TS project-events service; its port replaces this one by providing a subscriber.
 			subscriber, ported := provided[eventshandler.Subscriber](w, ProvidedProjectEventsSSE)
 			if !ported {
-				// TODO(port): projects — backend/src/ee/services/project-events provides the stream.
-				subscriber = projectEventsNotPorted{}
+				subscriber = projectEventStreams{streams}
 			}
 			w.Router.Route("/api/v1/events", eventshandler.New(subscriber).Register)
 		},
@@ -108,6 +110,7 @@ func init() {
 			if err := events.Start(); err != nil {
 				return err
 			}
+			streams.Start(ctx)
 			cleanupConfig := resourcecleanup.Config{
 				DevelopmentMode:     w.Infra.Config.DailyResourceCleanUpDevelopmentMode,
 				IsSecondaryInstance: w.Infra.Config.IsSecondaryInstance,
@@ -129,6 +132,7 @@ func init() {
 				logger.ErrorContext(ctx, "cron manager did not stop cleanly", slog.Any("error", err))
 			}
 			heartbeat.Stop(ctx)
+			streams.Stop()
 			events.Stop()
 			bus.Close(ctx)
 		},
@@ -139,12 +143,6 @@ func init() {
 func provided[T any](w *Wiring, name string) (T, bool) {
 	svc, ok := w.shared[name].(T)
 	return svc, ok
-}
-
-type projectEventsNotPorted struct{}
-
-func (projectEventsNotPorted) Subscribe(context.Context, *auth.Identity, string, []eventshandler.Registration) (eventshandler.Stream, error) {
-	return nil, &errutil.Error{Name: "NotImplemented", Status: 501, Message: "Project event subscriptions are not available on this server yet"}
 }
 
 // noEventMetrics stands in until the Go backend has an OpenTelemetry meter.

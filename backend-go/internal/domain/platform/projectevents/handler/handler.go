@@ -1,10 +1,9 @@
 // Package handler serves /api/v1/events: the server-sent-events stream a client
 // opens to follow changes in a project.
 //
-// The stream itself (permission checks, per-project connection cap, filtering,
-// pings) belongs to the project-events capability; this package only declares
-// the route and copies what that capability emits to the HTTP response until
-// the client disconnects or the connection reaches its maximum age.
+// The service admits and feeds the stream; this package declares the route and
+// copies the stream's frames to the HTTP response until the client disconnects
+// or the connection reaches its maximum age.
 package handler
 
 import (
@@ -14,22 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infisical/api/internal/domain/platform/projectevents/models"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
 // ConnectionTimeout is how long one subscription may stay open; clients reconnect after it.
 const ConnectionTimeout = time.Hour
-
-// Registration is one event a client wants, optionally narrowed to an
-// environment and a secret path glob.
-type Registration struct {
-	Event string
-	// HasConditions is false when the client sent no conditions object.
-	HasConditions   bool
-	SecretPath      string
-	EnvironmentSlug *string
-}
 
 // Stream is an open subscription. Chunks yields SSE frames ready to write and
 // is closed when the subscription ends on the server side. Close releases the
@@ -41,7 +32,7 @@ type Stream interface {
 
 // Subscriber opens a project-events stream for the actor, or rejects it.
 type Subscriber interface {
-	Subscribe(ctx context.Context, actor *auth.Identity, projectID string, register []Registration) (Stream, error)
+	Subscribe(ctx context.Context, actor *auth.Identity, projectID string, register []models.Registration) (Stream, error)
 }
 
 type Handler struct {
@@ -134,16 +125,22 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			register := make([]Registration, 0, len(req.Body.Register))
+			register := make([]models.Registration, 0, len(req.Body.Register))
 			for _, entry := range req.Body.Register {
-				registration := Registration{Event: entry.Event}
+				event, err := models.ParseEvent(entry.Event)
+				if err != nil {
+					return nil, errutil.BadRequest("%s", err.Error())
+				}
+				registration := models.Registration{Event: event}
 				if entry.Conditions != nil {
-					registration.HasConditions = true
+					// A conditions object without a path means the root folder only.
 					registration.SecretPath = "/"
 					if entry.Conditions.SecretPath != nil {
 						registration.SecretPath = *entry.Conditions.SecretPath
 					}
-					registration.EnvironmentSlug = entry.Conditions.EnvironmentSlug
+					if entry.Conditions.EnvironmentSlug != nil {
+						registration.EnvironmentSlug = *entry.Conditions.EnvironmentSlug
+					}
 				}
 				register = append(register, registration)
 			}
