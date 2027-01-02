@@ -337,17 +337,12 @@ func (h *Handler) Register(r *route.Router) {
 	notPorted := func(operation string) func(context.Context) (*scimResponse, error) {
 		return func(context.Context) (*scimResponse, error) { return nil, service.NotPorted(operation) }
 	}
-	collectionWrites := []struct{ path, operationID, operation string }{
-		{"/Users", "createScimUser", "user creation"},
-		{"/Groups", "createScimGroup", "group creation"},
-	}
-	for _, w := range collectionWrites {
-		refuse := notPorted(w.operation)
-		route.Register(r, route.Route[writeReq, scimResponse]{
-			Method: http.MethodPost, Path: w.path, OperationID: w.operationID, Auth: scimToken,
-			Handler: func(ctx context.Context, _ *writeReq) (*scimResponse, error) { return refuse(ctx) },
-		})
-	}
+	refuseUserCreation := notPorted("user creation")
+	route.Register(r, route.Route[writeReq, scimResponse]{
+		Method: http.MethodPost, Path: "/Users", OperationID: "createScimUser", Auth: scimToken, RateLimit: route.WriteLimit,
+		Handler: func(ctx context.Context, _ *writeReq) (*scimResponse, error) { return refuseUserCreation(ctx) },
+	})
+	h.registerGroupWrites(r, scimToken)
 	userWrites := []struct{ method, operationID, operation string }{
 		{http.MethodPut, "replaceScimUser", "user replacement"},
 		{http.MethodPatch, "patchScimUser", "user update"},
@@ -360,16 +355,9 @@ func (h *Handler) Register(r *route.Router) {
 			Handler: func(ctx context.Context, _ *userWriteReq) (*scimResponse, error) { return refuse(ctx) },
 		})
 	}
-	groupWrites := []struct{ method, operationID, operation string }{
-		{http.MethodPut, "replaceScimGroup", "group replacement"},
-		{http.MethodPatch, "patchScimGroup", "group update"},
-		{http.MethodDelete, "deleteScimGroup", "group deletion"},
-	}
-	for _, w := range groupWrites {
-		refuse := notPorted(w.operation)
-		route.Register(r, route.Route[groupWriteReq, scimResponse]{
-			Method: w.method, Path: "/Groups/{groupId}", OperationID: w.operationID, Auth: scimToken,
-			Handler: func(ctx context.Context, _ *groupWriteReq) (*scimResponse, error) { return refuse(ctx) },
-		})
-	}
+	refuseGroupDeletion := notPorted("group deletion")
+	route.Register(r, route.Route[groupWriteReq, scimResponse]{
+		Method: http.MethodDelete, Path: "/Groups/{groupId}", OperationID: "deleteScimGroup", Auth: scimToken,
+		Handler: func(ctx context.Context, _ *groupWriteReq) (*scimResponse, error) { return refuseGroupDeletion(ctx) },
+	})
 }
