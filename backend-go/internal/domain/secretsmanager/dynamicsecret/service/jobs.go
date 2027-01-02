@@ -101,6 +101,6 @@ func (q RevocationQueue) QueueFailureEmail(ctx context.Context, leaseID, dynamic
 		failureEmailPayload{LeaseID: leaseID.String()},
 		queue.JobOptions{
 			JobID: fmt.Sprintf("dynamic-secret-lease-revocation-failure-email-%s-%s", dynamicSecretID, leaseID),
-			Delay: delay, Attempts: revocationAttempts,
+			Delay: delay, Attempts: revocationAttempts, Backoff: exponential(time.Minute),
 		})
 }

@@ -31,6 +31,7 @@ type Project struct {
 // Projects finds projects. FindBySlug returns nil when the org has no project with the slug.
 type Projects interface {
 	FindBySlug(ctx context.Context, orgID, slug string) (*Project, error)
+	FindByID(ctx context.Context, projectID string) (*Project, error)
 }
 
 // Folder is where a dynamic secret lives.
@@ -93,17 +94,21 @@ type Actors interface {
 
 // Deps lists every dependency of the service.
 type Deps struct {
-	Store         store.Store
-	Tx            pgtx.Runner[Stores]
-	Projects      Projects
-	Folders       Folders
-	Permissions   Permissions
-	License       License
-	Cipher        Cipher
-	Providers     *providers.Registry
-	Revocations   Revocations
-	EntraID       EntraDirectory
-	Actors        Actors
-	MaxLeaseLimit int
-	Now           func() time.Time
+	Store       store.Store
+	Tx          pgtx.Runner[Stores]
+	Projects    Projects
+	Folders     Folders
+	Permissions Permissions
+	License     License
+	Cipher      Cipher
+	Providers   *providers.Registry
+	Revocations Revocations
+	EntraID     EntraDirectory
+	Actors      Actors
+	// FailureRecipients, Mailer and SiteURL send the email about a lease that could not be revoked.
+	FailureRecipients FailureRecipients
+	Mailer            Mailer
+	SiteURL           string
+	MaxLeaseLimit     int
+	Now               func() time.Time
 }

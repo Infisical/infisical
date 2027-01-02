@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/infisical/api/internal/platform/mail"
 	"io"
 	"log/slog"
 	"sync"
@@ -154,6 +155,13 @@ func (r *fakeRevocations) QueueFailureEmail(_ context.Context, leaseID, _ uuid.U
 
 type fakeProjects struct{ project *Project }
 
+func (p fakeProjects) FindByID(_ context.Context, id string) (*Project, error) {
+	if id != p.project.ID {
+		return nil, nil
+	}
+	return p.project, nil
+}
+
 func (p fakeProjects) FindBySlug(_ context.Context, _, slug string) (*Project, error) {
 	if slug != "project" {
 		return nil, nil
@@ -230,6 +238,20 @@ type harness struct {
 	actor       *auth.Identity
 	folder      *Folder
 	ds          *models.DynamicSecret
+	mailer      *fakeMailer
+}
+
+type fakeRecipients struct{}
+
+func (fakeRecipients) ProjectAdminEmails(context.Context, string) ([]string, error) {
+	return []string{"admin@example.com"}, nil
+}
+
+type fakeMailer struct{ sent []mail.Message }
+
+func (m *fakeMailer) SendMail(_ context.Context, message mail.Message) (mail.Result, error) {
+	m.sent = append(m.sent, message)
+	return mail.Result{}, nil
 }
 
 func newHarness(t *testing.T) *harness {
@@ -246,6 +268,7 @@ func newHarness(t *testing.T) *harness {
 		licensed:    new(bool),
 		actor:       &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		folder:      folder,
+		mailer:      &fakeMailer{},
 	}
 	*h.licensed = true
 	h.svc = New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &Deps{
@@ -259,11 +282,14 @@ func newHarness(t *testing.T) *harness {
 		Providers: providers.NewRegistry(map[models.ProviderType]providers.Provider{
 			models.ProviderSQLDatabase: h.provider,
 		}),
-		Revocations:   h.revocations,
-		EntraID:       fakeEntra{},
-		Actors:        fakeActors{},
-		MaxLeaseLimit: 100,
-		Now:           time.Now,
+		Revocations:       h.revocations,
+		EntraID:           fakeEntra{},
+		Actors:            fakeActors{},
+		FailureRecipients: fakeRecipients{},
+		Mailer:            h.mailer,
+		SiteURL:           "https://app.example.com",
+		MaxLeaseLimit:     100,
+		Now:               time.Now,
 	})
 	ds, err := fake.Create(context.Background(), folder.ID, models.New(models.NewInput{
 		Name: "db", Type: models.ProviderSQLDatabase, DefaultTTL: "1h", FolderID: folder.ID, EncryptedInput: []byte("{}"),

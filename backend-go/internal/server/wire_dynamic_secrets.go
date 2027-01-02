@@ -64,17 +64,20 @@ func init() {
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) dsservice.Stores {
 					return dsservice.Stores{DynamicSecrets: dsstore.NewPostgres(c)}
 				}),
-				Projects:      dsProjects{w.Infra.DB},
-				Folders:       dsFolders{w.Infra.DB},
-				Permissions:   dsPermission{w.Services.Platform.Permission},
-				License:       dsLicense{w},
-				Cipher:        dsCipher{w.Services.Platform.KMS},
-				Providers:     registry,
-				EntraID:       entraID,
-				Revocations:   dsservice.RevocationQueue{Jobs: w.Infra.Queue, DevelopmentMode: cfg.IsDevelopmentMode},
-				Actors:        dsActors{w.Infra.DB},
-				MaxLeaseLimit: cfg.MaxLeaseLimit,
-				Now:           time.Now,
+				Projects:          dsProjects{w.Infra.DB},
+				Folders:           dsFolders{w.Infra.DB},
+				Permissions:       dsPermission{w.Services.Platform.Permission},
+				License:           dsLicense{w},
+				Cipher:            dsCipher{w.Services.Platform.KMS},
+				Providers:         registry,
+				EntraID:           entraID,
+				Revocations:       dsservice.RevocationQueue{Jobs: w.Infra.Queue, DevelopmentMode: cfg.IsDevelopmentMode},
+				Actors:            dsActors{w.Infra.DB},
+				FailureRecipients: dsProjects{w.Infra.DB},
+				Mailer:            lazyMailer{w},
+				SiteURL:           cfg.SiteURL,
+				MaxLeaseLimit:     cfg.MaxLeaseLimit,
+				Now:               time.Now,
 			})
 			Provide(w, "secretsmanager/dynamicsecret", svc)
 			handler = dshandler.New(svc, dsAudit{w.Services.Platform.AuditLog})
@@ -84,7 +87,10 @@ func init() {
 			w.Router.Route("/api/v1/dynamic-secrets", handler.Register)
 		},
 		Start: func(_ context.Context, w *Wiring) error {
-			return w.Infra.Queue.StartWorker(queue.QueueDynamicSecretRevocation, svc.HandleRevocationJob, queue.WorkerOptions{})
+			return errors.Join(
+				w.Infra.Queue.StartWorker(queue.QueueDynamicSecretRevocation, svc.HandleRevocationJob, queue.WorkerOptions{}),
+				w.Infra.Queue.StartWorker(queue.QueueDynamicSecretLeaseRevocationFailedEmail, svc.HandleFailureEmailJob, queue.WorkerOptions{}),
+			)
 		},
 	})
 }
@@ -109,6 +115,38 @@ func (p dsProjects) FindBySlug(ctx context.Context, orgID, slug string) (*dsserv
 		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("dsProjects.FindBySlug: %w", err)
 	}
 	return &found, nil
+}
+
+func (p dsProjects) FindByID(ctx context.Context, projectID string) (*dsservice.Project, error) {
+	var found dsservice.Project
+	err := p.db.Replica().QueryRow(ctx, `SELECT id, name, "orgId" FROM projects WHERE id = @id`,
+		pgx.NamedArgs{"id": projectID}).Scan(&found.ID, &found.Name, &found.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("dsProjects.FindByID: %w", err)
+	}
+	return &found, nil
+}
+
+// ProjectAdminEmails mirrors projectMembershipDAL.findAllProjectMembers filtered to the built-in admin role.
+// TODO(port): project-membership — use the membership service once it is on the new layout.
+func (p dsProjects) ProjectAdminEmails(ctx context.Context, projectID string) ([]string, error) {
+	rows, err := p.db.Replica().Query(ctx, `
+		SELECT DISTINCT u.email FROM memberships m
+		JOIN users u ON u.id = m."actorUserId"
+		JOIN membership_roles mr ON mr."membershipId" = m.id
+		WHERE m."scopeProjectId" = @projectId AND m.scope = 'project' AND mr.role = 'admin' AND u.email IS NOT NULL AND u.email <> ''`,
+		pgx.NamedArgs{"projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project admins").WithErrf("dsProjects.ProjectAdminEmails: %w", err)
+	}
+	emails, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project admins").WithErrf("dsProjects.ProjectAdminEmails: %w", err)
+	}
+	return emails, nil
 }
 
 // OrgID returns the org a project belongs to, empty when the project does not exist.
