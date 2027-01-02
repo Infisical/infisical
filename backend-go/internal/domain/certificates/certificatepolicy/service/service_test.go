@@ -80,7 +80,6 @@ func (a *fakeApplications) AssertRead(context.Context, *auth.Identity, string, s
 	return nil
 }
 
-
 type fakeLimits struct{ limits licensemodels.ResourceLimits }
 
 func (l fakeLimits) GetResourceLimits(context.Context, uuid.UUID) (licensemodels.ResourceLimits, error) {
