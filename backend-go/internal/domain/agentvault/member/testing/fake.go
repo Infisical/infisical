@@ -15,6 +15,8 @@ import (
 )
 
 type projectMember struct {
+	id        string
+	orgID     string
 	projectID string
 	member    models.Member
 }
@@ -24,11 +26,19 @@ type FakeStore struct {
 	mu        sync.Mutex
 	orgActors map[string][]models.Actor
 	members   []projectMember
+	// Grants and PersonalValues are keyed by project, then by actor key.
+	Grants         map[string]map[string]int
+	PersonalValues map[string]map[string]int
+	AccessRequests map[string]map[string]bool
+	Deactivated    map[string]bool
 }
 
 var _ store.Store = (*FakeStore)(nil)
 
-func NewFakeStore() *FakeStore { return &FakeStore{orgActors: map[string][]models.Actor{}} }
+func NewFakeStore() *FakeStore {
+	return &FakeStore{orgActors: map[string][]models.Actor{}, Grants: map[string]map[string]int{},
+		PersonalValues: map[string]map[string]int{}, AccessRequests: map[string]map[string]bool{}, Deactivated: map[string]bool{}}
+}
 
 func (f *FakeStore) Scope(TB) (string, string) { return uuid.NewString(), uuid.NewString() }
 
@@ -54,7 +64,8 @@ func (f *FakeStore) AddToProject(_ TB, orgID, projectID, actorID, role string) {
 	defer f.mu.Unlock()
 	for _, a := range f.orgActors[orgID] {
 		if a.ID == actorID {
-			f.members = append(f.members, projectMember{projectID: projectID, member: models.Member{Actor: a, Role: role, IsActive: true, AddedAt: time.Now()}})
+			f.members = append(f.members, projectMember{id: uuid.NewString(), orgID: orgID, projectID: projectID,
+				member: models.Member{Actor: a, Role: role, IsActive: true, AddedAt: time.Now()}})
 		}
 	}
 }
