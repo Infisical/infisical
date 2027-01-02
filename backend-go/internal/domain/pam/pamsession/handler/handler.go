@@ -26,10 +26,11 @@ type Handler struct {
 	svc      *service.Service
 	audit    Auditor
 	activity ActivityExports
+	tickets  WebAccessTickets
 }
 
-func New(svc *service.Service, auditor Auditor, activity ActivityExports) *Handler {
-	return &Handler{svc: svc, audit: auditor, activity: activity}
+func New(svc *service.Service, auditor Auditor, activity ActivityExports, tickets WebAccessTickets) *Handler {
+	return &Handler{svc: svc, audit: auditor, activity: activity, tickets: tickets}
 }
 
 // Session is the wire shape (SanitizedSessionSchema).

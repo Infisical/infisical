@@ -18,6 +18,8 @@ import (
 	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
+	onetimetokenmodels "github.com/infisical/api/internal/domain/platform/onetimetoken/models"
+	onetimetokenservice "github.com/infisical/api/internal/domain/platform/onetimetoken/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/eventbus"
@@ -62,11 +64,12 @@ func init() {
 				}
 			}
 			Provide(w, PamSessionServiceName, svc)
-			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, pamSessionActivityExports{conn: conn, streamsEnabled: w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration})
+			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, pamSessionActivityExports{conn: conn, streamsEnabled: w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration}, pamWebAccessTickets{w: w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/pam/sessions", handler.Register)
+			w.Router.Route("/api/v1/pam/accounts", handler.RegisterWebAccess)
 		},
 	})
 }
@@ -394,4 +397,15 @@ func (u pamSessionUsers) Email(ctx context.Context, userID uuid.UUID) (string, e
 		return "", nil
 	}
 	return *email, nil
+}
+
+type pamWebAccessTickets struct{ w *Wiring }
+
+func (t pamWebAccessTickets) Consume(ctx context.Context, userID, code string) ([]byte, error) {
+	tokens := Resolve[*onetimetokenservice.Service](t.w, OneTimeTokenServiceName)
+	token, err := tokens.Consume(ctx, onetimetokenmodels.Key{Type: onetimetokenmodels.TokenTypePamWsTicket, UserID: userID}, code)
+	if err != nil || token == nil || token.Record().Payload == nil {
+		return nil, err
+	}
+	return []byte(*token.Record().Payload), nil
 }
