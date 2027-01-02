@@ -131,6 +131,33 @@ feature means to a user, read the product docs in `docs/` (published at https://
   are model methods that refuse illegal moves.
 - Models never see a store, a cache, a transaction, `context.Context` or HTTP.
 
+## Idiomatic Go, not translated TypeScript
+
+Port the behavior; write the code the way a Go reader expects it.
+
+- **Errors are values.** Return `error` last and handle it where it happens; no panics for expected failures, no
+  sentinel "result" structs that mimic thrown exceptions. Wrap with `%w` and add what was being done.
+- **Small interfaces, declared by the consumer.** One to three methods, named for what the consumer needs. Do not
+  mirror a TS `TFooService` type with an interface listing every method of the implementation.
+- **Zero values and plain structs first.** No builder chains, no options objects with twenty optional fields;
+  a struct literal for inputs, functional options only where a constructor really has optional knobs.
+- **No generics or reflection where a concrete type reads better.** Generics are for containers and helpers
+  used by many types (`pgtx.Runner[S]`, `route.Route[Req, Res]`), not for a single call site.
+- **`context.Context` is the first parameter of anything that does I/O** and carries cancellation and request
+  values only, never dependencies or optional arguments.
+- **Concurrency is explicit.** A TS `Promise.all` becomes `errgroup` with a bound on parallelism; a fire-and-forget
+  promise becomes a queue job or a goroutine whose lifetime something owns. Never leak a goroutine.
+- **Enumerations** are a named type with constants (and an exhaustive `switch`), not a map of strings.
+- **Getters only where a rule needs the field hidden.** `tag.Slug()`, not `tag.GetSlug()`; a rule-free shape is a
+  struct with exported fields.
+- **Names**: short package names without underscores, no stutter (`secrettag.Service`, not
+  `secrettag.SecretTagService`), receivers of one or two letters, acronyms upper-case (`ID`, `URL`, `KMS`).
+- **Nullable columns** are pointers or `pgtype`/`sql.Null*` at the store boundary; decide per field whether the
+  model needs to tell "absent" from "empty" and do not carry `null | undefined` distinctions the API never shows.
+- **JSON wire shapes** live in the handler and match the TS response byte for byte where clients can tell
+  (field names, `null` vs omitted, empty array vs `null`, timestamp format). That is the one place TS shape wins.
+- Prefer the standard library; add a dependency only when it replaces real work.
+
 ## Data access
 
 - **Stores take a connection, not the database**: `NewPostgres(conn pgtx.Conn)`. Fetches (`Find*`, `List*`,
