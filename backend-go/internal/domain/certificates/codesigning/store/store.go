@@ -1,0 +1,55 @@
+// Package store persists code signing signers and reads their signing operations.
+package store
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/certificates/codesigning/models"
+)
+
+// OrderBy is the column a signer listing sorts by.
+type OrderBy string
+
+const (
+	OrderByName                OrderBy = "name"
+	OrderByCertificateNotAfter OrderBy = "certificateNotAfter"
+	OrderByLastSignedAt        OrderBy = "lastSignedAt"
+	OrderByCreatedAt           OrderBy = "createdAt"
+)
+
+// ListQuery filters and pages a project's signers. A nil SignerIDs lists every signer of the project.
+type ListQuery struct {
+	Offset     int
+	Limit      int
+	Search     string
+	SignerIDs  []uuid.UUID
+	OrderBy    OrderBy
+	Descending bool
+}
+
+// OperationQuery filters and pages a signer's signing operations, newest first.
+type OperationQuery struct {
+	Offset int
+	Limit  int
+	Status *models.OperationStatus
+}
+
+// Store reads and writes pki_signers and reads the signer's operations, requests and revocations.
+// Lookups return (nil, nil) when the row does not exist.
+type Store interface {
+	FindByID(ctx context.Context, id uuid.UUID) (*models.Signer, error)
+	FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail, error)
+	List(ctx context.Context, projectID string, q ListQuery) ([]models.ListItem, error)
+	Count(ctx context.Context, projectID string, q ListQuery) (int, error)
+	LatestIssuanceRequest(ctx context.Context, signerID uuid.UUID) (*models.IssuanceRequest, error)
+	UnsettledRevocation(ctx context.Context, signerID uuid.UUID) (*models.Revocation, error)
+	// UpdateSettings writes the signer's name, description and renewal window.
+	UpdateSettings(ctx context.Context, signer *models.Signer) (*models.Signer, error)
+	// UpdateStatusUnlessRevoked writes the signer's status, and returns nil when the signer is revoked or being revoked.
+	UpdateStatusUnlessRevoked(ctx context.Context, signer *models.Signer) (*models.Signer, error)
+	ListOperations(ctx context.Context, signerID uuid.UUID, q OperationQuery) ([]models.Operation, error)
+	CountOperations(ctx context.Context, signerID uuid.UUID, status *models.OperationStatus) (int, error)
+	FindOperation(ctx context.Context, id uuid.UUID) (*models.Operation, error)
+}
