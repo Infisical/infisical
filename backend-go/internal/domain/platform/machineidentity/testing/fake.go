@@ -94,6 +94,21 @@ func (f *FakeIdentityStore) ListOwned(_ context.Context, filter store.OwnedFilte
 	return matches, total, nil
 }
 
+func (f *FakeIdentityStore) SearchByName(_ context.Context, term string, offset, limit int) ([]*models.Identity, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var matches []*models.Identity
+	for _, record := range f.rows {
+		if strings.Contains(strings.ToLower(record.Name), strings.ToLower(term)) {
+			matches = append(matches, models.RestoreIdentity(record))
+		}
+	}
+	sort.Slice(matches, func(a, b int) bool { return matches[a].Name() < matches[b].Name() })
+	total := len(matches)
+	matches = matches[min(offset, total):]
+	return matches[:min(limit, len(matches))], total, nil
+}
+
 func (f *FakeIdentityStore) Insert(_ context.Context, identity *models.Identity) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
