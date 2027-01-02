@@ -42,6 +42,9 @@ import (
 // ProvidedProjects is the name other domains Resolve the Projects Core service under.
 const ProvidedProjects = "platform/projects"
 
+// ProvidedProjectManagement is the name other domains Resolve the project management service under.
+const ProvidedProjectManagement = "platform/projectmanagement"
+
 func init() {
 	var handler *pmhandler.Handler
 	RegisterDomain(Domain{
@@ -98,6 +101,7 @@ func init() {
 					Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pmservice.Creation { return projectWriteQueries{c} }),
 				},
 			})
+			Provide(w, ProvidedProjectManagement, management)
 			handler = pmhandler.New(management, w.Services.Platform.AuditLog)
 			return nil
 		},
