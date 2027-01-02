@@ -163,7 +163,9 @@ func ErrorMessage(err error) string {
 }
 
 func (c *Client) send(ctx context.Context, apiKey, method, path string, body []byte, into any) error {
-	header := http.Header{"x-api-key": {apiKey}, "anthropic-version": {apiVersion}}
+	header := http.Header{}
+	header.Set("x-api-key", apiKey)
+	header.Set("anthropic-version", apiVersion)
 	if body != nil {
 		header.Set("Content-Type", "application/json")
 	}
