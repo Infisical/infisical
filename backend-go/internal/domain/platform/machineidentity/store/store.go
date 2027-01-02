@@ -1,0 +1,50 @@
+// Package store persists machine identities: identities, access token rows,
+// revocation markers, and the Token Auth and Universal Auth configurations.
+//
+// Lookups return (nil, nil) for a missing row. Versioned saves compare the row's
+// xmin with the version the model was read at and return models.StaleSaveError
+// or models.GoneSaveError when the row moved on.
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	"github.com/infisical/api/internal/platform/auth"
+)
+
+// AccessTokenWithIdentity is a token row with the identity fields a legacy JWT is completed from.
+type AccessTokenWithIdentity struct {
+	Token         *models.AccessToken
+	IdentityOrgID string
+	IdentityName  string
+}
+
+// AccessTokenStore is the identity_access_tokens table.
+type AccessTokenStore interface {
+	Insert(ctx context.Context, token *models.AccessToken) error
+	FindByID(ctx context.Context, tokenID string) (*AccessTokenWithIdentity, error)
+	FindForAuthMethod(ctx context.Context, tokenID string, method auth.IdentityAuthMethod, activeOnly bool) (*models.AccessToken, error)
+	// ListForAuthMethod orders by updatedAt then id, newest first.
+	ListForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod, offset, limit int) (tokens []*models.AccessToken, totalCount int, err error)
+	// CountLiveForAuthMethod counts tokens that are not revoked and not past their max TTL.
+	CountLiveForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) (int, error)
+	// Update saves the name and revoked flag over the version the token was read at.
+	Update(ctx context.Context, token *models.AccessToken) (*models.AccessToken, error)
+	Revoke(ctx context.Context, tokenID string) (*models.AccessToken, error)
+	DeleteForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) (int, error)
+	// DeleteExpiredBatch deletes up to limit revoked, used up or expired rows. Run it in a transaction.
+	DeleteExpiredBatch(ctx context.Context, now time.Time, limit int) (int, error)
+}
+
+// RevocationStore is the identity_access_token_revocations table.
+type RevocationStore interface {
+	// Insert upserts on the marker id.
+	Insert(ctx context.Context, marker *models.RevocationMarker) error
+	DeleteByScope(ctx context.Context, identityID, scope string) error
+	// FindActiveForToken returns the unexpired per-token and identity-wide markers, then the scoped ones.
+	FindActiveForToken(ctx context.Context, tokenID, identityID string, scopes []string) ([]*models.RevocationMarker, error)
+	// DeleteExpiredBatch deletes up to limit expired markers. Run it in a transaction.
+	DeleteExpiredBatch(ctx context.Context, limit int) (int, error)
+}
