@@ -53,4 +53,6 @@ type Store interface {
 	ListOperations(ctx context.Context, signerID uuid.UUID, q *OperationQuery) ([]models.Operation, error)
 	CountOperations(ctx context.Context, signerID uuid.UUID, status *models.OperationStatus) (int, error)
 	FindOperation(ctx context.Context, id uuid.UUID) (*models.Operation, error)
+	// FindCertificateMaterial reads a certificate's key location with its encrypted private key and body.
+	FindCertificateMaterial(ctx context.Context, certificateID uuid.UUID) (*models.CertificateMaterial, error)
 }

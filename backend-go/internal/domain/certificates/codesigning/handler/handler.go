@@ -39,6 +39,8 @@ const (
 	AuditDisableSigner  AuditEventType = "disable-pki-signer"
 	AuditListOperations AuditEventType = "get-pki-signing-operations"
 	AuditGetOperation   AuditEventType = "get-pki-signing-operation"
+	AuditGetPublicKey   AuditEventType = "get-pki-signer-public-key"
+	AuditExportCert     AuditEventType = "export-pki-signer-certificate"
 	AuditAddMember      AuditEventType = "add-pki-signer-member"
 	AuditUpdateMember   AuditEventType = "update-pki-signer-member"
 	AuditRemoveMember   AuditEventType = "remove-pki-signer-member"
@@ -55,6 +57,8 @@ type AuditEvent struct {
 	Limit       int
 	OperationID uuid.UUID
 	Member      MemberAudit
+	// SerialNumber is the exported certificate's serial.
+	SerialNumber string
 }
 
 // MemberAudit is what a signer membership event records. Added and UserIDs are set only for a bulk user add.
@@ -198,6 +202,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerLifecycle(r)
 	h.registerOperations(r)
 	h.registerMembers(r)
+	h.registerKeys(r)
 	h.registerNotImplemented(r)
 }
 

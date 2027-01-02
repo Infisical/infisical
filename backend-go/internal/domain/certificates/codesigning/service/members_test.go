@@ -328,4 +328,3 @@ func TestListEffectiveMembers_MergesDirectAndGroupRoles(t *testing.T) {
 	require.Equal(t, "admin", members[1].Role)
 	require.Equal(t, "Ada Lovelace", *members[1].Details.Name)
 }
-

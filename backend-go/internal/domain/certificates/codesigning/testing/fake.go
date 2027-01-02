@@ -24,6 +24,7 @@ type FakeStore struct {
 	revocations  map[uuid.UUID]models.Revocation
 	operations   []models.Operation
 	dir          fakeDirectory
+	material     map[uuid.UUID]models.CertificateMaterial
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -300,4 +301,24 @@ func (f *FakeStore) FindOperation(_ context.Context, id uuid.UUID) (*models.Oper
 		}
 	}
 	return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+}
+
+// SeedCertificateMaterial stores a certificate's key location and encrypted key and body.
+func (f *FakeStore) SeedCertificateMaterial(m models.CertificateMaterial) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.material == nil {
+		f.material = map[uuid.UUID]models.CertificateMaterial{}
+	}
+	f.material[m.CertificateID] = m
+}
+
+func (f *FakeStore) FindCertificateMaterial(_ context.Context, id uuid.UUID) (*models.CertificateMaterial, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.material[id]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+	}
+	return &m, nil
 }

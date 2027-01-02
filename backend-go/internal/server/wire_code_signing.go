@@ -14,12 +14,13 @@ import (
 	csservice "github.com/infisical/api/internal/domain/certificates/codesigning/service"
 	csstore "github.com/infisical/api/internal/domain/certificates/codesigning/store"
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	approvalsmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
 	approvalsstore "github.com/infisical/api/internal/domain/platform/approvals/store"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
-	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -41,6 +42,7 @@ func init() {
 					return csservice.Stores{Signers: csstore.NewPostgres(c)}
 				}),
 				Approvers: signerApprovers{w: w},
+				Keys:      signerCertificateKeys{w: w},
 				Permission: signerPermission{
 					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
 				},
@@ -225,6 +227,12 @@ func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event csh
 	case cshandler.AuditGetOperation:
 		ev.Type = auditlog.EventTypeGetPkiSigningOperation
 		ev.Metadata = auditlog.GetPkiSigningOperationEventMetadata{SignerID: id, SignerName: event.Name, OperationID: event.OperationID.String()}
+	case cshandler.AuditGetPublicKey:
+		ev.Type = auditlog.EventTypeGetPkiSignerPublicKey
+		ev.Metadata = auditlog.GetPkiSignerPublicKeyEventMetadata{SignerID: id, Name: event.Name}
+	case cshandler.AuditExportCert:
+		ev.Type = auditlog.EventTypeExportPkiSignerCertificate
+		ev.Metadata = auditlog.ExportPkiSignerCertificateEventMetadata{SignerID: id, Name: event.Name, SerialNumber: event.SerialNumber}
 	case cshandler.AuditAddMember:
 		ev.Type = auditlog.EventTypeAddPkiSignerMember
 		ev.Metadata = addSignerMemberMetadata(id, event.Member)
@@ -285,4 +293,15 @@ func (t signerTelemetry) Record(ctx context.Context, actor *auth.Identity, event
 		Name: telemetrymodels.Event(event), DistinctID: distinctID,
 		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
 	})
+}
+
+// signerCertificateKeys decrypts signer certificate keys and bodies with the project's certificate KMS key.
+type signerCertificateKeys struct{ w *Wiring }
+
+func (k signerCertificateKeys) DecryptCertificateData(ctx context.Context, projectID string, cipherText []byte) ([]byte, error) {
+	keyID, err := Resolve[*kmsservice.DataKeys](k.w, KmsCoreDataKeys).ProjectCertificateKmsKeyID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return Resolve[*kmsservice.KmsKeys](k.w, KmsCoreKeys).Decrypt(ctx, keyID, cipherText)
 }

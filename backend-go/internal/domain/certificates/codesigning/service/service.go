@@ -44,6 +44,7 @@ type Deps struct {
 	Permission Permission
 	Locker     Locker
 	Approvers  Approvers
+	Keys       CertificateKeys
 	Now        func() time.Time
 }
 
