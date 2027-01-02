@@ -94,9 +94,8 @@ func (s *Service) pendingForApprover(ctx context.Context, actor *auth.Identity, 
 	if err != nil {
 		return nil, false, err
 	}
-	scopeType := string(scope)
 	policies, err := s.deps.Stores.Policies.ListByScope(ctx, store.PolicyFilter{
-		Type: policyType, ProjectID: projectID, Scope: store.ScopeFilter{Type: &scopeType},
+		Type: policyType, ProjectID: projectID, Scope: scopeFilter(scope, nil),
 	})
 	if err != nil {
 		return nil, false, err
@@ -148,9 +147,8 @@ func (s *Service) GetApproverRoster(ctx context.Context, actor *auth.Identity, p
 	if err != nil {
 		return nil, err
 	}
-	scopeType := string(scope)
 	policies, err := s.deps.Stores.Policies.ListByScope(ctx, store.PolicyFilter{
-		Type: policyType, ProjectID: projectID, Scope: store.ScopeFilter{Type: &scopeType, ID: &scopeID},
+		Type: policyType, ProjectID: projectID, Scope: scopeFilter(scope, &scopeID),
 	})
 	if err != nil {
 		return nil, err
@@ -238,4 +236,13 @@ func (s *Service) attachGrants(ctx context.Context, requests []*models.Request) 
 		out = append(out, GrantedRequest{Request: request, Grant: byRequest[request.ID()]})
 	}
 	return out, nil
+}
+
+// scopeFilter matches policies of one scope; project-wide policies are stored without a scope type.
+func scopeFilter(scope models.PolicyScope, scopeID *string) store.ScopeFilter {
+	if scope == models.PolicyScopeProject {
+		return store.ScopeFilter{}
+	}
+	scopeType := string(scope)
+	return store.ScopeFilter{Type: &scopeType, ID: scopeID}
 }
