@@ -139,10 +139,21 @@ func UnprocessableEntity(format string, args ...any) *Error {
 
 // Issue is one request validation problem, shaped like a Zod issue because
 // clients of the TypeScript backend read `message` as an array of these.
+// The optional fields carry the extra keys Zod adds for each code; see zod.go for constructors.
 type Issue struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Path    []any  `json:"path"`
+	Code        string       `json:"code"`
+	Message     string       `json:"message"`
+	Path        []any        `json:"path"`
+	Expected    string       `json:"expected,omitempty"`
+	Received    any          `json:"received,omitempty"`
+	Validation  string       `json:"validation,omitempty"`
+	Options     []any        `json:"options,omitempty"`
+	Minimum     any          `json:"minimum,omitempty"`
+	Maximum     any          `json:"maximum,omitempty"`
+	Type        string       `json:"type,omitempty"`
+	Inclusive   *bool        `json:"inclusive,omitempty"`
+	Exact       *bool        `json:"exact,omitempty"`
+	UnionErrors []UnionError `json:"unionErrors,omitempty"`
 }
 
 // ValidationError is a request that failed schema validation. It renders as
@@ -160,7 +171,7 @@ func (e *ValidationError) Error() string {
 
 // Invalid builds a single-issue ValidationError for a hand-written Validate func.
 func Invalid(message string, path ...any) *ValidationError {
-	return &ValidationError{Issues: []Issue{{Code: "custom", Message: message, Path: path}}}
+	return &ValidationError{Issues: []Issue{Custom(message, path...)}}
 }
 
 // DailyQuotaExceeded creates the 429 for a quota counted over a day that is used up. An empty

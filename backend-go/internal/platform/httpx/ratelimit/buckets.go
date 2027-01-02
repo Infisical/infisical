@@ -87,14 +87,17 @@ func bearerTokenOrIP(r *http.Request) string {
 
 // Bucket names beyond the plan-driven ones declared in package route.
 const (
-	IdentityLoginLimit                       route.RateLimit = "identityLogin"
-	BulkWriteLimit                           route.RateLimit = "bulkWrite"
-	OcspLimit                                route.RateLimit = "ocsp"
-	MicrosoftAutoenrollmentLimit             route.RateLimit = "microsoftAutoenrollment"
-	ExternalInboundCallbackLimit             route.RateLimit = "externalInboundCallback"
-	SlackInteractionLimit                    route.RateLimit = "slackInteraction"
-	PublicJwksLimit                          route.RateLimit = "publicJwks"
-	GatewayMetricsReportLimit                route.RateLimit = "gatewayMetricsReport"
+	IdentityLoginLimit           route.RateLimit = "identityLogin"
+	BulkWriteLimit               route.RateLimit = "bulkWrite"
+	OcspLimit                    route.RateLimit = "ocsp"
+	MicrosoftAutoenrollmentLimit route.RateLimit = "microsoftAutoenrollment"
+	ExternalInboundCallbackLimit route.RateLimit = "externalInboundCallback"
+	SlackInteractionLimit        route.RateLimit = "slackInteraction"
+	PublicJwksLimit              route.RateLimit = "publicJwks"
+	GatewayMetricsReportLimit    route.RateLimit = "gatewayMetricsReport"
+	// ResourceLoginLimit is the unauthenticated gateway and relay login limit (loginRateLimit in
+	// gateway-v3-router.ts and relay-login-router.ts).
+	ResourceLoginLimit                       route.RateLimit = "resourceLogin"
 	AgentVaultResolveLimit                   route.RateLimit = "agentVaultResolve"
 	AgentVaultCredentialRefreshLimit         route.RateLimit = "agentVaultCredentialRefresh"
 	AgentVaultResolveSelectorLimit           route.RateLimit = "agentVaultResolveSelector"
@@ -144,6 +147,7 @@ var Buckets = map[route.RateLimit]Bucket{
 	SlackInteractionLimit:        {Window: minute, Max: fixed(1200)},
 	PublicJwksLimit:              {Window: minute, Max: fixed(600)},
 	GatewayMetricsReportLimit:    {Window: minute, Max: fixed(10), Key: actorKey("gateway-metrics")},
+	ResourceLoginLimit:           {Window: minute, Max: fixed(10)},
 
 	AgentVaultResolveLimit:                   agentVaultResolve,
 	AgentVaultCredentialRefreshLimit:         agentVaultCredentialRefresh,
