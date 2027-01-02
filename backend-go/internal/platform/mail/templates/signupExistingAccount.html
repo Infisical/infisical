@@ -1,0 +1,45 @@
+{{define "title"}}Sign-up Request Received{{end}}
+{{define "preview"}}You already have an Infisical account.{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>Sign-up Request Received</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">We received a sign-up request for your Infisical account (<strong>{{.email}}</strong>).</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">Since you already have an account, you can sign in or reset your password using the options below:</p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="text-align:center"><tbody>
+<tr>
+<td>
+<a href="{{.loginUrl}}" target="_blank" style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;border-radius:8px;padding-top:12px;padding-bottom:12px;padding-left:28px;padding-right:28px;margin-top:8px;margin-bottom:8px;text-align:center;font-size:16px;background-color:#EBF852;border-style:solid;border-width:1px;border-color:#d1e309;color:#000000;font-weight:500">Sign in to your account</a></td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="text-align:center"><tbody>
+<tr>
+<td>
+<a href="{{.resetPasswordUrl}}" target="_blank" style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;border-radius:8px;padding-top:12px;padding-bottom:12px;padding-left:28px;padding-right:28px;margin-top:8px;margin-bottom:8px;text-align:center;font-size:16px;background-color:#EBF852;border-style:solid;border-width:1px;border-color:#d1e309;color:#000000;font-weight:500">Reset your password</a></td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:28px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">If you did not request this, you can ignore this message.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-top:24px;background-color:#f9fafb;padding-top:2px;padding-bottom:16px;border-width:1px;border-style:solid;border-color:#e5e7eb;padding-left:24px;padding-right:24px;border-radius:6px;color:#1e2939"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:0"><strong>Need help?</strong> {{if .isCloud}}Contact us at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>{{else}}Contact your administrator{{end}}.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

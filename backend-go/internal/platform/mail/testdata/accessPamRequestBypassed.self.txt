@@ -1,0 +1,1 @@
+A PAM access approval has been bypassed. A PAM access approval has been bypassed in Privileged Access Manager Dan Cooper (dan@infisical.com) self-approved access to prod-db-1 / postgres for 1h without obtaining the required approval. The following reason was provided for bypassing the policy: "Production database failover playbook needed." Email sent via Infisical

@@ -1,0 +1,9 @@
+{
+ "requesterFullName": "Dan Cooper",
+ "requesterEmail": "dan@infisical.com",
+ "resourceName": "prod-db-1",
+ "accountName": "postgres",
+ "accessDuration": "1h",
+ "siteUrl": "https://infisical.com",
+ "bypassReason": "Production database failover playbook needed."
+}

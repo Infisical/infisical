@@ -1,0 +1,32 @@
+{{define "title"}}Email Change Request Received{{end}}
+{{define "preview"}}An email change was requested for an address that already has an Infisical account.{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>Email Change Request Received</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-top:36px;padding-top:12px;padding-bottom:8px;font-size:14px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">A request was made to change the email address of an Infisical account to <strong>{{.email}}</strong>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">Because this address already belongs to an existing Infisical account, the change was not completed. No verification code was sent and no accounts have been modified.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">If this was you trying to move another of your accounts to this address, first delete the account that currently uses this address from Personal Settings (or pick a different address), then request the email change again.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:28px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">If you did not request this, you can safely ignore this message. Your account is unaffected.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-top:24px;background-color:#f9fafb;padding-top:2px;padding-bottom:16px;border-width:1px;border-style:solid;border-color:#e5e7eb;padding-left:24px;padding-right:24px;border-radius:6px;color:#1e2939"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:0"><strong>Need help?</strong> {{if .isCloud}}Contact us at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>{{else}}Contact your administrator{{end}}.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

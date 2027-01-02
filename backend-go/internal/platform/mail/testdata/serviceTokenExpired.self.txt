@@ -1,0 +1,1 @@
+A service token is about to expire. Service token expiry notice Your service token Example Token for the project Example Project will expire within 24 hours. If this token is still needed for your workflow, please create a new one before it expires. Create New Token Email sent via Infisical

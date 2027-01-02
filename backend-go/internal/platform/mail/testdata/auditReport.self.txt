@@ -1,0 +1,1 @@
+Your requested report is ready. Your report is ready The report you requested for the project Example Project has been generated. The following reports are attached to this email, each as its own CSV file: Stale Secrets: 42 results Secret Access Log: 100,000 results (truncated — row limit reached) Email sent via Infisical

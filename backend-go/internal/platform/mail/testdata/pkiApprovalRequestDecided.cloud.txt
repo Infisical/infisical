@@ -1,0 +1,1 @@
+Your certificate request was rejected. Your certificate request was rejected Alice Approver rejected your request for the certificate 'payments-api.example.com'. Comment: "Max 90 days for this profile." View Request Email sent via Infisical

@@ -1,0 +1,1 @@
+An organization admin has self-issued admin access to a PAM folder in Infisical. An organization admin has joined the PAM folder production The organization admin kevin@infisical.com has self-issued admin access to the PAM folder production. Email sent via Infisical

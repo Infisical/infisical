@@ -1,0 +1,1 @@
+Some gateways in your organization have failed their health check. Gateway Health Alert The following gateway(s) in your organization may be offline as they haven't reported a heartbeat in over an hour: "gateway1", "gateway2". Please contact your gateway administrators. Email sent via Infisical

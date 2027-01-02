@@ -1,0 +1,8 @@
+{
+ "orgName": "Example Organization",
+ "siteUrl": "https://infisical.com",
+ "url": "https://infisical.com",
+ "tokenDescription": "Example SCIM Token",
+ "createdOn": "2025-11-27T00:00:00.000Z",
+ "expiringOn": "2025-12-27T00:00:00.000Z"
+}

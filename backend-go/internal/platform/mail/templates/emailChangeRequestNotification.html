@@ -1,0 +1,26 @@
+{{define "title"}}Confirm your Infisical email change{{end}}
+{{define "preview"}}Confirm the email change requested on your Infisical account.{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>Confirm your email change</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-top:36px;padding-top:12px;padding-bottom:8px;font-size:14px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">A request was made to change the email on your Infisical account.</p>
+<strong>Current email</strong><p style="font-size:14px;line-height:24px;margin-top:4px;margin-bottom:16px">{{.currentEmail}}</p>
+<strong>Requested new email</strong><p style="font-size:14px;line-height:24px;margin-top:4px;margin-bottom:16px">{{.requestedEmail}}</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px">Enter the confirmation code below to approve this change. After confirming, a separate code will be sent to the new email address to finalize the change.</p>
+<p style="font-size:24px;line-height:24px;margin-top:16px;margin-bottom:16px;text-align:center"><strong>{{.code}}</strong></p>
+</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="margin-top:24px;background-color:#f9fafb;padding-left:24px;padding-right:24px;padding-top:2px;padding-bottom:16px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;color:#1e2939"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:0"><strong>If this wasn&apos;t you</strong>, do not enter the code and contact {{if .isCloud}}<a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>{{else}}your administrator{{end}} immediately. Without this code, the email cannot be changed.</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

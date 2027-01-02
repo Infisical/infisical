@@ -1,0 +1,23 @@
+{{define "title"}}{{if .productLabel}}{{.productLabel}} Access Request{{else}}Project Access Request{{end}}{{end}}
+{{define "preview"}}{{if .productLabel}}A user has requested access to {{.productLabel}}.{{else}}A user has requested access to an Infisical project.{{end}}{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0">{{if .productLabel}}A user has requested access to <strong>{{.productLabel}}</strong>{{else}}A user has requested access to the project <strong>{{.projectName}}</strong>{{end}}</h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000"><strong>{{.requesterName}}</strong> (<a href="mailto:{{.requesterEmail}}" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">{{.requesterEmail}}</a>) has requested access to {{if .productLabel}}<strong>{{.productLabel}}</strong>{{else}}the project <strong>{{.projectName}}</strong>{{end}} in the organization <strong>{{.orgName}}</strong>.</p>
+{{if .note}}
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#314158"><strong style="color:#000000">User note:</strong> "{{.note}}"</p>
+{{end}}</td>
+</tr>
+</tbody>
+</table>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="text-align:center"><tbody>
+<tr>
+<td>
+<a href="{{.callback_url}}" target="_blank" style="line-height:100%;text-decoration:none;display:inline-block;max-width:100%;border-radius:8px;padding-top:12px;padding-bottom:12px;padding-left:28px;padding-right:28px;margin-top:8px;margin-bottom:8px;text-align:center;font-size:16px;background-color:#EBF852;border-style:solid;border-width:1px;border-color:#d1e309;color:#000000;font-weight:500">Grant Access</a></td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

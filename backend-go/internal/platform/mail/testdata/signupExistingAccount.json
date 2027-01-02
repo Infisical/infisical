@@ -1,0 +1,7 @@
+{
+ "email": "user@example.com",
+ "loginUrl": "https://app.infisical.com/login",
+ "resetPasswordUrl": "https://app.infisical.com/forgot-password",
+ "isCloud": true,
+ "siteUrl": "https://infisical.com"
+}

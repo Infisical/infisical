@@ -1,0 +1,49 @@
+{
+ "alertName": "prod-identity-authentication-expiry",
+ "eventLabel": "Expiration",
+ "resourceKind": "Machine Identity Authentication",
+ "resourceOwnerKind": "Machine Identity",
+ "summary": "2 machine identity authentication(s) expiring within 30 days",
+ "description": "Rotate the credential before it expires.\nOpen a ticket in the Platform queue if you need help.",
+ "severity": "critical",
+ "viewUrl": "https://infisical.com/organizations/org-1/access-management?selectedTab=identities",
+ "siteUrl": "https://infisical.com",
+ "items": [
+  {
+   "id": "example-item",
+   "title": "ci-runner",
+   "fields": [
+    {
+     "label": "Secret Name",
+     "value": "ci-secret"
+    },
+    {
+     "label": "Secret Type",
+     "value": "Universal Auth Client Secret"
+    },
+    {
+     "label": "Expires",
+     "value": "November 12, 2025, 02:30 PM UTC"
+    }
+   ]
+  },
+  {
+   "id": "example-item",
+   "title": "deploy-bot",
+   "fields": [
+    {
+     "label": "Secret Name",
+     "value": "release-token"
+    },
+    {
+     "label": "Secret Type",
+     "value": "Token Auth Access Token"
+    },
+    {
+     "label": "Expires",
+     "value": "November 10, 2025, 09:00 AM UTC"
+    }
+   ]
+  }
+ ]
+}

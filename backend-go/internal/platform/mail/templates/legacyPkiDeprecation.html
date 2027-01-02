@@ -1,0 +1,18 @@
+{{define "title"}}Certificate templates and subscribers are being removed{{end}}
+{{define "preview"}}Move to certificate applications before they are removed{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>Certificate templates and subscribers are being removed</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Hello,</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Your organization still has certificate templates or subscribers in Infisical Certificate Manager. Both are being removed on <strong>{{.deprecationDate}}</strong>. After that date, certificates can no longer be issued through them, and any client enrolled against them will stop receiving certificates. Certificates you have already issued stay valid.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Certificate applications replace them. <a href="{{.PKI_APPLICATIONS_DOCS_URL}}" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">Read about certificate applications</a>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">If you have questions or want us to walk through the change with you, reach out to us at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Thanks,<br>The Infisical Team</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}

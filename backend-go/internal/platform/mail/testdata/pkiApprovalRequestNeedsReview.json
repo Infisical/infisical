@@ -1,0 +1,9 @@
+{
+ "requesterName": "Dan Cooper",
+ "requesterEmail": "dan@infisical.com",
+ "title": "Code Signing Approval Request",
+ "requestType": "code signing request",
+ "justification": "Need to sign the v2.1.0 release artifacts.",
+ "approvalUrl": "https://infisical.com",
+ "siteUrl": "https://infisical.com"
+}

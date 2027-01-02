@@ -1,0 +1,20 @@
+{{define "title"}}Native Integrations are being retired{{end}}
+{{define "preview"}}Native Integrations must be migrated to Secret Syncs{{end}}
+{{define "body"}}
+<h1 style="color:#000000;font-size:18px;line-height:28px;text-align:center;font-weight:400;padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;margin-left:0;margin-right:0"><strong>Native Integrations must be migrated to Secret Syncs</strong></h1>
+<table align="center" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="padding-left:24px;padding-right:24px;margin-bottom:28px;margin-top:36px;padding-top:12px;padding-bottom:8px;border-width:1px;border-style:solid;border-color:#e5e7eb;border-radius:6px;background-color:#f9fafb"><tbody>
+<tr>
+<td>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Hello,</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000"><strong>{{.projectCount}}</strong> {{if (eq .projectCount 1)}}project{{else}}projects{{end}} in <strong>{{.orgName}}</strong> {{if (eq .projectCount 1)}}is{{else}}are{{end}} using native integrations. Native integrations are being retired on <strong>{{nativeIntegrationDeprecationDate}}</strong>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Native Integrations are being replaced by Secret Syncs, which support all the same third-party services, plus additional features such as reusable credentials, secret key schemas, and much more. Most users finish migrating in under 15 minutes.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">We recommend sharing this with the project admins in your organization so they can plan their migration. <a href="{{.MIGRATION_DOC_URL}}" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">Learn more about the migration from Native Integrations to Secret Syncs</a>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">We put together a step-by-step guide here: <a href="{{.MIGRATION_DOC_URL}}" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">Migrating Native Integrations</a></p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">If you have a complex setup or want us to walk through the migration with you, reach out to us at <a href="mailto:support@infisical.com" target="_blank" style="color:#314158;text-decoration-line:underline;text-decoration-color:#314158">support@infisical.com</a>.</p>
+<p style="font-size:14px;line-height:24px;margin-top:16px;margin-bottom:16px;color:#000000">Thanks,<br>The Infisical Team</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+{{end}}
