@@ -12,6 +12,7 @@ import (
 	"github.com/infisical/api/internal/domain/certificates/pkisync/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type Action string
@@ -45,9 +46,16 @@ type Permission interface {
 	AllowedOnApplication(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action Action) (bool, error)
 }
 
+// Stores are the stores a write use case uses inside its transaction.
+type Stores struct {
+	Syncs store.Store
+}
+
 type Deps struct {
 	Store      store.Store
+	Tx         pgtx.Runner[Stores]
 	Permission Permission
+	Alerts     Alerts
 }
 
 type Service struct {

@@ -98,6 +98,42 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder) {
 		require.Empty(t, none)
 	})
 
+	t.Run("List narrows by ids", func(t *testing.T) {
+		project := seed.NewProject(t)
+		a := seed.AddSync(t, NewSync(project, "by-id-a", models.DestChef, base))
+		seed.AddSync(t, NewSync(project, "by-id-b", models.DestChef, base))
+		got, err := s.List(t.Context(), store.ListFilter{ProjectID: project, IDs: []uuid.UUID{a.ID, uuid.New()}})
+		require.NoError(t, err)
+		require.Equal(t, []uuid.UUID{a.ID}, ids(got))
+	})
+
+	t.Run("Delete removes the sync and its certificate links", func(t *testing.T) {
+		project := seed.NewProject(t)
+		sy := seed.AddSync(t, NewSync(project, "doomed", models.DestChef, base))
+		kept := seed.AddSync(t, NewSync(project, "kept", models.DestChef, base))
+		seed.AddCertificate(t, project, NewLink(sy.ID, "doomed.example.com", base))
+		seed.AddCertificate(t, project, NewLink(kept.ID, "kept.example.com", base))
+
+		require.NoError(t, s.LockProjectDeletes(t.Context(), project))
+		deleted, err := s.Delete(t.Context(), sy.ID)
+		require.NoError(t, err)
+		require.True(t, deleted)
+
+		gone, err := s.FindByID(t.Context(), sy.ID)
+		require.NoError(t, err)
+		require.Nil(t, gone)
+		_, total, err := s.ListCertificates(t.Context(), sy.ID, 0, 10)
+		require.NoError(t, err)
+		require.Zero(t, total)
+		_, total, err = s.ListCertificates(t.Context(), kept.ID, 0, 10)
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+
+		again, err := s.Delete(t.Context(), sy.ID)
+		require.NoError(t, err)
+		require.False(t, again)
+	})
+
 	t.Run("ListCertificates pages live links, default first then newest", func(t *testing.T) {
 		project := seed.NewProject(t)
 		sy := seed.AddSync(t, NewSync(project, "certs", models.DestAwsElasticLoadBalancer, base))

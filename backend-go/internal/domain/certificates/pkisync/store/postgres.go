@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/infisical/api/internal/platform/crypto/hashing"
 	"time"
 
 	"github.com/google/uuid"
@@ -167,6 +168,10 @@ func (s *postgres) List(ctx context.Context, f ListFilter) ([]*models.Sync, erro
 		sql += ` AND s."applicationId" = @applicationId`
 		args["applicationId"] = *f.ApplicationID
 	}
+	if f.IDs != nil {
+		sql += ` AND s.id = ANY(@ids)`
+		args["ids"] = f.IDs
+	}
 	if f.Destination != nil {
 		sql += ` AND s.destination = @destination`
 		args["destination"] = string(*f.Destination)
@@ -267,4 +272,21 @@ func (s *postgres) ListCertificates(ctx context.Context, syncID uuid.UUID, offse
 		})
 	}
 	return out, total, nil
+}
+
+func (s *postgres) LockProjectDeletes(ctx context.Context, projectID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `SELECT pg_advisory_xact_lock(@key)`,
+		pgx.NamedArgs{"key": hashing.PgAdvisoryLockHashText("delete-pki-sync:" + projectID)})
+	if err != nil {
+		return dbErr("LockProjectDeletes", err)
+	}
+	return nil
+}
+
+func (s *postgres) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := s.conn.Writer().Exec(ctx, `DELETE FROM pki_syncs WHERE id = @id`, pgx.NamedArgs{"id": id})
+	if err != nil {
+		return false, dbErr("Delete", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }

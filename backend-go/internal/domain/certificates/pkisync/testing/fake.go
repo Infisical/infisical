@@ -3,6 +3,7 @@ package pkisynctest
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 
@@ -62,6 +63,9 @@ func (f *FakeStore) List(_ context.Context, filter store.ListFilter) ([]*models.
 		if filter.ApplicationID != nil && (s.ApplicationID == nil || *s.ApplicationID != *filter.ApplicationID) {
 			continue
 		}
+		if filter.IDs != nil && !slices.Contains(filter.IDs, s.ID) {
+			continue
+		}
 		if filter.Destination != nil && s.Destination != *filter.Destination {
 			continue
 		}
@@ -104,4 +108,40 @@ func (f *FakeStore) ListCertificates(_ context.Context, syncID uuid.UUID, offset
 	}
 	end := min(offset+limit, total)
 	return matched[offset:end], total, nil
+}
+
+// LockProjectDeletes has nothing to serialize in memory: the fake's mutex already does.
+func (f *FakeStore) LockProjectDeletes(context.Context, string) error { return nil }
+
+func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.syncs[id]; !ok {
+		return false, nil
+	}
+	delete(f.syncs, id)
+	kept := f.links[:0]
+	for _, l := range f.links {
+		if l.SyncID != id {
+			kept = append(kept, l)
+		}
+	}
+	f.links = kept
+	return true, nil
+}
+
+// Snapshot captures the fake's state and returns a function that puts it back.
+func (f *FakeStore) Snapshot() (restore func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	syncs := make(map[uuid.UUID]models.Sync, len(f.syncs))
+	for k, v := range f.syncs {
+		syncs[k] = v
+	}
+	links := slices.Clone(f.links)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.syncs, f.links = syncs, links
+	}
 }

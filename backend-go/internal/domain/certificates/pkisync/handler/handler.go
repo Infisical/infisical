@@ -27,12 +27,14 @@ const (
 	AuditList             AuditEventType = "get-pki-syncs"
 	AuditGet              AuditEventType = "get-pki-sync"
 	AuditListCertificates AuditEventType = "get-pki-sync-certificates"
+	AuditDelete           AuditEventType = "delete-pki-sync"
 )
 
 type AuditEvent struct {
 	Type            AuditEventType
 	ProjectID       string
 	SyncID          string
+	Name            string
 	Destination     string
 	CertificateIDs  []string
 	ApplicationID   *uuid.UUID
@@ -221,7 +223,11 @@ func (h *Handler) registerDestination(r *route.Router, o models.Option, withIDs 
 	})
 	h.unavailable(r, http.MethodPost, "/", withIDs.id("create"+name+"PkiSync"), route.WriteLimit, allModes, "Creating a "+o.Name+" PKI sync")
 	h.unavailable(r, http.MethodPatch, "/{pkiSyncId}", withIDs.id("update"+name+"PkiSync"), route.WriteLimit, allModes, "Updating a "+o.Name+" PKI sync")
-	h.unavailable(r, http.MethodDelete, "/{pkiSyncId}", withIDs.id("delete"+name+"PkiSync"), route.WriteLimit, allModes, "Deleting a "+o.Name+" PKI sync")
+	route.Register(r, route.Route[syncIDReq, pkiSync]{
+		Method: http.MethodDelete, Path: "/{pkiSyncId}", OperationID: withIDs.id("delete" + name + "PkiSync"), Tags: tags,
+		Description: "Delete the specified " + o.Name + " PKI Sync.", RateLimit: route.WriteLimit, Auth: allModes,
+		Handler: func(ctx context.Context, req *syncIDReq) (*pkiSync, error) { return h.delete(ctx, req.PkiSyncID) },
+	})
 	if o.CanRunHealthCheckCommand {
 		h.unavailable(r, http.MethodPost, "/test-health-check", withIDs.id("test"+name+"PkiSyncHealthCheck"), route.WriteLimit, noOAuthMode, "Testing a "+o.Name+" health check")
 		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/run-health-check", withIDs.id("run"+name+"PkiSyncHealthCheck"), route.WriteLimit, noOAuthMode, "Running a "+o.Name+" health check")
@@ -312,4 +318,28 @@ func (h *Handler) listCertificates(ctx context.Context, req *certificatesReq) (*
 		return nil, err
 	}
 	return &certificatesRes{Certificates: out, TotalCount: page.TotalCount}, nil
+}
+
+// delete records the sync's own destination: the TS service deletes by id whatever the route's destination.
+func (h *Handler) delete(ctx context.Context, rawID string) (*pkiSync, error) {
+	actor, _, err := h.activeProject(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	id, err := parseSyncID(rawID)
+	if err != nil {
+		return nil, err
+	}
+	sync, err := h.svc.Delete(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.audit.Record(ctx, actor, AuditEvent{
+		Type: AuditDelete, ProjectID: sync.ProjectID, SyncID: rawID, Name: sync.Name, Destination: string(sync.Destination),
+		ApplicationID: sync.ApplicationID, ApplicationName: sync.ApplicationName,
+	}); err != nil {
+		return nil, err
+	}
+	out := toSync(sync)
+	return &out, nil
 }

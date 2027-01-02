@@ -180,3 +180,15 @@ func (s *Service) ListResourceIDs(ctx context.Context, kind string, cursor *stri
 func (s *Service) ListRecipientsForResources(ctx context.Context, in store.ResourceRecipients) ([]store.ResourceRecipient, error) {
 	return s.deps.Stores.Alerts().ListRecipientsForResources(ctx, in, pgtx.Replica)
 }
+
+// ListForResourceTypeForUpdate locks a project's alerts of kind in id order for the rest of tx, so the caller can
+// decide from each condition which to delete.
+func (s *Service) ListForResourceTypeForUpdate(ctx context.Context, tx *pgtx.Tx, kind, project string) ([]*models.Alert, error) {
+	var alerts []*models.Alert
+	err := s.deps.Tx.Within(tx).Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
+		var err error
+		alerts, err = st.Alerts().ListByResourceTypeForUpdate(ctx, kind, project)
+		return err
+	})
+	return alerts, err
+}

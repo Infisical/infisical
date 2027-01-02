@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	pkisyncmodels "github.com/infisical/api/internal/domain/certificates/pkisync/models"
+	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
+	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 
 	"github.com/google/uuid"
 
@@ -23,7 +26,11 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			db := w.Infra.DB
 			svc := pkisyncservice.New(ctx, w.Logger, &pkisyncservice.Deps{
-				Store:      pkisyncstore.NewPostgres(pgtx.PoolConn(db)),
+				Store: pkisyncstore.NewPostgres(pgtx.PoolConn(db)),
+				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) pkisyncservice.Stores {
+					return pkisyncservice.Stores{Syncs: pkisyncstore.NewPostgres(c)}
+				}),
+				Alerts:     pkiSyncAlerts{w},
 				Permission: pkiSyncPermission{w.Services.Platform.Permission, certAppPermission{w, w.Services.Platform.Permission}},
 			})
 			handler = pkisynchandler.New(svc, certManagerActiveProject{db}, pkiSyncAudit{w.Services.Platform.AuditLog}, w.Infra.Config.FipsEnabled)
@@ -88,6 +95,11 @@ func (a pkiSyncAudit) Record(ctx context.Context, actor *auth.Identity, event pk
 		ev.Metadata = auditlog.GetPkiSyncEventMetadata{
 			SyncID: event.SyncID, Destination: event.Destination, ApplicationID: appID, ApplicationName: event.ApplicationName,
 		}
+	case pkisynchandler.AuditDelete:
+		ev.Type = auditlog.EventTypeDeletePkiSync
+		ev.Metadata = auditlog.DeletePkiSyncEventMetadata{
+			PkiSyncID: event.SyncID, Name: event.Name, Destination: event.Destination, ApplicationID: appID, ApplicationName: event.ApplicationName,
+		}
 	case pkisynchandler.AuditListCertificates:
 		ev.Type = auditlog.EventTypeGetPkiSyncCertificates
 		ev.Metadata = auditlog.GetPkiSyncCertificatesEventMetadata{
@@ -98,4 +110,24 @@ func (a pkiSyncAudit) Record(ctx context.Context, actor *auth.Identity, event pk
 		return errutil.InternalServer("Failed to record the audit log").WithErrf("pkiSyncAudit.Record: unknown event %q", event.Type)
 	}
 	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
+}
+
+// pkiSyncAlerts reaches the alerting domain inside the sync's transaction.
+type pkiSyncAlerts struct{ w *Wiring }
+
+func (a pkiSyncAlerts) ListForUpdate(ctx context.Context, tx *pgtx.Tx, resourceType, projectID string) ([]pkisyncmodels.AlertCondition, error) {
+	alerts, err := Resolve[*alertservice.Service](a.w, AlertingServiceName).ListForResourceTypeForUpdate(ctx, tx, resourceType, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pkisyncmodels.AlertCondition, 0, len(alerts))
+	for _, alert := range alerts {
+		out = append(out, pkisyncmodels.AlertCondition{ID: alert.ID(), Condition: alert.Record().Condition})
+	}
+	return out, nil
+}
+
+func (a pkiSyncAlerts) DeleteByIDs(ctx context.Context, tx *pgtx.Tx, ids []string) error {
+	_, err := Resolve[*alertservice.Service](a.w, AlertingServiceName).DeleteForResources(ctx, tx, alertstore.Selector{IDs: ids})
+	return err
 }
