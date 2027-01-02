@@ -81,6 +81,7 @@ var (
 	tags        = []string{"PKI Syncs"}
 	allModes    = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 	noOAuthMode = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+	userModes   = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 )
 
 // RegisterCertManager mounts under /api/v1/cert-manager/syncs.
@@ -238,6 +239,24 @@ func (h *Handler) registerDestination(r *route.Router, o models.Option, withIDs 
 	}
 	if o.CanRemoveCertificates {
 		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/remove-certificates", withIDs.id("remove"+name+"PkiSyncCertificates"), route.WriteLimit, allModes, "Removing certificates from "+o.Name)
+	}
+	h.registerDestinationLookups(r, dest, withIDs)
+}
+
+// registerDestinationLookups declares the routes one provider adds on top of the common ones: browsing the
+// destination's resources through its app connection, and the ELB default-certificate switch.
+func (h *Handler) registerDestinationLookups(r *route.Router, dest models.Destination, withIDs operationIDs) {
+	switch dest {
+	case models.DestAwsElasticLoadBalancer:
+		h.unavailable(r, http.MethodGet, "/load-balancers", withIDs.id("listAwsElasticLoadBalancers"), route.ReadLimit, userModes, "Listing AWS load balancers")
+		h.unavailable(r, http.MethodGet, "/listeners", withIDs.id("listAwsElasticLoadBalancerListeners"), route.ReadLimit, userModes, "Listing AWS load balancer listeners")
+		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/certificates/default", withIDs.id("setAwsElbCertificateAsDefault"), route.WriteLimit, allModes, "Setting the default AWS load balancer certificate")
+		h.unavailable(r, http.MethodDelete, "/{pkiSyncId}/certificates/default", withIDs.id("clearAwsElbDefaultCertificate"), route.WriteLimit, allModes, "Clearing the default AWS load balancer certificate")
+	case models.DestImperva:
+		h.unavailable(r, http.MethodGet, "/sites", withIDs.id("listImpervaSites"), route.ReadLimit, userModes, "Listing Imperva sites")
+	case models.DestKempLoadMaster:
+		h.unavailable(r, http.MethodGet, "/virtual-services", withIDs.id("listKempLoadMasterVirtualServices"), route.ReadLimit, userModes, "Listing Kemp LoadMaster virtual services")
+	default:
 	}
 }
 
