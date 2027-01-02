@@ -31,17 +31,46 @@ import (
 // TODO(port): secrets-crud — call the secrets service's bulk writes once they are on the base branch.
 // TODO(port): secret-folders-imports — folder checkpoints after a commit (createFolderCheckpoint).
 type rotationSecrets struct {
-	w     *Wiring
-	conns pgtx.Runner[pgtx.Conn]
-	cache secretCache
+	w         *Wiring
+	db        pg.DB
+	conns     pgtx.Runner[pgtx.Conn]
+	cache     secretCache
+	events    rotationSecretEvents
+	reminders rotationSecretReminders
+	queue     *queue.Service
+}
+
+type rotationSecretEvents interface {
+	EmitIn(ctx context.Context, tx *pgtx.Tx, events []eventsmodels.Input) error
+}
+
+type rotationSecretReminders interface {
+	DeleteBySecret(ctx context.Context, st reminderstore.Store, tx *pgtx.Tx, secretID string) error
 }
 
 func newRotationSecrets(w *Wiring) rotationSecrets {
 	return rotationSecrets{
-		w:     w,
-		conns: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c }),
-		cache: secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore},
+		w:         w,
+		db:        w.Infra.DB,
+		conns:     pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c }),
+		cache:     secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore},
+		events:    lazyRotationSecretEvents{w},
+		reminders: lazyRotationSecretReminders{w},
+		queue:     w.Infra.Queue,
 	}
+}
+
+// The events and reminder services are built after this domain, so they are resolved on use.
+type lazyRotationSecretEvents struct{ w *Wiring }
+
+func (l lazyRotationSecretEvents) EmitIn(ctx context.Context, tx *pgtx.Tx, events []eventsmodels.Input) error {
+	return Resolve[*eventsservice.Service](l.w, ProvidedEvents).EmitIn(ctx, tx, events)
+}
+
+type lazyRotationSecretReminders struct{ w *Wiring }
+
+func (l lazyRotationSecretReminders) DeleteBySecret(ctx context.Context, st reminderstore.Store, tx *pgtx.Tx, secretID string) error {
+	return Resolve[*reminderservice.Service](l.w, reminderServiceName).DeleteBySecret(ctx, st, tx, secretID)
 }
 
 var rotationSecretModified = eventsmodels.MustDefine("secrets", "secret", "modified", 1)
@@ -128,7 +157,7 @@ func (s rotationSecrets) ConflictingKeys(ctx context.Context, tx *pgtx.Tx, folde
 		return nil
 	}
 	if tx == nil {
-		return existing, find(ctx, s.w.Infra.DB.Primary())
+		return existing, find(ctx, s.db.Primary())
 	}
 	return existing, s.within(ctx, tx, func(ctx context.Context, conn pgtx.Conn, _ *pgtx.Tx) error {
 		return find(ctx, conn.Writer())
@@ -353,7 +382,7 @@ func (s rotationSecrets) emit(ctx context.Context, tx *pgtx.Tx, loc rotationmode
 			ModificationType: modification, Previous: previous,
 		}))
 	}
-	return Resolve[*eventsservice.Service](s.w, ProvidedEvents).EmitIn(ctx, tx, inputs)
+	return s.events.EmitIn(ctx, tx, inputs)
 }
 
 type deletedSecret struct {
@@ -399,9 +428,8 @@ func (s rotationSecrets) DeleteShared(ctx context.Context, tx *pgtx.Tx, loc rota
 			return err
 		}
 		shared := sharedIDs(deleted)
-		reminders := Resolve[*reminderservice.Service](s.w, reminderServiceName)
 		for _, id := range shared {
-			if err := reminders.DeleteBySecret(ctx, reminderstore.NewPostgres(conn), tx, id.String()); err != nil {
+			if err := s.reminders.DeleteBySecret(ctx, reminderstore.NewPostgres(conn), tx, id.String()); err != nil {
 				return err
 			}
 		}
@@ -429,7 +457,7 @@ func (s rotationSecrets) DeleteShared(ctx context.Context, tx *pgtx.Tx, loc rota
 }
 
 func (s rotationSecrets) ReferencedKeys(ctx context.Context, loc rotationmodels.Location, keys []string) ([]string, error) {
-	rows, err := s.w.Infra.DB.Primary().Query(ctx, `
+	rows, err := s.db.Primary().Query(ctx, `
 		SELECT DISTINCT r."secretKey" FROM secret_references_v2 r
 		JOIN secrets_v2 s ON s.id = r."secretId"
 		JOIN secret_folders f ON f.id = s."folderId"
@@ -450,7 +478,7 @@ func (s rotationSecrets) ReferencedKeys(ctx context.Context, loc rotationmodels.
 		shared bool
 		value  []byte
 	}
-	rows, err = s.w.Infra.DB.Primary().Query(ctx, `
+	rows, err = s.db.Primary().Query(ctx, `
 		SELECT key, type = 'shared', "encryptedValue" FROM secrets_v2 WHERE "folderId" = @folderId AND "encryptedValue" IS NOT NULL`,
 		pgx.NamedArgs{"folderId": loc.FolderID})
 	if err != nil {
@@ -553,7 +581,7 @@ func (s rotationSecrets) AfterChange(ctx context.Context, orgID uuid.UUID, loc r
 	if err := s.cache.InvalidateProject(ctx, loc.ProjectID); err != nil {
 		return err
 	}
-	if s.w.Infra.Queue == nil {
+	if s.queue == nil {
 		return nil
 	}
 	dedupe := "secret-queue-dedupe-" + loc.EnvSlug + "-" + loc.FolderPath
@@ -561,7 +589,7 @@ func (s rotationSecrets) AfterChange(ctx context.Context, orgID uuid.UUID, loc r
 		time.Now().UnixMilli()/secretSyncDebounce.Milliseconds())
 	// JS String.replace swaps only the first match of each.
 	jobID = strings.Replace(strings.Replace(jobID, "/", "-", 1), ":", "-", 1)
-	return s.w.Infra.Queue.Enqueue(ctx, queue.QueueSecretSync, queue.JobSecretSync, rotationSecretSyncJob{
+	return s.queue.Enqueue(ctx, queue.QueueSecretSync, queue.JobSecretSync, rotationSecretSyncJob{
 		OrgID: orgID.String(), SecretPath: loc.FolderPath, ProjectID: loc.ProjectID, EnvironmentSlug: loc.EnvSlug,
 		EnvironmentName: loc.EnvName, ExcludeReplication: true,
 		DeDupeQueue: map[string]bool{dedupe: true}, DeDupeReplicationQueue: map[string]bool{dedupe: true},
