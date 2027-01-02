@@ -9,6 +9,7 @@ import (
 	iacservice "github.com/infisical/api/internal/domain/iac/iacmanagement/service"
 	iacstore "github.com/infisical/api/internal/domain/iac/iacmanagement/store"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	pmservice "github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
 	projectservice "github.com/infisical/api/internal/domain/platform/projects/service"
@@ -31,6 +32,7 @@ func init() {
 				Permission: iacPermission{w},
 				Gateways:   iacGateways{w: w, org: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission}},
 				Reporter:   iacRunReporter{w},
+				Ciphers:    iacCiphers{w},
 			})
 			Provide(w, ProvidedIacManagement, svc)
 			handler = iachandler.New(svc, w.Services.Platform.AuditLog)
@@ -42,6 +44,12 @@ func init() {
 			w.Router.Route("/api/v1/iac/webhooks", iachandler.RegisterWebhooks)
 		},
 	})
+}
+
+type iacCiphers struct{ w *Wiring }
+
+func (c iacCiphers) ProjectCipher(ctx context.Context, projectID string) (iacservice.Cipher, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
 }
 
 type iacPermission struct{ w *Wiring }

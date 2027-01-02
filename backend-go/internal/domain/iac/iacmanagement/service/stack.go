@@ -67,7 +67,14 @@ func (s *Service) GetStack(ctx context.Context, actor *auth.Identity, ref store.
 
 // FindStackForProject skips the permission check, for a caller that has made its own.
 func (s *Service) FindStackForProject(ctx context.Context, ref store.StackRef) (*models.Stack, error) {
-	return s.deps.Stores.Stacks.FindByID(ctx, ref)
+	stack, err := s.deps.Stores.Stacks.FindByID(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	if stack == nil {
+		return nil, errutil.NotFound("Stack '%s' not found", ref.StackID)
+	}
+	return stack, nil
 }
 
 func (s *Service) CreateStack(ctx context.Context, actor *auth.Identity, projectID, name string, attrs StackAttributes) (*models.Stack, error) {

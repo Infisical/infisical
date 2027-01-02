@@ -23,15 +23,6 @@ type (
 		StackID        string `path:"stackId" validate:"uuid"`
 		StateVersionID string `path:"stateVersionId" validate:"uuid"`
 	}
-	projectVariableReq struct {
-		ProjectID  string `path:"projectId" validate:"max=64"`
-		VariableID string `path:"variableId" validate:"uuid"`
-	}
-	stackVariableReq struct {
-		ProjectID  string `path:"projectId" validate:"max=64"`
-		StackID    string `path:"stackId" validate:"uuid"`
-		VariableID string `path:"variableId" validate:"uuid"`
-	}
 	notPorted struct{}
 )
 
@@ -47,20 +38,6 @@ func unported[Req any](r *route.Router, method, path, operationID string, limit 
 }
 
 func registerUnportedProjectRoutes(r *route.Router) {
-	for _, scope := range []struct{ name, path string }{{"Project", "/{projectId}"}, {"Stack", "/{projectId}/stacks/{stackId}"}} {
-		if scope.name == "Project" {
-			unported[projectReq](r, http.MethodGet, scope.path+"/variables", "listIacProjectVariables", route.ReadLimit, iacAuth)
-			unported[projectReq](r, http.MethodPost, scope.path+"/variables", "createIacProjectVariable", route.WriteLimit, iacAuth)
-			unported[projectVariableReq](r, http.MethodPatch, scope.path+"/variables/{variableId}", "updateIacProjectVariable", route.WriteLimit, iacAuth)
-			unported[projectVariableReq](r, http.MethodDelete, scope.path+"/variables/{variableId}", "deleteIacProjectVariable", route.WriteLimit, iacAuth)
-			continue
-		}
-		unported[stackReq](r, http.MethodGet, scope.path+"/variables", "listIacStackVariables", route.ReadLimit, iacAuth)
-		unported[stackReq](r, http.MethodPost, scope.path+"/variables", "createIacStackVariable", route.WriteLimit, iacAuth)
-		unported[stackVariableReq](r, http.MethodPatch, scope.path+"/variables/{variableId}", "updateIacStackVariable", route.WriteLimit, iacAuth)
-		unported[stackVariableReq](r, http.MethodDelete, scope.path+"/variables/{variableId}", "deleteIacStackVariable", route.WriteLimit, iacAuth)
-	}
-
 	runs := "/{projectId}/stacks/{stackId}/runs"
 	unported[stackReq](r, http.MethodGet, runs, "listIacRuns", route.ReadLimit, iacAuth)
 	unported[stackReq](r, http.MethodPost, runs, "createIacRun", route.WriteLimit, iacAuth)

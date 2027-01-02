@@ -46,6 +46,18 @@ type ProjectPermission interface {
 	OrgID() string
 }
 
+// Cipher encrypts with a project's data key, the key its secrets use, so an external KMS configured for the project
+// covers IaC data too.
+type Cipher interface {
+	Encrypt(plainText []byte) ([]byte, error)
+	Decrypt(cipherTextBlob []byte) ([]byte, error)
+}
+
+// Ciphers opens a project's data key. It can be a remote call, so it is never made inside a transaction.
+type Ciphers interface {
+	ProjectCipher(ctx context.Context, projectID string) (Cipher, error)
+}
+
 // RunReporter tells the repository a run came from how it went. It logs and swallows its own failures.
 type RunReporter interface {
 	ReportRun(ctx context.Context, run *models.Run)
@@ -63,6 +75,7 @@ type Deps struct {
 	Permission Permission
 	Gateways   Gateways
 	Reporter   RunReporter
+	Ciphers    Ciphers
 	Now        func() time.Time
 }
 
