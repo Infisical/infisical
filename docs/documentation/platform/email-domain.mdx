@@ -147,6 +147,10 @@ When [SCIM provisioning](/documentation/platform/scim/overview) is enabled, emai
 - If the user's email domain isn't verified by the SCIM token's organization, the request is rejected.
 - SCIM `PATCH` and `PUT` operations that change a user's email are blocked — email is treated as an immutable identifier.
 
+## Alert email recipients
+
+An address you type into an alert's email channel, instead of selecting an organization member, must be on one of your organization's verified domains. For an alert in a [sub-organization](/documentation/platform/sub-organizations), Infisical checks the address against the root organization's verified domains.
+
 ## FAQ
 
 <AccordionGroup>
