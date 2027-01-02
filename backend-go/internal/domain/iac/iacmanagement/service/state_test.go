@@ -97,3 +97,32 @@ func TestRawStateNeedsReadRaw(t *testing.T) {
 	_, _, err = e.svc(operator).RawState(ctx, e.user, ref, missing)
 	assertStatus(t, err, http.StatusNotFound, "State version '"+missing+"' not found")
 }
+
+func TestImportStateMakesItCurrentAndRefusesTheSameFile(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	stack := e.createStack(t, "network")
+	ref := store.StackRef{ProjectID: projectID, StackID: stack.ID()}
+	file := []byte(`{"version":4,"terraform_version":"1.5.7","serial":1,"lineage":"abc","outputs":{},"resources":[]}`)
+
+	_, err := e.svc(viewer).ImportState(ctx, e.user, ref, file)
+	assertStatus(t, err, http.StatusForbidden, "")
+
+	imported, err := e.svc(operator).ImportState(ctx, e.user, ref, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Version.Version != 1 || imported.ReplacedStateVersionID != nil || imported.Version.Lineage != "abc" {
+		t.Fatalf("imported = %+v", imported)
+	}
+
+	_, err = e.svc(operator).ImportState(ctx, e.user, ref, file)
+	assertStatus(t, err, http.StatusConflict, "This file is already the stack's current state")
+	page, err := e.svc(operator).ListStateVersions(ctx, e.user, ref, 25, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.TotalCount != 1 || *page.CurrentStateVersionID != imported.Version.ID {
+		t.Fatalf("page = %+v", page)
+	}
+}

@@ -2,14 +2,19 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"time"
 
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/models"
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/service"
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/store"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -73,6 +78,9 @@ type (
 		ProjectID      string `path:"projectId" validate:"max=64"`
 		StackID        string `path:"stackId" validate:"uuid"`
 		StateVersionID string `path:"stateVersionId" validate:"uuid"`
+	}
+	importStateRes struct {
+		StateVersion StateVersion `json:"stateVersion"`
 	}
 	rawStateRes struct {
 		version int
@@ -161,4 +169,55 @@ func (h *Handler) registerState(r *route.Router) {
 			return &rawStateRes{version: version.Version, state: state}, nil
 		},
 	})
+
+	route.Register(r, route.Route[stackReq, importStateRes]{
+		Method: http.MethodPost, Path: "/{projectId}/stacks/{stackId}/state-versions",
+		OperationID: "importIacState", Tags: iacTags, RateLimit: route.WriteLimit, Auth: iacAuth,
+		Description: "Make an existing Terraform or OpenTofu state file the stack's current state. Send the file itself as the request body. It is saved as a new state version; earlier versions are kept.",
+		Handler: func(ctx context.Context, req *stackReq) (*importStateRes, error) {
+			raw, err := readStateFile(ctx)
+			if err != nil {
+				return nil, err
+			}
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			imported, err := h.svc.ImportState(ctx, actor, req.ref(), raw)
+			if err != nil {
+				return nil, err
+			}
+			v := imported.Version
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{ProjectID: req.ProjectID, Event: auditlog.Event{
+				Type: auditlog.EventTypeIacStateImport,
+				Metadata: auditlog.IacStateImportEventMetadata{
+					StackID: req.StackID, StackName: imported.StackName, StateVersionID: v.ID, Version: v.Version,
+					ReplacedStateVersionID: imported.ReplacedStateVersionID, ReplacedVersion: imported.ReplacedVersion,
+					Lineage: v.Lineage, ResourceCount: v.ResourceCount, SizeBytes: v.SizeBytes, Checksum: v.Checksum,
+				},
+			}})
+			return &importStateRes{StateVersion: toStateVersion(v)}, nil
+		},
+	})
+}
+
+// readStateFile takes the state file byte for byte: it is stored exactly as sent, whichever of the two content
+// types the client names.
+func readStateFile(ctx context.Context) ([]byte, error) {
+	r := route.Request(ctx)
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		mt, _, err := mime.ParseMediaType(ct)
+		if err != nil || (mt != "application/json" && mt != "application/octet-stream") {
+			return nil, errutil.UnsupportedMediaType("Unsupported Media Type: %s", ct)
+		}
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(route.ResponseWriter(ctx), r.Body, models.StateMaxBytes))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, errutil.PayloadTooLarge("Request body is too large")
+		}
+		return nil, errutil.BadRequest("Failed to read request body").WithErr(err)
+	}
+	return raw, nil
 }

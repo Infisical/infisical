@@ -45,3 +45,11 @@ func NewStateVersion(in NewStateVersionInput) StateVersionRecord {
 		ResourceCount: in.ResourceCount, SizeBytes: in.SizeBytes, CreatedAt: in.Now,
 	}
 }
+
+// AssertReplaceableBy refuses an import of the file that is already current, which would only add a duplicate version.
+func (v *StateVersionRecord) AssertReplaceableBy(checksum string) error {
+	if v != nil && v.Checksum == checksum {
+		return stateConflict("This file is already the stack's current state")
+	}
+	return nil
+}

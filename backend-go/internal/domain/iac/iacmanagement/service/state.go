@@ -8,6 +8,7 @@ import (
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // StateVersionPage is a page of a stack's state versions, newest first.
@@ -158,4 +159,91 @@ func (s *Service) sensitiveVariableValues(ctx context.Context, cipher Cipher, re
 	}
 	sort.SliceStable(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
 	return secrets, nil
+}
+
+// ImportedState is a state an import made current, and the version it replaced for the audit log.
+type ImportedState struct {
+	Version                *models.StateVersionRecord
+	StackName              string
+	ReplacedStateVersionID *string
+	ReplacedVersion        *int
+}
+
+// ImportState reads and encrypts the file before taking the stack's lock: both are slow for a large state.
+func (s *Service) ImportState(ctx context.Context, actor *auth.Identity, ref store.StackRef, raw []byte) (*ImportedState, error) {
+	if err := s.assertCanState(ctx, actor, ref.ProjectID, ActionImport); err != nil {
+		return nil, err
+	}
+	if _, err := s.FindStackForProject(ctx, ref); err != nil {
+		return nil, err
+	}
+	cipher, err := s.deps.Ciphers.ProjectCipher(ctx, ref.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	secrets, err := s.sensitiveVariableValues(ctx, cipher, ref)
+	if err != nil {
+		return nil, err
+	}
+	document, err := models.ReadStateForStorage(raw, true, secrets)
+	if err != nil {
+		return nil, err
+	}
+	encryptedState, err := cipher.Encrypt(raw)
+	if err != nil {
+		return nil, err
+	}
+	encryptedSummary, err := cipher.Encrypt(document.Summary.Serialize())
+	if err != nil {
+		return nil, err
+	}
+
+	var imported *ImportedState
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
+		stack, err := lockStack(ctx, &st, ref)
+		if err != nil {
+			return err
+		}
+		replacedID := stack.CurrentStateVersionID()
+		var replaced *models.StateVersionRecord
+		if replacedID != nil {
+			if replaced, err = st.StateVersions.FindByID(ctx, ref, *replacedID); err != nil {
+				return err
+			}
+		}
+		if err := replaced.AssertReplaceableBy(document.Checksum); err != nil {
+			return err
+		}
+		previous, err := st.StateVersions.FindLatestVersionNumber(ctx, ref.StackID)
+		if err != nil {
+			return err
+		}
+		var userID *string
+		if id := userIDOf(actor); id != "" {
+			userID = &id
+		}
+		version := models.NewStateVersion(models.NewStateVersionInput{
+			ProjectID: ref.ProjectID, StackID: ref.StackID, PreviousVersion: previous, CreatedByUserID: userID,
+			Checksum: document.Checksum, Lineage: document.Lineage, ResourceCount: document.ResourceCount,
+			SizeBytes: document.SizeBytes, Now: s.deps.Now(),
+		})
+		if err := stack.RecordImportedState(userID, version.ID); err != nil {
+			return err
+		}
+		if err := st.StateVersions.Insert(ctx, &version, encryptedState, encryptedSummary); err != nil {
+			return err
+		}
+		if err := st.Stacks.Save(ctx, stack); err != nil {
+			return err
+		}
+		imported = &ImportedState{Version: &version, StackName: stack.Name(), ReplacedStateVersionID: replacedID}
+		if replaced != nil {
+			imported.ReplacedVersion = &replaced.Version
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return imported, nil
 }

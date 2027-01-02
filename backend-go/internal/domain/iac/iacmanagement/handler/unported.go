@@ -43,9 +43,6 @@ func registerUnportedProjectRoutes(r *route.Router) {
 	unported[runReq](r, http.MethodGet, runs+"/{runId}/logs", "getIacRunLogs", route.ReadLimit, iacAuth)
 	unported[runReq](r, http.MethodGet, runs+"/{runId}/plan", "getIacRunPlan", route.ReadLimit, iacAuth)
 
-	stack := "/{projectId}/stacks/{stackId}"
-	unported[stackReq](r, http.MethodPost, stack+"/state-versions", "importIacState", route.WriteLimit, iacAuth)
-
 	unported[projectReq](r, http.MethodGet, "/{projectId}/vcs-connection", "getIacVcsConnection", route.ReadLimit, iacAuth)
 	unported[projectReq](r, http.MethodPut, "/{projectId}/vcs-connection", "saveIacVcsConnection", route.WriteLimit, iacAuth)
 	unported[projectReq](r, http.MethodDelete, "/{projectId}/vcs-connection", "deleteIacVcsConnection", route.WriteLimit, iacAuth)
