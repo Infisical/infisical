@@ -59,6 +59,8 @@ type Connection struct {
 type Options struct {
 	KeySchema             string
 	DisableSecretDeletion bool
+	// AutoRedeployServices is Render's additional sync option.
+	AutoRedeployServices bool
 }
 
 // Sync is one sync as a destination sees it. DestinationConfig is the JSON the Definition's
