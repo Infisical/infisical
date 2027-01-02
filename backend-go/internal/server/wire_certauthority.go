@@ -58,7 +58,11 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/pki/ca", handler.RegisterLegacy)
+			w.Router.Route("/api/v1/pki/ca/internal", handler.RegisterDeprecatedInternal)
+			w.Router.Route("/api/v2/pki/ca", handler.RegisterV2)
+			w.Router.Route("/api/v1/cert-manager/ca", handler.RegisterGeneric)
 			w.Router.Route("/api/v1/cert-manager/crl", handler.RegisterCrl)
+			w.Router.Route("/api/v1/cert-manager/ocsp", handler.RegisterOcsp)
 		},
 	})
 }

@@ -195,19 +195,6 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[derReq, derCertificate]{
-		Method: http.MethodGet, Path: "/{caId}/certificates/{caCertId}/der", OperationID: "getCertificateAuthorityDerCertificate",
-		Summary: "Get DER-encoded certificate of CA", Tags: tags, RateLimit: route.ReadLimit,
-		Handler: func(ctx context.Context, req *derReq) (*derCertificate, error) {
-			der, err := h.svc.CertDER(ctx, req.CaID, req.CaCertID)
-			if err != nil {
-				return nil, err
-			}
-			out := derCertificate(der)
-			return &out, nil
-		},
-	})
-
 	route.Register(r, route.Route[legacyUpdateReq, caRes]{
 		Method: http.MethodPatch, Path: "/{caId}", OperationID: "updateCertificateAuthorityV1", Summary: "Update CA",
 		Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
@@ -247,8 +234,52 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 		},
 	})
 
+	h.registerInternalOperations(r, authed, tags, map[string]string{
+		"csr": "getCertificateAuthorityCsr", "renew": "renewCertificateAuthority", "certs": "listCertificateAuthorityCertificates",
+		"cert": "getCertificateAuthorityCertificate", "sign": "signIntermediateCertificateAuthority",
+		"import": "importCertificateAuthorityCertificate", "crls": "listCertificateAuthorityCrls", "der": "getCertificateAuthorityDerCertificate",
+	})
+	route.Register(r, route.Route[caIDReq, route.Empty]{
+		Method: http.MethodPost, Path: "/{caId}/issue-certificate", OperationID: "issueCertificateFromAuthority",
+		Summary: "Issue certificate from CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
+		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
+			return nil, errutil.NotImplemented("Issuing certificates directly from a CA is not available in this server yet")
+		},
+	})
+	route.Register(r, route.Route[caIDReq, route.Empty]{
+		Method: http.MethodPost, Path: "/{caId}/sign-certificate", OperationID: "signCertificateFromAuthority",
+		Summary: "Sign certificate from CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
+		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
+			return nil, errutil.NotImplemented("Signing certificates directly from a CA is not available in this server yet")
+		},
+	})
+	route.Register(r, route.Route[caIDReq, route.Empty]{
+		Method: http.MethodGet, Path: "/{caId}/certificate-templates", OperationID: "listCertificateAuthorityTemplates",
+		Summary: "Get list of certificate templates for the CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
+		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
+			return nil, errutil.NotImplemented("Listing a CA's certificate templates is not available in this server yet")
+		},
+	})
+
+}
+
+// registerInternalOperations declares the internal-CA operations that the legacy and generic APIs share under different operation IDs.
+func (h *Handler) registerInternalOperations(r *route.Router, authed route.AuthSpec, tags []string, ops map[string]string) {
+	route.Register(r, route.Route[derReq, derCertificate]{
+		Method: http.MethodGet, Path: "/{caId}/certificates/{caCertId}/der", OperationID: ops["der"],
+		Summary: "Get DER-encoded certificate of CA", Tags: tags, RateLimit: route.ReadLimit,
+		Handler: func(ctx context.Context, req *derReq) (*derCertificate, error) {
+			der, err := h.svc.CertDER(ctx, req.CaID, req.CaCertID)
+			if err != nil {
+				return nil, err
+			}
+			out := derCertificate(der)
+			return &out, nil
+		},
+	})
+
 	route.Register(r, route.Route[caIDReq, csrRes]{
-		Method: http.MethodGet, Path: "/{caId}/csr", OperationID: "getCertificateAuthorityCsr", Summary: "Get CA CSR",
+		Method: http.MethodGet, Path: "/{caId}/csr", OperationID: ops["csr"], Summary: "Get CA CSR",
 		Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *caIDReq) (*csrRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -265,7 +296,7 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[renewReq, certRes]{
-		Method: http.MethodPost, Path: "/{caId}/renew", OperationID: "renewCertificateAuthority", Summary: "Perform CA certificate renewal",
+		Method: http.MethodPost, Path: "/{caId}/renew", OperationID: ops["renew"], Summary: "Perform CA certificate renewal",
 		Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *renewReq) (*certRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -286,7 +317,7 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[caIDReq, []versionedCert]{
-		Method: http.MethodGet, Path: "/{caId}/ca-certificates", OperationID: "listCertificateAuthorityCertificates",
+		Method: http.MethodGet, Path: "/{caId}/ca-certificates", OperationID: ops["certs"],
 		Summary: "Get list of past and current CA certificates for a CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *caIDReq) (*[]versionedCert, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -307,7 +338,7 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[caIDReq, certRes]{
-		Method: http.MethodGet, Path: "/{caId}/certificate", OperationID: "getCertificateAuthorityCertificate",
+		Method: http.MethodGet, Path: "/{caId}/certificate", OperationID: ops["cert"],
 		Summary: "Get current CA cert and cert chain of a CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *caIDReq) (*certRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -324,7 +355,7 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[signIntermediateReq, signIntermediateRes]{
-		Method: http.MethodPost, Path: "/{caId}/sign-intermediate", OperationID: "signIntermediateCertificateAuthority",
+		Method: http.MethodPost, Path: "/{caId}/sign-intermediate", OperationID: ops["sign"],
 		Summary: "Create intermediate CA certificate from parent CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *signIntermediateReq) (*signIntermediateRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -358,7 +389,7 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[importReq, importRes]{
-		Method: http.MethodPost, Path: "/{caId}/import-certificate", OperationID: "importCertificateAuthorityCertificate",
+		Method: http.MethodPost, Path: "/{caId}/import-certificate", OperationID: ops["import"],
 		Summary: "Import certificate and chain to CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *importReq) (*importRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -376,30 +407,8 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[caIDReq, route.Empty]{
-		Method: http.MethodPost, Path: "/{caId}/issue-certificate", OperationID: "issueCertificateFromAuthority",
-		Summary: "Issue certificate from CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
-		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Issuing certificates directly from a CA is not available in this server yet")
-		},
-	})
-	route.Register(r, route.Route[caIDReq, route.Empty]{
-		Method: http.MethodPost, Path: "/{caId}/sign-certificate", OperationID: "signCertificateFromAuthority",
-		Summary: "Sign certificate from CA", Tags: tags, RateLimit: route.WriteLimit, Auth: authed,
-		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Signing certificates directly from a CA is not available in this server yet")
-		},
-	})
-	route.Register(r, route.Route[caIDReq, route.Empty]{
-		Method: http.MethodGet, Path: "/{caId}/certificate-templates", OperationID: "listCertificateAuthorityTemplates",
-		Summary: "Get list of certificate templates for the CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
-		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Listing a CA's certificate templates is not available in this server yet")
-		},
-	})
-
 	route.Register(r, route.Route[caIDReq, []crlView]{
-		Method: http.MethodGet, Path: "/{caId}/crls", OperationID: "listCertificateAuthorityCrls",
+		Method: http.MethodGet, Path: "/{caId}/crls", OperationID: ops["crls"],
 		Summary: "Get list of CRLs of the CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
 		Handler: func(ctx context.Context, req *caIDReq) (*[]crlView, error) {
 			actor, err := auth.IdentityFromContext(ctx)
