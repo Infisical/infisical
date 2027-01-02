@@ -26,11 +26,9 @@ import (
 const identitySubject = "identity"
 
 // newTokenAuthHandler wires the Token Auth administration routes.
-func newTokenAuthHandler(w *Wiring, tokens *miservice.AccessTokens, login *miservice.Login) *mihandler.TokenAuthHandler {
-	cfg := w.Infra.Config
-	pool := pgtx.PoolConn(w.Infra.DB)
-	admin := miservice.NewAuthMethodAdmin(miservice.AuthMethodAdminDeps{
-		Identities:   mistore.NewIdentityPostgres(pool),
+func newAuthMethodAdmin(w *Wiring, tokens *miservice.AccessTokens) *miservice.AuthMethodAdmin {
+	return miservice.NewAuthMethodAdmin(miservice.AuthMethodAdminDeps{
+		Identities:   mistore.NewIdentityPostgres(pgtx.PoolConn(w.Infra.DB)),
 		OrgRoles:     identityOrgRoles{db: w.Infra.DB},
 		Permissions:  identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission},
 		Admins:       instanceAdminIdentities{db: w.Infra.DB},
@@ -39,10 +37,14 @@ func newTokenAuthHandler(w *Wiring, tokens *miservice.AccessTokens, login *miser
 		AccessTokens: tokens,
 		Tx:           pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
 	})
+}
+
+func newTokenAuthHandler(w *Wiring, admin *miservice.AuthMethodAdmin, tokens *miservice.AccessTokens, login *miservice.Login) *mihandler.TokenAuthHandler {
+	pool := pgtx.PoolConn(w.Infra.DB)
 	tokenAuth := miservice.NewTokenAuth(miservice.TokenAuthDeps{
 		Admin: admin, TokenAuths: mistore.NewTokenAuthPostgres(pool), Tokens: mistore.NewAccessTokenPostgres(pool),
 		AccessTokens: tokens, Login: login, Limits: identityPlans{w},
-		MaxTokenAgeSeconds: int64(cfg.MaxMachineIdentityTokenAgeSeconds),
+		MaxTokenAgeSeconds: int64(w.Infra.Config.MaxMachineIdentityTokenAgeSeconds),
 	})
 	return mihandler.NewTokenAuthHandler(tokenAuth, w.Services.Platform.AuditLog, identityTelemetry{w})
 }
