@@ -248,6 +248,7 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 	h.registerLeases(r)
+	h.registerIbmAPIConnect(r)
 	route.Register(r, route.Route[entraUsersReq, []entraUser]{
 		Method: http.MethodPost, Path: "/entra-id/users", OperationID: "listDynamicSecretEntraIdUsers",
 		Tags: tags, RateLimit: route.ReadLimit, Auth: all, Handler: h.entraIDUsers,
