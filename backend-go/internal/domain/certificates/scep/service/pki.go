@@ -163,11 +163,7 @@ func (s *Service) challengeValid(ctx context.Context, config *models.Config, cha
 		if challenge == "" || config.HashedChallengePassword == nil {
 			return false, nil
 		}
-		ok, err := password.Compare(challenge, *config.HashedChallengePassword)
-		if err != nil {
-			return false, nil
-		}
-		return ok, nil
+		return password.Compare(challenge, *config.HashedChallengePassword)
 	case models.ChallengeDynamic:
 		if challenge == "" {
 			return false, nil

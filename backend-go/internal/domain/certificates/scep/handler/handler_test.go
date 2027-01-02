@@ -77,7 +77,7 @@ func TestGetOperations(t *testing.T) {
 	}
 	wantError(t, do(h, http.MethodGet, base+"?operation=Nope", "", nil), 400, "Unsupported SCEP operation: Nope")
 	wantError(t, do(h, http.MethodGet, base+"?operation=PKIOperation", "", nil), 400, "Missing message parameter for PKIOperation")
-	wantError(t, do(h, http.MethodGet, base+"?operation=PKIOperation&message=AAAA", "", nil), 501, "")
+	wantError(t, do(h, http.MethodGet, base+"?operation=PKIOperation&message=AAAA", "", nil), 400, "SCEP enrollment requires a Certificate Authority")
 	wantError(t, do(h, http.MethodGet, base+"?operation=GetCACert", "", nil), 400, "SCEP enrollment requires a Certificate Authority")
 	wantError(t, do(h, http.MethodGet, base, "", nil), 422, "")
 	wantError(t, do(h, http.MethodGet, "/scep/"+uuid.NewString()+"/pkiclient.exe?operation=GetCACaps", "", nil), 404, "SCEP profile not found")
@@ -90,8 +90,8 @@ func TestPostOperation(t *testing.T) {
 	wantError(t, do(h, http.MethodPost, path, "application/x-pki-message", nil), 400, "Empty PKIOperation request body")
 	wantError(t, do(h, http.MethodPost, path, "application/json", []byte("{}")), 415, "")
 	wantError(t, do(h, http.MethodPost, path, "application/octet-stream", bytes.Repeat([]byte{1}, 64<<10+1)), 413, "")
-	wantError(t, do(h, http.MethodPost, path, "", []byte{0x30}), 501, "")
-	wantError(t, do(h, http.MethodPost, path, "application/octet-stream", []byte{0x30}), 501, "")
+	wantError(t, do(h, http.MethodPost, path, "", []byte{0x30}), 400, "SCEP enrollment requires a Certificate Authority")
+	wantError(t, do(h, http.MethodPost, path, "application/octet-stream", []byte{0x30}), 400, "SCEP enrollment requires a Certificate Authority")
 }
 
 func TestChallengeRequiresAuth(t *testing.T) {
