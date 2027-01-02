@@ -166,7 +166,7 @@ call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,\"configurati
 call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,$oidc,\"jwksUri\":\"http://127.0.0.1/jwks\"}"
 call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,$oidc,\"jwtSignatureAlgorithm\":\"none\"}"
 call POST "$base" "{\"organizationId\":\"$nobody\",\"isActive\":false,$oidc}"
-call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,$oidc,\"allowedEmailDomains\":\"example.com, example.org\",\"additionalScopes\":\"groups openid\"}"
+call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,$oidc,\"allowedEmailDomains\":\"example.com, example.org\",\"additionalScopes\":[\"groups\",\"openid\"]}"
 call POST "$base" "{\"organizationId\":\"$ORG\",\"isActive\":false,$oidc}"
 call GET "$base?organizationId=$ORG"
 call PATCH "$base" "{\"organizationId\":\"$ORG\",\"isActive\":true,\"manageGroupMemberships\":true,\"groupsClaim\":\"roles\"}"
@@ -177,6 +177,43 @@ call GET /api/v1/organization/sso-settings
 call DELETE "$base?organizationId=$ORG"
 call DELETE "$base?organizationId=$ORG"
 call GET "$base?organizationId=$ORG"
+
+echo "== LDAP config and group maps"
+# Happy paths need a directory: docker run -d -p 3389:389 osixia/openldap:1.5.0 (admin / dc=example,dc=org).
+LDAP_URL="${LDAP_URL:-ldap://127.0.0.1:3389}"
+ldap="\"url\":\"$LDAP_URL\",\"bindDN\":\"cn=admin,dc=example,dc=org\",\"bindPass\":\"admin\",\"searchBase\":\"dc=example,dc=org\",\"groupSearchBase\":\"dc=example,dc=org\""
+for base in /api/v1/sso/ldap/config /api/v1/ldap/config; do
+  anonymous GET "$base"
+  call GET "$base"
+  call PATCH "$base" '{"isActive":true}'
+  call POST "$base" '{"isActive":false}'
+  call POST "$base" "{\"isActive\":false,$ldap,\"url\":\"$(printf 'l%.0s' $(seq 1 300))\"}"
+  call POST "$base" "{\"isActive\":false,$ldap,\"clientCertificate\":\"only-half\"}"
+  call POST "$base" "{\"isActive\":false,$ldap,\"caCert\":\"not a certificate\"}"
+  call POST "$base" "{\"isActive\":false,$ldap,\"bindPass\":\"wrong\"}"
+  call POST "$base/test-connection" '{"url":"ldap://127.0.0.1:3389"}'
+  call POST "$base/test-connection" "{$ldap,\"caCert\":\"\"}"
+  call POST "$base/test-connection" "{$ldap,\"caCert\":\"\",\"bindPass\":\"wrong\"}"
+  call POST "$base/test-connection" '{"url":"ldap://no-such-host.invalid","bindDN":"cn=a","bindPass":"b","caCert":""}'
+  call POST "$base" "{\"isActive\":false,$ldap}"
+  call POST "$base" "{\"isActive\":false,$ldap}"
+  call GET "$base"
+  config=$(last '["id"]' 2>/dev/null || echo "$nobody")
+  call PATCH "$base" '{"searchFilter":"(cn={{username}})","uniqueUserAttribute":"uid"}'
+  call PATCH "$base" '{"bindPass":"wrong"}'
+  call PATCH "$base" '{"clientCertificate":"only-half"}'
+  call GET "$base"
+  call GET "$base/not-a-uuid/group-maps"
+  call GET "$base/$nobody/group-maps"
+  call GET "$base/$config/group-maps"
+  call POST "$base/$config/group-maps" '{"ldapGroupCN":"","groupSlug":"x"}'
+  call POST "$base/$config/group-maps" '{"ldapGroupCN":"admin","groupSlug":"no-such-group"}'
+  call DELETE "$base/$config/group-maps/$nobody"
+  call GET /api/v1/organization/sso-settings
+  call DELETE /api/v1/sso/ldap/config
+  call DELETE "$base"
+  call GET "$base"
+done
 
 echo "== mismatches recorded for user-federation routes"
 python3 - "$OUT/diffs.jsonl" <<'PY'

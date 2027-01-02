@@ -49,7 +49,7 @@ type (
 			AuthEnforced          *bool   `json:"authEnforced" doc:"Whether members must sign in through the organization's SAML, OIDC or LDAP configuration."`
 			GoogleSsoAuthEnforced *bool   `json:"googleSsoAuthEnforced" doc:"Whether members must sign in with Google."`
 			BypassOrgAuthEnabled  *bool   `json:"bypassOrgAuthEnabled" doc:"Whether organization admins may bypass SSO enforcement."`
-			SsoMfaTrust           *string `json:"ssoMfaTrust" validate:"omitempty,oneof=none signal always" doc:"Whether the identity provider's MFA counts as Infisical's."`
+			SsoMfaTrust           *string `json:"ssoMfaTrust" validate:"omitempty,oneof=none signal" doc:"Whether the identity provider's MFA counts as Infisical's."`
 			TrustSsoEmails        *bool   `json:"trustSsoEmails" doc:"Whether a first SAML or OIDC sign-in takes the identity provider's email as verified."`
 		}
 	}

@@ -355,10 +355,14 @@ func (h *Handler) create(ctx context.Context, req *createReq) (*sanitizedConfig,
 			{settings.UserinfoEndpoint, "userinfoEndpoint", "Userinfo endpoint is required"},
 		}
 	}
+	var missing []errutil.Issue
 	for _, endpoint := range required {
 		if *endpoint.value == "" {
-			return nil, errutil.Invalid(endpoint.message, endpoint.field)
+			missing = append(missing, errutil.Issue{Code: "custom", Message: endpoint.message, Path: []any{endpoint.field}})
 		}
+	}
+	if len(missing) > 0 {
+		return nil, &errutil.ValidationError{Issues: missing}
 	}
 
 	result, err := h.svc.CreateConfig(ctx, actor, &service.CreateInput{
