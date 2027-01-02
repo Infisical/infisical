@@ -67,7 +67,7 @@ func sealHierarchy(cipher Cipher, orgID uuid.UUID, h *models.Hierarchy) (*models
 		ServerCAIssuedAt: h.Server.IssuedAt, ServerCAExpiration: h.Server.Expiration, ServerCASerialNumber: h.Server.SerialNumber,
 		EncryptedServerCACertificate: seal(h.Server.CertificateDER), EncryptedServerCAChain: seal([]byte(h.Server.ChainPEM)),
 		EncryptedServerCAPrivateKey: seal(h.Server.PrivateKeyDER),
-		ClientCAIssuedAt: h.Client.IssuedAt, ClientCAExpiration: h.Client.Expiration, ClientCASerialNumber: h.Client.SerialNumber,
+		ClientCAIssuedAt:            h.Client.IssuedAt, ClientCAExpiration: h.Client.Expiration, ClientCASerialNumber: h.Client.SerialNumber,
 		EncryptedClientCACertificate: seal(h.Client.CertificateDER), EncryptedClientCAChain: seal([]byte(h.Client.ChainPEM)),
 		EncryptedClientCAPrivateKey: seal(h.Client.PrivateKeyDER),
 	}
@@ -365,4 +365,3 @@ func (s *Service) ValidateSessionCertificates(ctx context.Context, in SessionCer
 	}
 	return nil
 }
-
