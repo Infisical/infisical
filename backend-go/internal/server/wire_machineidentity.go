@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"github.com/infisical/api/internal/platform/httpx/route"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +12,7 @@ import (
 	mistore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -28,6 +28,7 @@ type MachineIdentity struct {
 func init() {
 	var accessTokens *mihandler.AccessTokenHandler
 	var universalAuth *mihandler.UniversalAuthHandler
+	var tokenAuth *mihandler.TokenAuthHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
 		Build: func(_ context.Context, w *Wiring) error {
@@ -42,11 +43,9 @@ func init() {
 					MaxTokenAgeSeconds:         int64(cfg.MaxMachineIdentityTokenAgeSeconds),
 					LegacyExpirationEnforcedAt: cfg.LegacyIdentityAccessTokenExpirationEnforcedAt,
 				},
-				AccessTokens: mistore.NewAccessTokenPostgres(pool),
-				Revocations:  mistore.NewRevocationPostgres(pool),
-				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) miservice.Stores {
-					return miservice.Stores{AccessTokens: mistore.NewAccessTokenPostgres(c), Revocations: mistore.NewRevocationPostgres(c)}
-				}),
+				AccessTokens:    mistore.NewAccessTokenPostgres(pool),
+				Revocations:     mistore.NewRevocationPostgres(pool),
+				Tx:              pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
 				RevocationCache: mistore.NewRevocationCache(w.Infra.KeyStore),
 				TokenUses:       mistore.NewTokenUsesCache(w.Infra.KeyStore),
 				TrustedIPs:      mistore.NewTrustedIPCache(w.Infra.KeyStore, w.Logger),
@@ -69,6 +68,7 @@ func init() {
 				Login:             login,
 			})
 			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
+			tokenAuth = newTokenAuthHandler(w, tokens, login)
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 
 			accessTokens = mihandler.NewAccessTokenHandler(tokens, mihandler.ClientCertificateHeaders{
@@ -81,6 +81,7 @@ func init() {
 			w.Router.Route("/api/v1/auth", func(r *route.Router) {
 				accessTokens.Register(r)
 				universalAuth.Register(r)
+				tokenAuth.Register(r)
 			})
 		},
 	})
