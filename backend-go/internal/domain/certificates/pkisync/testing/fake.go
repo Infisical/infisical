@@ -22,17 +22,18 @@ type LinkedCertificate struct {
 
 // FakeStore is an in-memory store.Store.
 type FakeStore struct {
-	mu    sync.Mutex
+	mu           sync.Mutex
 	syncs        map[uuid.UUID]models.Sync
 	links        []LinkedCertificate
 	certificates map[uuid.UUID]CertificateFixture
 	applications map[uuid.UUID]ApplicationFixture
+	profileSlugs map[uuid.UUID]string
 }
 
 func NewFakeStore() *FakeStore {
 	return &FakeStore{
 		syncs: map[uuid.UUID]models.Sync{}, certificates: map[uuid.UUID]CertificateFixture{},
-		applications: map[uuid.UUID]ApplicationFixture{},
+		applications: map[uuid.UUID]ApplicationFixture{}, profileSlugs: map[uuid.UUID]string{},
 	}
 }
 

@@ -17,6 +17,10 @@ type Seeder interface {
 	NewProject(t *testing.T) string
 	AddSync(t *testing.T, s models.Sync) models.Sync
 	AddCertificate(t *testing.T, project string, c LinkedCertificate)
+	// AddApplication creates an application in the project with profiles certificate profiles attached,
+	// each with the slug "<name>-profile-<n>".
+	AddApplication(t *testing.T, project, name string, profiles int) ApplicationFixture
+	AddStandaloneCertificate(t *testing.T, c CertificateFixture)
 }
 
 // NewSync returns a project-scoped sync fixture.
@@ -46,6 +50,7 @@ func NewLink(syncID uuid.UUID, commonName string, createdAt time.Time) LinkedCer
 // RunStoreContract is the behaviour every store.Store must have.
 func RunStoreContract(t *testing.T, s store.Store, seed Seeder) {
 	t.Helper()
+	runCertificateContract(t, s, seed)
 	base := time.Now().UTC().Truncate(time.Millisecond)
 
 	t.Run("FindByID returns nil for an unknown sync", func(t *testing.T) {

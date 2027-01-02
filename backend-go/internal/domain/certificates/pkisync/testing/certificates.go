@@ -29,18 +29,29 @@ type CertificateFixture struct {
 // ApplicationFixture is an application with the certificate profiles attached to it.
 type ApplicationFixture struct {
 	models.Application
-	ProfileIDs []uuid.UUID
+	ProfileIDs   []uuid.UUID
+	ProfileSlugs []string
 }
 
 func (f *FakeStore) AddApplication(a ApplicationFixture) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.applications[a.ID] = a
+	for i, id := range a.ProfileIDs {
+		if i < len(a.ProfileSlugs) {
+			f.profileSlugs[id] = a.ProfileSlugs[i]
+		}
+	}
 }
 
 func (f *FakeStore) AddStandaloneCertificate(c CertificateFixture) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if c.ProfileID != nil {
+		if slug, ok := f.profileSlugs[*c.ProfileID]; ok {
+			c.ProfileName = &slug
+		}
+	}
 	f.certificates[c.ID] = c
 }
 

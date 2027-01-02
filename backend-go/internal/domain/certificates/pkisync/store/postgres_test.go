@@ -4,8 +4,10 @@ package store_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/infisical/api/internal/domain/certificates/pkisync/models"
@@ -88,6 +90,60 @@ func (s seeder) AddCertificate(t *testing.T, project string, c pkisynctest.Linke
 		VALUES (@id, @syncId, @certificateId, NULL, @createdAt, @createdAt, @metadata)`, pgx.NamedArgs{
 		"id": c.ID, "syncId": c.SyncID, "certificateId": c.CertificateID, "createdAt": c.CreatedAt, "metadata": metadata,
 	})
+}
+
+func (s seeder) AddApplication(t *testing.T, project, name string, profiles int) pkisynctest.ApplicationFixture {
+	t.Helper()
+	app := pkisynctest.ApplicationFixture{Application: models.Application{ID: uuid.New(), ProjectID: project, Name: name}}
+	s.exec(t, `INSERT INTO pki_applications (id, "projectId", name) VALUES (@id, @projectId, @name)`,
+		pgx.NamedArgs{"id": app.ID, "projectId": project, "name": name})
+	for n := range profiles {
+		id, slug := uuid.New(), fmt.Sprintf("%s-profile-%d", name, n+1)
+		tx, err := s.db.Primary().Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The profile's certificate policy is outside what the sync store reads, so its foreign key is skipped.
+		for _, stmt := range []string{
+			`SET LOCAL session_replication_role = replica`,
+			`INSERT INTO pki_certificate_profiles (id, "projectId", "certificatePolicyId", slug, "enrollmentType")
+				VALUES (@id, @projectId, gen_random_uuid(), @slug, 'api')`,
+			`INSERT INTO pki_application_profiles ("applicationId", "profileId") VALUES (@appId, @id)`,
+		} {
+			if _, err := tx.Exec(t.Context(), stmt, pgx.NamedArgs{"id": id, "projectId": project, "slug": slug, "appId": app.ID}); err != nil {
+				_ = tx.Rollback(t.Context())
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		app.ProfileIDs = append(app.ProfileIDs, id)
+		app.ProfileSlugs = append(app.ProfileSlugs, slug)
+	}
+	return app
+}
+
+func (s seeder) AddStandaloneCertificate(t *testing.T, c pkisynctest.CertificateFixture) {
+	t.Helper()
+	friendly := c.CommonName
+	if c.FriendlyName != nil {
+		friendly = *c.FriendlyName
+	}
+	s.exec(t, `INSERT INTO certificates (id, status, "serialNumber", "friendlyName", "commonName", "altNames", "notBefore", "notAfter",
+		"projectId", "applicationId", "orderId", "profileId", "renewedByCertificateId", "deletedAt", "createdAt")
+		VALUES (@id, @status, @serial, @friendly, @cn, @altNames, @notBefore, @notAfter, @projectId, @appId, @orderId, @profileId,
+		@renewedBy, @deletedAt, @createdAt)`, pgx.NamedArgs{
+		"id": c.ID, "status": string(c.Status), "serial": c.SerialNumber, "friendly": friendly, "cn": c.CommonName,
+		"altNames": c.AltNames, "notBefore": c.NotBefore, "notAfter": c.NotAfter, "projectId": c.ProjectID,
+		"appId": c.ApplicationID, "orderId": c.OrderID, "profileId": c.ProfileID, "renewedBy": c.RenewedByCertificateID,
+		"deletedAt": c.DeletedAt, "createdAt": c.CreatedAt,
+	})
+	for _, m := range c.Metadata {
+		s.exec(t, `INSERT INTO resource_metadata (key, value, "orgId", "certificateId")
+			SELECT @key, @value, "orgId", @certificateId FROM projects WHERE id = @projectId`,
+			pgx.NamedArgs{"key": m.Key, "value": m.Value, "certificateId": c.ID, "projectId": c.ProjectID})
+	}
 }
 
 func TestPostgresStore_Contract(t *testing.T) {
