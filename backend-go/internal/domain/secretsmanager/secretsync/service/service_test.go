@@ -69,18 +69,18 @@ func (f folders) Tree(context.Context, string, string, string) ([]models.Folder,
 	return []models.Folder{f.folder}, nil
 }
 
-type connections struct{ conn models.Connection }
+type connections struct{ conn *models.Connection }
 
 func (c connections) ConnectForProject(context.Context, *auth.Identity, uuid.UUID, string, string) (models.Connection, error) {
-	return c.conn, nil
+	return *c.conn, nil
 }
 
 type jobs struct {
 	locked   bool
 	synced   []uuid.UUID
 	requeued []int
-	imports []models.ImportBehavior
-	removes []bool
+	imports  []models.ImportBehavior
+	removes  []bool
 }
 
 func (j *jobs) IsLocked(context.Context, uuid.UUID) (bool, error) { return j.locked, nil }
@@ -122,6 +122,7 @@ type env struct {
 	actor  *auth.Identity
 	conn   models.Connection
 	worker *workerFakes
+	creds  *credentials
 }
 
 func newEnv(t *testing.T, perm permission) *env {
@@ -144,6 +145,7 @@ func newEnvWithStore(t *testing.T, store *secretsynctest.FakeStore, perm permiss
 		actor:  &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		conn:   models.Connection{ID: uuid.New(), Name: "aws", App: "aws", OrgID: orgID},
 		worker: &workerFakes{},
+		creds:  &credentials{},
 	}
 	e.svc = service.New(context.Background(), slog.Default(), &service.Deps{
 		Store:       e.store,
@@ -155,7 +157,7 @@ func newEnvWithStore(t *testing.T, store *secretsynctest.FakeStore, perm permiss
 			env:    models.Environment{ID: uuid.New(), Name: "Development", Slug: "dev"},
 			folder: models.Folder{ID: uuid.New(), Path: "/"},
 		},
-		Connections: connections{e.conn},
+		Connections: connections{&e.conn},
 		Jobs:        e.jobs,
 		SecretKeys:  secretKeys{},
 		Alerts:      e.alerts,
@@ -164,7 +166,7 @@ func newEnvWithStore(t *testing.T, store *secretsynctest.FakeStore, perm permiss
 		}),
 		Locks:           &e.worker.locks,
 		ConnectionSlots: &e.worker.slots,
-		Credentials:     credentials{},
+		Credentials:     e.creds,
 		Secrets:         &e.worker.secrets,
 		SecretWriter:    &e.worker.writer,
 		Failures:        &e.worker.failures,
@@ -407,4 +409,3 @@ func TestDeleteWithoutPermissionKeepsSync(t *testing.T) {
 	assertError(t, err, 403, "")
 	assertUnchanged(t, e, before)
 }
-

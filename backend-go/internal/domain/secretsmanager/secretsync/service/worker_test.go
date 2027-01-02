@@ -100,10 +100,10 @@ func (s *slots) TryAdmit(context.Context, uuid.UUID) (bool, error) {
 
 func (s *slots) Release(context.Context, uuid.UUID) error { s.release++; return nil }
 
-type credentials struct{}
+type credentials struct{ raw json.RawMessage }
 
-func (credentials) Reveal(_ context.Context, id uuid.UUID) (provider.Connection, error) {
-	return provider.Connection{ID: id, App: "aws"}, nil
+func (c *credentials) Reveal(_ context.Context, id uuid.UUID) (provider.Connection, error) {
+	return provider.Connection{ID: id, App: "aws", Credentials: c.raw}, nil
 }
 
 type secrets struct{ list []service.SourceSecret }

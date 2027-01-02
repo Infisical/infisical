@@ -19,6 +19,7 @@ import (
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 
+	syncmodels "github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/hcvault"
@@ -40,34 +41,13 @@ const SecretSyncProviderDeps = "secretsmanager/secretsync/providers"
 const secretSyncHTTPTimeout = 30 * time.Second
 
 func init() {
-	// Destinations G-Z that port/SCOPE.md defers: their rows still list, read and delete.
-	for _, d := range []struct {
-		destination          provider.Slug
-		connection           string
-		canImport, canRemove bool
-	}{
-		{provider.HasuraCloud, "hasura-cloud", true, true},
-		{provider.Humanitec, "humanitec", false, true},
-		{provider.Jenkins, "jenkins", false, true},
-		{provider.Keeper, "keeper", true, true},
-		{provider.LaravelForge, "laravel-forge", true, true},
-		{provider.Northflank, "northflank", true, true},
-		{provider.OCIVault, "oci", true, true},
-		{provider.OctopusDeploy, "octopus-deploy", false, true},
-		{provider.Ona, "ona", false, true},
-		{provider.OVH, "ovh", true, true},
-		{provider.Portainer, "portainer", true, true},
-		{provider.Qovery, "qovery", false, true},
-		{provider.Rundeck, "rundeck", false, true},
-		{provider.Snowflake, "snowflake", false, true},
-		{provider.Spacelift, "spacelift", false, true},
-		{provider.TeamCity, "teamcity", true, true},
-		{provider.TravisCI, "travis-ci", false, true},
-		{provider.TriggerDev, "trigger-dev", false, true},
-		{provider.Windmill, "windmill", true, true},
-		{provider.Zabbix, "zabbix", true, true},
-	} {
-		provider.RegisterDeferred(d.destination, d.connection, d.canImport, d.canRemove)
+	// port/SCOPE.md's deferred destinations come from the destination table: their rows still list,
+	// read and delete, and the provider registry refuses to write or sync them.
+	for _, d := range syncmodels.Destinations() {
+		info := d.Info()
+		if info.Deferred {
+			provider.RegisterDeferred(provider.Slug(d), info.Connection, info.CanImportSecrets, info.CanRemoveSecretsOnDeletion)
+		}
 	}
 
 	RegisterDomain(Domain{
@@ -103,7 +83,27 @@ func (c secretSyncConnections) GitHubAppToken(ctx context.Context, conn provider
 		return "", "", errutil.NotFound("App connection with ID '%s' not found", conn.ID)
 	}
 	deps := Resolve[*appconnregistry.Deps](c.w, AppConnectionProviderDeps)
+	if conn.GatewayID != nil || conn.GatewayPoolID != nil {
+		tunneled := *deps
+		tunneled.HTTPClient = &http.Client{Timeout: secretSyncHTTPTimeout, Transport: gatewayRoundTripper{c, conn}}
+		deps = &tunneled
+	}
 	return appconngithub.AppSession(ctx, deps, appconnmodels.ProviderGitHub, revealed)
+}
+
+// gatewayRoundTripper sends each request through the connection's gateway to the request's own
+// host, so the GitHub App installation token is minted from the same network as the sync.
+type gatewayRoundTripper struct {
+	connections secretSyncConnections
+	connection  provider.Connection
+}
+
+func (t gatewayRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	client, err := t.connections.GatewayHTTPClient(req.Context(), t.connection, req.URL.String())
+	if err != nil {
+		return nil, err
+	}
+	return client.Transport.RoundTrip(req)
 }
 
 func (c secretSyncConnections) RefreshOAuthToken(ctx context.Context, conn provider.Connection) (string, error) {

@@ -146,6 +146,9 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkConnectionForConfig(ctx, in.Destination, config, in.ConnectionID); err != nil {
+		return nil, err
+	}
 	sync, err := models.New(models.NewInput{
 		Name: in.Name, Description: in.Description, Destination: in.Destination, IsAutoSyncEnabled: in.IsAutoSyncEnabled,
 		DestinationConfig: config, SyncOptions: options, ProjectID: in.ProjectID,
