@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	license "github.com/infisical/api/internal/domain/platform/license/models"
@@ -13,6 +14,7 @@ import (
 	webhookhandler "github.com/infisical/api/internal/domain/secretsmanager/webhook/handler"
 	webhookservice "github.com/infisical/api/internal/domain/secretsmanager/webhook/service"
 	webhookstore "github.com/infisical/api/internal/domain/secretsmanager/webhook/store"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
@@ -38,6 +40,7 @@ func init() {
 				Cipher:     projectDataKeyCipher{w.Services.Platform.KMS},
 				Projects:   projectNames{w.Infra.DB},
 				Sender:     webhookservice.HTTPSender{Client: policy.HTTPClient(webhookservice.DeliveryTimeout)},
+				AuditLog:   webhookAuditLog{db: w.Infra.DB, audit: w.Services.Platform.AuditLog},
 			})
 			Provide(w, webhookServiceName, svc)
 			handler = webhookhandler.New(svc, w.Services.Platform.AuditLog, webhookTelemetry{w})
@@ -121,5 +124,27 @@ func (t webhookTelemetry) Record(ctx context.Context, actor *auth.Identity, even
 	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
 		Name: event, DistinctID: distinctID,
 		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
+	})
+}
+
+type webhookAuditLog struct {
+	db    pg.DB
+	audit *audit.Service
+}
+
+// RecordWebhookTriggered records a platform-actor event in the organization that owns the project.
+func (a webhookAuditLog) RecordWebhookTriggered(ctx context.Context, projectID string, metadata map[string]any) error {
+	var orgID uuid.UUID
+	err := a.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = $1`, projectID).Scan(&orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errutil.NotFound("Project with ID '%s' not found", projectID)
+	}
+	if err != nil {
+		return errutil.DatabaseErr("Failed to find project").WithErrf("webhookAuditLog(%s): %w", projectID, err)
+	}
+	platform := audit.PlatformActor()
+	return a.audit.RecordOrFail(ctx, &auth.Identity{OrgID: orgID}, &audit.RecordInput{
+		ProjectID: projectID, Actor: &platform,
+		Event: audit.Event{Type: audit.EventTypeWebhookTriggered, Metadata: metadata},
 	})
 }

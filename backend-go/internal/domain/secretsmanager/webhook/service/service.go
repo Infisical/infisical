@@ -62,6 +62,7 @@ type Deps struct {
 	Cipher     Cipher
 	Projects   Projects
 	Sender     Sender
+	AuditLog   AuditLog
 	Now        func() time.Time
 }
 
