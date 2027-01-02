@@ -99,7 +99,7 @@ func parseMetadata(entries []metadataInput) ([]service.MetadataEntry, error) {
 type (
 	createIdentityReq struct {
 		Body struct {
-			Name                string          `json:"name" validate:"required" doc:"The name of the machine identity to create."`
+			Name                *string         `json:"name" validate:"required" doc:"The name of the machine identity to create."`
 			OrganizationID      string          `json:"organizationId" validate:"required" doc:"The organization ID to which the machine identity belongs."`
 			Role                *string         `json:"role" doc:"The role of the machine identity. Possible values are 'no-access', 'member', and 'admin'."`
 			HasDeleteProtection bool            `json:"hasDeleteProtection" doc:"Prevents deletion of the machine identity when enabled."`
@@ -146,11 +146,12 @@ func (h *IdentityHandler) Register(r *route.Router) {
 		RateLimit: route.IdentityCreationLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
 		Validate: func(_ context.Context, req *createIdentityReq) error {
 			body := &req.Body
-			body.Name, body.OrganizationID = strings.TrimSpace(body.Name), strings.TrimSpace(body.OrganizationID)
-			if utf8.RuneCountInString(body.Name) > 255 {
+			name := strings.TrimSpace(*body.Name)
+			body.Name, body.OrganizationID = &name, strings.TrimSpace(body.OrganizationID)
+			if utf8.RuneCountInString(name) > 255 {
 				return errutil.Invalid("String must contain at most 255 character(s)", "name")
 			}
-			if validate.ContainsLogUnsafeCharacters(body.Name) {
+			if validate.ContainsLogUnsafeCharacters(name) {
 				return errutil.Invalid(validate.LogUnsafeTextMessage, "name")
 			}
 			if body.Role != nil {
@@ -172,7 +173,7 @@ func (h *IdentityHandler) Register(r *route.Router) {
 				return nil, err
 			}
 			in := service.CreateIdentityInput{
-				OrgID: req.Body.OrganizationID, Name: req.Body.Name, Role: "no-access",
+				OrgID: req.Body.OrganizationID, Name: *req.Body.Name, Role: "no-access",
 				HasDeleteProtection: req.Body.HasDeleteProtection, Metadata: metadata,
 			}
 			if req.Body.Role != nil {

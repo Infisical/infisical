@@ -67,8 +67,7 @@ type IdentityDetails struct {
 // Create adds an identity to the actor's org with one org role.
 func (s *Identities) Create(ctx context.Context, actor *auth.Identity, in CreateIdentityInput) (*IdentityDetails, error) {
 	if in.OrgID != actor.OrgID.String() {
-		return nil, errutil.Forbidden("Your token is scoped to organization with ID %s, but this resource belongs to a different organization.", actor.OrgID).
-			WithName("PermissionDenied")
+		return nil, errutil.Forbidden("Your token is scoped to organization with ID %s, but this resource belongs to a different organization.", actor.OrgID)
 	}
 	if err := s.deps.Access.AssertOrgAccess(ctx, actor, IdentityActionCreate); err != nil {
 		return nil, err

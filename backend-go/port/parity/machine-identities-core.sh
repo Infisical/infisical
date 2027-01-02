@@ -171,4 +171,17 @@ step PATCH "$ids/$SELF_ID/status" '{"isDisabled":true}'
 TOKEN=$SELF_TOKEN
 step GET "$ids/details"
 
+# Identity create: validation, rejections, then creates on both sides (ids differ per side).
+TOKEN=$ADMIN_TOKEN
+step POST "$ids" '{}'
+step POST "$ids" "{\"name\":\"\",\"organizationId\":\"$ORG_ID\"}"
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\",\"role\":\"\"}"
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$MISSING\"}"
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\",\"role\":\"no-such-role\"}"
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\",\"metadata\":[{\"key\":\" \",\"value\":\"v\"}]}"
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\"}"
+step POST "$ids" "{\"name\":\" parity-created-full \",\"organizationId\":\"$ORG_ID\",\"role\":\"admin\",\"hasDeleteProtection\":true,\"isDisabled\":true,\"metadata\":[{\"key\":\" team \",\"value\":\"infra\"}]}"
+TOKEN=
+step POST "$ids" "{\"name\":\"parity-created\",\"organizationId\":\"$ORG_ID\"}"
+
 curl -s "$PROXY/__shadow/summary"
