@@ -29,17 +29,19 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
-	manyIn   *service.CreateManyInput
-	many     []service.Created
-	updateIn *service.UpdateInput
-	updated  *service.Updated
-	deleteIn *service.DeleteInput
-	deleted  *service.Deleted
-	listIn   *service.ListInput
-	getIn    *service.GetInput
-	err      error
-	secret   *service.ProcessedSecret
-	createIn *service.CreateInput
+	updateManyIn *service.UpdateManyInput
+	updatedMany  []service.UpdatedMany
+	manyIn       *service.CreateManyInput
+	many         []service.Created
+	updateIn     *service.UpdateInput
+	updated      *service.Updated
+	deleteIn     *service.DeleteInput
+	deleted      *service.Deleted
+	listIn       *service.ListInput
+	getIn        *service.GetInput
+	err          error
+	secret       *service.ProcessedSecret
+	createIn     *service.CreateInput
 }
 
 func (f *fakeSecrets) Update(_ context.Context, _ *auth.Identity, in *service.UpdateInput) (*service.Updated, error) {
@@ -56,6 +58,14 @@ func (f *fakeSecrets) CreateMany(_ context.Context, _ *auth.Identity, in *servic
 		return nil, f.err
 	}
 	return f.many, nil
+}
+
+func (f *fakeSecrets) UpdateMany(_ context.Context, _ *auth.Identity, in *service.UpdateManyInput) ([]service.UpdatedMany, error) {
+	f.updateManyIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.updatedMany, nil
 }
 
 func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
@@ -261,7 +271,7 @@ func TestGet_ServiceErrorIsNotAudited(t *testing.T) {
 func TestUnportedRoutesAnswer501(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPatch, "/api/v4/secrets/batch"},
+		{http.MethodDelete, "/api/v4/secrets/batch"},
 		{http.MethodGet, "/api/v4/secrets/id/abc"},
 		{http.MethodPost, "/api/v3/secrets/batch"},
 	} {
@@ -399,4 +409,34 @@ func TestCreateMany_BatchSizeLimits(t *testing.T) {
 		assert.Nil(t, h.secrets.manyIn)
 		assert.Empty(t, h.recorder.entries)
 	}
+}
+
+func TestUpdateManyV4_SortsKeysAndSplitsAudits(t *testing.T) {
+	h := newHarness(t)
+	h.secrets.updatedMany = []service.UpdatedMany{
+		{Secret: models.Record{ID: uuid.New(), Version: 2, Type: models.TypeShared, Key: "A"}, SecretPath: "/", Value: "a"},
+		{Secret: models.Record{ID: uuid.New(), Version: 1, Type: models.TypeShared, Key: "B"}, SecretPath: "/", Value: "b"},
+	}
+	status, out := h.send(t, http.MethodPatch, "/api/v4/secrets/batch",
+		`{"projectId":"`+projectID+`","environment":"dev","mode":"upsert","secrets":[{"secretKey":"B","secretValue":"b"},{"secretKey":"A","secretPath":"/x/"}]}`)
+	require.Equal(t, http.StatusOK, status, out)
+	in := h.secrets.updateManyIn
+	assert.Equal(t, service.UpdateModeUpsert, in.Mode)
+	require.Len(t, in.Secrets, 2)
+	assert.Equal(t, "A", in.Secrets[0].SecretName)
+	assert.Equal(t, "/x", *in.Secrets[0].SecretPath)
+	assert.Nil(t, in.Secrets[0].SecretValue)
+	assert.Len(t, out["secrets"], 2)
+	require.Len(t, h.recorder.entries, 2)
+	assert.Equal(t, audit.EventTypeUpdateSecrets, h.recorder.entries[0].kind)
+	assert.Equal(t, audit.EventTypeCreateSecrets, h.recorder.entries[1].kind)
+}
+
+func TestUpdateMany_RejectsBadModeWithoutCallingService(t *testing.T) {
+	h := newHarness(t)
+	status, _ := h.send(t, http.MethodPatch, "/api/v3/secrets/batch/raw",
+		`{"workspaceId":"`+projectID+`","environment":"dev","mode":"merge","secrets":[{"secretKey":"A"}]}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.Nil(t, h.secrets.updateManyIn)
+	assert.Empty(t, h.recorder.entries)
 }
