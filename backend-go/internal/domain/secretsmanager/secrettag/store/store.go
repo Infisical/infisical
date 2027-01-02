@@ -21,6 +21,7 @@ type Store interface {
 	// ListByProject returns tags ordered by creation time, oldest first.
 	ListByProject(ctx context.Context, projectID string) ([]*models.Tag, error)
 	CountByProject(ctx context.Context, projectID string) (int, error)
-	Update(ctx context.Context, id uuid.UUID, patch models.Patch) (*models.Tag, error)
+	// Save writes the tag's slug and color and returns it as stored.
+	Save(ctx context.Context, tag *models.Tag) (*models.Tag, error)
 	Delete(ctx context.Context, id uuid.UUID) (*models.Tag, error)
 }
