@@ -102,9 +102,13 @@ type Config struct {
 	RedisReadReplicas                       string
 
 	// Encryption
-	EncryptionKey     string
-	RootEncryptionKey string
-	FipsEnabled       bool
+	// EncryptionKey and RootEncryptionKey are relabelled (see relabelEncryptionKey); the env* fields keep
+	// what the environment set.
+	EncryptionKey        string
+	RootEncryptionKey    string
+	envEncryptionKey     string
+	envRootEncryptionKey string
+	FipsEnabled          bool
 
 	// Auth
 	AuthSecret              string

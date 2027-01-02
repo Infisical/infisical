@@ -341,8 +341,9 @@ func loadLimitMode(r *reader, key string) LimitMode {
 }
 
 func loadEncryptionAndAuth(r *reader, cfg *Config) {
-	cfg.EncryptionKey = r.str("ENCRYPTION_KEY", "")
-	cfg.RootEncryptionKey = r.str("ROOT_ENCRYPTION_KEY", "")
+	cfg.envEncryptionKey = r.str("ENCRYPTION_KEY", "")
+	cfg.envRootEncryptionKey = r.str("ROOT_ENCRYPTION_KEY", "")
+	cfg.relabelEncryptionKey(false)
 	cfg.KMSRootKeyRetentionDays = r.intRange("KMS_ROOT_KEY_RETENTION_DAYS", 7, 1, 90)
 
 	// BCRYPT_SALT_ROUND is z.number() in env.ts, which no environment string satisfies.
