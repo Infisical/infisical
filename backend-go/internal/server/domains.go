@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"github.com/go-chi/chi/v5"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/runmode"
 	"github.com/infisical/api/internal/server/api"
 )
 
@@ -33,6 +35,11 @@ type Domain struct {
 	Name  string
 	Build func(ctx context.Context, w *Wiring) error
 	Mount func(w *Wiring)
+	// Start runs after every Build and Mount: background work (workers, crons,
+	// timers) that needs the other domains wired first begins here.
+	Start func(ctx context.Context, w *Wiring) error
+	// Stop runs on shutdown, after the HTTP server stopped accepting requests.
+	Stop func(ctx context.Context)
 }
 
 var domains []Domain
@@ -60,6 +67,15 @@ func Resolve[T any](w *Wiring, name string) T {
 	return svc
 }
 
+// stopDomains runs every domain's Stop, in reverse registration order.
+func stopDomains(ctx context.Context) {
+	for i := len(domains) - 1; i >= 0; i-- {
+		if domains[i].Stop != nil {
+			domains[i].Stop(ctx)
+		}
+	}
+}
+
 func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*route.Spec, error) {
 	spec := route.NewSpec()
 	w := &Wiring{
@@ -75,9 +91,22 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 			return nil, err
 		}
 	}
+	// A worker-only process serves the status probes but none of the product API.
+	modes, err := runmode.Parse(os.Getenv(runmode.EnvVar))
+	if err != nil {
+		return nil, err
+	}
 	for _, d := range domains {
-		if d.Mount != nil {
+		if d.Mount != nil && modes.API {
 			d.Mount(w)
+		}
+	}
+	for _, d := range domains {
+		if d.Start == nil {
+			continue
+		}
+		if err := d.Start(ctx, w); err != nil {
+			return nil, err
 		}
 	}
 	mux.Get("/api/docs/json", spec.Handler())

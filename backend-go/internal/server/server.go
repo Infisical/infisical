@@ -79,6 +79,7 @@ func (s *Server) Listen(ctx context.Context, addr string, wg *sync.WaitGroup, er
 		if err := srv.Shutdown(shutdownCtx); err != nil {
 			s.logger.ErrorContext(ctx, "HTTP server shutdown error", slog.Any("error", err))
 		}
+		stopDomains(shutdownCtx)
 	})
 }
 
