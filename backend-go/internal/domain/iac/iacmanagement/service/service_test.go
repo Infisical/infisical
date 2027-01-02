@@ -68,6 +68,23 @@ func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) {
 	r.reported = append(r.reported, run.ID())
 }
 
+// reversingCiphers stands in for the project data key: its cipher text is the plain text reversed.
+type reversingCiphers struct{}
+
+func (reversingCiphers) ProjectCipher(context.Context, string) (service.Cipher, error) { return reversingCiphers{}, nil }
+
+func (reversingCiphers) Encrypt(plain []byte) ([]byte, error) { return reversed(plain), nil }
+
+func (reversingCiphers) Decrypt(blob []byte) ([]byte, error) { return reversed(blob), nil }
+
+func reversed(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		out[len(b)-1-i] = c
+	}
+	return out
+}
+
 type env struct {
 	fake *iactest.Fake
 	svc  func(grants) *service.Service
@@ -87,6 +104,7 @@ func newEnv(t *testing.T) *env {
 				Tx:         pgtx.NewInMemoryRunner(fake.Stores(), fake.Snapshot),
 				Permission: fakePermission{grants: g},
 				Reporter:   &nopReporter{},
+				Ciphers:    reversingCiphers{},
 				Now:        func() time.Time { return now },
 			})
 		},
