@@ -178,6 +178,9 @@ type CreateInput struct {
 }
 
 func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateInput) (*models.Revealed, error) {
+	if err := registry.WriteError(in.App); err != nil {
+		return nil, err
+	}
 	route, err := models.NewGatewayRoute(in.GatewayID, in.GatewayPoolID)
 	if err != nil {
 		return nil, err
@@ -447,6 +450,9 @@ type UpdateInput struct {
 }
 
 func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.Provider, in *UpdateInput, projectScope string) (*models.Revealed, error) {
+	if err := registry.WriteError(app); err != nil {
+		return nil, err
+	}
 	if err := in.Route.AssertSingleTarget(); err != nil {
 		return nil, err
 	}
@@ -466,6 +472,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 		return nil, err
 	}
 	if err := connection.AssertProvider(app); err != nil {
+		return nil, err
+	}
+	if err := registry.WriteError(connection.Provider()); err != nil {
 		return nil, err
 	}
 

@@ -111,6 +111,9 @@ func completeSchedule(change *models.RotationScheduleChange) (models.RotationSch
 }
 
 func (s *Service) RotateCredentials(ctx context.Context, actor *auth.Identity, app models.Provider, connectionID uuid.UUID, projectScope string) (*models.Revealed, error) {
+	if err := registry.WriteError(app); err != nil {
+		return nil, err
+	}
 	connection, err := s.getVisible(ctx, actor, connectionID, projectScope)
 	if err != nil {
 		return nil, err
@@ -119,6 +122,9 @@ func (s *Service) RotateCredentials(ctx context.Context, actor *auth.Identity, a
 		return nil, err
 	}
 	if err := s.assert(ctx, actor, ActionRotateCredentials, connection, nil); err != nil {
+		return nil, err
+	}
+	if err := registry.WriteError(connection.Provider()); err != nil {
 		return nil, err
 	}
 
@@ -239,7 +245,7 @@ func (s *Service) runRotation(ctx context.Context, job *rotationJob, jobID strin
 	if err != nil || connection == nil {
 		return err
 	}
-	if (!job.Manual && !connection.IsAutoRotationEnabled()) || rotation.IsStale(job.QueuedAt) {
+	if registry.WriteError(connection.Provider()) != nil || (!job.Manual && !connection.IsAutoRotationEnabled()) || rotation.IsStale(job.QueuedAt) {
 		return nil
 	}
 	provider, err := s.rotationProvider(rec.Strategy, connection)

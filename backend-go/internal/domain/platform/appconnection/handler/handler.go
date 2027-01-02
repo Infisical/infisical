@@ -237,6 +237,9 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 		Method: http.MethodPost, Path: "/", OperationID: "create" + op + "AppConnection", Tags: tags,
 		Description: "Create " + article(appName) + " " + appName + " Connection.", RateLimit: route.WriteLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *createReq) (*connectionRes, error) {
+			if err := definition.WriteError(); err != nil {
+				return nil, err
+			}
 			in, err := parseCreate(&req.Body, definition)
 			if err != nil {
 				return nil, err
@@ -270,6 +273,9 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 		Method: http.MethodPatch, Path: "/{connectionId}", OperationID: "update" + op + "AppConnection", Tags: tags,
 		Description: "Update the specified " + appName + " Connection.", RateLimit: route.WriteLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *updateReq) (*connectionRes, error) {
+			if err := definition.WriteError(); err != nil {
+				return nil, err
+			}
 			in, err := parseUpdate(&req.Body, definition)
 			if err != nil {
 				return nil, err

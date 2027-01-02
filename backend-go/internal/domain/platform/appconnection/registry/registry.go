@@ -45,7 +45,8 @@ type Method struct {
 
 // Definition is everything the framework needs to know about one provider.
 type Definition struct {
-	App models.Provider
+	App      models.Provider
+	deferred bool
 	// OptionName is the name the options list shows when it differs from the provider's display name.
 	OptionName string
 	Methods    []Method
@@ -153,6 +154,34 @@ func Get(app models.Provider) (*Definition, bool) {
 	defer mu.RUnlock()
 	d, ok := definitions[app]
 	return d, ok
+}
+
+// RegisterDeferred exposes the shared routes without enabling writes to a deferred provider.
+func RegisterDeferred(app models.Provider, methods ...Method) {
+	mu.Lock()
+	defer mu.Unlock()
+	if !app.IsKnown() {
+		panic(fmt.Sprintf("appconnection registry: unknown provider %q", app))
+	}
+	d := Definition{App: app, Methods: methods}
+	if existing := definitions[app]; existing != nil {
+		d = *existing
+	}
+	d.deferred = true
+	d.Routes = nil
+	definitions[app] = &d
+}
+
+func (d *Definition) WriteError() error {
+	if d != nil && d.deferred {
+		return errutil.BadRequest("%s is not supported in this version", d.App.Name())
+	}
+	return nil
+}
+
+func WriteError(app models.Provider) error {
+	d, _ := Get(app)
+	return d.WriteError()
 }
 
 // All returns every registered provider, sorted by slug.

@@ -17,7 +17,10 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/digitalocean"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/fireworks"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/flyio"
 	"github.com/infisical/api/internal/domain/platform/appconnection/providers/rotationazure"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/service"
@@ -277,6 +280,32 @@ func TestRegister_GenericConnections(t *testing.T) {
 	require.Contains(t, body, `"message":"Not allowed to read app connections"`)
 	require.Len(t, f.logs, 1)
 	require.Zero(t, f.store.Len())
+}
+
+func TestRegister_DeferredProvider(t *testing.T) {
+	registry.RegisterDeferred(models.ProviderBuildkite, registry.Method{Method: "api-token"})
+	f := newRouteFixture(t, nil)
+	id := f.seed(t, models.ProviderBuildkite, `{"apiToken":"fixture"}`)
+	root := "/buildkite"
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPost, root, `{}`},
+		{http.MethodPatch, root + "/" + id, `{"name":"changed"}`},
+		{http.MethodPost, root + "/" + id + "/rotate-credentials", ""},
+	} {
+		body := f.request(t, req.method, req.path, req.body, auth.AuthModeJWT, http.StatusBadRequest)
+		require.Contains(t, body, `"error":"BadRequest"`)
+		require.Contains(t, body, "Buildkite is not supported in this version")
+		require.Equal(t, route.WriteLimit, f.bucket)
+	}
+	require.Empty(t, f.logs)
+	require.Empty(t, f.telemetry)
+	for _, path := range []string{root, root + "/" + id, root + "/connection-name/seed-buildkite"} {
+		body := f.request(t, http.MethodGet, path, "", auth.AuthModeJWT, http.StatusOK)
+		require.Contains(t, body, "seed-buildkite")
+		require.NotContains(t, body, "fixture")
+	}
+	f.request(t, http.MethodDelete, root+"/"+id, "", auth.AuthModeJWT, http.StatusOK)
+	require.JSONEq(t, `{"appConnections":[]}`, f.request(t, http.MethodGet, root, "", auth.AuthModeJWT, http.StatusOK))
 }
 
 func TestRegister_ProviderCRUDTelemetry(t *testing.T) {
