@@ -1,0 +1,244 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	dshandler "github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/handler"
+	dsmodels "github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/models"
+	dsproviders "github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/providers"
+	dsservice "github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/service"
+	dsstore "github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/store"
+	auditlog "github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
+	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
+	"github.com/infisical/api/internal/services/kms"
+)
+
+const dynamicSecretProviderTimeout = 30 * time.Second
+
+func init() {
+	var (
+		handler *dshandler.Handler
+		svc     *dsservice.Service
+	)
+	RegisterDomain(Domain{
+		Name: "secretsmanager/dynamicsecret",
+		Build: func(ctx context.Context, w *Wiring) error {
+			cfg := w.Infra.Config
+			httpClient := URLEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).HTTPClient(dynamicSecretProviderTimeout)
+			registry := dsproviders.NewRegistry(map[dsmodels.ProviderType]dsproviders.Provider{
+				dsmodels.ProviderTotp:   dsproviders.Totp{},
+				dsmodels.ProviderGithub: dsproviders.Github{HTTP: httpClient},
+				dsmodels.ProviderSSH:    dsproviders.SSH{},
+			})
+			svc = dsservice.New(ctx, w.Logger, &dsservice.Deps{
+				Store: dsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) dsservice.Stores {
+					return dsservice.Stores{DynamicSecrets: dsstore.NewPostgres(c)}
+				}),
+				Projects:      dsProjects{w.Infra.DB},
+				Folders:       dsFolders{w.Infra.DB},
+				Permissions:   dsPermission{w.Services.Platform.Permission},
+				License:       dsLicense{w},
+				Cipher:        dsCipher{w.Services.Platform.KMS},
+				Providers:     registry,
+				Revocations:   dsservice.RevocationQueue{Jobs: w.Infra.Queue, DevelopmentMode: cfg.IsDevelopmentMode},
+				Actors:        dsActors{w.Infra.DB},
+				MaxLeaseLimit: cfg.MaxLeaseLimit,
+				Now:           time.Now,
+			})
+			Provide(w, "secretsmanager/dynamicsecret", svc)
+			handler = dshandler.New(svc, dsAudit{w.Services.Platform.AuditLog})
+			return nil
+		},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/dynamic-secrets", handler.Register)
+		},
+		Start: func(_ context.Context, w *Wiring) error {
+			return w.Infra.Queue.StartWorker(queue.QueueDynamicSecretRevocation, svc.HandleRevocationJob, queue.WorkerOptions{})
+		},
+	})
+}
+
+type dsAudit struct{ audit *auditlog.Service }
+
+func (a dsAudit) Record(ctx context.Context, actor *auth.Identity, projectID string, event auditlog.Event) {
+	a.audit.Record(ctx, actor, &auditlog.RecordInput{ProjectID: projectID, Event: event})
+}
+
+// TODO(port): projects — read projects through the project service once it is on the new layout.
+type dsProjects struct{ db pg.DB }
+
+func (p dsProjects) FindBySlug(ctx context.Context, orgID, slug string) (*dsservice.Project, error) {
+	var found dsservice.Project
+	err := p.db.Replica().QueryRow(ctx, `SELECT id, name, "orgId" FROM projects WHERE slug = @slug AND "orgId" = @orgId`,
+		pgx.NamedArgs{"slug": slug, "orgId": orgID}).Scan(&found.ID, &found.Name, &found.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("dsProjects.FindBySlug: %w", err)
+	}
+	return &found, nil
+}
+
+// TODO(port): secret-folder — use the folder service once it is on the new layout.
+type dsFolders struct{ db pg.DB }
+
+func (f dsFolders) FindByPath(ctx context.Context, projectID, environment, secretPath string) (*dsservice.Folder, error) {
+	var folderID uuid.UUID
+	err := f.db.Replica().QueryRow(ctx, `
+		SELECT f.id FROM secret_folders f
+		JOIN project_environments e ON e.id = f."envId"
+		WHERE e."projectId" = @projectId AND e.slug = @environment
+		  AND f."parentId" IS NULL AND f."isReserved" = false`,
+		pgx.NamedArgs{"projectId": projectID, "environment": environment}).Scan(&folderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder").WithErrf("dsFolders.FindByPath: %w", err)
+	}
+	for _, segment := range strings.Split(strings.Trim(secretPath, "/"), "/") {
+		if segment == "" {
+			continue
+		}
+		err := f.db.Replica().QueryRow(ctx,
+			`SELECT id FROM secret_folders WHERE "parentId" = @parentId AND name = @name AND "isReserved" = false`,
+			pgx.NamedArgs{"parentId": folderID, "name": segment}).Scan(&folderID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, errutil.DatabaseErr("Failed to find folder").WithErrf("dsFolders.FindByPath: %w", err)
+		}
+	}
+	path := "/" + strings.Trim(secretPath, "/")
+	return &dsservice.Folder{ID: folderID, ProjectID: projectID, Environment: environment, Path: path}, nil
+}
+
+func (f dsFolders) FindByID(ctx context.Context, folderID uuid.UUID) (*dsservice.Folder, error) {
+	var (
+		folder dsservice.Folder
+		path   *string
+	)
+	err := f.db.Replica().QueryRow(ctx, `
+		WITH RECURSIVE up AS (
+			SELECT f.id, f."parentId", f.name, 0 AS depth FROM secret_folders f WHERE f.id = @folderId
+			UNION ALL
+			SELECT p.id, p."parentId", p.name, up.depth + 1 FROM secret_folders p JOIN up ON p.id = up."parentId"
+		)
+		SELECT e."projectId", e.slug,
+			'/' || COALESCE((SELECT string_agg(name, '/' ORDER BY depth DESC) FROM up WHERE "parentId" IS NOT NULL), '')
+		FROM secret_folders f JOIN project_environments e ON e.id = f."envId" WHERE f.id = @folderId`,
+		pgx.NamedArgs{"folderId": folderID}).Scan(&folder.ProjectID, &folder.Environment, &path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder").WithErrf("dsFolders.FindByID: %w", err)
+	}
+	folder.ID = folderID
+	if path != nil {
+		folder.Path = *path
+	}
+	return &folder, nil
+}
+
+type dsPermission struct{ permission *permission.Service }
+
+func (p dsPermission) ProjectAbility(ctx context.Context, actor *auth.Identity, projectID string) (dsservice.Ability, error) {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeSecretManager,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return dsAbility{result.Permission.Rules}, nil
+}
+
+type dsAbility struct{ rules *casl.Ability }
+
+func dynamicSecretFields(environment, secretPath string, metadata []dsmodels.MetadataEntry) map[string]any {
+	fields := map[string]any{"environment": environment, "secretPath": secretPath}
+	if metadata != nil {
+		entries := make([]map[string]any, len(metadata))
+		for i, m := range metadata {
+			entries[i] = map[string]any{"key": m.Key, "value": m.Value}
+		}
+		fields["metadata"] = entries
+	}
+	return fields
+}
+
+func (a dsAbility) Assert(action dsservice.Action, environment, secretPath string, metadata []dsmodels.MetadataEntry) error {
+	return a.rules.Assert(string(action), project.SubDynamicSecrets, dynamicSecretFields(environment, secretPath, metadata))
+}
+
+func (a dsAbility) Can(action dsservice.Action, environment, secretPath string, metadata []dsmodels.MetadataEntry) bool {
+	return a.rules.Can(string(action), project.SubDynamicSecrets, dynamicSecretFields(environment, secretPath, metadata))
+}
+
+type dsLicense struct{ w *Wiring }
+
+func (l dsLicense) HasDynamicSecrets(ctx context.Context, orgID string) bool {
+	return Resolve[*licenseservice.Service](l.w, licenseServiceName).GetPlan(ctx, orgID).Has(licensemodels.FeatureDynamicSecret)
+}
+
+type dsCipher struct{ kms *kms.Service }
+
+func (c dsCipher) Encrypt(ctx context.Context, projectID string, plain []byte) ([]byte, error) {
+	pair, err := c.kms.CreateCipherPairWithProjectDataKey(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Encrypt(plain)
+}
+
+func (c dsCipher) Decrypt(ctx context.Context, projectID string, cipherText []byte) ([]byte, error) {
+	pair, err := c.kms.CreateCipherPairWithProjectDataKey(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Decrypt(cipherText)
+}
+
+// TODO(port): users, identities — read names through their services once they are on the new layout.
+type dsActors struct{ db pg.DB }
+
+func (a dsActors) Name(ctx context.Context, actor *auth.Identity) (string, error) {
+	var query string
+	switch actor.Actor {
+	case auth.ActorTypeUser:
+		query = `SELECT username FROM users WHERE id = @id`
+	case auth.ActorTypeIdentity:
+		query = `SELECT name FROM identities WHERE id = @id`
+	default:
+		return "", nil
+	}
+	var name string
+	err := a.db.Replica().QueryRow(ctx, query, pgx.NamedArgs{"id": actor.ActorID}).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to find actor").WithErrf("dsActors.Name: %w", err)
+	}
+	return name, nil
+}
