@@ -5,8 +5,6 @@ package store_test
 import (
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	identityauthtest "github.com/infisical/api/internal/domain/platform/identityauth/testing"
 	"github.com/infisical/api/internal/platform/pg"
@@ -14,12 +12,12 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func newIdentity(db pg.DB) func(t *testing.T) uuid.UUID {
-	return func(t *testing.T) uuid.UUID {
+func newIdentity(db pg.DB) func(t *testing.T) string {
+	return func(t *testing.T) string {
 		t.Helper()
-		var id uuid.UUID
+		var id string
 		if err := db.Primary().QueryRow(t.Context(),
-			`INSERT INTO identities (name, "orgId") VALUES ('contract', $1) RETURNING id`, pgtest.NewOrg(t, db)).Scan(&id); err != nil {
+			`INSERT INTO identities (name, "orgId") VALUES ('contract', $1) RETURNING id::text`, pgtest.NewOrg(t, db)).Scan(&id); err != nil {
 			t.Fatalf("insert identity: %v", err)
 		}
 		return id
