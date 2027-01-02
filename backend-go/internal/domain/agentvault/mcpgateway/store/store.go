@@ -34,6 +34,7 @@ type Store interface {
 	FindByName(ctx context.Context, projectID, name string) (*models.Gateway, error)
 	// FindProjectUsingPublicURL names the project of another MCP gateway in the org at publicURL, "" when none is.
 	FindProjectUsingPublicURL(ctx context.Context, orgID, publicURL string, excludeID *uuid.UUID) (string, error)
+	// CountByProject counts self-hosted gateways: the managed one is not counted against the cap.
 	CountByProject(ctx context.Context, projectID string) (int, error)
 	List(ctx context.Context, filter ListFilter) ([]*models.Gateway, int, error)
 	// EnsureManaged creates the project's managed MCP gateway when it has none, reporting whether it did.

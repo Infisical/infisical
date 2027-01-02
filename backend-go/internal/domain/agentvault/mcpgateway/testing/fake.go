@@ -124,7 +124,7 @@ func (f *FakeStore) CountByProject(_ context.Context, projectID string) (int, er
 	defer f.mu.Unlock()
 	n := 0
 	for _, rec := range f.rows {
-		if rec.ProjectID == projectID {
+		if rec.ProjectID == projectID && rec.Hosting == proxymodels.HostingSelfHosted {
 			n++
 		}
 	}

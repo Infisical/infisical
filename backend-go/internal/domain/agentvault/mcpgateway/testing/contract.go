@@ -122,7 +122,7 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T,
 		if err != nil || total != 1 || list[0].Name() != "a-first" {
 			t.Fatalf("list without managed: %v %d %+v", err, total, list)
 		}
-		if n, err := s.CountByProject(ctx, p.ID); err != nil || n != 2 {
+		if n, err := s.CountByProject(ctx, p.ID); err != nil || n != 1 {
 			t.Fatalf("count: %d %v", n, err)
 		}
 	})

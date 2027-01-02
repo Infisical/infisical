@@ -129,7 +129,7 @@ func (s *postgres) FindProjectUsingPublicURL(ctx context.Context, orgID, publicU
 // CountByProject runs on the writer: it guards a create under the project's lock.
 func (s *postgres) CountByProject(ctx context.Context, projectID string) (int, error) {
 	var n int
-	err := s.conn.Writer().QueryRow(ctx, `SELECT count(*) FROM agent_vault_proxies WHERE "projectId" = @projectId AND type = 'mcp-gateway'`,
+	err := s.conn.Writer().QueryRow(ctx, `SELECT count(*) FROM agent_vault_proxies WHERE "projectId" = @projectId AND type = 'mcp-gateway' AND hosting = 'self-hosted'`,
 		pgx.NamedArgs{"projectId": projectID}).Scan(&n)
 	if err != nil {
 		return 0, dbErr("mcpgateway.CountByProject", err)
