@@ -73,8 +73,11 @@ type Route[Req, Res any] struct {
 	Summary     string
 	Description string
 	Tags        []string
-	Hidden      bool // excluded from the OpenAPI document (schema.hide in Fastify)
-	Deprecated  bool
+	// Hidden keeps the route out of the published OpenAPI document. A Fastify
+	// route is hidden unless its schema says `hide: false`, so set this on every
+	// route whose TS schema does not.
+	Hidden     bool
+	Deprecated bool
 
 	Auth      AuthSpec
 	RateLimit RateLimit
@@ -93,6 +96,9 @@ type Hooks struct {
 	// Auth returns the middleware enforcing spec. Required if any route is not public.
 	Auth func(spec AuthSpec) func(http.Handler) http.Handler
 	// RateLimit returns the middleware for a bucket; nil disables rate limiting.
+	// A bucket runs after authentication, because its limit and key may depend on
+	// the actor. Routes without a bucket get the NoLimit middleware (the global
+	// per-IP limit) before authentication.
 	RateLimit func(limit RateLimit) func(http.Handler) http.Handler
 	// WriteError renders err in the Infisical error format.
 	WriteError func(w http.ResponseWriter, r *http.Request, err error)
@@ -176,8 +182,9 @@ func Register[Req, Res any](r *Router, rt Route[Req, Res]) {
 	})
 
 	mws := make([]func(http.Handler) http.Handler, 0, len(rt.Middleware)+2)
-	if rt.RateLimit != NoLimit && r.hooks.RateLimit != nil {
-		mws = append(mws, r.hooks.RateLimit(rt.RateLimit))
+	limited := r.hooks.RateLimit != nil
+	if limited && rt.RateLimit == NoLimit {
+		mws = append(mws, r.hooks.RateLimit(NoLimit))
 	}
 	if len(rt.Auth.Modes) > 0 {
 		if r.hooks.Auth == nil {
@@ -185,13 +192,16 @@ func Register[Req, Res any](r *Router, rt Route[Req, Res]) {
 		}
 		mws = append(mws, r.hooks.Auth(rt.Auth))
 	}
+	if limited && rt.RateLimit != NoLimit {
+		mws = append(mws, r.hooks.RateLimit(rt.RateLimit))
+	}
 	mws = append(mws, rt.Middleware...)
 	for i := len(mws) - 1; i >= 0; i-- {
 		h = mws[i](h)
 	}
 	r.mux.Method(rt.Method, rt.Path, h)
 
-	r.spec.add(operation{
+	r.spec.add(&operation{
 		method: rt.Method, path: r.prefix + rt.Path, id: rt.OperationID, summary: rt.Summary,
 		description: rt.Description, tags: rt.Tags, hidden: rt.Hidden, deprecated: rt.Deprecated,
 		auth: rt.Auth, status: status, req: reflect.TypeFor[Req](), res: reflect.TypeFor[Res](),

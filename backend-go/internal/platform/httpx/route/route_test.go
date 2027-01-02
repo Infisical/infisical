@@ -91,14 +91,13 @@ func newRouter(t *testing.T) (*route.Router, http.Handler) {
 	return r, mux
 }
 
-func do(h http.Handler, method, url, body string, hdr map[string]string) (int, map[string]any) {
-	req := httptest.NewRequest(method, url, strings.NewReader(body))
+func do(h http.Handler, method, url, body string, hdr map[string]string) (status int, out map[string]any) {
+	req := httptest.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }
@@ -166,6 +165,44 @@ func TestRegister_ScimBodyAndNoContent(t *testing.T) {
 	code, out := do(h, "DELETE", "/api/v1/projects/noop", "", nil)
 	if code != 204 || out != nil {
 		t.Fatalf("got %d %v", code, out)
+	}
+}
+
+func TestRegister_FormBody(t *testing.T) {
+	_, h := newRouter(t)
+	form := map[string]string{"Authorization": "x", "Content-Type": "application/x-www-form-urlencoded"}
+	code, out := do(h, "POST", "/api/v1/projects/p1/tags", `slug=ok&color=%23fff`, form)
+	if code != 200 {
+		t.Fatalf("urlencoded body rejected: %d %v", code, out)
+	}
+	code, out = do(h, "POST", "/api/v1/projects/p1/tags", `color=red`, form)
+	if code != 422 || out["error"] != "ValidationFailure" {
+		t.Fatalf("form without the required field: got %d %v", code, out)
+	}
+}
+
+func TestSpec_DocumentsDefaultErrorResponses(t *testing.T) {
+	r, _ := newRouter(t)
+	raw, _ := json.Marshal(r.Spec().Document())
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Paths) == 0 {
+		t.Fatal("no paths documented")
+	}
+	for path, item := range doc.Paths {
+		for method, op := range item {
+			for _, status := range []string{"400", "401", "403", "404", "422", "500"} {
+				if _, ok := op.Responses[status]; !ok {
+					t.Errorf("%s %s does not document %s", method, path, status)
+				}
+			}
+		}
 	}
 }
 

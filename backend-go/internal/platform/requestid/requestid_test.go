@@ -44,20 +44,24 @@ func TestMiddleware_GeneratesPrefixedID(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody))
 
-	headerID := rec.Header().Get(Header)
-	assert.Equal(t, ctxID, headerID)
-	assert.Regexp(t, "^req-eu-[a-z0-9]{14}$", headerID)
+	assert.Regexp(t, "^req-eu-[A-Za-z0-9]{14}$", ctxID)
+	assert.Empty(t, rec.Header().Get("X-Request-Id"))
 }
 
-func TestMiddleware_HonorsInboundHeader(t *testing.T) {
+func TestMiddleware_IgnoresClientSentID(t *testing.T) {
 	t.Parallel()
 
-	handler := Middleware("req-")(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+	var ctxID string
+	handler := Middleware("req-")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctxID = FromContext(r.Context())
+	}))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
-	req.Header.Set(Header, "req-us-abc123def45678")
+	req.Header.Set("X-Request-Id", "req-chosenbyclient")
+	req.Header.Set("Request-Id", "req-chosenbyclient")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	assert.Equal(t, "req-us-abc123def45678", rec.Header().Get(Header))
+	assert.Regexp(t, "^req-[A-Za-z0-9]{14}$", ctxID)
+	assert.Empty(t, rec.Header().Get("X-Request-Id"))
 }

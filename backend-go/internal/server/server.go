@@ -2,16 +2,21 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/otel"
 
 	"github.com/infisical/api/internal/platform/config"
-	"github.com/infisical/api/internal/platform/httpx/middleware"
+	"github.com/infisical/api/internal/platform/httpx"
+	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/server/api"
 )
@@ -22,11 +27,43 @@ type Server struct {
 	config   *config.Config
 	logger   *slog.Logger
 	router   http.Handler
+
+	trustedProxies []netip.Prefix
+	writeError     func(http.ResponseWriter, *http.Request, error)
+	// forwardWrites is set on a secondary instance.
+	forwardWrites func(http.Handler) http.Handler
 }
 
 // NewServer creates a new HTTP server with chi routing.
 func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) (*Server, error) {
+	trustedProxies, err := middlewares.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")) // TODO(port): config
+	if err != nil {
+		return nil, err
+	}
+
+	writeError := httpx.NewErrorWriter(logger).Write
+	var forwardWrites func(http.Handler) http.Handler
+	if cfg.InfisicalPrimaryInstanceURL != "" {
+		if forwardWrites, err = middlewares.ForwardWritesToPrimary(logger, cfg.InfisicalPrimaryInstanceURL, writeError); err != nil {
+			return nil, err
+		}
+		logger.InfoContext(ctx, "Infisical primary instance is configured: "+cfg.InfisicalPrimaryInstanceURL)
+	}
+
 	router := chi.NewRouter()
+	router.NotFound(middlewares.NotFound)
+	router.MethodNotAllowed(middlewares.NotFound)
+	if cfg.OTELTelemetryCollectionEnabled {
+		// TODO(port): license-telemetry. The instruments record on the global
+		// MeterProvider, which exports nothing until the telemetry unit installs the SDK one.
+		// TODO(port): config. OTEL_DROP_HIGH_CARDINALITY_METERS is not in config.Config yet.
+		dropHighCardinality := os.Getenv("OTEL_DROP_HIGH_CARDINALITY_METERS") == "true"
+		recorder, err := middlewares.NewOTelRequestRecorder(otel.GetMeterProvider(), dropHighCardinality)
+		if err != nil {
+			return nil, fmt.Errorf("create API metrics instruments: %w", err)
+		}
+		router.Use(middlewares.APIMetrics(recorder, nil))
+	}
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
@@ -45,6 +82,10 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		config:   cfg,
 		logger:   logger,
 		router:   handler,
+
+		trustedProxies: trustedProxies,
+		writeError:     writeError,
+		forwardWrites:  forwardWrites,
 	}, nil
 }
 
@@ -52,13 +93,23 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 func (s *Server) Listen(ctx context.Context, addr string, wg *sync.WaitGroup, errc chan error) {
 	handler := s.router
 
-	// Middleware stack (applied in reverse order - last wraps first)
-	// Inner middlewares (closest to handler) first, outer middlewares last
-	handler = requestLogger(handler, s.logger)
+	// Applied innermost first; a request passes through them bottom to top. The
+	// order follows the hook registration order of backend/src/server/app.ts.
 	handler = chimw.StripSlashes(handler)
-	handler = middlewares.Timeout(100 * time.Second)(handler) // Match Node.js connectionTimeout
-	handler = middlewares.CORS(s.buildCORSConfig())(handler)
+	if s.forwardWrites != nil {
+		handler = s.forwardWrites(handler)
+	}
+	handler = middlewares.Timeout(100 * time.Second)(handler)
+	handler = middlewares.RequestMemoizer(handler)
+	if s.config.MaintenanceMode {
+		handler = middlewares.MaintenanceMode(s.writeError)(handler)
+	}
 	handler = middlewares.SecurityHeaders(handler)
+	handler = middlewares.CORS(s.buildCORSConfig())(handler)
+	handler = middlewares.ETag(handler)
+	handler = middlewares.ResponsePolicyHeaders(handler)
+	handler = middlewares.RealIP(s.trustedProxies)(handler)
+	handler = requestLogger(handler, s.logger)
 	handler = middlewares.Recoverer(s.logger)(handler)
 	handler = requestid.Middleware(requestid.OriginPrefix(s.config.InfisicalCloud, s.config.InternalRegion))(handler)
 
@@ -112,27 +163,17 @@ func requestLogger(next http.Handler, logger *slog.Logger) http.Handler {
 	})
 }
 
-// buildCORSConfig creates CORS config from server configuration.
-// Matches the Node.js @fastify/cors configuration.
+// buildCORSConfig mirrors the @fastify/cors options of backend/src/server/app.ts.
 func (s *Server) buildCORSConfig() *middlewares.CORSConfig {
 	cfg := &middlewares.CORSConfig{
-		AllowCredentials: true,
+		SiteURL:        s.config.SiteURL,
+		AllowedHeaders: s.config.ParsedCORSAllowedHeaders,
 	}
-
-	// Both are JSON arrays in the environment, parsed by the config package.
-	cfg.AllowedHeaders = append(cfg.AllowedHeaders, s.config.ParsedCORSAllowedHeaders...)
-	cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.ParsedCORSAllowedOrigins...)
-
-	// Add site URL to allowed origins
-	if s.config.SiteURL != "" {
-		cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.SiteURL)
+	if len(s.config.ParsedCORSAllowedOrigins) > 0 {
+		cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.ParsedCORSAllowedOrigins...)
+		if s.config.SiteURL != "" {
+			cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.SiteURL)
+		}
 	}
-
-	// If no origins configured, allow all (matches Node.js behavior)
-	if len(cfg.AllowedOrigins) == 0 {
-		cfg.AllowedOrigins = []string{"*"}
-		cfg.AllowCredentials = false // Can't use credentials with wildcard
-	}
-
 	return cfg
 }

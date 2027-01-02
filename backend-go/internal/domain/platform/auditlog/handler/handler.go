@@ -14,14 +14,8 @@ import (
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
-)
-
-// The rate-limit buckets of rateLimiter.ts that only these routes use.
-const (
-	auditLogCountLimit  route.RateLimit = "auditLogCount"
-	auditLogExportLimit route.RateLimit = "auditLogExport"
-	aiPromptLimit       route.RateLimit = "aiPrompt"
 )
 
 // Recorder writes the audit log of reading audit logs.
@@ -342,7 +336,7 @@ func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 	route.Register(r, route.Route[countReq, countRes]{
 		Method: http.MethodGet, Path: prefix + "/audit-logs/count", OperationID: "countOrganizationAuditLogs",
 		Description: "Count audit logs for an organization that match the same filters as the export. The count stops at 10,000.",
-		Tags:        []string{"Audit Logs"}, RateLimit: auditLogCountLimit, Auth: readAuth,
+		Tags:        []string{"Audit Logs"}, RateLimit: ratelimit.AuditLogCountLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *countReq) (*countRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
@@ -363,7 +357,7 @@ func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 	route.Register(r, route.Route[exportReq, exportRes]{
 		Method: http.MethodGet, Path: prefix + "/audit-logs/export", OperationID: "exportOrganizationAuditLogs",
 		Description: "Export the newest audit logs matching the filters as a JSON or CSV file. The file stops at 10,000 logs.",
-		Tags:        []string{"Audit Logs"}, RateLimit: auditLogExportLimit, Auth: readAuth,
+		Tags:        []string{"Audit Logs"}, RateLimit: ratelimit.AuditLogExportLimit, Auth: readAuth,
 		Validate: validateExport, Handler: h.export,
 	})
 	route.Register(r, route.Route[route.Empty, storageStatusRes]{
@@ -375,7 +369,7 @@ func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 	// TODO(port): ai - the AI filter needs the organization's AI model, which is not ported.
 	route.Register(r, route.Route[route.Empty, route.Empty]{
 		Method: http.MethodPost, Path: prefix + "/audit-logs/generate-filter", OperationID: "generateOrganizationAuditLogFilter",
-		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: aiPromptLimit, Auth: route.Auth(auth.AuthModeJWT),
+		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: ratelimit.AiPromptLimit, Auth: route.Auth(auth.AuthModeJWT),
 		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
 			return nil, notImplemented("Generating an audit log filter")
 		},

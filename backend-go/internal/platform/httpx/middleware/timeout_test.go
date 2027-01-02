@@ -78,7 +78,6 @@ func TestTimeout_IncludesRequestID(t *testing.T) {
 	wrapped := requestid.Middleware("req-")(timeoutMiddleware(handler))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/test", http.NoBody)
-	req.Header.Set(requestid.Header, "test-request-123")
 	rec := httptest.NewRecorder()
 
 	wrapped.ServeHTTP(rec, req)
@@ -86,7 +85,7 @@ func TestTimeout_IncludesRequestID(t *testing.T) {
 	var resp errorResponse
 	err := json.Unmarshal(rec.Body.Bytes(), &resp)
 	require.NoError(t, err)
-	assert.Equal(t, "test-request-123", resp.ReqID)
+	assert.Regexp(t, "^req-[A-Za-z0-9]{14}$", resp.ReqID)
 }
 
 func TestTimeout_HandlerWritesBeforeTimeout_NoDoubleWrite(t *testing.T) {

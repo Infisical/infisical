@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -113,12 +114,33 @@ func (p *bindPlan) bind(r *http.Request, w http.ResponseWriter, maxBody int64, d
 	return decodeBody(r, w, maxBody, dst.FieldByIndex(p.body).Addr().Interface())
 }
 
-// decodeBody accepts application/json and application/scim+json, and treats an
-// empty body as {} the way the Fastify content-type parser in app.ts does.
+// formToJSON renders an urlencoded body as the object @fastify/formbody
+// produces: a key sent once is a string, a repeated key an array of strings.
+func formToJSON(raw []byte) ([]byte, error) {
+	values, err := url.ParseQuery(string(raw))
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]any, len(values))
+	for key, vals := range values {
+		if len(vals) == 1 {
+			object[key] = vals[0]
+		} else {
+			object[key] = vals
+		}
+	}
+	return json.Marshal(object)
+}
+
+// decodeBody accepts application/json, application/scim+json and
+// application/x-www-form-urlencoded, and treats an empty body as {} the way
+// the Fastify content-type parsers in app.ts do.
 func decodeBody(r *http.Request, w http.ResponseWriter, maxBody int64, dst any) error {
+	isForm := false
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		mt, _, err := mime.ParseMediaType(ct)
-		if err != nil || (mt != "application/json" && mt != "application/scim+json" && !strings.HasSuffix(mt, "+json")) {
+		isForm = err == nil && mt == "application/x-www-form-urlencoded"
+		if err != nil || (!isForm && mt != "application/json" && mt != "application/scim+json" && !strings.HasSuffix(mt, "+json")) {
 			return errutil.UnsupportedMediaType("Unsupported Media Type: %s", ct)
 		}
 	}
@@ -130,7 +152,12 @@ func decodeBody(r *http.Request, w http.ResponseWriter, maxBody int64, dst any) 
 		}
 		return errutil.BadRequest("Failed to read request body").WithErr(err)
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
+	if isForm {
+		if raw, err = formToJSON(raw); err != nil {
+			return errutil.BadRequest("Body is not a valid urlencoded form").WithErr(err)
+		}
+	}
+	if strings.TrimSpace(string(raw)) == "" {
 		raw = []byte("{}")
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
@@ -151,7 +178,11 @@ func setValue(v reflect.Value, vals []string) error {
 		return setValue(v.Elem(), vals)
 	}
 	if v.CanAddr() && v.Addr().Type().Implements(textUnmarshaler) {
-		return v.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(vals[0]))
+		unmarshaler, ok := v.Addr().Interface().(encoding.TextUnmarshaler)
+		if !ok {
+			return fmt.Errorf("%s does not implement encoding.TextUnmarshaler", v.Type())
+		}
+		return unmarshaler.UnmarshalText([]byte(vals[0]))
 	}
 	if v.Kind() == reflect.Slice && v.Type().Elem().Kind() != reflect.Uint8 {
 		var parts []string

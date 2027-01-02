@@ -2,96 +2,87 @@ package middlewares
 
 import (
 	"net/http"
-	"strconv"
+	"slices"
 	"strings"
 )
 
-// CORSConfig holds configuration for the CORS middleware.
+// CORSConfig mirrors the @fastify/cors options app.ts passes. Credentials are always allowed.
 type CORSConfig struct {
-	// AllowedOrigins is a list of origins that are allowed.
-	// Use "*" to allow all origins (not recommended for production with credentials).
+	// AllowedOrigins is CORS_ALLOWED_ORIGINS plus SITE_URL. Only used when non-empty.
 	AllowedOrigins []string
-
-	// AllowedMethods is a list of allowed HTTP methods.
-	// Defaults to GET, POST, PUT, PATCH, DELETE, OPTIONS if empty.
-	AllowedMethods []string
-
-	// AllowedHeaders is a list of allowed request headers.
-	// Defaults to common headers if empty.
+	// SiteURL is sent as the allowed origin on every response when AllowedOrigins is empty.
+	// With both empty, the request's own origin is reflected.
+	SiteURL string
+	// AllowedHeaders is CORS_ALLOWED_HEADERS. When empty a preflight reflects the headers it asks for.
 	AllowedHeaders []string
-
-	// AllowCredentials indicates whether credentials (cookies, auth headers) are allowed.
-	AllowCredentials bool
-
-	// MaxAge is the max age (in seconds) for preflight cache.
-	// Defaults to 86400 (24 hours) if 0.
-	MaxAge int
 }
 
-// CORS returns middleware that handles Cross-Origin Resource Sharing.
-func CORS(cfg *CORSConfig) func(http.Handler) http.Handler {
-	if len(cfg.AllowedMethods) == 0 {
-		cfg.AllowedMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
-	}
-	if len(cfg.AllowedHeaders) == 0 {
-		cfg.AllowedHeaders = []string{
-			"Accept",
-			"Authorization",
-			"Content-Type",
-			"X-Request-Id",
-			"X-Requested-With",
+// @fastify/cors 11 default.
+const corsAllowedMethods = "GET,HEAD,POST"
+
+func addVary(h http.Header, value string) {
+	for _, existing := range h.Values("Vary") {
+		for _, field := range strings.Split(existing, ",") {
+			if strings.EqualFold(strings.TrimSpace(field), value) {
+				return
+			}
 		}
 	}
-	if cfg.MaxAge == 0 {
-		cfg.MaxAge = 86400
-	}
+	h.Add("Vary", value)
+}
 
-	methodsStr := strings.Join(cfg.AllowedMethods, ", ")
-	headersStr := strings.Join(cfg.AllowedHeaders, ", ")
-	maxAgeStr := strconv.Itoa(cfg.MaxAge)
-
-	allowAll := len(cfg.AllowedOrigins) == 1 && cfg.AllowedOrigins[0] == "*"
-	originsSet := make(map[string]struct{}, len(cfg.AllowedOrigins))
-	for _, o := range cfg.AllowedOrigins {
-		originsSet[o] = struct{}{}
+// CORS ports the @fastify/cors behavior of the TS server, including its strict
+// preflight: an OPTIONS request without Origin and Access-Control-Request-Method is a 400.
+func CORS(cfg *CORSConfig) func(http.Handler) http.Handler {
+	allowAny := slices.Contains(cfg.AllowedOrigins, "*")
+	fixedOrigin := ""
+	switch {
+	case allowAny:
+		fixedOrigin = "*"
+	case len(cfg.AllowedOrigins) == 0:
+		fixedOrigin = cfg.SiteURL
 	}
+	allowedHeaders := strings.Join(cfg.AllowedHeaders, ", ")
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			origin := r.Header.Get("Origin")
 			h := w.Header()
+			origin := r.Header.Get("Origin")
 
-			// Check if origin is allowed
-			if origin != "" {
-				allowed := allowAll
-				if !allowed {
-					_, allowed = originsSet[origin]
-				}
-
-				if allowed {
-					if allowAll && !cfg.AllowCredentials {
-						h.Set("Access-Control-Allow-Origin", "*")
-					} else {
-						h.Set("Access-Control-Allow-Origin", origin)
-						h.Add("Vary", "Origin")
-					}
-
-					if cfg.AllowCredentials {
-						h.Set("Access-Control-Allow-Credentials", "true")
-					}
+			switch {
+			case fixedOrigin != "":
+				h.Set("Access-Control-Allow-Origin", fixedOrigin)
+			default:
+				addVary(h, "Origin")
+				reflect := len(cfg.AllowedOrigins) == 0 || slices.Contains(cfg.AllowedOrigins, origin)
+				if origin != "" && reflect {
+					h.Set("Access-Control-Allow-Origin", origin)
 				}
 			}
+			h.Set("Access-Control-Allow-Credentials", "true")
 
-			// Handle preflight
-			if r.Method == http.MethodOptions {
-				h.Set("Access-Control-Allow-Methods", methodsStr)
-				h.Set("Access-Control-Allow-Headers", headersStr)
-				h.Set("Access-Control-Max-Age", maxAgeStr)
-				w.WriteHeader(http.StatusNoContent)
+			if r.Method != http.MethodOptions {
+				next.ServeHTTP(w, r)
 				return
 			}
 
-			next.ServeHTTP(w, r)
+			if origin == "" || r.Header.Get("Access-Control-Request-Method") == "" {
+				h.Set("Content-Type", "text/plain")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte("Invalid Preflight Request"))
+				return
+			}
+			h.Set("Access-Control-Allow-Methods", corsAllowedMethods)
+			if allowedHeaders != "" {
+				h.Set("Access-Control-Allow-Headers", allowedHeaders)
+			} else {
+				addVary(h, "Access-Control-Request-Headers")
+				if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
+					h.Set("Access-Control-Allow-Headers", requested)
+				}
+			}
+			h.Set("Content-Length", "0")
+			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 }

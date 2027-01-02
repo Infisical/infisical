@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isLongLived(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			ctx, cancel := context.WithTimeout(r.Context(), duration)
 			defer cancel()
 
@@ -52,6 +57,11 @@ func Timeout(duration time.Duration) func(http.Handler) http.Handler {
 			}
 		})
 	}
+}
+
+// isLongLived reports WebSocket upgrades and server-sent event streams, which outlive any request deadline.
+func isLongLived(r *http.Request) bool {
+	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || strings.Contains(r.Header.Get("Accept"), "text/event-stream")
 }
 
 // timeoutWriter wraps http.ResponseWriter to track if headers were written.

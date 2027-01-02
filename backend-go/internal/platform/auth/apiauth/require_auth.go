@@ -7,9 +7,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/reqctx"
 )
 
 // AuthMode identifies which authentication mechanisms are allowed for a route.
@@ -145,6 +148,7 @@ func (a *ApiAuthenticator) RequireAuth(opts ...AuthOption) func(http.Handler) ht
 			identity.UserAgentType = httpInfo.UserAgentType
 
 			ctx = auth.WithIdentity(ctx, identity)
+			recordMetricLabels(ctx, identity)
 
 			// Handle assume privilege for JWT auth
 			if cfg.assumePrivilege && identity.AuthMode == auth.AuthModeJWT {
@@ -240,5 +244,19 @@ func mapClassifiedMode(mode auth.AuthMode) (AuthMode, bool) {
 		return ServiceTokenAuth, true
 	default:
 		return 0, false
+	}
+}
+
+// recordMetricLabels hands the API metrics middleware the caller it cannot see
+// from outside this one (requestContext OrgId/OrgName/UserAuthInfo/IdentityAuthInfo in the TS backend).
+func recordMetricLabels(ctx context.Context, identity *auth.Identity) {
+	if identity.OrgID != uuid.Nil {
+		reqctx.RecordOrg(ctx, identity.OrgID.String(), identity.OrgName)
+	}
+	if info := identity.UserAuthInfo; info != nil {
+		reqctx.RecordUser(ctx, info.UserID.String(), info.Email)
+	}
+	if info := identity.IdentityAuthInfo; info != nil {
+		reqctx.RecordIdentity(ctx, info.IdentityID.String(), info.IdentityName, string(info.AuthMethod))
 	}
 }

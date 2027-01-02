@@ -7,11 +7,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/infisical/api/internal/ee/services/ratelimit"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
+	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
+	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/httpx/swaggerui"
 	"github.com/infisical/api/internal/server/api"
 )
 
@@ -62,9 +64,13 @@ func Resolve[T any](w *Wiring, name string) T {
 
 func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*route.Spec, error) {
 	spec := route.NewSpec()
+	spec.Full = isOpenAPIFullSpec(infra.Config.NodeEnv)
+	spec.DocumentHiddenRoutes = infra.Config.IsDevelopmentMode
+	limiter := newRateLimiter(logger, infra)
+	mux.NotFound(limiter.Global(http.HandlerFunc(middlewares.NotFound)).ServeHTTP)
 	w := &Wiring{
 		Logger: logger, Infra: infra, Services: svc,
-		Router: route.NewRouter(mux, newRouteHooks(logger, svc.Platform), spec),
+		Router: route.NewRouter(mux, newRouteHooks(logger, svc.Platform, limiter), spec),
 		shared: map[string]any{},
 	}
 	for _, d := range domains {
@@ -80,28 +86,14 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 			d.Mount(w)
 		}
 	}
-	mux.Get("/api/docs/json", spec.Handler())
+	spec.Mount(mux, httpx.NewErrorWriter(logger).Write)
+	if err := swaggerui.Mount(mux, "/api/docs"); err != nil {
+		return nil, err
+	}
 	return spec, nil
 }
 
-var (
-	rateLimitPresets = map[route.RateLimit]ratelimit.Preset{
-		route.ReadLimit:             ratelimit.PresetRead,
-		route.WriteLimit:            ratelimit.PresetWrite,
-		route.SecretsLimit:          ratelimit.PresetSecrets,
-		route.AuthLimit:             ratelimit.PresetAuth,
-		route.MfaLimit:              ratelimit.PresetMfa,
-		route.PublicEndpointLimit:   ratelimit.PresetPublicEndpoint,
-		route.InviteUserLimit:       ratelimit.PresetInviteUser,
-		route.IdentityCreationLimit: ratelimit.PresetIdentityCreation,
-		route.ProjectCreationLimit:  ratelimit.PresetProjectCreation,
-		"auditLogCount":             ratelimit.PresetAuditLogCount,
-		"auditLogExport":            ratelimit.PresetAuditLogExport,
-		"aiPrompt":                  ratelimit.PresetAiPrompt,
-	}
-)
-
-func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
+func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices, limiter *ratelimit.Limiter) *route.Hooks {
 	writeError := httpx.NewErrorWriter(logger).Write
 	if platform.AuditLog != nil {
 		writeError = auditlog.WithPermissionDeniedAudit(platform.AuditLog, writeError)
@@ -112,13 +104,7 @@ func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.H
 				SkipOrgSsoCheck: spec.SkipOrgSsoCheck, SkipOrgBlocklistCheck: spec.SkipOrgBlocklistCheck,
 			})
 		},
-		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
-			preset, ok := rateLimitPresets[limit]
-			if !ok {
-				panic("server: no rate limit preset for " + string(limit))
-			}
-			return platform.RateLimit.Middleware(preset)
-		},
+		RateLimit:  rateLimitHook(limiter),
 		WriteError: writeError,
 	}
 }

@@ -13,9 +13,6 @@ const (
 	PresetInviteUser
 	PresetIdentityCreation
 	PresetProjectCreation
-	PresetAuditLogCount
-	PresetAuditLogExport
-	PresetAiPrompt
 )
 
 // Limits holds rate limits for a request.
@@ -33,7 +30,7 @@ type Limits struct {
 
 // DefaultLimits are the instance-wide defaults (matching Node.js).
 var DefaultLimits = Limits{
-	ReadLimit:             600,
+	ReadLimit:             60,
 	WriteLimit:            200,
 	SecretsLimit:          60,
 	AuthRateLimit:         60,
@@ -44,12 +41,8 @@ var DefaultLimits = Limits{
 	ProjectCreationLimit:  30,
 }
 
-// Limits no plan changes (rateLimiter.ts).
-const (
-	auditLogCountLimit  = 10
-	auditLogExportLimit = 5
-	aiPromptLimit       = 20
-)
+// globalLimit is the per-IP baseline of globalRateLimiterCfg in the TS backend.
+const globalLimit = 600
 
 // Get returns the limit value for a given preset.
 func (l Limits) Get(preset Preset) int {
@@ -72,12 +65,6 @@ func (l Limits) Get(preset Preset) int {
 		return l.IdentityCreationLimit
 	case PresetProjectCreation:
 		return l.ProjectCreationLimit
-	case PresetAuditLogCount:
-		return auditLogCountLimit
-	case PresetAuditLogExport:
-		return auditLogExportLimit
-	case PresetAiPrompt:
-		return aiPromptLimit
 	default:
 		return DefaultLimits.ReadLimit
 	}
