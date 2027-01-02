@@ -16,6 +16,7 @@ import (
 	requesthandler "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/handler"
 	requestservice "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/service"
 	requeststore "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/store"
+	policyservice "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -73,6 +74,17 @@ type accessRequestChecker struct{ ability *gocasl.Ability }
 
 func (c accessRequestChecker) CanReadApprovalRequests() bool {
 	return gocasl.Can(c.ability, project.ApprovalRequestActionRead, project.ApprovalRequestsSubject{})
+}
+
+func (c accessRequestChecker) AssertReadApprovalRequests() error {
+	if !c.CanReadApprovalRequests() {
+		return errutil.Forbidden("You are not allowed to %s on %s", "read", project.SubApprovalRequests).WithName("PermissionDenied")
+	}
+	return nil
+}
+
+func (c accessRequestChecker) AssertEditSecretApproval() error {
+	return secretApprovalChecker{ability: c.ability}.Assert(policyservice.ActionEdit)
 }
 
 func (c accessRequestChecker) CanManageMemberPrivileges(userEmail string) bool {
@@ -163,4 +175,30 @@ type accessRequestGroups struct{ groups approvalUserGroups }
 
 func (g accessRequestGroups) ActorGroupIDs(ctx context.Context, actor *auth.Identity) ([]string, error) {
 	return g.groups.UserGroupIDs(ctx, actor, nil)
+}
+
+func (d accessRequestDelegated) approvals() *approvalsservice.Service {
+	return Resolve[*approvalsservice.Service](d.w, "platform/approvals")
+}
+
+func (d accessRequestDelegated) IsDelegated(ctx context.Context, requestID string) (bool, error) {
+	found, err := d.approvals().FindDelegatedRequest(ctx, requestID)
+	return found != nil, err
+}
+
+func (d accessRequestDelegated) Retry(ctx context.Context, requestID string) (*requestservice.DelegatedPolicy, error) {
+	_, policy, err := d.approvals().RetryDelegatedDispatch(ctx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	return &requestservice.DelegatedPolicy{PolicyID: policy.PolicyID(), Type: string(policy.Type())}, nil
+}
+
+func (d accessRequestDelegated) Cancel(ctx context.Context, requestID string) (*requestservice.Cancelled, error) {
+	request, err := d.approvals().CancelDelegatedRequest(ctx, requestID)
+	if err != nil || request == nil {
+		return nil, err
+	}
+	rec := request.Record()
+	return &requestservice.Cancelled{Status: string(rec.Status), UpdatedAt: rec.UpdatedAt}, nil
 }

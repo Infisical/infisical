@@ -32,6 +32,8 @@ type Checker interface {
 	CanReadApprovalRequests() bool
 	// CanManageMemberPrivileges reports Member AssignAdditionalPrivileges or the legacy GrantPrivileges on the user.
 	CanManageMemberPrivileges(userEmail string) bool
+	AssertReadApprovalRequests() error
+	AssertEditSecretApproval() error
 }
 
 type Permissions interface {
@@ -75,6 +77,21 @@ type DelegatedStatus struct {
 
 type Delegated interface {
 	ListRequests(ctx context.Context, requestIDs []string) ([]DelegatedStatus, error)
+	IsDelegated(ctx context.Context, requestID string) (bool, error)
+	// Retry dispatches a failed delegated request again and returns its delegated policy.
+	Retry(ctx context.Context, requestID string) (*DelegatedPolicy, error)
+	// Cancel closes a pending delegated request, returning nil when it was no longer pending.
+	Cancel(ctx context.Context, requestID string) (*Cancelled, error)
+}
+
+type DelegatedPolicy struct {
+	PolicyID string
+	Type     string
+}
+
+type Cancelled struct {
+	Status    string
+	UpdatedAt time.Time
 }
 
 type Deps struct {

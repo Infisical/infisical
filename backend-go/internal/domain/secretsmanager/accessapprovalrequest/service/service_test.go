@@ -34,6 +34,20 @@ type checker struct {
 
 func (c checker) CanReadApprovalRequests() bool { return c.readAll }
 
+func (c checker) AssertReadApprovalRequests() error {
+	if !c.readAll {
+		return errutil.Forbidden("read")
+	}
+	return nil
+}
+
+func (c checker) AssertEditSecretApproval() error {
+	if !c.readAll {
+		return errutil.Forbidden("edit")
+	}
+	return nil
+}
+
 func (c checker) CanManageMemberPrivileges(userEmail string) bool {
 	return c.manageMemberFor != "" && c.manageMemberFor == userEmail
 }
@@ -79,23 +93,47 @@ func (e environments) ListForProject(context.Context, string) ([]service.Environ
 	return e.list, nil
 }
 
-type delegated struct{ list []service.DelegatedStatus }
+type delegated struct {
+	list         []service.DelegatedStatus
+	delegatedIDs map[string]bool
+	retried      []string
+	cancelled    []string
+	pending      bool
+}
 
-func (d delegated) ListRequests(context.Context, []string) ([]service.DelegatedStatus, error) {
+func (d *delegated) ListRequests(context.Context, []string) ([]service.DelegatedStatus, error) {
 	return d.list, nil
 }
 
+func (d *delegated) IsDelegated(_ context.Context, id string) (bool, error) {
+	return d.delegatedIDs[id], nil
+}
+
+func (d *delegated) Retry(_ context.Context, id string) (*service.DelegatedPolicy, error) {
+	d.retried = append(d.retried, id)
+	return &service.DelegatedPolicy{PolicyID: "delegated-policy", Type: "servicenow"}, nil
+}
+
+func (d *delegated) Cancel(_ context.Context, id string) (*service.Cancelled, error) {
+	if !d.pending {
+		return nil, nil
+	}
+	d.cancelled = append(d.cancelled, id)
+	return &service.Cancelled{Status: "cancelled", UpdatedAt: time.Unix(0, 0)}, nil
+}
+
 type fixture struct {
-	svc      *service.Service
-	store    *accessapprovalrequesttest.FakeStore
-	actor    *auth.Identity
-	policy   *policymodels.Policy
-	checker  *checker
-	project  *service.Project
-	approver string
-	member   string
-	groupID  string
-	now      time.Time
+	svc       *service.Service
+	store     *accessapprovalrequesttest.FakeStore
+	actor     *auth.Identity
+	policy    *policymodels.Policy
+	checker   *checker
+	delegated *delegated
+	project   *service.Project
+	approver  string
+	member    string
+	groupID   string
+	now       time.Time
 }
 
 func payload(env, path string) json.RawMessage {
@@ -121,10 +159,11 @@ func newFixture(t *testing.T, readAll bool) *fixture {
 	f.store.AddGroupMember(models.GroupMember{GroupID: f.groupID, UserID: f.member})
 	f.store.AddOrgMembership(f.project.OrgID, models.OrgMembership{UserID: f.approver, IsActive: true})
 	f.checker = &checker{readAll: readAll}
+	f.delegated = &delegated{delegatedIDs: map[string]bool{}}
 	f.svc = service.New(context.Background(), slog.Default(), &service.Deps{Store: f.store, Projects: projects{f.project},
 		Permissions: permissions{f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
 		Environments: environments{[]service.Environment{{ID: "env-prod", Slug: "prod", Name: "Prod"}}},
-		Delegated:    delegated{}, Groups: groups{}, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
+		Delegated:    f.delegated, Groups: groups{}, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
 	return f
 }
 
@@ -301,4 +340,55 @@ func TestRevoke_Rejections(t *testing.T) {
 	}
 	_, err = f.svc.Revoke(context.Background(), f.actor, r.ID)
 	assertErr(t, err, 400, "Only approved requests can be revoked")
+}
+
+func TestRetryDelegatedDispatch(t *testing.T) {
+	f := newFixture(t, false)
+	policyID := f.policy.ID().String()
+	own := f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", 0)
+	out, err := f.svc.RetryDelegatedDispatch(context.Background(), f.actor, own.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *out.Request.PolicyID != "delegated-policy" || out.DelegatedApprovalType != "servicenow" || out.PolicyName != "pol" ||
+		out.Environment != "dev" || out.SecretPath != "/app" || out.ProjectID != f.project.ID {
+		t.Fatalf("got %+v", out)
+	}
+
+	other := f.seed(f.member, &policyID, "pending", "dev", time.Minute)
+	_, err = f.svc.RetryDelegatedDispatch(context.Background(), f.actor, other.ID)
+	assertErr(t, err, 403, "read")
+	if len(f.delegated.retried) != 1 {
+		t.Fatalf("retried another user's request without permission: %v", f.delegated.retried)
+	}
+}
+
+func TestCancelDelegatedDispatch(t *testing.T) {
+	f := newFixture(t, false)
+	policyID := f.policy.ID().String()
+	own := f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", 0)
+
+	_, err := f.svc.CancelDelegatedDispatch(context.Background(), f.actor, own.ID)
+	assertErr(t, err, 400, "Access request with ID '"+own.ID+"' is not reviewed in an external approval system. Reject it instead.")
+
+	f.delegated.delegatedIDs[own.ID] = true
+	_, err = f.svc.CancelDelegatedDispatch(context.Background(), f.actor, own.ID)
+	assertErr(t, err, 400, "Only pending requests can be cancelled")
+
+	f.delegated.pending = true
+	other := f.seed(f.member, &policyID, "pending", "dev", time.Minute)
+	f.delegated.delegatedIDs[other.ID] = true
+	_, err = f.svc.CancelDelegatedDispatch(context.Background(), f.actor, other.ID)
+	assertErr(t, err, 403, "edit")
+	if len(f.delegated.cancelled) != 0 {
+		t.Fatalf("cancelled without permission: %v", f.delegated.cancelled)
+	}
+
+	out, err := f.svc.CancelDelegatedDispatch(context.Background(), f.actor, own.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Request.Status != models.StatusRejected || !out.Request.UpdatedAt.Equal(time.Unix(0, 0)) || out.PolicyName != "pol" {
+		t.Fatalf("got %+v", out.Request)
+	}
 }

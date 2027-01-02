@@ -208,6 +208,10 @@ type approvalRes struct {
 	Approval Approval `json:"approval"`
 }
 
+type delegatedReq struct {
+	RequestID string `path:"requestId" validate:"uuid"`
+}
+
 type requestIDReq struct {
 	RequestID string `path:"requestId"`
 }
@@ -233,13 +237,15 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPost, Path: "/{requestId}/revoke", OperationID: "revokeAccessApprovalRequest",
 		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Handler: notPorted[requestIDReq, route.Empty]("Revoke access approval request"),
 	})
-	route.Register(r, route.Route[requestIDReq, route.Empty]{
-		Method: http.MethodPost, Path: "/{requestId}/retry-delegated-dispatch", OperationID: "retryAccessApprovalRequestDelegatedDispatch",
-		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT), Handler: notPorted[requestIDReq, route.Empty]("Retry access approval request delegated dispatch"),
+	route.Register(r, route.Route[delegatedReq, requestRes]{
+		Method: http.MethodPost, Path: "/{requestId}/retry-delegated-dispatch",
+		OperationID: "retryAccessApprovalRequestDelegatedDispatch",
+		RateLimit:   route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT), Handler: h.retry,
 	})
-	route.Register(r, route.Route[requestIDReq, route.Empty]{
-		Method: http.MethodPost, Path: "/{requestId}/cancel-delegated-dispatch", OperationID: "cancelAccessApprovalRequest",
-		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT), Handler: notPorted[requestIDReq, route.Empty]("Cancel access approval request delegated dispatch"),
+	route.Register(r, route.Route[delegatedReq, requestRes]{
+		Method: http.MethodPost, Path: "/{requestId}/cancel-delegated-dispatch",
+		OperationID: "cancelAccessApprovalRequest",
+		RateLimit:   route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT), Handler: h.cancel,
 	})
 	route.Register(r, route.Route[updateReq, approvalRes]{
 		Method: http.MethodPatch, Path: "/{requestId}", OperationID: "updateAccessApprovalRequest",
@@ -303,16 +309,62 @@ func (h *Handler) revoke(ctx context.Context, req *requestIDReq) (*requestRes, e
 	if err != nil {
 		return nil, err
 	}
-	policyID := ""
-	if revoked.Request.PolicyID != nil {
-		policyID = *revoked.Request.PolicyID
-	}
 	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: revoked.ProjectID, Event: audit.Event{
 		Type: audit.EventTypeAccessApprovalRequestRevoke,
 		Metadata: audit.AccessApprovalRequestRevokeEventMetadata{RequestID: revoked.Request.ID,
-			RequestedByUserID: revoked.Request.RequestedByUserID, PolicyID: policyID},
+			RequestedByUserID: revoked.Request.RequestedByUserID, PolicyID: deref(revoked.Request.PolicyID)},
 	}}); err != nil {
 		return nil, err
 	}
 	return &requestRes{Request: toApproval(revoked.Request)}, nil
+}
+
+func (h *Handler) retry(ctx context.Context, req *delegatedReq) (*requestRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.RetryDelegatedDispatch(ctx, actor, req.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	d := out.AuditDetails
+	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: out.ProjectID, Event: audit.Event{
+		Type: audit.EventTypeAccessApprovalRequestDelegatedDispatchRetry,
+		Metadata: audit.AccessApprovalRequestDelegatedDispatchRetryEventMetadata{RequestID: out.Request.ID,
+			RequestedByUserID: out.Request.RequestedByUserID, RequestedByUserName: d.RequesterName, RequestedByUserEmail: d.RequesterEmail,
+			PolicyID: deref(out.Request.PolicyID), PolicyName: d.PolicyName, Environment: d.Environment, SecretPath: d.SecretPath,
+			DelegatedApprovalType: out.DelegatedApprovalType},
+	}}); err != nil {
+		return nil, err
+	}
+	return &requestRes{Request: toApproval(out.Request)}, nil
+}
+
+func (h *Handler) cancel(ctx context.Context, req *delegatedReq) (*requestRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.CancelDelegatedDispatch(ctx, actor, req.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	d := out.AuditDetails
+	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: out.ProjectID, Event: audit.Event{
+		Type: audit.EventTypeAccessApprovalRequestCancel,
+		Metadata: audit.AccessApprovalRequestCancelEventMetadata{RequestID: out.Request.ID,
+			RequestedByUserID: out.Request.RequestedByUserID, RequestedByUserName: d.RequesterName, RequestedByUserEmail: d.RequesterEmail,
+			PolicyID: deref(out.Request.PolicyID), PolicyName: d.PolicyName, Environment: d.Environment, SecretPath: d.SecretPath},
+	}}); err != nil {
+		return nil, err
+	}
+	return &requestRes{Request: toApproval(out.Request)}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

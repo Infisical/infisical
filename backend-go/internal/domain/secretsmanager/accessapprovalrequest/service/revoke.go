@@ -92,6 +92,11 @@ func (s *Service) legacy(ctx context.Context, requestID string) (models.Legacy, 
 	if err != nil {
 		return models.Legacy{}, err
 	}
+	return s.toLegacy(ctx, request)
+}
+
+func (s *Service) toLegacy(ctx context.Context, request *models.Request) (models.Legacy, error) {
+	requestID := request.ID
 	if request.PolicyID == nil {
 		return models.Legacy{}, errutil.BadRequest("The policy associated with this access request has been deleted.")
 	}
