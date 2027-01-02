@@ -354,7 +354,7 @@ func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[accountsReq, discoveredRes]{
 		Method: http.MethodGet, Path: "/{sourceId}/discovered-accounts", OperationID: "listPamDiscoveredAccounts", Tags: tags,
 		Hidden: true, Description: "List staged accounts discovered by a PAM discovery source",
-		Auth:   readAuth, RateLimit: route.ReadLimit, Middleware: middleware,
+		Auth: readAuth, RateLimit: route.ReadLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *accountsReq) (*discoveredRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -437,7 +437,7 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 	route.Register(r, route.Route[updateReq, sourceRes]{
 		Method: http.MethodPatch, Path: prefix + "/{sourceId}", OperationID: "update" + name + "PamDiscoverySource", Tags: tags,
 		Hidden: true, Description: "Update a " + string(t) + " PAM discovery source",
-		Auth:   readAuth, RateLimit: route.WriteLimit, Middleware: middleware,
+		Auth: readAuth, RateLimit: route.WriteLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *updateReq) (*sourceRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -451,7 +451,7 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 	route.Register(r, route.Route[sourceReq, sourceWithRunRes]{
 		Method: http.MethodGet, Path: prefix + "/{sourceId}", OperationID: "get" + name + "PamDiscoverySource", Tags: tags,
 		Hidden: true, Description: "Get a " + string(t) + " PAM discovery source",
-		Auth:   readAuth, RateLimit: route.ReadLimit, Middleware: middleware,
+		Auth: readAuth, RateLimit: route.ReadLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *sourceReq) (*sourceWithRunRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -468,7 +468,7 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 	route.Register(r, route.Route[sourceReq, sourceRes]{
 		Method: http.MethodDelete, Path: prefix + "/{sourceId}", OperationID: "delete" + name + "PamDiscoverySource", Tags: tags,
 		Hidden: true, Description: "Delete a " + string(t) + " PAM discovery source",
-		Auth:   writeAuth, RateLimit: route.WriteLimit, Middleware: middleware,
+		Auth: writeAuth, RateLimit: route.WriteLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *sourceReq) (*sourceRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -488,7 +488,7 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 	route.Register(r, route.Route[sourceReq, messageRes]{
 		Method: http.MethodPost, Path: prefix + "/{sourceId}/scan", OperationID: "scan" + name + "PamDiscoverySource", Tags: tags,
 		Hidden: true, Description: "Trigger a scan for a " + string(t) + " PAM discovery source",
-		Auth:   writeAuth, RateLimit: route.WriteLimit, Middleware: middleware,
+		Auth: writeAuth, RateLimit: route.WriteLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *sourceReq) (*messageRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {

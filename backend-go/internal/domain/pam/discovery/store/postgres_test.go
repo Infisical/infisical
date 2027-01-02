@@ -27,7 +27,6 @@ type pgFixtures struct {
 	seq int
 }
 
-
 func (f *pgFixtures) scanID(t *testing.T, query string, args ...any) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
