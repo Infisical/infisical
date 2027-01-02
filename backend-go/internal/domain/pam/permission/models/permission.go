@@ -96,12 +96,17 @@ func (p *Permission) Assert(action Action) error {
 func (p *Permission) Pack() [][]string {
 	packed := make([][]string, 0, len(p.roles))
 	for _, r := range p.roles {
-		actions := r.Actions()
-		names := make([]string, len(actions))
-		for i, a := range actions {
-			names[i] = string(a)
-		}
-		packed = append(packed, []string{strings.Join(names, ","), Subject})
+		packed = append(packed, PackRole(r))
 	}
 	return packed
+}
+
+// PackRole is the role's rule in CASL packRules form: comma-joined actions, then the subject.
+func PackRole(r ResourceRole) []string {
+	actions := r.Actions()
+	names := make([]string, len(actions))
+	for i, a := range actions {
+		names[i] = string(a)
+	}
+	return []string{strings.Join(names, ","), Subject}
 }
