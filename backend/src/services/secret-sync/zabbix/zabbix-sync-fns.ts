@@ -18,10 +18,14 @@ import { ZabbixSyncScope } from "./zabbix-sync-enums";
 const TRAILING_SLASH_REGEX = new RE2("/+$");
 const MACRO_START_REGEX = new RE2("^\\{\\$");
 const MACRO_END_REGEX = new RE2("\\}$");
+const SCHEMA_SEGMENT_REGEX = new RE2("\\{\\{[^}]+\\}\\}|[^{]+", "g");
 
 const extractMacroKey = (macro: string): string => {
   return macro.replace(MACRO_START_REGEX, "").replace(MACRO_END_REGEX, "");
 };
+
+const normalizeSchemaForZabbix = (schema?: string): string | undefined =>
+  schema?.replace(SCHEMA_SEGMENT_REGEX, (segment) => (segment.startsWith("{{") ? segment : segment.toUpperCase()));
 
 // Helper function to handle Zabbix API responses and errors
 const handleZabbixResponse = <T>(response: ZabbixApiResponse<T>): T => {
@@ -223,13 +227,14 @@ export const ZabbixSyncFns = {
 
     try {
       const shapedSecretMapKeys = Object.keys(secretMap).map((key) => key.toUpperCase());
+      const normalizedEnv = (environment?.slug || "").toUpperCase();
+      const normalizedKeySchema = normalizeSchemaForZabbix(secretSync.syncOptions.keySchema);
 
       const keys = secrets
-        .filter(
-          (secret) =>
-            matchesSchema(secret.macro, environment?.slug || "", secretSync.syncOptions.keySchema) &&
-            !shapedSecretMapKeys.includes(extractMacroKey(secret.macro))
-        )
+        .filter((secret) => {
+          const macroKey = extractMacroKey(secret.macro);
+          return matchesSchema(macroKey, normalizedEnv, normalizedKeySchema) && !shapedSecretMapKeys.includes(macroKey);
+        })
         .map((secret) => secret.macro);
 
       await deleteZabbixSecrets(apiToken, instanceUrl, keys, hostId);
