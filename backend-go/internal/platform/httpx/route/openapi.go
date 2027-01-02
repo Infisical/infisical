@@ -22,8 +22,11 @@ type Spec struct {
 	Title, Version, Description string
 	// Full documents hidden routes and hidden fields too, and keeps projectId on
 	// cert-manager responses: the spec a client is generated from outside
-	// production (OPENAPI_FULL_SPEC, or development mode, in the TS backend).
+	// production (OPENAPI_FULL_SPEC in the TS backend).
 	Full bool
+	// DocumentHiddenRoutes publishes hidden routes while their hidden fields
+	// stay out, as the TS server does in development mode.
+	DocumentHiddenRoutes bool
 }
 
 type operation struct {
@@ -54,7 +57,7 @@ func (s *Spec) Document() map[string]any {
 	paths := obj{}
 	for i := range s.ops {
 		op := &s.ops[i]
-		if op.hidden && !s.Full {
+		if op.hidden && !s.Full && !s.DocumentHiddenRoutes {
 			continue
 		}
 		item, ok := paths[op.path].(obj)

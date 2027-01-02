@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/httpx/secretread"
 
 	"github.com/infisical/api/internal/platform/httpx"
@@ -169,4 +170,9 @@ func init() {
 			return nil
 		},
 	})
+}
+
+// TODO(port): config. OPENAPI_FULL_SPEC is not in config.Config yet.
+func isOpenAPIFullSpec(env config.NodeEnv) bool {
+	return env != config.NodeEnvProduction && os.Getenv("OPENAPI_FULL_SPEC") == "true"
 }

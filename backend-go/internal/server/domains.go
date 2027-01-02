@@ -64,6 +64,8 @@ func Resolve[T any](w *Wiring, name string) T {
 
 func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*route.Spec, error) {
 	spec := route.NewSpec()
+	spec.Full = isOpenAPIFullSpec(infra.Config.NodeEnv)
+	spec.DocumentHiddenRoutes = infra.Config.IsDevelopmentMode
 	limiter := newRateLimiter(logger, infra)
 	mux.NotFound(limiter.Global(http.HandlerFunc(middlewares.NotFound)).ServeHTTP)
 	w := &Wiring{

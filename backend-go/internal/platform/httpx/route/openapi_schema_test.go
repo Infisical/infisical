@@ -163,3 +163,30 @@ func TestSpec_CertManagerResponsesOmitProjectIDUnlessFull(t *testing.T) {
 		t.Fatal("projectId missing from the full spec")
 	}
 }
+
+func TestSpec_DocumentHiddenRoutesKeepsHiddenFieldsOut(t *testing.T) {
+	spec := NewSpec()
+	spec.DocumentHiddenRoutes = true
+	r := NewRouter(chi.NewRouter(), &Hooks{}, spec)
+	Register(r, Route[certReq, certRes]{
+		Method: http.MethodPost, Path: "/api/v1/internal/{id}", OperationID: "internal", Hidden: true,
+		Handler: func(context.Context, *certReq) (*certRes, error) { return &certRes{}, nil },
+	})
+	raw, err := json.Marshal(spec.Document())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]operationView `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	op, ok := doc.Paths["/api/v1/internal/{id}"]["post"]
+	if !ok {
+		t.Fatal("hidden route not documented")
+	}
+	if slices.Contains(paramNames(&op), "debug") {
+		t.Fatal("hidden parameter documented")
+	}
+}
