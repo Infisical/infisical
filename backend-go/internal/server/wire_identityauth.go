@@ -47,14 +47,15 @@ func init() {
 			maxTokenAge := int64(w.Infra.Config.MaxMachineIdentityTokenAgeSeconds)
 			buildStores := func(conn pgtx.Conn) identityauthservice.Stores {
 				return identityauthservice.Stores{
-					AWS:      identityauthstore.NewAWS(conn),
-					GCP:      identityauthstore.NewGCP(conn),
-					Azure:    identityauthstore.NewAzure(conn),
-					AliCloud: identityauthstore.NewAliCloud(conn),
-					OCI:      identityauthstore.NewOCI(conn),
-					JWT:      identityauthstore.NewJWT(conn),
-					OIDC:     identityauthstore.NewOIDC(conn),
-					Tokens:   identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
+					AWS:        identityauthstore.NewAWS(conn),
+					GCP:        identityauthstore.NewGCP(conn),
+					Azure:      identityauthstore.NewAzure(conn),
+					AliCloud:   identityauthstore.NewAliCloud(conn),
+					OCI:        identityauthstore.NewOCI(conn),
+					JWT:        identityauthstore.NewJWT(conn),
+					OIDC:       identityauthstore.NewOIDC(conn),
+					Kubernetes: identityauthstore.NewKubernetes(conn),
+					Tokens:     identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
 			providerHTTP := URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthProviderTimeout)

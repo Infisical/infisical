@@ -138,3 +138,23 @@ var OIDCFixture = Fixture[models.OIDCAuth]{
 	Settings: func(a *models.OIDCAuth) any { return a.Record().OIDCSettings },
 	Base:     func(a *models.OIDCAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+// KubernetesFixture starts without a reviewer JWT, CA certificate or gateway, so the nullable
+// columns are covered. Gateways are foreign keys to tables the contract does not seed.
+var KubernetesFixture = Fixture[models.KubernetesAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.KubernetesAuth {
+		return models.NewKubernetesAuth(identityID, NewPolicy(t), models.KubernetesSettings{
+			KubernetesHost: ptr("https://kubernetes.example.com:6443"), TokenReviewMode: string(models.KubernetesReviewAPI),
+			AllowedNamespaces: "default, prod-*", AllowedNames: "app",
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.KubernetesAuth) {
+		a.Update(models.KubernetesChanges{
+			SetKubernetesHost: true, AllowedAudience: ptr("infisical"), VerifyTLSCertificate: ptr(true),
+			ReviewerJWT: &models.KubernetesReviewerJWTChange{Encrypted: []byte("reviewer")},
+			CACert:      &models.KubernetesCACertChange{Encrypted: []byte("ca")},
+		}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.KubernetesAuth) any { return a.Record().KubernetesSettings },
+	Base:     func(a *models.KubernetesAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}

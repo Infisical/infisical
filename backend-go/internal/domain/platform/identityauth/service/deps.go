@@ -101,14 +101,15 @@ type TokenCaches interface {
 
 // Stores are the stores one config change writes through, bound to one transaction.
 type Stores struct {
-	AWS      store.AWSStore
-	GCP      store.GCPStore
-	Azure    store.AzureStore
-	AliCloud store.AliCloudStore
-	OCI      store.OCIStore
-	JWT      store.JWTStore
-	OIDC     store.OIDCStore
-	Tokens   TokenRevoker
+	AWS        store.AWSStore
+	GCP        store.GCPStore
+	Azure      store.AzureStore
+	AliCloud   store.AliCloudStore
+	OCI        store.OCIStore
+	JWT        store.JWTStore
+	OIDC       store.OIDCStore
+	Kubernetes store.KubernetesStore
+	Tokens     TokenRevoker
 }
 
 // LoginClient is where a login came from.

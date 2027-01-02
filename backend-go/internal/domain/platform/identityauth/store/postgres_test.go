@@ -50,4 +50,7 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("oidc", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewOIDC(conn), identityauthtest.OIDCFixture, identity)
 	})
+	t.Run("kubernetes", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewKubernetes(conn), identityauthtest.KubernetesFixture, identity)
+	})
 }

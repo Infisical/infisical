@@ -216,3 +216,15 @@ func NewFakeOIDCStore() *FakeStore[models.OIDCAuth] {
 			return models.RestoreOIDCAuth(rec)
 		})
 }
+
+var _ store.KubernetesStore = (*FakeStore[models.KubernetesAuth])(nil)
+
+func NewFakeKubernetesStore() *FakeStore[models.KubernetesAuth] {
+	return newFakeStore(
+		func(a *models.KubernetesAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.KubernetesAuth, base mi.AuthMethodRecord) *models.KubernetesAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreKubernetesAuth(rec)
+		})
+}
