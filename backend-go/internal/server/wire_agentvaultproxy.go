@@ -154,7 +154,9 @@ func (a agentVaultResourceAuth) IssueProxyToken(proxyID uuid.UUID, orgID string,
 	return a.service().IssueAccessToken(proxyResource(proxyID), orgID, tokenVersion)
 }
 
-type agentVaultResourceAuthTx struct{ tx *resourceauthservice.Transaction }
+type agentVaultResourceAuthTx struct {
+	tx *resourceauthservice.Transaction
+}
 
 func (a agentVaultResourceAuthTx) BindToken(ctx context.Context, proxyID uuid.UUID) error {
 	return a.tx.Bind(ctx, proxyResource(proxyID), &resourceauthservice.BindInput{
