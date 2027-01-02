@@ -48,6 +48,9 @@ Hard requirements:
 - Commit in small steps and push to your branch frequently so work survives interruptions. The pre-commit hook runs a
   secret scan; never commit credentials. Do not open a pull request, do not merge, do not push to `{BASE}`, and do not
   touch `backend/package-lock.json` or `frontend/package-lock.json`.
+- Nobody is available to answer questions: never stop to ask or wait for a reply. Make the decision that best preserves
+  TS behavior, note it in your summary, and always finish by submitting the structured output.
+- Email templates stay simple: plain Go `html/template` files, no React or Node pre-render step.
 """
 
 PORT_SCHEMA = {
@@ -115,6 +118,9 @@ async def port_unit(unit, phase):
             )
         except WorkflowAgentError as err:
             log(f"{unit['name']} round {round_index + 1} failed: {err}")
+            if "usage_limit" in str(err):
+                # Retrying cannot help; stop the run so it can be resumed once the limit is raised.
+                raise
             continue
         if last["complete"] and not last["remaining"]:
             break
@@ -188,6 +194,8 @@ async def verify_suite(suite, round_index):
         res = await agent(verify_prompt(suite, round_index), phase="verify", schema=VERIFY_SCHEMA, label=f"{suite}#{round_index + 1}", repos=[REPO])
     except WorkflowAgentError as err:
         log(f"verify {suite} failed: {err}")
+        if "usage_limit" in str(err):
+            raise
         return {"suite": suite, "branch": "go-fix/" + suite.replace("/", "-"), "failed": -1, "failing": [str(err)], "shared_changes": []}
     res.update({"suite": suite, "shared_changes": []})
     log(f"verify {suite}: passed={res['passed']} failed={res['failed']}")
