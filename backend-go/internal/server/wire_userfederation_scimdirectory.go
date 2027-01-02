@@ -37,7 +37,7 @@ func init() {
 				Groups:        scimGroupWriter{db: w.Infra.DB},
 				Users:         scimUserWriter{db: w.Infra.DB},
 				Provisioner:   scimProvisioner{db: w.Infra.DB},
-				Remover:       scimMemberRemover{w: w},
+				Remover:       newScimMemberRemover(w),
 				Usage:         scimUsage{w},
 				Mailer:        scimTokenMailer{w},
 				SiteURL:       w.Infra.Config.SiteURL,

@@ -13,6 +13,7 @@ import (
 	scimservice "github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -23,11 +24,20 @@ const orgMembershipRemovedEvent = "com.infisical.organization.membership.removed
 // TODO(port): organizations — remove the member through the org user membership service once it is on the base branch.
 // TODO(port): alerting — alert recipients the user no longer reaches are not pruned.
 // TODO(port): pam — terminated sessions are marked in the table, but the gateway cancellation signal is not sent.
-type scimMemberRemover struct{ w *Wiring }
+type scimMemberRemover struct {
+	db   pg.DB
+	emit func(ctx context.Context, tx *pgtx.Tx, events []eventsmodels.Input) error
+}
+
+func newScimMemberRemover(w *Wiring) scimMemberRemover {
+	return scimMemberRemover{db: w.Infra.DB, emit: func(ctx context.Context, tx *pgtx.Tx, events []eventsmodels.Input) error {
+		return Resolve[*eventsservice.Service](w, ProvidedEvents).EmitIn(ctx, tx, events)
+	}}
+}
 
 func (m scimMemberRemover) FindOrgUserMember(ctx context.Context, orgID, membershipID uuid.UUID) (*scimservice.OrgUserMember, error) {
 	member := scimservice.OrgUserMember{MembershipID: membershipID, OrgID: orgID}
-	err := m.w.Infra.DB.Replica().QueryRow(ctx, `SELECT o."scimEnabled", m."isActive", u.email, u."firstName", u."lastName"
+	err := m.db.Replica().QueryRow(ctx, `SELECT o."scimEnabled", m."isActive", u.email, u."firstName", u."lastName"
 		FROM memberships m JOIN users u ON u.id = m."actorUserId" JOIN organizations o ON o.id = m."scopeOrgId"
 		WHERE m.id = @id AND m."scopeOrgId" = @org AND m.scope = 'organization'`,
 		pgx.NamedArgs{"id": membershipID, "org": orgID}).
@@ -42,7 +52,7 @@ func (m scimMemberRemover) FindOrgUserMember(ctx context.Context, orgID, members
 }
 
 func (m scimMemberRemover) RemoveOrgUserMember(ctx context.Context, orgID, membershipID uuid.UUID) error {
-	runner := pgtx.NewRunner(m.w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c })
+	runner := pgtx.NewRunner(m.db, func(c pgtx.Conn) pgtx.Conn { return c })
 	return runner.Run(ctx, func(ctx context.Context, conn pgtx.Conn, tx *pgtx.Tx) error {
 		db := conn.Writer()
 		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(@key)`, pgx.NamedArgs{"key": keystore.PgLockLastAdminGuard("org", orgID.String())}); err != nil {
@@ -97,8 +107,7 @@ func (m scimMemberRemover) RemoveOrgUserMember(ctx context.Context, orgID, membe
 			}
 		}
 
-		events := Resolve[*eventsservice.Service](m.w, ProvidedEvents)
-		return events.EmitIn(ctx, tx, []eventsmodels.Input{{
+		return m.emit(ctx, tx, []eventsmodels.Input{{
 			ID: uuid.New(), Type: orgMembershipRemovedEvent, Time: time.Now(),
 			Data: map[string]any{"actorType": "user", "actorId": userID.String(), "orgId": orgID.String()},
 		}})
