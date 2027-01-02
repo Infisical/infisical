@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parity run for the gateway unit: drives every gateway, gateway pool and relay route through the
+# Parity run for the gateway unit: drives every gateway, gateway pool, relay and proxied-service route through the
 # shadowdiff proxy so .shadow/diffs.jsonl shows where Go differs from TS.
 #
 # Start port/shadowdiff/run.sh first, then: port/parity/gateway.sh [outdir]
@@ -57,6 +57,9 @@ bootstrap() {
     if [ "$role" = admin ]; then ADMIN_IDENTITY_TOKEN=$token; ADMIN_IDENTITY_ID=$identity; else MEMBER_TOKEN=$token; fi
   done
 
+  # A project for the proxied-service routes; its dev environment has a root folder.
+  PROJECT_ID=$(ts_json POST /api/v1/projects "$ADMIN_TOKEN" "{\"projectName\":\"gateway-parity\",\"type\":\"secret-manager\"}" | jq -r '.project.id')
+
   # Copy the TS database into the Go database, so both know the same actors.
   local ts_db go_db
   ts_db=$(db_uri ts) go_db=$(db_uri go)
@@ -76,6 +79,7 @@ bootstrap() {
     echo "ADMIN_IDENTITY_TOKEN=$ADMIN_IDENTITY_TOKEN"
     echo "ADMIN_IDENTITY_ID=$ADMIN_IDENTITY_ID"
     echo "RELAY_AUTH_SECRET=$RELAY_AUTH_SECRET"
+    echo "PROJECT_ID=$PROJECT_ID"
   } >"$STATE"
 }
 
@@ -276,6 +280,66 @@ call DELETE "/api/v1/gateway-pools/${POOL_ID:-$MISSING}" "$MEMBER_TOKEN"
 call DELETE "/api/v1/gateway-pools/${POOL_ID:-$MISSING}" "$ADMIN_TOKEN"
 call DELETE "/api/v1/gateway-pools/$MISSING" "$ADMIN_TOKEN"
 call GET /api/v1/gateway-pools "$ADMIN_TOKEN"
+
+echo "== proxied services"
+# The create route is retired, so the service under test is inserted into both databases.
+PROXIED_ID=$(cat /proc/sys/kernel/random/uuid)
+for backend in ts go; do
+  psql "$(db_uri $backend)" -q -v ON_ERROR_STOP=1 >/dev/null <<SQL
+WITH folder AS (
+  SELECT f.id FROM secret_folders f JOIN project_environments e ON e.id = f."envId"
+  WHERE e."projectId" = '$PROJECT_ID' AND e.slug = 'dev' AND f."parentId" IS NULL AND f."isReserved" = false
+), svc AS (
+  INSERT INTO proxied_services (id, name, "hostPattern", "isEnabled", "folderId", "createdAt", "updatedAt")
+  SELECT '$PROXIED_ID', 'svc-$RUN', 'api.example.com', true, folder.id, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM folder
+  RETURNING id
+)
+INSERT INTO proxied_service_credentials (id, "serviceId", "secretKey", role, "headerName", "headerPrefix", "createdAt", "updatedAt")
+SELECT '$(cat /proc/sys/kernel/random/uuid)', svc.id, 'API_KEY', 'header-rewrite', 'Authorization', 'Bearer', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM svc;
+SQL
+done
+PS=/api/v1/proxied-services
+FOLDER="projectId=$PROJECT_ID&environment=dev"
+CREATE_BODY="{\"projectId\":\"$PROJECT_ID\",\"environment\":\"dev\",\"name\":\"new-$RUN\",\"hostPattern\":\"api.example.com\",\"credentials\":[{\"secretKey\":\"API_KEY\",\"role\":\"header-rewrite\",\"headerName\":\"Authorization\"}]}"
+call POST $PS "" "$CREATE_BODY"
+call POST $PS "$ADMIN_TOKEN" '{}'
+call POST $PS "$ADMIN_TOKEN" "$CREATE_BODY"
+call POST $PS "$MEMBER_TOKEN" "$CREATE_BODY"
+call GET "$PS?$FOLDER" ""
+call GET "$PS" "$ADMIN_TOKEN"
+call GET "$PS?$FOLDER" "$ADMIN_TOKEN"
+call GET "$PS?$FOLDER&secretPath=/nowhere" "$ADMIN_TOKEN"
+call GET "$PS?$FOLDER" "$MEMBER_TOKEN"
+call GET "$PS?$FOLDER" "$ADMIN_IDENTITY_TOKEN"
+call GET "$PS/$PROXIED_ID" "$ADMIN_TOKEN"
+call GET "$PS/$PROXIED_ID" "$MEMBER_TOKEN"
+call GET "$PS/$MISSING" "$ADMIN_TOKEN"
+call GET "$PS/not-a-uuid" "$ADMIN_TOKEN"
+call GET "$PS/slug/svc-$RUN?$FOLDER" "$ADMIN_TOKEN"
+call GET "$PS/slug/svc-$RUN?$FOLDER" "$MEMBER_TOKEN"
+call GET "$PS/slug/missing-svc?$FOLDER" "$ADMIN_TOKEN"
+call GET "$PS/slug/Not%20A%20Slug?$FOLDER" "$ADMIN_TOKEN"
+call GET "$PS/slug/svc-$RUN" "$ADMIN_TOKEN"
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"hostPattern":"https://api.example.com"}'
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"credentials":[]}'
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"credentials":[{"role":"header-rewrite"}]}'
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"name":"Not A Slug"}'
+call PATCH "$PS/$PROXIED_ID" "$MEMBER_TOKEN" '{"isEnabled":false}'
+call PATCH "$PS/$MISSING" "$ADMIN_TOKEN" '{"isEnabled":false}'
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"isEnabled":false}'
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" "{\"name\":\"svc-$RUN-renamed\",\"hostPattern\":\"*.example.com\"}"
+call PATCH "$PS/$PROXIED_ID" "$ADMIN_TOKEN" '{"credentials":[{"dynamicSecretName":"missing-dynamic","dynamicSecretField":"TOKEN","role":"header-rewrite","headerName":"Authorization"}]}'
+call GET "$PS/$PROXIED_ID" "$ADMIN_TOKEN"
+call POST "$PS/$PROXIED_ID/report-usage" ""
+call POST "$PS/$PROXIED_ID/report-usage" "$MEMBER_TOKEN"
+call POST "$PS/$MISSING/report-usage" "$ADMIN_TOKEN"
+call POST "$PS/$PROXIED_ID/report-usage" "$ADMIN_TOKEN"
+call POST "$PS/$PROXIED_ID/report-usage" "$ADMIN_TOKEN"
+call DELETE "$PS/$PROXIED_ID" "$MEMBER_TOKEN"
+call DELETE "$PS/$MISSING" "$ADMIN_TOKEN"
+call DELETE "$PS/$PROXIED_ID" "$ADMIN_TOKEN"
+call DELETE "$PS/$PROXIED_ID" "$ADMIN_TOKEN"
+call GET "$PS?$FOLDER" "$ADMIN_TOKEN"
 
 echo
 echo "diffs for gateway routes:"
