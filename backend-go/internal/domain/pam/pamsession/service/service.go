@@ -34,6 +34,11 @@ type Permission interface {
 	AssertAccountAccess(ctx context.Context, actor *auth.Identity, projectID string, accountID uuid.UUID, folderID *uuid.UUID, action Action) error
 }
 
+// Projects finds the organization's PAM project, the one every /api/v1/pam route works in.
+type Projects interface {
+	PamProjectID(ctx context.Context, orgID uuid.UUID) (string, error)
+}
+
 // Accounts reads the PAM account a session was launched against.
 type Accounts interface {
 	// FolderOf returns the folder of the account, nil when the account is at the root or does not exist.
@@ -92,6 +97,7 @@ type Users interface {
 
 type Deps struct {
 	Store       store.Store
+	Projects    Projects
 	Permission  Permission
 	Accounts    Accounts
 	Credentials GatewayCredentials
@@ -115,7 +121,6 @@ func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 }
 
 type ListInput struct {
-	ProjectID string
 	Offset    int
 	Limit     int
 	Search    string
@@ -123,21 +128,29 @@ type ListInput struct {
 }
 
 func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) ([]models.Listed, int, error) {
-	isAdmin, err := s.deps.Permission.ProductMembership(ctx, actor, in.ProjectID)
+	projectID, err := s.deps.Projects.PamProjectID(ctx, actor.OrgID)
 	if err != nil {
 		return nil, 0, err
 	}
-	folderIDs, accountIDs, err := s.deps.Permission.ResourcesAllowing(ctx, actor, in.ProjectID, ActionViewSessions)
+	isAdmin, err := s.deps.Permission.ProductMembership(ctx, actor, projectID)
 	if err != nil {
 		return nil, 0, err
 	}
-	return s.deps.Store.ListAccessible(ctx, in.ProjectID, store.ListFilter{
+	folderIDs, accountIDs, err := s.deps.Permission.ResourcesAllowing(ctx, actor, projectID, ActionViewSessions)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.deps.Store.ListAccessible(ctx, projectID, store.ListFilter{
 		FolderIDs: folderIDs, AccountIDs: accountIDs, IncludeOrphaned: isAdmin,
 		Search: in.Search, Status: in.Status, Offset: in.Offset, Limit: in.Limit,
 	})
 }
 
-func (s *Service) Get(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID) (*models.Listed, error) {
+func (s *Service) Get(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*models.Listed, error) {
+	projectID, err := s.deps.Projects.PamProjectID(ctx, actor.OrgID)
+	if err != nil {
+		return nil, err
+	}
 	found, err := s.deps.Store.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -222,7 +235,11 @@ func ownerKind(actor *auth.Identity) models.OwnerKind {
 
 // Terminate cuts a live session short. The gateway is told in the background; a user who is
 // not found is named to it with an empty email, as in TS.
-func (s *Service) Terminate(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID) (*models.Session, error) {
+func (s *Service) Terminate(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*models.Session, error) {
+	projectID, err := s.deps.Projects.PamProjectID(ctx, actor.OrgID)
+	if err != nil {
+		return nil, err
+	}
 	found, err := s.deps.Store.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
