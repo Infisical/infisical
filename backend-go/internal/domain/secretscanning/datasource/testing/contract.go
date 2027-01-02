@@ -10,6 +10,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/secretscanning/datasource/models"
 	"github.com/infisical/api/internal/domain/secretscanning/datasource/store"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type DataSourceSeed struct {
@@ -18,6 +19,8 @@ type DataSourceSeed struct {
 	Name         string
 	Type         models.Type
 	Config       string
+	// HasCredentials stores webhook credentials, as a provider that set up a webhook does.
+	HasCredentials bool
 }
 
 type ScanSeed struct {
@@ -55,7 +58,8 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func RunStoreContract(t *testing.T, s store.Store, seed Seeder, newProject func(t *testing.T) string) {
+// tx runs work in a transaction over the same data as s, for the writes that lock.
+func RunStoreContract(t *testing.T, s store.Store, tx pgtx.Runner[store.Store], seed Seeder, newProject func(t *testing.T) string) {
 	ctx := t.Context()
 	id := must[uuid.UUID](t)
 	project := newProject(t)
@@ -239,6 +243,106 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder, newProject func(
 					t.Fatalf("queued scan = %+v", sc)
 				}
 			}
+		}
+	})
+
+	t.Run("reports whether a data source stored webhook credentials", func(t *testing.T) {
+		withCredentials := id(seed.DataSource(ctx, DataSourceSeed{ProjectID: project, ConnectionID: &conn, Name: "hooked", Type: models.TypeGitLab, Config: `{}`, HasCredentials: true}))
+		if got := must[*models.DataSource](t)(s.FindByID(ctx, withCredentials)); got == nil || !got.HasCredentials {
+			t.Fatalf("FindByID(with credentials) = %+v", got)
+		}
+		if got := must[*models.DataSource](t)(s.FindByID(ctx, first)); got == nil || got.HasCredentials {
+			t.Fatalf("FindByID(without credentials) = %+v", got)
+		}
+	})
+
+	t.Run("finds a resource only in its own data source", func(t *testing.T) {
+		if got := must[*models.Resource](t)(s.FindResource(ctx, first, r1)); got == nil || got.Name != "r1" {
+			t.Fatalf("FindResource = %+v", got)
+		}
+		if got := must[*models.Resource](t)(s.FindResource(ctx, second, r1)); got != nil {
+			t.Fatalf("FindResource(other data source) = %+v", got)
+		}
+	})
+
+	t.Run("detaches a resource's findings before deleting it, keeping findings found elsewhere", func(t *testing.T) {
+		p := newProject(t)
+		c := id(seed.Connection(ctx, p, "github-radar", "detach"))
+		ds := id(seed.DataSource(ctx, DataSourceSeed{ProjectID: p, ConnectionID: &c, Name: "detach", Type: models.TypeGitHub, Config: `{}`}))
+		a, b := id(seed.Resource(ctx, ds, "a")), id(seed.Resource(ctx, ds, "b"))
+		now := time.Now()
+		scanA := id(seed.Scan(ctx, ScanSeed{ResourceID: a, Status: "completed", CreatedAt: now, StartedAt: &now}))
+		scanB := id(seed.Scan(ctx, ScanSeed{ResourceID: b, Status: "completed", CreatedAt: now, StartedAt: &now}))
+		for _, f := range []FindingSeed{
+			// The seeder gives every location the finding's scan, so this one uses b's scan, which outlives a.
+			{ResourceID: a, ScanID: scanB, Status: "unresolved", LocatedIn: []uuid.UUID{a, b}},
+			{ResourceID: a, ScanID: scanA, Status: "unresolved", LocatedIn: []uuid.UUID{a}},
+			{ResourceID: a, ScanID: scanA, Status: "unresolved"},
+			{ResourceID: b, ScanID: scanB, Status: "unresolved", LocatedIn: []uuid.UUID{b}},
+		} {
+			if err := seed.Finding(ctx, f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scope := models.DetachScope{ResourceIDs: []uuid.UUID{a}}
+
+		batches := 0
+		for {
+			var detached int
+			err := tx.Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
+				var err error
+				detached, err = st.DetachFindings(ctx, p, scope, 2)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			batches++
+			if detached < 2 {
+				break
+			}
+		}
+		if batches != 2 {
+			t.Fatalf("batches = %d, want 2 (3 findings in batches of 2)", batches)
+		}
+		err := tx.Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
+			if _, err := st.DetachFindings(ctx, p, scope, 0); err != nil {
+				return err
+			}
+			return st.DeleteResource(ctx, a)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := must[map[uuid.UUID]int](t)(s.CountUnresolvedFindings(ctx, []uuid.UUID{ds})); got[ds] != 2 {
+			t.Fatalf("unresolved findings = %d, want 2", got[ds])
+		}
+		resources := must[[]models.Resource](t)(s.ListResources(ctx, ds))
+		if len(resources) != 1 || resources[0].ID != b {
+			t.Fatalf("resources = %+v", resources)
+		}
+		if scans := must[[]models.ScanRecord](t)(s.ListScanRecords(ctx, ds)); len(scans) != 1 || scans[0].ID != scanB {
+			t.Fatalf("scans = %+v", scans)
+		}
+
+		err = tx.Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
+			if _, err := st.DetachFindings(ctx, p, models.DetachScope{DataSourceID: &ds}, 0); err != nil {
+				return err
+			}
+			return st.DeleteDataSource(ctx, ds)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := must[*models.DataSource](t)(s.FindByID(ctx, ds)); got != nil {
+			t.Fatalf("deleted data source still found: %+v", got)
+		}
+		if got := must[map[uuid.UUID]int](t)(s.CountUnresolvedFindings(ctx, []uuid.UUID{ds})); got[ds] != 0 {
+			t.Fatalf("unresolved findings after delete = %d", got[ds])
+		}
+		if got := must[[]models.Resource](t)(s.ListResources(ctx, ds)); len(got) != 0 {
+			t.Fatalf("resources after delete = %+v", got)
 		}
 	})
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/infisical/api/internal/domain/secretscanning/datasource/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type Action string
@@ -41,6 +42,20 @@ type Deps struct {
 	Permission Permission
 	Plan       Plan
 	Projects   Projects
+	Tx         pgtx.Runner[store.Store]
+	Locks      Locks
+	Alerts     Alerts
+}
+
+// Locks serializes changes to one data source across instances.
+type Locks interface {
+	// LockDataSource returns a release function, or an error when another request holds the lock.
+	LockDataSource(ctx context.Context, dataSourceID uuid.UUID) (release func(context.Context), err error)
+}
+
+// Alerts reaps a data source's alerts, which point at it without a foreign key.
+type Alerts interface {
+	DeleteForDataSource(ctx context.Context, tx *pgtx.Tx, dataSourceID uuid.UUID) error
 }
 
 type Service struct {

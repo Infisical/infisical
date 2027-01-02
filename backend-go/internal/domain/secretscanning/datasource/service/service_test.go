@@ -11,9 +11,11 @@ import (
 
 	"github.com/infisical/api/internal/domain/secretscanning/datasource/models"
 	"github.com/infisical/api/internal/domain/secretscanning/datasource/service"
+	"github.com/infisical/api/internal/domain/secretscanning/datasource/store"
 	datasourcetest "github.com/infisical/api/internal/domain/secretscanning/datasource/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type fixture struct {
@@ -25,6 +27,24 @@ type fixture struct {
 	denied  bool
 	checked int
 	action  service.Action
+	locked  bool
+	reaped  []uuid.UUID
+	reapErr error
+}
+
+func (f *fixture) LockDataSource(context.Context, uuid.UUID) (func(context.Context), error) {
+	if f.locked {
+		return nil, errors.New("lock held")
+	}
+	return func(context.Context) {}, nil
+}
+
+func (f *fixture) DeleteForDataSource(_ context.Context, _ *pgtx.Tx, id uuid.UUID) error {
+	if f.reapErr != nil {
+		return f.reapErr
+	}
+	f.reaped = append(f.reaped, id)
+	return nil
 }
 
 func (f *fixture) AssertDataSources(_ context.Context, _ *auth.Identity, projectID string, action service.Action) error {
@@ -48,7 +68,8 @@ func (f *fixture) RequestProjectID(_ context.Context, _ *auth.Identity, explicit
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{store: datasourcetest.NewFakeStore(), project: uuid.NewString(), plan: true,
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}}
-	f.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Store: f.store, Permission: f, Plan: f, Projects: f})
+	f.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Store: f.store, Permission: f, Plan: f, Projects: f,
+		Tx: pgtx.NewInMemoryRunner[store.Store](f.store, f.store.Snapshot), Locks: f, Alerts: f})
 	return f
 }
 

@@ -31,9 +31,14 @@ func (s seeder) Connection(ctx context.Context, projectID, app, name string) (uu
 }
 
 func (s seeder) DataSource(ctx context.Context, d datasourcetest.DataSourceSeed) (uuid.UUID, error) {
-	return s.insert(ctx, `INSERT INTO secret_scanning_data_sources (name, type, config, "connectionId", "projectId")
-		VALUES (@name, @type, @config, @connectionId, @projectId)`,
-		pgx.NamedArgs{"name": d.Name, "type": string(d.Type), "config": d.Config, "connectionId": d.ConnectionID, "projectId": d.ProjectID})
+	var credentials []byte
+	if d.HasCredentials {
+		credentials = []byte{1}
+	}
+	return s.insert(ctx, `INSERT INTO secret_scanning_data_sources (name, type, config, "connectionId", "projectId", "encryptedCredentials")
+		VALUES (@name, @type, @config, @connectionId, @projectId, @credentials)`,
+		pgx.NamedArgs{"name": d.Name, "type": string(d.Type), "config": d.Config, "connectionId": d.ConnectionID, "projectId": d.ProjectID,
+			"credentials": credentials})
 }
 
 func (s seeder) Resource(ctx context.Context, dataSourceID uuid.UUID, name string) (uuid.UUID, error) {
@@ -66,5 +71,5 @@ func (s seeder) Finding(ctx context.Context, f datasourcetest.FindingSeed) error
 
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
-	datasourcetest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), seeder{db}, func(t *testing.T) string { return pgtest.NewProject(t, db) })
+	datasourcetest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), pgtx.NewRunner(db, func(c pgtx.Conn) store.Store { return store.NewPostgres(c) }), seeder{db}, func(t *testing.T) string { return pgtest.NewProject(t, db) })
 }

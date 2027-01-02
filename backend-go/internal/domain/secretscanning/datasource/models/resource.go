@@ -88,3 +88,10 @@ type ScanWithFindings struct {
 	ResolvedFindings   int
 	ResourceName       string
 }
+
+// DetachScope names the resources whose findings are detached before they are deleted: either listed resources or
+// every resource of a data source.
+type DetachScope struct {
+	ResourceIDs  []uuid.UUID
+	DataSourceID *uuid.UUID
+}

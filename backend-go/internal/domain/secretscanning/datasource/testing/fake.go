@@ -289,7 +289,8 @@ func (f *FakeStore) DataSource(_ context.Context, s DataSourceSeed) (uuid.UUID, 
 	defer f.mu.Unlock()
 	now := time.Now()
 	ds := models.DataSource{ID: uuid.New(), Name: s.Name, Type: s.Type, Config: json.RawMessage(s.Config), ConnectionID: s.ConnectionID,
-		ProjectID: s.ProjectID, CreatedAt: now, UpdatedAt: now, IsHistoricalScanEnabled: true, IsScanNewCommitsEnabled: true, IsDiscoveryEnabled: true}
+		ProjectID: s.ProjectID, CreatedAt: now, UpdatedAt: now, IsHistoricalScanEnabled: true, IsScanNewCommitsEnabled: true, IsDiscoveryEnabled: true,
+		HasCredentials: s.HasCredentials}
 	auto := true
 	ds.IsAutoScanEnabled = &auto
 	f.dataSources = append(f.dataSources, ds)
@@ -318,5 +319,99 @@ func (f *FakeStore) Finding(_ context.Context, s FindingSeed) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.findings = append(f.findings, fakeFinding{id: uuid.New(), resourceID: s.ResourceID, scanID: s.ScanID, status: s.Status, locatedIn: s.LocatedIn})
+	return nil
+}
+
+// Snapshot captures the store's state for pgtx.NewInMemoryRunner.
+func (f *FakeStore) Snapshot() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	dataSources, resources, scans := slices.Clone(f.dataSources), slices.Clone(f.resources), slices.Clone(f.scans)
+	findings := make([]fakeFinding, len(f.findings))
+	for i, fd := range f.findings {
+		fd.locatedIn = slices.Clone(fd.locatedIn)
+		findings[i] = fd
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.dataSources, f.resources, f.scans, f.findings = dataSources, resources, scans, findings
+	}
+}
+
+func (f *FakeStore) FindResource(_ context.Context, dataSourceID, resourceID uuid.UUID) (*models.Resource, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.resources {
+		if r.ID == resourceID && r.DataSourceID == dataSourceID {
+			return &r, nil
+		}
+	}
+	return nil, nil
+}
+
+func (f *FakeStore) DetachFindings(_ context.Context, _ string, scope models.DetachScope, limit int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	resourceIDs := scope.ResourceIDs
+	if scope.DataSourceID != nil {
+		resourceIDs = nil
+		for _, r := range f.resources {
+			if r.DataSourceID == *scope.DataSourceID {
+				resourceIDs = append(resourceIDs, r.ID)
+			}
+		}
+	}
+	detached := 0
+	kept := f.findings[:0:0]
+	for _, fd := range f.findings {
+		touched := slices.Contains(resourceIDs, fd.resourceID) || slices.ContainsFunc(fd.locatedIn, func(id uuid.UUID) bool { return slices.Contains(resourceIDs, id) })
+		if !touched || (limit > 0 && detached == limit) {
+			kept = append(kept, fd)
+			continue
+		}
+		detached++
+		fd.locatedIn = slices.DeleteFunc(slices.Clone(fd.locatedIn), func(id uuid.UUID) bool { return slices.Contains(resourceIDs, id) })
+		if len(fd.locatedIn) == 0 {
+			continue
+		}
+		if slices.Contains(resourceIDs, fd.resourceID) {
+			fd.resourceID = fd.locatedIn[0]
+		}
+		kept = append(kept, fd)
+	}
+	f.findings = kept
+	return detached, nil
+}
+
+// deleteResources applies the cascade from resources to their scans and to the findings that still name them.
+func (f *FakeStore) deleteResources(gone func(models.Resource) bool) {
+	var ids []uuid.UUID
+	f.resources = slices.DeleteFunc(f.resources, func(r models.Resource) bool {
+		if gone(r) {
+			ids = append(ids, r.ID)
+			return true
+		}
+		return false
+	})
+	f.scans = slices.DeleteFunc(f.scans, func(s models.ScanRecord) bool { return slices.Contains(ids, s.ResourceID) })
+	f.findings = slices.DeleteFunc(f.findings, func(fd fakeFinding) bool { return slices.Contains(ids, fd.resourceID) })
+	for i := range f.findings {
+		f.findings[i].locatedIn = slices.DeleteFunc(f.findings[i].locatedIn, func(id uuid.UUID) bool { return slices.Contains(ids, id) })
+	}
+}
+
+func (f *FakeStore) DeleteDataSource(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dataSources = slices.DeleteFunc(f.dataSources, func(ds models.DataSource) bool { return ds.ID == id })
+	f.deleteResources(func(r models.Resource) bool { return r.DataSourceID == id })
+	return nil
+}
+
+func (f *FakeStore) DeleteResource(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleteResources(func(r models.Resource) bool { return r.ID == id })
 	return nil
 }

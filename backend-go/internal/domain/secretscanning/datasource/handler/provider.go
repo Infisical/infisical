@@ -237,7 +237,7 @@ func (h *Handler) RegisterProvider(r *route.Router, typ models.Type) {
 	})
 
 	route.Register(r, route.Route[resourcesDashboardReq, resourcesDashboardRes]{
-		Method: http.MethodGet, Path: "/{dataSourceId}/resources-dashboard", OperationID: "list" + name + "DataSourceResourcesDashboard", Tags: tags, Hidden: true,
+		Method: http.MethodGet, Path: "/{dataSourceId}/resources-dashboard", OperationID: "list" + name + "DataSourceResourcesDashboard", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: uiOnly,
 		Handler: func(ctx context.Context, req *resourcesDashboardReq) (*resourcesDashboardRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -267,7 +267,7 @@ func (h *Handler) RegisterProvider(r *route.Router, typ models.Type) {
 	})
 
 	route.Register(r, route.Route[dataSourceReq, scansDashboardRes]{
-		Method: http.MethodGet, Path: "/{dataSourceId}/scans-dashboard", OperationID: "list" + name + "DataSourceScansDashboard", Tags: tags, Hidden: true,
+		Method: http.MethodGet, Path: "/{dataSourceId}/scans-dashboard", OperationID: "list" + name + "DataSourceScansDashboard", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: uiOnly,
 		Handler: func(ctx context.Context, req *dataSourceReq) (*scansDashboardRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -286,6 +286,59 @@ func (h *Handler) RegisterProvider(r *route.Router, typ models.Type) {
 			}
 			h.record(ctx, actor, projectID, auditlog.EventTypeSecretScanningScanList, map[string]any{"dataSourceId": req.DataSourceID, "type": typ, "count": len(views)})
 			return &scansDashboardRes{Scans: views}, nil
+		},
+	})
+}
+
+type removeResourceReq struct {
+	DataSourceID uuid.UUID `path:"dataSourceId" doc:"The ID of the Data Source to remove the resource from."`
+	ResourceID   uuid.UUID `path:"resourceId" doc:"The ID of the resource to remove."`
+}
+
+type resourceRes struct {
+	Resource resourceView `json:"resource"`
+}
+
+// RegisterProviderWrites declares the routes that change a data source of one type.
+func (h *Handler) RegisterProviderWrites(r *route.Router, typ models.Type) {
+	name := typ.DisplayName()
+	tags := []string{"Secret Scanning"}
+	writeAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+
+	route.Register(r, route.Route[dataSourceReq, dataSourceRes]{
+		Method: http.MethodDelete, Path: "/{dataSourceId}", OperationID: "delete" + name + "DataSource", Tags: tags, Hidden: true,
+		Description: "Delete the specified " + name + " Data Source.",
+		RateLimit:   route.WriteLimit, Auth: writeAuth,
+		Handler: func(ctx context.Context, req *dataSourceReq) (*dataSourceRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			ds, err := h.svc.Delete(ctx, actor, typ, req.DataSourceID)
+			if err != nil {
+				return nil, err
+			}
+			h.record(ctx, actor, ds.ProjectID, auditlog.EventTypeSecretScanningDataSourceDelete, map[string]any{"type": typ, "dataSourceId": req.DataSourceID})
+			return &dataSourceRes{DataSource: toDataSourceView(ds)}, nil
+		},
+	})
+
+	route.Register(r, route.Route[removeResourceReq, resourceRes]{
+		Method: http.MethodDelete, Path: "/{dataSourceId}/resources/{resourceId}", OperationID: "remove" + name + "DataSourceResource", Tags: tags, Hidden: true,
+		Description: "Remove a resource from the specified " + name + " Data Source, deleting its scans and the places its findings were found. A finding found only there is deleted too.",
+		RateLimit:   route.WriteLimit, Auth: writeAuth,
+		Handler: func(ctx context.Context, req *removeResourceReq) (*resourceRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			removed, err := h.svc.RemoveResource(ctx, actor, typ, req.DataSourceID, req.ResourceID)
+			if err != nil {
+				return nil, err
+			}
+			h.record(ctx, actor, removed.ProjectID, auditlog.EventTypeSecretScanningResourceRemove, map[string]any{"type": typ, "dataSourceId": req.DataSourceID,
+				"dataSourceName": removed.DataSourceName, "resourceId": removed.Resource.ID, "resourceName": removed.Resource.Name})
+			return &resourceRes{Resource: toResourceView(&removed.Resource)}, nil
 		},
 	})
 }

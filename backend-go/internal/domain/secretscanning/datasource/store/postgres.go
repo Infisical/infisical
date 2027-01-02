@@ -22,7 +22,7 @@ var _ Store = (*Postgres)(nil)
 
 const dataSourceColumns = `ds.id, ds."externalId", ds.name, ds.description, ds.type, ds.config, ds."connectionId", ac.app, ac.name,
 	ds."isAutoScanEnabled", ds."projectId", ds."createdAt", ds."updatedAt", ds."isDisconnected",
-	ds."isHistoricalScanEnabled", ds."isScanNewCommitsEnabled", ds."isDiscoveryEnabled"
+	ds."isHistoricalScanEnabled", ds."isScanNewCommitsEnabled", ds."isDiscoveryEnabled", ds."encryptedCredentials" IS NOT NULL
 	FROM secret_scanning_data_sources ds
 	JOIN app_connections ac ON ac.id = ds."connectionId"`
 
@@ -33,7 +33,7 @@ func scanDataSource(row pgx.CollectableRow) (models.DataSource, error) {
 	var conn models.Connection
 	err := row.Scan(&ds.ID, &ds.ExternalID, &ds.Name, &ds.Description, &typ, &config, &ds.ConnectionID, &conn.App, &conn.Name,
 		&ds.IsAutoScanEnabled, &ds.ProjectID, &ds.CreatedAt, &ds.UpdatedAt, &ds.IsDisconnected,
-		&ds.IsHistoricalScanEnabled, &ds.IsScanNewCommitsEnabled, &ds.IsDiscoveryEnabled)
+		&ds.IsHistoricalScanEnabled, &ds.IsScanNewCommitsEnabled, &ds.IsDiscoveryEnabled, &ds.HasCredentials)
 	if err != nil {
 		return ds, err
 	}

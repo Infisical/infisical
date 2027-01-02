@@ -67,6 +67,24 @@ type DataSource struct {
 	IsHistoricalScanEnabled bool
 	IsScanNewCommitsEnabled bool
 	IsDiscoveryEnabled      bool
+	HasCredentials          bool
+}
+
+// IsWebhookRequired reports whether the provider must deliver events for this data source.
+func (ds *DataSource) IsWebhookRequired() bool {
+	return ds.IsDiscoveryEnabled || ds.IsScanNewCommitsEnabled
+}
+
+// TeardownCallsProvider reports whether deleting the data source must remove webhooks at the provider. GitHub
+// delivers events through its app installation, so it never has a webhook of its own.
+func (ds *DataSource) TeardownCallsProvider() bool {
+	return ds.HasCredentials && ds.Type != TypeGitHub
+}
+
+// ResourceRemovalCallsProvider reports whether removing a resource must update the provider's webhooks: only GitLab
+// keeps a hook per project, and a disconnected data source leaves its hook behind.
+func (ds *DataSource) ResourceRemovalCallsProvider() bool {
+	return ds.Type == TypeGitLab && ds.Connection != nil && !ds.IsDisconnected && ds.IsWebhookRequired()
 }
 
 type Scan struct {
@@ -107,3 +125,6 @@ func Summarize(ds DataSource, scans []Scan, resourceCount, unresolvedFindings in
 	}
 	return s
 }
+
+// AlertResourceType is the resource type a data source's alerts name it by.
+const AlertResourceType = "secret-scanning.data-source"

@@ -30,12 +30,10 @@ func secretScanningProviderRoutes(typeID string) []unportedRoute {
 	return []unportedRoute{
 		{http.MethodPost, "/", "create" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPatch, "/{dataSourceId}", "update" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
-		{http.MethodDelete, "/{dataSourceId}", "delete" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/scan", "trigger" + typeID + "DataSourceScan", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/resources/{resourceId}/scan", "trigger" + typeID + "DataSourceResourceScan", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/resources", "add" + typeID + "DataSourceResource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/resources/all", "addAll" + typeID + "DataSourceResources", route.WriteLimit, jwtTokenAccess},
-		{http.MethodDelete, "/{dataSourceId}/resources/{resourceId}", "remove" + typeID + "DataSourceResource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodGet, "/{dataSourceId}/available-resources", "list" + typeID + "DataSourceAvailableResources", route.ReadLimit, jwtOAuth},
 	}
 }
