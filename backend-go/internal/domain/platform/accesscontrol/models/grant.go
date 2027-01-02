@@ -40,3 +40,11 @@ func (g Grant) CustomRules() ([]casl.Rule, error) {
 	}
 	return casl.UnpackRules(g.packedRules)
 }
+
+// PackedRules is the stored form of a custom grant's rules; nil for a built-in one.
+func (g Grant) PackedRules() []byte {
+	if !g.IsCustom() {
+		return nil
+	}
+	return g.packedRules
+}

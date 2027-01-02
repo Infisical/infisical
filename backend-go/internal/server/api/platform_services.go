@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"fmt"
+	accesscontrolservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
+	accesscontrolstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 
 	"github.com/infisical/api/internal/ee/services/externalkms"
 	"github.com/infisical/api/internal/ee/services/license"
@@ -49,7 +52,14 @@ func newPlatformServices(ctx context.Context, infra *Infra) (*PlatformServices, 
 		return nil, fmt.Errorf("kms start: %w", err)
 	}
 
-	permissionSvc := permission.NewService(ctx, infra.Logger, &permission.Deps{DB: infra.DB})
+	permissionSvc := permission.NewService(ctx, infra.Logger, &permission.Deps{
+		DB: infra.DB,
+		Grants: accesscontrolservice.NewActorGrants(infra.Logger, accesscontrolservice.ActorGrantsDeps{
+			Grants:                   accesscontrolstore.NewGrantsPostgres(pgtx.PoolConn(infra.DB)),
+			Cache:                    infra.KeyStore,
+			FingerprintCheckInterval: accesscontrolservice.DefaultFingerprintCheckInterval,
+		}),
+	})
 
 	projectSvc := project.NewService(ctx, infra.Logger, &project.Deps{DB: infra.DB})
 

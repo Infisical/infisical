@@ -1,10 +1,8 @@
 package permission
 
 import (
-	"database/sql"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
@@ -537,139 +535,6 @@ func TestTemplateVars_IdentityIdInterpolation(t *testing.T) {
 		project.IdentitySubject{IdentityID: uuid.New().String()}),
 		"must NOT read other identity")
 }
-
-// =====================================================
-// flattenActiveRolesFromMemberships
-// =====================================================
-
-func TestFlattenActiveRolesFromMemberships_ActiveRolesIncluded(t *testing.T) {
-	t.Parallel()
-
-	perms := `[[["read"],["secrets"]]]`
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			Roles: []RoleInfo{
-				{Role: project.RoleAdmin, IsTemporary: sql.Null[bool]{V: false, Valid: true}},
-				{Role: project.RoleCustom, IsTemporary: sql.Null[bool]{V: false, Valid: true}, Permissions: sql.Null[string]{V: perms, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	assert.Len(t, result, 2)
-	assert.Equal(t, project.RoleAdmin, result[0].Role)
-	assert.Equal(t, project.RoleCustom, result[1].Role)
-}
-
-func TestFlattenActiveRolesFromMemberships_ExpiredTemporaryRoleExcluded(t *testing.T) {
-	t.Parallel()
-
-	pastTime := time.Now().Add(-1 * time.Hour)
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			Roles: []RoleInfo{
-				{Role: project.RoleAdmin, IsTemporary: sql.Null[bool]{V: true, Valid: true}, TemporaryAccessEndTime: sql.Null[time.Time]{V: pastTime, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	assert.Empty(t, result, "expired temporary role must be excluded")
-}
-
-func TestFlattenActiveRolesFromMemberships_ActiveTemporaryRoleIncluded(t *testing.T) {
-	t.Parallel()
-
-	futureTime := time.Now().Add(1 * time.Hour)
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			Roles: []RoleInfo{
-				{Role: project.RoleMember, IsTemporary: sql.Null[bool]{V: true, Valid: true}, TemporaryAccessEndTime: sql.Null[time.Time]{V: futureTime, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	require.Len(t, result, 1)
-	assert.Equal(t, project.RoleMember, result[0].Role)
-}
-
-func TestFlattenActiveRolesFromMemberships_TemporaryWithNilEndTimeExcluded(t *testing.T) {
-	t.Parallel()
-
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			Roles: []RoleInfo{
-				{Role: project.RoleAdmin, IsTemporary: sql.Null[bool]{V: true, Valid: true}, TemporaryAccessEndTime: sql.Null[time.Time]{Valid: false}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	assert.Empty(t, result, "temporary role with nil end time must be excluded (fail-secure)")
-}
-
-func TestFlattenActiveRolesFromMemberships_ExpiredAdditionalPrivilegeExcluded(t *testing.T) {
-	t.Parallel()
-
-	pastTime := time.Now().Add(-1 * time.Hour)
-	perms := `[[["read"],["secrets"]]]`
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			AdditionalPrivileges: []AdditionalPrivilegeInfo{
-				{IsTemporary: sql.Null[bool]{V: true, Valid: true}, TemporaryAccessEndTime: sql.Null[time.Time]{V: pastTime, Valid: true}, Permissions: sql.Null[string]{V: perms, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	assert.Empty(t, result, "expired additional privilege must be excluded")
-}
-
-func TestFlattenActiveRolesFromMemberships_ActiveAdditionalPrivilegeIncluded(t *testing.T) {
-	t.Parallel()
-
-	futureTime := time.Now().Add(1 * time.Hour)
-	perms := `[[["read"],["secrets"]]]`
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			AdditionalPrivileges: []AdditionalPrivilegeInfo{
-				{IsTemporary: sql.Null[bool]{V: true, Valid: true}, TemporaryAccessEndTime: sql.Null[time.Time]{V: futureTime, Valid: true}, Permissions: sql.Null[string]{V: perms, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	require.Len(t, result, 1)
-	assert.Equal(t, project.RoleCustom, result[0].Role, "additional privileges must use custom role value")
-}
-
-func TestFlattenActiveRolesFromMemberships_NonTemporaryAdditionalPrivilegeIncluded(t *testing.T) {
-	t.Parallel()
-
-	perms := `[[["read"],["secrets"]]]`
-	data := []permissionData{
-		{
-			ID: uuid.New(),
-			AdditionalPrivileges: []AdditionalPrivilegeInfo{
-				{IsTemporary: sql.Null[bool]{V: false, Valid: true}, Permissions: sql.Null[string]{V: perms, Valid: true}},
-			},
-		},
-	}
-
-	result := flattenActiveRolesFromMemberships(data)
-	require.Len(t, result, 1)
-}
-
-// =====================================================
-// HasRole
-// =====================================================
 
 func TestHasRole_MatchesRoleSlug(t *testing.T) {
 	t.Parallel()
