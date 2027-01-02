@@ -116,8 +116,6 @@ type (
 	}
 )
 
-var subjectFields = []string{"commonName", "organization", "ou", "country", "province", "locality"}
-
 // RegisterLegacy mounts /api/v1/pki/ca, the internal-CA routes that predate the generic CA API.
 func (h *Handler) RegisterLegacy(r *route.Router) {
 	authed := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)

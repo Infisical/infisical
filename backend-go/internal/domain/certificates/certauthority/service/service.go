@@ -156,10 +156,6 @@ func caNotFound(id uuid.UUID) error {
 	return errutil.NotFound("Certificate authority with ID '%s' not found. List your organization's certificate authorities with GET /api/v1/cert-manager/ca to find the right ID.", id)
 }
 
-func caNotFoundByName(name string) error {
-	return errutil.NotFound("Could not find certificate authority with name \"%s\"", name)
-}
-
 func caTypeMismatch(id uuid.UUID, actual models.Type) error {
 	kind := "an internal certificate authority"
 	if actual != models.TypeInternal {
@@ -197,7 +193,12 @@ func (s *Service) plan(ctx context.Context, projectID string) (Plan, uuid.UUID, 
 }
 
 // loadInternal reads the CA and applies the org, type and access checks in the TS order.
-func (s *Service) loadInternal(ctx context.Context, actor *auth.Identity, from pgtx.ReadFrom, id uuid.UUID, action ResourceAction) (*models.CA, error) {
+// Any action but Read reads the primary, because the check guards a write.
+func (s *Service) loadInternal(ctx context.Context, actor *auth.Identity, id uuid.UUID, action ResourceAction) (*models.CA, error) {
+	from := pgtx.Primary
+	if action == ActionRead {
+		from = pgtx.Replica
+	}
 	ca, err := s.deps.Store.FindByID(ctx, from, id)
 	if err != nil {
 		return nil, err

@@ -34,7 +34,7 @@ func pathLengthForRequest(stored *int, requested *int, allowNoLimitDefault bool)
 	if stored != nil {
 		current = *stored
 	}
-	if current >= 0 && requested != nil && *requested != current && !(allowNoLimitDefault && *requested == -1) {
+	if current >= 0 && requested != nil && *requested != current && (!allowNoLimitDefault || *requested != -1) {
 		return 0, errutil.BadRequest("Path length %d doesn't match this CA's current certificate (%d). Use %d or leave it out.", *requested, current, current)
 	}
 	if current >= 0 {
@@ -78,7 +78,7 @@ type CSR struct {
 }
 
 func (s *Service) CSR(ctx context.Context, actor *auth.Identity, id uuid.UUID, maxPathLength *int) (*CSR, error) {
-	ca, err := s.loadInternal(ctx, actor, pgtx.Replica, id, ActionEdit)
+	ca, err := s.loadInternal(ctx, actor, id, ActionEdit)
 	if err != nil {
 		return nil, err
 	}

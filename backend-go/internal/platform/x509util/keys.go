@@ -64,6 +64,7 @@ func GenerateKey(a KeyAlgorithm) (crypto.Signer, error) {
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	case KeyECDSAP521:
 		return ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	case KeyMLDSA44, KeyMLDSA65, KeyMLDSA87, KeySLHDSA128F, KeySLHDSA128S, KeySLHDSA192F, KeySLHDSA192S, KeySLHDSA256F, KeySLHDSA256S:
 	}
 	return nil, fmt.Errorf("x509util: key algorithm %q is not supported", a)
 }
@@ -80,6 +81,7 @@ func SignatureAlgorithm(a KeyAlgorithm) x509.SignatureAlgorithm {
 		return x509.ECDSAWithSHA512
 	case KeyRSA2048, KeyRSA3072, KeyRSA4096:
 		return x509.SHA256WithRSA
+	case KeyMLDSA44, KeyMLDSA65, KeyMLDSA87, KeySLHDSA128F, KeySLHDSA128S, KeySLHDSA192F, KeySLHDSA192S, KeySLHDSA256F, KeySLHDSA256S:
 	}
 	return x509.UnknownSignatureAlgorithm
 }

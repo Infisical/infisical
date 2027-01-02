@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -144,7 +145,7 @@ type caProjects struct{ db pg.DB }
 func (p caProjects) OrgOf(ctx context.Context, projectID string) (*uuid.UUID, error) {
 	var orgID uuid.UUID
 	err := p.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = @id`, pgx.NamedArgs{"id": projectID}).Scan(&orgID)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // missing project
 	}
 	if err != nil {
@@ -157,7 +158,7 @@ func (p caProjects) IDBySlug(ctx context.Context, orgID uuid.UUID, slug string) 
 	var id string
 	err := p.db.Replica().QueryRow(ctx, `SELECT id FROM projects WHERE "orgId" = @orgId AND slug = @slug`,
 		pgx.NamedArgs{"orgId": orgID, "slug": slug}).Scan(&id)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {

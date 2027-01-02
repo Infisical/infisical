@@ -6,6 +6,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
+	"errors"
 	"math/big"
 	"net/http"
 	"strings"
@@ -130,13 +131,13 @@ func TestExtractCertificatesFromChain(t *testing.T) {
 	if err != nil || len(got) != 3 {
 		t.Fatalf("multiple: %v %v", got, err)
 	}
-	if _, err := ExtractCertificatesFromChain(""); err != ErrEmptyChain {
+	if _, err := ExtractCertificatesFromChain(""); !errors.Is(err, ErrEmptyChain) {
 		t.Fatalf("empty: %v", err)
 	}
-	if _, err := ExtractCertificatesFromChain("-----BEGIN CERTIFICATE-----abc"); err != ErrUnterminatedPEM {
+	if _, err := ExtractCertificatesFromChain("-----BEGIN CERTIFICATE-----abc"); !errors.Is(err, ErrUnterminatedPEM) {
 		t.Fatalf("unterminated: %v", err)
 	}
-	if _, err := ExtractCertificatesFromChain("garbage"); err != ErrNoCertificates {
+	if _, err := ExtractCertificatesFromChain("garbage"); !errors.Is(err, ErrNoCertificates) {
 		t.Fatalf("none: %v", err)
 	}
 }

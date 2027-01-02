@@ -30,7 +30,10 @@ var nameByOID = map[string]string{
 var oidByName = func() map[string]asn1.ObjectIdentifier {
 	m := map[string]asn1.ObjectIdentifier{}
 	for oid, name := range nameByOID {
-		parsed, _ := parseOID(oid)
+		parsed, err := parseOID(oid)
+		if err != nil {
+			panic(fmt.Sprintf("x509util: bad OID constant %q", oid))
+		}
 		m[name] = parsed
 	}
 	return m
@@ -225,8 +228,10 @@ func readValue(dn string, i int) (value string, next int, sep byte) {
 		for i < len(dn) && dn[i] != ',' && dn[i] != '+' {
 			if dn[i] == '\\' && i+1 < len(dn) {
 				if i+2 < len(dn) && isHex(dn[i+1]) && isHex(dn[i+2]) {
-					decoded, _ := hex.DecodeString(dn[i+1 : i+3])
-					b.Write(decoded)
+					decoded, err := hex.DecodeString(dn[i+1 : i+3])
+					if err == nil {
+						b.Write(decoded)
+					}
 					i += 3
 					continue
 				}

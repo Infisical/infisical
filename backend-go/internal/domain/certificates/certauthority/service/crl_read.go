@@ -24,7 +24,7 @@ type CrlView struct {
 
 // ListCrls returns the CA's CRLs, newest first; a CA has at most one.
 func (s *Service) ListCrls(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*models.CA, []CrlView, error) {
-	ca, err := s.loadInternal(ctx, actor, pgtx.Replica, id, ActionRead)
+	ca, err := s.loadInternal(ctx, actor, id, ActionRead)
 	if err != nil {
 		return nil, nil, err
 	}

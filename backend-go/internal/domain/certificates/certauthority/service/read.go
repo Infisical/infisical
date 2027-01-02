@@ -21,7 +21,7 @@ type View struct {
 
 // GetInternal is the legacy /pki/ca/{caId} read, checked against the CA's resource permissions.
 func (s *Service) GetInternal(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*models.CA, error) {
-	return s.loadInternal(ctx, actor, pgtx.Replica, id, ActionRead)
+	return s.loadInternal(ctx, actor, id, ActionRead)
 }
 
 func (s *Service) view(ctx context.Context, ca *models.CA, from pgtx.ReadFrom) (*View, error) {

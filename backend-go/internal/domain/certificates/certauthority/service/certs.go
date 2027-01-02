@@ -104,7 +104,7 @@ func (s *Service) loadPublicInternal(ctx context.Context, id uuid.UUID) (*models
 
 // ListCerts is every certificate the CA has had, oldest version first.
 func (s *Service) ListCerts(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*models.CA, []*CertChain, error) {
-	ca, err := s.loadInternal(ctx, actor, pgtx.Replica, id, ActionRead)
+	ca, err := s.loadInternal(ctx, actor, id, ActionRead)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -178,7 +178,7 @@ func certDetail(ca *models.CA, c *CertChain) *CertDetail {
 }
 
 func (s *Service) CertByID(ctx context.Context, actor *auth.Identity, id, certID uuid.UUID) (*models.CA, *CertDetail, error) {
-	ca, err := s.loadInternal(ctx, actor, pgtx.Replica, id, ActionRead)
+	ca, err := s.loadInternal(ctx, actor, id, ActionRead)
 	if err != nil {
 		return nil, nil, err
 	}

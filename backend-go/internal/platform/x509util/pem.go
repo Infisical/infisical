@@ -14,9 +14,12 @@ const (
 )
 
 var (
-	ErrEmptyChain       = errors.New("Certificate chain is empty or undefined")
-	ErrUnterminatedPEM  = errors.New("Malformed certificate chain: Found BEGIN marker without matching END marker")
-	ErrNoCertificates   = errors.New("No valid certificates found in the chain")
+	//nolint:staticcheck // ST1005: the messages are the TS API error text clients see.
+	ErrEmptyChain      = errors.New("Certificate chain is empty or undefined")
+	ErrUnterminatedPEM = errors.New( //nolint:staticcheck // TS API error text
+		"Malformed certificate chain: Found BEGIN marker without matching END marker")
+	ErrNoCertificates = errors.New( //nolint:staticcheck // TS API error text
+		"No valid certificates found in the chain")
 	pemCertificateBlock = regexp.MustCompile(`-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----`)
 )
 
