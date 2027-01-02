@@ -8,6 +8,7 @@ import { azureEntraIdFlowProvider } from "./providers/azure-entra-id";
 import { azureSqlDatabaseFlowProvider } from "./providers/azure-sql-database";
 import { cassandraFlowProvider } from "./providers/cassandra";
 import { clickHouseFlowProvider } from "./providers/clickhouse";
+import { consulFlowProvider } from "./providers/consul";
 import { couchbaseFlowProvider } from "./providers/couchbase";
 import { elasticSearchFlowProvider } from "./providers/elastic-search";
 import { gcpIamFlowProvider } from "./providers/gcp-iam";
@@ -64,7 +65,8 @@ const definitions = new Map<DynamicSecretProviders, DynamicSecretFlowProvider>(
     tailscaleFlowProvider,
     oauth2FlowProvider,
     kafkaFlowProvider,
-    openRouterFlowProvider
+    openRouterFlowProvider,
+    consulFlowProvider
   ].map((definition) => [definition.provider, definition])
 );
 

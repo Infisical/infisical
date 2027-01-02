@@ -59,6 +59,7 @@ export const DYNAMIC_SECRET_DESCRIPTIONS: Record<DynamicSecretProviders, string>
   [DynamicSecretProviders.Vertica]: "Temporary users on a Vertica database",
   [DynamicSecretProviders.GcpIam]: "Short-lived service account access tokens",
   [DynamicSecretProviders.Github]: "Short-lived GitHub App installation tokens",
+  [DynamicSecretProviders.Consul]: "Temporary ACL tokens for a Consul cluster",
   [DynamicSecretProviders.Couchbase]: "Temporary users on a Couchbase cluster",
   [DynamicSecretProviders.Clickhouse]: "Temporary users on a ClickHouse server",
   [DynamicSecretProviders.Milvus]: "Temporary users on a Milvus vector database",

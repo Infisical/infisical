@@ -46,6 +46,7 @@ export enum DynamicSecretProviders {
   Ssh = "ssh",
   IbmApiConnect = "ibm-api-connect",
   Tailscale = "tailscale",
+  Consul = "consul",
   OAuth2 = "oauth2",
   Kafka = "kafka",
   OpenRouter = "openrouter",
@@ -721,6 +722,22 @@ export type TDynamicSecretProvider =
         database: string;
         branch: string;
         role: PlanetScalePasswordRole;
+      };
+    }
+  | {
+      type: DynamicSecretProviders.Consul;
+      inputs: {
+        url: string;
+        token?: string;
+        ca?: string;
+        sslRejectUnauthorized?: boolean;
+        namespace?: string;
+        partition?: string;
+        policies: string[];
+        roles: string[];
+        serviceIdentities: { serviceName: string; datacenters?: string[] }[];
+        nodeIdentities: { nodeName: string; datacenter: string }[];
+        local: boolean;
       };
     };
 

@@ -28,6 +28,7 @@ export const DYNAMIC_SECRET_SECRET_FIELDS: Record<DynamicSecretProviders, readon
   [DynamicSecretProviders.Milvus]: [],
   [DynamicSecretProviders.IbmApiConnect]: [],
   [DynamicSecretProviders.Tailscale]: [],
+  [DynamicSecretProviders.Consul]: ["token"],
   [DynamicSecretProviders.OAuth2]: ["clientAuth.clientSecret"],
   [DynamicSecretProviders.Kafka]: [],
   [DynamicSecretProviders.OpenRouter]: ["managementKey"],
