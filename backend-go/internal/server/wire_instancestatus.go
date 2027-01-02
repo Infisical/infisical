@@ -54,10 +54,15 @@ func (s instanceStatusSettings) InstanceStatusSettings(ctx context.Context) (ins
 	err := s.db.Replica().QueryRow(ctx,
 		`SELECT "allowSignUp" FROM super_admin WHERE id = '00000000-0000-0000-0000-000000000000'`,
 	).Scan(&allowSignUp)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// The row is created on first read of the instance settings, with the column default.
+		settings.AllowSignUp = true
+	case err != nil:
 		return settings, errutil.DatabaseErr("Failed to load instance settings").WithErrf("instanceStatusSettings: %w", err)
+	default:
+		settings.AllowSignUp = allowSignUp != nil && *allowSignUp
 	}
-	settings.AllowSignUp = allowSignUp != nil && *allowSignUp
 	return settings, nil
 }
 
