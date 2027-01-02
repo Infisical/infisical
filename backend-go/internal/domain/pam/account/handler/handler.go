@@ -88,6 +88,13 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: h.get,
 	})
 
+	route.Register(r, route.Route[idReq, permissionsRes]{
+		Method: http.MethodGet, Path: "/{accountId}/permissions", OperationID: "getPamAccountPermissions", Tags: tags,
+		Description: "Get the caller's effective resource permissions on this account, merging folder-level and direct account-level roles.",
+		RateLimit:   route.ReadLimit, Auth: auth3,
+		Handler: h.permissions,
+	})
+
 	unported := []struct {
 		method, path, operationID, description string
 		limit                                  route.RateLimit
@@ -96,7 +103,6 @@ func (h *Handler) Register(r *route.Router) {
 		{http.MethodGet, "/types", "listPamAccountTypes", "List supported PAM account types and their form field metadata", route.ReadLimit, auth3},
 		{http.MethodGet, "/", "listPamAccounts", "List all PAM accounts in the project", route.ReadLimit, auth3},
 		{http.MethodGet, "/accessible", "listAccessiblePamAccounts", "List PAM accounts the caller can launch", route.ReadLimit, auth3},
-		{http.MethodGet, "/{accountId}/permissions", "getPamAccountPermissions", "Get the caller's permissions on a PAM account", route.ReadLimit, auth3},
 		{http.MethodGet, "/{accountId}/rotation", "getPamAccountRotation", "Get a PAM account's credential rotation state", route.ReadLimit, auth3},
 		{http.MethodGet, "/{accountId}/dependencies", "listPamAccountDependencies", "List accounts that use this account for rotation", route.ReadLimit, auth3},
 		{http.MethodPatch, "/{accountId}/rotation", "setPamAccountRotationAccount", "Set the account used to rotate this account's credentials", route.WriteLimit, auth3},
@@ -130,4 +136,48 @@ func (h *Handler) get(ctx context.Context, req *idReq) (*getRes, error) {
 		return nil, err
 	}
 	return &getRes{Account: toDetail(v)}, nil
+}
+
+type membershipRole struct {
+	Role           string  `json:"role"`
+	CustomRoleSlug *string `json:"customRoleSlug"`
+}
+
+type membership struct {
+	ID              uuid.UUID        `json:"id"`
+	ActorUserID     *uuid.UUID       `json:"actorUserId"`
+	ActorIdentityID *uuid.UUID       `json:"actorIdentityId"`
+	ActorGroupID    *uuid.UUID       `json:"actorGroupId"`
+	Roles           []membershipRole `json:"roles"`
+}
+
+type permissionsRes struct {
+	Data struct {
+		Permissions [][]string   `json:"permissions"`
+		Memberships []membership `json:"memberships"`
+	} `json:"data"`
+}
+
+func (h *Handler) permissions(ctx context.Context, req *idReq) (*permissionsRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.svc.Permissions(ctx, actor, req.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	res := &permissionsRes{}
+	res.Data.Permissions = p.Rules
+	res.Data.Memberships = make([]membership, len(p.Memberships))
+	for i := range p.Memberships {
+		m := &p.Memberships[i]
+		roles := make([]membershipRole, len(m.Roles))
+		for j, r := range m.Roles {
+			roles[j] = membershipRole{Role: r.Role, CustomRoleSlug: r.CustomRoleSlug}
+		}
+		res.Data.Memberships[i] = membership{ID: m.ID, ActorUserID: m.ActorUserID, ActorIdentityID: m.ActorIdentityID,
+			ActorGroupID: m.ActorGroupID, Roles: roles}
+	}
+	return res, nil
 }

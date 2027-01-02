@@ -40,6 +40,17 @@ func (p *fakePermissions) AssertAccountAccess(_ context.Context, _ *auth.Identit
 	return nil
 }
 
+func (p *fakePermissions) AccountPermission(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ *uuid.UUID) (*service.AccountPermission, error) {
+	perm := &service.AccountPermission{Rules: [][]string{}}
+	for a, ok := range p.allowed {
+		if ok {
+			perm.Grant([]service.Action{a})
+		}
+	}
+	perm.Memberships = []service.ResourceMembership{{ID: uuid.New(), ResourceID: "folder"}}
+	return perm, nil
+}
+
 // plainSecrets stores secrets unencrypted so tests can write readable blobs.
 type plainSecrets struct{}
 
@@ -146,4 +157,35 @@ func TestGet_RequiresReadAccounts(t *testing.T) {
 	if len(e.perms.checked) != 1 || e.perms.checked[0] != service.ActionReadAccounts {
 		t.Fatalf("checked %v", e.perms.checked)
 	}
+}
+
+func TestPermissions_RosterOnlyForMemberManagers(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	p, err := e.svc.Permissions(t.Context(), e.actor, a.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Rules) != 1 || len(p.Memberships) != 0 {
+		t.Fatalf("rules %v memberships %v", p.Rules, p.Memberships)
+	}
+	e.perms.allowed[service.ActionManageMembers] = true
+	p, err = e.svc.Permissions(t.Context(), e.actor, a.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Memberships) != 1 {
+		t.Fatalf("memberships %v", p.Memberships)
+	}
+}
+
+func TestPermissions_RejectsWithoutReadAccountsAndOtherProject(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	e.perms.allowed = map[service.Action]bool{}
+	_, err := e.svc.Permissions(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusForbidden, "")
+	other := e.add(t, "other-project", accounttype.SSH, `{}`, `{}`, true)
+	_, err = e.svc.Permissions(t.Context(), e.actor, other.ID())
+	assertStatus(t, err, http.StatusNotFound, "Account with ID '"+other.ID().String()+"' not found")
 }
