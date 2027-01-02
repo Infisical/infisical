@@ -1,0 +1,54 @@
+package server
+
+import (
+	"context"
+
+	"github.com/infisical/gocasl"
+
+	projectmemberhandler "github.com/infisical/api/internal/domain/platform/projectmember/handler"
+	projectmemberservice "github.com/infisical/api/internal/domain/platform/projectmember/service"
+	projectmemberstore "github.com/infisical/api/internal/domain/platform/projectmember/store"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+func init() {
+	var handler *projectmemberhandler.Handler
+	RegisterDomain(Domain{
+		Name: "platform/projectmember",
+		Build: func(ctx context.Context, w *Wiring) error {
+			svc := projectmemberservice.New(ctx, w.Logger, &projectmemberservice.Deps{
+				Store:             projectmemberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				ProjectPermission: projectMemberPermission{w.Services.Platform.Permission},
+			})
+			Provide(w, "platform/projectmember", svc)
+			handler = projectmemberhandler.New(svc)
+			return nil
+		},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/projects", handler.Register)
+			w.Router.Route("/api/v1/workspace", handler.RegisterWorkspaceV1)
+			w.Router.Route("/api/v2/workspace", handler.RegisterWorkspaceV2)
+		},
+	})
+}
+
+type projectMemberPermission struct{ permission *permission.Service }
+
+func (p projectMemberPermission) AssertReadMembers(ctx context.Context, actor *auth.Identity, projectID string) error {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		return err
+	}
+	if !gocasl.Can(result.Permission.Ability, project.MemberActionRead, project.MemberSubject{}) {
+		return errutil.Forbidden("You are not allowed to read on %s", project.SubMember).WithName("PermissionDenied")
+	}
+	return nil
+}

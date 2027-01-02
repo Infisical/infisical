@@ -195,8 +195,10 @@ type projectGroupRoutes struct {
 	addID, updateID, removeID       string
 }
 
-// RegisterProjects mounts the deprecated group routes under /api/v1/projects.
+// RegisterProjects mounts the group membership routes and their deprecated /groups form under
+// /api/v1/projects.
 func (h *Handler) RegisterProjects(r *route.Router) {
+	h.registerProjectMemberships(r)
 	h.registerProjectGroups(r, &projectGroupRoutes{
 		listID: "listProjectGroups", getID: "getProjectGroup", usersID: "listProjectGroupUsers",
 		listDescription:  "Deprecated: Use GET /api/v1/projects/:projectId/memberships/groups instead. Return list of groups in project.",
@@ -262,20 +264,21 @@ func (h *Handler) registerProjectGroups(r *route.Router, v *projectGroupRoutes) 
 	})
 }
 
-// RegisterProjectMemberships mounts the group membership routes; the prefix is
-// /api/v1/projects/{projectId}/memberships.
-func (h *Handler) RegisterProjectMemberships(r *route.Router) {
+// registerProjectMemberships declares the group membership routes relative to /api/v1/projects.
+// They are not mounted as a sub-router of /{projectId}/memberships: chi would route every path
+// under that prefix to it, hiding the user membership routes of the projectmember capability.
+func (h *Handler) registerProjectMemberships(r *route.Router) {
 	tags := []string{"Project Groups"}
 
 	route.Register(r, route.Route[projectReq, listGroupMembershipsRes]{
-		Method: http.MethodGet, Path: "/groups", OperationID: "listProjectGroupMemberships", Tags: tags,
+		Method: http.MethodGet, Path: "/{projectId}/memberships/groups", OperationID: "listProjectGroupMemberships", Tags: tags,
 		Description: "List project group memberships.", RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *projectReq) (*listGroupMembershipsRes, error) {
 			return h.listMemberships(ctx, strings.TrimSpace(req.ProjectID), membershipsAPIShape)
 		},
 	})
 	route.Register(r, route.Route[projectGroupMembershipReq, groupMembershipRes]{
-		Method: http.MethodGet, Path: "/groups/{groupId}", OperationID: "getProjectGroupMembership", Tags: tags,
+		Method: http.MethodGet, Path: "/{projectId}/memberships/groups/{groupId}", OperationID: "getProjectGroupMembership", Tags: tags,
 		Description: "Get project group membership by group ID.", RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *projectGroupMembershipReq) (*groupMembershipRes, error) {
 			return h.getMembership(ctx, strings.TrimSpace(req.ProjectID), req.GroupID.String(), membershipsAPIShape)
@@ -292,7 +295,7 @@ func (h *Handler) RegisterProjectMemberships(r *route.Router) {
 		http.MethodDelete: "removeProjectGroupMembership",
 	} {
 		route.Register(r, route.Route[projectGroupMembershipReq, route.Empty]{
-			Method: method, Path: "/groups/{groupId}", OperationID: operationID, Tags: tags,
+			Method: method, Path: "/{projectId}/memberships/groups/{groupId}", OperationID: operationID, Tags: tags,
 			RateLimit: route.WriteLimit, Auth: writeAuth, Handler: unported,
 		})
 	}

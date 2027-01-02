@@ -43,7 +43,6 @@ func init() {
 			w.Router.Route("/api/v1/organization", handler.RegisterOrganization)
 			w.Router.Route("/api/v1/projects", handler.RegisterProjects)
 			w.Router.Route("/api/v2/workspace", handler.RegisterDeprecatedProjects)
-			w.Router.Route("/api/v1/projects/{projectId}/memberships", handler.RegisterProjectMemberships)
 		},
 	})
 }

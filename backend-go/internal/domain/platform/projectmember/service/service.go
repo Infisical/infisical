@@ -1,0 +1,87 @@
+// Package service implements the user membership operations of a project.
+//
+// Spec: backend/src/services/membership-user/membership-user-service.ts (project scope) and
+// backend/src/services/convertor/convertor-service.ts (userMembershipIdToUserId).
+package service
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/projectmember/models"
+	"github.com/infisical/api/internal/domain/platform/projectmember/store"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+// ProjectPermission answers whether the actor may read the members of a project.
+type ProjectPermission interface {
+	AssertReadMembers(ctx context.Context, actor *auth.Identity, projectID string) error
+}
+
+type Deps struct {
+	Store             store.Store
+	ProjectPermission ProjectPermission
+}
+
+type Service struct {
+	logger *slog.Logger
+	deps   Deps
+}
+
+func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
+	return &Service{logger: logger, deps: *deps}
+}
+
+// List returns the project's user memberships.
+func (s *Service) List(ctx context.Context, actor *auth.Identity, projectID string) ([]models.Membership, error) {
+	if err := s.deps.ProjectPermission.AssertReadMembers(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	return s.deps.Store.ListByProject(ctx, actor.OrgID, projectID)
+}
+
+// GetByUserID returns the user's membership in the project.
+func (s *Service) GetByUserID(ctx context.Context, actor *auth.Identity, projectID string, userID uuid.UUID) (*models.Membership, error) {
+	if err := s.deps.ProjectPermission.AssertReadMembers(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	membership, err := s.deps.Store.FindByUser(ctx, actor.OrgID, projectID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if membership == nil {
+		return nil, errutil.NotFound("User membership not found")
+	}
+	return membership, nil
+}
+
+// GetByMembershipID resolves the membership ID to its user before the permission check, as the
+// TS route does, so an unknown ID is a 404 even for actors who cannot read members. The ID may
+// belong to another project of the organization: the answer is then the same user's membership
+// in projectID.
+func (s *Service) GetByMembershipID(ctx context.Context, actor *auth.Identity, projectID, membershipID string) (*models.Membership, error) {
+	userID, err := s.memberUserID(ctx, actor, membershipID)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetByUserID(ctx, actor, projectID, userID)
+}
+
+func (s *Service) memberUserID(ctx context.Context, actor *auth.Identity, membershipID string) (uuid.UUID, error) {
+	id, err := uuid.Parse(membershipID)
+	if err != nil {
+		// The route accepts any string and the TS backend fails in the database on a non-UUID.
+		return uuid.Nil, errutil.DatabaseErr("Failed to query project memberships").WithErrf("membership ID %q: %w", membershipID, err)
+	}
+	userID, err := s.deps.Store.FindMemberUserID(ctx, actor.OrgID, id)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if userID == nil {
+		return uuid.Nil, errutil.NotFound("Membership with id %s not found", membershipID)
+	}
+	return *userID, nil
+}

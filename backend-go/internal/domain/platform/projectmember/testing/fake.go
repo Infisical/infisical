@@ -113,7 +113,10 @@ func (f *FakeStore) ListByProject(_ context.Context, orgID uuid.UUID, projectID 
 }
 
 func (f *FakeStore) FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error) {
-	memberships, _ := f.ListByProject(ctx, orgID, projectID)
+	memberships, err := f.ListByProject(ctx, orgID, projectID)
+	if err != nil {
+		return nil, err
+	}
 	for i := range memberships {
 		if memberships[i].User.ID == userID {
 			return &memberships[i], nil

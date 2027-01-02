@@ -1,0 +1,163 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	grouphandler "github.com/infisical/api/internal/domain/platform/group/handler"
+	groupservice "github.com/infisical/api/internal/domain/platform/group/service"
+	grouptest "github.com/infisical/api/internal/domain/platform/group/testing"
+	projectmemberhandler "github.com/infisical/api/internal/domain/platform/projectmember/handler"
+	projectmemberservice "github.com/infisical/api/internal/domain/platform/projectmember/service"
+	projectmembertest "github.com/infisical/api/internal/domain/platform/projectmember/testing"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
+)
+
+type allowAll struct{}
+
+func (allowAll) AssertReadMembers(context.Context, *auth.Identity, string) error { return nil }
+func (allowAll) AssertGroups(context.Context, *auth.Identity, string, groupservice.Action) error {
+	return nil
+}
+
+type allowOrg struct{}
+
+func (allowOrg) AssertGroups(context.Context, *auth.Identity, groupservice.Action) error { return nil }
+
+// The group and project member capabilities share the /api/v1/projects and /api/v2/workspace
+// prefixes; this mounts them the way their wire files do and reads through HTTP.
+func TestProjectMembershipRoutes(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	members, groups := projectmembertest.NewFakeStore(), grouptest.NewFakeStore()
+	org := members.NewOrg()
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org}
+
+	memberHandler := projectmemberhandler.New(projectmemberservice.New(t.Context(), logger,
+		&projectmemberservice.Deps{Store: members, ProjectPermission: allowAll{}}))
+	groupHandler := grouphandler.New(groupservice.New(t.Context(), logger,
+		&groupservice.Deps{Store: groups, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
+
+	router := route.NewRouter(chi.NewRouter(), &route.Hooks{
+		Auth: func(route.AuthSpec) func(http.Handler) http.Handler {
+			return func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), actor)))
+				})
+			}
+		},
+		WriteError: func(w http.ResponseWriter, _ *http.Request, err error) {
+			status := http.StatusInternalServerError
+			var apiErr *errutil.Error
+			if errors.As(err, &apiErr) {
+				status = apiErr.Status
+			}
+			http.Error(w, err.Error(), status)
+		},
+	}, nil)
+	router.Route("/api/v1/projects", groupHandler.RegisterProjects)
+	router.Route("/api/v2/workspace", groupHandler.RegisterDeprecatedProjects)
+	router.Route("/api/v1/projects", memberHandler.Register)
+	router.Route("/api/v1/workspace", memberHandler.RegisterWorkspaceV1)
+	router.Route("/api/v2/workspace", memberHandler.RegisterWorkspaceV2)
+
+	projectID := members.NewProject(org)
+	alice := members.NewUser("alice@example.com")
+	membershipID := members.AddMember(projectID, alice, "admin")
+
+	get := func(t *testing.T, path string) (int, string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.Mux().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
+		body, _ := io.ReadAll(rec.Body)
+		return rec.Code, string(body)
+	}
+
+	t.Run("membership shape", func(t *testing.T) {
+		code, body := get(t, "/api/v1/projects/"+projectID+"/memberships/"+membershipID.String())
+		if code != http.StatusOK {
+			t.Fatalf("status %d: %s", code, body)
+		}
+		var res struct {
+			Membership map[string]json.RawMessage `json:"membership"`
+		}
+		if err := json.Unmarshal([]byte(body), &res); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"id", "createdAt", "userId", "projectId", "user", "roles"} {
+			if _, ok := res.Membership[key]; !ok {
+				t.Errorf("membership lacks %q: %s", key, body)
+			}
+		}
+		if _, ok := res.Membership["updatedAt"]; ok {
+			t.Errorf("membership has updatedAt, which the TS schema omits: %s", body)
+		}
+		var roles []map[string]any
+		if err := json.Unmarshal(res.Membership["roles"], &roles); err != nil || len(roles) != 1 {
+			t.Fatalf("roles = %s", res.Membership["roles"])
+		}
+		if value, present := roles[0]["customRoleId"]; !present || value != nil || roles[0]["role"] != "admin" {
+			t.Errorf("role = %v", roles[0])
+		}
+	})
+
+	t.Run("every alias lists the member", func(t *testing.T) {
+		for _, path := range []string{
+			"/api/v1/projects/" + projectID + "/memberships",
+			"/api/v1/workspace/" + projectID + "/memberships",
+		} {
+			code, body := get(t, path)
+			var res struct {
+				Memberships []struct {
+					ID     uuid.UUID `json:"id"`
+					UserID uuid.UUID `json:"userId"`
+				} `json:"memberships"`
+			}
+			if err := json.Unmarshal([]byte(body), &res); err != nil || code != http.StatusOK {
+				t.Fatalf("%s: %d %s", path, code, body)
+			}
+			if len(res.Memberships) != 1 || res.Memberships[0].ID != membershipID || res.Memberships[0].UserID != alice {
+				t.Errorf("%s: %s", path, body)
+			}
+		}
+	})
+
+	t.Run("group routes are not shadowed by the membership ID route", func(t *testing.T) {
+		code, body := get(t, "/api/v1/projects/"+projectID+"/memberships/groups")
+		if code != http.StatusOK || body != `{"groupMemberships":[]}` {
+			t.Fatalf("%d %q", code, body)
+		}
+	})
+
+	t.Run("unknown membership and user are 404", func(t *testing.T) {
+		for _, path := range []string{
+			"/api/v1/projects/" + projectID + "/memberships/" + uuid.NewString(),
+			"/api/v1/projects/" + uuid.NewString() + "/user/" + alice.String() + "/membership",
+		} {
+			if code, body := get(t, path); code != http.StatusNotFound {
+				t.Errorf("%s: %d %s", path, code, body)
+			}
+		}
+	})
+
+	t.Run("unported routes answer 501", func(t *testing.T) {
+		for _, path := range []string{
+			"/api/v1/projects/" + projectID + "/memberships/available-users",
+			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
+		} {
+			if code, body := get(t, path); code != http.StatusNotImplemented {
+				t.Errorf("%s: %d %s", path, code, body)
+			}
+		}
+	})
+}
