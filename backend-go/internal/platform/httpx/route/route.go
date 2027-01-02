@@ -52,6 +52,10 @@ type AuthSpec struct {
 	Modes []auth.AuthMode
 	// AllowNoOrg mirrors verifyAuth(..., { requireOrg: false }).
 	AllowNoOrg bool
+	// SkipOrgSsoCheck mirrors route config skipCurrentOrgSsoCheck.
+	SkipOrgSsoCheck bool
+	// SkipOrgBlocklistCheck mirrors route config skipOrgBlocklistCheck.
+	SkipOrgBlocklistCheck bool
 }
 
 // Auth requires one of the given auth modes (verifyAuth([...]) in the TS backend).

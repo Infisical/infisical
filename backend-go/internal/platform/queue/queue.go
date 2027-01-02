@@ -34,6 +34,7 @@ type EnqueueOpts struct {
 	timeout        *time.Duration
 	deadline       *time.Time
 	uniqueDuration *time.Duration
+	taskID         *string
 	queue          *string
 	processAt      *time.Time
 	processIn      *time.Duration
@@ -70,6 +71,17 @@ func WithUnique(d time.Duration) EnqueueOption {
 		o.uniqueDuration = &d
 	}
 }
+
+// WithTaskID names the task. Enqueueing fails with ErrTaskIDConflict while a
+// task with the same ID is still pending.
+func WithTaskID(id string) EnqueueOption {
+	return func(o *EnqueueOpts) {
+		o.taskID = &id
+	}
+}
+
+// ErrTaskIDConflict reports that a task with the same WithTaskID is already queued.
+var ErrTaskIDConflict = asynq.ErrTaskIDConflict
 
 // WithQueue specifies which queue to enqueue the task to.
 func WithQueue(name string) EnqueueOption {
@@ -210,6 +222,9 @@ func buildAsynqOptions(opts *EnqueueOpts) []asynq.Option {
 	}
 	if opts.uniqueDuration != nil {
 		asynqOpts = append(asynqOpts, asynq.Unique(*opts.uniqueDuration))
+	}
+	if opts.taskID != nil {
+		asynqOpts = append(asynqOpts, asynq.TaskID(*opts.taskID))
 	}
 	if opts.queue != nil {
 		asynqOpts = append(asynqOpts, asynq.Queue(*opts.queue))

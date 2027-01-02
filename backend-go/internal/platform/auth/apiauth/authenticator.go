@@ -19,7 +19,6 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 )
 
 // maxMachineIdentityTokenAge is the maximum TTL in seconds for identity access tokens.
@@ -29,7 +28,7 @@ const maxMachineIdentityTokenAge = 86400 * 30 // 30 days
 // AssumePrivilegeVerifier is the interface for verifying assume privilege tokens.
 // Implemented by assumeprivilege.Service.
 type AssumePrivilegeVerifier interface {
-	VerifyAssumePrivilegeToken(ctx context.Context, opts *assumeprivilege.VerifyTokenOpts) (*auth.AssumedPrivilegeDetails, error)
+	VerifyAssumePrivilegeToken(ctx context.Context, token string, tokenVersionID uuid.UUID, authMethod auth.ActorAuthMethod, orgID uuid.UUID) (*auth.AssumedPrivilegeDetails, error)
 }
 
 // ErrorHandler handles HTTP error responses with proper logging.
@@ -47,13 +46,30 @@ type ApiAuthenticator struct {
 	authSecret      []byte
 	assumePrivilege AssumePrivilegeVerifier
 	errorHandler    ErrorHandler
+
+	resourceTokens      ResourceTokenStore
+	orgPolicies         OrgPolicyStore
+	blocklist           Blocklist
+	serviceTokenUsage   ServiceTokenUsageRecorder
+	invalidSignatureMsg string
 }
 
 // NewApiAuthenticator creates an ApiAuthenticator with real validation backed by pg.DB.
 // keyStore can be nil for tests that don't need Redis-backed features.
 // assumePrivilege can be nil if assume privilege feature is not needed.
 func NewApiAuthenticator(logger *slog.Logger, db pg.DB, authSecret string, keyStore keystore.KeyStore, assumePrivilege AssumePrivilegeVerifier, errorHandler ErrorHandler) *ApiAuthenticator {
-	return &ApiAuthenticator{logger: logger, db: db, authSecret: []byte(authSecret), keyStore: keyStore, assumePrivilege: assumePrivilege, errorHandler: errorHandler}
+	return &ApiAuthenticator{
+		logger: logger, db: db, authSecret: []byte(authSecret), keyStore: keyStore, assumePrivilege: assumePrivilege, errorHandler: errorHandler,
+		resourceTokens:      NewPostgresResourceTokenStore(db),
+		orgPolicies:         NewPostgresOrgPolicyStore(db),
+		invalidSignatureMsg: InvalidSignatureMessage(false, ""),
+	}
+}
+
+// SetAssumePrivilegeVerifier installs the verifier once its domain is built;
+// until then assume-privilege cookies are ignored.
+func (a *ApiAuthenticator) SetAssumePrivilegeVerifier(verifier AssumePrivilegeVerifier) {
+	a.assumePrivilege = verifier
 }
 
 // AssumePrivilege returns the assume privilege verifier.
@@ -223,18 +239,19 @@ func (a *ApiAuthenticator) validateUserTokenClaims(ctx context.Context, claims *
 	}
 
 	return &auth.Identity{
-		AuthMode:       auth.AuthModeJWT,
-		Actor:          auth.ActorTypeUser,
-		ActorID:        user.ID,
-		OrgID:          orgID,
-		RootOrgID:      rootOrgID,
-		ParentOrgID:    parentOrgID,
-		OrgName:        orgName,
-		AuthMethod:     auth.ActorAuthMethod(claims.AuthMethod),
-		IsSuperAdmin:   isSuperAdmin,
-		TokenVersionID: claims.TokenVersionID,
-		IsMfaVerified:  claims.IsMfaVerified,
-		MfaMethod:      claims.MfaMethod,
+		AuthMode:         auth.AuthModeJWT,
+		Actor:            auth.ActorTypeUser,
+		ActorID:          user.ID,
+		OrgID:            orgID,
+		RootOrgID:        rootOrgID,
+		ParentOrgID:      parentOrgID,
+		OrgName:          orgName,
+		AuthMethod:       auth.ActorAuthMethod(claims.AuthMethod),
+		IsSuperAdmin:     isSuperAdmin,
+		TokenVersionID:   claims.TokenVersionID,
+		SessionRootOrgID: claims.IssuingRootOrgID,
+		IsMfaVerified:    claims.IsMfaVerified,
+		MfaMethod:        claims.MfaMethod,
 		UserAuthInfo: &auth.UserAuthInfo{
 			UserID: user.ID,
 			Email:  email,
@@ -455,6 +472,8 @@ func (a *ApiAuthenticator) ValidateServiceToken(ctx context.Context, token strin
 		ParentOrgID: parentOrgID,
 		OrgName:     orgName,
 		Name:        serviceToken.Name,
+
+		ServiceTokenProjectID: serviceToken.ProjectID,
 	}, nil
 }
 

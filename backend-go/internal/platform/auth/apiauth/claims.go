@@ -25,11 +25,25 @@ type UnifiedJWTClaims struct {
 	SubOrganizationID uuid.UUID `json:"subOrganizationId,omitempty"`
 	IsMfaVerified     bool      `json:"isMfaVerified,omitempty"`
 	MfaMethod         string    `json:"mfaMethod,omitempty"`
+	// IssuingRootOrgID is the root organization whose identity provider issued the session (SAML, OIDC, LDAP).
+	IssuingRootOrgID uuid.UUID `json:"issuingRootOrgId,omitempty"`
 	// MCP marks access tokens issued by the removed Agent Sentinel (MCP) product.
 	// Kept only so those tokens can be explicitly rejected instead of validating
 	// as full user sessions; json.RawMessage tolerates the historical bool and
 	// object encodings of the claim.
 	MCP json.RawMessage `json:"mcp,omitempty"`
+
+	OAuthClientID     string   `json:"oauthClientId,omitempty"`
+	OAuthResourceKind string   `json:"oauthResourceKind,omitempty"`
+	Delegation        string   `json:"delegation,omitempty"`
+	Scopes            []string `json:"scopes,omitempty"`
+
+	ScimTokenID       string `json:"scimTokenId,omitempty"`
+	GatewayID         string `json:"gatewayId,omitempty"`
+	RelayID           string `json:"relayId,omitempty"`
+	KmipServerID      string `json:"kmipServerId,omitempty"`
+	AgentVaultProxyID string `json:"agentVaultProxyId,omitempty"`
+	TokenVersion      int    `json:"tokenVersion,omitempty"`
 
 	// Identity JWT fields
 	IdentityID            uuid.UUID     `json:"identityId,omitempty"`
@@ -60,6 +74,7 @@ func (c *UnifiedJWTClaims) ToUserClaims() *UserJWTClaims {
 		SubOrganizationID: c.SubOrganizationID,
 		IsMfaVerified:     c.IsMfaVerified,
 		MfaMethod:         c.MfaMethod,
+		IssuingRootOrgID:  c.IssuingRootOrgID,
 		MCP:               c.MCP,
 	}
 }
@@ -115,6 +130,7 @@ type UserJWTClaims struct {
 	SubOrganizationID uuid.UUID          `json:"subOrganizationId,omitempty"`
 	IsMfaVerified     bool               `json:"isMfaVerified,omitempty"`
 	MfaMethod         string             `json:"mfaMethod,omitempty"`
+	IssuingRootOrgID  uuid.UUID          `json:"issuingRootOrgId,omitempty"`
 	// See UnifiedJWTClaims.MCP: present only on tokens from the removed Agent
 	// Sentinel (MCP) product, which must be rejected.
 	MCP json.RawMessage `json:"mcp,omitempty"`

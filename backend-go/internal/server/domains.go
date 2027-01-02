@@ -9,7 +9,6 @@ import (
 
 	"github.com/infisical/api/internal/ee/services/ratelimit"
 	auditlog "github.com/infisical/api/internal/platform/audit"
-	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -86,11 +85,6 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 }
 
 var (
-	authModes = map[auth.AuthMode]apiauth.AuthMode{
-		auth.AuthModeJWT:                 apiauth.JWTAuth,
-		auth.AuthModeIdentityAccessToken: apiauth.IdentityAccessTokenAuth,
-		auth.AuthModeServiceToken:        apiauth.ServiceTokenAuth,
-	}
 	rateLimitPresets = map[route.RateLimit]ratelimit.Preset{
 		route.ReadLimit:             ratelimit.PresetRead,
 		route.WriteLimit:            ratelimit.PresetWrite,
@@ -114,15 +108,9 @@ func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.H
 	}
 	return &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
-			modes := make([]apiauth.AuthMode, 0, len(spec.Modes))
-			for _, mode := range spec.Modes {
-				mapped, ok := authModes[mode]
-				if !ok {
-					panic("server: no authenticator for auth mode " + string(mode))
-				}
-				modes = append(modes, mapped)
-			}
-			return platform.ApiAuthenticator.RequireAuth(apiauth.WithAuthModes(modes...))
+			return platform.ApiAuthenticator.RouteAuthWithChecks(spec.Modes, spec.AllowNoOrg, apiauth.ActorChecks{
+				SkipOrgSsoCheck: spec.SkipOrgSsoCheck, SkipOrgBlocklistCheck: spec.SkipOrgBlocklistCheck,
+			})
 		},
 		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
 			preset, ok := rateLimitPresets[limit]
