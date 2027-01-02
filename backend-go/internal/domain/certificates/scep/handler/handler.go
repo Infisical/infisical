@@ -18,6 +18,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/validate"
 )
 
 const maxMessageBytes = 64 << 10
@@ -27,33 +28,33 @@ type Handler struct{ svc *service.Service }
 func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
 
 type getReq struct {
-	ProfileID string  `path:"profileId" validate:"uuid"`
+	ProfileID string  `path:"profileId"`
 	Operation string  `query:"operation" validate:"required"`
 	Message   *string `query:"message"`
 }
 
 type getApplicationReq struct {
-	ApplicationID string `path:"applicationId" validate:"uuid"`
+	ApplicationID string `path:"applicationId"`
 	getReq
 }
 
 type postReq struct {
-	ProfileID string  `path:"profileId" validate:"uuid"`
+	ProfileID string  `path:"profileId"`
 	Operation *string `query:"operation"`
 }
 
 type postApplicationReq struct {
-	ApplicationID string `path:"applicationId" validate:"uuid"`
+	ApplicationID string `path:"applicationId"`
 	postReq
 }
 
 type challengeReq struct {
-	ProfileID string `path:"profileId" validate:"uuid"`
+	ProfileID string `path:"profileId"`
 }
 
 type challengeApplicationReq struct {
-	ApplicationID string `path:"applicationId" validate:"uuid"`
-	ProfileID     string `path:"profileId" validate:"uuid"`
+	ApplicationID string `path:"applicationId"`
+	ProfileID     string `path:"profileId"`
 }
 
 // rawRes writes a non-JSON SCEP body with its content type.
@@ -69,13 +70,26 @@ func (r *rawRes) Respond(w http.ResponseWriter, _ *http.Request) error {
 	return err
 }
 
-func scope(profileID, applicationID string) service.Scope {
-	s := service.Scope{ProfileID: uuid.MustParse(profileID)}
+func scope(profileID, applicationID string) (service.Scope, error) {
+	var s service.Scope
 	if applicationID != "" {
-		id := uuid.MustParse(applicationID)
+		id, err := parseUUID(applicationID, "applicationId")
+		if err != nil {
+			return s, err
+		}
 		s.ApplicationID = &id
 	}
-	return s
+	id, err := parseUUID(profileID, "profileId")
+	s.ProfileID = id
+	return s, err
+}
+
+// parseUUID mirrors Zod's .uuid(): the canonical 8-4-4-4-12 form in either case.
+func parseUUID(value, field string) (uuid.UUID, error) {
+	if !validate.IsUUID(value) {
+		return uuid.Nil, &errutil.ValidationError{Issues: []errutil.Issue{errutil.InvalidString("uuid", field)}}
+	}
+	return uuid.MustParse(value), nil
 }
 
 func (h *Handler) get(ctx context.Context, sc service.Scope, req *getReq) (*rawRes, error) {
@@ -162,42 +176,66 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodGet, Path: "/{profileId}/pkiclient.exe", OperationID: "getScepOperation",
 		Hidden: true, RateLimit: route.ReadLimit,
 		Handler: func(ctx context.Context, req *getReq) (*rawRes, error) {
-			return h.get(ctx, scope(req.ProfileID, ""), req)
+			sc, err := scope(req.ProfileID, "")
+			if err != nil {
+				return nil, err
+			}
+			return h.get(ctx, sc, req)
 		},
 	})
 	route.Register(r, route.Route[postReq, rawRes]{
 		Method: http.MethodPost, Path: "/{profileId}/pkiclient.exe", OperationID: "postScepOperation",
 		Hidden: true, RateLimit: route.WriteLimit, MaxBodyBytes: maxMessageBytes,
 		Handler: func(ctx context.Context, req *postReq) (*rawRes, error) {
-			return h.post(ctx, scope(req.ProfileID, ""))
+			sc, err := scope(req.ProfileID, "")
+			if err != nil {
+				return nil, err
+			}
+			return h.post(ctx, sc)
 		},
 	})
 	route.Register(r, route.Route[challengeReq, rawRes]{
 		Method: http.MethodPost, Path: "/{profileId}/challenge", OperationID: "generateScepDynamicChallenge",
 		Hidden: true, RateLimit: route.WriteLimit, Auth: challengeAuth,
 		Handler: func(ctx context.Context, req *challengeReq) (*rawRes, error) {
-			return h.challenge(ctx, scope(req.ProfileID, ""))
+			sc, err := scope(req.ProfileID, "")
+			if err != nil {
+				return nil, err
+			}
+			return h.challenge(ctx, sc)
 		},
 	})
 	route.Register(r, route.Route[challengeApplicationReq, rawRes]{
 		Method: http.MethodPost, Path: "/applications/{applicationId}/profiles/{profileId}/challenge",
 		OperationID: "generateScepApplicationDynamicChallenge", Hidden: true, RateLimit: route.WriteLimit, Auth: challengeAuth,
 		Handler: func(ctx context.Context, req *challengeApplicationReq) (*rawRes, error) {
-			return h.challenge(ctx, scope(req.ProfileID, req.ApplicationID))
+			sc, err := scope(req.ProfileID, req.ApplicationID)
+			if err != nil {
+				return nil, err
+			}
+			return h.challenge(ctx, sc)
 		},
 	})
 	route.Register(r, route.Route[getApplicationReq, rawRes]{
 		Method: http.MethodGet, Path: "/applications/{applicationId}/profiles/{profileId}/pkiclient.exe",
 		OperationID: "getScepApplicationOperation", Hidden: true, RateLimit: route.ReadLimit,
 		Handler: func(ctx context.Context, req *getApplicationReq) (*rawRes, error) {
-			return h.get(ctx, scope(req.ProfileID, req.ApplicationID), &req.getReq)
+			sc, err := scope(req.ProfileID, req.ApplicationID)
+			if err != nil {
+				return nil, err
+			}
+			return h.get(ctx, sc, &req.getReq)
 		},
 	})
 	route.Register(r, route.Route[postApplicationReq, rawRes]{
 		Method: http.MethodPost, Path: "/applications/{applicationId}/profiles/{profileId}/pkiclient.exe",
 		OperationID: "postScepApplicationOperation", Hidden: true, RateLimit: route.WriteLimit, MaxBodyBytes: maxMessageBytes,
 		Handler: func(ctx context.Context, req *postApplicationReq) (*rawRes, error) {
-			return h.post(ctx, scope(req.ProfileID, req.ApplicationID))
+			sc, err := scope(req.ProfileID, req.ApplicationID)
+			if err != nil {
+				return nil, err
+			}
+			return h.post(ctx, sc)
 		},
 	})
 }

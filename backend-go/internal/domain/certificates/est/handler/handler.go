@@ -15,6 +15,7 @@ import (
 	"github.com/infisical/api/internal/domain/certificates/est/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/validate"
 )
 
 const csrContentType = "application/pkcs10"
@@ -39,8 +40,8 @@ type identifierReq struct {
 }
 
 type applicationReq struct {
-	ApplicationID string `path:"applicationId" validate:"uuid"`
-	ProfileID     string `path:"profileId" validate:"uuid"`
+	ApplicationID string `path:"applicationId"`
+	ProfileID     string `path:"profileId"`
 	Authorization string `header:"Authorization"`
 }
 
@@ -139,8 +140,21 @@ func (h *Handler) caCerts(ctx context.Context, scope service.Scope) (*estRes, er
 	return &estRes{&pkcs7Res{body: body}}, nil
 }
 
-func applicationScope(req *applicationReq) service.Scope {
-	return service.Scope{ApplicationID: uuid.MustParse(req.ApplicationID), ProfileID: uuid.MustParse(req.ProfileID)}
+func applicationScope(req *applicationReq) (service.Scope, error) {
+	appID, err := parseUUID(req.ApplicationID, "applicationId")
+	if err != nil {
+		return service.Scope{}, err
+	}
+	profileID, err := parseUUID(req.ProfileID, "profileId")
+	return service.Scope{ApplicationID: appID, ProfileID: profileID}, err
+}
+
+// parseUUID mirrors Zod's .uuid(): the canonical 8-4-4-4-12 form in either case.
+func parseUUID(value, field string) (uuid.UUID, error) {
+	if !validate.IsUUID(value) {
+		return uuid.Nil, &errutil.ValidationError{Issues: []errutil.Issue{errutil.InvalidString("uuid", field)}}
+	}
+	return uuid.MustParse(value), nil
 }
 
 func (h *Handler) Register(r *route.Router) {
@@ -169,21 +183,33 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPost, Path: "/applications/{applicationId}/profiles/{profileId}/simpleenroll",
 		OperationID: "postEstApplicationSimpleEnroll", Hidden: true, RateLimit: route.WriteLimit,
 		Handler: func(ctx context.Context, req *applicationReq) (*estRes, error) {
-			return h.enroll(ctx, applicationScope(req), req.Authorization, false)
+			sc, err := applicationScope(req)
+			if err != nil {
+				return nil, err
+			}
+			return h.enroll(ctx, sc, req.Authorization, false)
 		},
 	})
 	route.Register(r, route.Route[applicationReq, estRes]{
 		Method: http.MethodPost, Path: "/applications/{applicationId}/profiles/{profileId}/simplereenroll",
 		OperationID: "postEstApplicationSimpleReenroll", Hidden: true, RateLimit: route.WriteLimit,
 		Handler: func(ctx context.Context, req *applicationReq) (*estRes, error) {
-			return h.enroll(ctx, applicationScope(req), req.Authorization, true)
+			sc, err := applicationScope(req)
+			if err != nil {
+				return nil, err
+			}
+			return h.enroll(ctx, sc, req.Authorization, true)
 		},
 	})
 	route.Register(r, route.Route[applicationReq, estRes]{
 		Method: http.MethodGet, Path: "/applications/{applicationId}/profiles/{profileId}/cacerts",
 		OperationID: "getEstApplicationCaCerts", Hidden: true, RateLimit: route.ReadLimit,
 		Handler: func(ctx context.Context, req *applicationReq) (*estRes, error) {
-			return h.caCerts(ctx, applicationScope(req))
+			sc, err := applicationScope(req)
+			if err != nil {
+				return nil, err
+			}
+			return h.caCerts(ctx, sc)
 		},
 	})
 }

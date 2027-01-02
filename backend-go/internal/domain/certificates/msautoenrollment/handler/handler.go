@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/validate"
 )
 
 const (
@@ -28,8 +28,8 @@ type Handler struct{ svc *service.Service }
 func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
 
 type soapReq struct {
-	ApplicationID string `path:"applicationId" validate:"uuid"`
-	ProfileID     string `path:"profileId" validate:"uuid"`
+	ApplicationID string `path:"applicationId"`
+	ProfileID     string `path:"profileId"`
 	Authorization string `header:"Authorization"`
 }
 
@@ -65,13 +65,21 @@ func readEnvelope(ctx context.Context) (string, error) {
 func (h *Handler) serve(
 	ctx context.Context, req *soapReq, call func(context.Context, service.Request) (*service.Response, error),
 ) (*soapRes, error) {
+	applicationID, err := parseUUID(req.ApplicationID, "applicationId")
+	if err != nil {
+		return nil, err
+	}
+	profileID, err := parseUUID(req.ProfileID, "profileId")
+	if err != nil {
+		return nil, err
+	}
 	body, err := readEnvelope(ctx)
 	if err != nil {
 		return nil, err
 	}
 	res, err := call(ctx, service.Request{
-		ApplicationID: uuid.MustParse(strings.ToLower(req.ApplicationID)),
-		ProfileID:     uuid.MustParse(strings.ToLower(req.ProfileID)),
+		ApplicationID: applicationID,
+		ProfileID:     profileID,
 		Authorization: req.Authorization,
 		Body:          body,
 		ClientIP:      reqctx.ClientIP(ctx),
@@ -99,4 +107,12 @@ func (h *Handler) Register(r *route.Router) {
 			return h.serve(ctx, req, h.svc.RequestSecurityToken)
 		},
 	})
+}
+
+// parseUUID mirrors Zod's .uuid(): the canonical 8-4-4-4-12 form in either case.
+func parseUUID(value, field string) (uuid.UUID, error) {
+	if !validate.IsUUID(value) {
+		return uuid.Nil, &errutil.ValidationError{Issues: []errutil.Issue{errutil.InvalidString("uuid", field)}}
+	}
+	return uuid.MustParse(value), nil
 }
