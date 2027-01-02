@@ -295,7 +295,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	switch in.Type {
 	case models.TypeACME:
 		if s.deps.FIPS {
-			return nil, errutil.BadRequest("ACME is currently not supported in FIPS mode of operation.")
+			return nil, errutil.BadRequest("ACME is currently not supported in FIPS mode of operation.").WithName("CryptographyError")
 		}
 		if err := s.checkACMEConfig(ctx, actor, in.ProjectID, *in.ACME); err != nil {
 			return nil, err
