@@ -32,6 +32,7 @@ func init() {
 	var universalAuthAdmin *mihandler.UniversalAuthAdminHandler
 	var tokenAuth *mihandler.TokenAuthHandler
 	var identities *mihandler.IdentityHandler
+	var orgIdentities *mihandler.OrgIdentityHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -84,19 +85,22 @@ func init() {
 			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
 			membershipWriter := newIdentityMembershipWriter(w.Infra.DB)
 			orgAccess := orgIdentityAccess{permissions: identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission}}
-			identities = mihandler.NewIdentityHandler(miservice.NewIdentities(miservice.IdentitiesDeps{
+			identityService := miservice.NewIdentities(miservice.IdentitiesDeps{
 				Identities:       mistore.NewIdentityPostgres(pool),
 				Memberships:      memberships,
 				Access:           orgAccess,
 				Roles:            identityRoleGrants{w: w, access: orgAccess},
 				Seats:            identitySeats{w},
 				MembershipWriter: membershipWriter,
+				Metadata:         identityMetadata{db: w.Infra.DB},
 				Alerts:           identityAlerts{membershipWriter},
 				Admins:           instanceAdminIdentities{db: w.Infra.DB},
 				RootOrgs:         identityRootOrgs{db: w.Infra.DB},
 				AccessTokens:     tokens,
 				Tx:               pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
-			}), w.Services.Platform.AuditLog, identityTelemetry{w})
+			})
+			identities = mihandler.NewIdentityHandler(identityService, w.Services.Platform.AuditLog, identityTelemetry{w})
+			orgIdentities = mihandler.NewOrgIdentityHandler(identityService, w.Services.Platform.AuditLog)
 			tokenAuth = newTokenAuthHandler(w, admin, tokens, login)
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 
@@ -108,6 +112,7 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/identities", func(r *route.Router) { identities.Register(r) })
+			w.Router.Route("/api/v1/organization", func(r *route.Router) { orgIdentities.Register(r) })
 			w.Router.Route("/api/v1/auth", func(r *route.Router) {
 				accessTokens.Register(r)
 				universalAuth.Register(r)

@@ -91,6 +91,10 @@ func customOrgRoles(roles []orgRole) []orgRole {
 // TODO(port): organizations — count billable actors under its seat lock (lockAndCountBillableOrgActors).
 type identitySeats struct{ w *Wiring }
 
+func (s identitySeats) AssertRoom(ctx context.Context, orgID string) error {
+	return s.AssertRoomIn(ctx, nil, orgID)
+}
+
 func (s identitySeats) AssertRoomIn(ctx context.Context, _ *pgtx.Tx, orgID string) error {
 	plan := Resolve[*licenseservice.Service](s.w, licenseServiceName).GetPlan(ctx, orgID)
 	if !plan.IsLimited(licensemodels.LimitIdentities) {
@@ -208,4 +212,36 @@ func (a identityAlerts) DeleteForIdentityIn(ctx context.Context, tx *pgtx.Tx, id
 		}
 		return nil
 	})
+}
+
+// identityMetadata reads identity_metadata. TODO(port): resource metadata.
+type identityMetadata struct{ db pg.DB }
+
+func (m identityMetadata) ListMetadata(ctx context.Context, identityIDs []string) (map[string][]miservice.IdentityMetadata, error) {
+	byIdentity := make(map[string][]miservice.IdentityMetadata, len(identityIDs))
+	for _, id := range identityIDs {
+		byIdentity[id] = []miservice.IdentityMetadata{}
+	}
+	if len(identityIDs) == 0 {
+		return byIdentity, nil
+	}
+	rows, err := m.db.Replica().Query(ctx,
+		`SELECT "identityId"::text, id::text, key, value FROM identity_metadata WHERE "identityId" = ANY(@ids::uuid[])`,
+		pgx.NamedArgs{"ids": identityIDs})
+	if err != nil {
+		return nil, errutil.DatabaseErr("List identity metadata").WithErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var identityID string
+		var entry miservice.IdentityMetadata
+		if err := rows.Scan(&identityID, &entry.ID, &entry.Key, &entry.Value); err != nil {
+			return nil, errutil.DatabaseErr("List identity metadata").WithErr(err)
+		}
+		byIdentity[identityID] = append(byIdentity[identityID], entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("List identity metadata").WithErr(err)
+	}
+	return byIdentity, nil
 }

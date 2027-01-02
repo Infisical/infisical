@@ -75,6 +75,10 @@ func (f *fakeIdentityWrites) AssertCanGrant(_ context.Context, _ *auth.Identity,
 	return nil
 }
 
+func (f *fakeIdentityWrites) AssertRoom(ctx context.Context, orgID string) error {
+	return f.AssertRoomIn(ctx, nil, orgID)
+}
+
 func (f *fakeIdentityWrites) AssertRoomIn(context.Context, *pgtx.Tx, string) error {
 	if f.full {
 		return errutil.BadRequest("Failed to create identity due to identity limit reached. Upgrade plan to create more identities.")
@@ -113,6 +117,17 @@ func (f *fakeIdentityWrites) ReplaceMetadataIn(_ context.Context, _ *pgtx.Tx, _,
 	return stored, nil
 }
 
+func (f *fakeIdentityWrites) ListMetadata(_ context.Context, identityIDs []string) (map[string][]service.IdentityMetadata, error) {
+	byIdentity := map[string][]service.IdentityMetadata{}
+	for _, id := range identityIDs {
+		byIdentity[id] = []service.IdentityMetadata{}
+		for _, entry := range f.metadata[id] {
+			byIdentity[id] = append(byIdentity[id], service.IdentityMetadata{ID: uuid.NewString(), Key: entry.Key, Value: entry.Value})
+		}
+	}
+	return byIdentity, nil
+}
+
 type identitiesHarness struct {
 	writes *fakeIdentityWrites
 	*harness
@@ -131,7 +146,7 @@ func newIdentitiesHarness(t *testing.T) *identitiesHarness {
 	stores := service.Stores{Identities: h.identities, AccessTokens: h.tokens, Revocations: h.revocations}
 	th.svc = service.NewIdentities(service.IdentitiesDeps{
 		Identities: h.identities, Memberships: h.memberships, Access: th.access, Admins: th.access, RootOrgs: th.access,
-		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes, Alerts: th.writes,
+		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes, Metadata: th.writes, Alerts: th.writes,
 		AccessTokens: h.accessToken, Now: func() time.Time { return h.now },
 		Tx: pgtx.NewInMemoryRunner(stores, func() func() {
 			restoreIdentities, restoreRevocations := h.identities.Snapshot(), h.revocations.Snapshot()

@@ -39,6 +39,7 @@ type IdentitiesDeps struct {
 	Roles            IdentityRoleGrants
 	Seats            IdentitySeats
 	MembershipWriter IdentityMembershipWriter
+	Metadata         IdentityMetadataReader
 	Alerts           IdentityAlerts
 	AccessTokens     *AccessTokens
 	Tx               Tx

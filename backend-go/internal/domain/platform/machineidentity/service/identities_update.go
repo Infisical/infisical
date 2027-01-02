@@ -85,13 +85,31 @@ func (s *Identities) Update(ctx context.Context, actor *auth.Identity, identityI
 			identity.SetDeleteProtection(*in.HasDeleteProtection, now)
 		}
 	}
-	saved, metadata := identity, []IdentityMetadata{}
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+	var changeRole func(ctx context.Context, tx *pgtx.Tx) error
+	if changesRole {
+		changeRole = func(ctx context.Context, tx *pgtx.Tx) error {
+			return s.deps.MembershipWriter.ChangeOrgRoleIn(ctx, tx, orgID, identity.ID(), *in.Role, customRoleID)
+		}
+	}
+	var metadata []MetadataEntry
+	if owned {
+		metadata = in.Metadata
+	}
+	return s.saveEdits(ctx, identity, changed, metadata, changeRole)
+}
+
+// saveEdits stores an edited identity and, when metadata is not nil, replaces its metadata, in one
+// transaction with alsoInTx. It returns the identity as stored: the table's trigger moves updatedAt.
+func (s *Identities) saveEdits(
+	ctx context.Context, identity *models.Identity, changed bool, metadata []MetadataEntry,
+	alsoInTx func(ctx context.Context, tx *pgtx.Tx) error,
+) (*IdentityDetails, error) {
+	saved, storedMetadata := identity, []IdentityMetadata{}
+	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
 		if changed {
 			if err := st.Identities.Update(ctx, identity); err != nil {
 				return err
 			}
-			// The table's trigger moves updatedAt, so return what was stored.
 			stored, err := st.Identities.FindByIDOnPrimary(ctx, identity.ID())
 			if err != nil {
 				return err
@@ -101,20 +119,22 @@ func (s *Identities) Update(ctx context.Context, actor *auth.Identity, identityI
 			}
 			saved = stored
 		}
-		if changesRole {
-			if err := s.deps.MembershipWriter.ChangeOrgRoleIn(ctx, tx, orgID, identity.ID(), *in.Role, customRoleID); err != nil {
+		if alsoInTx != nil {
+			if err := alsoInTx(ctx, tx); err != nil {
 				return err
 			}
 		}
-		if owned && in.Metadata != nil {
-			metadata, err = s.deps.MembershipWriter.ReplaceMetadataIn(ctx, tx, identity.OrgID(), identity.ID(), in.Metadata)
+		if metadata == nil {
+			return nil
 		}
+		var err error
+		storedMetadata, err = s.deps.MembershipWriter.ReplaceMetadataIn(ctx, tx, identity.OrgID(), identity.ID(), metadata)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &IdentityDetails{Identity: saved, Metadata: metadata}, nil
+	return &IdentityDetails{Identity: saved, Metadata: storedMetadata}, nil
 }
 
 // Delete removes an identity the actor's org owns and refuses its tokens. An identity linked from a
@@ -154,7 +174,15 @@ func (s *Identities) Delete(ctx context.Context, actor *auth.Identity, identityI
 	if err := identity.AssertDeletable(""); err != nil {
 		return nil, err
 	}
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+	if err := s.deleteWithTokens(ctx, identity, orgID); err != nil {
+		return nil, err
+	}
+	return identity, nil
+}
+
+// deleteWithTokens deletes the identity, refuses its tokens and recounts the meters of meterOrgID.
+func (s *Identities) deleteWithTokens(ctx context.Context, identity *models.Identity, orgID string) error {
+	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
 		if err := s.deps.AccessTokens.InsertIdentityRevocation(ctx, st.Revocations, identity.ID()); err != nil {
 			return err
 		}
@@ -165,10 +193,10 @@ func (s *Identities) Delete(ctx context.Context, actor *auth.Identity, identityI
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	s.deps.AccessTokens.BumpRevocationVersion(ctx, identity.ID())
 	// The delete cascades the identity's org, project and group memberships, which the products' meters count.
 	s.deps.Seats.SyncAll(ctx, orgID)
-	return identity, nil
+	return nil
 }

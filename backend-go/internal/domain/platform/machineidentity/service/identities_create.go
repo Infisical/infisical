@@ -42,6 +42,8 @@ type IdentityRoleGrants interface {
 type IdentitySeats interface {
 	// AssertRoomIn counts the org's identities under the seat lock of the transaction and refuses a full plan.
 	AssertRoomIn(ctx context.Context, tx *pgtx.Tx, orgID string) error
+	// AssertRoom is the same check outside a transaction, as the organization and project routes run it.
+	AssertRoom(ctx context.Context, orgID string) error
 	// Sync reports the new seat count after the identity is committed.
 	Sync(ctx context.Context, orgID string)
 	// SyncAll reports the seat count and every meter after an identity is deleted.
@@ -125,4 +127,9 @@ func (s *Identities) Create(ctx context.Context, actor *auth.Identity, in Create
 	}
 	s.deps.Seats.Sync(ctx, in.OrgID)
 	return &IdentityDetails{Identity: stored, Metadata: metadata}, nil
+}
+
+// IdentityMetadataReader reads the metadata of identities, keyed by identity ID.
+type IdentityMetadataReader interface {
+	ListMetadata(ctx context.Context, identityIDs []string) (map[string][]IdentityMetadata, error)
 }
