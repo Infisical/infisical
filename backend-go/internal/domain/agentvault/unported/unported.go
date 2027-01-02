@@ -78,9 +78,7 @@ func RegisterSessionToken(r *route.Router) {
 
 // RegisterProxyAgent is mounted at /api/v1/agent-vault/proxy.
 func RegisterProxyAgent(r *route.Router) {
-	register[route.Empty](r, spec{http.MethodPost, "/bootstrap", "bootstrapAgentVaultProxy", ratelimit.AgentVaultBootstrapLimit, proxyAuth, true})
 	register[route.Empty](r, spec{http.MethodPost, "/usage", "reportAgentVaultProxyUsage", ratelimit.AgentVaultUsageLimit, proxyAuth, true})
-	register[route.Empty](r, spec{http.MethodPost, "/heartbeat", "agentVaultProxyHeartbeat", ratelimit.AgentVaultHeartbeatLimit, proxyAuth, true})
 	register[route.Empty](r, spec{http.MethodPost, "/resolve", "resolveAgentVaultSession", ratelimit.AgentVaultResolveSelectorLimit, proxyAuth, true})
 	register[serviceReq](r, spec{http.MethodPost, "/services/{serviceId}/credential-refresh", "refreshAgentVaultServiceCredential", ratelimit.AgentVaultCredentialRefreshSelectorLimit, proxyAuth, true})
 	register[serviceReq](r, spec{http.MethodPost, "/services/{serviceId}/missing-scopes", "reportAgentVaultServiceMissingScopes", ratelimit.AgentVaultCredentialRefreshSelectorLimit, proxyAuth, true})
