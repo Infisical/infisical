@@ -18,7 +18,9 @@ import (
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/domain/platform/telemetry/posthog"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
+	telemetrystore "github.com/infisical/api/internal/domain/platform/telemetry/store"
 	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // telemetryServiceName resolves the product analytics recorder: Resolve[*telemetryservice.Service].
@@ -34,7 +36,7 @@ func init() {
 				Orgs:     telemetryOrgs{w: w, db: w.Infra.DB, logger: w.Logger},
 				Instance: telemetryInstance{w: w, db: w.Infra.DB},
 				Config: telemetryservice.Config{
-					IsCloud: cfg.IsCloud, Region: cfg.InternalRegion,
+					IsCloud: cfg.IsCloud, Region: cfg.InternalRegion, PlatformVersion: cfg.InfisicalPlatformVersion,
 					// TODO(port): config. INFISICAL_DEDICATED is not in the shared config yet.
 					Dedicated: os.Getenv("INFISICAL_DEDICATED") == "true",
 				},
@@ -44,6 +46,11 @@ func init() {
 				deps.Publisher, deps.RangePublisher = client, client
 				deps.Streams = telemetryStreams{client: w.Infra.Redis}
 				deps.RangeState = telemetryRangeState{KeyStore: w.Infra.KeyStore, client: w.Infra.Redis}
+				deps.UsageState = telemetryUsageState{w.Infra.KeyStore}
+				deps.InstanceStats = telemetrystore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
+				deps.PKIUsage = telemetryPKIUsage{db: w.Infra.DB}
+				deps.PAMUsage = telemetryPAMUsage{db: w.Infra.DB}
+				deps.GatewayUsage = telemetryGatewayUsage{db: w.Infra.DB}
 				metrics, err := telemetrymetrics.NewProductAnalytics(cfg.OTELTelemetryCollectionEnabled)
 				if err != nil {
 					return err
@@ -54,6 +61,7 @@ func init() {
 			Provide(w, telemetryServiceName, svc)
 			if deps.Publisher != nil {
 				go runAggregatedEventsCron(ctx, w.Logger, w.Infra.KeyStore, svc)
+				startTelemetryUsageCrons(ctx, w.Logger, w.Infra.KeyStore, svc, cfg.IsCloud)
 			}
 			return nil
 		},
