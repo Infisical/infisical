@@ -50,7 +50,7 @@ type Orgs interface {
 	// UserTokenExpiration is how long the org lets a user's tokens live ("30d").
 	UserTokenExpiration(ctx context.Context, orgID string) (string, error)
 	// AssertSessionAllowed refuses a session the org's sign-in policy no longer lets in.
-	AssertSessionAllowed(ctx context.Context, user *SessionUser, authMethod, orgID string) error
+	AssertSessionAllowed(ctx context.Context, user *SessionUser, claims *TokenClaims, orgID string) error
 	RecordUserLogin(ctx context.Context, userID, orgID, authMethod string) error
 }
 
@@ -310,7 +310,7 @@ func (s *Service) RefreshAccessToken(ctx context.Context, verified *VerifiedRefr
 		if claims.SubOrganizationID != "" {
 			orgID = claims.SubOrganizationID
 		}
-		if err := s.deps.Orgs.AssertSessionAllowed(ctx, user, claims.AuthMethod, orgID); err != nil {
+		if err := s.deps.Orgs.AssertSessionAllowed(ctx, user, &claims.TokenClaims, orgID); err != nil {
 			return nil, err
 		}
 		orgLifetime, err := s.deps.Orgs.UserTokenExpiration(ctx, orgID)

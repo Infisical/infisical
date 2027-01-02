@@ -43,7 +43,7 @@ func (f *fakeOrgs) UserTokenExpiration(context.Context, string) (string, error) 
 	return f.expiration, nil
 }
 
-func (f *fakeOrgs) AssertSessionAllowed(context.Context, *service.SessionUser, string, string) error {
+func (f *fakeOrgs) AssertSessionAllowed(context.Context, *service.SessionUser, *service.TokenClaims, string) error {
 	return f.refusal
 }
 
