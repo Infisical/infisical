@@ -216,6 +216,14 @@ var (
 	WebhooksActionDelete = gocasl.DefineAction[WebhooksSubject]("delete")
 )
 
+// Secret validation rules actions
+var (
+	SecretValidationRulesActionRead   = gocasl.DefineAction[SecretValidationRulesSubject]("read")
+	SecretValidationRulesActionCreate = gocasl.DefineAction[SecretValidationRulesSubject]("create")
+	SecretValidationRulesActionEdit   = gocasl.DefineAction[SecretValidationRulesSubject]("edit")
+	SecretValidationRulesActionDelete = gocasl.DefineAction[SecretValidationRulesSubject]("delete")
+)
+
 // CertificateAuthority actions (ProjectPermissionCertificateAuthorityActions)
 var (
 	CaActionRead             = gocasl.DefineAction[CertificateAuthoritySubject]("read")

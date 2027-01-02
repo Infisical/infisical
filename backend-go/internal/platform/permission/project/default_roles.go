@@ -22,6 +22,7 @@ var AdminPermissions = []gocasl.JSONRule{
 
 	// Webhooks
 	{Action: ss(WebhooksActionRead.Name(), WebhooksActionCreate.Name(), WebhooksActionEdit.Name(), WebhooksActionDelete.Name()), Subject: ss(SubWebhooks)},
+	{Action: ss(SecretValidationRulesActionRead.Name(), SecretValidationRulesActionCreate.Name(), SecretValidationRulesActionEdit.Name(), SecretValidationRulesActionDelete.Name()), Subject: ss(SubSecretValidationRules)},
 
 	// ServiceTokens
 	{Action: ss(ServiceTokensActionRead.Name(), ServiceTokensActionCreate.Name(), ServiceTokensActionEdit.Name(), ServiceTokensActionDelete.Name()), Subject: ss(SubServiceTokens)},
@@ -199,6 +200,7 @@ var MemberPermissions = []gocasl.JSONRule{
 
 	// Webhooks
 	{Action: ss(WebhooksActionRead.Name(), WebhooksActionCreate.Name(), WebhooksActionEdit.Name(), WebhooksActionDelete.Name()), Subject: ss(SubWebhooks)},
+	{Action: ss(SecretValidationRulesActionRead.Name()), Subject: ss(SubSecretValidationRules)},
 
 	// Identity
 	{Action: ss(IdentityActionRead.Name(), IdentityActionCreate.Name(), IdentityActionEdit.Name(), IdentityActionDelete.Name()), Subject: ss(SubIdentity)},
@@ -337,6 +339,7 @@ var ViewerPermissions = []gocasl.JSONRule{
 
 	// Webhooks
 	{Action: ss(WebhooksActionRead.Name()), Subject: ss(SubWebhooks)},
+	{Action: ss(SecretValidationRulesActionRead.Name()), Subject: ss(SubSecretValidationRules)},
 
 	// Identity
 	{Action: ss(IdentityActionRead.Name()), Subject: ss(SubIdentity)},

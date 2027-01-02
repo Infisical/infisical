@@ -385,6 +385,14 @@ type WebhooksSubject struct{}
 func (s WebhooksSubject) SubjectType() string { return SubWebhooks }
 func (s WebhooksSubject) GetField(string) any { return nil }
 
+const SubSecretValidationRules = "secret-validation-rules"
+
+// SecretValidationRulesSubject — "secret-validation-rules"
+type SecretValidationRulesSubject struct{}
+
+func (s SecretValidationRulesSubject) SubjectType() string { return SubSecretValidationRules }
+func (s SecretValidationRulesSubject) GetField(string) any { return nil }
+
 // ===========================
 // PKI / Certificates
 // ===========================
