@@ -576,4 +576,3 @@ func (s *Service) Permissions(ctx context.Context, actor *auth.Identity, project
 	}
 	return permission, nil
 }
-

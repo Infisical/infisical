@@ -63,7 +63,6 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/cert-manager/applications", handler.Register)
-			w.Router.Route("/api/v1/cert-manager/resource-access", handler.RegisterResourceAccess)
 		},
 	})
 }

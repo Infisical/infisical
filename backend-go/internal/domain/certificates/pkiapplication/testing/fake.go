@@ -93,9 +93,9 @@ func (f *FakeStore) copyState() fakeState {
 	s := fakeState{
 		apps: map[uuid.UUID]models.Record{}, links: map[uuid.UUID][]models.Profile{},
 		profiles: map[uuid.UUID]fakeProfile{}, projectOrgs: map[string]uuid.UUID{}, certificateCount: map[uuid.UUID]int{},
-		memberships: append([]fakeMembership(nil), f.state.memberships...),
-		syncs:       append([]fakeSync(nil), f.state.syncs...),
-		alerts:      append([]fakeAlert(nil), f.state.alerts...),
+		memberships:    append([]fakeMembership(nil), f.state.memberships...),
+		syncs:          append([]fakeSync(nil), f.state.syncs...),
+		alerts:         append([]fakeAlert(nil), f.state.alerts...),
 		orgMembers:     append([]fakeActorMembership(nil), f.state.orgMembers...),
 		projectMembers: append([]fakeActorMembership(nil), f.state.projectMembers...),
 		groupMembers:   append([]fakeGroupMember(nil), f.state.groupMembers...),

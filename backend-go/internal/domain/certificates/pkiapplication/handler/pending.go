@@ -13,7 +13,7 @@ import (
 // The application member, enrollment and alert routes and the resource access routes are declared
 // with their TS method, path, operationId, auth and rate limit, and answer 501 until they are ported.
 // Spec: backend/src/server/routes/v1/pki-application-membership-routers,
-// pki-application-enrollment-routers, pki-application-alert-router.ts, pki-resource-access-router.ts.
+// pki-application-enrollment-routers, pki-application-alert-router.ts.
 
 type (
 	appReq struct {
@@ -26,15 +26,6 @@ type (
 	appAlertReq struct {
 		ApplicationID uuid.UUID `path:"applicationId"`
 		AlertID       uuid.UUID `path:"alertId"`
-	}
-	resourceReq struct {
-		ResourceType string `path:"resourceType"`
-		ResourceID   string `path:"resourceId"`
-	}
-	resourceMembershipReq struct {
-		ResourceType string `path:"resourceType"`
-		ResourceID   string `path:"resourceId"`
-		MembershipID string `path:"membershipId"`
 	}
 )
 
@@ -87,23 +78,5 @@ func (h *Handler) registerPending(r *route.Router, mw []func(http.Handler) http.
 		pendingRoute{del, enrollment + "/microsoft-autoenrollment", "clearPkiApplicationMicrosoftAutoenrollmentEnrollment", write, authAll()},
 		pendingRoute{post, enrollment + "/microsoft-autoenrollment/reenroll", "reenrollPkiApplicationMicrosoftAutoenrollmentComputers", write, authAll()},
 		pendingRoute{get, enrollment + "/microsoft-autoenrollment/service-principal", "getPkiApplicationMicrosoftAutoenrollmentServicePrincipal", read, authAll()},
-	)
-}
-
-// RegisterResourceAccess mounts the resource access routes; the caller supplies the
-// /api/v1/cert-manager/resource-access prefix.
-func (h *Handler) RegisterResourceAccess(r *route.Router) {
-	mw := []func(http.Handler) http.Handler{h.injectProject}
-	read, write := route.ReadLimit, route.WriteLimit
-	registerPending[route.Empty](r, mw,
-		pendingRoute{http.MethodGet, "/me", "listMyPkiResourceRoles", read, authNoOAuth()},
-	)
-	registerPending[resourceReq](r, mw,
-		pendingRoute{http.MethodGet, "/{resourceType}/{resourceId}", "listPkiResourceAccess", read, authNoOAuth()},
-		pendingRoute{http.MethodPost, "/{resourceType}/{resourceId}", "grantPkiResourceAccess", write, authNoOAuth()},
-	)
-	registerPending[resourceMembershipReq](r, mw,
-		pendingRoute{http.MethodPatch, "/{resourceType}/{resourceId}/{membershipId}", "updatePkiResourceAccess", write, authNoOAuth()},
-		pendingRoute{http.MethodDelete, "/{resourceType}/{resourceId}/{membershipId}", "revokePkiResourceAccess", write, authNoOAuth()},
 	)
 }

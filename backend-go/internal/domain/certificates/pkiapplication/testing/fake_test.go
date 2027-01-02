@@ -26,6 +26,8 @@ func TestFakeStore_Contract(t *testing.T) {
 		AddProjectMember: func(_ *testing.T, _ uuid.UUID, project string, kind models.MemberKind, id uuid.UUID) {
 			fake.AddProjectMember(project, kind, id)
 		},
-		AddGroupMember: func(_ *testing.T, group uuid.UUID, kind models.MemberKind, id uuid.UUID) { fake.AddGroupMember(group, kind, id) },
+		AddGroupMember: func(_ *testing.T, group uuid.UUID, kind models.MemberKind, id uuid.UUID) {
+			fake.AddGroupMember(group, kind, id)
+		},
 	})
 }
