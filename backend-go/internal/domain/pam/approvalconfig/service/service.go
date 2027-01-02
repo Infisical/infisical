@@ -47,8 +47,29 @@ type Integrations interface {
 	ListInOrg(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]models.Integration, error)
 }
 
+// SlackLookup asks a Slack workspace about the organization's users through its workflow integration.
+type SlackLookup interface {
+	// DirectMessageReadiness is "" when the integration is gone.
+	DirectMessageReadiness(ctx context.Context, orgID, integrationID uuid.UUID) (string, error)
+	FindUserByEmail(ctx context.Context, orgID, integrationID uuid.UUID, email string) (SlackUserLookup, error)
+}
+
+type SlackUserLookup struct {
+	Found              bool
+	IntegrationMissing bool
+	Refused            bool
+	AuthRejected       bool
+}
+
+type ApproverUsers interface {
+	GroupUserIDs(ctx context.Context, groupID string) ([]string, error)
+	UserEmails(ctx context.Context, userIDs []string) (map[string]string, error)
+}
+
 type Deps struct {
 	Store        store.Store
+	Slack        SlackLookup
+	Users        ApproverUsers
 	Membership   ProductMembership
 	Folders      Folders
 	Policies     FolderPolicies
@@ -355,23 +376,123 @@ func (s *Service) removedNotificationConfigs(ctx context.Context, actor *auth.Id
 	return removed, nil
 }
 
-// SlackApproverMatches runs the checks of the TS lookup; matching approvers to Slack members needs the Slack
-// direct-message client, which is not ported yet.
-func (s *Service) SlackApproverMatches(ctx context.Context, actor *auth.Identity, projectID string, folderID, integrationID uuid.UUID, approvers []approvalmodels.Approver) error {
+const (
+	slackReady          = "ready"
+	slackNeedsReconnect = "needs-reconnect"
+	// users.lookupByEmail is rate limited per workspace, so a large group is only partly checked.
+	maxSlackMatchLookups = 50
+)
+
+type ApproverMatch struct {
+	Approver approvalmodels.Approver
+	Matched  int
+	Total    int
+	Checked  bool
+}
+
+type SlackMatches struct {
+	Readiness string
+	Approvers []ApproverMatch
+}
+
+func unmatched(readiness string, approvers []approvalmodels.Approver) *SlackMatches {
+	out := &SlackMatches{Readiness: readiness, Approvers: make([]ApproverMatch, 0, len(approvers))}
+	for _, a := range approvers {
+		out.Approvers = append(out.Approvers, ApproverMatch{Approver: a})
+	}
+	return out
+}
+
+// SlackApproverMatches counts, per approver, the users Slack has an account for, so an admin can see who would
+// get approval DMs.
+func (s *Service) SlackApproverMatches(ctx context.Context, actor *auth.Identity, projectID string, folderID, integrationID uuid.UUID, approvers []approvalmodels.Approver) (*SlackMatches, error) {
 	if err := s.deps.Membership.VerifyProductMembership(ctx, actor, projectID); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.deps.Policies.AssertCanManagePolicies(ctx, actor, projectID, folderID); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := s.folderInProject(ctx, projectID, folderID); err != nil {
-		return err
+		return nil, err
 	}
+	// Only folder members can be approvers, which also keeps lookups inside this organization.
 	if err := s.deps.Policies.AssertFolderMembers(ctx, actor, projectID, folderID, approvers, nil); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := s.installedSlack(ctx, actor.OrgID, integrationID); err != nil {
-		return err
+		return nil, err
 	}
-	return errutil.NotImplemented("Slack approver matching is not available yet")
+	readiness, err := s.deps.Slack.DirectMessageReadiness(ctx, actor.OrgID, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	if readiness != slackReady {
+		if readiness == "" {
+			readiness = slackNeedsReconnect
+		}
+		return unmatched(readiness, approvers), nil
+	}
+
+	userIDsByApprover := make([][]string, len(approvers))
+	var allUserIDs []string
+	seen := map[string]bool{}
+	for i, a := range approvers {
+		ids := []string{a.ID}
+		if a.IsGroup() {
+			if ids, err = s.deps.Users.GroupUserIDs(ctx, a.ID); err != nil {
+				return nil, err
+			}
+		}
+		userIDsByApprover[i] = ids
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				allUserIDs = append(allUserIDs, id)
+			}
+		}
+	}
+	emails := map[string]string{}
+	if len(allUserIDs) > 0 {
+		if emails, err = s.deps.Users.UserEmails(ctx, allUserIDs); err != nil {
+			return nil, err
+		}
+	}
+
+	hasSlackUser := map[string]bool{}
+	for _, userID := range allUserIDs[:min(len(allUserIDs), maxSlackMatchLookups)] {
+		email := emails[userID]
+		if email == "" {
+			hasSlackUser[userID] = false
+			continue
+		}
+		found, err := s.deps.Slack.FindUserByEmail(ctx, actor.OrgID, integrationID, email)
+		if err != nil {
+			return nil, err
+		}
+		if found.IntegrationMissing || (found.Refused && found.AuthRejected) {
+			return unmatched(slackNeedsReconnect, approvers), nil
+		}
+		if found.Refused {
+			break
+		}
+		hasSlackUser[userID] = found.Found
+	}
+
+	out := &SlackMatches{Readiness: slackReady, Approvers: make([]ApproverMatch, 0, len(approvers))}
+	for i, a := range approvers {
+		match := ApproverMatch{Approver: a, Total: len(userIDsByApprover[i])}
+		checked := 0
+		for _, id := range userIDsByApprover[i] {
+			found, ok := hasSlackUser[id]
+			if ok {
+				checked++
+			}
+			if found {
+				match.Matched++
+			}
+		}
+		match.Checked = checked == match.Total
+		out.Approvers = append(out.Approvers, match)
+	}
+	return out, nil
 }

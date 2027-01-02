@@ -126,14 +126,15 @@ type (
 		WorkflowIntegrationID uuid.UUID `query:"workflowIntegrationId" validate:"required" doc:"The Slack integration whose workspace is searched."`
 		Approvers             string    `query:"approvers" validate:"max=4096" doc:"The approvers to look up, as a comma-separated list of type:id."`
 	}
+	approverMatch struct {
+		Approver
+		Matched int  `json:"matched"`
+		Total   int  `json:"total"`
+		Checked bool `json:"checked"`
+	}
 	matchesRes struct {
-		Readiness string `json:"readiness"`
-		Approvers []struct {
-			Approver
-			Matched int  `json:"matched"`
-			Total   int  `json:"total"`
-			Checked bool `json:"checked"`
-		} `json:"approvers"`
+		Readiness string          `json:"readiness"`
+		Approvers []approverMatch `json:"approvers"`
 	}
 )
 
@@ -332,7 +333,17 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return nil, h.svc.SlackApproverMatches(ctx, actor, projectID, req.FolderID, req.WorkflowIntegrationID, approvers)
+			matches, err := h.svc.SlackApproverMatches(ctx, actor, projectID, req.FolderID, req.WorkflowIntegrationID, approvers)
+			if err != nil {
+				return nil, err
+			}
+			res := &matchesRes{Readiness: matches.Readiness, Approvers: make([]approverMatch, 0, len(matches.Approvers))}
+			for _, m := range matches.Approvers {
+				res.Approvers = append(res.Approvers, approverMatch{
+					Approver: Approver{Type: string(m.Approver.Type), ID: m.Approver.ID}, Matched: m.Matched, Total: m.Total, Checked: m.Checked,
+				})
+			}
+			return res, nil
 		},
 	})
 }

@@ -13,6 +13,8 @@ import (
 	"github.com/infisical/api/internal/domain/pam/approvalconfig/store"
 	approvalmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
 	approvalservice "github.com/infisical/api/internal/domain/platform/approvals/service"
+	workflowmodels "github.com/infisical/api/internal/domain/platform/workflowintegration/models"
+	workflowservice "github.com/infisical/api/internal/domain/platform/workflowintegration/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -37,6 +39,8 @@ func init() {
 				},
 				Approvals:    approvals,
 				Integrations: orgWorkflowIntegrations{conn},
+				Slack:        pamSlackLookup{w},
+				Users:        pamApproverUsers{conn},
 			})
 			h = handler.New(svc, pamApprovalConfigAudit{w.Services.Platform.AuditLog}, pamProjectMiddleware(w))
 			return nil
@@ -187,4 +191,66 @@ func (a pamApprovalConfigAudit) RecordConfigUpdated(ctx context.Context, actor *
 		ProjectID: event.ProjectID,
 		Event:     auditlog.Event{Type: auditlog.EventTypePamApprovalConfigUpdate, Metadata: metadata},
 	})
+}
+
+// pamSlackLookup resolves chat delivery per call: the workflow integration domain is built after this one.
+type pamSlackLookup struct{ w *Wiring }
+
+func (p pamSlackLookup) chat() *workflowservice.ChatDelivery {
+	return Resolve[*workflowservice.ChatDelivery](p.w, ChatDeliveryServiceName)
+}
+
+func (p pamSlackLookup) DirectMessageReadiness(ctx context.Context, orgID, integrationID uuid.UUID) (string, error) {
+	readiness, err := p.chat().SlackDirectMessageReadiness(ctx, workflowservice.IntegrationRef{OrgID: orgID.String(), IntegrationID: integrationID.String()})
+	if err != nil || readiness == nil {
+		return "", err
+	}
+	return string(*readiness), nil
+}
+
+func (p pamSlackLookup) FindUserByEmail(ctx context.Context, orgID, integrationID uuid.UUID, email string) (service.SlackUserLookup, error) {
+	found, err := p.chat().FindSlackUserByEmail(ctx, workflowservice.IntegrationRef{OrgID: orgID.String(), IntegrationID: integrationID.String()}, email, nil)
+	if err != nil {
+		return service.SlackUserLookup{}, err
+	}
+	out := service.SlackUserLookup{
+		Found:              found.Status == workflowservice.SlackUserFound,
+		IntegrationMissing: found.Status == workflowservice.SlackIntegrationMissing,
+		Refused:            found.Status == workflowservice.SlackDeliveryRefused,
+	}
+	out.AuthRejected = found.Refusal != nil && found.Refusal.Failure == workflowmodels.ChatPostAuthRejected
+	return out, nil
+}
+
+// pamApproverUsers reads group memberships and user emails directly.
+// TODO(port): platform-identity — replace with the user and group services once they are ported.
+type pamApproverUsers struct{ conn pgtx.Conn }
+
+func (p pamApproverUsers) GroupUserIDs(ctx context.Context, groupID string) ([]string, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT "userId"::text FROM user_group_membership WHERE "groupId" = $1`, groupID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list group members").WithErr(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list group members").WithErr(err)
+	}
+	return ids, nil
+}
+
+func (p pamApproverUsers) UserEmails(ctx context.Context, userIDs []string) (map[string]string, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT id::text, COALESCE(email, '') FROM users WHERE id = ANY($1::uuid[])`, userIDs)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list users").WithErr(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, email string
+		if err := rows.Scan(&id, &email); err != nil {
+			return nil, errutil.DatabaseErr("Failed to list users").WithErr(err)
+		}
+		out[id] = email
+	}
+	return out, rows.Err()
 }

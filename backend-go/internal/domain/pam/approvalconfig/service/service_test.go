@@ -21,6 +21,12 @@ import (
 const projectID = "project-1"
 
 type fakeDeps struct {
+	readiness     string
+	slackUsers    map[string]bool
+	slackRefusal  *service.SlackUserLookup
+	lookups       int
+	groupUsers    map[string][]string
+	emails        map[string]string
 	membershipErr error
 	manageErr     error
 	membersErr    error
@@ -90,7 +96,7 @@ func setup(t *testing.T) (*service.Service, *fakeDeps, *approvalconfigtest.FakeS
 	deps := &fakeDeps{folder: &models.Folder{ID: uuid.New(), ProjectID: projectID, Name: "prod"}}
 	st := approvalconfigtest.NewFakeStore()
 	svc := service.New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
-		Store: st, Membership: deps, Folders: deps, Policies: deps, Approvals: deps, Integrations: deps,
+		Store: st, Membership: deps, Folders: deps, Policies: deps, Approvals: deps, Integrations: deps, Slack: deps, Users: deps,
 	})
 	return svc, deps, st, &auth.Identity{ActorID: uuid.New(), OrgID: uuid.New()}
 }
@@ -237,12 +243,96 @@ func TestGetRequiresProductMembership(t *testing.T) {
 	assertError(t, err, 403, "not a member")
 }
 
-func TestSlackApproverMatchesIsNotImplementedAfterChecks(t *testing.T) {
+func (f *fakeDeps) DirectMessageReadiness(context.Context, uuid.UUID, uuid.UUID) (string, error) {
+	return f.readiness, nil
+}
+
+func (f *fakeDeps) FindUserByEmail(_ context.Context, _, _ uuid.UUID, email string) (service.SlackUserLookup, error) {
+	f.lookups++
+	if f.slackRefusal != nil {
+		return *f.slackRefusal, nil
+	}
+	return service.SlackUserLookup{Found: f.slackUsers[email]}, nil
+}
+
+func (f *fakeDeps) GroupUserIDs(_ context.Context, groupID string) ([]string, error) {
+	return f.groupUsers[groupID], nil
+}
+
+func (f *fakeDeps) UserEmails(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if email, ok := f.emails[id]; ok {
+			out[id] = email
+		}
+	}
+	return out, nil
+}
+
+func slackSetup(t *testing.T) (*service.Service, *fakeDeps, *auth.Identity, uuid.UUID) {
 	svc, deps, _, actor := setup(t)
-	err := svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, uuid.New(), nil)
-	assertError(t, err, 400, "Slack integration not found in your organization")
 	slack := models.Integration{ID: uuid.New(), Provider: models.ProviderSlack, Installed: true}
 	deps.integrations = []models.Integration{slack}
-	err = svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, slack.ID, nil)
-	assertError(t, err, 501, "Slack approver matching is not available yet")
+	deps.readiness = "ready"
+	deps.emails = map[string]string{"ada": "ada@example.com", "bob": "bob@example.com", "eve": ""}
+	deps.slackUsers = map[string]bool{"ada@example.com": true}
+	deps.groupUsers = map[string][]string{"admins": {"ada", "bob", "eve"}}
+	return svc, deps, actor, slack.ID
+}
+
+func TestSlackApproverMatchesRequiresInstalledSlack(t *testing.T) {
+	svc, deps, _, actor := setup(t)
+	_, err := svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, uuid.New(), nil)
+	assertError(t, err, 400, "Slack integration not found in your organization")
+	if deps.lookups != 0 {
+		t.Fatalf("looked up %d users", deps.lookups)
+	}
+}
+
+func TestSlackApproverMatchesCountsApprovers(t *testing.T) {
+	svc, deps, actor, integrationID := slackSetup(t)
+	approvers := []approvalmodels.Approver{
+		{Type: approvalmodels.ApproverTypeUser, ID: "ada"},
+		{Type: approvalmodels.ApproverTypeGroup, ID: "admins"},
+	}
+	matches, err := svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, integrationID, approvers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches.Readiness != "ready" {
+		t.Fatalf("readiness %q", matches.Readiness)
+	}
+	user, group := matches.Approvers[0], matches.Approvers[1]
+	if user.Matched != 1 || user.Total != 1 || !user.Checked {
+		t.Fatalf("user: %+v", user)
+	}
+	if group.Matched != 1 || group.Total != 3 || !group.Checked {
+		t.Fatalf("group: %+v", group)
+	}
+	if deps.lookups != 2 {
+		t.Fatalf("lookups = %d, want 2 (ada once, bob; eve has no email)", deps.lookups)
+	}
+}
+
+func TestSlackApproverMatchesReportsReadiness(t *testing.T) {
+	svc, deps, actor, integrationID := slackSetup(t)
+	deps.readiness = "instance-not-configured"
+	approvers := []approvalmodels.Approver{{Type: approvalmodels.ApproverTypeUser, ID: "ada"}}
+	matches, err := svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, integrationID, approvers)
+	if err != nil || matches.Readiness != "instance-not-configured" || matches.Approvers[0].Checked || deps.lookups != 0 {
+		t.Fatalf("matches %+v err %v lookups %d", matches, err, deps.lookups)
+	}
+
+	deps.readiness = "ready"
+	deps.slackRefusal = &service.SlackUserLookup{Refused: true, AuthRejected: true}
+	matches, err = svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, integrationID, approvers)
+	if err != nil || matches.Readiness != "needs-reconnect" {
+		t.Fatalf("matches %+v err %v", matches, err)
+	}
+
+	deps.slackRefusal = &service.SlackUserLookup{Refused: true}
+	matches, err = svc.SlackApproverMatches(context.Background(), actor, projectID, deps.folder.ID, integrationID, approvers)
+	if err != nil || matches.Readiness != "ready" || matches.Approvers[0].Checked {
+		t.Fatalf("a rate-limited lookup leaves the approver unchecked: %+v err %v", matches, err)
+	}
 }
