@@ -64,8 +64,14 @@ func (c connections) FindSummary(_ context.Context, id uuid.UUID, _ pgtx.ReadFro
 	}
 	return &appconnmodels.Summary{Record: appconnmodels.Record{ID: id, App: appconnmodels.ProviderCloudflare}}, nil
 }
-func (connections) AssertConnect(context.Context, *auth.Identity, uuid.UUID, string, appconnmodels.Provider) error {
-	return nil
+func (c connections) ConnectForProject(ctx context.Context, _ *auth.Identity, id uuid.UUID, _ string, _ appconnmodels.Provider) (*appconnmodels.Revealed, error) {
+	return c.Reveal(ctx, id, pgtx.Replica)
+}
+func (c connections) Reveal(_ context.Context, id uuid.UUID, _ pgtx.ReadFrom) (*appconnmodels.Revealed, error) {
+	if id != c.cloudflare {
+		return nil, nil //nolint:nilnil // absent connection
+	}
+	return &appconnmodels.Revealed{Record: appconnmodels.Record{ID: id, App: appconnmodels.ProviderCloudflare}}, nil
 }
 
 type fixedProject struct{ id string }
@@ -287,4 +293,23 @@ func TestDeprecatedACMERoutes(t *testing.T) {
 		types = append(types, e.Type)
 	}
 	require.Equal(t, []handler.AuditEventType{handler.AuditCreate, handler.AuditGet, handler.AuditUpdate, handler.AuditList, handler.AuditDelete}, types)
+}
+
+func TestAWSPCAValidation(t *testing.T) {
+	h := newHarness(t)
+	status, out := h.do(t, http.MethodPost, "/api/v1/cert-manager/ca/aws-pca",
+		`{"name":"pca","status":"active","configuration":{"appConnectionId":"not-a-uuid","certificateAuthorityArn":" ","region":"mars-1"}}`)
+	require.Equal(t, http.StatusUnprocessableEntity, status, "%v", out)
+	issues := out["message"].([]any)
+	require.Len(t, issues, 3)
+	var paths []any
+	for _, issue := range issues {
+		paths = append(paths, issue.(map[string]any)["path"])
+	}
+	require.Equal(t, []any{
+		[]any{"configuration", "appConnectionId"},
+		[]any{"configuration", "certificateAuthorityArn"},
+		[]any{"configuration", "region"},
+	}, paths)
+	require.Equal(t, "Certificate Authority ARN is required", issues[1].(map[string]any)["message"])
 }

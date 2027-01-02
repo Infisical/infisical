@@ -39,7 +39,7 @@ func (h *Handler) RegisterGeneral(internal InternalCAs) func(r *route.Router) {
 		route.Register(r, route.Route[generalListReq, generalListRes]{
 			Method: http.MethodGet, Path: "/", OperationID: "listCertificateAuthoritiesV1General",
 			Tags: []string{"PKI Certificate Authorities"}, RateLimit: route.ReadLimit,
-			Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
+			Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
 			Handler: func(ctx context.Context, req *generalListReq) (*generalListRes, error) {
 				actor, err := auth.IdentityFromContext(ctx)
 				if err != nil {
@@ -104,30 +104,39 @@ type templatesReq struct {
 }
 
 type template struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
 }
 
 type templatesRes struct {
 	Templates []template `json:"templates"`
 }
 
-// registerTemplates mounts GET /<type>/{caId}/templates for the AD CS types. Reading templates from the
-// CA server is not ported, so after the CA lookup and read check it answers 501.
+// registerTemplates mounts GET /<type>/{caId}/templates for the AD CS types. AD CS (over a gateway) answers 501
+// after the CA lookup and read check.
 func (h *Handler) registerTemplates(r *route.Router, typ models.Type, operationID string) {
 	route.Register(r, route.Route[templatesReq, templatesRes]{
 		Method: http.MethodGet, Path: "/{caId}/templates", OperationID: operationID,
 		Tags: []string{"PKI Certificate Authorities"}, RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
+		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
 		Handler: func(ctx context.Context, req *templatesReq) (*templatesRes, error) {
 			actor, err := h.actorWithProject(ctx)
 			if err != nil {
 				return nil, err
 			}
-			if _, err := h.svc.Get(ctx, actor, typ, req.CAID); err != nil {
+			ca, templates, err := h.svc.Templates(ctx, actor, typ, req.CAID)
+			if err != nil {
 				return nil, err
 			}
-			return nil, errutil.NotImplemented("Listing %s certificate templates is not supported yet.", typ.DisplayName())
+			out := templatesRes{Templates: make([]template, 0, len(templates))}
+			for _, t := range templates {
+				out.Templates = append(out.Templates, template{ID: t.ID, Name: t.Name, Description: t.Description})
+			}
+			if err := h.audit.Record(ctx, actor, AuditEvent{Type: AuditAzureADCSTemplates, ProjectID: ca.ProjectID(), CAID: req.CAID, Amount: len(templates)}); err != nil {
+				return nil, err
+			}
+			return &out, nil
 		},
 	})
 }

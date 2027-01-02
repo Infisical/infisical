@@ -106,3 +106,14 @@ func (c *enrollmentClient) get(ctx context.Context, path string) (status int, bo
 	}
 	return res.StatusCode, string(data), err
 }
+
+// TemplatePage fetches the Web Enrollment advanced request page, which lists the certificate templates the
+// connection's account may enroll in.
+func TemplatePage(ctx context.Context, deps *registry.Deps, creds models.Credentials) (status int, body string, err error) {
+	client, err := newClient(deps, creds)
+	if err != nil {
+		return 0, "", err
+	}
+	defer client.close()
+	return client.get(ctx, "/certsrv/certrqxt.asp")
+}

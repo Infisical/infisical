@@ -32,6 +32,8 @@ const (
 	AuditCreate AuditEventType = "create-certificate-authority"
 	AuditUpdate AuditEventType = "update-certificate-authority"
 	AuditDelete AuditEventType = "delete-certificate-authority"
+	// AuditAzureADCSTemplates records a template listing; Amount is how many were returned.
+	AuditAzureADCSTemplates AuditEventType = "get-azure-ad-templates"
 )
 
 // AuditEvent is one CA audit log entry. Only the fields of its Type are recorded.
@@ -43,6 +45,7 @@ type AuditEvent struct {
 	Name                string
 	Status              string
 	HasDeleteProtection bool
+	Amount              int
 }
 
 type AuditLog interface {
@@ -104,8 +107,7 @@ type updateReq struct {
 // RegisterType mounts the CRUD routes of one provider type (certificate-authority-endpoints.ts).
 func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 	return func(r *route.Router) {
-		// TODO(port): oauth-server. The TS routes also accept OAuth tokens; the Go auth package has no OAuth mode yet.
-		authModes := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+		authModes := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 		tags := []string{"PKI Certificate Authorities"}
 		op := typ.OperationName()
 
@@ -169,7 +171,7 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 					Type: typ, Name: req.Body.Name, Status: models.Status(req.Body.Status),
 					HasDeleteProtection: req.Body.HasDeleteProtection != nil && *req.Body.HasDeleteProtection,
 				}
-				if in.ACME, in.AzureADCS, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
+				if in.Configuration, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
 					return nil, err
 				}
 				if in.ProjectID, err = h.activeProject(ctx, actor, req.Body.ProjectID); err != nil {
@@ -204,7 +206,7 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 					in.Changes.Status = &status
 				}
 				if len(req.Body.Configuration) > 0 && string(req.Body.Configuration) != "null" {
-					if in.ACME, in.AzureADCS, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
+					if in.Configuration, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
 						return nil, err
 					}
 				}
@@ -269,18 +271,20 @@ func (h *Handler) respond(ctx context.Context, actor *auth.Identity, event Audit
 
 // parseConfiguration decodes the configuration of the types whose providers are ported; the others are
 // refused by the service with 501.
-func parseConfiguration(typ models.Type, raw json.RawMessage) (*models.ACMEConfig, *uuid.UUID, error) {
+func parseConfiguration(typ models.Type, raw json.RawMessage) (service.Configuration, error) {
+	var out service.Configuration
+	var err error
 	switch typ {
 	case models.TypeACME:
-		cfg, err := parseACME(raw)
-		return cfg, nil, err
+		out.ACME, err = parseACME(raw)
 	case models.TypeAzureADCS:
-		id, err := parseAzureADCS(raw)
-		return nil, id, err
-	case models.TypeADCS, models.TypeAWSPCA, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
+		out.AzureADCS, err = parseAzureADCS(raw)
+	case models.TypeAWSPCA:
+		out.AWSPCA, err = parseAWSPCA(raw)
+	case models.TypeADCS, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
 		models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
 	}
-	return nil, nil, nil
+	return out, err
 }
 
 type quotaReq struct {

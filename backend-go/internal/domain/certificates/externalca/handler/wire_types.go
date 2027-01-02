@@ -2,11 +2,13 @@ package handler
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/certificates/externalca/models"
+	awsconn "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -140,6 +142,35 @@ func parseAzureADCS(raw json.RawMessage) (*uuid.UUID, error) {
 		return nil, errutil.Issues(errutil.InvalidString("uuid", "configuration", "azureAdcsConnectionId"))
 	}
 	return &id, nil
+}
+
+type awsPCAConfiguration struct {
+	AppConnectionID         string `json:"appConnectionId"`
+	CertificateAuthorityARN string `json:"certificateAuthorityArn"`
+	Region                  string `json:"region"`
+}
+
+func parseAWSPCA(raw json.RawMessage) (*models.AWSPCAConfig, error) {
+	var in awsPCAConfiguration
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, errutil.Invalid("Expected object", "configuration")
+	}
+	var issues []errutil.Issue
+	connID, err := uuid.Parse(strings.TrimSpace(in.AppConnectionID))
+	if err != nil {
+		issues = append(issues, errutil.InvalidString("uuid", "configuration", "appConnectionId"))
+	}
+	arn := strings.TrimSpace(in.CertificateAuthorityARN)
+	if arn == "" {
+		issues = append(issues, errutil.TooSmall(errutil.SizeString, 1, "Certificate Authority ARN is required", "configuration", "certificateAuthorityArn"))
+	}
+	if regions := awsconn.Regions(); !slices.Contains(regions, in.Region) {
+		issues = append(issues, errutil.InvalidEnum(regions, in.Region, "configuration", "region"))
+	}
+	if len(issues) > 0 {
+		return nil, errutil.Issues(issues...)
+	}
+	return &models.AWSPCAConfig{AppConnectionID: connID, CertificateAuthorityARN: arn, Region: in.Region}, nil
 }
 
 func validDNSProvider(p models.DNSProvider) bool {

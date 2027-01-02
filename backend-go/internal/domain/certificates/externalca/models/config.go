@@ -136,3 +136,15 @@ func putOptional(m map[string]any, key string, v *string) {
 		m[key] = *v
 	}
 }
+
+// AWSPCAConfig is an AWS Private CA's configuration: the CA in AWS and the AWS connection that reaches it.
+type AWSPCAConfig struct {
+	AppConnectionID         uuid.UUID
+	CertificateAuthorityARN string
+	Region                  string
+}
+
+// Stored is the JSON configuration column for an AWS Private CA (the connection has its own column).
+func (c AWSPCAConfig) Stored() map[string]any {
+	return map[string]any{"certificateAuthorityArn": c.CertificateAuthorityARN, "region": c.Region}
+}

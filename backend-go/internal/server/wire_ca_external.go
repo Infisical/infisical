@@ -3,17 +3,24 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/api/internal/domain/certificates/externalca/awspca"
 	extcahandler "github.com/infisical/api/internal/domain/certificates/externalca/handler"
 	extcamodels "github.com/infisical/api/internal/domain/certificates/externalca/models"
 	extcaservice "github.com/infisical/api/internal/domain/certificates/externalca/service"
 	extcastore "github.com/infisical/api/internal/domain/certificates/externalca/store"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	awsconn "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
+	azureadcsconn "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureadcs"
+	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
@@ -32,18 +39,27 @@ func init() {
 		Name: "certificates/externalca",
 		Build: func(ctx context.Context, w *Wiring) error {
 			db := w.Infra.DB
+			providers := externalCAProviderDeps(w)
 			licenses := func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }
 			svc := extcaservice.New(ctx, w.Logger, &extcaservice.Deps{
 				Store: extcastore.NewPostgres(pgtx.PoolConn(db)),
 				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) extcaservice.Stores {
 					return extcaservice.Stores{CAs: extcastore.NewPostgres(c)}
 				}),
-				Permission:               externalCAPermission{w.Services.Platform.Permission},
-				ResourcePermission:       caResourcePermission{db},
-				Projects:                 caProjects{db},
-				Plan:                     externalCAPlan{licenses},
-				InternalCAs:              internalCACounter{db},
-				Connections:              externalCAConnections{func() *appconnservice.Service { return Resolve[*appconnservice.Service](w, AppConnections) }},
+				Permission:         externalCAPermission{w.Services.Platform.Permission},
+				ResourcePermission: caResourcePermission{db},
+				Projects:           caProjects{db},
+				Plan:               externalCAPlan{licenses},
+				InternalCAs:        internalCACounter{db},
+				Connections:        externalCAConnections{func() *appconnservice.Service { return Resolve[*appconnservice.Service](w, AppConnections) }},
+				PrivateCAs: awspca.Checker{
+					Config: func(ctx context.Context, conn *appconnmodels.Revealed, region string) (aws.Config, error) {
+						return awsconn.ClientConfig(ctx, providers, conn, region)
+					},
+					Logger: w.Logger,
+					FIPS:   w.Infra.Config.FipsEnabled,
+				},
+				EnrollmentPages:          azureEnrollmentPages{providers},
 				FIPS:                     w.Infra.Config.FipsEnabled,
 				AllowInternalDNSResolver: w.Infra.Config.IsDevelopmentMode || w.Infra.Config.AllowInternalIPConnections,
 			})
@@ -203,9 +219,35 @@ func (c externalCAConnections) FindSummary(ctx context.Context, id uuid.UUID, fr
 	return c.svc().FindSummary(ctx, id, from)
 }
 
-func (c externalCAConnections) AssertConnect(ctx context.Context, actor *auth.Identity, id uuid.UUID, projectID string, provider appconnmodels.Provider) error {
-	_, err := c.svc().ConnectForProject(ctx, actor, id, projectID, provider)
-	return err
+func (c externalCAConnections) ConnectForProject(ctx context.Context, actor *auth.Identity, id uuid.UUID, projectID string, provider appconnmodels.Provider) (*appconnmodels.Revealed, error) {
+	return c.svc().ConnectForProject(ctx, actor, id, projectID, provider)
+}
+
+func (c externalCAConnections) Reveal(ctx context.Context, id uuid.UUID, from pgtx.ReadFrom) (*appconnmodels.Revealed, error) {
+	return c.svc().Reveal(ctx, id, from)
+}
+
+// externalCAProviderDeps is what the app connection providers need to reach an external CA's host with a
+// connection: the same egress policy and instance environment the app connection domain uses.
+func externalCAProviderDeps(w *Wiring) *appconnregistry.Deps {
+	policy := HostEgressPolicy(w.Infra.Config, false)
+	client := policy.HTTPClient(30 * time.Second)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	env := &appConnectionInstanceEnv{db: w.Infra.DB, rootKey: lazyRootKeyCipher{w}, logger: w.Logger}
+	return &appconnregistry.Deps{Egress: policy, HTTPClient: client, Env: env.AppConnectionEnv, SiteURL: w.Infra.Config.SiteURL, Cloud: w.Infra.Config.IsCloud}
+}
+
+type azureEnrollmentPages struct{ deps *appconnregistry.Deps }
+
+func (p azureEnrollmentPages) TemplatePage(ctx context.Context, conn *appconnmodels.Revealed) (string, error) {
+	status, body, err := azureadcsconn.TemplatePage(ctx, p.deps, conn.Credentials)
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusOK {
+		return "", fmt.Errorf("azure AD CS web enrollment answered %d", status)
+	}
+	return body, nil
 }
 
 type externalCAAudit struct{ audit *auditlog.Service }
@@ -229,6 +271,9 @@ func (a externalCAAudit) Record(ctx context.Context, actor *auth.Identity, event
 	case extcahandler.AuditDelete:
 		ev.Type = auditlog.EventTypeDeleteCa
 		ev.Metadata = auditlog.DeleteCaEventMetadata{CAID: id, Name: event.Name}
+	case extcahandler.AuditAzureADCSTemplates:
+		ev.Type = auditlog.EventTypeGetAzureAdTemplates
+		ev.Metadata = auditlog.GetAzureAdCsTemplatesEventMetadata{CAID: id, Amount: event.Amount}
 	default:
 		return errutil.InternalServer("Failed to record the audit log").WithErrf("externalCAAudit.Record: unknown event %q", event.Type)
 	}

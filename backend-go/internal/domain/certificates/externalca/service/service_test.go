@@ -81,11 +81,19 @@ func (c *fakeConnections) FindSummary(_ context.Context, id uuid.UUID, _ pgtx.Re
 	return &appconnmodels.Summary{Record: appconnmodels.Record{ID: id, App: app}}, nil
 }
 
-func (c *fakeConnections) AssertConnect(context.Context, *auth.Identity, uuid.UUID, string, appconnmodels.Provider) error {
+func (c *fakeConnections) ConnectForProject(_ context.Context, _ *auth.Identity, id uuid.UUID, _ string, _ appconnmodels.Provider) (*appconnmodels.Revealed, error) {
 	if c.denyUse {
-		return errutil.Forbidden("connection denied").WithName("PermissionDenied")
+		return nil, errutil.Forbidden("connection denied").WithName("PermissionDenied")
 	}
-	return nil
+	return &appconnmodels.Revealed{Record: appconnmodels.Record{ID: id, App: c.apps[id]}}, nil
+}
+
+func (c *fakeConnections) Reveal(_ context.Context, id uuid.UUID, _ pgtx.ReadFrom) (*appconnmodels.Revealed, error) {
+	app, ok := c.apps[id]
+	if !ok {
+		return nil, nil
+	}
+	return &appconnmodels.Revealed{Record: appconnmodels.Record{ID: id, App: app}}, nil
 }
 
 type harness struct {
@@ -141,7 +149,7 @@ func (h *harness) acmeConfig() *models.ACMEConfig {
 func (h *harness) createACME(t *testing.T, name string) *models.CertificateAuthority {
 	t.Helper()
 	ca, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
-		Type: models.TypeACME, ProjectID: projectID, Name: name, Status: models.StatusActive, ACME: h.acmeConfig(),
+		Type: models.TypeACME, ProjectID: projectID, Name: name, Status: models.StatusActive, Configuration: service.Configuration{ACME: h.acmeConfig()},
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -208,7 +216,7 @@ func TestCreateRejectionsLeaveStateUnchanged(t *testing.T) {
 			name:  "enterprise integrations missing",
 			setup: func(h *harness) { delete(h.plan.features, "pkiEnterpriseCaIntegrations") },
 			input: func(h *harness) service.CreateInput {
-				return service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID, Name: "az", Status: models.StatusActive, AzureADCS: &h.azureADCS}
+				return service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID, Name: "az", Status: models.StatusActive, Configuration: service.Configuration{AzureADCS: &h.azureADCS}}
 			},
 			status:  400,
 			message: "Failed to connect Active Directory Certificate Service due to plan restriction. Upgrade plan to connect an external certificate authority.",
@@ -273,7 +281,7 @@ func TestCreateRejectionsLeaveStateUnchanged(t *testing.T) {
 		{
 			name: "azure connection of the wrong provider",
 			input: func(h *harness) service.CreateInput {
-				return service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID, Name: "az", Status: models.StatusActive, AzureADCS: &h.cloudflare}
+				return service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID, Name: "az", Status: models.StatusActive, Configuration: service.Configuration{AzureADCS: &h.cloudflare}}
 			},
 			status:  400,
 			message: "App connection with ID '" + "%s" + "' is not an Azure ADCS connection",
@@ -308,14 +316,14 @@ func TestCreateRejectionsLeaveStateUnchanged(t *testing.T) {
 }
 
 func acmeInput(h *harness) service.CreateInput {
-	return service.CreateInput{Type: models.TypeACME, ProjectID: projectID, Name: "new-acme", Status: models.StatusActive, ACME: h.acmeConfig()}
+	return service.CreateInput{Type: models.TypeACME, ProjectID: projectID, Name: "new-acme", Status: models.StatusActive, Configuration: service.Configuration{ACME: h.acmeConfig()}}
 }
 
 func TestCreateDuplicateName(t *testing.T) {
 	h := newHarness(t)
 	h.createACME(t, "dup")
 	_, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
-		Type: models.TypeACME, ProjectID: projectID, Name: "dup", Status: models.StatusActive, ACME: h.acmeConfig(),
+		Type: models.TypeACME, ProjectID: projectID, Name: "dup", Status: models.StatusActive, Configuration: service.Configuration{ACME: h.acmeConfig()},
 	})
 	wantError(t, err, 400, "A certificate authority named 'dup' already exists in this organization. Choose a different name.")
 	if h.count(t) != 1 || len(h.store.Grants()) != 1 {
@@ -342,7 +350,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 	secret := "c2VjcmV0"
 	cfg.EABHMACKey = &secret
 	ca, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
-		Type: models.TypeACME, ProjectID: projectID, Name: "eab", Status: models.StatusActive, ACME: cfg,
+		Type: models.TypeACME, ProjectID: projectID, Name: "eab", Status: models.StatusActive, Configuration: service.Configuration{ACME: cfg},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +359,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 	unchanged := models.UnchangedCredential
 	update := h.acmeConfig()
 	update.EABHMACKey = &unchanged
-	updated, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, ACME: update})
+	updated, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +369,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 
 	empty := ""
 	update.EABHMACKey = &empty
-	updated, err = h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, ACME: update})
+	updated, err = h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
 	if err != nil {
 		t.Fatal(err)
 	}

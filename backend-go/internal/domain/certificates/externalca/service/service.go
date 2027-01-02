@@ -76,8 +76,22 @@ type InternalCAs interface {
 type Connections interface {
 	// FindSummary returns the connection without checking access; nil when absent.
 	FindSummary(ctx context.Context, connectionID uuid.UUID, from pgtx.ReadFrom) (*appconnmodels.Summary, error)
-	// AssertConnect returns an error unless actor may use the connection from the project.
-	AssertConnect(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, projectID string, provider appconnmodels.Provider) error
+	// ConnectForProject returns the decrypted connection, or an error unless actor may use it from the project.
+	ConnectForProject(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, projectID string, provider appconnmodels.Provider) (*appconnmodels.Revealed, error)
+	// Reveal returns the decrypted connection without checking access; nil when absent.
+	Reveal(ctx context.Context, connectionID uuid.UUID, from pgtx.ReadFrom) (*appconnmodels.Revealed, error)
+}
+
+// PrivateCAs checks an AWS Private CA before a CA is saved against it.
+type PrivateCAs interface {
+	// AssertActive returns a client-facing error unless the CA exists in the region and is ACTIVE.
+	AssertActive(ctx context.Context, conn *appconnmodels.Revealed, arn, region string) error
+}
+
+// EnrollmentPages reads an Azure AD CS Web Enrollment server.
+type EnrollmentPages interface {
+	// TemplatePage returns the advanced request page listing the templates the connection may enroll in.
+	TemplatePage(ctx context.Context, conn *appconnmodels.Revealed) (string, error)
 }
 
 // Stores are the stores a CA write runs against inside one transaction.
@@ -94,6 +108,8 @@ type Deps struct {
 	Plan               Plan
 	InternalCAs        InternalCAs
 	Connections        Connections
+	PrivateCAs         PrivateCAs
+	EnrollmentPages    EnrollmentPages
 	// FIPS refuses ACME CAs, which the FIPS build cannot run.
 	FIPS bool
 	// AllowInternalDNSResolver lets an ACME CA use a private DNS resolver (development mode or
@@ -264,6 +280,13 @@ func (s *Service) Quotas(ctx context.Context, actor *auth.Identity, projectID st
 	return all, internal, nil
 }
 
+// Configuration is a provider configuration from a request. At most the field matching the CA type is set.
+type Configuration struct {
+	ACME      *models.ACMEConfig
+	AzureADCS *uuid.UUID
+	AWSPCA    *models.AWSPCAConfig
+}
+
 // CreateInput is a new CA. Exactly the configuration matching Type is set.
 type CreateInput struct {
 	Type                models.Type
@@ -271,8 +294,7 @@ type CreateInput struct {
 	Name                string
 	Status              models.Status
 	HasDeleteProtection bool
-	ACME                *models.ACMEConfig
-	AzureADCS           *uuid.UUID
+	Configuration
 }
 
 // Create validates the actor's rights and the plan, then saves the CA and makes its creator an admin of it.
@@ -313,7 +335,13 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		}
 		connection.DNS = in.AzureADCS
 		configuration = map[string]any{}
-	case models.TypeADCS, models.TypeAWSPCA, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
+	case models.TypeAWSPCA:
+		if err := s.checkPrivateCA(ctx, actor, in.ProjectID, *in.AWSPCA); err != nil {
+			return nil, err
+		}
+		connection.App = &in.AWSPCA.AppConnectionID
+		configuration = in.AWSPCA.Stored()
+	case models.TypeADCS, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
 		models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
 		return nil, notPorted(in.Type)
 	}
@@ -354,17 +382,32 @@ func notPorted(typ models.Type) error {
 
 // checkConnection requires an existing connection of the provider that the actor may use from the project.
 func (s *Service) checkConnection(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID, provider appconnmodels.Provider, wrongProvider string) error {
+	_, err := s.connect(ctx, actor, projectID, id, provider, wrongProvider)
+	return err
+}
+
+func (s *Service) connect(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID, provider appconnmodels.Provider, wrongProvider string) (*appconnmodels.Revealed, error) {
 	conn, err := s.deps.Connections.FindSummary(ctx, id, pgtx.Replica)
+	if err != nil {
+		return nil, err
+	}
+	if conn == nil {
+		return nil, connectionNotFound(id, provider)
+	}
+	if conn.App != provider {
+		return nil, errutil.BadRequest(wrongProvider, id)
+	}
+	return s.deps.Connections.ConnectForProject(ctx, actor, id, projectID, provider)
+}
+
+// checkPrivateCA requires an AWS connection the actor may use and an ACTIVE CA behind it.
+func (s *Service) checkPrivateCA(ctx context.Context, actor *auth.Identity, projectID string, cfg models.AWSPCAConfig) error {
+	conn, err := s.connect(ctx, actor, projectID, cfg.AppConnectionID, appconnmodels.ProviderAWS,
+		"App connection with ID '%s' is not an AWS connection")
 	if err != nil {
 		return err
 	}
-	if conn == nil {
-		return connectionNotFound(id, provider)
-	}
-	if conn.App != provider {
-		return errutil.BadRequest(wrongProvider, id)
-	}
-	return s.deps.Connections.AssertConnect(ctx, actor, id, projectID, provider)
+	return s.deps.PrivateCAs.AssertActive(ctx, conn, cfg.CertificateAuthorityARN, cfg.Region)
 }
 
 // checkACMEConfig validates an ACME configuration and that the actor may use its DNS connection.
@@ -386,7 +429,8 @@ func (s *Service) checkACMEConfig(ctx context.Context, actor *auth.Identity, pro
 	if err := cfg.ValidateResolver(s.deps.AllowInternalDNSResolver); err != nil {
 		return errutil.BadRequest("%s", err.Error())
 	}
-	return s.deps.Connections.AssertConnect(ctx, actor, cfg.DNSAppConnectionID, projectID, provider)
+	_, err = s.deps.Connections.ConnectForProject(ctx, actor, cfg.DNSAppConnectionID, projectID, provider)
+	return err
 }
 
 var dnsConnectionProvider = map[models.DNSProvider]appconnmodels.Provider{
@@ -402,11 +446,10 @@ var dnsConnectionProvider = map[models.DNSProvider]appconnmodels.Provider{
 
 // UpdateInput changes a CA. A nil configuration keeps the stored one.
 type UpdateInput struct {
-	ID        uuid.UUID
-	Type      models.Type
-	Changes   models.Changes
-	ACME      *models.ACMEConfig
-	AzureADCS *uuid.UUID
+	ID      uuid.UUID
+	Type    models.Type
+	Changes models.Changes
+	Configuration
 }
 
 // Update applies changes to a CA the actor may edit.
@@ -449,7 +492,14 @@ func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.C
 			}
 			ca.Reconfigure(models.Connection{DNS: in.AzureADCS}, ca.Configuration())
 		}
-	case models.TypeADCS, models.TypeAWSPCA, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
+	case models.TypeAWSPCA:
+		if in.AWSPCA != nil {
+			if err := s.checkPrivateCA(ctx, actor, ca.ProjectID(), *in.AWSPCA); err != nil {
+				return nil, err
+			}
+			ca.Reconfigure(models.Connection{App: &in.AWSPCA.AppConnectionID}, in.AWSPCA.Stored())
+		}
+	case models.TypeADCS, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
 		models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
 		return nil, notPorted(in.Type)
 	}
@@ -527,4 +577,30 @@ func deleteProtected(name string) error {
 // Editable reports whether the actor holds Admin or Operator on the CA, as editableOnly listings need.
 func (s *Service) Editable(ctx context.Context, actor *auth.Identity, projectID string, caID uuid.UUID) (bool, error) {
 	return s.deps.ResourcePermission.Allows(ctx, actor, projectID, caID, ResourceActionEdit)
+}
+
+// Templates lists the certificate templates an AD CS CA offers. Only Azure AD CS, read over Web Enrollment,
+// is ported; an unreadable page yields the fallback templates, as in TS.
+func (s *Service) Templates(ctx context.Context, actor *auth.Identity, typ models.Type, id uuid.UUID) (*models.CertificateAuthority, []models.Template, error) {
+	ca, err := s.Get(ctx, actor, typ, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if typ != models.TypeAzureADCS {
+		return nil, nil, errutil.NotImplemented("Listing %s certificate templates is not supported yet.", typ.DisplayName())
+	}
+	connectionID := *ca.DNSAppConnectionID()
+	conn, err := s.deps.Connections.Reveal(ctx, connectionID, pgtx.Replica)
+	if err != nil {
+		return nil, nil, err
+	}
+	if conn == nil {
+		return nil, nil, errutil.NotFound("App connection with ID '%s' not found", connectionID)
+	}
+	page, err := s.deps.EnrollmentPages.TemplatePage(ctx, conn)
+	if err != nil {
+		s.logger.WarnContext(ctx, "reading Azure AD CS templates failed", "caId", id, "error", err)
+		return ca, models.FallbackAzureADCSTemplates(), nil
+	}
+	return ca, models.ParseAzureADCSTemplates(page), nil
 }

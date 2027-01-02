@@ -339,3 +339,12 @@ func readUsersPage(deps *registry.Deps, req *http.Request, page any) error {
 	}
 	return xml.NewDecoder(res.Body).Decode(page)
 }
+
+// Regions is every AWS region a connection may target (the TS AWSRegion enum).
+func Regions() []string { return slices.Clone(regions) }
+
+// ClientConfig builds an AWS SDK config for the connection in region, assuming its role when it uses
+// one. ProjectType on conn decides which external IDs the role is assumed with.
+func ClientConfig(ctx context.Context, deps *registry.Deps, conn *models.Revealed, region string) (aws.Config, error) {
+	return clientConfig(ctx, deps, connectionConfig(conn), region)
+}

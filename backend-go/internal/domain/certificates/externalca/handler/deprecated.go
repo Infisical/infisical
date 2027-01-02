@@ -53,8 +53,7 @@ type deprecatedDeleteReq struct {
 // (deprecated-certificate-authority-routers). enableDirectIssuance is accepted and ignored, as in TS.
 func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) {
 	return func(r *route.Router) {
-		// TODO(port): oauth-server. The TS routes also accept OAuth tokens; the Go auth package has no OAuth mode yet.
-		authModes := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+		authModes := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 		tags := []string{"PKI Certificate Authorities"}
 
 		route.Register(r, route.Route[deprecatedListReq, []certificateAuthority]{
@@ -109,7 +108,7 @@ func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) 
 				in := service.CreateInput{
 					Type: typ, ProjectID: req.Body.ProjectID, Name: req.Body.Name, Status: models.Status(req.Body.Status),
 				}
-				if in.ACME, in.AzureADCS, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
+				if in.Configuration, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
 					return nil, err
 				}
 				ca, err := h.svc.Create(ctx, actor, in)
@@ -138,7 +137,7 @@ func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) 
 					in.Changes.Status = &status
 				}
 				if len(req.Body.Configuration) > 0 && string(req.Body.Configuration) != "null" {
-					if in.ACME, in.AzureADCS, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
+					if in.Configuration, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
 						return nil, err
 					}
 				}
