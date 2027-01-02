@@ -24,6 +24,13 @@ func TestPostgresStore_Contract(t *testing.T) {
 			pgx.NamedArgs{"id": projectID}).Scan(&orgID); err != nil {
 			t.Fatal(err)
 		}
-		return certauthoritytest.Fixture{ProjectID: projectID, OrgID: orgID}
+		var connectionID uuid.UUID
+		if err := db.Primary().QueryRow(context.Background(), `
+			INSERT INTO app_connections (name, app, method, "encryptedCredentials", "orgId")
+			VALUES ('ca-signing', 'adcs', 'username-password', '\x00', @orgId) RETURNING id`,
+			pgx.NamedArgs{"orgId": orgID}).Scan(&connectionID); err != nil {
+			t.Fatal(err)
+		}
+		return certauthoritytest.Fixture{ProjectID: projectID, OrgID: orgID, AppConnectionID: connectionID}
 	})
 }

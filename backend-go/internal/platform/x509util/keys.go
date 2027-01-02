@@ -29,7 +29,24 @@ const (
 	KeySLHDSA192S KeyAlgorithm = "SLH-DSA-SHA2-192s"
 	KeySLHDSA256F KeyAlgorithm = "SLH-DSA-SHA2-256f"
 	KeySLHDSA256S KeyAlgorithm = "SLH-DSA-SHA2-256s"
+
+	KeyMLDSA87ECDSAP384SHA512  KeyAlgorithm = "MLDSA87-ECDSA-P384-SHA512"
+	KeyMLDSA65ECDSAP256SHA512  KeyAlgorithm = "MLDSA65-ECDSA-P256-SHA512"
+	KeyMLDSA44ECDSAP256SHA256  KeyAlgorithm = "MLDSA44-ECDSA-P256-SHA256"
+	KeyMLDSA65RSA3072PSSSHA512 KeyAlgorithm = "MLDSA65-RSA3072-PSS-SHA512"
+	KeyMLDSA65Ed25519SHA512    KeyAlgorithm = "MLDSA65-Ed25519-SHA512"
+	KeyMLDSA44Ed25519SHA512    KeyAlgorithm = "MLDSA44-Ed25519-SHA512"
 )
+
+// IsComposite reports whether a is an ML-DSA composite (post-quantum plus classical) algorithm.
+func (a KeyAlgorithm) IsComposite() bool {
+	switch a {
+	case KeyMLDSA87ECDSAP384SHA512, KeyMLDSA65ECDSAP256SHA512, KeyMLDSA44ECDSAP256SHA256,
+		KeyMLDSA65RSA3072PSSSHA512, KeyMLDSA65Ed25519SHA512, KeyMLDSA44Ed25519SHA512:
+		return true
+	}
+	return false
+}
 
 // ClassicalKeyAlgorithms are the algorithms the Go backend can generate and sign with today.
 var ClassicalKeyAlgorithms = []KeyAlgorithm{KeyRSA2048, KeyRSA3072, KeyRSA4096, KeyECDSAP256, KeyECDSAP384, KeyECDSAP521}
@@ -46,7 +63,7 @@ func (a KeyAlgorithm) IsClassical() bool {
 func (a KeyAlgorithm) IsSLHDSA() bool { return strings.HasPrefix(string(a), "SLH-DSA") }
 
 func (a KeyAlgorithm) IsPQC() bool {
-	return strings.HasPrefix(string(a), "ML-DSA") || a.IsSLHDSA()
+	return strings.HasPrefix(string(a), "ML-DSA") || a.IsSLHDSA() || a.IsComposite()
 }
 
 // GenerateKey creates a software key for a classical algorithm.

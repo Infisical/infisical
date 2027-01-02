@@ -13,6 +13,8 @@ import (
 	camodels "github.com/infisical/api/internal/domain/certificates/certauthority/models"
 	caservice "github.com/infisical/api/internal/domain/certificates/certauthority/service"
 	castore "github.com/infisical/api/internal/domain/certificates/certauthority/store"
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -40,21 +42,21 @@ func init() {
 				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) caservice.Stores {
 					return caservice.Stores{CAs: castore.NewPostgres(c)}
 				}),
-				Access:           caResourceAccess{perms},
-				Permission:       perms,
-				Projects:         caProjects{db},
-				Licenses:         caLicenses{w},
-				Keys:             caKeys{w},
-				Profiles:         caProfiles{db},
-				Revocations:      caRevocations{db},
-				CrlLock:          &caCrlLock{held: map[uuid.UUID]bool{}},
-				CrlEvents:        caCrlEvents{audit: w.Services.Platform.AuditLog, projects: caProjects{db}},
-				SigningConfigs:   caSigningConfigs{db},
-				OcspCache:        caOcspCache{w.Infra.KeyStore},
-				OcspCertificates: caOcspCertificates{db},
-				Providers:        caservice.NewRegistry(),
-				SiteURL:          w.Infra.Config.SiteURL,
-				Now:              time.Now,
+				Access:             caResourceAccess{perms},
+				Permission:         perms,
+				Projects:           caProjects{db},
+				Licenses:           caLicenses{w},
+				Keys:               caKeys{w},
+				Profiles:           caProfiles{db},
+				Revocations:        caRevocations{db},
+				CrlLock:            &caCrlLock{held: map[uuid.UUID]bool{}},
+				CrlEvents:          caCrlEvents{audit: w.Services.Platform.AuditLog, projects: caProjects{db}},
+				SigningConnections: caSigningConnections{w},
+				OcspCache:          caOcspCache{w.Infra.KeyStore},
+				OcspCertificates:   caOcspCertificates{db},
+				Providers:          caservice.NewRegistry(),
+				SiteURL:            w.Infra.Config.SiteURL,
+				Now:                time.Now,
 			})
 			Provide(w, certAuthorityServiceName, svc)
 			handler = cahandler.New(svc, certManagerActiveProject{db}, caAudit{w.Services.Platform.AuditLog})
@@ -297,36 +299,23 @@ func (e caCrlEvents) CrlRegenerated(ctx context.Context, actor *auth.Identity, c
 	})
 }
 
-type caSigningConfigs struct{ db pg.DB }
+// caSigningConnections checks the app connection behind an external signing config.
+type caSigningConnections struct{ w *Wiring }
 
-// TODO(port): ca-signing-config owns ca_signing_configs.
-func (s caSigningConfigs) EnsureManual(ctx context.Context, internalCaID uuid.UUID) error {
-	_, err := s.db.Primary().Exec(ctx, `INSERT INTO ca_signing_configs ("caId", type) VALUES (@caId, 'manual') ON CONFLICT ("caId") DO NOTHING`,
-		pgx.NamedArgs{"caId": internalCaID})
-	if err != nil {
-		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.EnsureManual: %w", err)
+func (c caSigningConnections) AssertUsable(ctx context.Context, actor *auth.Identity, t camodels.SigningConfigType, connectionID uuid.UUID, projectID string) error {
+	var provider appconnmodels.Provider
+	switch t {
+	case camodels.SigningVenafi:
+		provider = appconnmodels.ProviderVenafi
+	case camodels.SigningAzureADCS:
+		provider = appconnmodels.ProviderAzureADCS
+	case camodels.SigningADCS:
+		provider = appconnmodels.ProviderADCS
+	case camodels.SigningInternal, camodels.SigningManual:
+		return nil
 	}
-	return nil
-}
-
-// UseInternalParent replaces any other signing config of the CA with an internal one under parentCaID.
-func (s caSigningConfigs) UseInternalParent(ctx context.Context, internalCaID, parentCaID uuid.UUID) error {
-	tx, err := s.db.Primary().Begin(ctx)
-	if err != nil {
-		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	args := pgx.NamedArgs{"caId": internalCaID, "parentCaId": parentCaID}
-	if _, err := tx.Exec(ctx, `DELETE FROM ca_signing_configs WHERE "caId" = @caId AND (type <> 'internal' OR "parentCaId" IS DISTINCT FROM @parentCaId)`, args); err != nil {
-		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ca_signing_configs ("caId", type, "parentCaId") VALUES (@caId, 'internal', @parentCaId) ON CONFLICT ("caId") DO NOTHING`, args); err != nil {
-		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
-	}
-	return nil
+	_, err := Resolve[*appconnservice.Service](c.w, AppConnections).ConnectForProject(ctx, actor, connectionID, projectID, provider)
+	return err
 }
 
 type caOcspCache struct{ ks keystore.KeyStore }

@@ -149,10 +149,6 @@ type (
 	}
 )
 
-func notPorted(what string) error {
-	return errutil.NotImplemented("%s is not available in this server yet", what)
-}
-
 // RegisterGeneric mounts /api/v1/cert-manager/ca: the quota and cross-type list routes and the internal CA routes.
 func (h *Handler) RegisterGeneric(r *route.Router) {
 	authed := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
@@ -330,26 +326,7 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 	h.registerCrossSigned(r, authed, tags)
 	h.registerGenerateCert(r, authed, tags)
 
-	for _, u := range []struct{ method, path, op, what string }{
-		{http.MethodPost, "/{caId}/install-certificate-venafi", "installCaCertificateVenafi", "Installing a Venafi-signed CA certificate"},
-		{http.MethodPost, "/{caId}/install-certificate-adcs", "installCaCertificateAdcs", "Installing an ADCS-signed CA certificate"},
-		{http.MethodPost, "/{caId}/install-certificate-microsoft-adcs", "installCaCertificateAdcsNative", "Installing a Microsoft ADCS-signed CA certificate"},
-		{http.MethodPost, "/{caId}/signing-config", "createCaSigningConfig", "CA signing configuration"},
-		{http.MethodGet, "/{caId}/signing-config", "getCaSigningConfig", "CA signing configuration"},
-		{http.MethodPatch, "/{caId}/signing-config", "updateCaSigningConfig", "CA signing configuration"},
-		{http.MethodGet, "/{caId}/auto-renewal", "getCaAutoRenewalConfig", "CA auto-renewal"},
-		{http.MethodPatch, "/{caId}/auto-renewal", "updateCaAutoRenewalConfig", "CA auto-renewal"},
-	} {
-		limit := route.WriteLimit
-		if u.method == http.MethodGet {
-			limit = route.ReadLimit
-		}
-		what := u.what
-		route.Register(r, route.Route[genericCaIDReq, route.Empty]{
-			Method: u.method, Path: u.path, OperationID: u.op, Tags: tags, RateLimit: limit, Auth: authed,
-			Handler: func(context.Context, *genericCaIDReq) (*route.Empty, error) { return nil, notPorted(what) },
-		})
-	}
+	h.registerSigningConfig(r, authed, tags)
 }
 
 type caCertByIDRes struct {

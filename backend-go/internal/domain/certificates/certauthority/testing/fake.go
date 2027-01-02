@@ -24,6 +24,8 @@ type FakeStore struct {
 	certs             map[uuid.UUID]models.Cert
 	crls              map[uuid.UUID]models.Crl
 	crossSigned       map[uuid.UUID]models.CrossSignedCert
+	signingConfigs    map[uuid.UUID]models.SigningConfigRecord
+	autoRenewals      map[uuid.UUID]models.AutoRenewalRecord
 	ProjectOrgs       map[string]uuid.UUID
 	ProfileReferences map[uuid.UUID]bool
 }
@@ -34,6 +36,7 @@ func NewFakeStore() *FakeStore {
 	return &FakeStore{
 		cas: map[uuid.UUID]models.Record{}, secrets: map[uuid.UUID]models.Secret{}, certs: map[uuid.UUID]models.Cert{},
 		crls: map[uuid.UUID]models.Crl{}, crossSigned: map[uuid.UUID]models.CrossSignedCert{},
+		signingConfigs: map[uuid.UUID]models.SigningConfigRecord{}, autoRenewals: map[uuid.UUID]models.AutoRenewalRecord{},
 		ProjectOrgs: map[string]uuid.UUID{}, ProfileReferences: map[uuid.UUID]bool{},
 	}
 }
@@ -46,10 +49,12 @@ func (f *FakeStore) Snapshot() func() {
 	for id, r := range cas {
 		cas[id] = cloneRecord(r)
 	}
+	signing, renewals := cloneMap(f.signingConfigs), cloneMap(f.autoRenewals)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.cas, f.secrets, f.certs, f.crls, f.crossSigned = cas, secrets, certs, crls, cross
+		f.signingConfigs, f.autoRenewals = signing, renewals
 	}
 }
 

@@ -174,10 +174,8 @@ func (s *Service) GenerateIntermediateCert(ctx context.Context, actor *auth.Iden
 	if err != nil {
 		return nil, err
 	}
-	if s.deps.SigningConfigs != nil {
-		if err := s.deps.SigningConfigs.UseInternalParent(ctx, internal.ID, parentID); err != nil {
-			return nil, err
-		}
+	if err := s.signWithInternalParent(ctx, internal.ID, parentID); err != nil {
+		return nil, err
 	}
 	return &GeneratedCert{
 		CA: saved, Certificate: signed.Certificate, CertificateChain: signed.CertificateChain,

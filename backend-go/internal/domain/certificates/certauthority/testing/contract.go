@@ -13,10 +13,12 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-// Fixture is a project the contract may create CAs in, and the org that owns it.
+// Fixture is a project the contract may create CAs in, the org that owns it, and an app connection of
+// that org for external signing configs.
 type Fixture struct {
-	ProjectID string
-	OrgID     uuid.UUID
+	ProjectID       string
+	OrgID           uuid.UUID
+	AppConnectionID uuid.UUID
 }
 
 // NewInternalCA builds an unsaved root CA named name.
@@ -284,4 +286,6 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 			t.Fatal("CA still present after delete")
 		}
 	})
+
+	runSigningContract(t, s, newFixture)
 }

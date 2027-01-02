@@ -647,22 +647,6 @@ func TestRegenerateCrl(t *testing.T) {
 	}
 }
 
-type fakeSigningConfigs struct {
-	manual   map[uuid.UUID]bool
-	internal map[uuid.UUID]uuid.UUID
-}
-
-func (f *fakeSigningConfigs) EnsureManual(_ context.Context, id uuid.UUID) error {
-	f.manual[id] = true
-	return nil
-}
-
-func (f *fakeSigningConfigs) UseInternalParent(_ context.Context, id, parentID uuid.UUID) error {
-	delete(f.manual, id)
-	f.internal[id] = parentID
-	return nil
-}
-
 func TestGenerateRootCert_ReplacesTheActiveCertificate(t *testing.T) {
 	svc, st, deps := newService(t)
 	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
@@ -710,13 +694,7 @@ func TestGenerateRootCert_ReplacesTheActiveCertificate(t *testing.T) {
 }
 
 func TestGenerateIntermediateCert_SignsUnderTheParent(t *testing.T) {
-	svc, st, deps := newService(t)
-	configs := &fakeSigningConfigs{manual: map[uuid.UUID]bool{}, internal: map[uuid.UUID]uuid.UUID{}}
-	svc = service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
-		Store: st, Tx: pgtx.NewInMemoryRunner(service.Stores{CAs: st}, st.Snapshot), Access: deps, Permission: projectPermission{deps},
-		Projects: deps, Licenses: deps, Keys: deps, Profiles: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
-		SigningConfigs: configs, Now: func() time.Time { return now },
-	})
+	svc, st, _ := newService(t)
 	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
 	if err != nil {
 		t.Fatal(err)
@@ -753,8 +731,8 @@ func TestGenerateIntermediateCert_SignsUnderTheParent(t *testing.T) {
 	if err != nil || cert.Subject.CommonName != "Intermediate CA" || !cert.MaxPathLenZero {
 		t.Fatalf("certificate %+v, %v", cert, err)
 	}
-	if configs.internal[saved.Internal().ID] != root.ID() {
-		t.Fatalf("signing config %+v", configs)
+	if cfg, _ := st.FindSigningConfig(t.Context(), pgtx.Primary, saved.Internal().ID); cfg == nil || !cfg.SignedByInternalParent(root.ID()) {
+		t.Fatalf("signing config %+v", cfg)
 	}
 	if _, err := svc.GenerateIntermediateCert(t.Context(), actor, root.ID(), root.ID(), gen); status(err) != 400 {
 		t.Fatalf("root under itself: %v", err)

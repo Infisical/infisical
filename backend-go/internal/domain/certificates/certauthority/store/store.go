@@ -20,6 +20,8 @@ var (
 	ErrReferencedByProfile = errors.New("certauthority: CA is used by a certificate profile")
 	// ErrReferenced is returned by DeleteUnprotected when another row references the CA.
 	ErrReferenced = errors.New("certauthority: CA is referenced")
+	// ErrSigningConfigExists is returned by CreateSigningConfig when the CA already has a signing config.
+	ErrSigningConfigExists = errors.New("certauthority: CA already has a signing config")
 )
 
 // Store reads and writes CA rows. Lookups return (nil, nil) when the row is absent.
@@ -68,6 +70,17 @@ type Store interface {
 	LockCA(ctx context.Context, caID uuid.UUID) error
 	// FindMaxSubCaDepth is how many CA levels sit below the CA, 0 when it has no sub-CA.
 	FindMaxSubCaDepth(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (int, error)
+
+	FindSigningConfig(ctx context.Context, from pgtx.ReadFrom, internalCaID uuid.UUID) (*models.SigningConfig, error)
+	// CreateSigningConfig stores cfg; ErrSigningConfigExists when the CA already has one.
+	CreateSigningConfig(ctx context.Context, cfg *models.SigningConfig) (*models.SigningConfig, error)
+	// SaveSigningConfig stores the parent, app connection and destination of an existing config.
+	SaveSigningConfig(ctx context.Context, cfg *models.SigningConfig) (*models.SigningConfig, error)
+	DeleteSigningConfig(ctx context.Context, id uuid.UUID) error
+
+	FindAutoRenewal(ctx context.Context, from pgtx.ReadFrom, internalCaID uuid.UUID) (*models.AutoRenewal, error)
+	// SaveAutoRenewal stores the setting and last-renewal status of the internal CA.
+	SaveAutoRenewal(ctx context.Context, internalCaID uuid.UUID, a *models.AutoRenewal) (*models.AutoRenewal, error)
 }
 
 // MaxCaHierarchyDepth bounds the recursive walks over the CA tree.

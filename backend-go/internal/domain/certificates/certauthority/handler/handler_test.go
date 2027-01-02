@@ -144,3 +144,25 @@ func TestGenericListResolvesTheCertManagerProject(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cert-manager/ca/internal/?projectId=p-1", nil))
 	require.Equal(t, "p-1", projects.explicit)
 }
+
+func TestSigningConfigBodiesAreValidatedBeforeTheService(t *testing.T) {
+	mux := newMux(t)
+	base := "/api/v1/cert-manager/ca/internal/" + uuid.NewString()
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodPost, base + "/signing-config", `{"type":"unknown"}`},
+		{http.MethodPost, base + "/signing-config", `{"type":"venafi","destinationConfig":{"applicationId":"` + uuid.NewString() + `","issuingTemplateId":"` + uuid.NewString() + `"}}`},
+		{http.MethodPost, base + "/signing-config", `{"type":"adcs","appConnectionId":"` + uuid.NewString() + `","destinationConfig":{"template":"a\nb"}}`},
+		{http.MethodPost, base + "/signing-config", `{"type":"internal","parentCaId":"not-a-uuid"}`},
+		{http.MethodPatch, base + "/signing-config", `{"destinationConfig":{"template":"SubCA","extra":1}}`},
+		{http.MethodPatch, base + "/signing-config", `{"destinationConfig":{"template":"SubCA","caName":"x","validityPeriod":3}}`},
+		{http.MethodPatch, base + "/auto-renewal", `{"autoRenewalDaysBeforeExpiry":0}`},
+		{http.MethodPost, base + "/install-certificate-venafi", `{"maxPathLength":-2}`},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer x")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, "%s %s: %s", tc.method, tc.body, rec.Body.String())
+	}
+}

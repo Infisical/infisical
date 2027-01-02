@@ -16,13 +16,6 @@ import (
 	"github.com/infisical/api/internal/platform/x509util"
 )
 
-// SigningConfigs records how an intermediate CA gets its certificate: importing one makes it manual,
-// generating one under an internal parent makes it internal.
-type SigningConfigs interface {
-	EnsureManual(ctx context.Context, internalCaID uuid.UUID) error
-	UseInternalParent(ctx context.Context, internalCaID, parentCaID uuid.UUID) error
-}
-
 type ImportInput struct {
 	Certificate      string
 	CertificateChain string
@@ -91,10 +84,8 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	if s.deps.SigningConfigs != nil {
-		if err := s.deps.SigningConfigs.EnsureManual(ctx, internal.ID); err != nil {
-			return nil, err
-		}
+	if err := s.ensureManualSigning(ctx, internal.ID); err != nil {
+		return nil, err
 	}
 	return saved, nil
 }
