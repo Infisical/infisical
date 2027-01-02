@@ -15,6 +15,8 @@ type Profile struct {
 	ProjectID      string
 	EnrollmentType string
 	ConfigID       *uuid.UUID
+	// CaID is nil for a self-signed profile, which cannot serve SCEP.
+	CaID *uuid.UUID
 }
 
 // ServesSCEP reports whether the profile enrolls over SCEP without an application binding.
@@ -26,8 +28,11 @@ type ApplicationBinding struct {
 }
 
 type Config struct {
-	ID                    uuid.UUID
-	AllowCertBasedRenewal bool
+	ID                      uuid.UUID
+	AllowCertBasedRenewal   bool
+	IncludeCACertInResponse bool
+	// RACertificate is the PEM certificate of the registration authority clients encrypt requests to.
+	RACertificate string
 }
 
 // Capabilities is the GetCACaps answer, one capability per line.

@@ -26,8 +26,8 @@ func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 func (p *Postgres) FindProfile(ctx context.Context, profileID uuid.UUID) (*models.Profile, error) {
 	var profile models.Profile
 	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `
-		SELECT id, "projectId", "enrollmentType", "scepConfigId" FROM pki_certificate_profiles WHERE id = @id`,
-		pgx.NamedArgs{"id": profileID}).Scan(&profile.ID, &profile.ProjectID, &profile.EnrollmentType, &profile.ConfigID)
+		SELECT id, "projectId", "enrollmentType", "scepConfigId", "caId" FROM pki_certificate_profiles WHERE id = @id`,
+		pgx.NamedArgs{"id": profileID}).Scan(&profile.ID, &profile.ProjectID, &profile.EnrollmentType, &profile.ConfigID, &profile.CaID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -55,8 +55,9 @@ func (p *Postgres) FindApplicationBinding(ctx context.Context, applicationID, pr
 func (p *Postgres) FindConfig(ctx context.Context, configID uuid.UUID) (*models.Config, error) {
 	var config models.Config
 	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `
-		SELECT id, "allowCertBasedRenewal" FROM pki_scep_enrollment_configs WHERE id = @id`,
-		pgx.NamedArgs{"id": configID}).Scan(&config.ID, &config.AllowCertBasedRenewal)
+		SELECT id, "allowCertBasedRenewal", "includeCaCertInResponse", "raCertificate"
+		FROM pki_scep_enrollment_configs WHERE id = @id`,
+		pgx.NamedArgs{"id": configID}).Scan(&config.ID, &config.AllowCertBasedRenewal, &config.IncludeCACertInResponse, &config.RACertificate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

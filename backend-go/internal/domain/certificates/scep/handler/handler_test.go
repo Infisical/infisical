@@ -78,7 +78,7 @@ func TestGetOperations(t *testing.T) {
 	wantError(t, do(h, http.MethodGet, base+"?operation=Nope", "", nil), 400, "Unsupported SCEP operation: Nope")
 	wantError(t, do(h, http.MethodGet, base+"?operation=PKIOperation", "", nil), 400, "Missing message parameter for PKIOperation")
 	wantError(t, do(h, http.MethodGet, base+"?operation=PKIOperation&message=AAAA", "", nil), 501, "")
-	wantError(t, do(h, http.MethodGet, base+"?operation=GetCACert", "", nil), 501, "")
+	wantError(t, do(h, http.MethodGet, base+"?operation=GetCACert", "", nil), 400, "SCEP enrollment requires a Certificate Authority")
 	wantError(t, do(h, http.MethodGet, base, "", nil), 422, "")
 	wantError(t, do(h, http.MethodGet, "/scep/"+uuid.NewString()+"/pkiclient.exe?operation=GetCACaps", "", nil), 404, "SCEP profile not found")
 }
