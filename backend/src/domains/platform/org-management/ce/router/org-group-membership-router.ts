@@ -57,8 +57,8 @@ export const registerOrgGroupMembershipRouter = async (
       description: "List organization group memberships",
       security: [{ bearerAuth: [] }],
       querystring: z.object({
-        limit: z.coerce.number().min(1).max(100).default(100).optional(),
-        offset: z.coerce.number().min(0).default(0).optional(),
+        limit: z.coerce.number().min(1).max(100).default(100),
+        offset: z.coerce.number().min(0).default(0),
         search: z.string().optional(),
         roles: z
           .union([z.string(), z.array(z.string())])

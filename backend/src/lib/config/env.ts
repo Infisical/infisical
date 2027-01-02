@@ -519,15 +519,15 @@ const envSchema = z
     KMS_ROOT_KEY_RETENTION_DAYS: z.coerce.number().int().min(1).max(90).default(7),
     INFISICAL_RUN_MODES: runModesSchema,
     HTTPS_ENABLED: zodStrBool,
-    ROTATION_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
-    DAILY_RESOURCE_CLEAN_UP_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
+    ROTATION_DEVELOPMENT_MODE: zodStrBool.default("false"),
+    DAILY_RESOURCE_CLEAN_UP_DEVELOPMENT_MODE: zodStrBool.default("false"),
 
-    OPENAPI_FULL_SPEC: zodStrBool.default("false").optional(),
+    OPENAPI_FULL_SPEC: zodStrBool.default("false"),
     ALLOW_CRON_JOB_TRIGGER: zodStrBool.default("false"),
-    ACME_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
+    ACME_DEVELOPMENT_MODE: zodStrBool.default("false"),
     // Azurite-style endpoint for local and e2e testing; the account name is appended as a path segment
     AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL: zpStr(z.string().url().optional()),
-    ACME_SKIP_UPSTREAM_VALIDATION: zodStrBool.default("false").optional(),
+    ACME_SKIP_UPSTREAM_VALIDATION: zodStrBool.default("false"),
     ACME_DEVELOPMENT_HTTP01_CHALLENGE_HOST_OVERRIDES: zpStr(
       z
         .string()
@@ -547,8 +547,8 @@ const envSchema = z
           return val.split(",");
         })
     ),
-    ACME_DNS_RESOLVE_RESOLVER_SERVERS_HOST_ENABLED: zodStrBool.default("false").optional(),
-    DNS_MADE_EASY_SANDBOX_ENABLED: zodStrBool.default("false").optional(),
+    ACME_DNS_RESOLVE_RESOLVER_SERVERS_HOST_ENABLED: zodStrBool.default("false"),
+    DNS_MADE_EASY_SANDBOX_ENABLED: zodStrBool.default("false"),
     // smtp options
     SMTP_HOST: zpStr(z.string().optional()),
     SMTP_IGNORE_TLS: zodStrBool.default("false"),

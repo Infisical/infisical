@@ -126,7 +126,7 @@ export const registerCertificateInventoryViewRouter = async (server: FastifyZodP
         name: z.string().trim().min(1).max(255),
         filters: InventoryViewFiltersSchema.default({}),
         columns: ColumnsSchema.optional(),
-        isShared: z.boolean().default(false).optional(),
+        isShared: z.boolean().default(false),
         applicationId: z.string().uuid().optional()
       }),
       response: {
