@@ -86,7 +86,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		fx.AddUserToGroup(groupID, alice)
 		fx.AddUserToGroup(groupID, carol)
 
-		ids := func(q store.UsersQuery) ([]uuid.UUID, int) {
+		ids := func(q *store.UsersQuery) ([]uuid.UUID, int) {
 			t.Helper()
 			q.OrgID, q.GroupID = org, groupID
 			users, total, err := s.ListPossibleUsers(ctx, q)
@@ -103,23 +103,23 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			return out, total
 		}
 
-		got, total := ids(store.UsersQuery{})
+		got, total := ids(&store.UsersQuery{})
 		equal(t, "all", got, []uuid.UUID{alice, bob, carol})
 		if total != 3 {
 			t.Fatalf("total = %d, want 3", total)
 		}
-		got, _ = ids(store.UsersQuery{Filter: models.UserFilterExistingMembers})
+		got, _ = ids(&store.UsersQuery{Filter: models.UserFilterExistingMembers})
 		equal(t, "members", got, []uuid.UUID{alice, carol})
-		got, _ = ids(store.UsersQuery{Filter: models.UserFilterNonMembers})
+		got, _ = ids(&store.UsersQuery{Filter: models.UserFilterNonMembers})
 		equal(t, "non-members", got, []uuid.UUID{bob})
-		got, total = ids(store.UsersQuery{Search: "ali"})
+		got, total = ids(&store.UsersQuery{Search: "ali"})
 		equal(t, "search", got, []uuid.UUID{alice})
 		if total != 1 {
 			t.Fatalf("search total = %d, want 1", total)
 		}
-		got, _ = ids(store.UsersQuery{Username: "bob@"})
+		got, _ = ids(&store.UsersQuery{Username: "bob@"})
 		equal(t, "username", got, []uuid.UUID{bob})
-		got, total = ids(store.UsersQuery{Offset: 1, Limit: 1})
+		got, total = ids(&store.UsersQuery{Offset: 1, Limit: 1})
 		equal(t, "page", got, []uuid.UUID{bob})
 		if total != 3 {
 			t.Fatalf("paged total = %d, want 3", total)
@@ -132,7 +132,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		api, worker := fx.NewIdentity(org, "api"), fx.NewIdentity(org, "worker")
 		fx.AddIdentityToGroup(groupID, worker)
 
-		ids := func(q store.MachineIdentitiesQuery) []uuid.UUID {
+		ids := func(q *store.MachineIdentitiesQuery) []uuid.UUID {
 			t.Helper()
 			q.OrgID, q.GroupID = org, groupID
 			identities, total, err := s.ListPossibleMachineIdentities(ctx, q)
@@ -148,10 +148,10 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			}
 			return out
 		}
-		equal(t, "all", ids(store.MachineIdentitiesQuery{}), []uuid.UUID{api, worker})
-		equal(t, "assigned", ids(store.MachineIdentitiesQuery{Filter: models.MachineIdentityFilterAssigned}), []uuid.UUID{worker})
-		equal(t, "unassigned", ids(store.MachineIdentitiesQuery{Filter: models.MachineIdentityFilterNonAssigned}), []uuid.UUID{api})
-		equal(t, "search", ids(store.MachineIdentitiesQuery{Search: "work"}), []uuid.UUID{worker})
+		equal(t, "all", ids(&store.MachineIdentitiesQuery{}), []uuid.UUID{api, worker})
+		equal(t, "assigned", ids(&store.MachineIdentitiesQuery{Filter: models.MachineIdentityFilterAssigned}), []uuid.UUID{worker})
+		equal(t, "unassigned", ids(&store.MachineIdentitiesQuery{Filter: models.MachineIdentityFilterNonAssigned}), []uuid.UUID{api})
+		equal(t, "search", ids(&store.MachineIdentitiesQuery{Search: "work"}), []uuid.UUID{worker})
 	})
 
 	t.Run("ListMembers mixes users and identities ordered by name", func(t *testing.T) {
@@ -164,7 +164,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		fx.AddUserToGroup(groupID, zed)
 		fx.AddIdentityToGroup(groupID, bot)
 
-		ids := func(q store.MembersQuery) ([]string, int) {
+		ids := func(q *store.MembersQuery) ([]string, int) {
 			t.Helper()
 			q.OrgID, q.GroupID = org, groupID
 			members, total, err := s.ListMembers(ctx, q)
@@ -184,20 +184,20 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			return out, total
 		}
 
-		got, total := ids(store.MembersQuery{})
+		got, total := ids(&store.MembersQuery{})
 		equal(t, "asc", got, []string{alice.String(), bot.String(), zed.String()})
 		if total != 3 {
 			t.Fatalf("total = %d, want 3", total)
 		}
-		got, _ = ids(store.MembersQuery{Descending: true})
+		got, _ = ids(&store.MembersQuery{Descending: true})
 		equal(t, "desc", got, []string{zed.String(), bot.String(), alice.String()})
-		got, _ = ids(store.MembersQuery{MemberTypes: []models.MemberType{models.MemberTypeUser}})
+		got, _ = ids(&store.MembersQuery{MemberTypes: []models.MemberType{models.MemberTypeUser}})
 		equal(t, "users", got, []string{alice.String(), zed.String()})
-		got, _ = ids(store.MembersQuery{MemberTypes: []models.MemberType{models.MemberTypeMachineIdentity}})
+		got, _ = ids(&store.MembersQuery{MemberTypes: []models.MemberType{models.MemberTypeMachineIdentity}})
 		equal(t, "identities", got, []string{bot.String()})
-		got, _ = ids(store.MembersQuery{Search: "bo"})
+		got, _ = ids(&store.MembersQuery{Search: "bo"})
 		equal(t, "search", got, []string{bot.String()})
-		got, total = ids(store.MembersQuery{Offset: 2, Limit: 5})
+		got, total = ids(&store.MembersQuery{Offset: 2, Limit: 5})
 		equal(t, "page", got, []string{zed.String()})
 		if total != 3 {
 			t.Fatalf("paged total = %d, want 3", total)
@@ -211,7 +211,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		fx.NewProject(fx.NewOrg(), "elsewhere")
 		fx.AddGroupToProject(groupID, beta)
 
-		ids := func(q store.ProjectsQuery) []string {
+		ids := func(q *store.ProjectsQuery) []string {
 			t.Helper()
 			q.OrgID, q.GroupID = org, groupID
 			projects, total, err := s.ListProjects(ctx, q)
@@ -230,10 +230,10 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			}
 			return out
 		}
-		equal(t, "all", ids(store.ProjectsQuery{}), []string{alpha, beta})
-		equal(t, "desc", ids(store.ProjectsQuery{Descending: true}), []string{beta, alpha})
-		equal(t, "assigned", ids(store.ProjectsQuery{Filter: models.ProjectFilterAssigned}), []string{beta})
-		equal(t, "unassigned", ids(store.ProjectsQuery{Filter: models.ProjectFilterUnassigned}), []string{alpha})
-		equal(t, "search", ids(store.ProjectsQuery{Search: "alp"}), []string{alpha})
+		equal(t, "all", ids(&store.ProjectsQuery{}), []string{alpha, beta})
+		equal(t, "desc", ids(&store.ProjectsQuery{Descending: true}), []string{beta, alpha})
+		equal(t, "assigned", ids(&store.ProjectsQuery{Filter: models.ProjectFilterAssigned}), []string{beta})
+		equal(t, "unassigned", ids(&store.ProjectsQuery{Filter: models.ProjectFilterUnassigned}), []string{alpha})
+		equal(t, "search", ids(&store.ProjectsQuery{Search: "alp"}), []string{alpha})
 	})
 }

@@ -51,7 +51,7 @@ func limitClause(limit int) string {
 	return ""
 }
 
-func (s *postgres) ListPossibleUsers(ctx context.Context, q UsersQuery) ([]models.PossibleUser, int, error) {
+func (s *postgres) ListPossibleUsers(ctx context.Context, q *UsersQuery) ([]models.PossibleUser, int, error) {
 	sql := `
 		SELECT u.id, u.email, u.username, u."firstName", u."lastName", ugm."groupId", ugm."createdAt", count(*) OVER() AS total_count
 		FROM memberships m
@@ -96,7 +96,7 @@ func (s *postgres) ListPossibleUsers(ctx context.Context, q UsersQuery) ([]model
 	return users, total, nil
 }
 
-func (s *postgres) ListPossibleMachineIdentities(ctx context.Context, q MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error) {
+func (s *postgres) ListPossibleMachineIdentities(ctx context.Context, q *MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error) {
 	sql := `
 		SELECT i.id, i.name, igm."groupId", igm."createdAt", count(*) OVER() AS total_count
 		FROM memberships m
@@ -161,7 +161,7 @@ func (s *postgres) FindInOrg(ctx context.Context, orgID, groupID uuid.UUID) (*mo
 	return &groups[0], nil
 }
 
-func (s *postgres) ListMembers(ctx context.Context, q MembersQuery) ([]models.Member, int, error) {
+func (s *postgres) ListMembers(ctx context.Context, q *MembersQuery) ([]models.Member, int, error) {
 	includeUsers := len(q.MemberTypes) == 0 || slices.Contains(q.MemberTypes, models.MemberTypeUser)
 	includeIdentities := len(q.MemberTypes) == 0 || slices.Contains(q.MemberTypes, models.MemberTypeMachineIdentity)
 
@@ -232,7 +232,7 @@ func deref(s *string) string {
 	return *s
 }
 
-func (s *postgres) ListProjects(ctx context.Context, q ProjectsQuery) ([]models.Project, int, error) {
+func (s *postgres) ListProjects(ctx context.Context, q *ProjectsQuery) ([]models.Project, int, error) {
 	sql := `
 		SELECT p.id, p.name, p.slug, p.description, p.type, m."createdAt", count(*) OVER() AS total_count
 		FROM projects p

@@ -60,10 +60,10 @@ type Store interface {
 	// FindInOrg returns the group when the organization has a membership row for it.
 	FindInOrg(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, error)
 	ListAvailableGroups(ctx context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error)
-	ListPossibleUsers(ctx context.Context, q UsersQuery) ([]models.PossibleUser, int, error)
-	ListPossibleMachineIdentities(ctx context.Context, q MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error)
-	ListMembers(ctx context.Context, q MembersQuery) ([]models.Member, int, error)
-	ListProjects(ctx context.Context, q ProjectsQuery) ([]models.Project, int, error)
+	ListPossibleUsers(ctx context.Context, q *UsersQuery) ([]models.PossibleUser, int, error)
+	ListPossibleMachineIdentities(ctx context.Context, q *MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error)
+	ListMembers(ctx context.Context, q *MembersQuery) ([]models.Member, int, error)
+	ListProjects(ctx context.Context, q *ProjectsQuery) ([]models.Project, int, error)
 }
 
 type postgres struct {

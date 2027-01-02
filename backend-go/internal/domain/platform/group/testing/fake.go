@@ -166,8 +166,8 @@ func joined(at time.Time, ok bool) *time.Time {
 }
 
 // page returns the window of rows and the total before paging; a zero limit means no limit.
-func page[T any](rows []T, offset, limit int) ([]T, int) {
-	total := len(rows)
+func page[T any](rows []T, offset, limit int) (window []T, total int) {
+	total = len(rows)
 	if offset > total {
 		offset = total
 	}
@@ -178,11 +178,11 @@ func page[T any](rows []T, offset, limit int) ([]T, int) {
 	return rows, total
 }
 
-func (f *FakeStore) ListPossibleUsers(_ context.Context, q store.UsersQuery) ([]models.PossibleUser, int, error) {
+func (f *FakeStore) ListPossibleUsers(_ context.Context, q *store.UsersQuery) ([]models.PossibleUser, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	g := f.groups[q.GroupID]
-	out := []models.PossibleUser{}
+	out := make([]models.PossibleUser, 0, len(f.users))
 	for _, u := range f.users {
 		at, member := time.Time{}, false
 		if g != nil {
@@ -204,11 +204,11 @@ func (f *FakeStore) ListPossibleUsers(_ context.Context, q store.UsersQuery) ([]
 	return rows, total, nil
 }
 
-func (f *FakeStore) ListPossibleMachineIdentities(_ context.Context, q store.MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error) {
+func (f *FakeStore) ListPossibleMachineIdentities(_ context.Context, q *store.MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	g := f.groups[q.GroupID]
-	out := []models.PossibleMachineIdentity{}
+	out := make([]models.PossibleMachineIdentity, 0, len(f.identities))
 	for _, i := range f.identities {
 		at, member := time.Time{}, false
 		if g != nil {
@@ -227,7 +227,7 @@ func (f *FakeStore) ListPossibleMachineIdentities(_ context.Context, q store.Mac
 	return rows, total, nil
 }
 
-func (f *FakeStore) ListMembers(_ context.Context, q store.MembersQuery) ([]models.Member, int, error) {
+func (f *FakeStore) ListMembers(_ context.Context, q *store.MembersQuery) ([]models.Member, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	g := f.groups[q.GroupID]
@@ -236,7 +236,9 @@ func (f *FakeStore) ListMembers(_ context.Context, q store.MembersQuery) ([]mode
 		member models.Member
 	}
 	var rows []sortable
-	wants := func(kind models.MemberType) bool { return len(q.MemberTypes) == 0 || slices.Contains(q.MemberTypes, kind) }
+	wants := func(kind models.MemberType) bool {
+		return len(q.MemberTypes) == 0 || slices.Contains(q.MemberTypes, kind)
+	}
 	if g != nil && wants(models.MemberTypeUser) {
 		for _, u := range f.users {
 			at, member := g.users[u.id]
@@ -274,11 +276,11 @@ func (f *FakeStore) ListMembers(_ context.Context, q store.MembersQuery) ([]mode
 	return paged, total, nil
 }
 
-func (f *FakeStore) ListProjects(_ context.Context, q store.ProjectsQuery) ([]models.Project, int, error) {
+func (f *FakeStore) ListProjects(_ context.Context, q *store.ProjectsQuery) ([]models.Project, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	g := f.groups[q.GroupID]
-	out := []models.Project{}
+	out := make([]models.Project, 0, len(f.projects))
 	for _, p := range f.projects {
 		at, assigned := time.Time{}, false
 		if g != nil {

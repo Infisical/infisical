@@ -43,7 +43,9 @@ func (f fixtures) NewGroup(orgID uuid.UUID, name string) uuid.UUID {
 	return id
 }
 
-func (f fixtures) LinkGroupToOrg(groupID, orgID uuid.UUID) { f.orgMembership("actorGroupId", groupID, orgID) }
+func (f fixtures) LinkGroupToOrg(groupID, orgID uuid.UUID) {
+	f.orgMembership("actorGroupId", groupID, orgID)
+}
 
 func (f fixtures) NewUser(orgID uuid.UUID, firstName string) uuid.UUID {
 	id := uuid.MustParse(f.insert(
