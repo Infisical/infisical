@@ -144,6 +144,7 @@ func extglobChars(char string) extglobState {
 
 type parseOptions struct {
 	dot       bool
+	bash      bool
 	fastpaths bool
 }
 
@@ -427,6 +428,9 @@ func wrapOutput(input string, negated bool) string {
 
 func parseFastpath(input string, opts parseOptions) string {
 	star := starSource
+	if opts.bash {
+		star = globstarSource(opts.dot)
+	}
 	qmarkStart := qmarkNoDot
 	if opts.dot {
 		qmarkStart = qmark
@@ -485,8 +489,11 @@ func parse(pattern string, opts parseOptions) parseState {
 	if opts.dot {
 		nodot = ""
 	}
-	star := starSource
 	globstar := globstarSource(opts.dot)
+	star := starSource
+	if opts.bash {
+		star = globstar
+	}
 
 	var state parseState
 	var output string
@@ -629,7 +636,7 @@ func parse(pattern string, opts parseOptions) parseState {
 				closing = ")$))" + extglobStar
 			}
 			if rest := remaining(); strings.Contains(ext.inner, "*") && rest != "" && dotExtension.MatchString(rest) {
-				expression := parse(rest, parseOptions{dot: opts.dot}).output
+				expression := parse(rest, parseOptions{dot: opts.dot, bash: opts.bash}).output
 				closing = ")" + expression + ")" + extglobStar + ")"
 			}
 		}
@@ -650,7 +657,7 @@ func parse(pattern string, opts parseOptions) parseState {
 
 		if value == `\` {
 			next := peek(1)
-			if next == "/" || next == "." || next == ";" {
+			if (next == "/" && !opts.bash) || next == "." || next == ";" {
 				continue
 			}
 			if next == "" {
@@ -968,6 +975,11 @@ func parse(pattern string, opts parseOptions) parseState {
 			isStart := prior.kind == "slash" || prior.kind == "bos"
 			afterStar := before != nil && (before.kind == "star" || before.kind == "globstar")
 
+			if rest := remaining(); opts.bash && (!isStart || (rest != "" && rest[0] != '/')) {
+				push(&token{kind: "star", value: value, output: "", hasOutput: true})
+				continue
+			}
+
 			isBrace := bracesCount > 0 && (prior.kind == "comma" || prior.kind == "brace")
 			isExtglob := len(extglobs) > 0 && (prior.kind == "pipe" || prior.kind == "paren")
 			if !isStart && prior.kind != "paren" && !isBrace && !isExtglob {
@@ -1041,6 +1053,14 @@ func parse(pattern string, opts parseOptions) parseState {
 		}
 
 		tok := &token{kind: "star", value: value, output: star, hasOutput: true}
+		if opts.bash {
+			tok.output = ".*?"
+			if prev.kind == "bos" || prev.kind == "slash" {
+				tok.output = nodot + tok.output
+			}
+			push(tok)
+			continue
+		}
 		if index == stateStart || prev.kind == "slash" || prev.kind == "dot" {
 			switch {
 			case prev.kind == "dot":
@@ -1088,7 +1108,7 @@ func parse(pattern string, opts parseOptions) parseState {
 
 // fastpathSource ports `parse.fastpaths`: the fixed regex sources picomatch uses for a handful of
 // common patterns that start with "*" or ".".
-func fastpathSource(input string, dot bool) string {
+func fastpathSource(input string, dot, bash bool) string {
 	if replacement, ok := replacements[input]; ok {
 		input = replacement
 	}
@@ -1097,6 +1117,9 @@ func fastpathSource(input string, dot bool) string {
 		nodot, slashDot = noDots, noDotsSlash
 	}
 	star := starSource
+	if bash {
+		star = ".*?"
+	}
 	globstar := globstarSource(dot)
 
 	var create func(str string) string
@@ -1138,13 +1161,13 @@ func fastpathSource(input string, dot bool) string {
 }
 
 // regexSource ports `picomatch.makeRe`.
-func regexSource(pattern string, dot bool) string {
+func regexSource(pattern string, dot, bash bool) string {
 	output, negated := "", false
 	if pattern[0] == '.' || pattern[0] == '*' {
-		output = fastpathSource(pattern, dot)
+		output = fastpathSource(pattern, dot, bash)
 	}
 	if output == "" {
-		parsed := parse(pattern, parseOptions{dot: dot, fastpaths: true})
+		parsed := parse(pattern, parseOptions{dot: dot, bash: bash, fastpaths: true})
 		output, negated = parsed.output, parsed.negated
 	}
 	source := "^(?:" + output + ")$"

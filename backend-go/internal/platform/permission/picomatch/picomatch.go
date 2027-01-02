@@ -23,6 +23,8 @@ const matchTimeout = 2 * time.Second
 type Options struct {
 	// Dot lets wildcards match a path segment that starts with a dot.
 	Dot bool
+	// Bash is picomatch's `bash: true`: a single star matches across slashes, as a globstar does.
+	Bash bool
 }
 
 // Matcher is a compiled pattern, safe for concurrent use.
@@ -40,7 +42,7 @@ func Compile(pattern string, opts Options) (*Matcher, error) {
 	if !Validate(pattern) {
 		return nil, errors.New("Input length exceeds maximum allowed length: 65536")
 	}
-	regex, err := regexp2.Compile(regexSource(pattern, opts.Dot), regexp2.ECMAScript)
+	regex, err := regexp2.Compile(regexSource(pattern, opts.Dot, opts.Bash), regexp2.ECMAScript)
 	if err != nil {
 		// picomatch falls back to /$^/, which matches nothing, when the generated regex is invalid.
 		regex = nil
