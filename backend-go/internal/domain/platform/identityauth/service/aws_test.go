@@ -37,9 +37,18 @@ type world struct {
 	oidcVerified      service.OIDCVerifyInput
 	oidcTemplate      *service.OIDCTemplateFields
 	oidcTemplateLoads int
-	verified          *service.VerifiedLogin
-	actor             *auth.Identity
-	identity          *mi.Identity
+
+	k8sCalls     []string
+	k8sProbeErr  error
+	k8sReview    *service.KubernetesReview
+	k8sReviewErr error
+	k8sReviewed  service.KubernetesReviewRequest
+	k8sRoute     service.KubernetesGatewayRoute
+	k8sHealthy   uuid.UUID
+	k8sTemplate  *service.KubernetesTemplate
+	verified     *service.VerifiedLogin
+	actor        *auth.Identity
+	identity     *mi.Identity
 
 	// What the fakes answer.
 	inOrg          bool
@@ -273,7 +282,7 @@ func newWorld(t *testing.T) *world {
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
-		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w}, JWTKeys: jwtKeys{w}, OIDC: oidcVerifier{w}, OIDCTemplates: oidcTemplates{w}, OrgCipher: orgCipher{},
+		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w}, JWTKeys: jwtKeys{w}, OIDC: oidcVerifier{w}, OIDCTemplates: oidcTemplates{w}, Kubernetes: kubernetesAPI{w}, KubernetesGateways: kubernetesGateways{w}, KubernetesTemplates: kubernetesTemplates{w}, OrgCipher: orgCipher{},
 	})
 	return w
 }
