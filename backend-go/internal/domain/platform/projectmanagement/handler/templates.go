@@ -110,7 +110,11 @@ func toProjectTemplate(v *tmplservice.View) (projectTemplate, error) {
 		return out, err
 	}
 	for _, r := range builtIn {
-		out.Roles = append(out.Roles, templateRole{Name: r.Name, Slug: r.Slug, Permissions: r.Permissions})
+		permissions, err := templateRuleShape(r.Permissions)
+		if err != nil {
+			return out, err
+		}
+		out.Roles = append(out.Roles, templateRole{Name: r.Name, Slug: r.Slug, Permissions: permissions})
 	}
 	for _, r := range t.Roles() {
 		rules, err := casl.UnpackRules(r.Permissions)
@@ -148,6 +152,38 @@ func toProjectTemplate(v *tmplservice.View) (projectTemplate, error) {
 		}
 	}
 	return out, nil
+}
+
+// templateRuleShape writes built-in rules as the TS role builder leaves them: subject first, actions always a list.
+func templateRuleShape(listed json.RawMessage) (json.RawMessage, error) {
+	var rules []map[string]json.RawMessage
+	if err := json.Unmarshal(listed, &rules); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	buf.WriteByte('[')
+	for i, rule := range rules {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		action := rule["action"]
+		if len(action) > 0 && action[0] != '[' {
+			action = append(append([]byte{'['}, action...), ']')
+		}
+		buf.WriteString(`{"subject":`)
+		buf.Write(rule["subject"])
+		buf.WriteString(`,"action":`)
+		buf.Write(action)
+		for _, key := range []string{"inverted", "conditions", "fields", "reason"} {
+			if v, ok := rule[key]; ok {
+				buf.WriteString(`,"` + key + `":`)
+				buf.Write(v)
+			}
+		}
+		buf.WriteByte('}')
+	}
+	buf.WriteByte(']')
+	return buf.Bytes(), nil
 }
 
 type listTemplatesReq struct {
