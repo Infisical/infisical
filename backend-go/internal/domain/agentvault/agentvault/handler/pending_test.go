@@ -32,7 +32,6 @@ func TestPendingRoutesAnswerNotImplemented(t *testing.T) {
 	})
 
 	for path, want := range map[string]int{
-		"/api/v1/agent-vault/members":                                               http.StatusNotImplemented,
 		"/api/v1/agent-vault/skills/builtin":                                        http.StatusNotImplemented,
 		"/api/v1/agent-vault/services/6f9619ff-8b86-4d01-b42d-00cf4fc964ff/members": http.StatusNotImplemented,
 		"/api/v1/agent-vault/hooks":                                                 http.StatusOK,

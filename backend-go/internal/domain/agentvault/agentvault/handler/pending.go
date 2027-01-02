@@ -48,8 +48,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/delegations/{machineIdentityId}/subjects", "addAgentVaultDelegationSubjects", route.WriteLimit, userOrIdentity, false},
 	{http.MethodDelete, "/delegations/{machineIdentityId}/subjects", "removeAgentVaultDelegationSubjects", route.WriteLimit, userOrIdentity, false},
 	{http.MethodDelete, "/delegations/{machineIdentityId}", "deleteAgentVaultDelegation", route.WriteLimit, userOrIdentity, false},
-	{http.MethodGet, "/members", "listAgentVaultMembers", route.ReadLimit, withOAuth, false},
-	{http.MethodGet, "/members/available", "listAvailableAgentVaultMembers", route.ReadLimit, withOAuth, false},
 	{http.MethodPost, "/members", "addAgentVaultMembers", route.WriteLimit, userOrIdentity, false},
 	{http.MethodPatch, "/members", "updateAgentVaultMemberRoles", route.WriteLimit, userOrIdentity, false},
 	{http.MethodDelete, "/members", "revokeAgentVaultMembers", route.WriteLimit, userOrIdentity, false},
