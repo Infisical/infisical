@@ -183,13 +183,6 @@ func (p *Service) resolveProjectPermission(ctx context.Context, args *GetProject
 	// 9. Active roles and privileges; expired temporary ones grant nothing
 	permissionFromRoles := rolesFromGrants(grants.Active(time.Now()))
 
-	// 10. TODO(go): SSO enforcement — validate SSO requirements and bypass permissions.
-	// Port of permission-service.ts:508-516 (validateOrgSSO) and L377-396 (canBypassSso).
-	// Implementation requires:
-	// - validateOrgSSO function checking orgAuthEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled
-	// - Org-level permission check for SSO bypass capability
-	// - Only applies to auth.ActorTypeUser
-
 	// 11. Build rules
 	rules, parseErrors := buildProjectPermissionRules(permissionFromRoles)
 	for _, parseErr := range parseErrors {
