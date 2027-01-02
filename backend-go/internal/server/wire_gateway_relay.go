@@ -11,6 +11,7 @@ import (
 	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaystore "github.com/infisical/api/internal/domain/platform/gateway/store"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauthservice "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	audit "github.com/infisical/api/internal/platform/audit"
@@ -24,6 +25,22 @@ import (
 func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservice.LoginService) *gatewayhandler.RelayHandler {
 	conn := pgtx.PoolConn(w.Infra.DB)
 	cfg := w.Infra.Config
+	hosts := gatewayRelayHosts{policy: HostEgressPolicy(cfg, false), isCloud: cfg.IsCloud, resolver: net.DefaultResolver}
+	relayCAs := gatewayservice.NewRelayCAService(ctx, w.Logger, &gatewayservice.RelayCADeps{
+		Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.RelayCAStores {
+			return gatewayservice.RelayCAStores{
+				InstanceRelayCAs: gatewaystore.NewPostgresInstanceRelayCAs(c),
+				OrgRelayCAs:      gatewaystore.NewPostgresOrgRelayCAs(c),
+				Locks:            gatewaystore.NewPostgresLocks(c),
+			}
+		}),
+		Relays:           gatewaystore.NewPostgresRelays(conn),
+		InstanceRelayCAs: gatewaystore.NewPostgresInstanceRelayCAs(conn),
+		OrgRelayCAs:      gatewaystore.NewPostgresOrgRelayCAs(conn),
+		RootCipher:       lazyRootKeyCipher{w},
+		OrgCiphers:       gatewayOrgCiphers{w},
+		Hosts:            hosts,
+	})
 	relayService := gatewayservice.NewRelayService(ctx, w.Logger, &gatewayservice.RelayDeps{
 		Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.RelayStores {
 			return gatewayservice.RelayStores{Relays: gatewaystore.NewPostgresRelays(c)}
@@ -32,8 +49,8 @@ func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservic
 		Gateways:    gatewaystore.NewPostgresGateways(conn),
 		Permission:  gatewayPermission{w.Services.Platform.Permission},
 		License:     gatewayLicense{w},
-		Hosts:       gatewayRelayHosts{policy: HostEgressPolicy(cfg, false), isCloud: cfg.IsCloud, resolver: net.DefaultResolver},
-		Credentials: gatewayRelayCredentials{},
+		Hosts:       hosts,
+		Credentials: relayCAs,
 		Probe:       gatewayRelayProbe{},
 		AuthMethods: gatewayRelayAuthMethods{w},
 		AuthBinder: func(tx *pgtx.Tx) gatewayservice.RelayAuthBinder {
@@ -78,15 +95,15 @@ func (h gatewayRelayHosts) AssertRelayHostValid(ctx context.Context, host string
 	return nil
 }
 
-// gatewayRelayCredentials refuses until the relay certificate authorities are ported.
-type gatewayRelayCredentials struct{}
+// gatewayOrgCiphers hands the relay CA service an org's KMS data key cipher.
+type gatewayOrgCiphers struct{ w *Wiring }
 
-func (gatewayRelayCredentials) IssueServerCredentials(context.Context, string, *string) (*gatewayservice.RelayServerCredentials, error) {
-	return nil, errutil.NotImplemented("Issuing relay credentials is not available on this server yet")
-}
-
-func (gatewayRelayCredentials) CredentialsForClient(context.Context, gatewayservice.RelayClientRequest) (*gatewayservice.RelayClientCredentials, error) {
-	return nil, errutil.NotImplemented("Issuing relay credentials is not available on this server yet")
+func (c gatewayOrgCiphers) OrganizationCipher(ctx context.Context, orgID string) (gatewayservice.Cipher, error) {
+	id, err := uuid.Parse(orgID)
+	if err != nil {
+		return nil, errutil.BadRequest("Invalid organization ID")
+	}
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, id)
 }
 
 // gatewayRelayProbe refuses until the relay tunnel client is ported.

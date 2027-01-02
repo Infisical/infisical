@@ -53,7 +53,9 @@ func (p *relayProbe) Probe(context.Context, *service.RelayClientCredentials, tim
 	return p.err
 }
 
-type relayTokenAuth struct{ bound map[string]resourceauthmodels.MethodType }
+type relayTokenAuth struct {
+	bound map[string]resourceauthmodels.MethodType
+}
 
 func (a relayTokenAuth) Find(_ context.Context, relay *models.Relay, _ pgtx.ReadFrom) (*service.AuthMethod, error) {
 	method, ok := a.bound[relay.ID()]
