@@ -533,49 +533,52 @@ func toStepApprovals(list []StepApprovalsBody) []service.StepApprovals {
 	return out
 }
 
-func approverIssues(list []ApproverBody) []errutil.Issue {
-	var issues []errutil.Issue
+// Zod aborts the object on a type, enum or union failure and skips the refinements above it; size and custom
+// failures leave it dirty and the refinements still run. fatal reports the first kind.
+func approverIssues(list []ApproverBody) (issues []errutil.Issue, fatal bool) {
 	for i, a := range list {
 		switch a.Type {
 		case string(models.ApproverGroup):
 			if a.ID == nil {
-				issues = append(issues, errutil.InvalidType("string", "undefined", "approvers", i, "id"))
+				issues = append(issues, errutil.Required("string", "approvers", i, "id"))
 			}
 		case string(models.ApproverUser):
 		default:
 			issues = append(issues, errutil.InvalidDiscriminator(approverTypes, "approvers", i, "type"))
 		}
 	}
+	fatal = len(issues) > 0
 	if len(list) > maxReviewers {
 		issues = append(issues, errutil.TooBig(errutil.SizeArray, maxReviewers, tooManyApproversErr, "approvers"))
 	}
-	if len(issues) == 0 {
+	if !fatal {
 		for _, a := range list {
 			if orDefault(a.ID, "") == "" && orDefault(a.Username, "") == "" {
-				return []errutil.Issue{errutil.Custom(usernameOrIDErr, "approvers")}
+				issues = append(issues, errutil.Custom(usernameOrIDErr, "approvers"))
+				break
 			}
 		}
 	}
-	return issues
+	return issues, fatal
 }
 
-func bypasserIssues(list []BypasserBody) []errutil.Issue {
-	var issues []errutil.Issue
+func bypasserIssues(list []BypasserBody) (issues []errutil.Issue, fatal bool) {
 	for i, b := range list {
 		switch b.Type {
 		case string(models.ApproverGroup):
 			if b.ID == nil {
-				issues = append(issues, errutil.InvalidType("string", "undefined", "bypassers", i, "id"))
+				issues = append(issues, errutil.Required("string", "bypassers", i, "id"))
 			}
 		case string(models.ApproverUser):
 		default:
 			issues = append(issues, errutil.InvalidDiscriminator(approverTypes, "bypassers", i, "type"))
 		}
 	}
+	fatal = len(issues) > 0
 	if len(list) > maxReviewers {
 		issues = append(issues, errutil.TooBig(errutil.SizeArray, maxReviewers, tooManyBypassersErr, "bypassers"))
 	}
-	return issues
+	return issues, fatal
 }
 
 func durationIssues(field string, o optionalString, clear string, expiration bool) []errutil.Issue {
@@ -598,17 +601,20 @@ func durationIssues(field string, o optionalString, clear string, expiration boo
 	return nil
 }
 
-func commonIssues(approvers []ApproverBody, bypassers []BypasserBody, approvals *float64, level *string, maxPeriod, expiration optionalString) []errutil.Issue {
-	issues := approverIssues(approvers)
-	issues = append(issues, bypasserIssues(bypassers)...)
+func commonIssues(approvers []ApproverBody, bypassers []BypasserBody, approvals *float64, level *string, maxPeriod, expiration optionalString) (issues []errutil.Issue, fatal bool) {
+	issues, approverFatal := approverIssues(approvers)
+	more, bypasserFatal := bypasserIssues(bypassers)
+	issues = append(issues, more...)
+	fatal = approverFatal || bypasserFatal
 	if approvals != nil && *approvals < 1 {
 		issues = append(issues, errutil.TooSmall(errutil.SizeNumber, 1, "", "approvals"))
 	}
 	if level != nil && *level != string(approvalmodels.EnforcementHard) && *level != string(approvalmodels.EnforcementSoft) {
 		issues = append(issues, errutil.InvalidEnum(enforcementLevels, *level, "enforcementLevel"))
+		fatal = true
 	}
 	issues = append(issues, durationIssues("maxTimePeriod", maxPeriod, "permanent", false)...)
-	return append(issues, durationIssues("requestExpirationTime", expiration, "never", true)...)
+	return append(issues, durationIssues("requestExpirationTime", expiration, "never", true)...), fatal
 }
 
 func secretPathIssues(secretPath string) []errutil.Issue {
@@ -625,8 +631,9 @@ func secretPathIssues(secretPath string) []errutil.Issue {
 
 func validateCreate(b *createBody) error {
 	issues := secretPathIssues(b.SecretPath)
-	issues = append(issues, commonIssues(b.Approvers, b.Bypassers, b.Approvals, b.EnforcementLevel, b.MaxTimePeriod, b.RequestExpirationTime)...)
-	if len(issues) == 0 {
+	more, fatal := commonIssues(b.Approvers, b.Bypassers, b.Approvals, b.EnforcementLevel, b.MaxTimePeriod, b.RequestExpirationTime)
+	issues = append(issues, more...)
+	if !fatal {
 		if orDefault(b.Environment, "") == "" && b.Environments == nil {
 			issues = append(issues, errutil.Custom(noEnvironmentErr))
 		}
@@ -645,7 +652,8 @@ func validateUpdate(b *updateBody) error {
 	if b.SecretPath != nil {
 		issues = secretPathIssues(*b.SecretPath)
 	}
-	issues = append(issues, commonIssues(b.Approvers, b.Bypassers, b.Approvals, b.EnforcementLevel, b.MaxTimePeriod, b.RequestExpirationTime)...)
+	more, _ := commonIssues(b.Approvers, b.Bypassers, b.Approvals, b.EnforcementLevel, b.MaxTimePeriod, b.RequestExpirationTime)
+	issues = append(issues, more...)
 	if len(issues) > 0 {
 		return &errutil.ValidationError{Issues: issues}
 	}

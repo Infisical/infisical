@@ -162,13 +162,13 @@ func secretPathIssues(secretPath string) []errutil.Issue {
 func reviewerIssues(field string, list []ReviewerBody, required bool, tooMany string) []errutil.Issue {
 	var issues []errutil.Issue
 	if required && list == nil {
-		return []errutil.Issue{errutil.InvalidType("array", "undefined", field)}
+		return []errutil.Issue{errutil.Required("array", field)}
 	}
 	for i, r := range list {
 		switch r.Type {
 		case string(models.ApproverGroup):
 			if r.ID == nil {
-				issues = append(issues, errutil.InvalidType("string", "undefined", field, i, "id"))
+				issues = append(issues, errutil.Required("string", field, i, "id"))
 			}
 		case string(models.ApproverUser):
 		default:
