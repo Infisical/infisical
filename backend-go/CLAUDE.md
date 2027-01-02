@@ -1,5 +1,5 @@
 # CLAUDE.md
 
-Agent guidance lives in [AGENTS.md](AGENTS.md).
+Agent guidance for the Go backend lives in [AGENTS.md](AGENTS.md).
 
 @AGENTS.md
