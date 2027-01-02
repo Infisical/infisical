@@ -2,11 +2,8 @@ package server
 
 import (
 	"context"
-	"log/slog"
-	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -14,81 +11,36 @@ import (
 	tagsservice "github.com/infisical/api/internal/domain/secretsmanager/secrettag/service"
 	tagsstore "github.com/infisical/api/internal/domain/secretsmanager/secrettag/store"
 	"github.com/infisical/api/internal/ee/services/license"
-	"github.com/infisical/api/internal/ee/services/ratelimit"
 	"github.com/infisical/api/internal/platform/auth"
-	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/httpx"
-	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/api/internal/server/api"
 	"github.com/infisical/gocasl"
 )
 
-// registerDomainRoutes mounts every internal/domain handler on the typed router.
-// A new domain adds its store/service/handler construction and one r.Route line here.
-func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) *route.Spec {
-	spec := route.NewSpec()
-	r := route.NewRouter(mux, newRouteHooks(logger, svc.Platform), spec)
-
-	tags := tagshandler.New(tagsservice.New(ctx, logger, &tagsservice.Deps{
-		Store:       tagsstore.NewPostgres(infra.DB),
-		Permission:  tagPermission{svc.Platform.Permission},
-		Limits:      tagLimits{infra.License},
-		SecretCache: secretCache{db: infra.DB, keyStore: infra.KeyStore},
-	}))
-	for _, prefix := range []string{"/api/v1/projects", "/api/v1/workspace"} {
-		r.Route(prefix, tags.Register)
-	}
-
-	mux.Get("/api/docs/json", spec.Handler())
-	return spec
-}
-
-var (
-	authModes = map[auth.AuthMode]apiauth.AuthMode{
-		auth.AuthModeJWT:                 apiauth.JWTAuth,
-		auth.AuthModeIdentityAccessToken: apiauth.IdentityAccessTokenAuth,
-		auth.AuthModeServiceToken:        apiauth.ServiceTokenAuth,
-	}
-	rateLimitPresets = map[route.RateLimit]ratelimit.Preset{
-		route.ReadLimit:             ratelimit.PresetRead,
-		route.WriteLimit:            ratelimit.PresetWrite,
-		route.SecretsLimit:          ratelimit.PresetSecrets,
-		route.AuthLimit:             ratelimit.PresetAuth,
-		route.MfaLimit:              ratelimit.PresetMfa,
-		route.PublicEndpointLimit:   ratelimit.PresetPublicEndpoint,
-		route.InviteUserLimit:       ratelimit.PresetInviteUser,
-		route.IdentityCreationLimit: ratelimit.PresetIdentityCreation,
-		route.ProjectCreationLimit:  ratelimit.PresetProjectCreation,
-	}
-)
-
-func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
-	return &route.Hooks{
-		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
-			modes := make([]apiauth.AuthMode, 0, len(spec.Modes))
-			for _, mode := range spec.Modes {
-				mapped, ok := authModes[mode]
-				if !ok {
-					panic("server: no authenticator for auth mode " + string(mode))
-				}
-				modes = append(modes, mapped)
-			}
-			return platform.ApiAuthenticator.RequireAuth(apiauth.WithAuthModes(modes...))
+func init() {
+	var handler *tagshandler.Handler
+	RegisterDomain(Domain{
+		Name: "secretsmanager/secrettag",
+		Build: func(ctx context.Context, w *Wiring) error {
+			svc := tagsservice.New(ctx, w.Logger, &tagsservice.Deps{
+				Store:       tagsstore.NewPostgres(w.Infra.DB),
+				Permission:  tagPermission{w.Services.Platform.Permission},
+				Limits:      tagLimits{w.Infra.License},
+				SecretCache: secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore},
+			})
+			Provide(w, "secretsmanager/secrettag", svc)
+			handler = tagshandler.New(svc)
+			return nil
 		},
-		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
-			preset, ok := rateLimitPresets[limit]
-			if !ok {
-				panic("server: no rate limit preset for " + string(limit))
+		Mount: func(w *Wiring) {
+			for _, prefix := range []string{"/api/v1/projects", "/api/v1/workspace"} {
+				w.Router.Route(prefix, handler.Register)
 			}
-			return platform.RateLimit.Middleware(preset)
 		},
-		WriteError: httpx.NewErrorWriter(logger).Write,
-	}
+	})
 }
 
 type tagPermission struct{ permission *permission.Service }

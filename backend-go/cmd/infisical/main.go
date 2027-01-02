@@ -128,7 +128,11 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	defer cleanup()
 
 	// Create server.
-	srv := server.NewServer(ctx, infra, services, cfg, logger)
+	srv, err := server.NewServer(ctx, infra, services, cfg, logger)
+	if err != nil {
+		logger.ErrorContext(ctx, "failed to build server", slog.Any("error", err))
+		os.Exit(1)
+	}
 
 	// Create error channel for signal handling and server errors.
 	// Buffered to prevent blocking if multiple senders (signal, queue, HTTP) fire after first receive.

@@ -26,20 +26,22 @@ type Server struct {
 }
 
 // NewServer creates a new HTTP server with chi routing.
-func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) *Server {
+func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) (*Server, error) {
 	router := chi.NewRouter()
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
 	api.RegisterSecretManagerRoutes(router, logger, services.Platform, services.SecretManager)
-	registerDomainRoutes(ctx, router, logger, infra, services)
+	if _, err := registerDomainRoutes(ctx, router, logger, infra, services); err != nil {
+		return nil, err
+	}
 
 	return &Server{
 		services: services,
 		config:   cfg,
 		logger:   logger,
 		router:   router,
-	}
+	}, nil
 }
 
 // Listen starts the HTTP server.

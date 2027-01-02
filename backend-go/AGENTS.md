@@ -126,12 +126,42 @@ message text must match the TS error (clients and tests assert on them). 5xx mes
 - Logger via constructor, never `slog.Default()`. No `//nolint` without a reason. Test names
   `Test<Function>_<Scenario>`. Comments only where the code cannot say it.
 
+## Wiring (`internal/server`)
+
+Each capability owns one file, `internal/server/wire_<capability>.go`, which registers itself in
+`init()`. Nothing shared is edited to add a domain, so parallel work does not conflict.
+`wire_secrettag.go` is the reference.
+
+```go
+func init() {
+    var handler *tagshandler.Handler
+    RegisterDomain(Domain{
+        Name: "secretsmanager/secrettag",
+        Build: func(ctx context.Context, w *Wiring) error { // construct store + service
+            svc := tagsservice.New(ctx, w.Logger, &tagsservice.Deps{...})
+            Provide(w, "secretsmanager/secrettag", svc)     // optional: share with other domains
+            handler = tagshandler.New(svc)
+            return nil
+        },
+        Mount: func(w *Wiring) { w.Router.Route("/api/v1/projects", handler.Register) },
+    })
+}
+```
+
+- Every `Build` runs before any `Mount`; `Build` order is undefined.
+- Adapters that satisfy a service's `Deps` interfaces (permission, limits, cache) live in the wire file.
+- To use another domain's service, declare a small interface in your service package and fill it
+  with an adapter that calls `Resolve[T](w, "<name>")` lazily (at `Mount` or request time, never in
+  `Build`). If the other domain is not ported yet, query its tables from your own store instead and
+  leave a `TODO(port): <domain>` comment.
+
 ## Porting a capability (checklist)
 
 1. Read the TS spec: `backend/src/domains/<product>/<capability>/` and the legacy
    `backend/src/services/`, `backend/src/ee/services/` dirs, plus its router(s) under
    `backend/src/server/routes/` and `backend/src/ee/routes/`.
 2. models → store (+ fake + contract) → service (+ tests) → handler.
-3. Wire it in `internal/server/`, mounting at the same URL prefix as the TS router.
+3. Wire it in its own `internal/server/wire_<capability>.go` (see Wiring), mounting at the same URL
+   prefix as the TS router. Do not edit shared server files.
 4. `make test-unit lint`, then the store contract with `-tags integration`.
 5. Run the matching `tests/suites/<area>` blackbox tests against the Go image when they exist.
