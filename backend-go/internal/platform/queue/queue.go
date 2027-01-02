@@ -242,8 +242,15 @@ func (s *Service) Close() error {
 			servers = append(servers, w.server)
 		}
 	}
+	depthGauge := s.named.depthGauge
+	s.named.depthGauge = nil
 	s.named.mu.Unlock()
 
+	if depthGauge != nil {
+		if err := depthGauge.Unregister(); err != nil {
+			s.logger.Warn("queue: unregistering the depth gauge failed", slog.Any("error", err))
+		}
+	}
 	s.named.done.Wait()
 	var shutdown sync.WaitGroup
 	for _, server := range servers {

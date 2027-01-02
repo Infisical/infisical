@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/infisical/api/internal/domain/platform/events/models"
+	eventsmetrics "github.com/infisical/api/internal/domain/platform/events/metrics"
 	eventsservice "github.com/infisical/api/internal/domain/platform/events/service"
 	eventsstore "github.com/infisical/api/internal/domain/platform/events/store"
 	eventshandler "github.com/infisical/api/internal/domain/platform/projectevents/handler"
@@ -48,6 +48,7 @@ func init() {
 		bus       *eventbus.Bus
 		events    *eventsservice.Service
 		streams   *projecteventsservice.Service
+		metrics   *eventsmetrics.Otel
 	)
 	RegisterDomain(Domain{
 		Name: "platform/queue-cron",
@@ -73,6 +74,15 @@ func init() {
 			}
 			heartbeat = workerheartbeat.New(w.Logger, w.Infra.Redis, workerheartbeat.Intervals{})
 			bus = eventbus.New(w.Infra.Redis, w.Logger)
+			metrics, err = eventsmetrics.NewOtel(cfg.OTELTelemetryCollectionEnabled)
+			if err != nil {
+				return err
+			}
+			if cfg.OTELTelemetryCollectionEnabled {
+				if err := w.Infra.Queue.EnableMetrics(); err != nil {
+					return err
+				}
+			}
 			events = eventsservice.New(ctx, w.Logger, &eventsservice.Deps{
 				Store: eventsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Tx: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) eventsservice.Stores {
@@ -80,7 +90,7 @@ func init() {
 				}),
 				Queue:               w.Infra.Queue,
 				Cron:                crons,
-				Metrics:             noEventMetrics{},
+				Metrics:             metrics,
 				IsSecondaryInstance: cfg.IsSecondaryInstance,
 				GeneralWorkers:      modes.GeneralWorkers,
 			})
@@ -110,6 +120,11 @@ func init() {
 			if err := events.Start(); err != nil {
 				return err
 			}
+			if modes.GeneralWorkers && !w.Infra.Config.IsSecondaryInstance {
+				if err := metrics.RegisterOldestPendingGauge(); err != nil {
+					return err
+				}
+			}
 			streams.Start(ctx)
 			cleanupConfig := resourcecleanup.Config{
 				DevelopmentMode:     w.Infra.Config.DailyResourceCleanUpDevelopmentMode,
@@ -134,6 +149,9 @@ func init() {
 			heartbeat.Stop(ctx)
 			streams.Stop()
 			events.Stop()
+			if err := metrics.Close(); err != nil {
+				logger.ErrorContext(ctx, "event outbox gauge did not unregister", slog.Any("error", err))
+			}
 			bus.Close(ctx)
 		},
 	})
@@ -144,16 +162,6 @@ func provided[T any](w *Wiring, name string) (T, bool) {
 	svc, ok := w.shared[name].(T)
 	return svc, ok
 }
-
-// noEventMetrics stands in until the Go backend has an OpenTelemetry meter.
-// TODO(port): telemetry — record the event-outbox instruments.
-type noEventMetrics struct{}
-
-func (noEventMetrics) Enabled() bool                                         { return false }
-func (noEventMetrics) RecordRejected(string, models.RejectionReason, string) {}
-func (noEventMetrics) RecordLag(string, models.Status, time.Duration)        {}
-func (noEventMetrics) RecordExhausted(string, int)                           {}
-func (noEventMetrics) RecordOldestPending([]eventsstore.PendingAge)          {}
 
 // resourceCleanupJobs assembles each housekeeping cron from operations the
 // owning domains Provide under "platform/resourcecleanup/<operation>". A job

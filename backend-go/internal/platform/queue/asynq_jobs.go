@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/infisical/api/internal/platform/runmode"
 )
@@ -34,6 +35,9 @@ type envelope struct {
 	Data       json.RawMessage  `json:"data,omitempty"`
 	Backoff    *envelopeBackoff `json:"backoff,omitempty"`
 	KeepFailed bool             `json:"keepFailed,omitempty"`
+	// EnqueuedAtMs and DelayMs let the worker measure how long the job waited for a free worker.
+	EnqueuedAtMs int64 `json:"enqueuedAtMs,omitempty"`
+	DelayMs      int64 `json:"delayMs,omitempty"`
 }
 
 type envelopeBackoff struct {
@@ -56,6 +60,9 @@ type namedQueues struct {
 	running bool
 	stop    chan struct{}
 	done    sync.WaitGroup
+	// metrics is nil until EnableMetrics.
+	metrics    *jobMetrics
+	depthGauge metric.Registration
 }
 
 func newNamedQueues() *namedQueues {
@@ -107,7 +114,7 @@ func marshalPayload(payload any) (json.RawMessage, error) {
 }
 
 func (s *Service) enqueueRaw(ctx context.Context, queue Name, jobName string, data json.RawMessage, opts JobOptions) error {
-	env := envelope{Data: data, KeepFailed: opts.KeepFailed}
+	env := envelope{Data: data, KeepFailed: opts.KeepFailed, EnqueuedAtMs: time.Now().UnixMilli(), DelayMs: opts.Delay.Milliseconds()}
 	if opts.Backoff != nil {
 		env.Backoff = &envelopeBackoff{Type: opts.Backoff.Type, DelayMs: opts.Backoff.Delay.Milliseconds()}
 	}
@@ -166,6 +173,7 @@ func (s *Service) launch(w *worker) error {
 		return nil
 	}
 	limiter := newRateLimiter(w.opts.Limiter)
+	metrics := s.named.metrics
 	w.server = asynq.NewServerFromRedisClient(s.redisClient, asynq.Config{
 		Concurrency:     max(w.opts.Concurrency, 1),
 		Queues:          map[string]int{string(w.queue): 1},
@@ -177,7 +185,7 @@ func (s *Service) launch(w *worker) error {
 		if err := limiter.wait(ctx); err != nil {
 			return err
 		}
-		return s.runJob(ctx, w, task)
+		return s.runJob(ctx, w, task, metrics)
 	})
 	if err := w.server.Start(handler); err != nil {
 		return fmt.Errorf("queue: starting worker for %s: %w", w.queue, err)
@@ -185,7 +193,7 @@ func (s *Service) launch(w *worker) error {
 	return nil
 }
 
-func (s *Service) runJob(ctx context.Context, w *worker, task *asynq.Task) error {
+func (s *Service) runJob(ctx context.Context, w *worker, task *asynq.Task, metrics *jobMetrics) error {
 	var env envelope
 	if err := json.Unmarshal(task.Payload(), &env); err != nil {
 		return fmt.Errorf("queue: decoding job %s on %s: %w: %w", task.Type(), w.queue, err, asynq.SkipRetry)
@@ -198,11 +206,19 @@ func (s *Service) runJob(ctx context.Context, w *worker, task *asynq.Task) error
 		AttemptsMade: attemptsMade, MaxAttempts: maxRetry + 1,
 	}
 
+	startedAt := time.Now()
 	err := w.handler(ctx, job)
+	exhausted := err != nil && attemptsMade >= maxRetry
+	if metrics != nil {
+		run := &jobRun{queue: w.queue, job: job.Name, startedAt: startedAt, delay: time.Duration(env.DelayMs) * time.Millisecond, err: err, exhausted: exhausted}
+		if env.EnqueuedAtMs > 0 {
+			run.enqueuedAt = time.UnixMilli(env.EnqueuedAtMs)
+		}
+		metrics.record(ctx, run)
+	}
 	if err == nil {
 		return nil
 	}
-	exhausted := attemptsMade >= maxRetry
 	s.logger.ErrorContext(ctx, fmt.Sprintf("Queue job failed [queue=%s] [job=%s] [jobId=%s] [attempt=%d] [attemptsExhausted=%t]",
 		w.queue, job.Name, job.ID, attemptsMade+1, exhausted), slog.Any("error", err))
 	if exhausted && !env.KeepFailed {
@@ -231,6 +247,9 @@ type storedScheduler struct {
 	Attempts   int              `json:"attempts,omitempty"`
 	Backoff    *envelopeBackoff `json:"backoff,omitempty"`
 	KeepFailed bool             `json:"keepFailed,omitempty"`
+	// EnqueuedAtMs and DelayMs let the worker measure how long the job waited for a free worker.
+	EnqueuedAtMs int64 `json:"enqueuedAtMs,omitempty"`
+	DelayMs      int64 `json:"delayMs,omitempty"`
 }
 
 func (st storedScheduler) repeat() Repeat {
