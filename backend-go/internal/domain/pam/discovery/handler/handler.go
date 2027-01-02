@@ -31,6 +31,7 @@ type AuditLog interface {
 	RecordSourceCreated(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 	RecordSourceUpdated(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 	RecordSourceDeleted(ctx context.Context, actor *auth.Identity, event AuditEvent) error
+	RecordScanTriggered(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 }
 
 type Handler struct {
@@ -526,7 +527,13 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 			if err != nil {
 				return nil, err
 			}
-			return nil, h.svc.TriggerScan(ctx, actor, projectID, t, req.SourceID)
+			if err := h.svc.TriggerScan(ctx, actor, projectID, t, req.SourceID); err != nil {
+				return nil, err
+			}
+			if err := h.audit.RecordScanTriggered(ctx, actor, AuditEvent{ProjectID: projectID, SourceID: req.SourceID, DiscoveryType: t}); err != nil {
+				return nil, err
+			}
+			return &messageRes{Message: "Scan started"}, nil
 		},
 	})
 }
