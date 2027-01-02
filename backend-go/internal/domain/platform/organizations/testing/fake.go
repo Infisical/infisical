@@ -13,18 +13,24 @@ import (
 )
 
 type FakeStore struct {
-	mu   sync.Mutex
-	orgs map[uuid.UUID]models.View
+	mu            sync.Mutex
+	orgs          map[uuid.UUID]models.View
+	ai            map[uuid.UUID]models.AiSettings
+	billingActors []BillingActor
 }
 
-func NewFakeStore() *FakeStore { return &FakeStore{orgs: map[uuid.UUID]models.View{}} }
+func NewFakeStore() *FakeStore {
+	return &FakeStore{orgs: map[uuid.UUID]models.View{}, ai: map[uuid.UUID]models.AiSettings{}}
+}
 
 // Seed describes an organization a test starts from. A zero RootOrgID makes a root organization.
 type Seed struct {
 	Name                 string
 	RootOrgID            uuid.UUID
-	OnOldPrivilegeSystem bool
+	ParentOrgID          uuid.UUID
 	UserTokenExpiration  string
+	OnOldPrivilegeSystem bool
+	EnforceMfa           bool
 }
 
 func (f *FakeStore) Add(seed Seed) uuid.UUID {
@@ -34,9 +40,13 @@ func (f *FakeStore) Add(seed Seed) uuid.UUID {
 	view := models.View{
 		ID: uuid.New(), Name: seed.Name, Slug: seed.Name, CreatedAt: now, UpdatedAt: now,
 		DefaultMembershipRole: "member", SsoMfaTrust: "none", ShouldUseNewPrivilegeSystem: !seed.OnOldPrivilegeSystem,
+		EnforceMfa: seed.EnforceMfa, McpEnabled: true,
 	}
 	if seed.RootOrgID != uuid.Nil {
 		view.RootOrgID, view.ParentOrgID = &seed.RootOrgID, &seed.RootOrgID
+		if seed.ParentOrgID != uuid.Nil {
+			view.ParentOrgID = &seed.ParentOrgID
+		}
 	}
 	if seed.UserTokenExpiration != "" {
 		view.UserTokenExpiration = &seed.UserTokenExpiration
@@ -52,13 +62,17 @@ func (f *FakeStore) Find(_ context.Context, id uuid.UUID, _ pgtx.ReadFrom) (*mod
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
+	return restoreView(&view), nil
+}
+
+func restoreView(view *models.View) *models.Organization {
 	return models.Restore(models.Record{
 		ID: view.ID, Name: view.Name, Slug: view.Slug, RootOrgID: view.RootOrgID, ParentOrgID: view.ParentOrgID,
 		ShouldUseNewPrivilegeSystem:         view.ShouldUseNewPrivilegeSystem,
 		PrivilegeUpgradeInitiatedAt:         view.PrivilegeUpgradeInitiatedAt,
 		PrivilegeUpgradeInitiatedByUsername: view.PrivilegeUpgradeInitiatedByUsername,
 		CreatedAt:                           view.CreatedAt, UpdatedAt: view.UpdatedAt,
-	}), nil
+	})
 }
 
 func (f *FakeStore) FindRootOrgID(_ context.Context, id uuid.UUID) (*uuid.UUID, error) {

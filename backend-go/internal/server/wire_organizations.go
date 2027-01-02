@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	organizationshandler "github.com/infisical/api/internal/domain/platform/organizations/handler"
 	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
 	organizationsservice "github.com/infisical/api/internal/domain/platform/organizations/service"
@@ -30,6 +31,7 @@ func init() {
 				Store:                      organizationsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Permission:                 organizationPermission{w},
 				Memberships:                orgMembershipsReaching{db: w.Infra.DB},
+				Tx:                         pgtx.NewRunner(w.Infra.DB, organizationsstore.NewPostgres),
 				DefaultUserTokenExpiration: w.Infra.Config.JWTRefreshLifetime,
 			})
 			Provide(w, OrganizationsServiceName, svc)
@@ -62,18 +64,20 @@ func (p organizationPermission) GetOrgPermission(ctx context.Context, actor *aut
 // TODO(port): access-control. Replace with its membership service's listOrgMembershipsReaching.
 type orgMembershipsReaching struct{ db pg.DB }
 
-func (m orgMembershipsReaching) ListOrgMembershipsReaching(ctx context.Context, userID uuid.UUID) ([]organizationsservice.Membership, error) {
+func (m orgMembershipsReaching) ListOrgMembershipsReaching(ctx context.Context, actor accesscontrol.Actor) ([]organizationsservice.Membership, error) {
 	failed := func(err error) error {
-		return errutil.DatabaseErr("Failed to list organization memberships").WithErrf("orgMembershipsReaching(userId=%s): %w", userID, err)
+		return errutil.DatabaseErr("Failed to list organization memberships").WithErrf("orgMembershipsReaching(actorId=%s): %w", actor.ID, err)
 	}
 	rows, err := m.db.Replica().Query(ctx, `
 		SELECT m.id, m."scopeOrgId", m."actorGroupId", m.status, m."isActive", m."createdAt",
 			COALESCE((SELECT array_agg(r.role ORDER BY r.id) FROM membership_roles r WHERE r."membershipId" = m.id), '{}')
 		FROM memberships m
 		WHERE m.scope = 'organization'
-			AND (m."actorUserId" = @userId
-				OR m."actorGroupId" IN (SELECT g."groupId" FROM user_group_membership g WHERE g."userId" = @userId))`,
-		pgx.NamedArgs{"userId": userID})
+			AND ((@kind = 'user' AND (m."actorUserId" = @actorId OR m."actorGroupId" IN
+				(SELECT g."groupId" FROM user_group_membership g WHERE g."userId" = @actorId)))
+			OR (@kind = 'identity' AND (m."actorIdentityId" = @actorId OR m."actorGroupId" IN
+				(SELECT g."groupId" FROM identity_group_membership g WHERE g."identityId" = @actorId))))`,
+		pgx.NamedArgs{"actorId": actor.ID, "kind": string(actor.Kind)})
 	if err != nil {
 		return nil, failed(err)
 	}

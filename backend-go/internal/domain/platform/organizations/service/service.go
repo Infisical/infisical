@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/organizations/models"
 	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
 	"github.com/infisical/api/internal/domain/platform/organizations/store"
@@ -35,10 +36,10 @@ func (m Membership) isPendingInvitation() bool {
 	return m.Status != nil && *m.Status == membershipStatusInvited
 }
 
-// Memberships lists every organization membership a user holds, directly or through a group
+// Memberships lists every organization membership a principal holds, directly or through a group
 // (Access Control).
 type Memberships interface {
-	ListOrgMembershipsReaching(ctx context.Context, userID uuid.UUID) ([]Membership, error)
+	ListOrgMembershipsReaching(ctx context.Context, actor accesscontrol.Actor) ([]Membership, error)
 }
 
 // Permission builds the actor's organization permission, refusing another organization, a
@@ -51,6 +52,7 @@ type Deps struct {
 	Store       store.Store
 	Permission  Permission
 	Memberships Memberships
+	Tx          pgtx.Runner[store.Store]
 	// DefaultUserTokenExpiration is JWT_REFRESH_LIFETIME, used when the organization sets no session lifetime.
 	DefaultUserTokenExpiration string
 }
@@ -133,7 +135,7 @@ func rootOrgIDOf(actor *auth.Identity) uuid.UUID {
 // ListUserOrganizations lists the root organizations the user joined, one entry per role of their
 // own membership. Invitations and memberships through a group are left out.
 func (s *Service) ListUserOrganizations(ctx context.Context, userID uuid.UUID) ([]UserOrganization, error) {
-	memberships, err := s.deps.Memberships.ListOrgMembershipsReaching(ctx, userID)
+	memberships, err := s.deps.Memberships.ListOrgMembershipsReaching(ctx, accesscontrol.Actor{Kind: accesscontrol.ActorUser, ID: userID})
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +179,7 @@ func (s *Service) IsAdminOfAnyOrg(ctx context.Context, userID uuid.UUID) (bool, 
 // ListUserOrganizationsWithSubOrgs lists the root organizations the user holds a membership of
 // their own in, each with the sub-organizations the user reaches, directly or through a group.
 func (s *Service) ListUserOrganizationsWithSubOrgs(ctx context.Context, userID uuid.UUID) ([]OrganizationWithSubOrgs, error) {
-	memberships, err := s.deps.Memberships.ListOrgMembershipsReaching(ctx, userID)
+	memberships, err := s.deps.Memberships.ListOrgMembershipsReaching(ctx, accesscontrol.Actor{Kind: accesscontrol.ActorUser, ID: userID})
 	if err != nil {
 		return nil, err
 	}

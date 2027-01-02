@@ -13,8 +13,10 @@ import (
 	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	accesscontrolservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
 	accesscontroltest "github.com/infisical/api/internal/domain/platform/accesscontrol/testing"
+	"github.com/infisical/api/internal/domain/platform/organizations/models"
 	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
 	"github.com/infisical/api/internal/domain/platform/organizations/service"
+	"github.com/infisical/api/internal/domain/platform/organizations/store"
 	organizationstest "github.com/infisical/api/internal/domain/platform/organizations/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -22,6 +24,118 @@ import (
 )
 
 type privilegeSystem struct{}
+
+func TestListMfaEnforcingOrgs(t *testing.T) {
+	f := arrange()
+	ctx := context.Background()
+	user := uuid.New()
+	root := f.store.Add(organizationstest.Seed{Name: "root", EnforceMfa: true})
+	sub := f.store.Add(organizationstest.Seed{Name: "sub", RootOrgID: root})
+	inactive := f.store.Add(organizationstest.Seed{Name: "inactive", EnforceMfa: true})
+	invited := f.store.Add(organizationstest.Seed{Name: "invited", EnforceMfa: true})
+	group := uuid.New()
+	invitedStatus := accesscontrol.OrgMembershipInvited
+	f.memberships.byUser[user] = []service.Membership{
+		{OrgID: sub, IsActive: true, ViaGroupID: &group},
+		{OrgID: root, IsActive: true},
+		{OrgID: inactive},
+		{OrgID: invited, IsActive: true, Status: &invitedStatus},
+	}
+	settings, err := f.service.ListMfaEnforcingOrgs(ctx, user)
+	require.NoError(t, err)
+	require.Len(t, settings, 1)
+	require.Equal(t, root, settings[0].ID)
+	none, err := f.service.ListMfaEnforcingOrgs(ctx, uuid.New())
+	require.NoError(t, err)
+	require.Empty(t, none)
+}
+
+func TestGetUserTokenExpiration(t *testing.T) {
+	f := arrange()
+	ctx := context.Background()
+	root := f.store.Add(organizationstest.Seed{Name: "root", UserTokenExpiration: "30d"})
+	sub := f.store.Add(organizationstest.Seed{Name: "sub", RootOrgID: root})
+	for id, want := range map[uuid.UUID]string{root: "30d", sub: "90d", uuid.New(): "90d"} {
+		expiration, err := f.service.GetUserTokenExpiration(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, want, expiration)
+	}
+}
+
+func TestListSubOrganizations_AccessibleTo(t *testing.T) {
+	f := arrange()
+	ctx := context.Background()
+	root := f.store.Add(organizationstest.Seed{Name: "root"})
+	direct := f.store.Add(organizationstest.Seed{Name: "direct", RootOrgID: root})
+	viaGroup := f.store.Add(organizationstest.Seed{Name: "group", RootOrgID: root})
+	f.store.Add(organizationstest.Seed{Name: "unreachable", RootOrgID: root})
+	group := uuid.New()
+	actor := accesscontrol.Actor{Kind: accesscontrol.ActorIdentity, ID: uuid.New()}
+	f.memberships.byUser[actor.ID] = []service.Membership{{OrgID: direct}, {OrgID: viaGroup, ViaGroupID: &group}, {OrgID: root}}
+	query := models.SubOrgQuery{RootOrgID: root}
+	accessible, err := f.service.ListSubOrganizations(ctx, query, &actor)
+	require.NoError(t, err)
+	require.Equal(t, 2, accessible.TotalCount)
+	require.Equal(t, direct, accessible.SubOrgs[0].ID())
+	require.Equal(t, viaGroup, accessible.SubOrgs[1].ID())
+
+	unrelated := accesscontrol.Actor{Kind: accesscontrol.ActorUser, ID: uuid.New()}
+	none, err := f.service.ListSubOrganizations(ctx, query, &unrelated)
+	require.NoError(t, err)
+	require.Empty(t, none.SubOrgs)
+	all, err := f.service.ListSubOrganizations(ctx, query, nil)
+	require.NoError(t, err)
+	require.Equal(t, 3, all.TotalCount)
+}
+
+func TestWithin_LockAndCountBillableOrgActors(t *testing.T) {
+	f := arrange()
+	ctx := context.Background()
+	root := f.store.Add(organizationstest.Seed{Name: "root"})
+	sub := f.store.Add(organizationstest.Seed{Name: "sub", RootOrgID: root})
+	f.store.AddBillingActor(organizationstest.BillingActor{ID: uuid.New(), OrgID: root})
+	project := uuid.NewString()
+	f.store.AddBillingActor(organizationstest.BillingActor{ID: uuid.New(), OrgID: sub, Identity: true, OwnerProjectID: &project})
+
+	before, err := f.service.CountBillableOrgActors(ctx, &sub)
+	require.NoError(t, err)
+	require.Equal(t, models.BillableActors{Identities: 1}, before)
+
+	runner := pgtx.NewInMemoryRunner[store.Store](f.store, func() func() { return func() {} })
+	svc := service.New(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{Store: f.store, Tx: runner})
+	err = runner.Run(ctx, func(ctx context.Context, _ store.Store, tx *pgtx.Tx) error {
+		counts, err := svc.Within(tx).LockAndCountBillableOrgActors(ctx, &sub)
+		require.NoError(t, err)
+		require.Equal(t, &models.BillableActors{Users: 1, Identities: 1}, counts)
+		missing := uuid.New()
+		counts, err = svc.Within(tx).LockAndCountBillableOrgActors(ctx, &missing)
+		require.NoError(t, err)
+		require.Nil(t, counts)
+		return nil
+	})
+	require.NoError(t, err)
+	after, err := f.service.CountBillableOrgActors(ctx, &sub)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	breakdown, err := f.service.GetBillableIdentityOwnershipBreakdown(ctx, &root)
+	require.NoError(t, err)
+	require.Equal(t, []models.IdentityOwnership{{OrgID: sub, ProjectID: &project, Count: 1}}, breakdown)
+}
+
+func TestRenameSubOrganization_EmptyChangesLeaveStateUnchanged(t *testing.T) {
+	f := arrange()
+	ctx := context.Background()
+	root := f.store.Add(organizationstest.Seed{Name: "root"})
+	sub := f.store.Add(organizationstest.Seed{Name: "sub", RootOrgID: root})
+	before, err := f.service.FindSubOrganization(ctx, root, sub)
+	require.NoError(t, err)
+	renamed, err := f.service.RenameSubOrganization(ctx, sub, models.SubOrgRename{})
+	require.Error(t, err)
+	require.Nil(t, renamed)
+	after, err := f.service.FindSubOrganization(ctx, root, sub)
+	require.NoError(t, err)
+	require.Equal(t, before.Record(), after.Record())
+}
 
 func (privilegeSystem) UsesNewPrivilegeSystem(context.Context, uuid.UUID) (bool, error) {
 	return true, nil
@@ -31,8 +145,8 @@ type fakeMemberships struct {
 	byUser map[uuid.UUID][]service.Membership
 }
 
-func (m fakeMemberships) ListOrgMembershipsReaching(_ context.Context, userID uuid.UUID) ([]service.Membership, error) {
-	return m.byUser[userID], nil
+func (m fakeMemberships) ListOrgMembershipsReaching(_ context.Context, actor accesscontrol.Actor) ([]service.Membership, error) {
+	return m.byUser[actor.ID], nil
 }
 
 type fixture struct {
