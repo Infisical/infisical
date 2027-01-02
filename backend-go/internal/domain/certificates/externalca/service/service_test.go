@@ -287,11 +287,12 @@ func TestCreateRejectionsLeaveStateUnchanged(t *testing.T) {
 			message: "App connection with ID '" + "%s" + "' is not an Azure ADCS connection",
 		},
 		{
-			name: "provider not ported",
+			name:    "deferred provider",
+			message: "DigiCert is not supported in this version",
 			input: func(*harness) service.CreateInput {
 				return service.CreateInput{Type: models.TypeDigiCert, ProjectID: projectID, Name: "dc", Status: models.StatusActive}
 			},
-			status: 501,
+			status: 400,
 		},
 	}
 	for _, tc := range cases {

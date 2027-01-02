@@ -215,6 +215,10 @@ func TestACMERoutes_Validation(t *testing.T) {
 func TestRoutes_NotPorted(t *testing.T) {
 	h := newHarness(t)
 	status, out := h.do(t, http.MethodPost, "/api/v1/cert-manager/ca/digicert", `{"name":"dc","status":"active","configuration":{}}`)
+	require.Equal(t, http.StatusBadRequest, status, "%v", out)
+	require.Equal(t, "DigiCert is not supported in this version", out["message"])
+
+	status, out = h.do(t, http.MethodPost, "/api/v1/cert-manager/ca/venafi-tpp", `{"name":"vt","status":"active","configuration":{}}`)
 	require.Equal(t, http.StatusNotImplemented, status, "%v", out)
 
 	status, _ = h.do(t, http.MethodGet, "/api/v1/cert-manager/ca/adcs/"+uuid.NewString()+"/templates", "")

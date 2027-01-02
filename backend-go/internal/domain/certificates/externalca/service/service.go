@@ -341,8 +341,9 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 		}
 		connection.App = &in.AWSPCA.AppConnectionID
 		configuration = in.AWSPCA.Stored()
-	case models.TypeADCS, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
-		models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
+	case models.TypeDigiCert, models.TypeGoDaddy:
+		return nil, deferred(in.Type)
+	case models.TypeADCS, models.TypeAWSACMPublicCA, models.TypeVenafiTPP, models.TypeGCPCAS, models.TypeZeroSSL:
 		return nil, notPorted(in.Type)
 	}
 
@@ -374,6 +375,11 @@ func creatorGrant(actor *auth.Identity, ca *models.CertificateAuthority) store.G
 		grant.UserID = &actorID
 	}
 	return grant
+}
+
+// deferred refuses providers that port/SCOPE.md defers: their connections have no Go client in this version.
+func deferred(typ models.Type) error {
+	return errutil.BadRequest("%s is not supported in this version", typ.DisplayName())
 }
 
 func notPorted(typ models.Type) error {
@@ -499,8 +505,9 @@ func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.C
 			}
 			ca.Reconfigure(models.Connection{App: &in.AWSPCA.AppConnectionID}, in.AWSPCA.Stored())
 		}
-	case models.TypeADCS, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
-		models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
+	case models.TypeDigiCert, models.TypeGoDaddy:
+		return nil, deferred(in.Type)
+	case models.TypeADCS, models.TypeAWSACMPublicCA, models.TypeVenafiTPP, models.TypeGCPCAS, models.TypeZeroSSL:
 		return nil, notPorted(in.Type)
 	}
 	if err := ca.Apply(in.Changes); err != nil {
