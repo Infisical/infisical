@@ -43,15 +43,12 @@ var legacySecretScanningRoutes = []unportedRoute{
 }
 
 var honeyTokenRoutes = []unportedRoute{
-	{http.MethodGet, "/limits", "getHoneyTokenLimits", route.ReadLimit, jwtOAuth},
 	{http.MethodPost, "/", "createHoneyToken", route.WriteLimit, jwtOAuth},
-	{http.MethodGet, "/{id}", "getHoneyToken", route.ReadLimit, jwtOAuth},
 	{http.MethodPatch, "/{id}", "updateHoneyToken", route.WriteLimit, jwtOAuth},
 	{http.MethodPost, "/{id}/reset", "resetHoneyToken", route.WriteLimit, jwtOAuth},
 	{http.MethodPost, "/{id}/revoke", "revokeHoneyToken", route.WriteLimit, jwtOAuth},
 	{http.MethodDelete, "/{id}", "deleteHoneyToken", route.WriteLimit, jwtOAuth},
 	{http.MethodGet, "/{id}/credentials", "getHoneyTokenCredentials", route.ReadLimit, jwtOAuth},
-	{http.MethodGet, "/{id}/events", "listHoneyTokenEvents", route.ReadLimit, jwtOAuth},
 }
 
 func honeyTokenConfigRoutes(typeID string) []unportedRoute {
@@ -94,12 +91,6 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/secret-scanning/webhooks", func(r *route.Router) {
 				registerUnported(r, secretScanningWebhookRoutes, "Secret Scanning webhooks")
-			})
-			w.Router.Route("/api/v1/honey-tokens", func(r *route.Router) {
-				for path, typeID := range map[string]string{"aws": "Aws", "openai": "Openai"} {
-					r.Route("/"+path, func(r *route.Router) { registerUnported(r, honeyTokenConfigRoutes(typeID), "Honey Token Configs") })
-				}
-				registerUnported(r, honeyTokenRoutes, "Honey Tokens")
 			})
 		},
 	})
