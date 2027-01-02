@@ -45,11 +45,8 @@ var (
 func RegisterSecretApprovalPolicies(r *route.Router) {
 	register(r, []unportedRoute{
 		{http.MethodPost, "/", "createSecretApprovalPolicy", "Create secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/board", "getSecretApprovalPolicyBoard", "Get secret approval policy board", route.ReadLimit, jwtOAuth, false},
 		{http.MethodPatch, "/{sapId}", "updateSecretApprovalPolicy", "Update secret approval policy", route.WriteLimit, jwtIdentity, false},
 		{http.MethodDelete, "/{sapId}", "deleteSecretApprovalPolicy", "Delete secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/", "listSecretApprovalPolicies", "List secret approval policies", route.ReadLimit, jwtOAuth, false},
-		{http.MethodGet, "/{sapId}", "getSecretApprovalPolicy", "Get secret approval policy", route.ReadLimit, jwtIdentityOAu, false},
 		{http.MethodGet, "/{sapId}/imports", "listSecretApprovalPolicyImports", "List secret approval policy imports", route.ReadLimit, jwtIdentityOAu, true},
 	})
 }
@@ -58,11 +55,8 @@ func RegisterSecretApprovalPolicies(r *route.Router) {
 func RegisterDeprecatedSecretApprovalPolicies(r *route.Router) {
 	register(r, []unportedRoute{
 		{http.MethodPost, "/", "", "Create secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/board", "", "Get secret approval policy board", route.ReadLimit, jwtOAuth, false},
 		{http.MethodPatch, "/{sapId}", "", "Update secret approval policy", route.WriteLimit, jwtIdentity, false},
 		{http.MethodDelete, "/{sapId}", "", "Delete secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/", "", "List secret approval policies", route.ReadLimit, jwtOAuth, false},
-		{http.MethodGet, "/{sapId}", "", "Get secret approval policy", route.ReadLimit, jwtIdentityOAu, false},
 	})
 }
 

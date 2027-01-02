@@ -333,7 +333,9 @@ func (h *Handler) track(ctx context.Context, actor *auth.Identity, event telemet
 
 type issues []errutil.Issue
 
-func (is *issues) add(message string, path ...any) { *is = append(*is, errutil.Custom(message, path...)) }
+func (is *issues) add(message string, path ...any) {
+	*is = append(*is, errutil.Custom(message, path...))
+}
 
 func (is issues) err() error {
 	if len(is) == 0 {

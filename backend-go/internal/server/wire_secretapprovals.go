@@ -3,20 +3,72 @@ package server
 import (
 	"context"
 
+	approvalstore "github.com/infisical/api/internal/domain/platform/approvals/store"
+	envstore "github.com/infisical/api/internal/domain/platform/projectenv/store"
 	secretapprovals "github.com/infisical/api/internal/domain/secretsmanager/secretapprovals/handler"
+	policyhandler "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/handler"
+	policyservice "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/service"
+	policystore "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/store"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/gocasl"
 )
 
-// TODO(port): secret-approvals-sharing — secret change policies/requests and access approvals still answer 501.
+// TODO(port): secret-approvals-sharing — secret change policy writes, secret change requests and access approvals still answer 501.
 func init() {
+	var policies *policyhandler.Handler
 	RegisterDomain(Domain{
-		Name:  "secretApprovals",
-		Build: func(context.Context, *Wiring) error { return nil },
+		Name: "secretApprovals",
+		Build: func(ctx context.Context, w *Wiring) error {
+			conn := pgtx.PoolConn(w.Infra.DB)
+			svc := policyservice.New(ctx, w.Logger, &policyservice.Deps{
+				Policies:      policystore.NewPostgres(conn),
+				Permissions:   secretApprovalPermissions{w.Services.Platform.Permission},
+				Environments:  ruleEnvironments{envstore.NewPostgres(conn)},
+				AutoApprovals: approvalstore.NewAutoApprovalStore(conn),
+			})
+			policies = policyhandler.New(svc)
+			return nil
+		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v2/secret-approvals", secretapprovals.RegisterSecretApprovalPolicies)
-			w.Router.Route("/api/v1/secret-approvals", secretapprovals.RegisterDeprecatedSecretApprovalPolicies)
+			w.Router.Route("/api/v2/secret-approvals", func(r *route.Router) {
+				policies.RegisterV2(r)
+				secretapprovals.RegisterSecretApprovalPolicies(r)
+			})
+			w.Router.Route("/api/v1/secret-approvals", func(r *route.Router) {
+				policies.RegisterV1(r)
+				secretapprovals.RegisterDeprecatedSecretApprovalPolicies(r)
+			})
 			w.Router.Route("/api/v1/secret-approval-requests", secretapprovals.RegisterSecretApprovalRequests)
 			w.Router.Route("/api/v1/access-approvals/policies", secretapprovals.RegisterAccessApprovalPolicies)
 			w.Router.Route("/api/v1/access-approvals/requests", secretapprovals.RegisterAccessApprovalRequests)
 		},
 	})
+}
+
+type secretApprovalPermissions struct{ permission *permission.Service }
+
+func (p secretApprovalPermissions) Resolve(ctx context.Context, actor *auth.Identity, projectID string) (policyservice.Checker, error) {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeSecretManager,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return secretApprovalChecker{ability: result.Permission.Ability}, nil
+}
+
+type secretApprovalChecker struct{ ability *gocasl.Ability }
+
+func (c secretApprovalChecker) Assert(action policyservice.Action) error {
+	if !gocasl.Can(c.ability, project.SecretApprovalActionRead, project.SecretApprovalSubject{}) {
+		return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubSecretApproval).WithName("PermissionDenied")
+	}
+	return nil
 }

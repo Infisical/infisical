@@ -48,11 +48,15 @@ func (e fakeEnvs) FindIDBySlug(_ context.Context, _ string, slug string) (*uuid.
 
 type fakeProjects struct{ blindIndex bool }
 
-func (p fakeProjects) BlindIndexEnabled(context.Context, string) (bool, error) { return p.blindIndex, nil }
+func (p fakeProjects) BlindIndexEnabled(context.Context, string) (bool, error) {
+	return p.blindIndex, nil
+}
 
 type reverseCipher struct{}
 
-func (reverseCipher) Encrypt(_ context.Context, _ string, b []byte) ([]byte, error) { return append([]byte("enc:"), b...), nil }
+func (reverseCipher) Encrypt(_ context.Context, _ string, b []byte) ([]byte, error) {
+	return append([]byte("enc:"), b...), nil
+}
 func (reverseCipher) Decrypt(_ context.Context, _ string, b []byte) ([]byte, error) {
 	return []byte(strings.TrimPrefix(string(b), "enc:")), nil
 }
