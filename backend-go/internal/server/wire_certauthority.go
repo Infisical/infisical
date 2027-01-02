@@ -18,6 +18,7 @@ import (
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
@@ -39,19 +40,21 @@ func init() {
 				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) caservice.Stores {
 					return caservice.Stores{CAs: castore.NewPostgres(c)}
 				}),
-				Access:         caResourceAccess{perms},
-				Permission:     perms,
-				Projects:       caProjects{db},
-				Licenses:       caLicenses{w},
-				Keys:           caKeys{w},
-				Profiles:       caProfiles{db},
-				Revocations:    caRevocations{db},
-				CrlLock:        &caCrlLock{held: map[uuid.UUID]bool{}},
-				CrlEvents:      caCrlEvents{audit: w.Services.Platform.AuditLog, projects: caProjects{db}},
-				SigningConfigs: caSigningConfigs{db},
-				Providers:      caservice.NewRegistry(),
-				SiteURL:        w.Infra.Config.SiteURL,
-				Now:            time.Now,
+				Access:           caResourceAccess{perms},
+				Permission:       perms,
+				Projects:         caProjects{db},
+				Licenses:         caLicenses{w},
+				Keys:             caKeys{w},
+				Profiles:         caProfiles{db},
+				Revocations:      caRevocations{db},
+				CrlLock:          &caCrlLock{held: map[uuid.UUID]bool{}},
+				CrlEvents:        caCrlEvents{audit: w.Services.Platform.AuditLog, projects: caProjects{db}},
+				SigningConfigs:   caSigningConfigs{db},
+				OcspCache:        caOcspCache{w.Infra.KeyStore},
+				OcspCertificates: caOcspCertificates{db},
+				Providers:        caservice.NewRegistry(),
+				SiteURL:          w.Infra.Config.SiteURL,
+				Now:              time.Now,
 			})
 			Provide(w, certAuthorityServiceName, svc)
 			handler = cahandler.New(svc, certManagerActiveProject{db}, caAudit{w.Services.Platform.AuditLog})
@@ -324,4 +327,35 @@ func (s caSigningConfigs) UseInternalParent(ctx context.Context, internalCaID, p
 		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
 	}
 	return nil
+}
+
+type caOcspCache struct{ ks keystore.KeyStore }
+
+func (c caOcspCache) GetPrimary(ctx context.Context, key string) (string, bool, error) {
+	return c.ks.GetItemPrimary(ctx, key)
+}
+
+func (c caOcspCache) SetWithExpiry(ctx context.Context, key string, ttl time.Duration, value string) error {
+	return c.ks.SetItemWithExpiry(ctx, key, ttl, value)
+}
+
+// TODO(port): certificates-core owns the certificates table.
+type caOcspCertificates struct{ db pg.DB }
+
+func (c caOcspCertificates) BySerialNumbers(ctx context.Context, caID uuid.UUID, serialNumbers []string) ([]caservice.OcspCertificate, error) {
+	rows, err := c.db.Primary().Query(ctx, `
+		SELECT "serialNumber", status = 'revoked', "revokedAt", "revocationReason" FROM certificates
+		WHERE "caId" = @caId AND "serialNumber" = ANY(@serials)`, pgx.NamedArgs{"caId": caID, "serials": serialNumbers})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to read certificate status").WithErrf("caOcspCertificates: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (caservice.OcspCertificate, error) {
+		var c caservice.OcspCertificate
+		err := row.Scan(&c.SerialNumber, &c.Revoked, &c.RevokedAt, &c.RevocationReason)
+		return c, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to read certificate status").WithErrf("caOcspCertificates: %w", err)
+	}
+	return out, nil
 }

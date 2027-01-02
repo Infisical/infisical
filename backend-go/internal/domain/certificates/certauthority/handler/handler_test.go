@@ -76,10 +76,17 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 
 func TestOcspIsPublic(t *testing.T) {
 	mux := newMux(t)
-	status, _ := call(t, mux, http.MethodPost, "/api/v1/cert-manager/ocsp/"+uuid.NewString(), false)
-	require.Equal(t, http.StatusNotImplemented, status)
-	status, _ = call(t, mux, http.MethodGet, "/api/v1/cert-manager/ocsp/"+uuid.NewString()+"/MEMwQTA", false)
-	require.Equal(t, http.StatusNotImplemented, status)
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/cert-manager/ocsp/" + uuid.NewString()},
+		{http.MethodGet, "/api/v1/cert-manager/ocsp/not-a-uuid/MEMwQTA"},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, tc.path)
+		require.Equal(t, "application/ocsp-response", rec.Header().Get("Content-Type"))
+		require.Equal(t, []byte{0x30, 0x03, 0x0a, 0x01, 0x01}, rec.Body.Bytes(), "malformedRequest")
+	}
 }
 
 func TestCaRoutesRequireAuth(t *testing.T) {

@@ -119,19 +119,21 @@ type CrlEvents interface {
 }
 
 type Deps struct {
-	Store          store.Store
-	Tx             pgtx.Runner[Stores]
-	Access         ResourceAccess
-	Permission     ProjectPermission
-	Projects       Projects
-	Licenses       Licenses
-	Keys           Keys
-	Profiles       Profiles
-	Revocations    Revocations
-	CrlLock        CrlLock
-	CrlEvents      CrlEvents
-	SigningConfigs SigningConfigs
-	Providers      *Registry
+	Store            store.Store
+	Tx               pgtx.Runner[Stores]
+	Access           ResourceAccess
+	Permission       ProjectPermission
+	Projects         Projects
+	Licenses         Licenses
+	Keys             Keys
+	Profiles         Profiles
+	Revocations      Revocations
+	CrlLock          CrlLock
+	CrlEvents        CrlEvents
+	SigningConfigs   SigningConfigs
+	OcspCache        OcspCache
+	OcspCertificates OcspCertificates
+	Providers        *Registry
 	// SiteURL is the instance's public URL, used for managed CRL and OCSP endpoints.
 	SiteURL string
 	Now     func() time.Time
@@ -140,6 +142,7 @@ type Deps struct {
 type Service struct {
 	deps   *Deps
 	logger *slog.Logger
+	ocsp   *ocspState
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
@@ -149,7 +152,7 @@ func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 	if deps.Providers == nil {
 		deps.Providers = NewRegistry()
 	}
-	return &Service{deps: deps, logger: logger}
+	return &Service{deps: deps, logger: logger, ocsp: newOcspState()}
 }
 
 func caNotFound(id uuid.UUID) error {
