@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/infisical/api/internal/platform/crypto/fips"
+	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,8 @@ type MachineIdentity struct {
 	AccessTokens *miservice.AccessTokens
 	// Login is the pipeline an auth method issues its tokens through.
 	Login *miservice.Login
+	// LoginRateLimit is the per-organization limit a login route applies once it knows the identity.
+	LoginRateLimit *ratelimit.IdentityLoginLimiter
 }
 
 func init() {
@@ -106,7 +109,7 @@ func init() {
 			orgIdentities = mihandler.NewOrgIdentityHandler(identityService, w.Services.Platform.AuditLog)
 			projectIdentities = mihandler.NewProjectIdentityHandler(identityService, w.Services.Platform.AuditLog)
 			tokenAuth = newTokenAuthHandler(w, admin, tokens, login)
-			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
+			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login, LoginRateLimit: newIdentityLoginLimiter(w)})
 
 			accessTokens = mihandler.NewAccessTokenHandler(tokens, mihandler.ClientCertificateHeaders{
 				Leaf:  cfg.IdentityTLSCertAuthClientCertificateHeaderKey,
