@@ -39,6 +39,7 @@ type Deps struct {
 	Store             store.Store
 	OrgPermission     OrgPermission
 	ProjectPermission ProjectPermission
+	IdentityWrite     IdentityWriteDeps
 }
 
 type Service struct {

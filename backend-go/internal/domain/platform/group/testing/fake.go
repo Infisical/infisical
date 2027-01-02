@@ -140,6 +140,56 @@ func (f *FakeStore) FindInOrg(_ context.Context, orgID, groupID uuid.UUID) (*mod
 	return &models.OrgGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg}, nil
 }
 
+func (f *FakeStore) FindOrgGroupWithRoles(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, []string, error) {
+	group, err := f.FindInOrg(ctx, orgID, groupID)
+	if err != nil || group == nil {
+		return group, nil, err
+	}
+	return group, []string{"member"}, nil
+}
+
+func (f *FakeStore) HasDirectOrgIdentity(_ context.Context, orgID, identityID uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hasDirectOrgIdentity(orgID, identityID), nil
+}
+
+func (f *FakeStore) hasDirectOrgIdentity(orgID, identityID uuid.UUID) bool {
+	for _, identity := range f.identities {
+		if identity.id == identityID && identity.orgID == orgID {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *FakeStore) ChangesIdentityOrgAccess(_ context.Context, groupID, identityID uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if group := f.groups[groupID]; group != nil {
+		for orgID := range group.orgs {
+			if !f.hasDirectOrgIdentity(orgID, identityID) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (f *FakeStore) InsertIdentityMember(groupID, identityID uuid.UUID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	group := f.groups[groupID]
+	if group == nil {
+		return false
+	}
+	if _, exists := group.idents[identityID]; exists {
+		return false
+	}
+	group.idents[identityID] = f.tick()
+	return true
+}
+
 func (f *FakeStore) ListAvailableGroups(_ context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

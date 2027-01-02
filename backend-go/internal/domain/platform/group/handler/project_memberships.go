@@ -244,24 +244,7 @@ func (h *Handler) registerProjectGroups(r *route.Router, v *projectGroupRoutes) 
 		},
 	})
 
-	// TODO(port): projects — adding, updating and removing a project group membership needs the
-	// project membership service (role assignment checks, privilege boundary, membership writes).
-	writeAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
-	unported := func(context.Context, *projectGroupReq) (*route.Empty, error) {
-		return nil, errutil.NotImplemented("Changing a project's group memberships is not available on this server yet")
-	}
-	route.Register(r, route.Route[projectGroupReq, route.Empty]{
-		Method: http.MethodPatch, Path: "/{projectId}/groups/{groupId}", OperationID: v.updateID, Tags: tags,
-		Deprecated: v.deprecated, RateLimit: route.WriteLimit, Auth: writeAuth, Handler: unported,
-	})
-	route.Register(r, route.Route[projectGroupReq, route.Empty]{
-		Method: http.MethodDelete, Path: "/{projectId}/groups/{groupId}", OperationID: v.removeID, Tags: tags,
-		Deprecated: v.deprecated, RateLimit: route.WriteLimit, Auth: writeAuth, Handler: unported,
-	})
-	route.Register(r, route.Route[projectGroupReq, route.Empty]{
-		Method: http.MethodPost, Path: "/{projectId}/groups/{groupId}", OperationID: v.addID, Tags: tags,
-		Deprecated: v.deprecated, RateLimit: route.WriteLimit, Auth: writeAuth, Handler: unported,
-	})
+	h.registerLegacyProjectGroupWrites(r, v, tags)
 }
 
 // registerProjectMemberships declares the group membership routes relative to /api/v1/projects.
@@ -285,18 +268,5 @@ func (h *Handler) registerProjectMemberships(r *route.Router) {
 		},
 	})
 
-	// TODO(port): projects — see registerProjectGroups.
-	writeAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
-	unported := func(context.Context, *projectGroupMembershipReq) (*route.Empty, error) {
-		return nil, errutil.NotImplemented("Changing a project's group memberships is not available on this server yet")
-	}
-	for method, operationID := range map[string]string{
-		http.MethodPost: "createProjectGroupMembership", http.MethodPatch: "updateProjectGroupMembership",
-		http.MethodDelete: "removeProjectGroupMembership",
-	} {
-		route.Register(r, route.Route[projectGroupMembershipReq, route.Empty]{
-			Method: method, Path: "/{projectId}/memberships/groups/{groupId}", OperationID: operationID, Tags: tags,
-			RateLimit: route.WriteLimit, Auth: writeAuth, Handler: unported,
-		})
-	}
+	h.registerProjectGroupMembershipWrites(r, tags)
 }

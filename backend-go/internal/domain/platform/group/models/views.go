@@ -58,6 +58,8 @@ type OrgGroup struct {
 	OwnerOrgID uuid.UUID
 }
 
+func (g OrgGroup) IsOwnedBy(orgID uuid.UUID) bool { return g.OwnerOrgID == orgID }
+
 // MemberType tells a user member from a machine identity member in a mixed listing.
 type MemberType string
 

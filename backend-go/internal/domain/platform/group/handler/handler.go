@@ -304,33 +304,37 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	h.registerUnported(r, tags)
+	h.registerWrites(r, tags)
 }
 
-// registerUnported declares the write routes that still need the organization permission
-// boundary checks (assertOutranks against the group's roles) and the group exit cleanup.
-// TODO(port): organizations — deleteGroup, addMachineIdentityToGroup, removeMachineIdentityFromGroup.
-func (h *Handler) registerUnported(r *route.Router, tags []string) {
+func (h *Handler) registerWrites(r *route.Router, tags []string) {
 	writeAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 
-	route.Register(r, route.Route[groupIDReq, route.Empty]{
+	route.Register(r, route.Route[groupIDReq, deletedGroupRes]{
 		Method: http.MethodDelete, Path: "/{id}", OperationID: "deleteGroup", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: writeAuth,
-		Handler: func(context.Context, *groupIDReq) (*route.Empty, error) {
+		Handler: func(context.Context, *groupIDReq) (*deletedGroupRes, error) {
 			return nil, errutil.NotImplemented("Deleting a group is not available on this server yet")
 		},
 	})
-	route.Register(r, route.Route[machineIdentityReq, route.Empty]{
+	route.Register(r, route.Route[machineIdentityReq, machineIdentityWriteRes]{
 		Method: http.MethodPost, Path: "/{id}/machine-identities/{machineIdentityId}", OperationID: "addMachineIdentityToGroup", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: writeAuth,
-		Handler: func(context.Context, *machineIdentityReq) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Adding a machine identity to a group is not available on this server yet")
+		Handler: func(ctx context.Context, req *machineIdentityReq) (*machineIdentityWriteRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.svc.AddMachineIdentity(ctx, actor, req.ID, req.MachineIdentityID); err != nil {
+				return nil, err
+			}
+			return &machineIdentityWriteRes{ID: req.MachineIdentityID.String()}, nil
 		},
 	})
-	route.Register(r, route.Route[machineIdentityReq, route.Empty]{
+	route.Register(r, route.Route[machineIdentityReq, machineIdentityWriteRes]{
 		Method: http.MethodDelete, Path: "/{id}/machine-identities/{machineIdentityId}", OperationID: "removeMachineIdentityFromGroup", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: writeAuth,
-		Handler: func(context.Context, *machineIdentityReq) (*route.Empty, error) {
+		Handler: func(context.Context, *machineIdentityReq) (*machineIdentityWriteRes, error) {
 			return nil, errutil.NotImplemented("Removing a machine identity from a group is not available on this server yet")
 		},
 	})

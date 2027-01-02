@@ -41,6 +41,35 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
 
+	t.Run("identity write lookups use direct membership and linked orgs", func(t *testing.T) {
+		root, sub, other := fx.NewOrg(), fx.NewOrg(), fx.NewOrg()
+		groupID := fx.NewGroup(root, "builders")
+		identityID := fx.NewIdentity(root, "builder")
+		for _, tc := range []struct {
+			orgID uuid.UUID
+			want  bool
+		}{{root, true}, {other, false}} {
+			if got, err := s.HasDirectOrgIdentity(ctx, tc.orgID, identityID); err != nil || got != tc.want {
+				t.Fatalf("HasDirectOrgIdentity(%s) = %v, %v, want %v", tc.orgID, got, err, tc.want)
+			}
+		}
+		if changed, err := s.ChangesIdentityOrgAccess(ctx, groupID, identityID); err != nil || changed {
+			t.Fatalf("ChangesIdentityOrgAccess before link = %v, %v", changed, err)
+		}
+		fx.LinkGroupToOrg(groupID, sub)
+		if changed, err := s.ChangesIdentityOrgAccess(ctx, groupID, identityID); err != nil || !changed {
+			t.Fatalf("ChangesIdentityOrgAccess after link = %v, %v", changed, err)
+		}
+		group, roles, err := s.FindOrgGroupWithRoles(ctx, sub, groupID)
+		if err != nil || group == nil || group.ID != groupID || group.OwnerOrgID != root {
+			t.Fatalf("FindOrgGroupWithRoles(linked) = %v, %v", group, err)
+		}
+		equal(t, "role slugs", roles, []string{"member"})
+		if group, roles, err := s.FindOrgGroupWithRoles(ctx, other, groupID); err != nil || group != nil || len(roles) != 0 {
+			t.Fatalf("FindOrgGroupWithRoles(other) = %v, %v, %v", group, roles, err)
+		}
+	})
+
 	t.Run("FindInOrg sees own and linked groups only", func(t *testing.T) {
 		root, sub, other := fx.NewOrg(), fx.NewOrg(), fx.NewOrg()
 		groupID := fx.NewGroup(root, "engineers")
