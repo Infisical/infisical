@@ -13,6 +13,7 @@ import (
 	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/httpx/swaggerui"
 	"github.com/infisical/api/internal/server/api"
 )
 
@@ -84,6 +85,9 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 		}
 	}
 	spec.Mount(mux, httpx.NewErrorWriter(logger).Write)
+	if err := swaggerui.Mount(mux, "/api/docs"); err != nil {
+		return nil, err
+	}
 	return spec, nil
 }
 
