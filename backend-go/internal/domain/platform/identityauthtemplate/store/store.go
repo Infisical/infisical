@@ -102,14 +102,14 @@ func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 func (s *Postgres) one(ctx context.Context, q pg.Querier, op, sql string, args pgx.NamedArgs) (*models.Template, error) {
 	rows, err := q.Query(ctx, sql, args)
 	if err != nil {
-		return nil, errutil.DatabaseErr(op).WithErr(err)
+		return nil, errutil.DatabaseErr(op).WithErrf("identityauthtemplate: %w", err)
 	}
 	r, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[row])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // a missing row is not an error
 	}
 	if err != nil {
-		return nil, errutil.DatabaseErr(op).WithErr(err)
+		return nil, errutil.DatabaseErr(op).WithErrf("identityauthtemplate: %w", err)
 	}
 	return r.restore(), nil
 }
@@ -117,11 +117,11 @@ func (s *Postgres) one(ctx context.Context, q pg.Querier, op, sql string, args p
 func (s *Postgres) many(ctx context.Context, q pg.Querier, op, sql string, args pgx.NamedArgs) ([]*models.Template, error) {
 	rows, err := q.Query(ctx, sql, args)
 	if err != nil {
-		return nil, errutil.DatabaseErr(op).WithErr(err)
+		return nil, errutil.DatabaseErr(op).WithErrf("identityauthtemplate: %w", err)
 	}
 	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[row])
 	if err != nil {
-		return nil, errutil.DatabaseErr(op).WithErr(err)
+		return nil, errutil.DatabaseErr(op).WithErrf("identityauthtemplate: %w", err)
 	}
 	out := make([]*models.Template, len(found))
 	for i, r := range found {
