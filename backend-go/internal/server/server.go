@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -12,6 +14,7 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/infisical/api/internal/platform/config"
+	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/server/api"
@@ -23,11 +26,21 @@ type Server struct {
 	config   *config.Config
 	logger   *slog.Logger
 	router   chi.Router
+
+	trustedProxies []netip.Prefix
+	writeError     func(http.ResponseWriter, *http.Request, error)
 }
 
 // NewServer creates a new HTTP server with chi routing.
 func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) (*Server, error) {
+	trustedProxies, err := middlewares.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")) // TODO(port): config
+	if err != nil {
+		return nil, err
+	}
+
 	router := chi.NewRouter()
+	router.NotFound(middlewares.NotFound)
+	router.MethodNotAllowed(middlewares.NotFound)
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
@@ -41,6 +54,9 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		config:   cfg,
 		logger:   logger,
 		router:   router,
+
+		trustedProxies: trustedProxies,
+		writeError:     httpx.NewErrorWriter(logger).Write,
 	}, nil
 }
 
@@ -48,13 +64,20 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 func (s *Server) Listen(ctx context.Context, addr string, wg *sync.WaitGroup, errc chan error) {
 	var handler http.Handler = s.router
 
-	// Middleware stack (applied in reverse order - last wraps first)
-	// Inner middlewares (closest to handler) first, outer middlewares last
-	handler = requestLogger(handler, s.logger)
+	// Applied innermost first; a request passes through them bottom to top. The
+	// order follows the hook registration order of backend/src/server/app.ts.
 	handler = chimw.StripSlashes(handler)
-	handler = middlewares.Timeout(100 * time.Second)(handler) // Match Node.js connectionTimeout
-	handler = middlewares.CORS(s.buildCORSConfig())(handler)
+	handler = middlewares.Timeout(100 * time.Second)(handler)
+	handler = middlewares.RequestMemoizer(handler)
+	if s.config.MaintenanceMode {
+		handler = middlewares.MaintenanceMode(s.writeError)(handler)
+	}
 	handler = middlewares.SecurityHeaders(handler)
+	handler = middlewares.CORS(s.buildCORSConfig())(handler)
+	handler = middlewares.ETag(handler)
+	handler = middlewares.ResponsePolicyHeaders(handler)
+	handler = middlewares.RealIP(s.trustedProxies)(handler)
+	handler = requestLogger(handler, s.logger)
 	handler = middlewares.Recoverer(s.logger)(handler)
 	handler = requestid.Middleware(requestid.OriginPrefix(s.config.InfisicalCloud, s.config.InternalRegion))(handler)
 
@@ -108,41 +131,27 @@ func requestLogger(next http.Handler, logger *slog.Logger) http.Handler {
 	})
 }
 
-// buildCORSConfig creates CORS config from server configuration.
-// Matches the Node.js @fastify/cors configuration.
+func splitCommaList(value string) []string {
+	var items []string
+	for item := range strings.SplitSeq(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+// buildCORSConfig mirrors the @fastify/cors options of backend/src/server/app.ts.
 func (s *Server) buildCORSConfig() *middlewares.CORSConfig {
 	cfg := &middlewares.CORSConfig{
-		AllowCredentials: true,
+		SiteURL:        s.config.SiteURL,
+		AllowedHeaders: splitCommaList(s.config.CORSAllowedHeaders),
 	}
-
-	// Parse comma-separated allowed headers
-	if s.config.CORSAllowedHeaders != "" {
-		for h := range strings.SplitSeq(s.config.CORSAllowedHeaders, ",") {
-			if h = strings.TrimSpace(h); h != "" {
-				cfg.AllowedHeaders = append(cfg.AllowedHeaders, h)
-			}
+	if origins := splitCommaList(s.config.CORSAllowedOrigins); len(origins) > 0 {
+		cfg.AllowedOrigins = origins
+		if s.config.SiteURL != "" {
+			cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.SiteURL)
 		}
 	}
-
-	// Parse comma-separated allowed origins
-	if s.config.CORSAllowedOrigins != "" {
-		for o := range strings.SplitSeq(s.config.CORSAllowedOrigins, ",") {
-			if o = strings.TrimSpace(o); o != "" {
-				cfg.AllowedOrigins = append(cfg.AllowedOrigins, o)
-			}
-		}
-	}
-
-	// Add site URL to allowed origins
-	if s.config.SiteURL != "" {
-		cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.SiteURL)
-	}
-
-	// If no origins configured, allow all (matches Node.js behavior)
-	if len(cfg.AllowedOrigins) == 0 {
-		cfg.AllowedOrigins = []string{"*"}
-		cfg.AllowCredentials = false // Can't use credentials with wildcard
-	}
-
 	return cfg
 }
