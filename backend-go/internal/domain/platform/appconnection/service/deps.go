@@ -14,6 +14,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/store"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -100,8 +101,40 @@ type RotationLocker interface {
 	LockRotation(context.Context, uuid.UUID) (func(context.Context) error, error)
 }
 
-type RotationFailureNotifier interface {
-	NotifyRotationFailure(context.Context, *RotationFailure) error
+// RotationFailureRecipients are the admins of the connection's project, or of its org for an org
+// connection.
+type RotationFailureRecipients struct {
+	Emails      []string
+	UserIDs     []uuid.UUID
+	ProjectName string
+}
+
+type RotationRecipientFinder interface {
+	FindRotationFailureRecipients(ctx context.Context, orgID uuid.UUID, projectID string) (*RotationFailureRecipients, error)
+}
+
+type RotationMailer interface {
+	SendMail(ctx context.Context, message mail.Message) (mail.Result, error)
+}
+
+// UserNotification is one in-app notification for a user.
+type UserNotification struct {
+	UserID uuid.UUID
+	OrgID  uuid.UUID
+	Title  string
+	Body   string
+	Link   string
+}
+
+type UserNotifier interface {
+	NotifyCredentialRotationFailed(ctx context.Context, notifications []UserNotification) error
+}
+
+type RotationFailureDeps struct {
+	Recipients    RotationRecipientFinder
+	Mailer        RotationMailer
+	Notifications UserNotifier
+	SiteURL       string
 }
 
 // Stores are the stores a transaction gets.

@@ -22,6 +22,8 @@ import (
 	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	appconnstore "github.com/infisical/api/internal/domain/platform/appconnection/store"
+	notificationsmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
+	notificationsservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"github.com/infisical/api/internal/ee/services/license"
@@ -30,6 +32,7 @@ import (
 	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
@@ -88,9 +91,12 @@ func init() {
 					Providers: map[appconnmodels.RotationStrategy]appconnregistry.RotationProviderFactory{
 						appconnmodels.RotationStrategyAzureClientSecret: rotationazure.New(providerClient),
 					},
-					Locker:   appConnectionRotationLock{w.Infra.KeyStore},
-					Notifier: appConnectionRotationNotifier{},
-					Timing:   appconnmodels.RotationTiming{Development: w.Infra.Config.IsRotationDevelopmentMode, Test: w.Infra.Config.IsTestMode},
+					Locker: appConnectionRotationLock{w.Infra.KeyStore},
+					Failures: appconnservice.RotationFailureDeps{
+						Recipients: rotationFailureRecipients{w.Infra.DB}, Mailer: lazyMailer{w}, Notifications: rotationUserNotifier{w},
+						SiteURL: w.Infra.Config.SiteURL,
+					},
+					Timing: appconnmodels.RotationTiming{Development: w.Infra.Config.IsRotationDevelopmentMode, Test: w.Infra.Config.IsTestMode},
 				},
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.Stores {
 					return appconnservice.Stores{Connections: appconnstore.NewPostgres(c), Usage: appconnstore.NewUsagePostgres(c), Rotations: appconnstore.NewRotationPostgres(c)}
@@ -164,11 +170,65 @@ func (l appConnectionRotationLock) LockRotation(ctx context.Context, id uuid.UUI
 	return lock.Release, nil
 }
 
-type appConnectionRotationNotifier struct{}
+// TODO(port): memberships-groups: read the admins through the memberships service once it is ported.
+type rotationFailureRecipients struct{ db pg.DB }
 
-func (appConnectionRotationNotifier) NotifyRotationFailure(context.Context, *appconnservice.RotationFailure) error {
-	// TODO(port): Resolve rotation failure recipients and send email and in-app notifications.
-	return errutil.NotImplemented("Credential rotation failure notifications are not available in this server yet")
+func (r rotationFailureRecipients) FindRotationFailureRecipients(ctx context.Context, orgID uuid.UUID, projectID string) (*appconnservice.RotationFailureRecipients, error) {
+	recipients := &appconnservice.RotationFailureRecipients{}
+	scopeFilter := `m."scopeOrgId" = @orgId AND m.scope = 'organization'`
+	if projectID != "" {
+		scopeFilter = `m."scopeProjectId" = @projectId AND m.scope = 'project'`
+		err := r.db.Replica().QueryRow(ctx, `SELECT name FROM projects WHERE id = @projectId`, pgx.NamedArgs{"projectId": projectID}).Scan(&recipients.ProjectName)
+		if err != nil {
+			return nil, errutil.NotFound("Project with ID '%s' not found", projectID).WithErrf("rotationFailureRecipients(projectId=%s): %w", projectID, err)
+		}
+	}
+	rows, err := r.db.Replica().Query(ctx, `
+		SELECT DISTINCT ON (m.id) u.id, coalesce(u.email, '')
+		FROM memberships m
+		JOIN users u ON u.id = m."actorUserId"
+		JOIN membership_roles mr ON mr."membershipId" = m.id
+		WHERE `+scopeFilter+` AND mr.role = 'admin' AND u."isGhost" = false`,
+		pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find rotation failure recipients").WithErrf("rotationFailureRecipients(orgId=%s): %w", orgID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var userID uuid.UUID
+		var email string
+		if err := rows.Scan(&userID, &email); err != nil {
+			return nil, errutil.DatabaseErr("Failed to find rotation failure recipients").WithErrf("rotationFailureRecipients(orgId=%s): %w", orgID, err)
+		}
+		recipients.UserIDs = append(recipients.UserIDs, userID)
+		if email != "" {
+			recipients.Emails = append(recipients.Emails, email)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Failed to find rotation failure recipients").WithErrf("rotationFailureRecipients(orgId=%s): %w", orgID, err)
+	}
+	return recipients, nil
+}
+
+type lazyMailer struct{ w *Wiring }
+
+func (m lazyMailer) SendMail(ctx context.Context, message mail.Message) (mail.Result, error) {
+	return Resolve[mail.Mailer](m.w, Mailer).SendMail(ctx, message)
+}
+
+type rotationUserNotifier struct{ w *Wiring }
+
+func (n rotationUserNotifier) NotifyCredentialRotationFailed(ctx context.Context, notifications []appconnservice.UserNotification) error {
+	inputs := make([]notificationsservice.CreateInput, 0, len(notifications))
+	for _, notification := range notifications {
+		inputs = append(inputs, notificationsservice.CreateInput{
+			UserID: notification.UserID.String(), OrgID: notification.OrgID.String(),
+			Type:  notificationsmodels.TypeCredentialRotationFailed,
+			Title: notification.Title, Body: notification.Body, Link: notification.Link,
+		})
+	}
+	return Resolve[*notificationsservice.Service](n.w, InAppNotificationsService).CreateUserNotifications(ctx, inputs)
 }
 
 type appConnectionTelemetry struct{ w *Wiring }

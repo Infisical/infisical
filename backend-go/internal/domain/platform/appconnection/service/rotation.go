@@ -21,8 +21,9 @@ type RotationDeps struct {
 	Queue     queue.Producer
 	Providers map[models.RotationStrategy]registry.RotationProviderFactory
 	Locker    RotationLocker
-	Notifier  RotationFailureNotifier
 	Timing    models.RotationTiming
+	// Failures tells the connection's admins that a scheduled rotation gave up.
+	Failures RotationFailureDeps
 }
 
 type RotationFailure struct {
@@ -219,7 +220,7 @@ func (s *Service) HandleRotationScheduleJob(ctx context.Context, job *queue.Job)
 		if err := job.Decode(&payload); err != nil {
 			return err
 		}
-		return s.deps.Rotation.Notifier.NotifyRotationFailure(ctx, &payload)
+		return s.sendRotationFailure(ctx, &payload)
 	default:
 		return nil
 	}
