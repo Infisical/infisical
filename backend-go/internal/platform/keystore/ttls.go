@@ -1,0 +1,72 @@
+package keystore
+
+import "time"
+
+const (
+	TTLPamPostgresRecordingOrgBytes                            = 600 * time.Second
+	TTLPamPostgresRecordingSessionBytes                        = 172800 * time.Second
+	TTLSecretImportReplicationRunning                          = 900 * time.Second
+	TTLLdapDirectoryMachines                                   = 60 * time.Second
+	TTLLdapHostLogin                                           = 3600 * time.Second
+	TTLLdapGuessedHostLogin                                    = 30 * time.Second
+	TTLSetSyncSecretIntegrationLastRunTimestamp                = 60 * time.Second
+	TTLSetSecretSyncLastRunTimestamp                           = 60 * time.Second
+	TTLAccessTokenStatusUpdate                                 = 120 * time.Second
+	TTLIdentityRevocationVerdictBase                           = 600 * time.Second
+	TTLIdentityRevocationVerdictJitter                         = 120 * time.Second
+	TTLIdentityRevocationVersion                               = 604800 * time.Second
+	TTLIdentityTrustedIps                                      = 300 * time.Second
+	TTLIdentityLoginRootOrg                                    = 600 * time.Second
+	TTLIdentityLoginRootOrgNotFound                            = 60 * time.Second
+	TTLProjectFolderAccessMarker                               = 20 * time.Second
+	TTLProjectFolderAccessData                                 = 600 * time.Second
+	TTLProjectFolderAccessRosterVersion                        = 600 * time.Second
+	TTLMfaSession                                              = 300 * time.Second
+	TTLRecentMfaAuth                                           = 600 * time.Second
+	TTLMfaCodeResendCooldown                                   = 60 * time.Second
+	TTLWebAuthnChallenge                                       = 300 * time.Second
+	TTLUsedTotpCode                                            = 120 * time.Second
+	TTLProjectSSEConnection                                    = 180 * time.Second
+	TTLTelemetryIdentifyIdentity                               = 86400 * time.Second
+	TTLRefreshTokenGrace                                       = 10 * time.Second
+	TTLRefreshTokenGracePending                                = 75 * time.Second
+	TTLEmailSignupOtp                                          = 300 * time.Second
+	TTLEmailDispatchCooldown                                   = 60 * time.Second
+	TTLEmailDispatchMailboxWindow                              = 86400 * time.Second
+	TTLEmailDispatchAbuseProbe                                 = 7200 * time.Second
+	TTLInsightsCache                                           = 300 * time.Second
+	TTLInsightsDuplicationCache                                = 300 * time.Second
+	TTLInsightsWeeklyHistoryCache                              = 86400 * time.Second
+	TTLInsightsOrgCache                                        = 900 * time.Second
+	TTLInsightsUnusedAccessCache                               = 86400 * time.Second
+	TTLUpdateCheckLatestVersion                                = 1209600 * time.Second
+	TTLUpdateCheckCliReleases                                  = 604800 * time.Second
+	TTLInvalidatingCache                                       = 1800 * time.Second
+	TTLPamDefaultProject                                       = 300 * time.Second
+	TTLOrgSecretScanningFindingsCount                          = 300 * time.Second
+	TTLPkiCertificateQuotaCount                                = 60 * time.Second
+	TTLOauthAuthorizationCode                                  = 600 * time.Second
+	TTLDashboardCache                                          = 600 * time.Second
+	TTLSigningActivityTrend                                    = 60 * time.Second
+	TTLProjectEnvironmentOperationMarker                       = 10 * time.Second
+	TTLUserMfaUnlockEmailSent                                  = 300 * time.Second
+	TTLStepUpMfaAttemptWindow                                  = 300 * time.Second
+	TTLStepUpMfaLockout                                        = 300 * time.Second
+	TTLTelemetryGroupIdentify                                  = 3600 * time.Second
+	TTLTelemetryAuditLogsViewed                                = 3600 * time.Second
+	TTLTelemetryAgentVaultMcpSessionActive                     = (25 * 60 * 60) * time.Second
+	TTLTelemetryAgentVaultProxyUsageReport                     = 600 * time.Second
+	TTLSecretEtag                                              = 900 * time.Second
+	TTLPkiAcmeNonce                                            = 300 * time.Second
+	TTLMicrosoftAutoenrollmentReplay                           = 600 * time.Second
+	TTLMicrosoftAutoenrollmentServerChannelBindings            = 86400 * time.Second
+	TTLMicrosoftAutoenrollmentServerChannelBindingsRefreshLock = 300 * time.Second
+	TTLMicrosoftAutoenrollmentServerChannelBindingsLearnFailed = 300 * time.Second
+	TTLMicrosoftAutoenrollmentServerChannelBindingsLastFailure = 86400 * time.Second
+	TTLSecretReplicationSuccess                                = 10 * time.Second
+	TTLNativeIntegrationDeprecationNotice                      = 3888000 * time.Second
+	TTLLegacyPkiDeprecationNotice                              = 3888000 * time.Second
+	TTLWorkerHeartbeat                                         = 300 * time.Second
+	TTLOidcIssuerJwks                                          = 600 * time.Second
+	TTLCmekPublicJwks                                          = 60 * time.Second
+)
