@@ -65,6 +65,15 @@ req GET /api/v2/users/me/organizations '' -H "$AUTH" >/dev/null
 req GET "/api/v1/organization/$ORG_ID" '' -H "$AUTH" >/dev/null
 req GET /api/v1/admin/config '' -H "$AUTH" >/dev/null
 
+echo "== update config"
+req PATCH /api/v1/admin/config '{}' >/dev/null
+req PATCH /api/v1/admin/config '{}' -H "$AUTH" >/dev/null
+req PATCH /api/v1/admin/config '{"enabledLoginMethods":[],"authConsentContent":"<script>x</script>","allowedStorageHostnames":["Bad Host","ok.example.com:9000"],"envOverrides":{"NOPE":"1"}}' -H "$AUTH" >/dev/null
+req PATCH /api/v1/admin/config '{"enabledLoginMethods":["google"]}' -H "$AUTH" >/dev/null
+req PATCH /api/v1/admin/config '{"allowSignUp":false,"allowedSignUpDomain":"Example.com","authConsentContent":"  <b>Consent</b> text  ","allowedStorageHostnames":["MinIO.example.com:9000"],"enabledLoginMethods":["email","google"]}' -H "$AUTH" >/dev/null
+req PATCH /api/v1/admin/config '{"allowedSignUpDomain":null,"defaultAuthOrgId":null,"trustLdapEmails":true}' -H "$AUTH" >/dev/null
+req GET /api/v1/admin/config '' -H "$AUTH" >/dev/null
+
 if [ -n "${ADMIN_ROUTES:-}" ]; then
   # shellcheck source=/dev/null
   . "$ADMIN_ROUTES"

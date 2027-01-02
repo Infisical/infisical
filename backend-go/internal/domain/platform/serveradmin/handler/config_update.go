@@ -87,8 +87,8 @@ type updatedConfig struct {
 	OnboardingCompleted        bool                    `json:"onboardingCompleted"`
 	AdminIdentityIDs           []string                `json:"adminIdentityIds"`
 	DefaultAuthOrgSlug         *string                 `json:"defaultAuthOrgSlug"`
-	DefaultAuthOrgAuthEnforced *bool                   `json:"defaultAuthOrgAuthEnforced,omitempty"`
-	DefaultAuthOrgAuthMethod   *string                 `json:"defaultAuthOrgAuthMethod,omitempty"`
+	DefaultAuthOrgAuthEnforced *bool                   `json:"defaultAuthOrgAuthEnforced"`
+	DefaultAuthOrgAuthMethod   *string                 `json:"defaultAuthOrgAuthMethod"`
 	PasswordPolicy             validate.PasswordPolicy `json:"passwordPolicy"`
 	PKCS12PasswordPolicy       validate.PasswordPolicy `json:"pkcs12PasswordPolicy"`
 }
