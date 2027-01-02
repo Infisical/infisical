@@ -22,13 +22,15 @@ func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 const accountColumns = `a.id, a."projectId", a."folderId", a."templateId", a.name, a.description,
 	a."encryptedConnectionDetails", a."encryptedCredentials", a."gatewayId", a."gatewayPoolId",
 	a."recordingConnectionId", a."settingsOverrides", a."credentialConfigured", a."rotationAccountId",
-	a."heartbeatStatus", a."encryptedInternalMetadata", a."createdAt", a."updatedAt"`
+	a."heartbeatStatus", a."encryptedInternalMetadata",
+	a."lastHeartbeatAt", a."lastHeartbeatHealthyAt", a."nextHeartbeatAt", a."encryptedLastHeartbeatMessage", a."createdAt", a."updatedAt"`
 
 func scanTargets(r *models.Record) []any {
 	return []any{&r.ID, &r.ProjectID, &r.FolderID, &r.TemplateID, &r.Name, &r.Description,
 		&r.EncryptedConnectionDetails, &r.EncryptedCredentials, &r.GatewayID, &r.GatewayPoolID,
 		&r.RecordingConnectionID, &r.SettingsOverrides, &r.CredentialConfigured, &r.RotationAccountID,
-		&r.HeartbeatStatus, &r.EncryptedInternalMetadata, &r.CreatedAt, &r.UpdatedAt}
+		&r.HeartbeatStatus, &r.EncryptedInternalMetadata,
+		&r.LastHeartbeatAt, &r.LastHeartbeatHealthyAt, &r.NextHeartbeatAt, &r.EncryptedHeartbeatMessage, &r.CreatedAt, &r.UpdatedAt}
 }
 
 func (p *Postgres) Create(ctx context.Context, a *models.Account) (*models.Account, error) {

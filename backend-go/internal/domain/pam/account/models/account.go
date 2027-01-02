@@ -32,6 +32,10 @@ type Record struct {
 	RotationAccountID          *uuid.UUID
 	HeartbeatStatus            *string
 	EncryptedInternalMetadata  []byte
+	LastHeartbeatAt            *time.Time
+	LastHeartbeatHealthyAt     *time.Time
+	NextHeartbeatAt            *time.Time
+	EncryptedHeartbeatMessage  []byte
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
@@ -86,6 +90,21 @@ func (a *Account) BelongsTo(projectID string) bool    { return a.r.ProjectID == 
 func (a *Account) EncryptedConnectionDetails() []byte { return a.r.EncryptedConnectionDetails }
 func (a *Account) EncryptedCredentials() []byte       { return a.r.EncryptedCredentials }
 func (a *Account) EncryptedInternalMetadata() []byte  { return a.r.EncryptedInternalMetadata }
+
+// HeartbeatState is the outcome of the account's credential health checks.
+type HeartbeatState struct {
+	Status                    *string
+	LastCheckedAt             *time.Time
+	LastHealthyAt             *time.Time
+	NextCheckAt               *time.Time
+	EncryptedLastCheckMessage []byte
+}
+
+func (a *Account) Heartbeat() HeartbeatState {
+	return HeartbeatState{Status: a.r.HeartbeatStatus, LastCheckedAt: a.r.LastHeartbeatAt,
+		LastHealthyAt: a.r.LastHeartbeatHealthyAt, NextCheckAt: a.r.NextHeartbeatAt,
+		EncryptedLastCheckMessage: a.r.EncryptedHeartbeatMessage}
+}
 
 // NotFoundMessage is the 404 every account lookup sends.
 func NotFoundMessage(id uuid.UUID) string { return fmt.Sprintf("Account with ID '%s' not found", id) }

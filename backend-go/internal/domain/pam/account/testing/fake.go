@@ -173,3 +173,12 @@ func (f *FakeStore) SetInternalMetadata(_ context.Context, id uuid.UUID, blob []
 	f.accounts[id] = r
 	return nil
 }
+
+// SetHeartbeat records a health check outcome on the account.
+func (f *FakeStore) SetHeartbeat(id uuid.UUID, status string, checkedAt time.Time, encryptedMessage []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.accounts[id]
+	r.HeartbeatStatus, r.LastHeartbeatAt, r.EncryptedHeartbeatMessage = &status, &checkedAt, encryptedMessage
+	f.accounts[id] = r
+}

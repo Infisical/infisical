@@ -122,6 +122,12 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: h.sshCASetup,
 	})
 
+	route.Register(r, route.Route[idReq, heartbeatRes]{
+		Method: http.MethodGet, Path: "/{accountId}/health", OperationID: "getPamAccountCredentialHealth", Tags: tags,
+		Description: "Get a PAM account's credential health", RateLimit: route.ReadLimit, Auth: auth2,
+		Handler: h.getHeartbeat,
+	})
+
 	route.Register(r, route.Route[route.Empty, typesRes]{
 		Method: http.MethodGet, Path: "/types", OperationID: "listPamAccountTypes", Tags: tags,
 		Description: "List supported PAM account types and their form field metadata", RateLimit: route.ReadLimit, Auth: auth3,
@@ -149,7 +155,6 @@ func (h *Handler) Register(r *route.Router) {
 		{http.MethodGet, "/{accountId}/rotation", "getPamAccountRotation", "Get a PAM account's credential rotation state", route.ReadLimit, auth3},
 		{http.MethodGet, "/{accountId}/dependencies", "listPamAccountDependencies", "List accounts that use this account for rotation", route.ReadLimit, auth3},
 		{http.MethodPatch, "/{accountId}/rotation", "setPamAccountRotationAccount", "Set the account used to rotate this account's credentials", route.WriteLimit, auth3},
-		{http.MethodGet, "/{accountId}/health", "getPamAccountCredentialHealth", "Get a PAM account's credential health", route.ReadLimit, auth2},
 		{http.MethodPost, "/{accountId}/health/check", "checkPamAccountCredentialHealth", "Check a PAM account's credentials now", route.WriteLimit, auth2},
 		{http.MethodPost, "/{accountId}/rotation/rotate", "rotatePamAccountCredentials", "Rotate a PAM account's credentials now", route.WriteLimit, auth3},
 		{http.MethodGet, "/{accountId}/rotation/rotation-account-candidates", "listPamRotationAccountCandidates", "List accounts that can rotate this account", route.ReadLimit, auth3},
