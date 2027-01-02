@@ -4,6 +4,7 @@ go 1.26.1
 
 require (
 	cloud.google.com/go/kms v1.31.0
+	github.com/Azure/go-ntlmssp v0.1.1
 	github.com/ThalesGroup/crypto11 v1.6.0
 	github.com/alicebob/miniredis/v2 v2.35.0
 	github.com/andybalholm/brotli v1.3.0

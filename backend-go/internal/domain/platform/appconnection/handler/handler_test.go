@@ -16,8 +16,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/adcs"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureadcs"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureappconfiguration"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureclientsecrets"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azuredevops"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azuredns"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureentraid"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azurekeyvault"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/bitbucket"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"
@@ -80,11 +88,25 @@ func (plaintextCipher) Decrypt(_ context.Context, _ models.Scope, data []byte) (
 type unlimitedPlan struct{}
 
 func (unlimitedPlan) Features(context.Context, uuid.UUID) (service.PlanFeatures, error) {
-	return service.PlanFeatures{}, nil
+	return service.PlanFeatures{Gateway: true}, nil
 }
 
 func (unlimitedPlan) AssertAppConnectionsWithin(context.Context, uuid.UUID, func(context.Context) (int, error), func(int) string) error {
 	return nil
+}
+
+type availableGateways struct{}
+
+func (availableGateways) AssertAttachable(context.Context, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+
+func (availableGateways) AssertPoolAttachable(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+
+func (availableGateways) RunWithPoolFailover(ctx context.Context, id uuid.UUID, _ models.Method, work func(context.Context, uuid.UUID) error) (uuid.UUID, error) { //nolint:gocritic // The Gateways interface takes Method by value.
+	return id, work(ctx, id)
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -148,7 +170,7 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc, configure ...func(*re
 	stores := service.Stores{Connections: f.store, Usage: appconnectiontest.NewFakeUsageStore()}
 	svc := service.New(t.Context(), logger, &service.Deps{
 		Store: f.store, Tx: pgtx.NewInMemoryRunner(stores, f.store.Snapshot),
-		Permission: f.rules, Cipher: plaintextCipher{}, Plan: unlimitedPlan{}, Providers: providers, Telemetry: f,
+		Permission: f.rules, Cipher: plaintextCipher{}, Plan: unlimitedPlan{}, Gateways: availableGateways{}, Providers: providers, Telemetry: f,
 		Rotations: f.rotations,
 		Rotation: service.RotationDeps{
 			Queue: f.jobs,

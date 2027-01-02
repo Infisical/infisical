@@ -3,8 +3,16 @@ package server
 // Providers A-G of the app connection registry. Each package registers itself from init().
 import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/adcs"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureadcs"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureappconfiguration"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureclientsecrets"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azuredevops"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azuredns"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azureentraid"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/azurekeyvault"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/bitbucket"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"

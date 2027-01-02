@@ -404,7 +404,7 @@ func (p appConnectionPlan) AssertAppConnectionsWithin(ctx context.Context, orgID
 type appConnectionGateways struct{}
 
 func gatewaysNotPorted() error {
-	return errutil.NotImplemented("App connections through a gateway are not available in this build yet")
+	return errutil.NotImplemented("App connections through a gateway are not available in this build yet").WithShownMessage()
 }
 
 func (appConnectionGateways) AssertAttachable(context.Context, uuid.UUID, uuid.UUID) error {
