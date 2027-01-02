@@ -15,12 +15,22 @@ const QUERY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 const CACHE_KEY_PRUNE_BATCH_SIZE = 10000;
 const MAX_RETRY_ON_FAILURE = 3;
 
+// Redis caches keyed by these counters live at most ~12 minutes and stop being renewed once the
+// row expires, because reads treat an expired row as missing. Keep the row past that window so a
+// later write continues the counter instead of inserting a new one.
+export const EXPIRED_KEY_PRUNE_GRACE_MS = 60 * 60 * 1000;
+
+// A recreated row must not restart at 1: Redis may still hold a payload cached under the previous
+// generation. Milliseconds since epoch cannot match those older values, and a later recreate
+// happens only after this row has expired and been pruned.
+export const freshKeyValueStoreInteger = (nowMs: number = Date.now()) => nowMs;
+
 export const keyValueStoreDALFactory = (db: TDbClient): TKeyValueStoreDALFactory => {
   const keyValueStoreOrm = ormify(db, TableName.KeyValueStore);
 
   const incrementBy: TKeyValueStoreDALFactory["incrementBy"] = async (key, { incr = 1, tx, expiresAt }) => {
     return (tx || db)(TableName.KeyValueStore)
-      .insert({ key, integerValue: 1, expiresAt })
+      .insert({ key, integerValue: freshKeyValueStoreInteger(), expiresAt })
       .onConflict("key")
       .merge({
         integerValue: db.raw(`"${TableName.KeyValueStore}"."integerValue" + ?`, [incr]),
@@ -57,7 +67,7 @@ export const keyValueStoreDALFactory = (db: TDbClient): TKeyValueStoreDALFactory
           await trx.raw(`SET LOCAL statement_timeout = ${QUERY_TIMEOUT_MS}`);
 
           const findExpiredKeysSubQuery = trx(TableName.KeyValueStore)
-            .where("expiresAt", "<", db.fn.now())
+            .whereRaw(`"expiresAt" < now() - (? * interval '1 millisecond')`, [EXPIRED_KEY_PRUNE_GRACE_MS])
             .select("key")
             .limit(CACHE_KEY_PRUNE_BATCH_SIZE);
 
