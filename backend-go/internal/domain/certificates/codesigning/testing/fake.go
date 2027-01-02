@@ -26,6 +26,7 @@ type FakeStore struct {
 	dir          fakeDirectory
 	material     map[uuid.UUID]models.CertificateMaterial
 	policySteps  map[uuid.UUID]int
+	signerRequests []models.SignerRequest
 }
 
 var _ store.Store = (*FakeStore)(nil)

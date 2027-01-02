@@ -15,6 +15,8 @@ type Fixtures struct {
 	NewProject   func(t *testing.T) (projectID string, orgID uuid.UUID)
 	NewSigner    func(t *testing.T, rec models.Record) models.Record
 	NewOperation func(t *testing.T, op models.Operation) models.Operation
+	// NewSignerRequest stores a signing approval request on a signer and returns its id.
+	NewSignerRequest func(t *testing.T, in SignerRequestFixture) uuid.UUID
 }
 
 // RunStoreContract is the behavior every store.Store must have.
@@ -22,6 +24,8 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	t.Run("signer requests", func(t *testing.T) { runRequestContract(t, s, fx) })
 
 	newSigner := func(t *testing.T, projectID, name string, status models.Status, createdAt time.Time) models.Record {
 		t.Helper()

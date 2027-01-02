@@ -3,6 +3,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/google/uuid"
@@ -45,6 +46,39 @@ func postgresFixtures(db pg.DB) codesigningtest.Fixtures {
 				t.Fatal(err)
 			}
 			return op
+		},
+		NewSignerRequest: func(t *testing.T, in codesigningtest.SignerRequestFixture) uuid.UUID {
+			var requestID uuid.UUID
+			if err := db.Primary().QueryRow(t.Context(), `
+				INSERT INTO approval_requests ("projectId", "organizationId", "requesterName", "requesterEmail", type, status,
+					"currentStep", "requestData", "scopeType", "scopeId", "createdAt", "updatedAt")
+				VALUES ($1, $2, 'requester', 'requester@example.com', 'cert-code-signing', $3, 1, '{}', 'pki-signer', $4, $5, $5)
+				RETURNING id`, in.ProjectID, in.OrgID, in.Status, in.SignerID, in.CreatedAt,
+			).Scan(&requestID); err != nil {
+				t.Fatal(err)
+			}
+			if in.Grant == nil {
+				return requestID
+			}
+			attributes, _ := json.Marshal(map[string]any{"signerId": in.SignerID, "maxSignings": in.MaxSignings})
+			var grantID uuid.UUID
+			if err := db.Primary().QueryRow(t.Context(), `
+				INSERT INTO approval_request_grants ("projectId", "requestId", status, type, attributes, "expiresAt", "revokedAt")
+				VALUES ($1, $2, $3, 'cert-code-signing', $4, $5, $6) RETURNING id`,
+				in.ProjectID, requestID, in.Grant.Status, string(attributes), in.Grant.ExpiresAt, in.Grant.RevokedAt,
+			).Scan(&grantID); err != nil {
+				t.Fatal(err)
+			}
+			for range in.UsedSignings {
+				if _, err := db.Primary().Exec(t.Context(), `
+					INSERT INTO pki_signing_operations ("signerId", "projectId", status, "signingAlgorithm", "dataHash",
+						"actorType", "actorId", "approvalGrantId")
+					VALUES ($1, $2, 'success', 'ECDSA_SHA_256', 'hash', 'user', $3, $4)`,
+					in.SignerID, in.ProjectID, uuid.New(), grantID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return requestID
 		},
 	}
 }

@@ -24,6 +24,9 @@ func fakeFixtures(fake *codesigningtest.FakeStore) codesigningtest.Fixtures {
 			return fake.SeedSigner(rec)
 		},
 		NewOperation: func(_ *testing.T, op models.Operation) models.Operation { return fake.SeedOperation(op) },
+		NewSignerRequest: func(_ *testing.T, in codesigningtest.SignerRequestFixture) uuid.UUID {
+			return fake.SeedSignerRequest(in)
+		},
 	}
 }
 

@@ -37,6 +37,14 @@ type OperationQuery struct {
 	Status *models.OperationStatus
 }
 
+// RequestQuery filters and pages a signer's signing approval requests, newest first. An empty AccessStatuses
+// lists every request.
+type RequestQuery struct {
+	Offset         int
+	Limit          int
+	AccessStatuses []string
+}
+
 // Store reads and writes pki_signers and reads the signer's operations, requests and revocations.
 // Lookups return (nil, nil) when the row does not exist.
 type Store interface {
@@ -64,6 +72,9 @@ type Store interface {
 	ActivityTrend(ctx context.Context, projectID string, signerIDs []uuid.UUID, w models.ActivityWindow) (map[string]models.ActivityCount, error)
 	// ActivityBySigner counts the project's settled operations per signer and period; nil signerIDs counts every signer.
 	ActivityBySigner(ctx context.Context, projectID string, signerIDs []uuid.UUID, w models.ActivityWindow) ([]models.SignerPeriodActivity, error)
+	// ListRequests lists the signer's signing approval requests with their grant usage and access status.
+	ListRequests(ctx context.Context, projectID string, signerID uuid.UUID, q *RequestQuery) ([]models.SignerRequest, error)
+	CountRequests(ctx context.Context, projectID string, signerID uuid.UUID, accessStatuses []string) (int, error)
 	// SignerNames names the project's signers; nil signerIDs names every signer.
 	SignerNames(ctx context.Context, projectID string, signerIDs []uuid.UUID) ([]models.SignerName, error)
 }
