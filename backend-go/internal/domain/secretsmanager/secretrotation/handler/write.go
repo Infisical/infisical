@@ -115,6 +115,11 @@ func (h *Handler) registerWrites(r *route.Router, t models.Type, prefix, id stri
 			if err := validateSlug(req.Body.Environment, "environment", 64); err != nil {
 				return err
 			}
+			params, err := t.NormalizeParameters(req.Body.Parameters)
+			if err != nil {
+				return err
+			}
+			req.Body.Parameters = params
 			return t.AssertTemporaryParameters(req.Body.Parameters, req.Body.TemporaryParameters)
 		},
 		Handler: func(ctx context.Context, req *createReq) (*rotationRes, error) {
@@ -195,7 +200,11 @@ func (h *Handler) registerWrites(r *route.Router, t models.Type, prefix, id stri
 				u.Description = &description
 			}
 			if len(b.Parameters) > 0 && string(b.Parameters) != "null" {
-				u.Parameters = b.Parameters
+				params, err := t.NormalizeParameters(b.Parameters)
+				if err != nil {
+					return nil, err
+				}
+				u.Parameters = params
 			}
 			if len(b.SecretsMapping) > 0 && string(b.SecretsMapping) != "null" {
 				if u.SecretsMapping, err = models.ParseSecretsMapping(b.SecretsMapping); err != nil {

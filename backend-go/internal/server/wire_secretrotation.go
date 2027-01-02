@@ -14,6 +14,7 @@ import (
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
+	folderstore "github.com/infisical/api/internal/domain/platform/folderaccess/store"
 	notificationsmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	notificationsservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
@@ -83,8 +84,9 @@ func init() {
 	})
 }
 
-// rotationPermissions is getSecretsPermission for actors without folder grants.
-// TODO(port): secrets — evaluate folder grants through the secrets permission service.
+// rotationPermissions is getSecretsPermission: the project permission, with the actor's folder
+// grants layered over it by the folder access domain when the actor has any.
+// TODO(port): secrets — call the secrets permission service once it is on the new layout.
 type rotationPermissions struct {
 	w    *Wiring
 	conn pgtx.Conn
@@ -115,7 +117,8 @@ func (p rotationPermissions) SecretsPermission(ctx context.Context, actor *auth.
 			return nil, errutil.DatabaseErr("Failed to check secret folder grants").WithErr(err)
 		}
 		if hasFolderGrants {
-			return nil, errutil.NotImplemented("Secret rotation permissions with folder grants require Secrets")
+			folders := folderAccessAdapter{w: p.w, store: folderstore.NewPostgres(p.conn, keystore.NewPgKeyValueStore(p.w.Infra.DB, p.w.Logger))}
+			return folders.FolderRules(ctx, actor, projectID)
 		}
 	}
 	return result.Permission.Rules, nil
