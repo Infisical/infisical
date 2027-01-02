@@ -5,6 +5,7 @@ package clients
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,15 @@ type Providers struct {
 	Egress egress.Policy
 	// FIPS selects the AWS FIPS endpoints.
 	FIPS bool
+
+	azureTokensOnce sync.Once
+	azureTokens     *azureTokenCache
+}
+
+// azureTokenCache is one cache per Providers: saving a credential and using it must see the same entries.
+func (p *Providers) azureTokenCache() *azureTokenCache {
+	p.azureTokensOnce.Do(func() { p.azureTokens = newAzureTokenCache(time.Now) })
+	return p.azureTokens
 }
 
 func (p *Providers) Aws(ctx context.Context, inputs models.AwsInputs) (service.AwsClient, error) {
@@ -32,5 +42,5 @@ func (p *Providers) Gcp(ctx context.Context, inputs models.GcpInputs) (service.G
 }
 
 func (p *Providers) Azure(ctx context.Context, inputs models.AzureInputs, kmsID *uuid.UUID) (service.AzureClient, error) {
-	return newAzureClient(p, inputs, kmsID), nil
+	return newAzureClient(p, inputs, kmsID)
 }
