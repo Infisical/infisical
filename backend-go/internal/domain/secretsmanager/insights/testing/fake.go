@@ -412,10 +412,15 @@ func (f *FakeStore) CountProjectIdentities(_ context.Context, orgID string) (int
 	return f.count(f.ProjectIdentities, orgID)
 }
 
-func (f *FakeStore) FindProjectWarnings(_ context.Context, orgID string, _ time.Time, offset, limit int) (models.ProjectWarnings, error) {
+func (f *FakeStore) FindProjectWarnings(_ context.Context, orgID string, _ time.Time, offset, limit int, onlyWithIssues bool) (models.ProjectWarnings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	all := f.Warnings[orgID]
+	var all []models.ProjectWarning
+	for _, w := range f.Warnings[orgID] {
+		if !onlyWithIssues || w.SeverityScore > 0 {
+			all = append(all, w)
+		}
+	}
 	out := models.ProjectWarnings{Projects: []models.ProjectWarning{}, TotalProjects: len(all)}
 	for i, w := range all {
 		if w.SeverityScore > 0 {

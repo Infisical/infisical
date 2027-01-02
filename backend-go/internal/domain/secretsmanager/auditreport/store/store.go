@@ -30,4 +30,9 @@ type Store interface {
 	CountInFlightByOrg(ctx context.Context, orgID string) (int, error)
 	Create(ctx context.Context, r *models.Report) (*models.Report, error)
 	Delete(ctx context.Context, id string) error
+
+	// MarkProcessing, MarkDelivered and MarkFailed record the generation worker's progress.
+	MarkProcessing(ctx context.Context, id string) error
+	MarkDelivered(ctx context.Context, id string, status models.Status, results []models.ResultEntry) error
+	MarkFailed(ctx context.Context, id, message string) error
 }

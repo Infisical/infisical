@@ -156,3 +156,31 @@ func (f *FakeStore) Delete(_ context.Context, id string) error {
 	delete(f.rows, id)
 	return nil
 }
+
+func (f *FakeStore) update(id string, change func(r *models.Report)) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok {
+		return nil
+	}
+	change(&r)
+	f.clock = f.clock.Add(time.Second)
+	r.UpdatedAt = f.clock
+	f.rows[id] = r
+	return nil
+}
+
+func (f *FakeStore) MarkProcessing(_ context.Context, id string) error {
+	return f.update(id, func(r *models.Report) { r.Status = models.StatusProcessing })
+}
+
+func (f *FakeStore) MarkDelivered(_ context.Context, id string, status models.Status, results []models.ResultEntry) error {
+	return f.update(id, func(r *models.Report) {
+		r.Status, r.ResultSummary, r.ErrorMessage = status, append([]models.ResultEntry{}, results...), nil
+	})
+}
+
+func (f *FakeStore) MarkFailed(_ context.Context, id, message string) error {
+	return f.update(id, func(r *models.Report) { r.Status, r.ErrorMessage = models.StatusFailed, &message })
+}

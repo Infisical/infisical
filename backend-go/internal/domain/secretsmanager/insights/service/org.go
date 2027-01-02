@@ -40,7 +40,7 @@ func (s *Service) projectWarningsChunk(ctx context.Context, orgID string, index 
 		TTL: orgCacheTTL,
 		Load: func(ctx context.Context) (projectWarningsChunk, error) {
 			staleBefore := s.deps.Now().AddDate(0, 0, -staleSecretThresholdDays)
-			found, err := s.deps.Store.FindProjectWarnings(ctx, orgID, staleBefore, index*projectWarningsChunkSize, projectWarningsChunkSize)
+			found, err := s.deps.Store.FindProjectWarnings(ctx, orgID, staleBefore, index*projectWarningsChunkSize, projectWarningsChunkSize, false)
 			if err != nil {
 				return projectWarningsChunk{}, err
 			}

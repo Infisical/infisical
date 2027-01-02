@@ -106,7 +106,7 @@ func TestPostgresStore_ProjectWarningsRankEveryProject(t *testing.T) {
 		seed.AddSecret(t, sc, insightstest.Secret{FolderID: sc.RootFolderID, Key: fmt.Sprintf("K%d", i), BlindIndex: "same", UpdatedAt: old})
 	}
 
-	got, err := s.FindProjectWarnings(ctx, clean.OrgID, time.Now().AddDate(0, 0, -90), 0, 10)
+	got, err := s.FindProjectWarnings(ctx, clean.OrgID, time.Now().AddDate(0, 0, -90), 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,10 @@ func TestPostgresStore_ProjectWarningsRankEveryProject(t *testing.T) {
 			t.Fatalf("untracked = %+v, want duplicates hidden and no score", p)
 		}
 	}
-	if page, err := s.FindProjectWarnings(ctx, clean.OrgID, time.Now(), 5, 10); err != nil || len(page.Projects) != 0 {
+	if issues, err := s.FindProjectWarnings(ctx, clean.OrgID, time.Now().AddDate(0, 0, -90), 0, 10, true); err != nil || len(issues.Projects) != 1 || issues.Projects[0].ProjectID != noisy.ProjectID {
+		t.Fatalf("onlyWithIssues = %+v, %v", issues, err)
+	}
+	if page, err := s.FindProjectWarnings(ctx, clean.OrgID, time.Now(), 5, 10, false); err != nil || len(page.Projects) != 0 {
 		t.Fatalf("past the end = %+v, %v", page, err)
 	}
 }

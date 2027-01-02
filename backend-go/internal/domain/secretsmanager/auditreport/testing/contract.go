@@ -35,6 +35,35 @@ func RunStoreContract(t *testing.T, s store.Store, newScope func(t *testing.T) S
 		}
 	})
 
+	t.Run("the worker's marks move a report through its states", func(t *testing.T) {
+		sc := newScope(t)
+		created, err := s.Create(ctx, models.NewProjectReport(sc.ProjectID, sc.UserID, configs, []string{"a@example.com"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MarkProcessing(ctx, created.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.FindByID(ctx, created.ID); got.Status != models.StatusProcessing {
+			t.Fatalf("after MarkProcessing = %+v", got)
+		}
+		if err := s.MarkFailed(ctx, created.ID, "boom"); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.FindByID(ctx, created.ID); got.Status != models.StatusFailed || got.ErrorMessage == nil || *got.ErrorMessage != "boom" {
+			t.Fatalf("after MarkFailed = %+v", got)
+		}
+		results := []models.ResultEntry{{Type: models.TypeStaleSecrets, RowCount: 3, Truncated: true}}
+		if err := s.MarkDelivered(ctx, created.ID, models.StatusPartial, results); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := s.FindByID(ctx, created.ID)
+		if got.Status != models.StatusPartial || got.ErrorMessage != nil || len(got.ResultSummary) != 1 ||
+			got.ResultSummary[0] != results[0] {
+			t.Fatalf("after MarkDelivered = %+v", got)
+		}
+	})
+
 	t.Run("org reports are separate from project reports", func(t *testing.T) {
 		sc := newScope(t)
 		orgConfigs := []models.Config{{Type: models.TypeOrgUsageSummary, Inputs: map[string]any{}}}

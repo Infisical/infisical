@@ -81,9 +81,9 @@ type countingStore struct {
 	warningCalls []string
 }
 
-func (c *countingStore) FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int) (models.ProjectWarnings, error) {
+func (c *countingStore) FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int, onlyWithIssues bool) (models.ProjectWarnings, error) {
 	c.warningCalls = append(c.warningCalls, fmt.Sprintf("%d+%d", offset, limit))
-	return c.FakeStore.FindProjectWarnings(ctx, orgID, staleBefore, offset, limit)
+	return c.FakeStore.FindProjectWarnings(ctx, orgID, staleBefore, offset, limit, onlyWithIssues)
 }
 
 type fixture struct {

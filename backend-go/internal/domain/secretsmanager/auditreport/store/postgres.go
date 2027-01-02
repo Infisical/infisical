@@ -198,3 +198,36 @@ func (p *postgres) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+func (p *postgres) MarkProcessing(ctx context.Context, id string) error {
+	if _, err := p.conn.Writer().Exec(ctx, `UPDATE audit_reports SET status = @status, "updatedAt" = NOW() WHERE id::text = @id`,
+		pgx.NamedArgs{"id": id, "status": string(models.StatusProcessing)}); err != nil {
+		return errutil.DatabaseErr("Failed to update audit report").WithErrf("auditreport.MarkProcessing(id=%s): %w", id, err)
+	}
+	return nil
+}
+
+func (p *postgres) MarkDelivered(ctx context.Context, id string, status models.Status, results []models.ResultEntry) error {
+	summary := make([]resultJSON, 0, len(results))
+	for _, r := range results {
+		summary = append(summary, resultJSON{Type: string(r.Type), RowCount: r.RowCount, Truncated: r.Truncated})
+	}
+	raw, err := json.Marshal(summary)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to update audit report").WithErrf("auditreport.MarkDelivered(id=%s): %w", id, err)
+	}
+	if _, err := p.conn.Writer().Exec(ctx, `UPDATE audit_reports
+		SET status = @status, "resultSummary" = @summary, "errorMessage" = NULL, "updatedAt" = NOW() WHERE id::text = @id`,
+		pgx.NamedArgs{"id": id, "status": string(status), "summary": raw}); err != nil {
+		return errutil.DatabaseErr("Failed to update audit report").WithErrf("auditreport.MarkDelivered(id=%s): %w", id, err)
+	}
+	return nil
+}
+
+func (p *postgres) MarkFailed(ctx context.Context, id, message string) error {
+	if _, err := p.conn.Writer().Exec(ctx, `UPDATE audit_reports SET status = @status, "errorMessage" = @message, "updatedAt" = NOW()
+		WHERE id::text = @id`, pgx.NamedArgs{"id": id, "status": string(models.StatusFailed), "message": message}); err != nil {
+		return errutil.DatabaseErr("Failed to update audit report").WithErrf("auditreport.MarkFailed(id=%s): %w", id, err)
+	}
+	return nil
+}

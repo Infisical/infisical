@@ -361,7 +361,7 @@ func (p *postgres) CountProjectIdentities(ctx context.Context, orgID string) (in
 		pgx.NamedArgs{"orgId": orgID, "scope": membershipScopeProject})
 }
 
-func (p *postgres) FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int) (models.ProjectWarnings, error) {
+func (p *postgres) FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int, onlyWithIssues bool) (models.ProjectWarnings, error) {
 	rows, err := p.read().Query(ctx, `WITH org_projects AS (
 			SELECT id, name, slug, "secretBlindIndexEnabled" FROM projects
 			WHERE "orgId"::text = @orgId AND "deleteAfter" IS NULL AND type = @type AND version = @version
@@ -414,12 +414,13 @@ func (p *postgres) FindProjectWarnings(ctx context.Context, orgID string, staleB
 			"duplicatedSecrets"::int, "failedRotations"::int, "failedSyncs"::int, "orphanedLeases"::int,
 			"severityScore"::int, (count(*) OVER ())::int, (count(*) FILTER (WHERE "severityScore" > 0) OVER ())::int
 		FROM scored
+		WHERE NOT @onlyWithIssues OR "severityScore" > 0
 		ORDER BY "severityScore" DESC, "projectName" ASC, "projectId" ASC
 		OFFSET @offset LIMIT @limit`, pgx.NamedArgs{
 		"orgId": orgID, "type": projectTypeSecretManager, "version": projectVersionV3, "staleBefore": staleBefore,
 		"rotationFailed": rotationStatusFailed, "syncFailed": syncStatusFailed, "leaseFailed": leaseStatusFailedDeletion,
 		"wRotation": weightFailedRotation, "wSync": weightFailedSync, "wLease": weightOrphanedLease,
-		"wDuplicate": weightDuplicatedSecret, "offset": offset, "limit": limit,
+		"wDuplicate": weightDuplicatedSecret, "offset": offset, "limit": limit, "onlyWithIssues": onlyWithIssues,
 	})
 	if err != nil {
 		return models.ProjectWarnings{}, errutil.DatabaseErr("Failed to find project warnings").WithErrf("insights.FindProjectWarnings: %w", err)

@@ -37,7 +37,9 @@ type Store interface {
 	CountActiveLeases(ctx context.Context, orgID string) (int, error)
 	CountProjectUsers(ctx context.Context, orgID string) (int, error)
 	CountProjectIdentities(ctx context.Context, orgID string) (int, error)
-	FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int) (models.ProjectWarnings, error)
+	// FindProjectWarnings ranks every live Secret Manager v3 project, most severe first; onlyWithIssues
+	// leaves out projects scoring zero.
+	FindProjectWarnings(ctx context.Context, orgID string, staleBefore time.Time, offset, limit int, onlyWithIssues bool) (models.ProjectWarnings, error)
 	FindSecretCreationsByWeek(ctx context.Context, orgID string, from, before time.Time) ([]models.WeekCount, error)
 	CountSecretCreations(ctx context.Context, orgID string, from time.Time) (int, error)
 
