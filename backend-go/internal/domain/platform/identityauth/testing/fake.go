@@ -110,3 +110,18 @@ func (f *FakeAWSStore) DeleteByIdentityID(_ context.Context, identityID string) 
 	delete(f.rows, id)
 	return models.RestoreAWSAuth(rec), nil
 }
+
+// Snapshot returns a func that puts the store back as it is now, for pgtx.NewInMemoryRunner.
+func (f *FakeAWSStore) Snapshot() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	saved := make(map[uuid.UUID]models.AWSAuthRecord, len(f.rows))
+	for id, rec := range f.rows {
+		saved[id] = rec
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.rows = saved
+	}
+}
