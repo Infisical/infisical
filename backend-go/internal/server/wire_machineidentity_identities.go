@@ -88,20 +88,74 @@ func customOrgRoles(roles []orgRole) []orgRole {
 	return custom
 }
 
+const identityLimitReachedMessage = "Failed to create identity due to identity limit reached. Upgrade plan to create more identities."
+
 // identitySeats applies the plan's identity limit.
-// TODO(port): organizations — count billable actors under its seat lock (lockAndCountBillableOrgActors).
 type identitySeats struct{ w *Wiring }
 
-func (s identitySeats) AssertRoom(ctx context.Context, orgID string) error {
-	return s.AssertRoomIn(ctx, nil, orgID)
+func (s identitySeats) license() *licenseservice.Service {
+	return Resolve[*licenseservice.Service](s.w, licenseServiceName)
 }
 
-func (s identitySeats) AssertRoomIn(ctx context.Context, _ *pgtx.Tx, orgID string) error {
-	plan := Resolve[*licenseservice.Service](s.w, licenseServiceName).GetPlan(ctx, orgID)
+func (s identitySeats) AssertRoom(ctx context.Context, orgID string) error {
+	plan := s.license().GetPlan(ctx, orgID)
 	if !plan.IsLimited(licensemodels.LimitIdentities) {
 		return nil
 	}
-	return errutil.NotImplemented("Creating an identity on a plan with an identity limit is not available yet")
+	usage, err := s.license().GetSeatUsage(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if plan.Exceeds(licensemodels.LimitIdentities, usage.IdentitiesUsed, 0) {
+		return errutil.BadRequest(identityLimitReachedMessage)
+	}
+	return nil
+}
+
+// AssertRoomIn counts under the billable-actor lock so two concurrent creates cannot both pass a full plan.
+// TODO(port): organizations — replace with its lockAndCountBillableOrgActors.
+func (s identitySeats) AssertRoomIn(ctx context.Context, tx *pgtx.Tx, orgID string) error {
+	plan := s.license().GetPlan(ctx, orgID)
+	if !plan.IsLimited(licensemodels.LimitIdentities) {
+		return nil
+	}
+	scope := s.license().SeatCountScope(orgID)
+	lockKey := "org-billable-actor-count:instance"
+	if scopedOrgID, ok := scope.OrgID(); ok {
+		rootOrgID, err := licenseOrgDirectory{db: s.w.Infra.DB}.FindRootOrgID(ctx, scopedOrgID)
+		if err != nil {
+			return err
+		}
+		if rootOrgID == "" {
+			return errutil.NotFound("Organization with ID '%s' not found", orgID)
+		}
+		scope = licensemodels.OrgUsage(rootOrgID)
+		lockKey = "org-billable-actor-count:" + rootOrgID
+	}
+	runner := pgtx.NewRunner(s.w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c })
+	var users, identities int
+	err := runner.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		if _, err := c.Writer().Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))`, pgx.NamedArgs{"key": lockKey}); err != nil {
+			return errutil.DatabaseErr("Lock billable actor count").WithErr(err)
+		}
+		err := c.Writer().QueryRow(ctx, billableScopesSQL+`
+			SELECT
+				(SELECT count(*) FROM counted_members WHERE kind = 'u') + (SELECT count(*) FROM projectless_users),
+				(SELECT count(*) FROM counted_members WHERE kind = 'i') + (SELECT count(*) FROM projectless_identities)`,
+			billableScopeArgs(scope)).Scan(&users, &identities)
+		if err != nil {
+			return errutil.DatabaseErr("Count billable org actors").WithErr(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	usage := licensemodels.SeatUsageFromBillableActors(users, identities)
+	if plan.Exceeds(licensemodels.LimitIdentities, usage.IdentitiesUsed, 0) {
+		return errutil.BadRequest(identityLimitReachedMessage)
+	}
+	return nil
 }
 
 func (s identitySeats) Sync(ctx context.Context, orgID string) {
