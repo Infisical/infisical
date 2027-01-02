@@ -65,6 +65,13 @@ func (o *Organization) UpgradePrivilegeSystem(initiatedByUsername string, at tim
 }
 
 // View is the organization row as the API returns it. It has no rules: decide on Organization.
+// Created is a root organization just inserted: its view plus the creation facts the view leaves out.
+type Created struct {
+	View
+	CreatedByUserID                   *uuid.UUID
+	OrgWideSecretValueTrackingEnabled bool
+}
+
 type View struct {
 	ID                                    uuid.UUID
 	Name                                  string

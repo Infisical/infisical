@@ -211,11 +211,20 @@ func (s *Service) DeleteOrganization(ctx context.Context, actor *auth.Identity, 
 	if err != nil {
 		return nil, ReplacementSession{}, err
 	}
-	if err := s.deps.DeletionEffects.CleanupOrganization(ctx, id); err != nil {
+	view, err := s.deleteOrganization(ctx, id)
+	if err != nil {
 		return nil, ReplacementSession{}, err
 	}
+	session, err := issue(ctx)
+	return view, session, err
+}
+
+func (s *Service) deleteOrganization(ctx context.Context, id uuid.UUID) (*models.View, error) {
+	if err := s.deps.DeletionEffects.CleanupOrganization(ctx, id); err != nil {
+		return nil, err
+	}
 	var view *models.View
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Store, tx *pgtx.Tx) error {
+	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Store, tx *pgtx.Tx) error {
 		var err error
 		view, err = st.Delete(ctx, id)
 		if err != nil {
@@ -226,9 +235,5 @@ func (s *Service) DeleteOrganization(ctx context.Context, actor *auth.Identity, 
 		}
 		return s.deps.DeletionEffects.OrganizationDeleted(ctx, tx, id, view.RootOrgID)
 	})
-	if err != nil {
-		return nil, ReplacementSession{}, err
-	}
-	session, err := issue(ctx)
-	return view, session, err
+	return view, err
 }
