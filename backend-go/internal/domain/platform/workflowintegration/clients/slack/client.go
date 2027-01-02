@@ -44,10 +44,7 @@ type Limits struct {
 	Retries int
 }
 
-type Refusal struct {
-	Failure       models.ChatPostFailure
-	ProviderError string
-}
+type Refusal = models.ChatPostRefusal
 
 type apiError struct {
 	failure    models.ChatPostFailure
@@ -227,13 +224,7 @@ func (c *Client) FindUserEmail(ctx context.Context, token, userID string, limits
 	return user.Profile.Email, refused
 }
 
-type Message struct {
-	Text        string
-	Blocks      []any
-	Attachments []any
-}
-
-func (m Message) write(form url.Values) error {
+func writeMessage(form url.Values, m models.SlackMessage) error {
 	form.Set("text", m.Text)
 	for key, value := range map[string][]any{"blocks": m.Blocks, "attachments": m.Attachments} {
 		if value != nil {
@@ -259,12 +250,12 @@ type PostedMessage struct {
 	MessageID string `json:"ts"`
 }
 
-func (c *Client) PostMessage(ctx context.Context, token, channelID, threadID string, message Message, limits *Limits) (PostedMessage, *Refusal) {
+func (c *Client) PostMessage(ctx context.Context, token, channelID, threadID string, message models.SlackMessage, limits *Limits) (PostedMessage, *Refusal) {
 	form := url.Values{"channel": {channelID}}
 	if threadID != "" {
 		form.Set("thread_ts", threadID)
 	}
-	if err := message.write(form); err != nil {
+	if err := writeMessage(form, message); err != nil {
 		return PostedMessage{}, refusal(err)
 	}
 	var posted PostedMessage
@@ -277,9 +268,9 @@ func (c *Client) PostMessage(ctx context.Context, token, channelID, threadID str
 	return posted, nil
 }
 
-func (c *Client) UpdateMessage(ctx context.Context, token, channelID, messageID string, message Message, limits *Limits) *Refusal {
+func (c *Client) UpdateMessage(ctx context.Context, token, channelID, messageID string, message models.SlackMessage, limits *Limits) *Refusal {
 	form := url.Values{"channel": {channelID}, "ts": {messageID}}
-	if err := message.write(form); err != nil {
+	if err := writeMessage(form, message); err != nil {
 		return refusal(err)
 	}
 	return refusal(c.call(ctx, "chat.update", token, form, nil, limits))
