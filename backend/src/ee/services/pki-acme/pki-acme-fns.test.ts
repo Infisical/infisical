@@ -1,4 +1,18 @@
-import { validateDnsIdentifier } from "./pki-acme-fns";
+import { toCrlfPem, validateDnsIdentifier } from "./pki-acme-fns";
+
+describe("toCrlfPem", () => {
+  test("uses CRLF for every line, not just the first", () => {
+    const pem = "-----BEGIN CERTIFICATE-----\nMIIB\nMIIB\n-----END CERTIFICATE-----";
+
+    expect(toCrlfPem(pem)).toBe(
+      "-----BEGIN CERTIFICATE-----\r\nMIIB\r\nMIIB\r\n-----END CERTIFICATE-----"
+    );
+  });
+
+  test("does not add a second CR to lines that already end in CRLF", () => {
+    expect(toCrlfPem("a\r\nb\r\n")).toBe("a\r\nb");
+  });
+});
 
 describe("validateDnsIdentifier", () => {
   test("accepts standard domain names", () => {
