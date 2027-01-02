@@ -107,8 +107,6 @@ type signerPath struct {
 	SignerID string `path:"signerId" validate:"uuid"`
 }
 
-func (p signerPath) id() uuid.UUID { return uuid.MustParse(p.SignerID) }
-
 type listReq struct {
 	ProjectID      *string `query:"projectId"`
 	Offset         int     `query:"offset" default:"0" validate:"min=0"`
@@ -131,8 +129,8 @@ type permissionsRes struct {
 }
 
 type updateReq struct {
-	signerPath
-	Body struct {
+	SignerID string `path:"signerId" validate:"uuid"`
+	Body     struct {
 		Name                       *string         `json:"name"`
 		Description                json.RawMessage `json:"description"`
 		CertificateRenewBeforeDays json.RawMessage `json:"certificateRenewBeforeDays"`
@@ -140,17 +138,17 @@ type updateReq struct {
 }
 
 type statusReq struct {
-	signerPath
-	Body struct {
+	SignerID string `path:"signerId" validate:"uuid"`
+	Body     struct {
 		Status string `json:"status" validate:"required,oneof=active disabled" enum:"active,disabled"`
 	}
 }
 
 type operationsReq struct {
-	signerPath
-	Offset int     `query:"offset" default:"0" validate:"min=0"`
-	Limit  int     `query:"limit" default:"20" validate:"min=1,max=100"`
-	Status *string `query:"status" enum:"pending,success,failed,denied" validate:"omitempty,oneof=pending success failed denied"`
+	SignerID string  `path:"signerId" validate:"uuid"`
+	Offset   int     `query:"offset" default:"0" validate:"min=0"`
+	Limit    int     `query:"limit" default:"20" validate:"min=1,max=100"`
+	Status   *string `query:"status" enum:"pending,success,failed,denied" validate:"omitempty,oneof=pending success failed denied"`
 }
 
 type operationsRes struct {
@@ -159,7 +157,7 @@ type operationsRes struct {
 }
 
 type operationReq struct {
-	signerPath
+	SignerID    string `path:"signerId" validate:"uuid"`
 	OperationID string `path:"operationId" validate:"uuid"`
 }
 
@@ -217,7 +215,7 @@ func (h *Handler) registerLifecycle(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			overview, err := h.svc.Get(ctx, actor, req.id())
+			overview, err := h.svc.Get(ctx, actor, uuid.MustParse(req.SignerID))
 			if err != nil {
 				return nil, err
 			}
@@ -236,7 +234,7 @@ func (h *Handler) registerLifecycle(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			perm, err := h.svc.Permissions(ctx, actor, req.id())
+			perm, err := h.svc.Permissions(ctx, actor, uuid.MustParse(req.SignerID))
 			if err != nil {
 				return nil, err
 			}
@@ -263,7 +261,7 @@ func (h *Handler) registerLifecycle(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			signer, err := h.svc.Update(ctx, actor, req.id(), change)
+			signer, err := h.svc.Update(ctx, actor, uuid.MustParse(req.SignerID), change)
 			if err != nil {
 				return nil, err
 			}
@@ -284,9 +282,9 @@ func (h *Handler) registerLifecycle(r *route.Router) {
 			disable := req.Body.Status == "disabled"
 			var signer *models.Signer
 			if disable {
-				signer, err = h.svc.Disable(ctx, actor, req.id())
+				signer, err = h.svc.Disable(ctx, actor, uuid.MustParse(req.SignerID))
 			} else {
-				signer, err = h.svc.Enable(ctx, actor, req.id())
+				signer, err = h.svc.Enable(ctx, actor, uuid.MustParse(req.SignerID))
 			}
 			if err != nil {
 				return nil, err
@@ -315,7 +313,7 @@ func (h *Handler) registerOperations(r *route.Router) {
 				status := models.OperationStatus(*req.Status)
 				q.Status = &status
 			}
-			signer, ops, total, err := h.svc.ListOperations(ctx, actor, req.id(), q)
+			signer, ops, total, err := h.svc.ListOperations(ctx, actor, uuid.MustParse(req.SignerID), q)
 			if err != nil {
 				return nil, err
 			}
@@ -339,7 +337,7 @@ func (h *Handler) registerOperations(r *route.Router) {
 				return nil, err
 			}
 			operationID := uuid.MustParse(req.OperationID)
-			signer, op, err := h.svc.GetOperation(ctx, actor, req.id(), operationID)
+			signer, op, err := h.svc.GetOperation(ctx, actor, uuid.MustParse(req.SignerID), operationID)
 			if err != nil {
 				return nil, err
 			}

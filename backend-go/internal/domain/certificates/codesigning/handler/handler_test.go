@@ -1,0 +1,207 @@
+package handler_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/infisical/api/internal/domain/certificates/codesigning/handler"
+	"github.com/infisical/api/internal/domain/certificates/codesigning/models"
+	"github.com/infisical/api/internal/domain/certificates/codesigning/service"
+	codesigningtest "github.com/infisical/api/internal/domain/certificates/codesigning/testing"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx"
+	"github.com/infisical/api/internal/platform/httpx/route"
+)
+
+type adminAccess struct{}
+
+func (adminAccess) SignerAccess(context.Context, *auth.Identity, string, uuid.UUID) (models.Access, error) {
+	return models.Access{SignerMember: true, ProjectMember: true, Grants: []models.Grant{{Slug: "admin"}}}, nil
+}
+
+func (adminAccess) ProjectSigners(context.Context, *auth.Identity, string) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+type freeLock struct{}
+
+func (freeLock) LockSigner(context.Context, uuid.UUID) (func(context.Context), bool, error) {
+	return func(context.Context) {}, true, nil
+}
+
+type fixedProject struct{ id string }
+
+func (p fixedProject) Resolve(_ context.Context, _ *auth.Identity, explicit, _ string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	return p.id, nil
+}
+
+type auditRecorder struct{ events []handler.AuditEvent }
+
+func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event handler.AuditEvent) error {
+	a.events = append(a.events, event)
+	return nil
+}
+
+type harness struct {
+	mux    http.Handler
+	audit  *auditRecorder
+	store  *codesigningtest.FakeStore
+	signer models.Record
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	org := uuid.New()
+	h := &harness{audit: &auditRecorder{}, store: codesigningtest.NewFakeStore()}
+	ttl, renew := 365, 14
+	h.signer = h.store.SeedSigner(models.Record{
+		ID: uuid.New(), ProjectID: "project-1", Name: "release-signer", Status: models.StatusActive, OwnerOrgID: org,
+		KeyAlgorithm: "RSA_2048", CertificateTTLDays: &ttl, CertificateRenewBeforeDays: &renew,
+		CreatedAt: time.Now().Add(-time.Hour), UpdatedAt: time.Now().Add(-time.Hour),
+	})
+	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
+		Store: h.store, Permission: adminAccess{}, Locker: freeLock{},
+	})
+	actor := &auth.Identity{ActorID: uuid.New(), OrgID: org, Actor: auth.ActorTypeUser}
+	ew := httpx.NewErrorWriter(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	mux := chi.NewRouter()
+	r := route.NewRouter(mux, &route.Hooks{
+		WriteError: ew.Write,
+		Auth: func(route.AuthSpec) func(http.Handler) http.Handler {
+			return func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					next.ServeHTTP(w, req.WithContext(auth.WithIdentity(req.Context(), actor)))
+				})
+			}
+		},
+	}, nil)
+	r.Route("/api/v1/cert-manager/signers", handler.New(svc, fixedProject{"project-1"}, h.audit).Register)
+	h.mux = mux
+	return h
+}
+
+func (h *harness) do(t *testing.T, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, "/api/v1/cert-manager/signers"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.mux.ServeHTTP(rec, req)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+	return rec.Code, out
+}
+
+func TestListSigners(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodGet, "/?limit=10", "")
+	require.Equal(t, http.StatusOK, code)
+	require.EqualValues(t, 1, body["totalCount"])
+	signer := body["signers"].([]any)[0].(map[string]any)
+	require.Equal(t, "release-signer", signer["name"])
+	require.Contains(t, signer, "description")
+	require.Nil(t, signer["description"])
+	require.Equal(t, false, signer["hasOpenCertificateRequest"])
+	require.Equal(t, handler.AuditListSigners, h.audit.events[0].Type)
+	require.Equal(t, 10, h.audit.events[0].Limit)
+
+	code, _ = h.do(t, http.MethodGet, "/?limit=101", "")
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+}
+
+func TestGetSigner(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodGet, "/"+h.signer.ID.String(), "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "release-signer", body["name"])
+	require.Contains(t, body, "certificateRequest")
+	require.Contains(t, body, "revocation")
+
+	code, body = h.do(t, http.MethodGet, "/"+uuid.NewString(), "")
+	require.Equal(t, http.StatusNotFound, code)
+	require.Equal(t, "NotFound", body["error"])
+
+	code, _ = h.do(t, http.MethodGet, "/not-a-uuid", "")
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+}
+
+func TestSignerPermissions(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/permissions", "")
+	require.Equal(t, http.StatusOK, code)
+	data := body["data"].(map[string]any)
+	require.NotEmpty(t, data["permissions"])
+	require.NotNil(t, data["memberships"])
+}
+
+func TestUpdateSigner(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodPatch, "/"+h.signer.ID.String(), `{"name":"renamed","description":null}`)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "renamed", body["name"])
+	require.Equal(t, handler.AuditUpdateSigner, h.audit.events[0].Type)
+
+	for _, bad := range []string{`{"name":"Not A Slug"}`, `{"certificateRenewBeforeDays":31}`, `{"certificateRenewBeforeDays":1.5}`, `{"description":5}`} {
+		code, body = h.do(t, http.MethodPatch, "/"+h.signer.ID.String(), bad)
+		require.Equal(t, http.StatusUnprocessableEntity, code, bad)
+		require.Equal(t, "ValidationFailure", body["error"])
+	}
+	s, err := h.store.FindByID(t.Context(), h.signer.ID)
+	require.NoError(t, err)
+	require.Equal(t, "renamed", s.Name())
+	require.Equal(t, 14, *s.Record().CertificateRenewBeforeDays)
+}
+
+func TestUpdateSignerStatus(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodPatch, "/"+h.signer.ID.String()+"/status", `{"status":"disabled"}`)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "disabled", body["status"])
+	require.Equal(t, handler.AuditDisableSigner, h.audit.events[0].Type)
+
+	code, _ = h.do(t, http.MethodPatch, "/"+h.signer.ID.String()+"/status", `{"status":"revoked"}`)
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+}
+
+func TestSigningOperations(t *testing.T) {
+	h := newHarness(t)
+	op := h.store.SeedOperation(models.Operation{
+		ID: uuid.New(), SignerID: h.signer.ID, ProjectID: "project-1", Status: models.OperationSuccess,
+		SigningAlgorithm: "RSA_PKCS1_SHA256", DataHash: "abc", ActorType: "user", ActorID: uuid.New(), CreatedAt: time.Now(),
+	})
+	code, body := h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/operations?status=success", "")
+	require.Equal(t, http.StatusOK, code)
+	require.EqualValues(t, 1, body["totalCount"])
+	first := body["operations"].([]any)[0].(map[string]any)
+	require.Contains(t, first, "actorMembershipId")
+
+	code, body = h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/operations/"+op.ID.String(), "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "release-signer", body["signerName"])
+
+	code, _ = h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/operations?status=bogus", "")
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+}
+
+func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodPost, "/"+h.signer.ID.String()+"/sign", `{}`)
+	require.Equal(t, http.StatusNotImplemented, code)
+	require.Equal(t, errutil.NotImplemented("x").Name, body["error"])
+	code, _ = h.do(t, http.MethodGet, "/activity-trend", "")
+	require.Equal(t, http.StatusNotImplemented, code)
+}
