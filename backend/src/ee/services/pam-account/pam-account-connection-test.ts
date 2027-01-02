@@ -4,8 +4,10 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 
 import {
   AWS_STS_MIN_DURATION_SECONDS,
+  buildAwsSessionAttribution,
   generateAwsIamSessionCredentials,
-  generateRdsAuthToken
+  generateRdsAuthToken,
+  isAwsSessionAttributionEnabled
 } from "../pam-session/aws-iam/aws-iam-federation";
 import { AZURE_SCOPES, getAzureAccessToken } from "../pam-session/azure/azure-federation";
 import { mintGcpAccessToken } from "../pam-session/gcp/gcp-federation";
@@ -474,13 +476,23 @@ type CloudConnectionValidator = (params: {
   instanceConfigService: TInstanceConfigService;
 }) => Promise<void>;
 
+const AWS_CONNECTION_TEST_SESSION_NAME = "infisical-pam-connection-test";
+
 export const CLOUD_CONNECTION_VALIDATORS: Partial<Record<PamAccountType, CloudConnectionValidator>> = {
   [PamAccountType.AwsIam]: async ({ connectionDetails, orgId }) => {
     await generateAwsIamSessionCredentials({
       roleArn: connectionDetails.roleArn as string,
       externalId: orgId,
-      roleSessionName: "infisical-pam-connection-test",
-      sessionDuration: AWS_STS_MIN_DURATION_SECONDS
+      roleSessionName: AWS_CONNECTION_TEST_SESSION_NAME,
+      sessionDuration: AWS_STS_MIN_DURATION_SECONDS,
+      attribution: isAwsSessionAttributionEnabled(connectionDetails)
+        ? buildAwsSessionAttribution({
+            federatedUsername: AWS_CONNECTION_TEST_SESSION_NAME,
+            sessionId: AWS_CONNECTION_TEST_SESSION_NAME,
+            actorType: "identity",
+            actorId: AWS_CONNECTION_TEST_SESSION_NAME
+          })
+        : undefined
     });
   },
   [PamAccountType.AzureCli]: async ({ connectionDetails, credentials }) => {

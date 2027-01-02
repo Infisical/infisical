@@ -40,23 +40,38 @@ const assumeRole = async ({
   roleArn,
   externalId,
   roleSessionName,
-  sessionDuration = AWS_STS_MIN_DURATION_SECONDS
+  sessionDuration = AWS_STS_MIN_DURATION_SECONDS,
+  attribution
 }: {
   roleArn: string;
   externalId: string;
   roleSessionName: string;
   sessionDuration?: number;
+  attribution?: TAwsSessionAttribution;
 }): Promise<Credentials> => {
   const stsClient = createStsClient();
 
-  const result = await stsClient.send(
-    new AssumeRoleCommand({
-      RoleArn: roleArn,
-      RoleSessionName: roleSessionName,
-      DurationSeconds: sessionDuration,
-      ExternalId: externalId
-    })
-  );
+  let result;
+  try {
+    result = await stsClient.send(
+      new AssumeRoleCommand({
+        RoleArn: roleArn,
+        RoleSessionName: roleSessionName,
+        DurationSeconds: sessionDuration,
+        ExternalId: externalId,
+        SourceIdentity: attribution?.sourceIdentity,
+        Tags: attribution?.tags
+      })
+    );
+  } catch (err) {
+    // STS reports a missing sts:SetSourceIdentity or sts:TagSession as a refusal of sts:AssumeRole
+    if (attribution && (err as { name?: string })?.name === "AccessDenied") {
+      throw new BadRequestError({
+        message: `${(err as Error).message}. This account identifies the person in AWS, so the role's trust policy must also allow the sts:SetSourceIdentity and sts:TagSession actions.`
+      });
+    }
+    throw err;
+  }
 
   if (!result.Credentials) {
     throw new BadRequestError({
@@ -75,6 +90,41 @@ export const toAwsRoleSessionName = (federatedUsername: string): string => {
   return roleSessionName.length < 2 ? `${roleSessionName}${alphaNumericNanoId(8)}` : roleSessionName;
 };
 
+export type TAwsSessionAttribution = {
+  sourceIdentity: string;
+  tags: { Key: string; Value: string }[];
+};
+
+export enum AwsSessionTag {
+  SessionId = "InfisicalSessionId",
+  ActorType = "InfisicalActorType",
+  ActorId = "InfisicalActorId"
+}
+
+export const isAwsSessionAttributionEnabled = (connectionDetails: Record<string, unknown>) =>
+  connectionDetails.sessionAttribution === true;
+
+// The source identity is on every CloudTrail event of the session and of any role assumed from it; the
+// tags are on the AssumeRole event and readable in IAM conditions as aws:PrincipalTag
+export const buildAwsSessionAttribution = ({
+  federatedUsername,
+  sessionId,
+  actorType,
+  actorId
+}: {
+  federatedUsername: string;
+  sessionId: string;
+  actorType: "user" | "identity";
+  actorId: string;
+}): TAwsSessionAttribution => ({
+  sourceIdentity: toAwsRoleSessionName(federatedUsername),
+  tags: [
+    { Key: AwsSessionTag.SessionId, Value: sessionId },
+    { Key: AwsSessionTag.ActorType, Value: actorType },
+    { Key: AwsSessionTag.ActorId, Value: actorId }
+  ]
+});
+
 export type TAwsIamSessionCredentials = {
   accessKeyId: string;
   secretAccessKey: string;
@@ -86,18 +136,21 @@ export const generateAwsIamSessionCredentials = async ({
   roleArn,
   externalId,
   roleSessionName,
-  sessionDuration
+  sessionDuration,
+  attribution
 }: {
   roleArn: string;
   externalId: string;
   roleSessionName: string;
   sessionDuration: number;
+  attribution?: TAwsSessionAttribution;
 }): Promise<TAwsIamSessionCredentials> => {
   const credentials = await assumeRole({
     roleArn,
     externalId,
     roleSessionName,
-    sessionDuration
+    sessionDuration,
+    attribution
   });
 
   const { AccessKeyId, SecretAccessKey, SessionToken, Expiration } = credentials;

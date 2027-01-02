@@ -94,13 +94,55 @@ func requireRefusedConnectionTest(t *testing.T, e *cloudEnv, status int, body []
 }
 
 // awsRole seeds a role in a customer account that trusts the instance's credential with the external ID.
-func awsRole(t *testing.T, tn *harness.Tenant, externalID string) string {
+// Extra actions, such as sts:TagSession, are allowed beside sts:AssumeRole.
+func awsRole(t *testing.T, tn *harness.Tenant, externalID string, extraActions ...string) string {
 	t.Helper()
 	customer := "AKIA" + strings.ToUpper(id.Short()+id.Short())
 	cp := aws.Open(t, fixture.FakenetAdmin(t, tn), customer)
 	name := "pam-" + id.Short()
-	cp.Seed(t, aws.SeedRole(customer, name, aws.TrustPolicy(aws.AccountID(pamAWSKey), externalID)))
+	cp.Seed(t, aws.SeedRole(customer, name, aws.TrustPolicy(aws.AccountID(pamAWSKey), externalID, extraActions...)))
 	return aws.RoleArn(customer, name)
+}
+
+// newDirectAwsEnv is an AWS IAM template with no gateway, so a CLI session gets the role's credentials directly.
+func newDirectAwsEnv(t *testing.T, h *harness.Stack) *cloudEnv {
+	t.Helper()
+	tn := h.NewTenant(t)
+	name := "template-" + id.Short()
+	res, err := tn.Admin.API.CreatePamAccountTemplateWithBodyWithResponse(t.Context(), "application/json",
+		pam.JSONBody(t, map[string]any{"name": name, "type": "aws-iam", "policies": map[string]any{}}))
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "creating a template returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return &cloudEnv{
+		tn:     tn,
+		folder: pam.NewFolder(t, tn),
+		tmpl:   pam.Template{ID: res.JSON200.Template.Id, Name: name},
+		routes: routesByType["aws-iam"],
+	}
+}
+
+// launchAwsSession opens a CLI session on the account and returns its ID.
+func launchAwsSession(t *testing.T, e *cloudEnv, body []byte) string {
+	t.Helper()
+	var created struct {
+		Account struct {
+			Name string `json:"name"`
+		} `json:"account"`
+	}
+	require.NoError(t, json.Unmarshal(body, &created))
+	res, err := e.tn.Admin.API.PamAccountAccessWithBodyWithResponse(t.Context(), "application/json",
+		pam.JSONBody(t, map[string]any{"path": e.folder.Name + "/" + created.Account.Name}))
+	require.NoError(t, err)
+	pam.RequireStatus(t, http.StatusOK, res)
+	return res.JSON200.SessionId
+}
+
+// pamSTS watches the role assumptions the instance's PAM credential makes.
+func pamSTS(t *testing.T, tn *harness.Tenant) *fakenet.Events {
+	t.Helper()
+	admin := fixture.FakenetAdmin(t, tn)
+	fakenet.Track(t, admin, aws.STS.Host(), pamAWSKey)
+	return fakenet.OpenEvents(admin, aws.STS.Host(), pamAWSKey)
 }
 
 func TestPamAccountTypes_AwsIam(t *testing.T) {
@@ -129,6 +171,56 @@ func TestPamAccountTypes_AwsIam(t *testing.T) {
 
 		// Assert
 		requireRefusedConnectionTest(t, e, status, body, "is not authorized to perform: sts:AssumeRole on resource: "+roleArn)
+	})
+
+	t.Run("should set the person as the source identity and tag the AWS session with the session that opened it", func(t *testing.T) {
+		// Setup
+		e := newDirectAwsEnv(t, h)
+		roleArn := awsRole(t, e.tn, e.tn.OrgID.String(), "sts:SetSourceIdentity", "sts:TagSession")
+		_, status, body := e.create(t, map[string]any{"roleArn": roleArn, "sessionAttribution": true}, map[string]any{})
+		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
+		sts := pamSTS(t, e.tn)
+
+		// Action
+		sessionID := launchAwsSession(t, e, body)
+
+		// Assert
+		require.Equal(t, e.tn.Admin.Email, pam.GetSession(t, e.tn.Admin.API, uuid.MustParse(sessionID)).ActorEmail)
+		sts.ExpectEvent(t, func(a aws.RoleAssumed) bool {
+			return a.RoleArn == roleArn && a.SourceIdentity == e.tn.Admin.Email &&
+				a.Tags["InfisicalSessionId"] == sessionID &&
+				a.Tags["InfisicalActorType"] == "user" &&
+				a.Tags["InfisicalActorId"] == e.tn.Admin.ID.String()
+		})
+	})
+
+	t.Run("should send no source identity or tags when the account does not identify the person", func(t *testing.T) {
+		// Setup
+		e := newDirectAwsEnv(t, h)
+		roleArn := awsRole(t, e.tn, e.tn.OrgID.String())
+		_, status, body := e.create(t, map[string]any{"roleArn": roleArn}, map[string]any{})
+		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
+		sts := pamSTS(t, e.tn)
+
+		// Action
+		launchAwsSession(t, e, body)
+
+		// Assert
+		sts.ExpectEvent(t, func(a aws.RoleAssumed) bool {
+			return a.RoleArn == roleArn && a.RoleSessionName == e.tn.Admin.Email && a.SourceIdentity == "" && len(a.Tags) == 0
+		})
+	})
+
+	t.Run("should refuse an account that identifies the person when the role does not allow a source identity and tags", func(t *testing.T) {
+		// Setup
+		e := newCloudEnv(t, h, "aws-iam")
+		roleArn := awsRole(t, e.tn, e.tn.OrgID.String())
+
+		// Action
+		_, status, body := e.create(t, map[string]any{"roleArn": roleArn, "sessionAttribution": true}, map[string]any{})
+
+		// Assert
+		requireRefusedConnectionTest(t, e, status, body, "must also allow the sts:SetSourceIdentity and sts:TagSession actions")
 	})
 
 	t.Run("should update the role and delete the account through its type's routes", func(t *testing.T) {

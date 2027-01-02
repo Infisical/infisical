@@ -39,7 +39,11 @@ Each account assumes one IAM role. The role's trust policy lets Infisical assume
         "Principal": {
           "AWS": "arn:aws:iam::<infisical-aws-account-id>:root"
         },
-        "Action": "sts:AssumeRole",
+        "Action": [
+          "sts:AssumeRole",
+          "sts:SetSourceIdentity",
+          "sts:TagSession"
+        ],
         "Condition": {
           "StringEquals": {
             "sts:ExternalId": "<your-infisical-organization-id>"
@@ -57,6 +61,8 @@ Each account assumes one IAM role. The role's trust policy lets Infisical assume
     | Infisical Cloud (EU) | `345594589636` |
     | Dedicated instance | Ask Infisical support for your instance's account ID |
     | Self-hosted | The AWS account your Infisical instance runs in |
+
+    The `sts:SetSourceIdentity` and `sts:TagSession` actions let Infisical [identify the person in AWS](#track-activity-in-aws). If you don't plan to turn that on, you can leave them out.
   </Step>
   <Step>
     Attach permission policies to the role. People who access the account get exactly these permissions in AWS.
@@ -74,6 +80,9 @@ Each account assumes one IAM role. The role's trust policy lets Infisical assume
   </Step>
   <Step>
     Enter a **Name** for the account and the **Role ARN** of the role you created, such as `arn:aws:iam::123456789012:role/infisical-pam-readonly`.
+  </Step>
+  <Step>
+    To record who made each call in AWS CloudTrail, turn on **Identify the Person in AWS**.
   </Step>
   <Step>
     Select **Create**.
@@ -139,6 +148,23 @@ infisical pam access <folder>/<account>
 
 ## Track activity in AWS
 
-Infisical names each STS session after the email of the person who launched it, or after the name of the [machine identity](/documentation/platform/identities/machine-identities). In [AWS CloudTrail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html), the session name shows who made each call.
+[AWS CloudTrail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html) records each call a session makes. Infisical names each STS session after the email of the person who launched it, or after the name of the [machine identity](/documentation/platform/identities/machine-identities), so the session name in the role's ARN shows who made the call.
+
+To also record the person in fields that AWS keeps for that purpose, turn on **Identify the Person in AWS** on the account. Infisical then sets the following on each STS session:
+
+| Set on the session | Value | Where it appears in CloudTrail |
+|---|---|---|
+| [Source identity](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_monitor.html) | The person's email, or the machine identity's name | `userIdentity.sessionContext.sourceIdentity` on every call the session makes, and on calls from any role the session assumes |
+| `InfisicalSessionId` tag | The ID of the Infisical session | `requestParameters.tags` on the `AssumeRole` event |
+| `InfisicalActorType` tag | `user` or `identity` | `requestParameters.tags` on the `AssumeRole` event |
+| `InfisicalActorId` tag | The ID of the user or machine identity | `requestParameters.tags` on the `AssumeRole` event |
+
+To find the calls of one Infisical session, look up its `AssumeRole` event by the `InfisicalSessionId` tag, then filter CloudTrail by the access key ID in that event's `responseElements.credentials.accessKeyId`. Through a Gateway, a session that outlasts its credentials has one `AssumeRole` event for each set of credentials.
+
+You can also use the tags in IAM policies as [`aws:PrincipalTag` condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html), such as to allow an action only for sessions that machine identities launch.
+
+<Note>
+  The role's trust policy must allow the `sts:SetSourceIdentity` and `sts:TagSession` actions, as the policy in [Create an IAM role](#create-an-iam-role) does. If it doesn't, AWS refuses to let Infisical assume the role, and Infisical doesn't save the setting. On a self-hosted instance, the AWS credentials that Infisical uses need permission for the same two actions.
+</Note>
 
 Through a Gateway, Infisical also keeps a [session recording](/documentation/platform/pam/sessions/session-recording) of each request.

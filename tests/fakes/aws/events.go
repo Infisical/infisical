@@ -67,10 +67,14 @@ func (AccessKeyCreated) EventName() string { return "aws.access-key-created" }
 func (AccessKeyDeleted) EventName() string { return "aws.access-key-deleted" }
 
 // RoleAssumed is an AssumeRole STS granted, published on the caller's scope with the
-// external ID the caller sent, which is what the role's trust policy checked.
+// external ID the caller sent, which is what the role's trust policy checked, and the
+// session name, source identity and session tags, which are what CloudTrail records.
 type RoleAssumed struct {
-	RoleArn    string `json:"roleArn"`
-	ExternalID string `json:"externalId"`
+	RoleArn         string            `json:"roleArn"`
+	ExternalID      string            `json:"externalId"`
+	RoleSessionName string            `json:"roleSessionName"`
+	SourceIdentity  string            `json:"sourceIdentity"`
+	Tags            map[string]string `json:"tags"`
 }
 
 func (RoleAssumed) EventName() string { return "aws.role-assumed" }

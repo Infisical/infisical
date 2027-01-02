@@ -18,6 +18,7 @@ import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
+import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
@@ -80,10 +81,12 @@ import {
 import {
   AWS_STS_MIN_DURATION_SECONDS,
   AWS_STS_ROLE_CHAINING_MAX_DURATION_SECONDS,
+  buildAwsSessionAttribution,
   exchangeCredentialsForConsoleUrl,
   extractAwsAccountIdFromArn,
   generateAwsIamSessionCredentials,
   generateRdsAuthToken,
+  isAwsSessionAttributionEnabled,
   toAwsRoleSessionName
 } from "./aws-iam/aws-iam-federation";
 import { getAzureAccessTokens } from "./azure/azure-federation";
@@ -334,7 +337,15 @@ export const pamSessionServiceFactory = ({
         sessionDuration: Math.max(
           AWS_STS_MIN_DURATION_SECONDS,
           Math.min(remainingSeconds, AWS_STS_ROLE_CHAINING_MAX_DURATION_SECONDS)
-        )
+        ),
+        attribution: isAwsSessionAttributionEnabled(connectionDetails)
+          ? buildAwsSessionAttribution({
+              federatedUsername: session.actorEmail || session.actorName,
+              sessionId: session.id,
+              actorType: session.userId ? "user" : "identity",
+              actorId: (session.userId ?? session.identityId) as string
+            })
+          : undefined
       });
       credentials.accessKeyId = stsCredentials.accessKeyId;
       credentials.secretAccessKey = stsCredentials.secretAccessKey;
@@ -778,6 +789,7 @@ export const pamSessionServiceFactory = ({
 
       // Machine identities have no email; fall back to the identity name for STS attribution.
       const federatedUsername = actorEmail || actorName;
+      const sessionId = crypto.nativeCrypto.randomUUID();
 
       const stsCredentials = await generateAwsIamSessionCredentials({
         roleArn,
@@ -785,7 +797,15 @@ export const pamSessionServiceFactory = ({
         // STS External ID so the customer's role trust policy scopes assumption to this Infisical org.
         externalId: actor.org.id,
         roleSessionName: toAwsRoleSessionName(federatedUsername),
-        sessionDuration: stsDurationSeconds
+        sessionDuration: stsDurationSeconds,
+        attribution: isAwsSessionAttributionEnabled(rawConnectionDetails)
+          ? buildAwsSessionAttribution({
+              federatedUsername,
+              sessionId,
+              actorType: isUserActor ? "user" : "identity",
+              actorId: actor.principal.id
+            })
+          : undefined
       });
 
       const { expiresAt } = stsCredentials;
@@ -826,6 +846,8 @@ export const pamSessionServiceFactory = ({
 
         return pamSessionDAL.create(
           {
+            // @ts-expect-error id is set up front because the AWS session is already tagged with it
+            id: sessionId,
             status: PamSessionStatus.Active,
             accessMethod,
             expiresAt,
