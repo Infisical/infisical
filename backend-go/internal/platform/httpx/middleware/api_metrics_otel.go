@@ -61,7 +61,7 @@ func FastifyRoute(pattern string) string {
 	return chiParam.ReplaceAllString(pattern, ":$1")
 }
 
-func (o *OTelRequestRecorder) RecordRequest(ctx context.Context, m RequestMetric) {
+func (o *OTelRequestRecorder) RecordRequest(ctx context.Context, m *RequestMetric) {
 	route := FastifyRoute(m.Route)
 	coreRoute := route
 	if coreRoute == "" {

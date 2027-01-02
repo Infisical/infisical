@@ -1,6 +1,7 @@
 package middlewares
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,7 +12,7 @@ import (
 )
 
 func serve(handler http.Handler, method, target string, headers map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, nil)
+	req := httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody)
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}
@@ -194,13 +195,13 @@ func TestNotFound_Body(t *testing.T) {
 	require.JSONEq(t, `{"reqId":"","statusCode":404,"message":"Route POST:/api/v9/nope?x=1 not found","error":"Not Found","documentationUrl":"https://infisical.com/docs/api-reference"}`, rec.Body.String())
 }
 
-func realIPOf(t *testing.T, trusted string, remoteAddr string, headers map[string]string) string {
+func realIPOf(t *testing.T, trusted, remoteAddr string, headers map[string]string) string {
 	t.Helper()
 	prefixes, err := ParseTrustedProxies(trusted)
 	require.NoError(t, err)
 	var got reqctx.Client
 	h := RealIP(prefixes)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = reqctx.ClientFrom(r.Context()) }))
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/", http.NoBody)
 	req.RemoteAddr = remoteAddr
 	req.Header.Set("User-Agent", "cli")
 	for name, value := range headers {

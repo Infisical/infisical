@@ -74,7 +74,7 @@ func serve(mw func(http.Handler) http.Handler, read func(context.Context) string
 	if in.method == "" {
 		in.method = http.MethodGet
 	}
-	req := httptest.NewRequest(in.method, in.target, strings.NewReader(in.body))
+	req := httptest.NewRequestWithContext(context.Background(), in.method, in.target, strings.NewReader(in.body))
 	if !in.anonymous {
 		req = req.WithContext(auth.WithIdentity(req.Context(), &auth.Identity{OrgID: orgID}))
 	}

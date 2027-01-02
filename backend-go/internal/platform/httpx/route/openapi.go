@@ -34,10 +34,10 @@ func NewSpec() *Spec {
 	return &Spec{Title: "Infisical API", Version: "0.0.1", Description: "List of all available APIs that can be consumed"}
 }
 
-func (s *Spec) add(op operation) {
+func (s *Spec) add(op *operation) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ops = append(s.ops, op)
+	s.ops = append(s.ops, *op)
 }
 
 type obj = map[string]any
@@ -47,12 +47,13 @@ func (s *Spec) Document() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	paths := obj{}
-	for _, op := range s.ops {
+	for i := range s.ops {
+		op := &s.ops[i]
 		if op.hidden {
 			continue
 		}
-		item, _ := paths[op.path].(obj)
-		if item == nil {
+		item, ok := paths[op.path].(obj)
+		if !ok {
 			item = obj{}
 			paths[op.path] = item
 		}
@@ -145,7 +146,7 @@ func statusKey(status int) string {
 	return string([]byte{byte('0' + status/100), byte('0' + status/10%10), byte('0' + status%10)})
 }
 
-func responseFor(op operation) obj {
+func responseFor(op *operation) obj {
 	res := obj{"description": "Default Response"}
 	if op.res == reflect.TypeFor[Empty]() || op.status == http.StatusNoContent || op.res.Implements(reflect.TypeFor[Responder]()) ||
 		reflect.PointerTo(op.res).Implements(reflect.TypeFor[Responder]()) {
@@ -174,7 +175,7 @@ func requestParts(t reflect.Type) (params []obj, body obj) {
 			continue
 		}
 		sch := schemaOf(f.Type, map[reflect.Type]bool{})
-		decorate(sch, f)
+		decorate(sch, &f)
 		p := obj{"name": name, "in": in, "schema": sch, "required": in == "path" || strings.Contains(f.Tag.Get("validate"), "required")}
 		if d := f.Tag.Get("doc"); d != "" {
 			p["description"] = d
@@ -184,7 +185,7 @@ func requestParts(t reflect.Type) (params []obj, body obj) {
 	return params, body
 }
 
-func decorate(sch obj, f reflect.StructField) {
+func decorate(sch obj, f *reflect.StructField) {
 	if d := f.Tag.Get("doc"); d != "" {
 		sch["description"] = d
 	}
@@ -250,8 +251,9 @@ func baseSchema(t reflect.Type, seen map[reflect.Type]bool) obj {
 			sch["required"] = required
 		}
 		return sch
+	default:
+		return obj{}
 	}
-	return obj{}
 }
 
 func collectProps(t reflect.Type, seen map[reflect.Type]bool, props obj, required *[]string) {
@@ -275,7 +277,7 @@ func collectProps(t reflect.Type, seen map[reflect.Type]bool, props obj, require
 			name = f.Name
 		}
 		sch := schemaOf(f.Type, seen)
-		decorate(sch, f)
+		decorate(sch, &f)
 		props[name] = sch
 		if !strings.Contains(opts, "omitempty") && !strings.Contains(opts, "omitzero") && f.Type.Kind() != reflect.Pointer {
 			*required = append(*required, name)

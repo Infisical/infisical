@@ -17,7 +17,7 @@ import (
 
 	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/httpx"
-	"github.com/infisical/api/internal/platform/httpx/middleware"
+	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/server/api"
 )

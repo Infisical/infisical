@@ -91,14 +91,13 @@ func newRouter(t *testing.T) (*route.Router, http.Handler) {
 	return r, mux
 }
 
-func do(h http.Handler, method, url, body string, hdr map[string]string) (int, map[string]any) {
-	req := httptest.NewRequest(method, url, strings.NewReader(body))
+func do(h http.Handler, method, url, body string, hdr map[string]string) (status int, out map[string]any) {
+	req := httptest.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }

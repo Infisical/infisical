@@ -194,7 +194,7 @@ func Register[Req, Res any](r *Router, rt Route[Req, Res]) {
 	}
 	r.mux.Method(rt.Method, rt.Path, h)
 
-	r.spec.add(operation{
+	r.spec.add(&operation{
 		method: rt.Method, path: r.prefix + rt.Path, id: rt.OperationID, summary: rt.Summary,
 		description: rt.Description, tags: rt.Tags, hidden: rt.Hidden, deprecated: rt.Deprecated,
 		auth: rt.Auth, status: status, req: reflect.TypeFor[Req](), res: reflect.TypeFor[Res](),

@@ -70,7 +70,7 @@ type caller struct {
 }
 
 func do(h http.Handler, method, target string, c caller) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, nil)
+	req := httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody)
 	ctx := reqctx.WithMemoizer(reqctx.WithClient(req.Context(), reqctx.Client{IP: c.ip}))
 	if c.actor != uuid.Nil || c.orgID != uuid.Nil {
 		ctx = auth.WithIdentity(ctx, &auth.Identity{ActorID: c.actor, OrgID: c.orgID})
@@ -204,14 +204,14 @@ func TestGlobal_SharesOneCounterAndExemptsHealthChecks(t *testing.T) {
 
 func TestBuckets_AgentVaultMcpEndpointCallsGetTheirOwnBucket(t *testing.T) {
 	bucket := Buckets[AgentVaultCredentialRefreshSelectorLimit]
-	req := httptest.NewRequest("POST", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "POST", "/", http.NoBody)
 	req = req.WithContext(WithAgentVaultProxyID(reqctx.WithClient(req.Context(), reqctx.Client{IP: "1.1.1.1"}), "proxy-1"))
 	require.Equal(t, "agent-vault-credential-refresh:proxy-1", bucket.Key(req))
 	req.Header.Set(AgentVaultAccessTokenHeader, "token")
 	require.Equal(t, "agent-vault-mcp-credential-refresh:proxy-1", bucket.Key(req))
 	require.Equal(t, 600, bucket.Max(req, DefaultLimits))
 
-	anonymous := httptest.NewRequest("POST", "/", nil)
+	anonymous := httptest.NewRequestWithContext(context.Background(), "POST", "/", http.NoBody)
 	anonymous = anonymous.WithContext(reqctx.WithClient(anonymous.Context(), reqctx.Client{IP: "1.1.1.1"}))
 	require.Equal(t, "1.1.1.1", Buckets[AgentVaultHeartbeatLimit].Key(anonymous))
 }
@@ -221,8 +221,8 @@ type memoryRootOrgCache struct {
 	err    error
 }
 
-func (c *memoryRootOrgCache) Get(_ context.Context, key string) (string, bool, error) {
-	value, found := c.values[key]
+func (c *memoryRootOrgCache) Get(_ context.Context, key string) (value string, found bool, err error) {
+	value, found = c.values[key]
 	return value, found, c.err
 }
 
@@ -246,7 +246,7 @@ func TestIdentityLoginLimiter_LimitsPerRootOrgToThePlanWriteLimit(t *testing.T) 
 	})
 	identityID := uuid.NewString()
 	attempt := func(ip string) (*httptest.ResponseRecorder, error) {
-		req := httptest.NewRequest("POST", "/api/v1/auth/universal-auth/login", nil)
+		req := httptest.NewRequestWithContext(context.Background(), "POST", "/api/v1/auth/universal-auth/login", http.NoBody)
 		req = req.WithContext(reqctx.WithClient(req.Context(), reqctx.Client{IP: ip}))
 		rec := httptest.NewRecorder()
 		return rec, login.Check(rec, req, identityID)
@@ -272,7 +272,7 @@ func TestIdentityLoginLimiter_UnknownIdentityUsesTheDefaultAndFailuresAllow(t *t
 		Limiter: f.limiter, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Cache: cache,
 		FindIdentityRootOrgID: func(context.Context, string) (string, error) { return "", errors.New("db down") },
 	})
-	req := httptest.NewRequest("POST", "/login", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "POST", "/login", http.NoBody)
 	req = req.WithContext(reqctx.WithClient(req.Context(), reqctx.Client{IP: "1.1.1.1"}))
 
 	for range 200 {

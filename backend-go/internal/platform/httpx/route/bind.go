@@ -157,7 +157,7 @@ func decodeBody(r *http.Request, w http.ResponseWriter, maxBody int64, dst any) 
 			return errutil.BadRequest("Body is not a valid urlencoded form").WithErr(err)
 		}
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
+	if strings.TrimSpace(string(raw)) == "" {
 		raw = []byte("{}")
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
@@ -178,7 +178,11 @@ func setValue(v reflect.Value, vals []string) error {
 		return setValue(v.Elem(), vals)
 	}
 	if v.CanAddr() && v.Addr().Type().Implements(textUnmarshaler) {
-		return v.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(vals[0]))
+		unmarshaler, ok := v.Addr().Interface().(encoding.TextUnmarshaler)
+		if !ok {
+			return fmt.Errorf("%s does not implement encoding.TextUnmarshaler", v.Type())
+		}
+		return unmarshaler.UnmarshalText([]byte(vals[0]))
 	}
 	if v.Kind() == reflect.Slice && v.Type().Elem().Kind() != reflect.Uint8 {
 		var parts []string

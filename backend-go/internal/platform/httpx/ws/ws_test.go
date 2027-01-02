@@ -46,6 +46,7 @@ func TestAccept_EchoesMessagesUpToTheLimit(t *testing.T) {
 
 	conn, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{Subprotocols: []string{"infisical"}})
 	require.NoError(t, err)
+	defer closeBody(res)
 	require.Equal(t, "infisical", res.Header.Get("Sec-WebSocket-Protocol"))
 	conn.SetReadLimit(MaxPayloadBytes)
 
@@ -64,8 +65,9 @@ func TestAccept_ClosesOnAMessageOverTheLimit(t *testing.T) {
 	defer cancel()
 	url, _ := echoServer(t, Options{})
 
-	conn, _, err := websocket.Dial(ctx, url, nil)
+	conn, res, err := websocket.Dial(ctx, url, nil)
 	require.NoError(t, err)
+	defer closeBody(res)
 	defer conn.CloseNow()
 	require.NoError(t, conn.Write(ctx, websocket.MessageText, []byte(strings.Repeat("a", MaxPayloadBytes+1))))
 	_, _, err = conn.Read(ctx)
@@ -79,6 +81,14 @@ func TestAccept_RefusesACrossOriginBrowser(t *testing.T) {
 
 	_, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"https://evil.example"}}})
 	require.Error(t, err)
+	defer closeBody(res)
 	require.Equal(t, http.StatusForbidden, res.StatusCode)
 	require.False(t, IsClosed(<-readErr))
+}
+
+// A successful dial hands the connection over and leaves the response without a body.
+func closeBody(res *http.Response) {
+	if res != nil && res.Body != nil {
+		_ = res.Body.Close()
+	}
 }

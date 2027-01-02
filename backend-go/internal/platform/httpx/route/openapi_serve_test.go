@@ -53,7 +53,7 @@ func docsServer(t *testing.T) http.Handler {
 }
 
 func getSpec(h http.Handler, method, target, acceptEncoding string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, nil)
+	req := httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody)
 	if acceptEncoding != "" {
 		req.Header.Set("Accept-Encoding", acceptEncoding)
 	}

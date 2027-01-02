@@ -33,7 +33,7 @@ type RequestMetric struct {
 // infisical.http.server.request.count and infisical.http.server.request.duration,
 // which also carry the actor, organization and project in Labels.
 type RequestRecorder interface {
-	RecordRequest(ctx context.Context, metric RequestMetric)
+	RecordRequest(ctx context.Context, metric *RequestMetric)
 }
 
 var knownMethods = map[string]bool{
@@ -97,7 +97,7 @@ func APIMetrics(recorder RequestRecorder, isStaticAsset func(*http.Request) bool
 				route = rctx.RoutePattern()
 			}
 			client := reqctx.ClientFrom(r.Context())
-			recorder.RecordRequest(r.Context(), RequestMetric{
+			recorder.RecordRequest(r.Context(), &RequestMetric{
 				Method: r.Method, CoreMethod: NormalizeMethod(r.Method), Route: route, Status: status,
 				Elapsed: time.Since(start), IP: client.IP, UserAgent: client.UserAgent, Labels: labels.Snapshot(),
 			})

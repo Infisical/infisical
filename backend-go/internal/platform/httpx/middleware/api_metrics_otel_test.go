@@ -28,8 +28,8 @@ func TestFastifyRoute_RendersChiParamsAsColonParams(t *testing.T) {
 
 type captureRecorder struct{ metrics []RequestMetric }
 
-func (c *captureRecorder) RecordRequest(_ context.Context, m RequestMetric) {
-	c.metrics = append(c.metrics, m)
+func (c *captureRecorder) RecordRequest(_ context.Context, m *RequestMetric) {
+	c.metrics = append(c.metrics, *m)
 }
 
 func TestAPIMetrics_CarriesLabelsRecordedByInnerHandlers(t *testing.T) {
@@ -67,7 +67,7 @@ func TestOTelRequestRecorder_DropHighCardinalityKeepsOnlyCoreCounter(t *testing.
 	if recorder.coreRequests == nil || recorder.latency != nil || recorder.requests != nil || recorder.duration != nil {
 		t.Errorf("want only the core counter, got %+v", recorder)
 	}
-	recorder.RecordRequest(t.Context(), RequestMetric{Method: "GET", CoreMethod: "GET", Status: 404})
+	recorder.RecordRequest(t.Context(), &RequestMetric{Method: "GET", CoreMethod: "GET", Status: 404})
 
 	full, err := NewOTelRequestRecorder(noop.NewMeterProvider(), false)
 	if err != nil {
@@ -76,5 +76,5 @@ func TestOTelRequestRecorder_DropHighCardinalityKeepsOnlyCoreCounter(t *testing.
 	if full.latency == nil || full.requests == nil || full.duration == nil {
 		t.Errorf("want every instrument, got %+v", full)
 	}
-	full.RecordRequest(t.Context(), RequestMetric{Method: "GET", CoreMethod: "GET", Route: "/a/{id}", Status: 200})
+	full.RecordRequest(t.Context(), &RequestMetric{Method: "GET", CoreMethod: "GET", Route: "/a/{id}", Status: 200})
 }

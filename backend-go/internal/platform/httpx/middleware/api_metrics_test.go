@@ -15,8 +15,8 @@ import (
 
 type recordedRequests struct{ metrics []RequestMetric }
 
-func (r *recordedRequests) RecordRequest(_ context.Context, metric RequestMetric) {
-	r.metrics = append(r.metrics, metric)
+func (r *recordedRequests) RecordRequest(_ context.Context, metric *RequestMetric) {
+	r.metrics = append(r.metrics, *metric)
 }
 
 func TestAPIMetrics_RecordsTheRouteTemplateStatusAndCaller(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAPIMetrics_RecordsTheRouteTemplateStatusAndCaller(t *testing.T) {
 	mux.Get("/assets/*", func(http.ResponseWriter, *http.Request) {})
 
 	serve := func(method, target string) {
-		req := httptest.NewRequest(method, target, nil)
+		req := httptest.NewRequestWithContext(t.Context(), method, target, http.NoBody)
 		req = req.WithContext(reqctx.WithClient(req.Context(), reqctx.Client{IP: "1.2.3.4", UserAgent: "cli"}))
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
