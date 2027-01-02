@@ -94,8 +94,9 @@ export type TIacRunJobStore = {
   findByIdForUpdate(id: string): Promise<IacRunJob | null>;
   findById(id: string, options?: TReadOptions): Promise<IacRunJob | null>;
   listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]>;
-  // Queued jobs this executor may run and that their stack's lock does not hold back, speculative plans after the
-  // rest and each group oldest first. A plain read: the caller re-reads each under the stack lock before claiming it.
+  // Queued jobs this executor may run and that their stack's lock does not hold back: applies, then plans, then
+  // speculative plans, each group oldest first. A plain read: the caller re-reads each under the stack lock before
+  // claiming it.
   findClaimable(scope: TIacExecutorScope, limit: number): Promise<IacRunJob[]>;
   findWithExpiredLease(now: Date, limit: number): Promise<IacRunJob[]>;
   insert(job: IacRunJob): Promise<void>;

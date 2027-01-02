@@ -54,6 +54,8 @@ export type TInfraRun = {
   projectId: string;
   message: string;
   status: InfraRunStatus;
+  // The run is applying, but no gateway has started its apply yet.
+  isWaitingToApply?: boolean;
   kind: InfraRunKind;
   trigger: InfraRunTrigger;
   createdAt: string;

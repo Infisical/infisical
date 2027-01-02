@@ -81,8 +81,9 @@ export class IacRunJobStore implements TIacRunJobStore {
             .orWhereNull(`${stack}.lockId`)
             .orWhereRaw(`??.?? = ??.??`, [stack, "lockedByRunId", job, "runId"]);
         })
-        // Speculative plans last: a backlog of pull request plans must not keep a gateway from an apply that holds
-        // its stack's lock while it waits.
+        // Applies first: each holds its stack's lock while it waits, so a plan that starts ahead of it only keeps
+        // that stack blocked for longer. Speculative plans last, so pull requests never hold up a stack's own runs.
+        .orderByRaw("?? = ? DESC", [`${job}.type`, IacRunJobType.Apply])
         .orderBy([
           { column: `${job}.isSpeculative`, order: "asc" },
           { column: `${job}.createdAt`, order: "asc" },

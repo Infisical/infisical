@@ -47,7 +47,7 @@ export const BADGE_TONE: Record<InfraTone, BadgeTone> = {
 export const RunStatusBadge = ({
   run
 }: {
-  run: Pick<TInfraRun, "status" | "resourceChanges" | "changeCounts">;
+  run: Pick<TInfraRun, "status" | "isWaitingToApply" | "resourceChanges" | "changeCounts">;
 }) => {
   const { label, tone } = getInfraRunStatusDisplay(run);
   return (

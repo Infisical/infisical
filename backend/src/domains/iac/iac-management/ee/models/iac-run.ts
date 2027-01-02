@@ -83,7 +83,10 @@ export enum IacPlanOutcome {
 }
 
 export class IacRun {
-  private constructor(private record: TIacRunRecord) {}
+  private constructor(
+    private record: TIacRunRecord,
+    private applyQueued = false
+  ) {}
 
   static create(input: {
     projectId: string;
@@ -143,8 +146,8 @@ export class IacRun {
     });
   }
 
-  static restore(record: TIacRunRecord): IacRun {
-    return new IacRun({ ...record });
+  static restore(record: TIacRunRecord, { isApplyQueued }: { isApplyQueued: boolean }): IacRun {
+    return new IacRun({ ...record }, isApplyQueued);
   }
 
   get id() {
@@ -184,6 +187,11 @@ export class IacRun {
     return TERMINAL_STATUSES.includes(this.record.status);
   }
 
+  // True from the moment the apply is allowed until a gateway picks it up.
+  get isWaitingToApply() {
+    return this.record.status === IacRunStatus.Applying && this.applyQueued;
+  }
+
   get isRetryable() {
     return RETRYABLE_STATUSES.includes(this.record.status);
   }
@@ -213,6 +221,7 @@ export class IacRun {
     }
     if (this.record.autoApply) {
       this.record.status = IacRunStatus.Applying;
+      this.applyQueued = true;
       return IacPlanOutcome.Apply;
     }
     this.record.status = IacRunStatus.NeedsConfirmation;
@@ -222,6 +231,7 @@ export class IacRun {
   confirm(userId: string): void {
     this.assertStatus([IacRunStatus.NeedsConfirmation], "be confirmed");
     this.record.status = IacRunStatus.Applying;
+    this.applyQueued = true;
     this.record.confirmedByUserId = userId;
   }
 

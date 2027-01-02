@@ -60,6 +60,33 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		require.Nil(t, settings.JSON200.Stack.Lock, "the run kept the stack lock after it finished")
 	})
 
+	t.Run("should start a confirmed apply before plans other stacks queued ahead of it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		runID := proj.planned(t, "plan-and-apply")
+		stackID := proj.stackID
+		proj.stackID = proj.newStack(t, map[string]any{"name": "other"})
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+
+		// Action
+		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, stackID, runID)
+		require.NoError(t, err)
+		next := proj.claim(t)
+		started, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, stackID, runID)
+		require.NoError(t, err)
+
+		// Assert
+		require.NotNilf(t, confirmed.JSON200, "confirming returned %d: %s", confirmed.StatusCode(), apierr.Body(confirmed.Body))
+		require.True(t, confirmed.JSON200.Run.IsWaitingToApply, "a confirmed apply no gateway started is not shown as waiting")
+		require.Equal(t, runID.String(), next.runID)
+		require.Equal(t, "apply", next.kind)
+		require.NotNil(t, started.JSON200)
+		require.False(t, started.JSON200.Run.IsWaitingToApply, "a running apply is still shown as waiting")
+	})
+
 	t.Run("should keep sensitive plan values, variables and prior state out of the plan a viewer reads", func(t *testing.T) {
 		t.Parallel()
 
