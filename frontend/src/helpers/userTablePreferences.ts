@@ -13,12 +13,18 @@ interface UserTablePreferences {
   [tableName: string]: TableSpecificPreferences;
 }
 
+const isPlainObject = (value: unknown): value is Record<string, any> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 // Retrieves all table preferences from localStorage
 const getAllTablePreferences = (): UserTablePreferences => {
   try {
     const preferencesString = localStorage.getItem(TABLE_PREFERENCES_KEY);
     if (preferencesString) {
-      return JSON.parse(preferencesString) as UserTablePreferences;
+      const parsed: unknown = JSON.parse(preferencesString);
+      if (isPlainObject(parsed)) {
+        return parsed as UserTablePreferences;
+      }
     }
   } catch (error) {
     console.error("Error reading user table preferences from localStorage:", error);
@@ -42,13 +48,15 @@ export const getUserTablePreference = <T>(
   defaultValue: T
 ): T => {
   const preferences = getAllTablePreferences();
+  const tablePreferences = Object.prototype.hasOwnProperty.call(preferences, tableName)
+    ? preferences[tableName]
+    : undefined;
+
   if (
-    preferences &&
-    typeof preferences === "object" &&
-    tableName in preferences &&
-    preferenceKey in preferences[tableName]
+    isPlainObject(tablePreferences) &&
+    Object.prototype.hasOwnProperty.call(tablePreferences, preferenceKey)
   ) {
-    const value = preferences[tableName][preferenceKey];
+    const value = tablePreferences[preferenceKey];
 
     if (value !== undefined && value !== null) {
       return value as T;
@@ -65,7 +73,10 @@ export const setUserTablePreference = (
 ): void => {
   const preferences = getAllTablePreferences();
 
-  if (!preferences[tableName]) {
+  if (
+    !Object.prototype.hasOwnProperty.call(preferences, tableName) ||
+    !isPlainObject(preferences[tableName])
+  ) {
     preferences[tableName] = {};
   }
 
