@@ -38,6 +38,7 @@ func init() {
 			w.Router.Route("/api/v1/identities", handler.Register)
 			w.Router.Route("/api/v2/identities", handler.RegisterV2)
 			w.Router.Route("/api/v2/organizations", handler.RegisterOrg)
+			w.Router.Route("/api/v1/organization", handler.RegisterOrgIdentityMemberships)
 		},
 	})
 }

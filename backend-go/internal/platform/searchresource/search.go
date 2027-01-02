@@ -49,6 +49,16 @@ func Equals(value string) Condition {
 	return Condition{clauses: []clause{{op: opEq, value: value}}}
 }
 
+// Contains is a case-insensitive substring match.
+func Contains(value string) Condition {
+	return Condition{clauses: []clause{{op: opContains, value: value}}}
+}
+
+// In matches any of values.
+func In(values ...string) Condition {
+	return Condition{clauses: []clause{{op: opIn, value: values}}}
+}
+
 // UnmarshalJSON accepts a string, a number, or an object of operators.
 func (c *Condition) UnmarshalJSON(data []byte) error {
 	data = bytes.TrimSpace(data)
