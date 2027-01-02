@@ -88,7 +88,7 @@ func (f *Fake) CountInOrgTreeOf(_ context.Context, orgID string, _ pgtx.ReadFrom
 	return len(f.filter(func(rec models.Record) bool { return f.root(rec.OrgID) == f.root(orgID) })), nil
 }
 
-func (f *Fake) ListMicrosoftTeamsByTenantID(_ context.Context, tenantID string) ([]*models.WorkflowIntegration, error) {
+func (f *Fake) ListMicrosoftTeamsByTenantID(_ context.Context, tenantID string, _ pgtx.ReadFrom) ([]*models.WorkflowIntegration, error) {
 	return f.filter(func(rec models.Record) bool {
 		return rec.Provider == models.ProviderMicrosoftTeams && rec.MicrosoftTeams.TenantID == tenantID
 	}), nil

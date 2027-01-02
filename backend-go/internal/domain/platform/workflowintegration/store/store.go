@@ -24,7 +24,7 @@ type Store interface {
 	ListByIDs(ctx context.Context, ids []string) ([]*models.WorkflowIntegration, error)
 	// CountInOrgTreeOf counts the integrations of the organization's root and all its sub-organizations.
 	CountInOrgTreeOf(ctx context.Context, orgID string, from pgtx.ReadFrom) (int, error)
-	ListMicrosoftTeamsByTenantID(ctx context.Context, tenantID string) ([]*models.WorkflowIntegration, error)
+	ListMicrosoftTeamsByTenantID(ctx context.Context, tenantID string, from pgtx.ReadFrom) ([]*models.WorkflowIntegration, error)
 	ListSlackWithSlashCommandsByTeamID(ctx context.Context, teamID string) ([]*models.WorkflowIntegration, error)
 	// Create and Save answer a taken slug with a 409.
 	Create(ctx context.Context, integration *models.WorkflowIntegration) error

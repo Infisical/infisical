@@ -187,8 +187,8 @@ func (s *postgres) CountInOrgTreeOf(ctx context.Context, orgID string, from pgtx
 	return count, nil
 }
 
-func (s *postgres) ListMicrosoftTeamsByTenantID(ctx context.Context, tenantID string) ([]*models.WorkflowIntegration, error) {
-	return list(ctx, s.conn.Reader(pgtx.Replica), "ListMicrosoftTeamsByTenantID",
+func (s *postgres) ListMicrosoftTeamsByTenantID(ctx context.Context, tenantID string, from pgtx.ReadFrom) ([]*models.WorkflowIntegration, error) {
+	return list(ctx, s.conn.Reader(from), "ListMicrosoftTeamsByTenantID",
 		selectJoined+` WHERE w.integration = @provider AND t."tenantId" = @tenantId`+oldestFirst,
 		pgx.NamedArgs{"provider": string(models.ProviderMicrosoftTeams), "tenantId": tenantID})
 }

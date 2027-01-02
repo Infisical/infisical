@@ -85,7 +85,7 @@ func (s *SlackIntegration) GetInstallURL(ctx context.Context, actor *auth.Identi
 	orgID := actor.OrgID.String()
 	limits := s.deps.Limits.GetResourceLimits(ctx, orgID)
 	// An install URL must account for integrations just created on the primary.
-	if err := assertWithinSlackLimit(ctx, s.deps.Store, limits, orgID, 1, pgtx.Primary); err != nil {
+	if err := assertWithinWorkflowLimit(ctx, s.deps.Store, limits, orgID, 1, pgtx.Primary); err != nil {
 		return "", err
 	}
 	return s.installURL(ctx, installMetadata{OrgID: orgID, Slug: slug, Description: description})
@@ -188,14 +188,14 @@ func (s *SlackIntegration) storeInstall(ctx context.Context, install *slack.Inst
 	limits := s.deps.Limits.GetResourceLimits(ctx, metadata.OrgID)
 	return s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Store, _ *pgtx.Tx) error {
 		// Slack already granted consent, so a completed install can go one over the cap.
-		if err := assertWithinSlackLimit(ctx, st, limits, metadata.OrgID, 0, pgtx.Primary); err != nil {
+		if err := assertWithinWorkflowLimit(ctx, st, limits, metadata.OrgID, 0, pgtx.Primary); err != nil {
 			return err
 		}
 		return st.Create(ctx, integration)
 	})
 }
 
-func assertWithinSlackLimit(ctx context.Context, st store.Store, limits license.ResourceLimits, orgID string, adding int, from pgtx.ReadFrom) error {
+func assertWithinWorkflowLimit(ctx context.Context, st store.Store, limits license.ResourceLimits, orgID string, adding int, from pgtx.ReadFrom) error {
 	const limit = license.ResourceWorkflowIntegrationsPerOrg
 	if limits.Max(limit) == nil {
 		return nil

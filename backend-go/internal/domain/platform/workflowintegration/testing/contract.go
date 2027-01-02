@@ -184,7 +184,7 @@ func RunStoreContract(t *testing.T, s store.Store, orgs Orgs) {
 		teamsA := create(t, models.NewMicrosoftTeams(orgs.NewOrg(t), "teams", nil, tenant))
 		teamsB := create(t, models.NewMicrosoftTeams(orgs.NewOrg(t), "teams", nil, tenant))
 		create(t, models.NewMicrosoftTeams(orgs.NewOrg(t), "teams", nil, "another-tenant"))
-		byTenant, err := s.ListMicrosoftTeamsByTenantID(ctx, tenant)
+		byTenant, err := s.ListMicrosoftTeamsByTenantID(ctx, tenant, pgtx.Primary)
 		if err != nil || !reflect.DeepEqual(ids(byTenant), []string{teamsA.ID(), teamsB.ID()}) {
 			t.Fatalf("byTenant = %v, err = %v", ids(byTenant), err)
 		}
