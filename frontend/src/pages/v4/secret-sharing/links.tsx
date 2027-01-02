@@ -11,14 +11,21 @@ import { toast } from "../access/toast";
 
 import styles from "./secret-sharing.module.css";
 
-const publicLink = (path: string, subOrganization?: string) => {
-  const url = new URL(`${window.location.origin}${path}`);
+const SHORT_SHARE_ORIGIN = "https://secret.new";
+
+const shortShareOrigin = () =>
+  ["https://app.infisical.com", "https://us.infisical.com"].includes(window.location.origin)
+    ? SHORT_SHARE_ORIGIN
+    : window.location.origin;
+
+const publicLink = (path: string, subOrganization?: string, origin = window.location.origin) => {
+  const url = new URL(`${origin}${path}`);
   if (subOrganization) url.searchParams.set("subOrganization", subOrganization);
   return url.toString();
 };
 
 export const sharedSecretLink = (id: string, subOrganization?: string) =>
-  publicLink(`/shared/secret/${id}`, subOrganization);
+  publicLink(`/shared/secret/${id}`, subOrganization, shortShareOrigin());
 
 export const linkLimits = (expiresAt: string, views: string) => [
   `Expires ${expiresAt}`,
