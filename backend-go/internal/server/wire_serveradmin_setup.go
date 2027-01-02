@@ -66,6 +66,7 @@ func init() {
 			w.Router.Route("/api/v1/admin", func(r *route.Router) {
 				handler.Register(r)
 				encryptionHandler.Register(r)
+				serveradminhandler.NewOrganizations(Resolve[*organizationsservice.Service](w, OrganizationsServiceName)).Register(r)
 				configHandler.Register(r)
 				identitiesHandler.Register(r)
 			})
