@@ -66,11 +66,11 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) get(t *testing.T, url string) (int, map[string]any) {
+func (f *fixture) get(t *testing.T, url string) (status int, body map[string]any) {
 	t.Helper()
 	res := httptest.NewRecorder()
-	f.mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, url, http.NoBody))
-	body := map[string]any{}
+	f.mux.ServeHTTP(res, httptest.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody))
+	body = map[string]any{}
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body), res.Body.String())
 	return res.Code, body
 }
