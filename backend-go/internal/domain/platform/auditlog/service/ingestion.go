@@ -40,8 +40,9 @@ type Consumer interface {
 
 type IngestionDeps struct {
 	Buffer DrainBuffer
-	Runner pgtx.Runner[store.Store]
-	// Backend is the storage the Runner's store writes to.
+	// Logs stores a batch whole or not at all.
+	Logs store.Writer
+	// Backend is the storage Logs writes to.
 	Backend   models.Backend
 	Consumers []Consumer
 	// StorageDisabled is read per batch: with it on nothing is stored, but consumers still get the batch.
@@ -92,10 +93,7 @@ func (s *Ingestion) drainOnce(ctx context.Context) error {
 
 	if len(logs) > 0 {
 		if !s.deps.StorageDisabled(ctx) {
-			err := s.deps.Runner.Run(ctx, func(ctx context.Context, stores store.Store, _ *pgtx.Tx) error {
-				return stores.InsertBatch(ctx, logs)
-			})
-			if err != nil {
+			if err := s.deps.Logs.InsertBatch(ctx, logs); err != nil {
 				return errors.Join(errors.New("store audit logs; the buffer is left untrimmed so the batch is retried"), err)
 			}
 		}

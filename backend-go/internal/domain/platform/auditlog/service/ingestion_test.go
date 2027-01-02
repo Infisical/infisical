@@ -81,7 +81,7 @@ func newFixture() *fixture {
 	f := &fixture{buffer: &fakeBuffer{}, logs: auditlogtest.NewFakeStore(), consumer: &fakeConsumer{}}
 	f.svc = NewIngestion(discard, &IngestionDeps{
 		Buffer:          f.buffer,
-		Runner:          pgtx.NewInMemoryRunner[store.Store](f.logs, f.logs.Snapshot),
+		Logs:            f.logs,
 		Backend:         models.BackendPostgres,
 		Consumers:       []Consumer{f.consumer},
 		StorageDisabled: func(context.Context) bool { return f.disabled },

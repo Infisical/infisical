@@ -29,7 +29,7 @@ type Plan interface {
 
 type QueryDeps struct {
 	// Logs reads outside a transaction.
-	Logs   store.Store
+	Logs   store.Reader
 	Access ReadAccess
 	Plan   Plan
 }

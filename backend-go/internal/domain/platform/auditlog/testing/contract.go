@@ -75,70 +75,9 @@ func RunStoreContract(t *testing.T, s store.Store) {
 		require.Equal(t, 1, count, "counting stops at the limit")
 	})
 
-	t.Run("filters", func(t *testing.T) {
-		org := uuid.NewString()
-		read := NewLog(org, base, "get-secret", map[string]any{"environment": "dev", "secretPath": "/app", "secretKey": "A"})
-		bulk := NewLog(org, base.Add(time.Second), "create-secrets", map[string]any{
-			"environment": "dev", "secretPath": "/app", "secrets": []any{map[string]any{"secretKey": "B"}},
-		})
-		bulk.ProjectID, bulk.Actor, bulk.UserAgentType = "project-1", "identity", "web"
-		bulk.ActorMetadata = map[string]any{"identityId": "identity-1"}
-		require.NoError(t, s.InsertBatch(ctx, []*models.Log{read, bulk}))
+	RunReaderContract(t, s, s)
 
-		cases := map[string]struct {
-			narrow func(*models.Filter)
-			want   []string
-		}{
-			"time window end is exclusive": {func(f *models.Filter) { f.EndDate = bulk.CreatedAt }, []string{read.ID}},
-			"project":                      {func(f *models.Filter) { f.ProjectID = "project-1" }, []string{bulk.ID}},
-			"actor type":                   {func(f *models.Filter) { f.ActorType = "user" }, []string{read.ID}},
-			"one actor": {func(f *models.Filter) {
-				f.ActorMetadataKey, f.ActorMetadataValue = "identityId", "identity-1"
-			}, []string{bulk.ID}},
-			"user agent type":      {func(f *models.Filter) { f.UserAgentType = "web" }, []string{bulk.ID}},
-			"event types":          {func(f *models.Filter) { f.EventTypes = []string{"get-secret"} }, []string{read.ID}},
-			"no event types":       {func(f *models.Filter) { f.EventTypes = []string{} }, []string{}},
-			"excluded event types": {func(f *models.Filter) { f.ExcludedEventTypes = []string{"get-secret"} }, []string{bulk.ID}},
-			"event metadata":       {func(f *models.Filter) { f.EventMetadata = map[string]string{"secretKey": "A"} }, []string{read.ID}},
-			"secret location": {func(f *models.Filter) {
-				f.Secret = models.SecretFilter{Environment: "dev", SecretPath: "/app"}
-			}, []string{bulk.ID, read.ID}},
-			"secret key":                 {func(f *models.Filter) { f.Secret.SecretKey = "A" }, []string{read.ID}},
-			"secret key in a bulk event": {func(f *models.Filter) { f.Secret.SecretKey = "B" }, []string{bulk.ID}},
-			"secret path miss":           {func(f *models.Filter) { f.Secret.SecretPath = "/other" }, []string{}},
-		}
-		for name, tc := range cases {
-			filter := window(org)
-			tc.narrow(filter)
-			found, err := s.Find(ctx, filter, page)
-			require.NoError(t, err, name)
-			require.Equal(t, tc.want, ids(found), name)
-		}
-	})
-
-	t.Run("find older pages newest first without skipping logs in the same instant", func(t *testing.T) {
-		org := uuid.NewString()
-		logs := []*models.Log{
-			NewLog(org, base, "get-secrets", map[string]any{}), NewLog(org, base, "get-secrets", map[string]any{}),
-			NewLog(org, base.Add(time.Microsecond), "get-secrets", map[string]any{}), NewLog(org, base.Add(time.Second), "get-secrets", map[string]any{}),
-		}
-		require.NoError(t, s.InsertBatch(ctx, logs))
-
-		var seen []string
-		var cursor *models.Cursor
-		for {
-			page, err := s.FindOlder(ctx, window(org), cursor, 1)
-			require.NoError(t, err)
-			if len(page) == 0 {
-				break
-			}
-			seen = append(seen, page[0].ID)
-			cursor = models.CursorOf(page[0])
-		}
-		require.Len(t, seen, 4)
-		require.Equal(t, []string{logs[3].ID, logs[2].ID}, seen[:2])
-		require.ElementsMatch(t, []string{logs[0].ID, logs[1].ID}, seen[2:])
-
+	t.Run("approximate row count", func(t *testing.T) {
 		count, err := s.ApproximateRowCount(ctx)
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, count, int64(0))
@@ -169,5 +108,81 @@ func RunStoreContract(t *testing.T, s store.Store) {
 		found, err := s.Find(ctx, window(org), page)
 		require.NoError(t, err)
 		require.Equal(t, []string{live.ID}, ids(found))
+	})
+}
+
+// RunReaderContract is the part of the contract every storage backend meets: filtering and paging.
+func RunReaderContract(t *testing.T, r store.Reader, w store.Writer) {
+	t.Helper()
+	ctx := t.Context()
+	base := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Hour)
+	window := func(org string) *models.Filter {
+		return &models.Filter{OrgID: org, StartDate: base.Add(-time.Hour), EndDate: base.Add(time.Hour)}
+	}
+	page := models.Page{Limit: 100}
+
+	t.Run("filters", func(t *testing.T) {
+		org := uuid.NewString()
+		read := NewLog(org, base, "get-secret", map[string]any{"environment": "dev", "secretPath": "/app", "secretKey": "A"})
+		bulk := NewLog(org, base.Add(time.Second), "create-secrets", map[string]any{
+			"environment": "dev", "secretPath": "/app", "secrets": []any{map[string]any{"secretKey": "B"}},
+		})
+		bulk.ProjectID, bulk.Actor, bulk.UserAgentType = "project-1", "identity", "web"
+		bulk.ActorMetadata = map[string]any{"identityId": "identity-1"}
+		require.NoError(t, w.InsertBatch(ctx, []*models.Log{read, bulk}))
+
+		cases := map[string]struct {
+			narrow func(*models.Filter)
+			want   []string
+		}{
+			"time window end is exclusive": {func(f *models.Filter) { f.EndDate = bulk.CreatedAt }, []string{read.ID}},
+			"project":                      {func(f *models.Filter) { f.ProjectID = "project-1" }, []string{bulk.ID}},
+			"actor type":                   {func(f *models.Filter) { f.ActorType = "user" }, []string{read.ID}},
+			"one actor": {func(f *models.Filter) {
+				f.ActorMetadataKey, f.ActorMetadataValue = "identityId", "identity-1"
+			}, []string{bulk.ID}},
+			"user agent type":      {func(f *models.Filter) { f.UserAgentType = "web" }, []string{bulk.ID}},
+			"event types":          {func(f *models.Filter) { f.EventTypes = []string{"get-secret"} }, []string{read.ID}},
+			"no event types":       {func(f *models.Filter) { f.EventTypes = []string{} }, []string{}},
+			"excluded event types": {func(f *models.Filter) { f.ExcludedEventTypes = []string{"get-secret"} }, []string{bulk.ID}},
+			"event metadata":       {func(f *models.Filter) { f.EventMetadata = map[string]string{"secretKey": "A"} }, []string{read.ID}},
+			"secret location": {func(f *models.Filter) {
+				f.Secret = models.SecretFilter{Environment: "dev", SecretPath: "/app"}
+			}, []string{bulk.ID, read.ID}},
+			"secret key":                 {func(f *models.Filter) { f.Secret.SecretKey = "A" }, []string{read.ID}},
+			"secret key in a bulk event": {func(f *models.Filter) { f.Secret.SecretKey = "B" }, []string{bulk.ID}},
+			"secret path miss":           {func(f *models.Filter) { f.Secret.SecretPath = "/other" }, []string{}},
+		}
+		for name, tc := range cases {
+			filter := window(org)
+			tc.narrow(filter)
+			found, err := r.Find(ctx, filter, page)
+			require.NoError(t, err, name)
+			require.Equal(t, tc.want, ids(found), name)
+		}
+	})
+
+	t.Run("find older pages newest first without skipping logs in the same instant", func(t *testing.T) {
+		org := uuid.NewString()
+		logs := []*models.Log{
+			NewLog(org, base, "get-secrets", map[string]any{}), NewLog(org, base, "get-secrets", map[string]any{}),
+			NewLog(org, base.Add(time.Microsecond), "get-secrets", map[string]any{}), NewLog(org, base.Add(time.Second), "get-secrets", map[string]any{}),
+		}
+		require.NoError(t, w.InsertBatch(ctx, logs))
+
+		var seen []string
+		var cursor *models.Cursor
+		for {
+			page, err := r.FindOlder(ctx, window(org), cursor, 1)
+			require.NoError(t, err)
+			if len(page) == 0 {
+				break
+			}
+			seen = append(seen, page[0].ID)
+			cursor = models.CursorOf(page[0])
+		}
+		require.Len(t, seen, 4)
+		require.Equal(t, []string{logs[3].ID, logs[2].ID}, seen[:2])
+		require.ElementsMatch(t, []string{logs[0].ID, logs[1].ID}, seen[2:])
 	})
 }

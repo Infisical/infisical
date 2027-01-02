@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
 	auditloghandler "github.com/infisical/api/internal/domain/platform/auditlog/handler"
@@ -27,6 +28,8 @@ const (
 	auditLogDrainInterval = 5 * time.Second
 	// daily-audit-log-cleanup runs at 03:30 UTC.
 	auditLogPruneHour, auditLogPruneMinute = 3, 30
+	// request_timeout of the TypeScript ClickHouse client.
+	clickHouseRequestTimeout = 30 * time.Second
 )
 
 func init() {
@@ -52,34 +55,49 @@ func init() {
 			}), recorder)
 			cfg := w.Infra.Config
 			storesInClickHouse := cfg.ClickhouseAuditLogEnabled && cfg.ClickhouseURL != ""
-			logs := auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
+			postgresLogs := auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
+			runner := pgtx.NewRunner(w.Infra.DB, auditlogstore.NewPostgres)
 			// TODO(port): instance-config - DISABLE_POSTGRES_AUDIT_LOG_STORAGE can be overridden by an
 			// instance admin at runtime; until that is ported only the environment value is read.
-			storageDisabled := func(context.Context) bool { return cfg.DisableAuditLogStorage }
+			postgresStorageDisabled := func(context.Context) bool { return cfg.DisableAuditLogStorage }
+
+			var reader auditlogstore.Reader = postgresLogs
+			var writer auditlogstore.Writer = transactionalLogWriter{runner: runner}
+			backend := auditlogmodels.BackendPostgres
+			storageDisabled := postgresStorageDisabled
+			if storesInClickHouse {
+				insertSettings, err := auditlogstore.ParseClickHouseSettings(cfg.ClickhouseAuditLogInsertSettings)
+				if err != nil {
+					return err
+				}
+				// The operator's own ClickHouse server, often on a private network.
+				clickHouse, err := auditlogstore.NewClickHouse(logger, &http.Client{Timeout: clickHouseRequestTimeout}, auditlogstore.ClickHouseConfig{
+					URL: cfg.ClickhouseURL, TableName: cfg.ClickhouseAuditLogTableName, InsertSettings: insertSettings,
+				})
+				if err != nil {
+					return err
+				}
+				reader, writer, backend = clickHouse, clickHouse, auditlogmodels.BackendClickHouse
+				// DISABLE_POSTGRES_AUDIT_LOG_STORAGE only turns off Postgres storage.
+				storageDisabled = func(context.Context) bool { return false }
+			}
 			logsHandler = auditloghandler.New(
-				auditlogservice.NewQuery(&auditlogservice.QueryDeps{Logs: logs, Access: access, Plan: plan}),
+				auditlogservice.NewQuery(&auditlogservice.QueryDeps{Logs: reader, Access: access, Plan: plan}),
 				auditlogservice.NewStorage(logger, &auditlogservice.StorageDeps{
-					Logs: logs, Access: access, StoresInClickHouse: storesInClickHouse,
-					GenerationDisabled: cfg.DisableAuditLogGeneration, StorageDisabled: storageDisabled,
+					Logs: postgresLogs, Access: access, StoresInClickHouse: storesInClickHouse,
+					GenerationDisabled: cfg.DisableAuditLogGeneration, StorageDisabled: postgresStorageDisabled,
 				}),
 				recorder)
 
-			runner := pgtx.NewRunner(w.Infra.DB, auditlogstore.NewPostgres)
 			retention := auditlogservice.NewRetention(logger, runner)
 			go runDaily(ctx, auditLogPruneHour, auditLogPruneMinute, func(ctx context.Context) {
 				retention.PruneExpired(ctx, time.Now())
 			})
 
-			if storesInClickHouse {
-				// TODO(port): audit-log - ClickHouse storage is not ported. The buffer is left for
-				// pods that can write to ClickHouse rather than stored in the wrong place.
-				logger.ErrorContext(ctx, "audit-log: ClickHouse audit log storage is not implemented in the Go backend; this pod does not drain the audit log buffer")
-				return nil
-			}
 			ingestion := auditlogservice.NewIngestion(logger, &auditlogservice.IngestionDeps{
 				Buffer:          auditlog.NewBuffer(logger, w.Infra.Redis),
-				Runner:          runner,
-				Backend:         auditlogmodels.BackendPostgres,
+				Logs:            writer,
+				Backend:         backend,
 				StorageDisabled: storageDisabled,
 				Consumers:       auditLogStreamConsumers(w),
 			})
@@ -96,6 +114,17 @@ func init() {
 			settingsHandler.RegisterProject(w.Router, "/api/v1/projects")
 			logsHandler.RegisterDeprecatedProject(w.Router, "/api/v1/workspace")
 		},
+	})
+}
+
+// transactionalLogWriter stores a batch in one Postgres transaction.
+type transactionalLogWriter struct {
+	runner pgtx.Runner[auditlogstore.Store]
+}
+
+func (w transactionalLogWriter) InsertBatch(ctx context.Context, logs []*auditlogmodels.Log) error {
+	return w.runner.Run(ctx, func(ctx context.Context, logStore auditlogstore.Store, _ *pgtx.Tx) error {
+		return logStore.InsertBatch(ctx, logs)
 	})
 }
 
