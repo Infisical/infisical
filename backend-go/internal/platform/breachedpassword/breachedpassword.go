@@ -28,7 +28,7 @@ const (
 
 // HTTPClient is the part of httpclient.Client the checker uses.
 type HTTPClient interface {
-	Do(ctx context.Context, req httpclient.Request) (*httpclient.Response, error)
+	Do(ctx context.Context, req *httpclient.Request) (*httpclient.Response, error)
 }
 
 type Checker struct {
@@ -62,7 +62,7 @@ func (c *Checker) IsBreached(ctx context.Context, password string) bool {
 
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	res, err := c.http.Do(ctx, httpclient.Request{
+	res, err := c.http.Do(ctx, &httpclient.Request{
 		URL: c.baseURL + "/" + prefix,
 		// Padding makes every response the same size, so its length says nothing about the prefix.
 		Header: http.Header{"Add-Padding": {"true"}},
@@ -92,7 +92,7 @@ func NewError() *errutil.Error {
 	return errutil.BadRequest("%s", Message).WithName(ErrorName)
 }
 
-// Check returns the named 400 the web app recognises when the password is in the breach list.
+// Check returns the named 400 the web app recognizes when the password is in the breach list.
 func (c *Checker) Check(ctx context.Context, password string) error {
 	if c.IsBreached(ctx, password) {
 		return NewError()

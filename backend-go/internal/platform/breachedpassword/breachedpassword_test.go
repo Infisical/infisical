@@ -30,8 +30,8 @@ type fakeHTTP struct {
 	err      error
 }
 
-func (f *fakeHTTP) Do(_ context.Context, req httpclient.Request) (*httpclient.Response, error) {
-	f.requests = append(f.requests, req)
+func (f *fakeHTTP) Do(_ context.Context, req *httpclient.Request) (*httpclient.Response, error) {
+	f.requests = append(f.requests, *req)
 	if f.err != nil {
 		return nil, f.err
 	}

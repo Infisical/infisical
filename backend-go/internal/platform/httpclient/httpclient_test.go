@@ -48,7 +48,7 @@ func TestDo_RetriesThrottledAndFailedResponses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	res, err := newTestClient().Do(context.Background(), Request{Method: http.MethodPost, URL: server.URL, Body: []byte("payload")})
+	res, err := newTestClient().Do(context.Background(), &Request{Method: http.MethodPost, URL: server.URL, Body: []byte("payload")})
 
 	require.NoError(t, err)
 	assert.Equal(t, 200, res.StatusCode)
@@ -64,7 +64,7 @@ func TestDo_ReturnsTheLastResponseWhenRetriesRunOut(t *testing.T) {
 	}))
 	defer server.Close()
 
-	res, err := newTestClient().Do(context.Background(), Request{URL: server.URL})
+	res, err := newTestClient().Do(context.Background(), &Request{URL: server.URL})
 
 	require.NoError(t, err)
 	assert.Equal(t, 429, res.StatusCode)
@@ -80,14 +80,14 @@ func TestDo_DoesNotRetryClientErrorsOrWhenAskedNotTo(t *testing.T) {
 	}))
 	defer server.Close()
 
-	res, err := newTestClient().Do(context.Background(), Request{URL: server.URL})
+	res, err := newTestClient().Do(context.Background(), &Request{URL: server.URL})
 	require.NoError(t, err)
 	assert.Equal(t, 404, res.StatusCode)
 	assert.EqualValues(t, 1, hits.Load())
 
 	hits.Store(0)
 	status = http.StatusBadGateway
-	res, err = newTestClient().Do(context.Background(), Request{URL: server.URL, NoRetry: true})
+	res, err = newTestClient().Do(context.Background(), &Request{URL: server.URL, NoRetry: true})
 	require.NoError(t, err)
 	assert.Equal(t, 502, res.StatusCode)
 	assert.EqualValues(t, 1, hits.Load())
@@ -104,7 +104,7 @@ func TestDo_HandsARedirectBackInsteadOfFollowingIt(t *testing.T) {
 	}))
 	defer server.Close()
 
-	res, err := newTestClient().Do(context.Background(), Request{URL: server.URL + "/start"})
+	res, err := newTestClient().Do(context.Background(), &Request{URL: server.URL + "/start"})
 
 	require.NoError(t, err)
 	assert.Equal(t, 302, res.StatusCode)
@@ -137,21 +137,21 @@ func TestDo_ResponseSizeCap(t *testing.T) {
 	client := newTestClient()
 	ctx := context.Background()
 
-	_, err := client.Do(ctx, Request{URL: server.URL + "/bomb"})
+	_, err := client.Do(ctx, &Request{URL: server.URL + "/bomb"})
 	var tooLarge *ResponseTooLargeError
 	require.ErrorAs(t, err, &tooLarge, "a gzip response that unzips past the cap is stopped")
 	assert.Equal(t, "Response exceeded the 10 MB size limit", err.Error())
 	assert.EqualValues(t, 1, bombHits.Load(), "and is not downloaded again")
 
-	res, err := client.Do(ctx, Request{URL: server.URL + "/eleven-mb", MaxResponseBytes: 20 * mb})
+	res, err := client.Do(ctx, &Request{URL: server.URL + "/eleven-mb", MaxResponseBytes: 20 * mb})
 	require.NoError(t, err)
 	assert.Len(t, res.Body, 11*mb)
 
-	_, err = client.Do(ctx, Request{URL: server.URL + "/two-kb", MaxResponseBytes: 1024})
+	_, err = client.Do(ctx, &Request{URL: server.URL + "/two-kb", MaxResponseBytes: 1024})
 	require.Error(t, err)
 	assert.Equal(t, "Response exceeded the 1 KB size limit", err.Error())
 
-	res, err = client.Do(ctx, Request{URL: server.URL + "/exactly-one-kb", MaxResponseBytes: 1024})
+	res, err = client.Do(ctx, &Request{URL: server.URL + "/exactly-one-kb", MaxResponseBytes: 1024})
 	require.NoError(t, err)
 	assert.Len(t, res.Body, 1024)
 }
@@ -159,12 +159,12 @@ func TestDo_ResponseSizeCap(t *testing.T) {
 func TestDo_ErrorsNeverQuoteTheURL(t *testing.T) {
 	client := newTestClient(WithRetries(0, nil))
 
-	_, err := client.Do(context.Background(), Request{Method: http.MethodPost, URL: "http://exa mple.com/hooks/s3cret"})
+	_, err := client.Do(context.Background(), &Request{Method: http.MethodPost, URL: "http://exa mple.com/hooks/s3cret"})
 	require.Error(t, err)
 	assert.True(t, strings.HasPrefix(err.Error(), "Invalid URL"), err.Error())
 	assert.NotContains(t, err.Error(), "s3cret")
 
-	_, err = client.Do(context.Background(), Request{URL: "http://127.0.0.1:1/hooks/s3cret"})
+	_, err = client.Do(context.Background(), &Request{URL: "http://127.0.0.1:1/hooks/s3cret"})
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "s3cret")
 }
@@ -178,7 +178,7 @@ func TestDo_StopsRetryingWhenTheContextEnds(t *testing.T) {
 	defer cancel()
 	client := New(slog.New(slog.NewTextHandler(io.Discard, nil)), WithRetries(3, func(int) time.Duration { return time.Minute }))
 
-	_, err := client.Do(ctx, Request{URL: server.URL})
+	_, err := client.Do(ctx, &Request{URL: server.URL})
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }

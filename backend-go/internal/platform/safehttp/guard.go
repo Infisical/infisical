@@ -51,7 +51,8 @@ func SettingsFromConfig(cfg *config.Config) Settings {
 	if dbHost == "" {
 		dbHost = hostOfURL(cfg.DBConnectionURI)
 	}
-	reserved := []string{dbHost}
+	reserved := make([]string, 0, len(cfg.DBReadReplicas)+4)
+	reserved = append(reserved, dbHost)
 	for _, replica := range cfg.DBReadReplicas {
 		reserved = append(reserved, hostOfURL(replica.DBConnectionURI))
 	}
@@ -108,7 +109,7 @@ func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 }
 
 // parseIP reads an IP literal without unmapping it: ::ffff:127.0.0.1 typed by a user must stay
-// recognisable as an IPv4-mapped address and be refused.
+// recognizable as an IPv4-mapped address and be refused.
 func parseIP(host string) (netip.Addr, bool) {
 	addr, err := netip.ParseAddr(host)
 	return addr, err == nil
@@ -225,7 +226,7 @@ func (g *Guard) CheckHost(ctx context.Context, check HostCheck) ([]string, error
 
 // CheckGatewayHost is for a gateway's own listen address. Private space is allowed, since a
 // direct gateway lives on a private network. Everything else here would point the platform at
-// itself or its link-local neighbours, including the cloud metadata endpoint on 169.254.0.0/16.
+// itself or its link-local neighbors, including the cloud metadata endpoint on 169.254.0.0/16.
 func (g *Guard) CheckGatewayHost(ctx context.Context, host string) error {
 	if g.settings.IsDevelopmentMode || g.settings.IsTestMode {
 		return nil
@@ -345,7 +346,7 @@ func (g *Guard) CheckURL(ctx context.Context, rawURL string, opts CheckOptions) 
 }
 
 // CheckURLAddresses refuses a URL that resolves to a private address and returns what it resolved
-// to. Unlike CheckURL it does not look at Infisical's own hosts and honours a per-call allowance.
+// to. Unlike CheckURL it does not look at Infisical's own hosts and honors a per-call allowance.
 // It returns nil in development mode and for gateway connections, where nothing is checked.
 func (g *Guard) CheckURLAddresses(ctx context.Context, rawURL string, isGateway, allowInternalIP bool) ([]string, error) {
 	if g.settings.IsDevelopmentMode || isGateway {

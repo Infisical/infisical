@@ -20,27 +20,25 @@ const errorLogThrottle = 10 * time.Second
 
 var replyPrefixPattern = regexp.MustCompile(`^([A-Z]{4,})`)
 
+var errnoNames = map[syscall.Errno]string{
+	syscall.ECONNREFUSED: "ECONNREFUSED",
+	syscall.ECONNRESET:   "ECONNRESET",
+	syscall.ETIMEDOUT:    "ETIMEDOUT",
+	syscall.EPIPE:        "EPIPE",
+	syscall.EHOSTUNREACH: "EHOSTUNREACH",
+	syscall.ENETUNREACH:  "ENETUNREACH",
+}
+
 // errorKey groups Redis errors for throttling. Keying on the message would grow without bound,
 // because cluster messages embed host:port.
 func errorKey(err error) string {
 	var errno syscall.Errno
-	switch {
-	case errors.As(err, &errno):
-		switch errno {
-		case syscall.ECONNREFUSED:
-			return "ECONNREFUSED"
-		case syscall.ECONNRESET:
-			return "ECONNRESET"
-		case syscall.ETIMEDOUT:
-			return "ETIMEDOUT"
-		case syscall.EPIPE:
-			return "EPIPE"
-		case syscall.EHOSTUNREACH:
-			return "EHOSTUNREACH"
-		case syscall.ENETUNREACH:
-			return "ENETUNREACH"
+	if errors.As(err, &errno) {
+		if name, known := errnoNames[errno]; known {
+			return name
 		}
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return "ECONNRESET"
 	}
 	var dnsErr *net.DNSError

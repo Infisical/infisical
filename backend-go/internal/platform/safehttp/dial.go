@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 const (
@@ -71,7 +73,7 @@ func withPin(ctx context.Context, host *PinnedHost, family int) context.Context 
 // dialPinned is the transport's dialer. A request to the pinned host connects only to its checked
 // addresses. Any other host is dialed normally: that is a forward proxy, reached at its own address.
 func dialPinned(ctx context.Context, network, address string) (net.Conn, error) {
-	pinned, _ := ctx.Value(pinKey{}).(pin)
+	pinned, _ := ctx.Value(pinKey{}).(pin) //nolint:errcheck // no pin in the context leaves the zero value, handled below
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, fmt.Errorf("splitting dial address: %w", err)
@@ -109,7 +111,7 @@ func PickAddress(ctx context.Context, host *PinnedHost, port int) netip.Addr {
 	if err != nil {
 		return preferred(host.Addrs)
 	}
-	defer conn.Close()
+	defer errutil.DeferErr(ctx, conn.Close, "closing reachability probe connection")
 	if remote, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
 		return remote.AddrPort().Addr().Unmap()
 	}
@@ -141,7 +143,10 @@ func PinURL(ctx context.Context, rawURL string, host *PinnedHost) (PinnedURL, er
 		return PinnedURL{}, fmt.Errorf("parsing URL to pin: %w", err)
 	}
 
-	port, _ := strconv.Atoi(parsed.Port())
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil {
+		port = 0
+	}
 	if port == 0 {
 		port = defaultPorts[parsed.Scheme]
 	}

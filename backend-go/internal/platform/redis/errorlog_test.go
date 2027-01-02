@@ -73,7 +73,7 @@ func TestIsConnectionError(t *testing.T) {
 }
 
 func TestAttachConnectionLogging_LogsOutageAndRecovery(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := listener.Addr().String()
 	require.NoError(t, listener.Close())
@@ -92,7 +92,7 @@ func TestAttachConnectionLogging_LogsOutageAndRecovery(t *testing.T) {
 	assert.NotContains(t, out.String(), "[node=", "a standalone client has no node to name")
 
 	// Something now accepts connections on the address: the dial succeeds even though no Redis answers.
-	listener, err = net.Listen("tcp", addr)
+	listener, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		t.Skipf("could not listen on the released port again: %v", err)
 	}

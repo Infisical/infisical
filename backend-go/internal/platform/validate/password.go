@@ -95,7 +95,7 @@ func hasMoreThanMaxConsecutive(password string, maxConsecutive int) bool {
 
 // Meets reports whether the password satisfies the requirement. A pattern that does not compile
 // counts as not matching.
-func (r PasswordRequirement) Meets(password string) bool {
+func (r *PasswordRequirement) Meets(password string) bool {
 	matches := false
 	for _, pattern := range r.Patterns {
 		compiled, err := regexp.Compile(pattern)

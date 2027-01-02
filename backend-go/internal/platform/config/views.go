@@ -123,7 +123,7 @@ func (c *Config) SMTP() SMTPConfig {
 		Port:                  c.SMTPPort,
 		HeloName:              c.SMTPHeloHost,
 		Secure:                c.SMTPPort == 465,
-		From:                  fmt.Sprintf(`"%s" <%s>`, c.SMTPFromName, c.SMTPFromAddress),
+		From:                  fmt.Sprintf(`"%s" <%s>`, c.SMTPFromName, c.SMTPFromAddress), //nolint:gocritic // %q would escape the name; the TS backend interpolates it as is
 		IgnoreTLS:             c.SMTPIgnoreTLS,
 		RequireTLS:            c.SMTPRequireTLS && !c.SMTPIgnoreTLS,
 		TLSRejectUnauthorized: c.SMTPTLSRejectUnauthorized,

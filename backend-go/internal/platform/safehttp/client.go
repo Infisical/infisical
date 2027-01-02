@@ -76,7 +76,7 @@ func NewClient(logger *slog.Logger, guard *Guard) *Client {
 
 // Do checks the URL, then sends the request with the shared client's size cap and retries. Each
 // retry reuses the addresses checked here.
-func (c *Client) Do(ctx context.Context, req Request) (*httpclient.Response, error) {
+func (c *Client) Do(ctx context.Context, req *Request) (*httpclient.Response, error) {
 	pinned, err := c.guard.CheckURL(ctx, req.URL, req.CheckOptions)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*httpclient.Response, err
 		transport.DisableKeepAlives = true
 		defer transport.CloseIdleConnections()
 	}
-	return httpclient.New(c.logger, httpclient.WithTransport(transport)).Do(ctx, req.Request)
+	return httpclient.New(c.logger, httpclient.WithTransport(transport)).Do(ctx, &req.Request)
 }
 
 // TLSWithCA returns TLS settings that trust only the given PEM certificates.
@@ -127,7 +127,7 @@ func (c *Client) FetchJWKS(ctx context.Context, jwksURI, caPEM string, timeout t
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	req := Request{ForceDirectEgress: true}
+	req := &Request{ForceDirectEgress: true}
 	req.URL = jwksURI
 	// An empty value stops net/http adding its default User-Agent.
 	req.Header = http.Header{"User-Agent": {""}}
@@ -170,14 +170,14 @@ type StreamRequest struct {
 }
 
 // OpenStream sends one request and returns the response unread, so the caller can stream and cap
-// the body; the caller closes it. No redirects, no retries, no proxy. Cancelling ctx aborts the
+// the body; the caller closes it. No redirects, no retries, no proxy. Canceling ctx aborts the
 // request and the body at any stage.
-func (c *Client) OpenStream(ctx context.Context, req StreamRequest) (*http.Response, error) {
+func (c *Client) OpenStream(ctx context.Context, req *StreamRequest) (*http.Response, error) {
 	target, err := url.Parse(req.URL)
 	if err != nil {
 		return nil, errutil.BadRequest("Invalid URL")
 	}
-	if target.Scheme != "https" && !(req.AllowHTTP && target.Scheme == "http") {
+	if allowed := target.Scheme == "https" || (req.AllowHTTP && target.Scheme == "http"); !allowed {
 		return nil, errutil.BadRequest("Only https:// URLs can be reached.")
 	}
 	pinned, err := c.guard.CheckURL(ctx, req.URL, req.CheckOptions)

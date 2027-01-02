@@ -31,12 +31,6 @@ func newFakeResolver(answers map[string][]string) *fakeResolver {
 	return &fakeResolver{answers: answers, lookups: map[string]int{}}
 }
 
-func (f *fakeResolver) set(host string, ips ...string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.answers[host] = ips
-}
-
 func (f *fakeResolver) count(host string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -316,7 +310,7 @@ func TestClientDo_ConnectsOnlyToTheCheckedAddresses(t *testing.T) {
 	guard, resolver := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"hook.example": {"127.0.0.1"}})
 	client := NewClient(discardLogger(), guard)
 
-	req := Request{}
+	req := &Request{}
 	req.URL = "http://hook.example:" + port + "/x"
 	res, err := client.Do(context.Background(), req)
 	require.NoError(t, err)
@@ -331,7 +325,7 @@ func TestClientDo_RefusesBeforeConnecting(t *testing.T) {
 	guard, _ := newGuard(Settings{}, map[string][]string{"rebind.example": {"127.0.0.1"}})
 	client := NewClient(discardLogger(), guard)
 
-	req := Request{}
+	req := &Request{}
 	req.URL = "http://rebind.example:" + port
 	_, err := client.Do(context.Background(), req)
 
@@ -351,7 +345,7 @@ func TestClientDo_DoesNotFollowARedirectToAnInternalAddress(t *testing.T) {
 	guard, _ := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"hook.example": {"127.0.0.1"}})
 	client := NewClient(discardLogger(), guard)
 
-	req := Request{}
+	req := &Request{}
 	req.URL = "http://hook.example:" + port
 	res, err := client.Do(context.Background(), req)
 
@@ -365,7 +359,7 @@ func TestClientDo_AddressFamilyUnavailableFails(t *testing.T) {
 	guard, _ := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"hook.example": {"127.0.0.1"}})
 	client := NewClient(discardLogger(), guard)
 
-	req := Request{AddressFamily: 6}
+	req := &Request{AddressFamily: 6}
 	req.URL = "http://hook.example:" + port
 	req.NoRetry = true
 	_, err := client.Do(context.Background(), req)
@@ -403,10 +397,10 @@ func TestOpenStream(t *testing.T) {
 	client := NewClient(discardLogger(), guard)
 	ctx := context.Background()
 
-	_, err := client.OpenStream(ctx, StreamRequest{Method: http.MethodGet, URL: "http://stream.example:" + port})
+	_, err := client.OpenStream(ctx, &StreamRequest{Method: http.MethodGet, URL: "http://stream.example:" + port}) //nolint:bodyclose // refused, there is no response
 	requireBadRequest(t, err, "Only https:// URLs can be reached.")
 
-	res, err := client.OpenStream(ctx, StreamRequest{Method: http.MethodGet, URL: "http://stream.example:" + port, AllowHTTP: true, ConnectTimeout: time.Second})
+	res, err := client.OpenStream(ctx, &StreamRequest{Method: http.MethodGet, URL: "http://stream.example:" + port, AllowHTTP: true, ConnectTimeout: time.Second})
 	require.NoError(t, err)
 	body, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
@@ -419,7 +413,8 @@ func TestOpenStream_ConnectTimeout(t *testing.T) {
 	guard, _ := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"blackhole.example": {"192.0.2.1"}})
 	client := NewClient(discardLogger(), guard)
 
-	_, err := client.OpenStream(context.Background(), StreamRequest{
+	//nolint:bodyclose // the connection never completes, there is no response
+	_, err := client.OpenStream(context.Background(), &StreamRequest{
 		Method: http.MethodGet, URL: "https://blackhole.example", ConnectTimeout: 50 * time.Millisecond,
 	})
 
@@ -454,7 +449,7 @@ func TestPinURL(t *testing.T) {
 }
 
 func TestPickAddress_PrefersAnAddressThatAnswers(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer listener.Close()
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -464,7 +459,7 @@ func TestPickAddress_PrefersAnAddressThatAnswers(t *testing.T) {
 }
 
 func TestGuardDialContext(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer listener.Close()
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
@@ -482,4 +477,43 @@ func TestGuardDialContext(t *testing.T) {
 	conn, err = DialCheckedAddresses([]string{"127.0.0.1"})(context.Background(), "tcp", "anything.example:"+port)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
+}
+
+func TestGetFollowingRedirects(t *testing.T) {
+	var port string
+	port = startServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/start":
+			http.Redirect(w, r, "/next", http.StatusFound)
+		case "/next":
+			_, _ = w.Write([]byte("arrived"))
+		case "/to-internal":
+			http.Redirect(w, r, "http://internal.example:"+port+"/next", http.StatusFound)
+		case "/loop":
+			http.Redirect(w, r, "/loop", http.StatusFound)
+		case "/no-location":
+			w.WriteHeader(http.StatusFound)
+		}
+	})
+	// Only hook.example is allowed as an internal target here: the guard admits loopback, and
+	// internal.example resolves to Infisical's own Redis address, which is always refused.
+	settings := Settings{AllowInternalIPConnections: true, ReservedHosts: []string{"10.9.9.9"}}
+	guard, _ := newGuard(settings, map[string][]string{"hook.example": {"127.0.0.1"}, "internal.example": {"10.9.9.9"}})
+	client := NewClient(discardLogger(), guard)
+	ctx := context.Background()
+	base := "http://hook.example:" + port
+
+	res, err := client.GetFollowingRedirects(ctx, base+"/start", CheckOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "arrived", string(res.Body))
+
+	_, err = client.GetFollowingRedirects(ctx, base+"/to-internal", CheckOptions{})
+	require.Error(t, err, "every hop is checked")
+	assert.Contains(t, err.Error(), "in-use by Infisical")
+
+	_, err = client.GetFollowingRedirects(ctx, base+"/loop", CheckOptions{})
+	requireBadRequest(t, err, "Too many redirects (max 10)")
+
+	_, err = client.GetFollowingRedirects(ctx, base+"/no-location", CheckOptions{})
+	requireBadRequest(t, err, "Redirect response (302) missing Location header")
 }

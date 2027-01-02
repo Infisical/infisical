@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 const (
@@ -126,7 +128,7 @@ func IsRetryable(statusCode int, err error) bool {
 
 // Do sends the request, retrying per IsRetryable. When the retries run out it returns the last
 // response or error as is.
-func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
+func (c *Client) Do(ctx context.Context, req *Request) (*Response, error) {
 	retries := c.retries
 	if req.NoRetry {
 		retries = 0
@@ -155,7 +157,7 @@ func statusOf(res *Response) int {
 	return res.StatusCode
 }
 
-func (c *Client) send(ctx context.Context, req Request) (*Response, error) {
+func (c *Client) send(ctx context.Context, req *Request) (*Response, error) {
 	method := req.Method
 	if method == "" {
 		method = http.MethodGet
@@ -174,11 +176,11 @@ func (c *Client) send(ctx context.Context, req Request) (*Response, error) {
 		httpReq.Header[name] = values
 	}
 
-	httpRes, err := c.http.Do(httpReq)
+	httpRes, err := c.http.Do(httpReq) //nolint:bodyclose // closed by the DeferErr below, which the linter does not follow
 	if err != nil {
 		return nil, redactURL(err)
 	}
-	defer httpRes.Body.Close()
+	defer errutil.DeferErr(ctx, httpRes.Body.Close, "closing outbound response body")
 
 	limit := c.maxResponseBytes
 	if req.MaxResponseBytes > 0 {

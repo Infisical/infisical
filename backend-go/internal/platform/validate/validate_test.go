@@ -123,7 +123,7 @@ func TestNormalizeEmail(t *testing.T) {
 		"first.last@company.com":           "first.last@company.com",
 		"first.last@gmail.com":             "firstlast@gmail.com",
 		"first.last@googlemail.com":        "firstlast@gmail.com",
-		"  First.Last+Tag@GMail.com ":      "firstlast@gmail.com",
+		"  First.Last+Tag@GMail.com ":      "firstlast@gmail.com", //nolint:gocritic // the surrounding whitespace is the case under test
 		"+tag@company.com":                 "+tag@company.com",
 		"...@gmail.com":                    "...@gmail.com",
 		"not-an-email":                     "not-an-email",
@@ -185,7 +185,7 @@ func TestCheckEmail(t *testing.T) {
 		"no-at-sign":        "Invalid email domain",
 		"@example.com":      "Missing user identifier in email",
 		"User@example.com":  "Email contains uppercase characters or leading/trailing whitespace",
-		" user@example.com": "Email contains uppercase characters or leading/trailing whitespace",
+		" user@example.com": "Email contains uppercase characters or leading/trailing whitespace", //nolint:gocritic // the leading space is the case under test
 	}
 	for email, message := range cases {
 		var badRequest *errutil.Error
@@ -355,4 +355,19 @@ func TestIsValidAzureAppConfigurationURL(t *testing.T) {
 	} {
 		assert.False(t, IsValidAzureAppConfigurationURL(rejected), rejected)
 	}
+}
+
+func TestIsValidUsernameTemplateCharacters(t *testing.T) {
+	assert.True(t, IsValidUsernameTemplateCharacters("{{randomUsername}}"))
+	assert.True(t, IsValidUsernameTemplateCharacters(`inf-{{truncate (identity.name) 8}}-{{unixTimestamp | "x"}}`))
+	assert.False(t, IsValidUsernameTemplateCharacters("{{randomUsername}};DROP"))
+	assert.False(t, IsValidUsernameTemplateCharacters("user@host"))
+}
+
+func TestTrimmedOrAbsent(t *testing.T) {
+	blank, padded := "   ", "  value "
+	assert.Nil(t, TrimmedOrAbsent(nil))
+	assert.Nil(t, TrimmedOrAbsent(&blank))
+	assert.Equal(t, "value", *TrimmedOrAbsent(&padded))
+	assert.Equal(t, "  value ", padded, "the caller's string is left alone")
 }

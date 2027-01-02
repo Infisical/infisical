@@ -23,7 +23,7 @@ const (
 func TestSanitizeLogText_StripsUnsafeCharacters(t *testing.T) {
 	cases := []struct{ name, input, expected string }{
 		{"null byte", "svc" + nul + "account", "svcaccount"},
-		{"ansi colour", esc + "[31mroot" + esc + "[0m", "root"},
+		{"ansi color", esc + "[31mroot" + esc + "[0m", "root"},
 		{"ansi osc", esc + "]0;title\x07x", "x"},
 		{"bidi override", "report" + rlo + "txt.exe", "reporttxt.exe"},
 		{"zero width", "ad" + zwsp + "min", "admin"},

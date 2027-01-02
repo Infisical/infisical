@@ -28,6 +28,7 @@ var (
 	// The OSC terminator is required: were it optional, an unterminated `ESC ]` would match to the
 	// end and wipe the rest of the value. The single-character branch matches `]` but not `[`, so
 	// CSI goes first.
+	//nolint:gocritic // [ -/] is the intermediate-byte range of an ANSI sequence, 0x20 to 0x2F
 	ansiEscapePattern = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-Z\\\\-_])")
 	// A bare CR lets text overwrite the line in a terminal, and JSON does not escape U+2028/U+2029.
 	lineBreakVariants  = regexp.MustCompile(`\r\n?|[\x{2028}\x{2029}]`)
