@@ -3740,7 +3740,17 @@ This command used to be `infisical export`, which still works.
 
 `dotenv` writes each secret as `KEY='value'`, and `dotenv-export` adds `export` in front. Neither escapes quotes inside values. `dotenv-eval` also writes `export` statements, but quotes each value so the output is safe to load with `eval` or `source`. No format escapes secret names, so load output into a shell only when every name is a valid shell variable name.
 
-`--template` takes a Go template that fetches secrets with the functions the [Infisical Agent](/integrations/platforms/infisical-agent#available-secret-template-functions) provides, such as `listSecrets` and `getSecretByName`.
+Use `--template` to format secrets with a [Go template](https://pkg.go.dev/text/template). To print unquoted `KEY=value` pairs, save this example as `secrets.tmpl` and replace `<project-id>` with your project ID.
+
+```text
+{{ range listSecrets "<project-id>" "dev" "/" -}}
+{{ .Key }}={{ .Value }}
+{{ end -}}
+```
+
+The [`listSecrets` function](/integrations/platforms/infisical-agent#available-secret-template-functions) takes a project ID, an environment slug, and a folder path. Here, `range` repeats the middle line for each secret in the root folder of `dev`. Edit the text around `.Key` and `.Value` to change the output format.
+
+This template prints values without escaping them. Use it only for single-line values your tool accepts without quotes. Don't pass the output to `eval` or `source`.
 
 ### Flags
 
@@ -3776,10 +3786,17 @@ Load secrets into the current shell
 eval "$(infisical secrets-manager secrets export --format=dotenv-eval)"
 ```
 
-Render secrets through a template
+Print unquoted values with secrets.tmpl
 
 ```bash
 infisical secrets-manager secrets export --template=./secrets.tmpl
+```
+
+Output:
+
+```text
+HOST=localhost
+PORT=8080
 ```
 
 ## `secrets-manager secrets get`
@@ -7000,7 +7017,7 @@ Without `--type`, the command deletes your personal secrets with those names. Pa
     { title: "Write a .env file", code: "infisical secrets-manager secrets export --output-file=./.env" },
     { title: "Export production secrets as JSON", code: "infisical secrets-manager secrets export --env=prod --format=json > secrets.json" },
     { title: "Load secrets into the current shell", code: "eval \"$(infisical secrets-manager secrets export --format=dotenv-eval)\"" },
-    { title: "Render secrets through a template", code: "infisical secrets-manager secrets export --template=./secrets.tmpl" },
+    { title: "Print unquoted values with secrets.tmpl", code: "infisical secrets-manager secrets export --template=./secrets.tmpl", output: "HOST=localhost\nPORT=8080" },
   ]}
 >
 
@@ -7010,7 +7027,17 @@ This command used to be `infisical export`, which still works.
 
 `dotenv` writes each secret as `KEY='value'`, and `dotenv-export` adds `export` in front. Neither escapes quotes inside values. `dotenv-eval` also writes `export` statements, but quotes each value so the output is safe to load with `eval` or `source`. No format escapes secret names, so load output into a shell only when every name is a valid shell variable name.
 
-`--template` takes a Go template that fetches secrets with the functions the [Infisical Agent](/integrations/platforms/infisical-agent#available-secret-template-functions) provides, such as `listSecrets` and `getSecretByName`.
+Use `--template` to format secrets with a [Go template](https://pkg.go.dev/text/template). To print unquoted `KEY=value` pairs, save this example as `secrets.tmpl` and replace `<project-id>` with your project ID.
+
+```text
+{{ range listSecrets "<project-id>" "dev" "/" -}}
+{{ .Key }}={{ .Value }}
+{{ end -}}
+```
+
+The [`listSecrets` function](/integrations/platforms/infisical-agent#available-secret-template-functions) takes a project ID, an environment slug, and a folder path. Here, `range` repeats the middle line for each secret in the root folder of `dev`. Edit the text around `.Key` and `.Value` to change the output format.
+
+This template prints values without escaping them. Use it only for single-line values your tool accepts without quotes. Don't pass the output to `eval` or `source`.
 
 </CLICommand>
 
