@@ -211,3 +211,38 @@ A GitHub sync writes to one type of GitHub secret: Actions, Dependabot, or Codes
         ```
     </Tab>
 </Tabs>
+
+## Use a synced secret in GitHub Actions
+
+After a sync to **Actions** succeeds, use GitHub's [`secrets` context](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) to pass a secret to a workflow step. This example checks for a repository secret without printing its value.
+
+<Steps>
+  <Step>
+    In the destination repository, save the following workflow as `.github/workflows/check-secret.yml`. Replace `API_KEY` with the secret's name in GitHub. If the sync uses a [key schema](/integrations/secret-syncs/overview#key-schemas), use the name the schema produces.
+
+    ```yaml
+    name: Check synced secret
+    on: workflow_dispatch
+    permissions: {}
+
+    jobs:
+      check:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Check that the secret is available
+            env:
+              SYNCED_VALUE: ${{ secrets.API_KEY }}
+            run: test -n "$SYNCED_VALUE"
+    ```
+  </Step>
+  <Step>
+    If you synced to a [repository environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments), add `environment: production` alongside `runs-on`. Replace `production` with the environment's name in GitHub.
+  </Step>
+  <Step>
+    Commit the workflow to the repository's default branch. In GitHub, [run the workflow manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+  </Step>
+</Steps>
+
+<Check>
+  The step passes if `SYNCED_VALUE` has a value. If the secret is empty or unavailable to the job, the step fails.
+</Check>
