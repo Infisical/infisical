@@ -320,28 +320,28 @@ func (s *Service) Get(ctx context.Context, actor *auth.Identity, in GetInput) (*
 }
 
 // List returns the dynamic secrets of a folder the actor may read.
-func (s *Service) List(ctx context.Context, actor *auth.Identity, loc Location) ([]*models.DynamicSecret, error) {
+func (s *Service) List(ctx context.Context, actor *auth.Identity, loc Location) ([]*models.DynamicSecret, string, error) {
 	if loc.ProjectSlug == "" {
-		return nil, errutil.BadRequest("Project ID or slug required")
+		return nil, "", errutil.BadRequest("Project ID or slug required")
 	}
 	project, err := s.project(ctx, actor, loc.ProjectSlug)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	ability, err := s.deps.Permissions.ProjectAbility(ctx, actor, project.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := ability.Assert(ActionReadRootCredential, loc.Environment, loc.Path, nil); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	folder, err := s.folderInEnvironment(ctx, project.ID, loc)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	all, err := s.deps.Store.ListByFolder(ctx, folder.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	readable := make([]*models.DynamicSecret, 0, len(all))
 	for _, ds := range all {
@@ -349,5 +349,5 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, loc Location) 
 			readable = append(readable, ds)
 		}
 	}
-	return readable, nil
+	return readable, project.ID, nil
 }

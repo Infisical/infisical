@@ -437,25 +437,29 @@ func (s *Service) GetLease(ctx context.Context, actor *auth.Identity, in LeaseIn
 }
 
 // ListLeases returns the leases of a dynamic secret.
-func (s *Service) ListLeases(ctx context.Context, actor *auth.Identity, in GetInput) ([]*models.Lease, error) {
+func (s *Service) ListLeases(ctx context.Context, actor *auth.Identity, in GetInput) (*Result, []*models.Lease, error) {
 	project, err := s.project(ctx, actor, in.ProjectSlug)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ability, err := s.deps.Permissions.ProjectAbility(ctx, actor, project.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	folder, err := s.folderWithSlug(ctx, project.ID, in.Location)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ds, err := s.byName(ctx, folder, in.Name, errutil.NotFound("Dynamic secret with name '%s' in folder with path '%s' not found", in.Name, in.Path))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := ability.Assert(ActionLease, in.Environment, in.Path, ds.Metadata()); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.deps.Store.ListLeases(ctx, ds.ID())
+	leases, err := s.deps.Store.ListLeases(ctx, ds.ID())
+	if err != nil {
+		return nil, nil, err
+	}
+	return &Result{DynamicSecret: ds, ProjectID: project.ID, Environment: in.Environment, SecretPath: in.Path}, leases, nil
 }
