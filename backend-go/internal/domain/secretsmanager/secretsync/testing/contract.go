@@ -3,6 +3,7 @@ package secretsynctest
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -107,7 +108,7 @@ func RunStoreContract(t *testing.T, s store.Store, newSource func(t *testing.T) 
 		created.Configure(map[string]any{"region": "eu-west-1", "path": "/x/"})
 		created.SetIncludeAllSubFolders(true)
 		created.MarkImportPending()
-		created.StartJob(models.JobSync, "job-1")
+		created.MarkRunning(models.JobSync)
 		saved, err := s.Save(ctx, created)
 		if err != nil {
 			t.Fatal(err)
@@ -115,8 +116,42 @@ func RunStoreContract(t *testing.T, s store.Store, newSource func(t *testing.T) 
 		rec := saved.Record()
 		if *rec.Description != desc || rec.DestinationConfig["region"] != "eu-west-1" || !rec.IncludeAllSubFolders ||
 			rec.SyncOptions["includeAllSubFolders"] != true || *rec.Import.Status != models.StatusPending ||
-			*rec.Sync.Status != models.StatusRunning || *rec.Sync.JobID != "job-1" {
+			*rec.Sync.Status != models.StatusRunning {
 			t.Fatalf("unexpected saved sync: %+v", rec)
+		}
+	})
+
+	t.Run("save job writes only that job's state", func(t *testing.T) {
+		src := newSource(t)
+		created, err := s.Create(ctx, newSync(t, src, "job-state"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stale := models.Restore(created.Record())
+		edited := models.Restore(created.Record())
+		if err := edited.Rename("renamed-while-running"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Save(ctx, edited); err != nil {
+			t.Fatal(err)
+		}
+		ranAt := time.Now().UTC().Truncate(time.Millisecond)
+		stale.FinishJob(models.JobSync, "job-9", ranAt, "")
+		stale.MarkRunning(models.JobRemove)
+		saved, err := s.SaveJob(ctx, stale, models.JobSync)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := saved.Record()
+		if rec.Name != "renamed-while-running" || *rec.Sync.Status != models.StatusSucceeded || *rec.Sync.JobID != "job-9" ||
+			rec.Sync.At == nil || rec.LastSyncResult == nil || *rec.LastSyncResult != "succeeded" || rec.Remove.Status != nil {
+			t.Fatalf("unexpected sync after SaveJob: %+v", rec)
+		}
+		if err := s.Delete(ctx, created.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if gone, err := s.SaveJob(ctx, stale, models.JobSync); err != nil || gone != nil {
+			t.Fatalf("SaveJob on a deleted sync = %v, %v; want nil, nil", gone, err)
 		}
 	})
 

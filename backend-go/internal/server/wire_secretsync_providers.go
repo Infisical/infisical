@@ -2,9 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
@@ -59,23 +64,35 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "secretsmanager/secretsync/providers",
 		Build: func(ctx context.Context, w *Wiring) error {
-			cfg := w.Infra.Config
-			Provide(w, SecretSyncProviderDeps, &provider.Deps{
-				HTTPClient: URLEgressPolicy(cfg, false).HTTPClient(secretSyncHTTPTimeout),
-				// TODO(port): app-connections-core: persist refreshed credentials, mint GitHub App
-				// installation tokens and refresh OAuth tokens through the app connection service.
-				SaveCredentials: func(context.Context, uuid.UUID, any, string) error {
-					return errutil.NotImplemented("Saving app connection credentials is not implemented yet")
-				},
-				GitHubAppToken: func(context.Context, provider.Connection) (string, string, error) {
-					return "", "", errutil.NotImplemented("GitHub App connections are not implemented yet")
-				},
-				RefreshOAuthToken: func(context.Context, provider.Connection) (string, error) {
-					return "", errutil.NotImplemented("OAuth app connection token refresh is not implemented yet")
-				},
-			})
+			Provide(w, SecretSyncProviderDeps, newSecretSyncProviderDeps(w))
 			return nil
 		},
 		Mount: func(*Wiring) {},
 	})
+}
+
+func newSecretSyncProviderDeps(w *Wiring) *provider.Deps {
+	conns := func() *appconnservice.Service { return Resolve[*appconnservice.Service](w, AppConnections) }
+	return &provider.Deps{
+		HTTPClient: URLEgressPolicy(w.Infra.Config, false).HTTPClient(secretSyncHTTPTimeout),
+		SaveCredentials: func(ctx context.Context, connectionID uuid.UUID, credentials any, ifCurrentHash string) error {
+			encoded, err := json.Marshal(credentials)
+			if err != nil {
+				return fmt.Errorf("secretsync: encoding refreshed credentials: %w", err)
+			}
+			var refreshed appconnmodels.Credentials
+			if err := json.Unmarshal(encoded, &refreshed); err != nil {
+				return fmt.Errorf("secretsync: decoding refreshed credentials: %w", err)
+			}
+			return conns().SaveRefreshedCredentials(ctx, connectionID, refreshed, ifCurrentHash)
+		},
+		// TODO(port): app-connections-core: mint GitHub App installation tokens and refresh OAuth
+		// tokens through the app connection service.
+		GitHubAppToken: func(context.Context, provider.Connection) (string, string, error) {
+			return "", "", errutil.NotImplemented("GitHub App connections are not implemented yet")
+		},
+		RefreshOAuthToken: func(context.Context, provider.Connection) (string, error) {
+			return "", errutil.NotImplemented("OAuth app connection token refresh is not implemented yet")
+		},
+	}
 }

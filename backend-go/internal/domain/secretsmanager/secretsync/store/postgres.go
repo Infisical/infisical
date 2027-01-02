@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -209,6 +210,27 @@ func (s *postgres) Save(ctx context.Context, sync *models.SecretSync) (*models.S
 	}
 	// The primary: the row was just written.
 	return s.one(ctx, s.conn.Reader(pgtx.Primary), "s.id = @id", pgx.NamedArgs{"id": args["id"]}, "secretsync.Save")
+}
+
+var jobColumns = map[models.JobKind]string{
+	models.JobSync: `"syncStatus" = @syncStatus, "lastSyncJobId" = @lastSyncJobId, "lastSyncMessage" = @lastSyncMessage,
+		"lastSyncedAt" = @lastSyncedAt, "lastSyncResult" = @lastSyncResult`,
+	models.JobImport: `"importStatus" = @importStatus, "lastImportJobId" = @lastImportJobId,
+		"lastImportMessage" = @lastImportMessage, "lastImportedAt" = @lastImportedAt`,
+	models.JobRemove: `"removeStatus" = @removeStatus, "lastRemoveJobId" = @lastRemoveJobId,
+		"lastRemoveMessage" = @lastRemoveMessage, "lastRemovedAt" = @lastRemovedAt`,
+}
+
+func (s *postgres) SaveJob(ctx context.Context, sync *models.SecretSync, kind models.JobKind) (*models.SecretSync, error) {
+	columns, ok := jobColumns[kind]
+	if !ok {
+		return nil, fmt.Errorf("secretsync.SaveJob: unknown job kind %q", kind)
+	}
+	args := writeArgs(sync.Record())
+	if _, err := s.conn.Writer().Exec(ctx, `UPDATE secret_syncs SET `+columns+` WHERE id = @id`, args); err != nil {
+		return nil, dbErr("secretsync.SaveJob", err)
+	}
+	return s.one(ctx, s.conn.Reader(pgtx.Primary), "s.id = @id", pgx.NamedArgs{"id": args["id"]}, "secretsync.SaveJob")
 }
 
 func (s *postgres) FindByID(ctx context.Context, id uuid.UUID) (*models.SecretSync, error) {

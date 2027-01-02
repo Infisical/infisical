@@ -68,6 +68,28 @@ func (f *FakeStore) Save(_ context.Context, s *models.SecretSync) (*models.Secre
 	return models.Restore(rec), nil
 }
 
+func (f *FakeStore) SaveJob(_ context.Context, s *models.SecretSync, kind models.JobKind) (*models.SecretSync, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := s.Record()
+	stored, ok := f.syncs[rec.ID]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	switch kind {
+	case models.JobSync:
+		stored.Sync = rec.Sync
+		stored.LastSyncResult = rec.LastSyncResult
+	case models.JobImport:
+		stored.Import = rec.Import
+	case models.JobRemove:
+		stored.Remove = rec.Remove
+	}
+	stored.UpdatedAt = f.now()
+	f.syncs[rec.ID] = stored
+	return models.Restore(stored), nil
+}
+
 func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.SecretSync, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

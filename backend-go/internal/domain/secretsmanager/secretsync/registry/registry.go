@@ -29,6 +29,9 @@ type Provider struct {
 	// IsDuplicate decides whether two syncs whose configs match (apart from DuplicateSkipFields)
 	// write to the same place. Nil means they always do.
 	IsDuplicate func(ctx context.Context, existing, candidate Candidate) (bool, error)
+	// DuplicateKey returns the normalized fields that identify where a config writes. When set, two
+	// configs are the same destination exactly when their keys are equal.
+	DuplicateKey func(config map[string]any) map[string]any
 }
 
 // Candidate is one side of a duplicate-destination comparison.

@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"reflect"
@@ -13,12 +12,12 @@ import (
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/provider"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/service"
 	secretsynctest "github.com/infisical/api/internal/domain/secretsmanager/secretsync/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	"github.com/infisical/api/internal/platform/queue"
 )
 
 const projectID = "project-1"
@@ -77,8 +76,9 @@ func (c connections) ConnectForProject(context.Context, *auth.Identity, uuid.UUI
 }
 
 type jobs struct {
-	locked  bool
-	synced  []uuid.UUID
+	locked   bool
+	synced   []uuid.UUID
+	requeued []int
 	imports []models.ImportBehavior
 	removes []bool
 }
@@ -86,6 +86,10 @@ type jobs struct {
 func (j *jobs) IsLocked(context.Context, uuid.UUID) (bool, error) { return j.locked, nil }
 func (j *jobs) QueueSync(_ context.Context, id uuid.UUID) error {
 	j.synced = append(j.synced, id)
+	return nil
+}
+func (j *jobs) RequeueSync(_ context.Context, _ uuid.UUID, failedToAcquireLockCount int) error {
+	j.requeued = append(j.requeued, failedToAcquireLockCount)
 	return nil
 }
 func (j *jobs) QueueImport(_ context.Context, _ uuid.UUID, b models.ImportBehavior) error {
@@ -117,6 +121,7 @@ type env struct {
 	alerts *alerts
 	actor  *auth.Identity
 	conn   models.Connection
+	worker *workerFakes
 }
 
 func newEnv(t *testing.T, perm permission) *env {
@@ -138,6 +143,7 @@ func newEnvWithStore(t *testing.T, store *secretsynctest.FakeStore, perm permiss
 		alerts: &alerts{},
 		actor:  &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		conn:   models.Connection{ID: uuid.New(), Name: "aws", App: "aws", OrgID: orgID},
+		worker: &workerFakes{},
 	}
 	e.svc = service.New(context.Background(), slog.Default(), &service.Deps{
 		Store:       e.store,
@@ -156,6 +162,14 @@ func newEnvWithStore(t *testing.T, store *secretsynctest.FakeStore, perm permiss
 		Tx: pgtx.NewInMemoryRunner(service.Stores{Syncs: e.store}, func() func() {
 			return func() {}
 		}),
+		Locks:           &e.worker.locks,
+		ConnectionSlots: &e.worker.slots,
+		Credentials:     credentials{},
+		Secrets:         &e.worker.secrets,
+		SecretWriter:    &e.worker.writer,
+		Failures:        &e.worker.failures,
+		Audit:           &e.worker.audit,
+		Providers:       &provider.Deps{},
 	})
 	return e
 }
@@ -394,20 +408,3 @@ func TestDeleteWithoutPermissionKeepsSync(t *testing.T) {
 	assertUnchanged(t, e, before)
 }
 
-func TestHandleJobRecordsThatTheDestinationCannotRunYet(t *testing.T) {
-	e := newEnv(t, allowAll())
-	sync := mustCreate(t, e, "my-sync")
-	payload, _ := json.Marshal(map[string]any{"syncId": sync.ID()})
-	job := &queue.Job{ID: "job-1", Name: queue.JobSecretSyncSyncSecrets, Payload: payload}
-	if err := e.svc.HandleJob(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
-	found, _ := e.store.FindByID(context.Background(), sync.ID())
-	rec := found.Record()
-	if rec.Sync.Status == nil || *rec.Sync.Status != models.StatusFailed || rec.Sync.JobID == nil || *rec.Sync.JobID != "job-1" {
-		t.Fatalf("sync state = %+v", rec.Sync)
-	}
-	if rec.Sync.Message == nil || *rec.Sync.Message != "AWS Parameter Store syncs cannot run in this version of Infisical yet." {
-		t.Fatalf("message = %v", rec.Sync.Message)
-	}
-}

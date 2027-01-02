@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,9 +50,17 @@ func init() {
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) syncservice.Stores {
 					return syncservice.Stores{Syncs: syncstore.NewPostgres(c)}
 				}),
+				Locks:           syncLocks{w.Infra.KeyStore},
+				ConnectionSlots: syncConnectionSlots{w.Infra.KeyStore},
+				Credentials:     syncCredentials{conns: func() *appconnservice.Service { return Resolve[*appconnservice.Service](w, AppConnections) }},
+				Secrets:         syncSecrets{w.Services.SecretManager.Secret},
+				SecretWriter:    syncSecretWriter{},
+				Failures:        syncFailureNotices{w.Infra.Queue},
+				Audit:           w.Services.Platform.AuditLog,
+				Providers:       newSecretSyncProviderDeps(w),
 			})
 			Provide(w, SecretSyncs, svc)
-			if err := w.Infra.Queue.StartWorker(queue.QueueSecretSync, svc.HandleJob, queue.WorkerOptions{}); err != nil {
+			if err := w.Infra.Queue.StartWorker(queue.QueueAppConnectionSecretSync, svc.HandleJob, queue.WorkerOptions{}); err != nil {
 				return err
 			}
 			handler = synchandler.New(svc, w.Services.Platform.AuditLog)
@@ -219,20 +226,29 @@ func (j syncJobs) IsLocked(ctx context.Context, syncID uuid.UUID) (bool, error) 
 }
 
 func (j syncJobs) QueueSync(ctx context.Context, syncID uuid.UUID) error {
-	return j.queue.Enqueue(ctx, queue.QueueSecretSync, queue.JobSecretSyncSyncSecrets, map[string]any{"syncId": syncID}, queue.JobOptions{
+	return j.RequeueSync(ctx, syncID, 0)
+}
+
+func (j syncJobs) RequeueSync(ctx context.Context, syncID uuid.UUID, failedToAcquireLockCount int) error {
+	payload := map[string]any{"syncId": syncID}
+	if failedToAcquireLockCount > 0 {
+		payload["failedToAcquireLockCount"] = failedToAcquireLockCount
+	}
+	return j.queue.Enqueue(ctx, queue.QueueAppConnectionSecretSync, queue.JobSecretSyncSyncSecrets, payload, queue.JobOptions{
 		DeduplicationID: "secret-sync-sync-secrets-" + syncID.String(),
+		Delay:           secretSyncRequeueDelay(failedToAcquireLockCount),
 		Attempts:        5,
-		Backoff:         &queue.Backoff{Type: "exponential", Delay: 3 * time.Second},
+		Backoff:         secretSyncRetry,
 	})
 }
 
 func (j syncJobs) QueueImport(ctx context.Context, syncID uuid.UUID, behavior syncmodels.ImportBehavior) error {
-	return j.queue.Enqueue(ctx, queue.QueueSecretSync, queue.JobSecretSyncImportSecrets,
+	return j.queue.Enqueue(ctx, queue.QueueAppConnectionSecretSync, queue.JobSecretSyncImportSecrets,
 		map[string]any{"syncId": syncID, "importBehavior": behavior}, queue.JobOptions{JobID: uuid.NewString(), Attempts: 1})
 }
 
 func (j syncJobs) QueueRemove(ctx context.Context, syncID uuid.UUID, deleteSyncOnComplete bool) error {
-	return j.queue.Enqueue(ctx, queue.QueueSecretSync, queue.JobSecretSyncRemoveSecrets,
+	return j.queue.Enqueue(ctx, queue.QueueAppConnectionSecretSync, queue.JobSecretSyncRemoveSecrets,
 		map[string]any{"syncId": syncID, "deleteSyncOnComplete": deleteSyncOnComplete}, queue.JobOptions{JobID: uuid.NewString(), Attempts: 1})
 }
 

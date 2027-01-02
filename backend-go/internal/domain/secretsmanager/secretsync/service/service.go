@@ -15,6 +15,7 @@ import (
 
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/provider"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/registry"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/store"
 	"github.com/infisical/api/internal/platform/auth"
@@ -84,6 +85,8 @@ type Jobs interface {
 	QueueSync(ctx context.Context, syncID uuid.UUID) error
 	QueueImport(ctx context.Context, syncID uuid.UUID, behavior models.ImportBehavior) error
 	QueueRemove(ctx context.Context, syncID uuid.UUID, deleteSyncOnComplete bool) error
+	// RequeueSync puts back a sync job that found its sync busy, after a delay.
+	RequeueSync(ctx context.Context, syncID uuid.UUID, failedToAcquireLockCount int) error
 }
 
 // SecretKeys lists the secret keys a sync would read, per folder.
@@ -112,6 +115,15 @@ type Deps struct {
 	SecretKeys  SecretKeys
 	Alerts      Alerts
 	Tx          pgtx.Runner[Stores]
+
+	Locks           SyncLocks
+	ConnectionSlots ConnectionSlots
+	Credentials     Credentials
+	Secrets         SecretSource
+	SecretWriter    SecretWriter
+	Failures        FailureNotices
+	Audit           AuditLog
+	Providers       *provider.Deps
 }
 
 type Service struct {
@@ -147,7 +159,7 @@ func writable(d models.Destination) (registry.Provider, error) {
 	if d.Info().Deferred {
 		return registry.Provider{}, errutil.BadRequest("%s is not supported in this version", d.Name())
 	}
-	p, ok := registry.Lookup(d)
+	p, ok := lookupProvider(d)
 	if !ok {
 		return registry.Provider{}, errutil.NotImplemented("%s syncs are not implemented yet", d.Name())
 	}

@@ -247,27 +247,36 @@ const (
 	JobRemove JobKind = "remove"
 )
 
-// StartJob records that a job began running.
-func (s *SecretSync) StartJob(kind JobKind, jobID string) {
-	st := s.job(kind)
-	st.Status = statusPtr(StatusRunning)
-	st.JobID = &jobID
-}
+// MarkRunning records that a job began running.
+func (s *SecretSync) MarkRunning(kind JobKind) { s.job(kind).Status = statusPtr(StatusRunning) }
 
-// FinishJob records the outcome; a failure keeps message, a success clears it.
-func (s *SecretSync) FinishJob(kind JobKind, at time.Time, failure string) {
+// FinishJob records a job's outcome. A success records when it ran and clears the message; a failure
+// keeps the previous run time. A sync job's outcome is also the sync's lastSyncResult.
+func (s *SecretSync) FinishJob(kind JobKind, jobID string, at time.Time, failure string) {
 	st := s.job(kind)
-	st.At = &at
+	st.JobID = &jobID
+	result := string(StatusSucceeded)
 	if failure == "" {
 		st.Status = statusPtr(StatusSucceeded)
 		st.Message = nil
-		return
+		st.At = &at
+	} else {
+		result = string(StatusFailed)
+		st.Status = statusPtr(StatusFailed)
+		st.Message = &failure
 	}
+	if kind == JobSync {
+		s.rec.LastSyncResult = &result
+	}
+}
+
+// FailToStart records a job that never reached its destination, such as one that could not take
+// the sync's lock. The last run time and lastSyncResult stay as they were.
+func (s *SecretSync) FailToStart(kind JobKind, jobID, message string) {
+	st := s.job(kind)
 	st.Status = statusPtr(StatusFailed)
-	if len(failure) > 1024 {
-		failure = failure[:1024]
-	}
-	st.Message = &failure
+	st.JobID = &jobID
+	st.Message = &message
 }
 
 func (s *SecretSync) job(kind JobKind) *JobState {

@@ -176,7 +176,7 @@ func (s *Service) CheckDuplicateDestination(ctx context.Context, actor *auth.Ide
 
 // findDuplicate never fails: a check that cannot complete does not block the caller, as in TS.
 func (s *Service) findDuplicate(ctx context.Context, actor *auth.Identity, in DuplicateInput) Duplicate {
-	p, _ := registry.Lookup(in.Destination)
+	p, _ := lookupProvider(in.Destination)
 	existing, err := s.deps.Store.ListByDestinationAndOrg(ctx, in.Destination, actor.OrgID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "secret sync duplicate check failed", "error", err)
@@ -187,7 +187,11 @@ func (s *Service) findDuplicate(ctx context.Context, actor *auth.Identity, in Du
 		if in.ExcludeSyncID != nil && sync.ID() == *in.ExcludeSyncID {
 			continue
 		}
-		if !sameDestinationConfig(in.Destination, sync.DestinationConfig(), in.DestinationConfig, p.DuplicateSkipFields) {
+		if p.DuplicateKey != nil {
+			if !reflect.DeepEqual(p.DuplicateKey(sync.DestinationConfig()), p.DuplicateKey(in.DestinationConfig)) {
+				continue
+			}
+		} else if !sameDestinationConfig(in.Destination, sync.DestinationConfig(), in.DestinationConfig, p.DuplicateSkipFields) {
 			continue
 		}
 		if p.IsDuplicate != nil {
