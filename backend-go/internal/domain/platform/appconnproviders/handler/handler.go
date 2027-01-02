@@ -82,7 +82,11 @@ func (h *Handler) Register(r *route.Router) {
 
 // lookup declares one GET lookup route: read rate limit, the actor resolved before list runs.
 func lookup[Req, Res any](r *route.Router, path, operationID string, authSpec route.AuthSpec, list func(ctx context.Context, actor *auth.Identity, req *Req) (*Res, error)) {
-	route.Register(r, route.Route[Req, Res]{
+	route.Register(r, lookupRoute(path, operationID, authSpec, list))
+}
+
+func lookupRoute[Req, Res any](path, operationID string, authSpec route.AuthSpec, list func(ctx context.Context, actor *auth.Identity, req *Req) (*Res, error)) route.Route[Req, Res] {
+	return route.Route[Req, Res]{
 		Method:      http.MethodGet,
 		Path:        path,
 		OperationID: operationID,
@@ -95,5 +99,5 @@ func lookup[Req, Res any](r *route.Router, path, operationID string, authSpec ro
 			}
 			return list(ctx, actor, req)
 		},
-	})
+	}
 }

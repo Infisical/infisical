@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -57,6 +59,50 @@ func requireBadRequest(t *testing.T, err error, message string) {
 	require.ErrorAs(t, err, &refusal)
 	require.Equal(t, http.StatusBadRequest, refusal.Status)
 	require.Equal(t, message, refusal.Message)
+}
+
+type providerTestTransport struct {
+	target *url.URL
+	next   http.RoundTripper
+}
+
+func (p providerTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	request := req.Clone(req.Context())
+	request.Host = req.URL.Host
+	request.URL.Scheme, request.URL.Host = p.target.Scheme, p.target.Host
+	return p.next.RoundTrip(request)
+}
+
+func newFixedHostTestLookups(t *testing.T, app models.App, handler http.HandlerFunc, credentials map[string]any) (*Lookups, *fakeConnector) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	target, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	client := server.Client()
+	client.Transport = providerTestTransport{target: target, next: client.Transport}
+	raw, err := json.Marshal(credentials)
+	require.NoError(t, err)
+	connector := &fakeConnector{connection: &models.Revealed{ID: uuid.New(), App: app, Credentials: raw}}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return NewLookups(t.Context(), logger, &LookupsDeps{Connector: connector, HTTP: client}), connector
+}
+
+func TestLookup_RefusesRedirect(t *testing.T) {
+	var followed atomic.Bool
+	lookups, connector := newTestLookups(t, models.AppLiteLLM, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/next" {
+			followed.Store(true)
+			return
+		}
+		http.Redirect(w, r, "/next", http.StatusTemporaryRedirect)
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL, "apiKey": "key"}
+	})
+	_, err := lookups.ListLiteLLMModels(t.Context(), &auth.Identity{}, connector.connection.ID)
+	requireBadRequest(t, err, "Failed to list LiteLLM models: Request failed with status code 307")
+	require.False(t, followed.Load())
+	require.Empty(t, connector.saved)
 }
 
 func TestLookupStopsWhenConnectIsRefused(t *testing.T) {

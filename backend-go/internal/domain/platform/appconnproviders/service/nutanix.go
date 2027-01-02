@@ -67,10 +67,9 @@ func (l *Lookups) ListNutanixClusters(ctx context.Context, actor *auth.Identity,
 		} `json:"data"`
 	}
 	err = l.doJSON(ctx, httpCall{
-		URL:         fmt.Sprintf("https://%s:%d/api/clustermgmt/v4.2/config/clusters?$limit=100", credentials.Hostname, port),
-		Headers:     headers,
-		TLS:         tlsConfig,
-		NoRedirects: true,
+		URL:     fmt.Sprintf("https://%s:%d/api/clustermgmt/v4.2/config/clusters?$limit=100", credentials.Hostname, port),
+		Headers: headers,
+		TLS:     tlsConfig,
 	}, &body)
 	if err != nil {
 		return nil, errutil.BadRequest("Failed to fetch Nutanix clusters: %s", requestMessage(err))

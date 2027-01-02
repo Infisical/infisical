@@ -167,13 +167,12 @@ func (s *panOSSession) call(ctx context.Context, form url.Values) (*panOSResult,
 	}
 	var raw []byte
 	err := s.lookups.doJSON(ctx, httpCall{
-		Method:      "POST",
-		URL:         s.baseURL + "/api/",
-		Headers:     headers,
-		Form:        form,
-		TLS:         s.tls,
-		NoRedirects: true,
-		Timeout:     panOSRequestTimeout,
+		Method:  "POST",
+		URL:     s.baseURL + "/api/",
+		Headers: headers,
+		Form:    form,
+		TLS:     s.tls,
+		Timeout: panOSRequestTimeout,
 	}, &raw)
 	var failed *statusError
 	if errors.As(err, &failed) && len(bytes.TrimSpace(failed.Body)) > 0 {

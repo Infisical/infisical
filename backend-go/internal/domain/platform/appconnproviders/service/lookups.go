@@ -38,6 +38,7 @@ type Settings struct {
 
 type LookupsDeps struct {
 	Connector Connector
+	Plan      Plan
 	// HTTP is built from the app connection egress policy, so a host a user configured cannot reach
 	// an internal address.
 	HTTP *http.Client
@@ -107,8 +108,6 @@ type httpCall struct {
 	// TLS overrides certificate verification for a host whose credentials carry their own CA or
 	// opt out of verification. Nil uses the system roots.
 	TLS *tls.Config
-	// NoRedirects makes a 3xx response fail the call instead of being followed.
-	NoRedirects bool
 }
 
 // doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil). A *[]byte
@@ -143,22 +142,18 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	for name, value := range call.Headers {
 		req.Header.Set(name, value)
 	}
-	if call.TLS != nil || call.NoRedirects {
-		timeout := l.deps.HTTP.Timeout
-		if call.Timeout > 0 {
-			timeout = call.Timeout
-		}
-		client := &http.Client{
-			Timeout:   timeout,
-			Transport: &http.Transport{DialContext: l.deps.Dial, TLSClientConfig: call.TLS},
-		}
-		if call.NoRedirects {
-			client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		}
-		defer client.CloseIdleConnections()
-		return sendWith(client, req, out)
+	client := *l.deps.HTTP
+	if call.Timeout > 0 {
+		client.Timeout = call.Timeout
 	}
-	return l.send(req, out)
+	if call.TLS != nil {
+		if l.deps.Dial == nil {
+			return errors.New("missing app connection egress dialer")
+		}
+		client.Transport = &http.Transport{DialContext: l.deps.Dial, TLSClientConfig: call.TLS}
+		defer client.CloseIdleConnections()
+	}
+	return sendWith(&client, req, out)
 }
 
 // customTLS builds the verification settings for a host configured with its own CA certificate or
@@ -185,14 +180,22 @@ func (l *Lookups) send(req *http.Request, out any) error {
 }
 
 func sendWith(client *http.Client, req *http.Request, out any) error {
-	res, err := client.Do(req)
+	if req.URL.User != nil {
+		return errors.New("egress: URLs with user credentials (e.g., user:pass@) are not allowed")
+	}
+	requestClient := *client
+	requestClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := requestClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close of a read body
-	raw, err := io.ReadAll(res.Body)
+	raw, err := io.ReadAll(io.LimitReader(res.Body, egress.DefaultMaxResponseBytes+1))
 	if err != nil {
 		return fmt.Errorf("reading response: %w", err)
+	}
+	if int64(len(raw)) > egress.DefaultMaxResponseBytes {
+		return egress.ErrResponseTooLarge
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		return &statusError{Status: res.StatusCode, Body: raw}

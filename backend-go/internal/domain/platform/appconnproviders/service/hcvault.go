@@ -58,7 +58,7 @@ func (l *Lookups) hcVaultKVMountPaths(ctx context.Context, method string, creden
 		if namespace != "" {
 			headers["X-Vault-Namespace"] = namespace
 		}
-		return l.doJSON(ctx, httpCall{URL: instanceURL + "/v1/sys/mounts", Headers: headers, NoRedirects: true}, &body)
+		return l.doJSON(ctx, httpCall{URL: instanceURL + "/v1/sys/mounts", Headers: headers}, &body)
 	}
 	err = fetch(credentials.Namespace)
 	// Vault 1.0.0 has no root namespace and answers 301 when the header names it.
@@ -96,11 +96,10 @@ func (l *Lookups) hcVaultToken(ctx context.Context, method, instanceURL string, 
 		} `json:"auth"`
 	}
 	err := l.doJSON(ctx, httpCall{
-		Method:      http.MethodPost,
-		URL:         instanceURL + "/v1/auth/approle/login",
-		Headers:     headers,
-		Body:        map[string]string{"role_id": credentials.RoleID, "secret_id": credentials.SecretID},
-		NoRedirects: true,
+		Method:  http.MethodPost,
+		URL:     instanceURL + "/v1/auth/approle/login",
+		Headers: headers,
+		Body:    map[string]string{"role_id": credentials.RoleID, "secret_id": credentials.SecretID},
 	}, &granted)
 	if err != nil {
 		return "", err

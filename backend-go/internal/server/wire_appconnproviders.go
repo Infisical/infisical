@@ -24,6 +24,8 @@ import (
 // connection as an actor.
 const AppConnectionAccess = "platform/appconnproviders/access"
 
+const AppConnectionLookups = "platform/appconnproviders/lookups"
+
 const (
 	appConnectionSubject       = "app-connections"
 	appConnectionActionConnect = "connect-app-connections"
@@ -46,6 +48,7 @@ func init() {
 			policy := URLEgressPolicy(w.Infra.Config, false)
 			lookups := providersservice.NewLookups(ctx, w.Logger, &providersservice.LookupsDeps{
 				Connector: access,
+				Plan:      appConnectionPlan{w.Infra.License},
 				HTTP:      policy.HTTPClient(appConnectionRequestTimeout),
 				Dial:      policy.DialContext,
 				Settings: providersservice.Settings{
@@ -53,6 +56,7 @@ func init() {
 					HerokuOAuthClientSecret: w.Infra.Config.InfAppConnectionHerokuOAuthClientSecret,
 				},
 			})
+			Provide(w, AppConnectionLookups, lookups)
 			handler = providershandler.New(lookups)
 			return nil
 		},
