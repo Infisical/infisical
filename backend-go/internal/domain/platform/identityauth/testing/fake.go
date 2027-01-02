@@ -192,3 +192,15 @@ func NewFakeOCIStore() *FakeStore[models.OCIAuth] {
 			return models.RestoreOCIAuth(rec)
 		})
 }
+
+var _ store.JWTStore = (*FakeStore[models.JWTAuth])(nil)
+
+func NewFakeJWTStore() *FakeStore[models.JWTAuth] {
+	return newFakeStore(
+		func(a *models.JWTAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.JWTAuth, base mi.AuthMethodRecord) *models.JWTAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreJWTAuth(rec)
+		})
+}

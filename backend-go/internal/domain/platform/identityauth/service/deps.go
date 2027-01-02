@@ -106,6 +106,7 @@ type Stores struct {
 	Azure    store.AzureStore
 	AliCloud store.AliCloudStore
 	OCI      store.OCIStore
+	JWT      store.JWTStore
 	Tokens   TokenRevoker
 }
 
@@ -166,6 +167,8 @@ type Deps struct {
 	Azure       AzureTokenVerifier
 	AliCloudSTS AliCloudSTSClient
 	OCIIdentity OCIIdentityClient
+	JWTKeys     JWTSignatureVerifier
+	OrgCipher   OrgCipher
 }
 
 type Service struct {

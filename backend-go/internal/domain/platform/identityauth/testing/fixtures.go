@@ -102,3 +102,20 @@ var OCIFixture = Fixture[models.OCIAuth]{
 	},
 	Base: func(a *models.OCIAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+var JWTFixture = Fixture[models.JWTAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.JWTAuth {
+		return models.NewJWTAuth(identityID, NewPolicy(t), models.JWTSettings{
+			ConfigurationType: string(models.JWTConfigurationJWKS), JWKSURL: "https://issuer.example.com/jwks",
+			EncryptedJWKSCACert: []byte("ca"), EncryptedPublicKeys: []byte("keys"),
+			BoundIssuer: "https://issuer.example.com", BoundClaims: map[string]string{"repo": "org/*"},
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.JWTAuth) {
+		a.Update(models.JWTChanges{
+			BoundSubject: ptr("system:serviceaccount:*"), BoundClaims: map[string]string{"ref": "main"}, EncryptedPublicKeys: []byte("rotated"),
+		}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.JWTAuth) any { return a.Record().JWTSettings },
+	Base:     func(a *models.JWTAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}

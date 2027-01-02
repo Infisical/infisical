@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	"strconv"
 	"time"
 
@@ -51,6 +52,7 @@ func init() {
 					Azure:    identityauthstore.NewAzure(conn),
 					AliCloud: identityauthstore.NewAliCloud(conn),
 					OCI:      identityauthstore.NewOCI(conn),
+					JWT:      identityauthstore.NewJWT(conn),
 					Tokens:   identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
@@ -70,6 +72,10 @@ func init() {
 				Azure:          &identityauthclients.Azure{HTTP: providerHTTP},
 				AliCloudSTS:    &identityauthclients.AliCloudSTS{HTTP: providerHTTP, Logger: w.Logger},
 				OCIIdentity:    &identityauthclients.OCIIdentity{HTTP: providerHTTP, Logger: w.Logger},
+				JWTKeys: &identityauthclients.JWTKeys{
+					HTTP: providerHTTP, Dial: URLEgressPolicy(w.Infra.Config, false).DialContext, Logger: w.Logger,
+				},
+				OrgCipher: identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -91,6 +97,13 @@ func init() {
 // checks, organization scope, token issuance).
 // TODO(port): machine-identities-core - until it provides the pipeline, logins answer 501.
 type identityAuthLogin struct{ w *Wiring }
+
+// identityAuthOrgCipher opens an organization's data key through KMS Core.
+type identityAuthOrgCipher struct{ w *Wiring }
+
+func (c identityAuthOrgCipher) OrganizationCipher(ctx context.Context, orgID uuid.UUID) (identityauthservice.Cipher, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, orgID)
+}
 
 func (l identityAuthLogin) Login(ctx context.Context, in identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
 	pipeline, ok := l.w.shared[identityLoginServiceName].(identityauthservice.LoginPipeline)

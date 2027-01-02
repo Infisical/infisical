@@ -14,4 +14,5 @@ func TestFakeStores_Contract(t *testing.T) {
 	t.Run("azure", func(t *testing.T) { RunStoreContract(t, NewFakeAzureStore(), AzureFixture, anyIdentity) })
 	t.Run("alicloud", func(t *testing.T) { RunStoreContract(t, NewFakeAliCloudStore(), AliCloudFixture, anyIdentity) })
 	t.Run("oci", func(t *testing.T) { RunStoreContract(t, NewFakeOCIStore(), OCIFixture, anyIdentity) })
+	t.Run("jwt", func(t *testing.T) { RunStoreContract(t, NewFakeJWTStore(), JWTFixture, anyIdentity) })
 }

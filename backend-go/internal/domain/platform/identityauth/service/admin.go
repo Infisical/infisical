@@ -31,12 +31,15 @@ const (
 // findManaged goes through the identity's organization membership, so a parent organization's
 // identity invited in is found, then refused: only the organization that owns an identity manages
 // its auth.
-func (s *Service) findManaged(ctx context.Context, actor *auth.Identity, identityID string) (*ManagedIdentity, error) {
+func (s *Service) findManaged(ctx context.Context, actor *auth.Identity, identityID, notFoundMessage string) (*ManagedIdentity, error) {
 	found, err := s.deps.Directory.FindOrgMemberIdentity(ctx, identityID, actor.OrgID)
 	if err != nil {
 		return nil, err
 	}
 	if found == nil {
+		if notFoundMessage != "" {
+			return nil, errutil.NotFound("%s", notFoundMessage)
+		}
 		return nil, errutil.NotFound("Failed to find identity with ID %s", identityID)
 	}
 	if !found.Identity.IsOwnedBy(actor.OrgID) {
@@ -63,7 +66,13 @@ func (s *Service) assertMayModifyInstanceAdmin(ctx context.Context, actor *auth.
 // assertCanManage is the gate of every attach, update and revoke: the identity, the permission,
 // the privilege boundary, then the instance admin guard.
 func (s *Service) assertCanManage(ctx context.Context, actor *auth.Identity, identityID string, action AuthAction, boundaryMessage string) (*ManagedIdentity, error) {
-	managed, err := s.findManaged(ctx, actor, identityID)
+	return s.assertCanManageOr(ctx, actor, identityID, action, boundaryMessage, "")
+}
+
+// assertCanManageOr is assertCanManage with the message a missing identity answers, for the
+// methods whose revoke has always worded it differently.
+func (s *Service) assertCanManageOr(ctx context.Context, actor *auth.Identity, identityID string, action AuthAction, boundaryMessage, notFoundMessage string) (*ManagedIdentity, error) {
+	managed, err := s.findManaged(ctx, actor, identityID, notFoundMessage)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +88,7 @@ func (s *Service) assertCanManage(ctx context.Context, actor *auth.Identity, ide
 
 // assertCanAccess is the gate of every read.
 func (s *Service) assertCanAccess(ctx context.Context, actor *auth.Identity, identityID string, action AuthAction) (*ManagedIdentity, error) {
-	managed, err := s.findManaged(ctx, actor, identityID)
+	managed, err := s.findManaged(ctx, actor, identityID, "")
 	if err != nil {
 		return nil, err
 	}
