@@ -77,7 +77,6 @@ func (a accessRequestWiring) SendMail(ctx context.Context, m mail.Message) (mail
 	return Resolve[mail.Mailer](a.w, Mailer).SendMail(ctx, m)
 }
 
-
 // TODO(port): access-control, user-accounts, organizations — reads their tables directly until
 // projectMembershipDAL.findAllProjectMembers, roleDAL, userDAL and orgDAL have Go owners.
 type accessRequestMembers struct{ db pg.DB }
