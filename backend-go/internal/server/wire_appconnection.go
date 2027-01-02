@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -56,10 +54,11 @@ func init() {
 			policy := HostEgressPolicy(w.Infra.Config, false)
 			providerClient := policy.HTTPClient(30 * time.Second)
 			providerClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			instanceEnv := &appConnectionInstanceEnv{db: w.Infra.DB, rootKey: lazyRootKeyCipher{w}, logger: w.Logger}
 			providers := &appconnregistry.Deps{
 				Egress:     policy,
 				HTTPClient: providerClient,
-				Env:        appConnectionEnv,
+				Env:        instanceEnv.AppConnectionEnv,
 				SiteURL:    w.Infra.Config.SiteURL,
 				Cloud:      w.Infra.Config.IsCloud,
 				LocalUniversalAuthClientIDExists: func(ctx context.Context, clientID string) (bool, error) {
@@ -75,7 +74,7 @@ func init() {
 			cipher := appConnectionCipher{w.Services.Platform.KMS}
 			appPermission := appConnectionPermission{w.Services.Platform.Permission}
 			plan := appConnectionPlan{license: w.Infra.License, limits: func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }}
-			gitHubCreds := appconnservice.NewGitHubAppCredentialsService(appStore, cipher, gitHubAppEnv)
+			gitHubCreds := appconnservice.NewGitHubAppCredentialsService(appStore, cipher, instanceEnv.GitHubAppEnv)
 			radarCreds := gitHubCreds.RadarCredentials()
 			providers.ResolveGitHubApp = func(ctx context.Context, provider appconnmodels.Provider, id *uuid.UUID, orgID uuid.UUID, projectID string) (*appconnregistry.GitHubAppCredentials, error) {
 				if provider == appconnmodels.ProviderGitHubRadar {
@@ -242,20 +241,6 @@ func (t appConnectionTelemetry) Record(ctx context.Context, actor *auth.Identity
 		Name: event, DistinctID: distinctID,
 		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
 	})
-}
-
-// appConnectionEnv reads the INF_APP_CONNECTION_* settings providers use for their own OAuth
-// apps and instance credentials.
-// TODO(port): super-admin: env overrides stored by the instance admin are not applied yet.
-func appConnectionEnv(context.Context) (appconnregistry.Env, error) {
-	env := appconnregistry.Env{}
-	for _, entry := range os.Environ() {
-		name, value, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(name, "INF_APP_CONNECTION_") {
-			env[name] = value
-		}
-	}
-	return env, nil
 }
 
 // orgGatewaySubject is the org permission subject gateways are checked against.
@@ -494,18 +479,6 @@ func (a gitHubManifestActors) ManifestActor(ctx context.Context, id, orgID uuid.
 	}
 	actor.UserAuthInfo = &auth.UserAuthInfo{}
 	return actor, nil
-}
-
-// TODO(port): instance-config — use getOverridableEnv once it is available.
-func gitHubAppEnv(_ context.Context, prefix string) (map[string]string, error) {
-	env := make(map[string]string)
-	for _, entry := range os.Environ() {
-		name, value, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(name, prefix) {
-			env[name] = value
-		}
-	}
-	return env, nil
 }
 
 type appConnectionJobSlots struct{ keyStore keystore.KeyStore }
