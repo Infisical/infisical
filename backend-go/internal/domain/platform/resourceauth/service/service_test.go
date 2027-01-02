@@ -17,24 +17,27 @@ import (
 
 const testSecret = "resource-auth-test-secret"
 
-func newService() (*Service, *resourceauthtest.FakeStore) {
-	fake := resourceauthtest.NewFakeStore()
+func newService() (*Service, *resourceauthtest.FakeStores) {
+	fake := resourceauthtest.NewFakeStores()
 	svc := New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &Deps{
-		Tx:         pgtx.NewInMemoryRunner(Stores{Bindings: fake, EnrollmentTokens: fake}, fake.Snapshot),
-		AuthSecret: testSecret,
+		Tx:               pgtx.NewInMemoryRunner(Stores{Bindings: fake.Bindings(), EnrollmentTokens: fake.EnrollmentTokens()}, fake.Snapshot),
+		Bindings:         fake.Bindings(),
+		EnrollmentTokens: fake.EnrollmentTokens(),
+		IdentityNames:    fake.IdentityNames(),
+		AuthSecret:       testSecret,
 	})
 	return svc, fake
 }
 
 func TestMintEnrollmentToken_ReplacesThePendingToken(t *testing.T) {
 	svc, fake := newService()
-	binding := fake.AddBinding(models.ResourceGateway, models.MethodToken)
+	binding := fake.AddBinding(models.ResourceGateway, models.MethodToken, models.MethodConfig{})
 
-	first, err := svc.MintEnrollmentToken(t.Context(), binding.Resource, "org-1")
+	first, err := svc.MintEnrollmentToken(t.Context(), binding.Resource(), "org-1")
 	if err != nil {
 		t.Fatalf("MintEnrollmentToken: %v", err)
 	}
-	second, err := svc.MintEnrollmentToken(t.Context(), binding.Resource, "org-1")
+	second, err := svc.MintEnrollmentToken(t.Context(), binding.Resource(), "org-1")
 	if err != nil {
 		t.Fatalf("MintEnrollmentToken: %v", err)
 	}
@@ -49,18 +52,18 @@ func TestMintEnrollmentToken_ReplacesThePendingToken(t *testing.T) {
 
 func TestMintEnrollmentToken_RefusesOtherMethods(t *testing.T) {
 	svc, fake := newService()
-	tokenBound := fake.AddBinding(models.ResourceRelay, models.MethodToken)
-	if _, err := svc.MintEnrollmentToken(t.Context(), tokenBound.Resource, "org-1"); err != nil {
+	tokenBound := fake.AddBinding(models.ResourceRelay, models.MethodToken, models.MethodConfig{})
+	if _, err := svc.MintEnrollmentToken(t.Context(), tokenBound.Resource(), "org-1"); err != nil {
 		t.Fatalf("MintEnrollmentToken: %v", err)
 	}
 	before := fake.Tokens()
 
-	awsBound := fake.AddBinding(models.ResourceKmip, models.MethodAws)
+	awsBound := fake.AddBinding(models.ResourceKmip, models.MethodAws, models.MethodConfig{Aws: models.NewAwsConfig("", "123456789012")})
 	cases := []struct {
 		resource models.ResourceRef
 		message  string
 	}{
-		{awsBound.Resource, "KMIP server is not configured for token authentication (current method: aws)"},
+		{awsBound.Resource(), "KMIP server is not configured for token authentication (current method: aws)"},
 		{models.ResourceRef{Type: models.ResourceAgentVaultProxy, ID: "unbound"}, "Agent Vault proxy is not configured for token authentication (current method: none)"},
 	}
 	for _, tc := range cases {

@@ -55,11 +55,14 @@ func TestResourceType_Label(t *testing.T) {
 }
 
 func TestBinding_AcceptsEnrollmentTokens(t *testing.T) {
+	resource := ResourceRef{Type: ResourceGateway, ID: "gateway-1"}
+	aws, _ := NewBinding(resource, MethodAws, MethodConfig{Aws: NewAwsConfig("", "123456789012")}, time.Now())
+	token, _ := NewBinding(resource, MethodToken, MethodConfig{}, time.Now())
 	var none *Binding
-	if none.AcceptsEnrollmentTokens() || (&Binding{Method: MethodAws}).AcceptsEnrollmentTokens() {
+	if none.AcceptsEnrollmentTokens() || aws.AcceptsEnrollmentTokens() {
 		t.Fatal("only a token binding accepts enrollment tokens")
 	}
-	if !(&Binding{Method: MethodToken}).AcceptsEnrollmentTokens() {
+	if !token.AcceptsEnrollmentTokens() {
 		t.Fatal("a token binding accepts enrollment tokens")
 	}
 }

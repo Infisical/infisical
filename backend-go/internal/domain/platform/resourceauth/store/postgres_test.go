@@ -17,24 +17,36 @@ import (
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	conn := pgtx.PoolConn(db)
-	resourceauthtest.RunStoreContract(t, store.NewPostgresBindings(conn), store.NewPostgresEnrollmentTokens(conn), resourceauthtest.Fixtures{
-		NewBinding: func(t *testing.T, method models.MethodType) (models.Binding, string) {
-			t.Helper()
+	insert := func(t *testing.T, query string, args ...any) string {
+		t.Helper()
+		var id string
+		if err := db.Primary().QueryRow(t.Context(), query, args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return id
+	}
+	stores := resourceauthtest.Stores{
+		Bindings:         store.NewPostgresBindings(conn),
+		EnrollmentTokens: store.NewPostgresEnrollmentTokens(conn),
+		IdentityNames:    store.NewPostgresIdentityNames(conn),
+	}
+	resourceauthtest.RunStoreContract(t, stores, resourceauthtest.Fixtures{
+		NewResource: func(t *testing.T) (models.ResourceRef, string) {
 			orgID := pgtest.NewOrg(t, db)
-			binding := models.Binding{Method: method, Resource: models.ResourceRef{Type: models.ResourceRelay}}
-			err := db.Primary().QueryRow(t.Context(),
-				`INSERT INTO relays (name, host, "orgId") VALUES ($1, 'relay.example.com', $2) RETURNING id::text`,
-				"relay-"+uuid.NewString(), orgID).Scan(&binding.Resource.ID)
-			if err != nil {
-				t.Fatalf("insert relay: %v", err)
-			}
-			err = db.Primary().QueryRow(t.Context(),
-				`INSERT INTO resource_auth_methods ("relayId", method) VALUES ($1, $2) RETURNING id::text`,
-				binding.Resource.ID, method).Scan(&binding.ID)
-			if err != nil {
-				t.Fatalf("insert binding: %v", err)
-			}
-			return binding, orgID
+			relayID := insert(t, `INSERT INTO relays (name, host, "orgId") VALUES ($1, 'relay.example.com', $2) RETURNING id::text`,
+				"relay-"+uuid.NewString(), orgID)
+			return models.ResourceRef{Type: models.ResourceRelay, ID: relayID}, orgID
+		},
+		NewGateway: func(t *testing.T) string {
+			return insert(t, `INSERT INTO gateways_v2 (name, "orgId") VALUES ($1, $2) RETURNING id::text`,
+				"gateway-"+uuid.NewString(), pgtest.NewOrg(t, db))
+		},
+		NewGatewayPool: func(t *testing.T) string {
+			return insert(t, `INSERT INTO gateway_pools (name, "orgId") VALUES ($1, $2) RETURNING id::text`,
+				"pool-"+uuid.NewString()[:8], pgtest.NewOrg(t, db))
+		},
+		NewIdentity: func(t *testing.T, name string) string {
+			return insert(t, `INSERT INTO identities (name, "orgId") VALUES ($1, $2) RETURNING id::text`, name, pgtest.NewOrg(t, db))
 		},
 	})
 }

@@ -1,7 +1,12 @@
-// Package service mints what a resource logs in with and is handed back:
-// single-use enrollment tokens and non-expiring access tokens
-// (resource-token/service.ts). It checks no permission: the owner of the
-// resource does before calling.
+// Package service is how a deployed component (a gateway, relay, KMIP server
+// or Agent Vault proxy) is configured to log in and proves who it is.
+//
+// One Service covers the three TS services: the auth-method configuration
+// (method.go), the login checks for AWS, GCP, Kubernetes and enrollment tokens
+// (login.go), and the tokens a resource logs in with and is handed back
+// (this file). It checks no permission and no license: the owner of the
+// resource (Gateway, KMIP, Agent Vault) does before calling, loads its own
+// row and bumps its own tokenVersion.
 package service
 
 import (
@@ -11,6 +16,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
+	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/store"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -23,13 +30,51 @@ type Stores struct {
 	EnrollmentTokens store.EnrollmentTokens
 }
 
+// Cipher encrypts and decrypts with one organization's data key.
+type Cipher interface {
+	Encrypt(plaintext []byte) ([]byte, error)
+	Decrypt(ciphertext []byte) ([]byte, error)
+}
+
+// OrgDataKeys hands out the cipher of an organization's data key (KMS).
+type OrgDataKeys interface {
+	OrgCipher(ctx context.Context, orgID string) (Cipher, error)
+}
+
+// AwsSts replays a signed GetCallerIdentity request and reports who signed it.
+type AwsSts interface {
+	GetCallerIdentity(ctx context.Context, request awssts.SignedRequest, login models.LoginContext) (account, arn string, err error)
+}
+
+// GcpTokens verifies a Compute Engine ID token or an IAM-signed JWT.
+type GcpTokens interface {
+	Verify(ctx context.Context, authType models.GcpAuthType, jwt, audience string, login models.LoginContext) (models.GcpCaller, error)
+}
+
+// Kubernetes reaches a cluster's API server directly from Infisical.
+type Kubernetes interface {
+	AssertHostAllowed(ctx context.Context, kubernetesHost string) error
+	DirectExecutor(kubernetesHost, caCertificate string, verifyTLSCertificate bool) kubernetes.Target
+	ValidateReachable(ctx context.Context, check kubernetes.ReachabilityCheck) error
+	ReviewServiceAccountToken(ctx context.Context, review kubernetes.TokenReview) (models.ReviewedServiceAccount, error)
+}
+
 type Deps struct {
-	Tx         pgtx.Runner[Stores]
-	AuthSecret string
+	Tx pgtx.Runner[Stores]
+	// Bindings and EnrollmentTokens read outside a transaction.
+	Bindings         store.Bindings
+	EnrollmentTokens store.EnrollmentTokens
+	IdentityNames    store.IdentityNames
+	OrgDataKeys      OrgDataKeys
+	AwsSts           AwsSts
+	GcpTokens        GcpTokens
+	Kubernetes       Kubernetes
+	AuthSecret       string
 }
 
 type Service struct {
 	logger     *slog.Logger
+	deps       *Deps
 	tx         pgtx.Runner[Stores]
 	authSecret []byte
 	now        func() time.Time
@@ -38,6 +83,7 @@ type Service struct {
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 	return &Service{
 		logger:     logger.With(slog.String("service", "resourceauth")),
+		deps:       deps,
 		tx:         deps.Tx,
 		authSecret: []byte(deps.AuthSecret),
 		now:        time.Now,
@@ -59,21 +105,21 @@ type MintedEnrollmentToken struct {
 func (s *Service) MintEnrollmentToken(ctx context.Context, resource models.ResourceRef, orgID string) (*MintedEnrollmentToken, error) {
 	var minted *MintedEnrollmentToken
 	err := s.tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
-		binding, err := st.Bindings.FindByResource(ctx, resource)
+		binding, err := st.Bindings.FindByResource(ctx, resource, pgtx.Primary)
 		if err != nil {
 			return err
 		}
 		if !binding.AcceptsEnrollmentTokens() {
 			current := "none"
 			if binding != nil {
-				current = string(binding.Method)
+				current = string(binding.Method())
 			}
 			return errutil.BadRequest("%s is not configured for token authentication (current method: %s)", resource.Type.Label(), current)
 		}
-		if _, err := st.EnrollmentTokens.DeleteForBinding(ctx, binding.ID); err != nil {
+		if _, err := st.EnrollmentTokens.DeleteForBinding(ctx, binding.ID()); err != nil {
 			return err
 		}
-		token, plain, err := models.IssueEnrollmentToken(orgID, binding.ID, resource.Type, s.now())
+		token, plain, err := models.IssueEnrollmentToken(orgID, binding.ID(), resource.Type, s.now())
 		if err != nil {
 			return errutil.InternalServer("Failed to create enrollment token").WithErrf("MintEnrollmentToken: %w", err)
 		}

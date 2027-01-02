@@ -88,13 +88,3 @@ const (
 	MethodToken      MethodType = "token"
 	MethodIdentity   MethodType = "identity"
 )
-
-// Binding is the login method a resource is bound to; one per resource.
-type Binding struct {
-	ID       string
-	Resource ResourceRef
-	Method   MethodType
-}
-
-// AcceptsEnrollmentTokens reports whether tokens may be minted for the binding.
-func (b *Binding) AcceptsEnrollmentTokens() bool { return b != nil && b.Method == MethodToken }

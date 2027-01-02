@@ -37,24 +37,6 @@ func isUUID(s string) bool {
 	return err == nil
 }
 
-func (s *bindings) FindByResource(ctx context.Context, resource models.ResourceRef) (*models.Binding, error) {
-	column := resourceColumn(resource.Type)
-	if column == "" || !isUUID(resource.ID) {
-		return nil, nil //nolint:nilnil // absent row is not an error, see Bindings
-	}
-	binding := models.Binding{Resource: resource}
-	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx,
-		`SELECT id::text, method FROM resource_auth_methods WHERE `+column+` = @id`,
-		pgx.NamedArgs{"id": resource.ID}).Scan(&binding.ID, &binding.Method)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil // absent row is not an error, see Bindings
-	}
-	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to find resource auth method").WithErrf("FindByResource(%s=%s): %w", resource.Type, resource.ID, err)
-	}
-	return &binding, nil
-}
-
 type enrollmentTokens struct{ conn pgtx.Conn }
 
 func NewPostgresEnrollmentTokens(conn pgtx.Conn) EnrollmentTokens {
