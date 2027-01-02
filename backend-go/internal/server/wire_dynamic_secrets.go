@@ -42,12 +42,13 @@ func init() {
 			httpClient := URLEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).HTTPClient(dynamicSecretProviderTimeout)
 			dial := dsproviders.DialFunc(HostEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).DialContext)
 			registry := dsproviders.NewRegistry(map[dsmodels.ProviderType]dsproviders.Provider{
-				dsmodels.ProviderTotp:        dsproviders.Totp{},
-				dsmodels.ProviderGithub:      dsproviders.Github{HTTP: httpClient},
-				dsmodels.ProviderSSH:         dsproviders.SSH{},
-				dsmodels.ProviderSQLDatabase: dsproviders.SQLDatabase{Dial: dial},
-				dsmodels.ProviderRedis:       dsproviders.Redis{Dial: dial},
-				dsmodels.ProviderMongoDB:     dsproviders.MongoDB{Dial: dial},
+				dsmodels.ProviderTotp:          dsproviders.Totp{},
+				dsmodels.ProviderGithub:        dsproviders.Github{HTTP: httpClient},
+				dsmodels.ProviderSSH:           dsproviders.SSH{},
+				dsmodels.ProviderSQLDatabase:   dsproviders.SQLDatabase{Dial: dial},
+				dsmodels.ProviderRedis:         dsproviders.Redis{Dial: dial},
+				dsmodels.ProviderMongoDB:       dsproviders.MongoDB{Dial: dial},
+				dsmodels.ProviderElasticSearch: dsproviders.ElasticSearch{Dial: dial},
 			})
 			svc = dsservice.New(ctx, w.Logger, &dsservice.Deps{
 				Store: dsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
