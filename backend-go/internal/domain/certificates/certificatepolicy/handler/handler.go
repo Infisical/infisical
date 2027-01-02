@@ -179,14 +179,14 @@ type createMetadata struct {
 	Name                      string    `json:"name"`
 	ProjectID                 string    `json:"projectId"`
 	AllowWildcardCertificates bool      `json:"allowWildcardCertificates"`
-	CustomExtensionOIDs       []string  `json:"customExtensionOids,omitempty"`
+	CustomExtensionOIDs       *[]string `json:"customExtensionOids,omitempty"`
 }
 
 type updateMetadata struct {
 	CertificatePolicyID       uuid.UUID `json:"certificatePolicyId"`
 	Name                      string    `json:"name"`
 	AllowWildcardCertificates bool      `json:"allowWildcardCertificates"`
-	CustomExtensionOIDs       []string  `json:"customExtensionOids,omitempty"`
+	CustomExtensionOIDs       *[]string `json:"customExtensionOids,omitempty"`
 }
 
 type policyMetadata struct {
@@ -246,7 +246,7 @@ func (h *Handler) Register(r *route.Router) {
 			}
 			if err := h.audit.Record(ctx, actor, projectID, auditlog.Event{Type: auditlog.EventTypeCreateCertificatePolicy, Metadata: createMetadata{
 				CertificatePolicyID: p.ID(), Name: p.Name(), ProjectID: projectID,
-				AllowWildcardCertificates: p.Rules().AllowWildcardCertificates, CustomExtensionOIDs: p.Rules().CustomExtensionOIDs(),
+				AllowWildcardCertificates: p.Rules().AllowWildcardCertificates, CustomExtensionOIDs: extensionOIDs(p),
 			}}); err != nil {
 				return nil, err
 			}
@@ -334,7 +334,7 @@ func (h *Handler) Register(r *route.Router) {
 			}
 			if err := h.audit.Record(ctx, actor, p.ProjectID(), auditlog.Event{Type: auditlog.EventTypeUpdateCertificatePolicy, Metadata: updateMetadata{
 				CertificatePolicyID: p.ID(), Name: p.Name(), AllowWildcardCertificates: p.Rules().AllowWildcardCertificates,
-				CustomExtensionOIDs: changedOIDs(change),
+				CustomExtensionOIDs: extensionOIDs(p),
 			}}); err != nil {
 				return nil, err
 			}
@@ -364,10 +364,14 @@ func (h *Handler) Register(r *route.Router) {
 	})
 }
 
-// changedOIDs lists the custom extension OIDs an update sent, which is what its audit event records.
-func changedOIDs(c models.Change) []string {
-	if c.CustomExtensions == nil || *c.CustomExtensions == nil {
+func extensionOIDs(p *models.Policy) *[]string {
+	extensions := p.Rules().CustomExtensions
+	if extensions == nil {
 		return nil
 	}
-	return models.Rules{CustomExtensions: *c.CustomExtensions}.CustomExtensionOIDs()
+	oids := make([]string, len(extensions))
+	for i, e := range extensions {
+		oids[i] = e.OID
+	}
+	return &oids
 }
