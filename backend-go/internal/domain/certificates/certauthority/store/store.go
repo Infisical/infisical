@@ -47,6 +47,7 @@ type Store interface {
 
 	CreateCrl(ctx context.Context, crl *models.Crl) (*models.Crl, error)
 	FindCrl(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (*models.Crl, error)
+	FindCrlByID(ctx context.Context, id uuid.UUID) (*models.Crl, error)
 	// ReplaceCrl stores crl over the CA's CRL only while its number is still expectedNumber;
 	// false means another writer got there first.
 	ReplaceCrl(ctx context.Context, crl *models.Crl, expectedNumber int64) (bool, error)

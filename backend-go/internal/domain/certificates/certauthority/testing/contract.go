@@ -165,6 +165,12 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		if err != nil || got == nil || string(got.EncryptedCrl) != "v2" || got.CrlNumber != 11 {
 			t.Fatalf("FindCrl = %+v, %v", got, err)
 		}
+		if byID, err := s.FindCrlByID(ctx, got.ID); err != nil || byID == nil || byID.CaID != ca.ID() {
+			t.Fatalf("FindCrlByID = %+v, %v", byID, err)
+		}
+		if missing, err := s.FindCrlByID(ctx, uuid.New()); err != nil || missing != nil {
+			t.Fatalf("FindCrlByID(missing) = %+v, %v", missing, err)
+		}
 	})
 
 	t.Run("cross-signed certificate is one per CA", func(t *testing.T) {

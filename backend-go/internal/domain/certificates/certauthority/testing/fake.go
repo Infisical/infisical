@@ -287,6 +287,17 @@ func (f *FakeStore) FindCrl(_ context.Context, _ pgtx.ReadFrom, caID uuid.UUID) 
 	return &c, nil
 }
 
+func (f *FakeStore) FindCrlByID(_ context.Context, id uuid.UUID) (*models.Crl, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.crls {
+		if c.ID == id {
+			return &c, nil
+		}
+	}
+	return nil, nil //nolint:nilnil // absent row, see store.Store
+}
+
 func (f *FakeStore) ReplaceCrl(_ context.Context, c *models.Crl, expectedNumber int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

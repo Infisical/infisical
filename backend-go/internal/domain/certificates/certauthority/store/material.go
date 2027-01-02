@@ -99,6 +99,12 @@ func (s *postgres) FindCrl(ctx context.Context, from pgtx.ReadFrom, caID uuid.UU
 	return collectOne[models.Crl](rows, err, "certauthority.FindCrl")
 }
 
+func (s *postgres) FindCrlByID(ctx context.Context, id uuid.UUID) (*models.Crl, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+crlColumns+` FROM certificate_authority_crl WHERE id = @id`,
+		pgx.NamedArgs{"id": id})
+	return collectOne[models.Crl](rows, err, "certauthority.FindCrlByID")
+}
+
 func (s *postgres) ReplaceCrl(ctx context.Context, c *models.Crl, expectedNumber int64) (bool, error) {
 	tag, err := s.conn.Writer().Exec(ctx, `
 		UPDATE certificate_authority_crl SET "encryptedCrl" = @crl, "thisUpdate" = @thisUpdate, "nextUpdate" = @nextUpdate,
