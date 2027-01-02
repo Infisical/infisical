@@ -21,7 +21,9 @@ import (
 
 type legacyPrivileges struct{}
 
-func (legacyPrivileges) UsesNewPrivilegeSystem(context.Context, uuid.UUID) (bool, error) { return false, nil }
+func (legacyPrivileges) UsesNewPrivilegeSystem(context.Context, uuid.UUID) (bool, error) {
+	return false, nil
+}
 
 type fixture struct {
 	svc     *service.Service
