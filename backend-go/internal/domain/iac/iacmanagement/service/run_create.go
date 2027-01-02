@@ -92,7 +92,12 @@ func (s *Service) RetryRun(ctx context.Context, actor *auth.Identity, ref store.
 		Branch: rec.Branch, CommitSha: rec.CommitSha, PullRequestNumber: rec.PullRequestNumber,
 		CreatedByUserID: userIDPointer(actor),
 	}
-	return s.createRunOrFail(ctx, in, assertMayAutoApply(permission, rec.Kind), &runSource{repository: rec.Repository, vcsProvider: rec.VcsProvider})
+	run, err := s.createRunOrFail(ctx, in, assertMayAutoApply(permission, rec.Kind), &runSource{repository: rec.Repository, vcsProvider: rec.VcsProvider})
+	if err != nil {
+		return nil, err
+	}
+	s.ReportRun(ctx, run)
+	return run, nil
 }
 
 // QueueRun queues a run a repository event started. Two deliveries of one event queue one run: the second finds the

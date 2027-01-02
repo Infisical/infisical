@@ -3,11 +3,14 @@ package handler
 import (
 	"context"
 	"net/http"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/models"
 	"github.com/infisical/api/internal/domain/iac/iacmanagement/store"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -59,7 +62,7 @@ type (
 		ProjectID string  `path:"projectId" validate:"max=64"`
 		StackID   string  `path:"stackId" validate:"uuid"`
 		RunID     string  `path:"runId" validate:"uuid"`
-		Cursor    *string `query:"cursor" validate:"omitempty,numeric,max=19"`
+		Cursor    *string `query:"cursor"`
 	}
 	runLogsRes struct {
 		Text       string  `json:"text"`
@@ -101,6 +104,7 @@ func (h *Handler) registerRunActions(r *route.Router) {
 		{"confirm", h.svc.ConfirmRun},
 		{"discard", h.svc.DiscardRun},
 		{"cancel", h.svc.CancelRun},
+		{"retry", h.svc.RetryRun},
 	}
 	for _, action := range actions {
 		route.Register(r, route.Route[runReq, runRes]{
@@ -172,6 +176,12 @@ func (h *Handler) registerRunReads(r *route.Router) {
 	route.Register(r, route.Route[runLogsReq, runLogsRes]{
 		Method: http.MethodGet, Path: "/{projectId}/stacks/{stackId}/runs/{runId}/logs",
 		OperationID: "getIacRunLogs", Tags: iacTags, RateLimit: route.ReadLimit, Auth: iacAuth,
+		Validate: func(_ context.Context, req *runLogsReq) error {
+			if req.Cursor != nil && !logCursor.MatchString(*req.Cursor) {
+				return errutil.Issues(errutil.Issue{Code: "invalid_string", Validation: "regex", Message: "Invalid", Path: []any{"cursor"}})
+			}
+			return nil
+		},
 		Handler: func(ctx context.Context, req *runLogsReq) (*runLogsRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
@@ -202,6 +212,56 @@ func (h *Handler) registerRunReads(r *route.Router) {
 				ResourceChangesOmitted: review.ResourceChangesOmitted,
 				OutputChanges:          emptyIfNil(review.OutputChanges),
 			}}, nil
+		},
+	})
+}
+
+var logCursor = regexp.MustCompile(`^\d{1,19}$`)
+
+var runKinds = []string{string(models.RunKindPlanAndApply), string(models.RunKindSpeculative), string(models.RunKindDestroy)}
+
+type createRunReq struct {
+	ProjectID string `path:"projectId" validate:"max=64"`
+	StackID   string `path:"stackId" validate:"uuid"`
+	Body      struct {
+		Kind    *string `json:"kind,omitempty" enum:"plan-and-apply,speculative,destroy"`
+		Message *string `json:"message,omitempty"`
+		Branch  *string `json:"branch,omitempty"`
+	}
+}
+
+func (h *Handler) registerRunCreate(r *route.Router) {
+	route.Register(r, route.Route[createRunReq, runRes]{
+		Method: http.MethodPost, Path: "/{projectId}/stacks/{stackId}/runs",
+		OperationID: "createIacRun", Tags: iacTags, RateLimit: route.WriteLimit, Auth: iacAuth,
+		Validate: func(_ context.Context, req *createRunReq) error {
+			var c fieldCheck
+			if req.Body.Kind != nil && !slices.Contains(runKinds, *req.Body.Kind) {
+				c.issues = append(c.issues, errutil.InvalidEnum(runKinds, *req.Body.Kind, "kind"))
+			}
+			req.Body.Message = c.text(req.Body.Message, "message", 0, 512)
+			req.Body.Branch = c.text(req.Body.Branch, "branch", 1, 255)
+			return c.err()
+		},
+		Handler: func(ctx context.Context, req *createRunReq) (*runRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			kind := models.RunKindPlanAndApply
+			if req.Body.Kind != nil {
+				kind = models.RunKind(*req.Body.Kind)
+			}
+			message := ""
+			if req.Body.Message != nil {
+				message = *req.Body.Message
+			}
+			ref := store.StackRef{ProjectID: req.ProjectID, StackID: req.StackID}
+			run, err := h.svc.StartRun(ctx, actor, ref, kind, message, req.Body.Branch)
+			if err != nil {
+				return nil, err
+			}
+			return &runRes{Run: toRun(run)}, nil
 		},
 	})
 }

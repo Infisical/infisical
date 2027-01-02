@@ -25,7 +25,9 @@ import (
 	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
 	projectservice "github.com/infisical/api/internal/domain/platform/projects/service"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -52,13 +54,23 @@ func init() {
 				SiteURL:      w.Infra.Config.SiteURL,
 			})
 			Provide(w, ProvidedIacManagement, svc)
-			handler = iachandler.New(svc, w.Services.Platform.AuditLog)
+			handler = iachandler.New(svc, w.Services.Platform.AuditLog, httpx.NewErrorWriter(w.Logger).Write)
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/iac/projects", handler.RegisterProjects)
-			w.Router.Route("/api/v1/iac/executor", iachandler.RegisterExecutor)
-			w.Router.Route("/api/v1/iac/webhooks", iachandler.RegisterWebhooks)
+			w.Router.Route("/api/v1/iac/executor", handler.RegisterExecutor)
+			w.Router.Route("/api/v1/iac/webhooks", handler.RegisterWebhooks)
+			job := cron.Job{
+				Name:       cron.JobIacLeaseExpiry,
+				Pattern:    "* * * * *",
+				RunHashTTL: time.Hour,
+				Disabled:   w.Infra.Config.IsSecondaryInstance,
+				Handler:    Resolve[*iacservice.Service](w, ProvidedIacManagement).EndExpiredLeases,
+			}
+			if err := Resolve[*cron.Manager](w, ProvidedCron).Register(job); err != nil {
+				panic("server: registering cron " + job.Name + ": " + err.Error())
+			}
 		},
 	})
 }
