@@ -55,7 +55,7 @@ type row struct {
 }
 
 func (r *row) model() *models.Template {
-	return models.Restore(models.Record{
+	return models.Restore(&models.Record{
 		ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Description: r.Description, Type: accounttype.Type(r.Type),
 		Policies: json.RawMessage(r.Policies), Settings: json.RawMessage(r.Settings), GatewayID: r.GatewayID,
 		GatewayPoolID: r.GatewayPoolID, RecordingConnectionID: r.RecordingConnectionID,
@@ -90,7 +90,8 @@ func jsonArg(raw json.RawMessage) any {
 	return string(raw)
 }
 
-func args(rec models.Record) pgx.NamedArgs {
+func args(t *models.Template) pgx.NamedArgs {
+	rec := t.Record()
 	return pgx.NamedArgs{
 		"id": rec.ID, "projectId": rec.ProjectID, "name": rec.Name, "description": rec.Description,
 		"type": string(rec.Type), "policies": jsonArg(rec.Policies), "settings": jsonArg(rec.Settings),
@@ -104,7 +105,7 @@ func (s *postgres) Create(ctx context.Context, t *models.Template) (*models.Temp
 			"gatewayId", "gatewayPoolId", "recordingConnectionId")
 		VALUES (@id, @projectId, @name, @description, @type, @policies::jsonb, @settings::jsonb,
 			@gatewayId, @gatewayPoolId, @recordingConnectionId)
-		RETURNING `+columns, args(t.Record()))
+		RETURNING `+columns, args(t))
 	return one(rows, err, "accounttemplate.Create")
 }
 
@@ -154,7 +155,7 @@ func (s *postgres) Save(ctx context.Context, t *models.Template) (*models.Templa
 			settings = @settings::jsonb, "gatewayId" = @gatewayId, "gatewayPoolId" = @gatewayPoolId,
 			"recordingConnectionId" = @recordingConnectionId, "updatedAt" = now()
 		WHERE t.id = @id
-		RETURNING `+columns, args(t.Record()))
+		RETURNING `+columns, args(t))
 	return one(rows, err, "accounttemplate.Save")
 }
 

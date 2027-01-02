@@ -309,7 +309,7 @@ func (s *Service) stillReferenced(ctx context.Context, actor *auth.Identity, pro
 		return errutil.BadRequest("This account is the credential for %s. Point %s at another account, or delete %s, before deleting this account.",
 			subject, pronoun, pronoun)
 	}
-	s.logger.ErrorContext(ctx, "Unhandled FK violation deleting PAM account", "accountId", id)
+	s.logger.ErrorContext(ctx, "Unhandled FK violation deleting PAM account", slog.String("accountId", id.String()))
 	return errutil.BadRequest("This account is still referenced by another resource. Remove that reference before deleting it.")
 }
 

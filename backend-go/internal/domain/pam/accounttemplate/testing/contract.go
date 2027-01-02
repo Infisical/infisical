@@ -15,14 +15,14 @@ import (
 // NewTemplate builds a valid template for tests.
 func NewTemplate(t *testing.T, projectID, name string, typ accounttype.Type) *models.Template {
 	t.Helper()
-	tpl, err := models.New(models.NewInput{ProjectID: projectID, Name: name, Type: typ, Policies: json.RawMessage(`{"a":1}`)})
+	tpl, err := models.New(&models.NewInput{ProjectID: projectID, Name: name, Type: typ, Policies: json.RawMessage(`{"a":1}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return tpl
 }
 
-// RunStoreContract is the behaviour every store.Store must have. newProject returns the ID of a PAM
+// RunStoreContract is the behavior every store.Store must have. newProject returns the ID of a PAM
 // project the store can attach templates to (a real row for Postgres, any unique string for the fake).
 func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T) string) {
 	t.Helper()
@@ -93,15 +93,18 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		if all[0].AccountCount != 0 {
 			t.Fatalf("account count: %d", all[0].AccountCount)
 		}
-		byType, _ := s.ListByProject(ctx, project, store.Filter{Type: accounttype.MySQL})
+		byType, err := s.ListByProject(ctx, project, store.Filter{Type: accounttype.MySQL})
+		must(t, err)
 		if len(byType) != 1 || byType[0].Template.Name() != "mid" {
 			t.Fatalf("type filter: %v", byType)
 		}
-		bySearch, _ := s.ListByProject(ctx, project, store.Filter{Search: "ZET"})
+		bySearch, err := s.ListByProject(ctx, project, store.Filter{Search: "ZET"})
+		must(t, err)
 		if len(bySearch) != 1 || bySearch[0].Template.Name() != "zeta" {
 			t.Fatalf("name search: %v", bySearch)
 		}
-		byTypeSearch, _ := s.ListByProject(ctx, project, store.Filter{Search: "postgres"})
+		byTypeSearch, err := s.ListByProject(ctx, project, store.Filter{Search: "postgres"})
+		must(t, err)
 		if len(byTypeSearch) != 1 || byTypeSearch[0].Template.Name() != "alpha" {
 			t.Fatalf("type search: %v", byTypeSearch)
 		}
@@ -115,7 +118,7 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		}
 		name, desc := "after", "described"
 		descPtr := &desc
-		if err := created.Apply(models.Change{Name: &name, Description: &descPtr, Settings: json.RawMessage(`{"rotation":{"enabled":true,"intervalSeconds":7200}}`)}); err != nil {
+		if err := created.Apply(&models.Change{Name: &name, Description: &descPtr, Settings: json.RawMessage(`{"rotation":{"enabled":true,"intervalSeconds":7200}}`)}); err != nil {
 			t.Fatal(err)
 		}
 		saved, err := s.Save(ctx, created)
@@ -139,8 +142,15 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		if err != nil || deleted == nil || deleted.ID() != saved.ID() {
 			t.Fatalf("Delete: %v %v", deleted, err)
 		}
-		if got, _ := s.FindByID(ctx, saved.ID()); got != nil {
+		if got, err := s.FindByID(ctx, saved.ID()); err != nil || got != nil {
 			t.Fatal("still found after delete")
 		}
 	})
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
 }

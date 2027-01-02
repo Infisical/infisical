@@ -56,8 +56,8 @@ func (f *FakeStore) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	saved := make(map[uuid.UUID]models.Record, len(f.templates))
-	for k, v := range f.templates {
-		saved[k] = v
+	for k := range f.templates {
+		saved[k] = f.templates[k]
 	}
 	rescheduled := append([]Reschedule(nil), f.Rescheduled...)
 	return func() {
@@ -73,8 +73,9 @@ func (f *FakeStore) tick() time.Time {
 	return time.Unix(0, 0).Add(time.Duration(f.seq) * time.Millisecond)
 }
 
-func (f *FakeStore) nameTaken(rec models.Record) bool {
-	for id, other := range f.templates {
+func (f *FakeStore) nameTaken(rec *models.Record) bool {
+	for id := range f.templates {
+		other := f.templates[id]
 		if id != rec.ID && other.ProjectID == rec.ProjectID && other.Name == rec.Name {
 			return true
 		}
@@ -86,20 +87,20 @@ func (f *FakeStore) Create(_ context.Context, t *models.Template) (*models.Templ
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec := t.Record()
-	if f.nameTaken(rec) {
+	if f.nameTaken(&rec) {
 		return nil, store.ErrNameTaken
 	}
 	rec.CreatedAt = f.tick()
 	rec.UpdatedAt = rec.CreatedAt
 	f.templates[rec.ID] = rec
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Template, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if rec, ok := f.templates[id]; ok {
-		return models.Restore(rec), nil
+		return models.Restore(&rec), nil
 	}
 	return nil, nil //nolint:nilnil // see store.Store
 }
@@ -109,14 +110,15 @@ func (f *FakeStore) ListByProject(_ context.Context, projectID string, filter st
 	defer f.mu.Unlock()
 	search := strings.ToLower(filter.Search)
 	var items []store.ListItem
-	for _, rec := range f.templates {
+	for id := range f.templates {
+		rec := f.templates[id]
 		if rec.ProjectID != projectID || (filter.Type != "" && rec.Type != filter.Type) {
 			continue
 		}
 		if search != "" && !strings.Contains(strings.ToLower(rec.Name), search) && !strings.Contains(string(rec.Type), search) {
 			continue
 		}
-		items = append(items, store.ListItem{Template: models.Restore(rec), AccountCount: f.stats[rec.ID].AccountCount})
+		items = append(items, store.ListItem{Template: models.Restore(&rec), AccountCount: f.stats[rec.ID].AccountCount})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Template.Name() < items[j].Template.Name() })
 	return items, nil
@@ -130,13 +132,13 @@ func (f *FakeStore) Save(_ context.Context, t *models.Template) (*models.Templat
 	if !ok {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
-	if f.nameTaken(rec) {
+	if f.nameTaken(&rec) {
 		return nil, store.ErrNameTaken
 	}
 	rec.CreatedAt = old.CreatedAt
 	rec.UpdatedAt = f.tick()
 	f.templates[rec.ID] = rec
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) (*models.Template, error) {
@@ -147,7 +149,7 @@ func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) (*models.Template, e
 		return nil, nil //nolint:nilnil // see store.Store
 	}
 	delete(f.templates, id)
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) Stats(_ context.Context, id uuid.UUID) (models.Stats, error) {

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -25,7 +26,7 @@ func (f fields) null(key string) bool { return string(f[key]) == "null" }
 
 type issues []errutil.Issue
 
-func (i *issues) add(is errutil.Issue) { *i = append(*i, is) }
+func (i *issues) add(is ...errutil.Issue) { *i = append(*i, is...) }
 
 func kind(raw json.RawMessage) string {
 	s := strings.TrimSpace(string(raw))
@@ -156,7 +157,10 @@ func (b *createBody) validate() error {
 		if json.Unmarshal(f["type"], &s) != nil {
 			is.add(errutil.InvalidType("string", kind(f["type"]), "type"))
 		} else if err := validateType(s, "type"); err != nil {
-			is.add(errutil.Custom(err.(*errutil.ValidationError).Issues[0].Message, "type"))
+			var ve *errutil.ValidationError
+			if errors.As(err, &ve) {
+				is.add(errutil.Custom(ve.Issues[0].Message, "type"))
+			}
 		} else {
 			b.accountType = accounttype.Type(s)
 		}

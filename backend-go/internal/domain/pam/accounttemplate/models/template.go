@@ -34,7 +34,7 @@ type Record struct {
 type Template struct{ r Record }
 
 // Restore rebuilds a template from stored data; only stores call it.
-func Restore(r Record) *Template { return &Template{r: r} }
+func Restore(r *Record) *Template { return &Template{r: *r} }
 
 // NewInput is what creating a template takes; Settings is the caller's input before defaults are seeded.
 type NewInput struct {
@@ -51,7 +51,7 @@ type NewInput struct {
 
 // New validates the settings against the type and seeds the defaults a new template starts with: a daily
 // heartbeat and built-in session log masking where the type's logs can be masked.
-func New(in NewInput) (*Template, error) {
+func New(in *NewInput) (*Template, error) {
 	if err := ValidateSettings(in.Type, in.Settings); err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ type Change struct {
 
 // Apply validates the change against the template's type and applies it. Settings replace the stored
 // document as a whole, as the TS service does.
-func (t *Template) Apply(c Change) error {
+func (t *Template) Apply(c *Change) error {
 	if c.Settings != nil {
 		if err := ValidateSettings(t.r.Type, c.Settings); err != nil {
 			return err

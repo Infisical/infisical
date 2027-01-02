@@ -54,7 +54,7 @@ func (p *Postgres) Create(ctx context.Context, a *models.Account) (*models.Accou
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to create PAM account").WithErrf("account.Postgres.Create: %w", err)
 	}
-	return models.Restore(out), nil
+	return models.Restore(&out), nil
 }
 
 func (p *Postgres) FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail, error) {
@@ -85,7 +85,7 @@ func (p *Postgres) FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail
 	}
 	t.Type = accounttype.Type(typ)
 	t.Policies, t.Settings = json.RawMessage(policies), json.RawMessage(settings)
-	return &models.Detail{Account: models.Restore(r), Template: t, FolderName: folder, IsStale: isStale}, nil
+	return &models.Detail{Account: models.Restore(&r), Template: t, FolderName: folder, IsStale: isStale}, nil
 }
 
 func (p *Postgres) HasLiveAccess(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -136,7 +136,7 @@ func (p *Postgres) ListRotationDependents(ctx context.Context, id uuid.UUID) ([]
 		if err := row.Scan(scanTargets(&r)...); err != nil {
 			return nil, err
 		}
-		return models.Restore(r), nil
+		return models.Restore(&r), nil
 	})
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to list PAM account dependents").WithErrf("account.Postgres.ListRotationDependents(%s): %w", id, err)

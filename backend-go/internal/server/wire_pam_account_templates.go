@@ -174,15 +174,15 @@ func intPolicy(lo, awsLo, hi int) func(accounttype.Type, json.RawMessage) []stri
 		if json.Unmarshal(raw, &f) != nil {
 			return []string{"Expected number, received " + jsonKind(raw)}
 		}
-		min := lo
+		floor := lo
 		if t == accounttype.AwsIam && awsLo > 0 {
-			min = awsLo
+			floor = awsLo
 		}
 		switch {
 		case f != float64(int(f)):
 			return []string{"Expected integer, received float"}
-		case f < float64(min):
-			return []string{fmt.Sprintf("Number must be greater than or equal to %d", min)}
+		case f < float64(floor):
+			return []string{fmt.Sprintf("Number must be greater than or equal to %d", floor)}
 		case f > float64(hi):
 			return []string{fmt.Sprintf("Number must be less than or equal to %d", hi)}
 		}
@@ -292,7 +292,9 @@ func devicePosturePolicyChanged(values map[string]json.RawMessage, previous json
 		return false
 	}
 	var old map[string]json.RawMessage
-	_ = json.Unmarshal(previous, &old)
+	if err := json.Unmarshal(previous, &old); err != nil {
+		return true
+	}
 	return string(old["device-posture"]) != string(next)
 }
 
@@ -307,7 +309,11 @@ func objectKeys(raw json.RawMessage) []string {
 		if err != nil {
 			return keys
 		}
-		keys = append(keys, tok.(string))
+		key, ok := tok.(string)
+		if !ok {
+			return keys
+		}
+		keys = append(keys, key)
 		var skip json.RawMessage
 		if err := dec.Decode(&skip); err != nil {
 			return keys

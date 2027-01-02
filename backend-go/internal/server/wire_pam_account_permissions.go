@@ -60,8 +60,9 @@ func pamAccountHeldBy(actor *auth.Identity) (string, bool) {
 	case auth.ActorTypeIdentity:
 		return `(m."actorIdentityId" = @actorId OR m."actorGroupId" IN
 			(SELECT gm."groupId" FROM identity_group_membership gm WHERE gm."identityId" = @actorId))`, true
+	default:
+		return "", false
 	}
-	return "", false
 }
 
 const pamAccountMembershipSelect = `SELECT m.id, m."actorUserId", m."actorIdentityId", m."actorGroupId", COALESCE(m."scopeResourceId", ''),
@@ -147,7 +148,7 @@ func (p pamAccountPermissions) load(ctx context.Context, actor *auth.Identity, p
 	if err != nil {
 		return nil, false, nil, err
 	}
-	if len(resource) == 0 && !(isAdmin && hasRole) {
+	if len(resource) == 0 && (!isAdmin || !hasRole) {
 		return perm, isAdmin, pamAccountNotMember(), nil
 	}
 	for _, m := range resource {
@@ -174,8 +175,14 @@ func (p pamAccountPermissions) load(ctx context.Context, actor *auth.Identity, p
 }
 
 func (p pamAccountPermissions) AccountPermission(ctx context.Context, actor *auth.Identity, projectID string, accountID uuid.UUID, folderID *uuid.UUID) (*accountservice.AccountPermission, error) {
-	perm, _, _, err := p.load(ctx, actor, projectID, accountID, folderID)
-	return perm, err
+	perm, _, notMember, err := p.load(ctx, actor, projectID, accountID, folderID)
+	if err != nil {
+		return nil, err
+	}
+	if notMember != nil {
+		return nil, notMember
+	}
+	return perm, nil
 }
 
 // AssertAccountAccess checks action on an account together with its folder. A folder member with no account role,

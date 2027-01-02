@@ -186,7 +186,7 @@ func (h *Handler) create(ctx context.Context, req *createReq) (*writeRes, error)
 	if err := b.validate(); err != nil {
 		return nil, err
 	}
-	w, err := h.svc.Create(ctx, actor, service.CreateInput{
+	w, err := h.svc.Create(ctx, actor, &service.CreateInput{
 		Name: b.name, Description: b.description, Type: b.accountType, Policies: b.policies, Settings: b.settings,
 		GatewayID: b.gatewayID, GatewayPoolID: b.gatewayPoolID, RecordingConnectionID: b.recordingConnectionID,
 	})
@@ -212,7 +212,7 @@ func (h *Handler) update(ctx context.Context, req *updateReq) (*writeRes, error)
 	if err != nil {
 		return nil, err
 	}
-	w, err := h.svc.Update(ctx, actor, service.UpdateInput{ID: req.TemplateID, Change: change})
+	w, err := h.svc.Update(ctx, actor, &service.UpdateInput{ID: req.TemplateID, Change: change})
 	if err != nil {
 		return nil, err
 	}

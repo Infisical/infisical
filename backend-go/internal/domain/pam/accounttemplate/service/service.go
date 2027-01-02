@@ -162,7 +162,7 @@ type CreateInput struct {
 	RecordingConnectionID *uuid.UUID
 }
 
-func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInput) (*Written, error) {
+func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateInput) (*Written, error) {
 	projectID, err := s.deps.Projects.PamProjectID(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -204,7 +204,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
-	t, err := models.New(models.NewInput{
+	t, err := models.New(&models.NewInput{
 		ProjectID: projectID, Name: in.Name, Description: in.Description, Type: in.Type, Policies: validated,
 		Settings: in.Settings, GatewayID: in.GatewayID, GatewayPoolID: in.GatewayPoolID,
 		RecordingConnectionID: in.RecordingConnectionID,
@@ -227,7 +227,7 @@ type UpdateInput struct {
 	Change models.Change
 }
 
-func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInput) (*Written, error) {
+func (s *Service) Update(ctx context.Context, actor *auth.Identity, in *UpdateInput) (*Written, error) {
 	projectID, err := s.deps.Projects.PamProjectID(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -254,8 +254,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 	if err := models.ValidateSettings(existing.Type(), c.Settings); err != nil {
 		return nil, err
 	}
-	next := models.Restore(existing.Record())
-	if err := next.Apply(c); err != nil {
+	rec := existing.Record()
+	next := models.Restore(&rec)
+	if err := next.Apply(&c); err != nil {
 		return nil, err
 	}
 	if backend := next.Settings().RecordingStorageBackend; backend.External() {

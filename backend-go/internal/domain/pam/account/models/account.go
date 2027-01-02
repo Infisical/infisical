@@ -38,7 +38,7 @@ type Record struct {
 // Account is a PAM account.
 type Account struct{ r Record }
 
-func Restore(r Record) *Account { return &Account{r: r} }
+func Restore(r *Record) *Account { return &Account{r: *r} }
 
 // NewInput is a new account with its secrets already encrypted.
 type NewInput struct {
@@ -58,7 +58,7 @@ type NewInput struct {
 
 const maxNameLength = 255
 
-func New(in NewInput) (*Account, error) {
+func New(in *NewInput) (*Account, error) {
 	switch {
 	case in.ProjectID == "":
 		return nil, errors.New("account needs a project")

@@ -32,10 +32,10 @@ func NewFakeStore() *FakeStore {
 		live: map[uuid.UUID]bool{}, sources: map[uuid.UUID][]string{}}
 }
 
-func (f *FakeStore) AddTemplate(id uuid.UUID, t models.Template) {
+func (f *FakeStore) AddTemplate(id uuid.UUID, t *models.Template) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.templates[id] = t
+	f.templates[id] = *t
 }
 
 func (f *FakeStore) AddFolder(id uuid.UUID, name string) {
@@ -57,7 +57,7 @@ func (f *FakeStore) Create(_ context.Context, a *models.Account) (*models.Accoun
 	now := time.Now().UTC()
 	r.CreatedAt, r.UpdatedAt = now, now
 	f.accounts[r.ID] = r
-	return models.Restore(r), nil
+	return models.Restore(&r), nil
 }
 
 func (f *FakeStore) FindDetail(_ context.Context, id uuid.UUID) (*models.Detail, error) {
@@ -67,7 +67,7 @@ func (f *FakeStore) FindDetail(_ context.Context, id uuid.UUID) (*models.Detail,
 	if !ok {
 		return nil, nil
 	}
-	d := &models.Detail{Account: models.Restore(r), Template: f.templates[r.TemplateID], IsStale: f.stale[id]}
+	d := &models.Detail{Account: models.Restore(&r), Template: f.templates[r.TemplateID], IsStale: f.stale[id]}
 	if r.FolderID != nil {
 		if name, ok := f.folders[*r.FolderID]; ok {
 			d.FolderName = &name
@@ -111,8 +111,8 @@ func (f *FakeStore) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	saved := make(map[uuid.UUID]models.Record, len(f.accounts))
-	for k, v := range f.accounts {
-		saved[k] = v
+	for k := range f.accounts {
+		saved[k] = f.accounts[k]
 	}
 	return func() {
 		f.mu.Lock()
@@ -133,8 +133,8 @@ func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) error {
 	if len(f.sources[id]) > 0 {
 		return store.ErrStillReferenced
 	}
-	for other, r := range f.accounts {
-		if other != id && r.RotationAccountID != nil && *r.RotationAccountID == id {
+	for other := range f.accounts {
+		if rot := f.accounts[other].RotationAccountID; other != id && rot != nil && *rot == id {
 			return store.ErrStillReferenced
 		}
 	}
@@ -146,9 +146,10 @@ func (f *FakeStore) ListRotationDependents(_ context.Context, id uuid.UUID) ([]*
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []*models.Account
-	for other, r := range f.accounts {
+	for other := range f.accounts {
+		r := f.accounts[other]
 		if other != id && r.RotationAccountID != nil && *r.RotationAccountID == id {
-			out = append(out, models.Restore(r))
+			out = append(out, models.Restore(&r))
 		}
 	}
 	return out, nil

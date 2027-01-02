@@ -3,7 +3,6 @@ package service_test
 import (
 	"context"
 	"errors"
-	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"net/http"
 	"testing"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/infisical/api/internal/domain/pam/accounttype"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 const (
@@ -85,8 +85,8 @@ func newEnv(t *testing.T) *env {
 func (e *env) add(t *testing.T, project string, typ accounttype.Type, conn, creds string, configured bool) *models.Account {
 	t.Helper()
 	tplID := uuid.New()
-	e.store.AddTemplate(tplID, models.Template{Type: typ, Name: "tpl"})
-	a, err := models.New(models.NewInput{ProjectID: project, TemplateID: tplID, Name: "acct",
+	e.store.AddTemplate(tplID, &models.Template{Type: typ, Name: "tpl"})
+	a, err := models.New(&models.NewInput{ProjectID: project, TemplateID: tplID, Name: "acct",
 		EncryptedConnectionDetails: []byte(conn), EncryptedCredentials: []byte(creds), CredentialConfigured: configured})
 	if err != nil {
 		t.Fatal(err)

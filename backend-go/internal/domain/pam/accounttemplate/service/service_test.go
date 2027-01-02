@@ -109,7 +109,7 @@ func (e *env) create(t *testing.T, name string, typ accounttype.Type, settings s
 	if settings != "" {
 		in.Settings = json.RawMessage(settings)
 	}
-	w, err := e.svc.Create(t.Context(), e.actor, in)
+	w, err := e.svc.Create(t.Context(), e.actor, &in)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestCreate_SeedsHeartbeatAndMasking(t *testing.T) {
 func TestCreate_RequiresProductAdmin(t *testing.T) {
 	e := newEnv(t)
 	e.membership.admin = false
-	_, err := e.svc.Create(t.Context(), e.actor, service.CreateInput{Name: "x", Type: accounttype.SSH})
+	_, err := e.svc.Create(t.Context(), e.actor, &service.CreateInput{Name: "x", Type: accounttype.SSH})
 	assertStatus(t, err, http.StatusForbidden, "Only PAM product admins can perform this action")
 	if e.count(t) != 0 {
 		t.Fatal("template created")
@@ -165,7 +165,7 @@ func TestCreate_RequiresProductAdmin(t *testing.T) {
 func TestCreate_DuplicateName(t *testing.T) {
 	e := newEnv(t)
 	e.create(t, "dup", accounttype.SSH, "")
-	_, err := e.svc.Create(t.Context(), e.actor, service.CreateInput{Name: "dup", Type: accounttype.Postgres})
+	_, err := e.svc.Create(t.Context(), e.actor, &service.CreateInput{Name: "dup", Type: accounttype.Postgres})
 	assertStatus(t, err, http.StatusBadRequest, `An account template named "dup" already exists in this project`)
 	if e.count(t) != 1 {
 		t.Fatal("state changed")
@@ -176,7 +176,7 @@ func TestCreate_ResourceLimit(t *testing.T) {
 	e := newEnv(t)
 	e.limits[service.LimitTemplatesPerOrg] = 2
 	e.store.SetOrgTreeCount(2)
-	_, err := e.svc.Create(t.Context(), e.actor, service.CreateInput{Name: "over", Type: accounttype.SSH})
+	_, err := e.svc.Create(t.Context(), e.actor, &service.CreateInput{Name: "over", Type: accounttype.SSH})
 	assertStatus(t, err, http.StatusBadRequest,
 		"Your organization already has the maximum of 2 PAM account templates. Delete templates you no longer use before creating another.")
 	if e.count(t) != 0 {
@@ -199,7 +199,7 @@ func TestCreate_RotationRules(t *testing.T) {
 			"Oracle passwords are limited to 30 characters, so a template cannot request a longer one"},
 	}
 	for _, c := range cases {
-		_, err := e.svc.Create(t.Context(), e.actor, service.CreateInput{Name: "r", Type: c.typ, Settings: json.RawMessage(c.settings)})
+		_, err := e.svc.Create(t.Context(), e.actor, &service.CreateInput{Name: "r", Type: c.typ, Settings: json.RawMessage(c.settings)})
 		assertStatus(t, err, http.StatusBadRequest, c.message)
 	}
 	if e.count(t) != 0 {
@@ -211,7 +211,7 @@ func TestCreate_GatewayRejectionLeavesNoTemplate(t *testing.T) {
 	e := newEnv(t)
 	e.attach.gatewayErr = errutil.NotFound("Gateway not found in your organization")
 	gw := uuid.New()
-	_, err := e.svc.Create(t.Context(), e.actor, service.CreateInput{Name: "g", Type: accounttype.SSH, GatewayID: &gw})
+	_, err := e.svc.Create(t.Context(), e.actor, &service.CreateInput{Name: "g", Type: accounttype.SSH, GatewayID: &gw})
 	assertStatus(t, err, http.StatusNotFound, "Gateway not found in your organization")
 	if e.count(t) != 0 {
 		t.Fatal("state changed")
@@ -258,7 +258,7 @@ func TestUpdate_ReschedulesOnlyWhenIntervalsChange(t *testing.T) {
 	tpl := e.create(t, "pg", accounttype.Postgres, `{"rotation":{"enabled":true,"intervalSeconds":7200}}`)
 
 	rename := "renamed"
-	if _, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Name: &rename}}); err != nil {
+	if _, err := e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: tpl.ID(), Change: models.Change{Name: &rename}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.store.Rescheduled) != 0 {
@@ -266,7 +266,7 @@ func TestUpdate_ReschedulesOnlyWhenIntervalsChange(t *testing.T) {
 	}
 
 	same := json.RawMessage(`{"rotation":{"enabled":true,"intervalSeconds":7200},"heartbeat":{"enabled":true,"intervalSeconds":86400}}`)
-	if _, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: same}}); err != nil {
+	if _, err := e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: same}}); err != nil {
 		t.Fatal(err)
 	}
 	want := []accounttemplatetest.Reschedule{{TemplateID: tpl.ID(), Kind: "rotation"}, {TemplateID: tpl.ID(), Kind: "heartbeat"}}
@@ -275,7 +275,7 @@ func TestUpdate_ReschedulesOnlyWhenIntervalsChange(t *testing.T) {
 	}
 
 	changed := json.RawMessage(`{"rotation":{"enabled":true,"intervalSeconds":10800},"heartbeat":{"enabled":true,"intervalSeconds":3600}}`)
-	if _, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: changed}}); err != nil {
+	if _, err := e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: changed}}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.store.Rescheduled[2:]
@@ -290,11 +290,11 @@ func TestUpdate_NotFoundAndForbiddenLeaveStateUnchanged(t *testing.T) {
 	name := "new-name"
 
 	missing := uuid.New()
-	_, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: missing, Change: models.Change{Name: &name}})
+	_, err := e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: missing, Change: models.Change{Name: &name}})
 	assertStatus(t, err, http.StatusNotFound, "Account template with ID '"+missing.String()+"' not found")
 
 	e.membership.admin = false
-	_, err = e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Name: &name}})
+	_, err = e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: tpl.ID(), Change: models.Change{Name: &name}})
 	assertStatus(t, err, http.StatusForbidden, "Only PAM product admins can perform this action")
 
 	got, _ := e.store.FindByID(t.Context(), tpl.ID())
@@ -308,7 +308,7 @@ func TestUpdate_RecordingOverridesMustFitNewBackend(t *testing.T) {
 	tpl := e.create(t, "pg", accounttype.Postgres, "")
 	e.store.SetRecordingOverrideApps(tpl.ID(), []string{"azure-blob-storage", "aws"})
 	settings := json.RawMessage(`{"recordingStorageBackend":"aws-s3"}`)
-	_, err := e.svc.Update(t.Context(), e.actor, service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: settings}})
+	_, err := e.svc.Update(t.Context(), e.actor, &service.UpdateInput{ID: tpl.ID(), Change: models.Change{Settings: settings}})
 	assertStatus(t, err, http.StatusBadRequest,
 		"1 account on this template uses its own recording connection, which can't store recordings in S3. Remove its recording connection override first.")
 	got, _ := e.store.FindByID(t.Context(), tpl.ID())
@@ -338,7 +338,7 @@ func TestList_HidesUnknownTypesKeepsDeferred(t *testing.T) {
 	e.create(t, "snow", accounttype.Snowflake, "")
 	rec := accounttemplatetest.NewTemplate(t, projectID, "legacy", accounttype.SSH).Record()
 	rec.Type = "retired-type"
-	if _, err := e.store.Create(t.Context(), models.Restore(rec)); err != nil {
+	if _, err := e.store.Create(t.Context(), models.Restore(&rec)); err != nil {
 		t.Fatal(err)
 	}
 	items, err := e.svc.List(t.Context(), e.actor, store.Filter{})

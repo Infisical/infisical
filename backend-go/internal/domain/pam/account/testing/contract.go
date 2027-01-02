@@ -22,7 +22,7 @@ type TemplateRef struct {
 // NewAccount builds a valid account for tests.
 func NewAccount(t *testing.T, tpl TemplateRef, name string) *models.Account {
 	t.Helper()
-	a, err := models.New(models.NewInput{
+	a, err := models.New(&models.NewInput{
 		ProjectID: tpl.ProjectID, TemplateID: tpl.ID, Name: name,
 		EncryptedConnectionDetails: []byte("conn"), EncryptedCredentials: []byte("creds"),
 		SettingsOverrides: json.RawMessage(`{"recordingEnabled":true}`), CredentialConfigured: true,
