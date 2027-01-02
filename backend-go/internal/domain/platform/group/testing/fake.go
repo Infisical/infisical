@@ -23,6 +23,7 @@ type fakeGroup struct {
 	users    map[uuid.UUID]time.Time
 	idents   map[uuid.UUID]time.Time
 	projects map[string]time.Time
+	roles    map[string][]models.MembershipRole
 }
 
 type fakeUser struct {
@@ -75,7 +76,7 @@ func (f *FakeStore) NewGroup(orgID uuid.UUID, name string) uuid.UUID {
 	defer f.mu.Unlock()
 	g := &fakeGroup{
 		id: uuid.New(), ownerOrg: orgID, name: name, orgs: map[uuid.UUID]bool{orgID: true},
-		users: map[uuid.UUID]time.Time{}, idents: map[uuid.UUID]time.Time{}, projects: map[string]time.Time{},
+		users: map[uuid.UUID]time.Time{}, idents: map[uuid.UUID]time.Time{}, projects: map[string]time.Time{}, roles: map[string][]models.MembershipRole{},
 	}
 	f.groups[g.id] = g
 	return g.id
@@ -302,4 +303,73 @@ func (f *FakeStore) ListProjects(_ context.Context, q *store.ProjectsQuery) ([]m
 	})
 	rows, total := page(out, q.Offset, q.Limit)
 	return rows, total, nil
+}
+
+func (f *FakeStore) GrantProjectRole(groupID uuid.UUID, projectID, role string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.grantRole(groupID, projectID, &models.MembershipRole{Role: role})
+}
+
+func (f *FakeStore) GrantCustomProjectRole(groupID uuid.UUID, projectID, slug string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.grantRole(groupID, projectID, &models.MembershipRole{Role: "custom", CustomRoleSlug: &slug, CustomRoleName: &slug})
+}
+
+func (f *FakeStore) grantRole(groupID uuid.UUID, projectID string, role *models.MembershipRole) {
+	role.ID = uuid.New()
+	role.CreatedAt = f.tick()
+	role.UpdatedAt = role.CreatedAt
+	g := f.groups[groupID]
+	g.roles[projectID] = append(g.roles[projectID], *role)
+}
+
+// membershipID is stable per group and project, so a listing and a lookup agree.
+func membershipID(groupID uuid.UUID, projectID string) uuid.UUID {
+	return uuid.NewSHA1(groupID, []byte(projectID))
+}
+
+func (f *FakeStore) projectInOrg(orgID uuid.UUID, projectID string) bool {
+	return slices.ContainsFunc(f.projects, func(p fakeProject) bool { return p.id == projectID && p.orgID == orgID })
+}
+
+func (f *FakeStore) projectMembership(g *fakeGroup, projectID string) *models.ProjectMembership {
+	joinedAt, ok := g.projects[projectID]
+	if !ok || len(g.roles[projectID]) == 0 {
+		return nil
+	}
+	return &models.ProjectMembership{
+		ID: membershipID(g.id, projectID), ProjectID: projectID, CreatedAt: joinedAt, UpdatedAt: joinedAt,
+		Group: models.MembershipGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg},
+		Roles: slices.Clone(g.roles[projectID]),
+	}
+}
+
+func (f *FakeStore) ListProjectMemberships(_ context.Context, orgID uuid.UUID, projectID string) ([]models.ProjectMembership, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []models.ProjectMembership{}
+	if !f.projectInOrg(orgID, projectID) {
+		return out, nil
+	}
+	for _, g := range f.groups {
+		if m := f.projectMembership(g, projectID); m != nil {
+			out = append(out, *m)
+		}
+	}
+	slices.SortFunc(out, func(a, b models.ProjectMembership) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Group.Name), strings.ToLower(b.Group.Name)), cmp.Compare(a.ID.String(), b.ID.String()))
+	})
+	return out, nil
+}
+
+func (f *FakeStore) FindProjectMembership(_ context.Context, orgID uuid.UUID, projectID string, groupID uuid.UUID) (*models.ProjectMembership, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g, ok := f.groups[groupID]
+	if !ok || !f.projectInOrg(orgID, projectID) {
+		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+	}
+	return f.projectMembership(g, projectID), nil
 }

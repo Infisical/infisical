@@ -96,3 +96,37 @@ const (
 	ProjectFilterAssigned   ProjectFilter = "assignedProjects"
 	ProjectFilterUnassigned ProjectFilter = "unassignedProjects"
 )
+
+// ProjectMembership is a group's membership in one project, with the roles it grants.
+type ProjectMembership struct {
+	ID        uuid.UUID
+	ProjectID string
+	Group     MembershipGroup
+	Roles     []MembershipRole
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// MembershipGroup is the group a project membership belongs to.
+type MembershipGroup struct {
+	ID         uuid.UUID
+	Name       string
+	Slug       string
+	OwnerOrgID uuid.UUID
+}
+
+// MembershipRole is one role granted by a membership. CustomRoleSlug and CustomRoleName are
+// set when Role is "custom".
+type MembershipRole struct {
+	ID                       uuid.UUID
+	Role                     string
+	CustomRoleSlug           *string
+	CustomRoleName           *string
+	IsTemporary              bool
+	TemporaryMode            *string
+	TemporaryRange           *string
+	TemporaryAccessStartTime *time.Time
+	TemporaryAccessEndTime   *time.Time
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
+}

@@ -64,6 +64,10 @@ type Store interface {
 	ListPossibleMachineIdentities(ctx context.Context, q *MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error)
 	ListMembers(ctx context.Context, q *MembersQuery) ([]models.Member, int, error)
 	ListProjects(ctx context.Context, q *ProjectsQuery) ([]models.Project, int, error)
+	// ListProjectMemberships returns the group memberships of a project that belongs to the
+	// organization, ordered by group name. A membership without roles is not listed.
+	ListProjectMemberships(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.ProjectMembership, error)
+	FindProjectMembership(ctx context.Context, orgID uuid.UUID, projectID string, groupID uuid.UUID) (*models.ProjectMembership, error)
 }
 
 type postgres struct {

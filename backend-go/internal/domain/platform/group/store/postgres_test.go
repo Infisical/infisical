@@ -78,6 +78,21 @@ func (f fixtures) AddGroupToProject(groupID uuid.UUID, projectID string) {
 		SELECT 'project', "orgId", id, $2 FROM projects WHERE id = $1 RETURNING id::text`, projectID, groupID)
 }
 
+func (f fixtures) grantRole(groupID uuid.UUID, projectID, role string, customRoleID *string) {
+	f.insert(`INSERT INTO membership_roles (role, "customRoleId", "membershipId")
+		SELECT $3, $4::uuid, id FROM memberships WHERE scope = 'project' AND "scopeProjectId" = $1 AND "actorGroupId" = $2
+		RETURNING id::text`, projectID, groupID, role, customRoleID)
+}
+
+func (f fixtures) GrantProjectRole(groupID uuid.UUID, projectID, role string) {
+	f.grantRole(groupID, projectID, role, nil)
+}
+
+func (f fixtures) GrantCustomProjectRole(groupID uuid.UUID, projectID, slug string) {
+	roleID := f.insert(`INSERT INTO roles (name, slug, permissions, "projectId") VALUES ($1, $1, '[]', $2) RETURNING id::text`, slug, projectID)
+	f.grantRole(groupID, projectID, "custom", &roleID)
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	grouptest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), fixtures{t: t, db: db})

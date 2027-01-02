@@ -22,6 +22,18 @@ type permission struct {
 	asked   []service.Action
 }
 
+// projectPermission allows reading the groups of the listed projects.
+type projectPermission struct {
+	readable map[string]bool
+}
+
+func (p *projectPermission) AssertGroups(_ context.Context, _ *auth.Identity, projectID string, action service.Action) error {
+	if !p.readable[projectID] {
+		return errutil.Forbidden("You are not allowed to %s on groups", action)
+	}
+	return nil
+}
+
 func (p *permission) AssertGroups(_ context.Context, _ *auth.Identity, action service.Action) error {
 	p.asked = append(p.asked, action)
 	for _, a := range p.allowed {
@@ -33,21 +45,23 @@ func (p *permission) AssertGroups(_ context.Context, _ *auth.Identity, action se
 }
 
 type env struct {
-	svc   *service.Service
-	store *grouptest.FakeStore
-	perm  *permission
-	org   uuid.UUID
-	actor *auth.Identity
+	svc      *service.Service
+	store    *grouptest.FakeStore
+	perm     *permission
+	projects *projectPermission
+	org      uuid.UUID
+	actor    *auth.Identity
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	fake := grouptest.NewFakeStore()
 	perm := &permission{allowed: []service.Action{service.ActionRead}}
+	projects := &projectPermission{readable: map[string]bool{}}
 	org := fake.NewOrg()
-	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{Store: fake, OrgPermission: perm})
+	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{Store: fake, OrgPermission: perm, ProjectPermission: projects})
 	return &env{
-		svc: svc, store: fake, perm: perm, org: org,
+		svc: svc, store: fake, perm: perm, projects: projects, org: org,
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org},
 	}
 }

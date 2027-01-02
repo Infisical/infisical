@@ -23,6 +23,10 @@ type Fixtures interface {
 	AddUserToGroup(groupID, userID uuid.UUID)
 	AddIdentityToGroup(groupID, identityID uuid.UUID)
 	AddGroupToProject(groupID uuid.UUID, projectID string)
+	// GrantProjectRole gives the group's membership in the project a built-in role.
+	GrantProjectRole(groupID uuid.UUID, projectID, role string)
+	// GrantCustomProjectRole creates a custom role with that slug in the project and grants it.
+	GrantCustomProjectRole(groupID uuid.UUID, projectID, slug string)
 }
 
 func equal[T comparable](t *testing.T, what string, got, want []T) {
@@ -235,5 +239,67 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		equal(t, "assigned", ids(&store.ProjectsQuery{Filter: models.ProjectFilterAssigned}), []string{beta})
 		equal(t, "unassigned", ids(&store.ProjectsQuery{Filter: models.ProjectFilterUnassigned}), []string{alpha})
 		equal(t, "search", ids(&store.ProjectsQuery{Search: "alp"}), []string{alpha})
+	})
+
+	t.Run("project memberships carry the group and its roles", func(t *testing.T) {
+		ctx := t.Context()
+		org := fx.NewOrg()
+		zeta, alpha, roleless := fx.NewGroup(org, "zeta"), fx.NewGroup(org, "alpha"), fx.NewGroup(org, "roleless")
+		projectID, other := fx.NewProject(org, "payments"), fx.NewProject(org, "other")
+		for _, g := range []uuid.UUID{zeta, alpha, roleless} {
+			fx.AddGroupToProject(g, projectID)
+		}
+		fx.AddGroupToProject(zeta, other)
+		fx.GrantProjectRole(zeta, other, "admin")
+		fx.GrantProjectRole(zeta, projectID, "member")
+		fx.GrantProjectRole(alpha, projectID, "viewer")
+		fx.GrantCustomProjectRole(alpha, projectID, "deployer")
+
+		memberships, err := s.ListProjectMemberships(ctx, org, projectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		groupIDs := make([]uuid.UUID, 0, len(memberships))
+		for i := range memberships {
+			groupIDs = append(groupIDs, memberships[i].Group.ID)
+		}
+		equal(t, "ordered by group name, roleless skipped", groupIDs, []uuid.UUID{alpha, zeta})
+
+		first := memberships[0]
+		if first.ProjectID != projectID || first.Group.Name != "alpha" || first.Group.OwnerOrgID != org {
+			t.Fatalf("unexpected membership %+v", first)
+		}
+		if len(first.Roles) != 2 || first.Roles[0].Role != "viewer" || first.Roles[0].CustomRoleSlug != nil {
+			t.Fatalf("unexpected roles %+v", first.Roles)
+		}
+		custom := first.Roles[1]
+		if custom.Role != "custom" || custom.CustomRoleSlug == nil || *custom.CustomRoleSlug != "deployer" || custom.CustomRoleName == nil {
+			t.Fatalf("unexpected custom role %+v", custom)
+		}
+
+		found, err := s.FindProjectMembership(ctx, org, projectID, zeta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found == nil || found.ID != memberships[1].ID || len(found.Roles) != 1 || found.Roles[0].Role != "member" {
+			t.Fatalf("FindProjectMembership = %+v", found)
+		}
+
+		for what, lookup := range map[string]func() (*models.ProjectMembership, error){
+			"roleless membership": func() (*models.ProjectMembership, error) {
+				return s.FindProjectMembership(ctx, org, projectID, roleless)
+			},
+			"group not in project": func() (*models.ProjectMembership, error) { return s.FindProjectMembership(ctx, org, other, alpha) },
+			"another organization": func() (*models.ProjectMembership, error) {
+				return s.FindProjectMembership(ctx, fx.NewOrg(), projectID, zeta)
+			},
+		} {
+			if got, err := lookup(); err != nil || got != nil {
+				t.Fatalf("%s: got %+v, %v; want nil, nil", what, got, err)
+			}
+		}
+		if foreign, err := s.ListProjectMemberships(ctx, fx.NewOrg(), projectID); err != nil || len(foreign) != 0 {
+			t.Fatalf("another organization lists %v, %v", foreign, err)
+		}
 	})
 }

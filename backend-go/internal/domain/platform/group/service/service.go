@@ -15,7 +15,8 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
-// Action is an organization permission action on the Groups subject (OrgPermissionGroupActions).
+// Action is a permission action on the Groups subject, of the organization
+// (OrgPermissionGroupActions) or of a project (ProjectPermissionGroupActions).
 type Action string
 
 const ActionRead Action = "read"
@@ -27,9 +28,17 @@ type OrgPermission interface {
 	AssertGroups(ctx context.Context, actor *auth.Identity, action Action) error
 }
 
+// ProjectPermission is what this service needs from the project permission engine.
+type ProjectPermission interface {
+	// AssertGroups returns NotFound when the project is not visible to the actor, and Forbidden
+	// unless actor may perform action on the project's groups.
+	AssertGroups(ctx context.Context, actor *auth.Identity, projectID string, action Action) error
+}
+
 type Deps struct {
-	Store         store.Store
-	OrgPermission OrgPermission
+	Store             store.Store
+	OrgPermission     OrgPermission
+	ProjectPermission ProjectPermission
 }
 
 type Service struct {
