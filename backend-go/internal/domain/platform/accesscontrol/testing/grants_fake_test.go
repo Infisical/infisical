@@ -15,3 +15,8 @@ func TestFakeRoles_Contract(t *testing.T) {
 func TestFakePrivileges_Contract(t *testing.T) {
 	RunPrivilegesContract(t, NewFakePrivileges(), NewFakeGrants())
 }
+
+func TestFakeGroups_Contract(t *testing.T) {
+	groups := NewFakeGroups()
+	RunGroupsContract(t, groups, groups)
+}

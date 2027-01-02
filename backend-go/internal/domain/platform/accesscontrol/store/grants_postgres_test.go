@@ -130,3 +130,8 @@ func TestPrivilegesPostgres_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	accesscontroltest.RunPrivilegesContract(t, store.NewPrivilegesPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
 }
+
+func TestGroupsPostgres_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	accesscontroltest.RunGroupsContract(t, store.NewGroupsPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
+}
