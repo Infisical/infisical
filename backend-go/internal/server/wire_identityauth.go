@@ -83,16 +83,16 @@ func init() {
 				OCIIdentity:    &identityauthclients.OCIIdentity{HTTP: providerHTTP, Logger: w.Logger},
 				JWTKeys:        jwtKeys,
 				OIDC:           &identityauthclients.OIDCProvider{Keys: jwtKeys},
-				OIDCTemplates:  identityAuthTemplates{},
+				OIDCTemplates:  identityAuthTemplates{w},
 				Kubernetes: &identityauthclients.KubernetesAPI{
 					Transport: resourcek8s.New(w.Logger, URLEgressPolicy(w.Infra.Config, false)), Logger: w.Logger,
 				},
 				KubernetesGateways:  identityAuthGateways{},
-				KubernetesTemplates: identityAuthKubernetesTemplates{},
+				KubernetesTemplates: identityAuthKubernetesTemplates{w},
 				LDAP: &identityauthclients.LDAPDirectory{
 					Egress: HostEgressPolicy(w.Infra.Config, false), Logger: w.Logger, SelfHosted: !w.Infra.Config.IsCloud,
 				},
-				LDAPTemplates: identityAuthLDAPTemplates{},
+				LDAPTemplates: identityAuthLDAPTemplates{w},
 				Lockouts:      &identityauthclients.Lockouts{Keys: w.Infra.KeyStore, Logger: w.Logger},
 				SPIFFEBundles: &identityauthclients.SPIFFEBundles{
 					HTTP: providerHTTP, Dial: URLEgressPolicy(w.Infra.Config, false).DialContext,
@@ -121,18 +121,6 @@ func init() {
 // identityAuthLogin hands a login to the pipeline machine-identities-core owns (identity checks,
 // organization scope, token issuance).
 type identityAuthLogin struct{ w *Wiring }
-
-// identityAuthTemplates refuses auth template links until the enterprise auth templates are ported.
-// TODO(port): machine-identities EE auth templates (backend/src/domains/platform/machine-identities/ee).
-type identityAuthTemplates struct{}
-
-func (identityAuthTemplates) ResolveForLink(context.Context, *auth.Identity, string, uuid.UUID) (*identityauthservice.OIDCTemplateFields, error) {
-	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
-}
-
-func (identityAuthTemplates) FindName(context.Context, string, uuid.UUID) (string, error) {
-	return "", nil
-}
 
 // identityAuthOrgCipher opens an organization's data key through KMS Core.
 type identityAuthOrgCipher struct{ w *Wiring }
@@ -508,26 +496,4 @@ func (identityAuthGateways) Target(identityauthservice.KubernetesGatewayRoute) r
 			return nil, errutil.NotImplemented(identityAuthGatewayUnavailable)
 		},
 	}
-}
-
-// identityAuthKubernetesTemplates refuses Kubernetes auth template links until the enterprise
-// auth templates are ported.
-// TODO(port): machine-identities auth templates (EE)
-type identityAuthKubernetesTemplates struct{}
-
-func (identityAuthKubernetesTemplates) ResolveForLink(context.Context, *auth.Identity, string, uuid.UUID) (*identityauthservice.KubernetesTemplate, error) {
-	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
-}
-
-func (identityAuthKubernetesTemplates) AssertDirectHostAllowed(context.Context, string) error {
-	return errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
-}
-
-// identityAuthLDAPTemplates refuses LDAP auth template links until the enterprise auth template
-// service is ported.
-// TODO(port): machine-identities auth templates (EE)
-type identityAuthLDAPTemplates struct{}
-
-func (identityAuthLDAPTemplates) ResolveForLink(context.Context, *auth.Identity, identityauthservice.LDAPTemplateLink) (*identityauthservice.LDAPTemplate, error) {
-	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
 }
