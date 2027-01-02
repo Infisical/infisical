@@ -37,6 +37,9 @@ TOKEN=$(echo "$bootstrap" | field identity.credentials.token)
 ORG_ID=$(echo "$bootstrap" | field organization.id)
 IDENTITY_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-token-auth\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
 BARE_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-bare\",\"organizationId\":\"$ORG_ID\",\"role\":\"no-access\"}" | field identity.id)
+SELF_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-self\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
+call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID" '{}' >/dev/null
+SELF_TOKEN=$(call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID/tokens" '{}' | field accessToken)
 
 pg psql -U "$PG_USER" -qc "DROP DATABASE $GO_DB WITH (FORCE)" -c "CREATE DATABASE $GO_DB" >/dev/null
 pg sh -c "pg_dump -U $PG_USER $TS_DB | psql -q -U $PG_USER -d $GO_DB" >/dev/null
@@ -146,5 +149,26 @@ TOKEN=$ADMIN_TOKEN
 step DELETE "$ua/identities/$IDENTITY_ID"
 step DELETE "$ua/identities/$IDENTITY_ID"
 step GET "$ua/identities/$IDENTITY_ID"
+
+# Identity status and details
+ids=/api/v1/identities
+step GET "$ids/details"
+step PATCH "$ids/$BARE_ID/status" '{}'
+step PATCH "$ids/not-a-uuid/status" '{"isDisabled":true}'
+step PATCH "$ids/$MISSING/status" '{"isDisabled":true}'
+step PATCH "$ids/$BARE_ID/status" '{"isDisabled":true}'
+step PATCH "$ids/$BARE_ID/status" '{"isDisabled":true}'
+step PATCH "$ids/$BARE_ID/status" '{"isDisabled":false}'
+TOKEN=$SELF_TOKEN
+step GET "$ids/details"
+step PATCH "$ids/$SELF_ID/status" '{"isDisabled":true}'
+step PATCH "$ids/$BARE_ID/status" '{"isDisabled":true}'
+TOKEN=
+step GET "$ids/details"
+step PATCH "$ids/$BARE_ID/status" '{"isDisabled":true}'
+TOKEN=$ADMIN_TOKEN
+step PATCH "$ids/$SELF_ID/status" '{"isDisabled":true}'
+TOKEN=$SELF_TOKEN
+step GET "$ids/details"
 
 curl -s "$PROXY/__shadow/summary"

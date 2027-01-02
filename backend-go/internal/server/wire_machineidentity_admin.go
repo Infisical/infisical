@@ -19,6 +19,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -243,7 +244,9 @@ func (a orgIdentityAccess) AssertOrgAccess(ctx context.Context, actor *auth.Iden
 	return nil
 }
 
-func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, _ string, _ miservice.IdentityAction, _ string) error {
+// AssertOutranks covers what needs no org role permission sets: an org admin outranks everyone, and the
+// new privilege system only asks for the action itself. The legacy comparison of held permissions is not ported.
+func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, _ string, action miservice.IdentityAction, message string) error {
 	roles, err := a.orgRoles(ctx, actor)
 	if err != nil {
 		return err
@@ -253,7 +256,21 @@ func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Ident
 			return nil
 		}
 	}
-	return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this role")
+	var newPrivilegeSystem bool
+	err = a.permissions.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @id`,
+		pgx.NamedArgs{"id": actor.OrgID}).Scan(&newPrivilegeSystem)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return errutil.DatabaseErr("Find organization privilege system").WithErr(err)
+	}
+	if !newPrivilegeSystem {
+		return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this role")
+	}
+	if orgRolesCanOnIdentity(roles, string(action)) {
+		return nil
+	}
+	return errutil.Forbidden("%s", casl.BoundsMessage(message, true, string(action), identitySubject)).
+		WithName(casl.PermissionBoundaryErrorName).
+		WithDetails(map[string]any{"missingPermissions": []casl.MissingPermission{{Action: string(action), Subject: identitySubject}}})
 }
 
 // TODO(port): organizations, access-control — replace with their membership and root org reads.
