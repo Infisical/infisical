@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"time"
@@ -42,8 +43,11 @@ func init() {
 					return csservice.Stores{Signers: csstore.NewPostgres(c)}
 				}),
 				Approvers: signerApprovers{w: w},
-				Keys:      signerCertificateKeys{w: w},
-				Cache:     w.Infra.KeyStore,
+				Approvals: signerApprovals{
+					w: w, policies: approvalsstore.NewPolicyStore(conn), requests: approvalsstore.NewRequestStore(conn),
+				},
+				Keys:  signerCertificateKeys{w: w},
+				Cache: w.Infra.KeyStore,
 				Permission: signerPermission{
 					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
 				},
@@ -250,6 +254,11 @@ func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event csh
 		ev.Metadata = auditlog.RemovePkiSignerMemberEventMetadata{
 			SignerID: id, Kind: string(event.Member.Kind), MemberID: event.Member.MemberID.String(),
 		}
+	case cshandler.AuditRevokeRequest:
+		ev.Type = auditlog.EventTypePkiSignerRevokeRequest
+		ev.Metadata = auditlog.PkiSignerRevokeRequestEventMetadata{
+			SignerID: id, Name: event.Name, ApprovalRequestID: event.ApprovalRequestID.String(),
+		}
 	default:
 		return errutil.InternalServer("Failed to record the audit log").WithErrf("signerAudit.Record: unknown event %q", event.Type)
 	}
@@ -284,6 +293,78 @@ func (a signerApprovers) RemoveSignerApprover(ctx context.Context, tx *pgtx.Tx, 
 		filter.UserID = &memberID
 	}
 	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").RemoveApprover(ctx, tx, filter)
+}
+
+// signerApprovals reads signer approval policies and requests through the approvals stores and withdraws
+// requests through the approvals service.
+type signerApprovals struct {
+	w        *Wiring
+	policies approvalsstore.PolicyStore
+	requests approvalsstore.RequestStore
+}
+
+func (a signerApprovals) FindSigningPolicy(ctx context.Context, policyID uuid.UUID) (*csmodels.ApprovalPolicy, error) {
+	policy, err := a.policies.FindByID(ctx, policyID.String())
+	if err != nil || policy == nil {
+		return nil, err
+	}
+	out := &csmodels.ApprovalPolicy{ID: policyID}
+	for _, step := range policy.Steps() {
+		s := csmodels.ApprovalStep{Name: step.Name, RequiredApprovals: step.RequiredApprovals, NotifyApprovers: step.NotifyApprovers}
+		for _, approver := range step.Approvers {
+			s.Approvers = append(s.Approvers, csmodels.ApprovalApprover{Type: string(approver.Type), ID: approver.ID})
+		}
+		out.Steps = append(out.Steps, s)
+	}
+	var limits struct {
+		MaxSignings       *int    `json:"maxSignings"`
+		MaxWindowDuration *string `json:"maxWindowDuration"`
+	}
+	if raw := policy.Constraints(); len(raw) > 0 {
+		if err := json.Unmarshal(raw, &limits); err != nil {
+			return nil, errutil.InternalServer("Failed to read the approval policy").WithErrf("signerApprovals.FindSigningPolicy(%s): %w", policyID, err)
+		}
+	}
+	out.MaxSignings, out.MaxWindowDuration = limits.MaxSignings, limits.MaxWindowDuration
+	return out, nil
+}
+
+func (a signerApprovals) FindRequestScope(ctx context.Context, requestID uuid.UUID) (*uuid.UUID, bool, error) {
+	request, err := a.requests.FindByID(ctx, requestID.String())
+	if err != nil || request == nil {
+		return nil, false, err
+	}
+	scopeID := request.ScopeID()
+	if scopeID == nil {
+		return nil, true, nil
+	}
+	parsed, err := uuid.Parse(*scopeID)
+	if err != nil {
+		return nil, true, nil //nolint:nilerr // a scope that is not a signer id matches no signer
+	}
+	return &parsed, true, nil
+}
+
+func (a signerApprovals) WithdrawSigningRequest(ctx context.Context, actor *auth.Identity, requestID uuid.UUID) error {
+	var revokedBy *string
+	if actor.Actor == auth.ActorTypeUser {
+		id := actor.ActorID.String()
+		revokedBy = &id
+	}
+	_, err := Resolve[*approvalsservice.Service](a.w, "platform/approvals").
+		WithdrawRequest(ctx, actor, string(approvalsmodels.PolicyTypeCertCodeSigning), requestID.String(), revokedBy)
+	return err
+}
+
+// assertSignerRequestWithdrawable is the approvals withdraw check for signing requests.
+func assertSignerRequestWithdrawable(request *approvalsmodels.Request, activeGrants []*approvalsmodels.Grant, now time.Time) error {
+	expiries := make([]*time.Time, 0, len(activeGrants))
+	for _, grant := range activeGrants {
+		if grant.Status() == approvalsmodels.GrantStatusActive {
+			expiries = append(expiries, grant.ExpiresAt())
+		}
+	}
+	return csmodels.AssertRequestRevocable(request.ID(), string(request.Status()), expiries, now)
 }
 
 type signerTelemetry struct{ w *Wiring }

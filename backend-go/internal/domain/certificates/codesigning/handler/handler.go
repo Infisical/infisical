@@ -45,6 +45,7 @@ const (
 	AuditAddMember      AuditEventType = "add-pki-signer-member"
 	AuditUpdateMember   AuditEventType = "update-pki-signer-member"
 	AuditRemoveMember   AuditEventType = "remove-pki-signer-member"
+	AuditRevokeRequest  AuditEventType = "pki-signer-revoke-request"
 )
 
 // AuditEvent is one signer audit log entry. Only the fields of its Type are recorded.
@@ -62,6 +63,8 @@ type AuditEvent struct {
 	SigningAlgorithm string
 	// SerialNumber is the exported certificate's serial.
 	SerialNumber string
+	// ApprovalRequestID is the signing approval request an event acts on.
+	ApprovalRequestID uuid.UUID
 }
 
 // MemberAudit is what a signer membership event records. Added and UserIDs are set only for a bulk user add.
@@ -209,6 +212,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerKeys(r)
 	h.registerSign(r)
 	h.registerActivity(r)
+	h.registerApprovals(r)
 	h.registerNotImplemented(r)
 }
 

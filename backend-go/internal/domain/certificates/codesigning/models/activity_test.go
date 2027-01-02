@@ -49,3 +49,29 @@ func TestNewSignerActivityRanksAndCharts(t *testing.T) {
 	require.Len(t, activity.Periods[0].SignerCounts, len(signers))
 	require.Zero(t, activity.Periods[0].OtherCount)
 }
+
+func TestAssertRequestRevocable(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	later, earlier := now.Add(time.Hour), now.Add(-time.Minute)
+	cases := []struct {
+		name    string
+		status  string
+		grants  []*time.Time
+		allowed bool
+	}{
+		{"allows revoking a pending request", "pending", nil, true},
+		{"allows an approved request whose grant is inside its window", "approved", []*time.Time{&later}, true},
+		{"allows an approved request whose grant has no window", "approved", []*time.Time{nil}, true},
+		{"refuses an approved request whose grant is past its window", "approved", []*time.Time{&earlier}, false},
+		{"refuses an approved request with no active grant", "approved", nil, false},
+		{"refuses a rejected request", "rejected", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := models.AssertRequestRevocable("req-1", tc.status, tc.grants, now)
+			if (err == nil) != tc.allowed {
+				t.Fatalf("AssertRequestRevocable = %v, allowed %v", err, tc.allowed)
+			}
+		})
+	}
+}

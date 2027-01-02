@@ -17,15 +17,15 @@ import (
 // FakeStore is an in-memory store.Store for service tests. Rows other tables hold (certificates, issuance
 // requests, revocations, operations) are seeded directly.
 type FakeStore struct {
-	mu           sync.Mutex
-	signers      map[uuid.UUID]models.Record
-	certificates map[uuid.UUID]models.CertificateDetail
-	requests     map[uuid.UUID]models.IssuanceRequest
-	revocations  map[uuid.UUID]models.Revocation
-	operations   []models.Operation
-	dir          fakeDirectory
-	material     map[uuid.UUID]models.CertificateMaterial
-	policySteps  map[uuid.UUID]int
+	mu             sync.Mutex
+	signers        map[uuid.UUID]models.Record
+	certificates   map[uuid.UUID]models.CertificateDetail
+	requests       map[uuid.UUID]models.IssuanceRequest
+	revocations    map[uuid.UUID]models.Revocation
+	operations     []models.Operation
+	dir            fakeDirectory
+	material       map[uuid.UUID]models.CertificateMaterial
+	policySteps    map[uuid.UUID]int
 	signerRequests []models.SignerRequest
 }
 

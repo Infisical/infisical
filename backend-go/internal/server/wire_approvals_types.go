@@ -82,6 +82,7 @@ func registerApprovalTypes(w *Wiring, svc *service.Service, policies store.Polic
 			}
 			t.MatchesGrant = service.SigningGrantMatches
 			t.GrantHasStarted = service.SigningGrantHasStarted
+			t.AssertCanWithdraw = assertSignerRequestWithdrawable
 			a.setEligibility(&t, "pki-signer", func(slug string) bool { return slug == "admin" || slug == "operator" })
 		case models.PolicyTypePamAccess:
 			t.AutoApproval = models.AutoApprovalFeatures{Enabled: true, DevicePosture: true}

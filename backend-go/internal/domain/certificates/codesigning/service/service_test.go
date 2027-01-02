@@ -51,6 +51,7 @@ type env struct {
 	svc       *service.Service
 	actor     *auth.Identity
 	approvers *fakeApprovers
+	approvals *fakeApprovals
 	cache     *codesigningtest.FakeCache
 }
 
@@ -63,6 +64,7 @@ func newEnv(t *testing.T, role models.Role) *env {
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New(), AuthMode: auth.AuthModeJWT},
 	}
 	e.approvers = &fakeApprovers{}
+	e.approvals = &fakeApprovals{}
 	e.withLocker(t, fakeLocker{})
 	return e
 }
@@ -71,7 +73,7 @@ func (e *env) withLocker(t *testing.T, locker service.Locker) {
 	t.Helper()
 	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
 		Store: e.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: e.store}, e.store.Snapshot),
-		Permission: e.perm, Locker: locker, Approvers: e.approvers, Keys: fakeKeys{}, Now: func() time.Time { return now },
+		Permission: e.perm, Locker: locker, Approvers: e.approvers, Approvals: e.approvals, Keys: fakeKeys{}, Now: func() time.Time { return now },
 		Cache: e.cache,
 	})
 }

@@ -58,6 +58,29 @@ func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event handle
 	return nil
 }
 
+type stubApprovals struct {
+	policy    *models.ApprovalPolicy
+	scopes    map[uuid.UUID]uuid.UUID
+	withdrawn []uuid.UUID
+}
+
+func (a *stubApprovals) FindSigningPolicy(_ context.Context, id uuid.UUID) (*models.ApprovalPolicy, error) {
+	if a.policy == nil || a.policy.ID != id {
+		return nil, nil
+	}
+	return a.policy, nil
+}
+
+func (a *stubApprovals) FindRequestScope(_ context.Context, id uuid.UUID) (*uuid.UUID, bool, error) {
+	scope, ok := a.scopes[id]
+	return &scope, ok, nil
+}
+
+func (a *stubApprovals) WithdrawSigningRequest(_ context.Context, _ *auth.Identity, id uuid.UUID) error {
+	a.withdrawn = append(a.withdrawn, id)
+	return nil
+}
+
 type noApprovers struct{}
 
 func (noApprovers) RemoveSignerApprover(context.Context, *pgtx.Tx, string, uuid.UUID, models.MemberRef) error {
@@ -77,12 +100,16 @@ type harness struct {
 	store     *codesigningtest.FakeStore
 	signer    models.Record
 	org       uuid.UUID
+	approvals *stubApprovals
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	org := uuid.New()
-	h := &harness{audit: &auditRecorder{}, telemetry: &telemetryRecorder{}, store: codesigningtest.NewFakeStore()}
+	h := &harness{
+		audit: &auditRecorder{}, telemetry: &telemetryRecorder{}, store: codesigningtest.NewFakeStore(),
+		approvals: &stubApprovals{scopes: map[uuid.UUID]uuid.UUID{}},
+	}
 	ttl, renew := 365, 14
 	h.signer = h.store.SeedSigner(models.Record{
 		ID: uuid.New(), ProjectID: "project-1", Name: "release-signer", Status: models.StatusActive, OwnerOrgID: org,
@@ -91,7 +118,7 @@ func newHarness(t *testing.T) *harness {
 	})
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Store: h.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: h.store}, h.store.Snapshot),
-		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{}, Cache: codesigningtest.NewFakeCache(),
+		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{}, Approvals: h.approvals, Cache: codesigningtest.NewFakeCache(),
 		Now: time.Now,
 	})
 	actor := &auth.Identity{ActorID: uuid.New(), OrgID: org, Actor: auth.ActorTypeUser}
@@ -220,8 +247,49 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	code, body := h.do(t, http.MethodPost, "/"+h.signer.ID.String()+"/certificate/renew", `{}`)
 	require.Equal(t, http.StatusNotImplemented, code)
 	require.Equal(t, errutil.NotImplemented("x").Name, body["error"])
-	code, _ = h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/approval-policy", "")
-	require.Equal(t, http.StatusNotImplemented, code)
+}
+
+func TestApprovalRoutes(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/approval-policy", "")
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "Signer 'release-signer' does not have an approval policy. Re-create the signer.", body["message"])
+
+	policyID := uuid.New()
+	withPolicy := h.store.SeedSigner(models.Record{
+		ID: uuid.New(), ProjectID: "project-1", Name: "gated", Status: models.StatusActive, OwnerOrgID: h.org,
+		ApprovalPolicyID: &policyID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	name := "Security"
+	h.approvals.policy = &models.ApprovalPolicy{ID: policyID, Steps: []models.ApprovalStep{{
+		Name: &name, RequiredApprovals: 1, Approvers: []models.ApprovalApprover{{Type: "user", ID: "u1"}},
+	}}}
+	code, body = h.do(t, http.MethodGet, "/"+withPolicy.ID.String()+"/approval-policy", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, true, body["hasSteps"])
+	step := body["steps"].([]any)[0].(map[string]any)
+	require.Equal(t, "Security", step["name"])
+	require.NotContains(t, step, "notifyApprovers")
+	require.Equal(t, map[string]any{"maxSignings": nil, "maxWindowDuration": nil}, body["constraints"])
+
+	h.store.SeedSignerRequest(codesigningtest.SignerRequestFixture{
+		ProjectID: "project-1", OrgID: h.org, SignerID: withPolicy.ID, Status: "pending", CreatedAt: time.Now(),
+	})
+	code, body = h.do(t, http.MethodGet, "/"+withPolicy.ID.String()+"/requests?statuses=pending,approved", "")
+	require.Equal(t, http.StatusOK, code)
+	require.EqualValues(t, 1, body["totalCount"])
+	first := body["requests"].([]any)[0].(map[string]any)
+	require.Equal(t, "pending", first["accessStatus"])
+	require.Contains(t, first, "grantStatus")
+	code, _ = h.do(t, http.MethodGet, "/"+withPolicy.ID.String()+"/requests?limit=101", "")
+	require.Equal(t, http.StatusUnprocessableEntity, code)
+
+	requestID := uuid.New()
+	h.approvals.scopes[requestID] = withPolicy.ID
+	code, body = h.do(t, http.MethodPost, "/"+withPolicy.ID.String()+"/requests/"+requestID.String()+"/revoke", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, requestID.String(), body["requestId"])
+	require.Equal(t, []uuid.UUID{requestID}, h.approvals.withdrawn)
 }
 
 func TestActivityRoutes(t *testing.T) {

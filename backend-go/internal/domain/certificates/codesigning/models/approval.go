@@ -148,3 +148,20 @@ func RequestAccessStatus(requestStatus string, grant *GrantOutcome, now time.Tim
 	}
 	return requestStatus
 }
+
+// AssertRequestRevocable refuses to revoke a signing request whose access already ended. A request that is no
+// longer pending can be revoked only while one of its active grants is inside its window; revoking one whose
+// access ended would rewrite its history from expired to revoked.
+func AssertRequestRevocable(requestID, requestStatus string, activeGrantExpiries []*time.Time, now time.Time) error {
+	if requestStatus == "pending" {
+		return nil
+	}
+	if requestStatus == "approved" {
+		for _, expiresAt := range activeGrantExpiries {
+			if expiresAt == nil || expiresAt.After(now) {
+				return nil
+			}
+		}
+	}
+	return errutil.BadRequest("Request '%s' has no signing access left to revoke. Its access already expired, was revoked, or was never approved.", requestID)
+}
