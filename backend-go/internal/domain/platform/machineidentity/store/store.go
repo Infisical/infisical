@@ -12,6 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/iputil"
 )
 
 // AccessTokenWithIdentity is a token row with the identity fields a legacy JWT is completed from.
@@ -60,4 +61,41 @@ type IdentityStore interface {
 	// Update saves the name, delete protection and disabled flag over the version the identity was read at.
 	Update(ctx context.Context, identity *models.Identity) error
 	DeleteByID(ctx context.Context, identityID string) (bool, error)
+}
+
+type TokenAuthStore interface {
+	FindByIdentityID(ctx context.Context, identityID string) (*models.TokenAuth, error)
+	FindByIdentityIDOnPrimary(ctx context.Context, identityID string) (*models.TokenAuth, error)
+	Insert(ctx context.Context, tokenAuth *models.TokenAuth) (*models.TokenAuth, error)
+	// Update saves the policy over the version the config was read at.
+	Update(ctx context.Context, tokenAuth *models.TokenAuth) (*models.TokenAuth, error)
+	DeleteByIdentityID(ctx context.Context, identityID string) (*models.TokenAuth, error)
+	// FindTrustedIPs reports found=false when the identity has no Token Auth.
+	FindTrustedIPs(ctx context.Context, identityID string) (ips []iputil.TrustedIP, found bool, err error)
+}
+
+type UniversalAuthStore interface {
+	FindByIdentityID(ctx context.Context, identityID string) (*models.UniversalAuth, error)
+	FindByIdentityIDOnPrimary(ctx context.Context, identityID string) (*models.UniversalAuth, error)
+	FindByClientID(ctx context.Context, clientID string) (*models.UniversalAuth, error)
+	Insert(ctx context.Context, universalAuth *models.UniversalAuth) (*models.UniversalAuth, error)
+	// Update saves the settings over the version the config was read at.
+	Update(ctx context.Context, universalAuth *models.UniversalAuth) (*models.UniversalAuth, error)
+	DeleteByIdentityID(ctx context.Context, identityID string) (*models.UniversalAuth, error)
+	// FindTrustedIPs reports found=false when the identity has no Universal Auth.
+	FindTrustedIPs(ctx context.Context, identityID string) (ips []iputil.TrustedIP, found bool, err error)
+}
+
+type ClientSecretStore interface {
+	Insert(ctx context.Context, secret *models.ClientSecret) (*models.ClientSecret, error)
+	FindByID(ctx context.Context, id, universalAuthID string, primary bool) (*models.ClientSecret, error)
+	// ListActive lists the secrets that are not revoked, narrowed to one prefix when given.
+	ListActive(ctx context.Context, universalAuthID string, prefix *string, primary bool) ([]*models.ClientSecret, error)
+	// CountLive counts secrets that are not revoked, used up or past their TTL.
+	CountLive(ctx context.Context, universalAuthID string, primary bool) (int, error)
+	// Update saves the revoked flag.
+	Update(ctx context.Context, secret *models.ClientSecret) (*models.ClientSecret, error)
+	RecordUse(ctx context.Context, clientSecretID string, now time.Time) error
+	// DeleteExpiredBatch deletes up to limit revoked, used up or expired secrets.
+	DeleteExpiredBatch(ctx context.Context, limit int) (int, error)
 }

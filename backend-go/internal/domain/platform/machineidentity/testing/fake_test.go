@@ -17,3 +17,13 @@ func TestFakeStores_Contract(t *testing.T) {
 		Revocations:  machineidentitytest.NewFakeRevocationStore(time.Now),
 	}, func(*testing.T) string { return uuid.NewString() })
 }
+
+func TestFakeAuthMethodStores_Contract(t *testing.T) {
+	secrets := machineidentitytest.NewFakeClientSecretStore(time.Now)
+	machineidentitytest.RunAuthMethodStoreContract(t, machineidentitytest.AuthMethodStores{
+		Identities:     machineidentitytest.NewFakeIdentityStore(),
+		TokenAuths:     machineidentitytest.NewFakeTokenAuthStore(),
+		UniversalAuths: machineidentitytest.NewFakeUniversalAuthStore(secrets),
+		ClientSecrets:  secrets,
+	}, func(*testing.T) string { return uuid.NewString() })
+}
