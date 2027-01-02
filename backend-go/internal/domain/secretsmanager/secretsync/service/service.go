@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -90,8 +91,13 @@ type SecretKeys interface {
 	KeysByFolder(ctx context.Context, projectID string, folders []models.Folder) (map[uuid.UUID][]string, error)
 }
 
+// Stores are the stores a transaction hands to the work it runs.
+type Stores struct {
+	Syncs store.Store
+}
+
 type Alerts interface {
-	DeleteForSync(ctx context.Context, syncID uuid.UUID) error
+	DeleteForSync(ctx context.Context, tx *pgtx.Tx, syncID uuid.UUID) error
 }
 
 type Deps struct {
@@ -105,6 +111,7 @@ type Deps struct {
 	Jobs        Jobs
 	SecretKeys  SecretKeys
 	Alerts      Alerts
+	Tx          pgtx.Runner[Stores]
 }
 
 type Service struct {

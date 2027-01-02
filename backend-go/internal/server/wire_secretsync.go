@@ -7,6 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
+	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
@@ -44,7 +46,10 @@ func init() {
 				Connections: syncConnections{conns: func() *appconnservice.Service { return Resolve[*appconnservice.Service](w, AppConnections) }},
 				Jobs:        syncJobs{keyStore: w.Infra.KeyStore, queue: w.Infra.Queue},
 				SecretKeys:  syncSecretKeys{w.Infra.DB},
-				Alerts:      syncAlerts{},
+				Alerts:      syncAlerts{alerts: func() *alertservice.Service { return Resolve[*alertservice.Service](w, AlertingServiceName) }},
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) syncservice.Stores {
+					return syncservice.Stores{Syncs: syncstore.NewPostgres(c)}
+				}),
 			})
 			Provide(w, SecretSyncs, svc)
 			handler = synchandler.New(svc, w.Services.Platform.AuditLog)
@@ -186,7 +191,9 @@ func (f syncFolders) Tree(ctx context.Context, projectID, environment, path stri
 	return f.query(ctx, "path = @path OR path LIKE rtrim(@path, '/') || '/%'", projectID, environment, path)
 }
 
-type syncConnections struct{ conns func() *appconnservice.Service }
+type syncConnections struct {
+	conns func() *appconnservice.Service
+}
 
 func (c syncConnections) ConnectForProject(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, projectID, app string) (syncmodels.Connection, error) {
 	conn, err := c.conns().ConnectForProject(ctx, actor, connectionID, projectID, appconnmodels.Provider(app))
@@ -251,7 +258,12 @@ func (k syncSecretKeys) KeysByFolder(ctx context.Context, _ string, folders []sy
 	return out, rows.Err()
 }
 
-// TODO(port): alerting: delete the sync's alerts through the alerting service.
-type syncAlerts struct{}
+type syncAlerts struct{ alerts func() *alertservice.Service }
 
-func (syncAlerts) DeleteForSync(context.Context, uuid.UUID) error { return nil }
+// secretSyncAlertResource is SECRET_SYNC_RESOURCE_TYPE of the TS backend.
+const secretSyncAlertResource = "secret.sync"
+
+func (a syncAlerts) DeleteForSync(ctx context.Context, tx *pgtx.Tx, syncID uuid.UUID) error {
+	_, err := a.alerts().DeleteForResources(ctx, tx, alertstore.Selector{ResourceType: secretSyncAlertResource, ResourceIDs: []string{syncID.String()}})
+	return err
+}

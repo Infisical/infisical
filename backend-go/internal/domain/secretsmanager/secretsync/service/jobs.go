@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 
 	"github.com/google/uuid"
 
@@ -125,11 +126,13 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, d models.Des
 		sync.MarkRemovePending()
 		return s.deps.Store.Save(ctx, sync)
 	}
-	// TODO(port): alerting: TS deletes the alerts and the row in one transaction.
-	if err := s.deps.Alerts.DeleteForSync(ctx, id); err != nil {
-		return nil, err
-	}
-	if err := s.deps.Store.Delete(ctx, id); err != nil {
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+		if err := s.deps.Alerts.DeleteForSync(ctx, tx, id); err != nil {
+			return err
+		}
+		return st.Syncs.Delete(ctx, id)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return sync, nil
