@@ -12,9 +12,9 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/infisical/api/internal/platform/config"
+	"github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/server/api"
-	"github.com/infisical/api/internal/platform/httpx/middleware"
 )
 
 // Server is the HTTP server for the Infisical API.
@@ -26,12 +26,13 @@ type Server struct {
 }
 
 // NewServer creates a new HTTP server with chi routing.
-func NewServer(services *api.Services, cfg *config.Config, logger *slog.Logger) *Server {
+func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) *Server {
 	router := chi.NewRouter()
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
 	api.RegisterSecretManagerRoutes(router, logger, services.Platform, services.SecretManager)
+	registerDomainRoutes(ctx, router, logger, infra, services)
 
 	return &Server{
 		services: services,

@@ -55,6 +55,7 @@ type FeatureSet struct {
 	Slug                         *string    `json:"slug"`
 	Tier                         int        `json:"tier"`
 	WorkspaceLimit               *int       `json:"workspaceLimit"`
+	SecretsTagsPerProjectLimit   *int       `json:"secretsTagsPerProjectLimit"`
 	WorkspacesUsed               int        `json:"workspacesUsed"`
 	MemberLimit                  *int       `json:"memberLimit"`
 	MembersUsed                  int        `json:"membersUsed"`

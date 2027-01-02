@@ -13,11 +13,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/infisical/api/internal/platform/config"
-	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/ee/services/externalkms"
+	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/crypto/cipher"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg"
 )
 
 // KmsRootConfigUUID is the fixed UUID for the single kms_root_config row.

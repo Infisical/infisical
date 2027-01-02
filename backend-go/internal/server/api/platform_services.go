@@ -7,12 +7,12 @@ import (
 	"github.com/infisical/api/internal/ee/services/externalkms"
 	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/ee/services/ratelimit"
-	"github.com/infisical/api/internal/server/api/shared"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
-	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/server/api/shared"
+	"github.com/infisical/api/internal/services/assumeprivilege"
+	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/services/project"
 )
 

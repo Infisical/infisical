@@ -10,16 +10,16 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/infisical/api/internal/platform/config"
-	"github.com/infisical/api/internal/platform/pg"
-	redisdb "github.com/infisical/api/internal/platform/redis"
 	"github.com/infisical/api/internal/ee/services/hsm"
 	"github.com/infisical/api/internal/ee/services/license"
-	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/bootstrap"
+	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/logutil"
+	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/queue"
+	redisdb "github.com/infisical/api/internal/platform/redis"
 	"github.com/infisical/api/internal/server"
 	"github.com/infisical/api/internal/server/api"
 )
@@ -110,7 +110,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		hsmSvc = hsmService
 	}
 
-	services, cleanup, err := api.NewServices(ctx, &api.Infra{
+	infra := &api.Infra{
 		Logger:   logger,
 		Config:   cfg,
 		DB:       db,
@@ -119,7 +119,8 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		License:  licenseSvc,
 		KeyStore: ks,
 		Queue:    queueSvc,
-	})
+	}
+	services, cleanup, err := api.NewServices(ctx, infra)
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to initialize services", slog.Any("error", err))
 		return err
@@ -127,7 +128,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	defer cleanup()
 
 	// Create server.
-	srv := server.NewServer(services, cfg, logger)
+	srv := server.NewServer(ctx, infra, services, cfg, logger)
 
 	// Create error channel for signal handling and server errors.
 	// Buffered to prevent blocking if multiple senders (signal, queue, HTTP) fire after first receive.

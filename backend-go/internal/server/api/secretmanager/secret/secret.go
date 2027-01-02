@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
 	secretsvc "github.com/infisical/api/internal/services/secretmanager/secret"
 )

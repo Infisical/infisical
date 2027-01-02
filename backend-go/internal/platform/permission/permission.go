@@ -12,13 +12,13 @@ import (
 	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/fn"
+	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/qb"
 	"github.com/infisical/api/internal/platform/pg/sqln"
-	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/fn"
-	"github.com/infisical/api/internal/platform/auth"
-	"github.com/infisical/api/internal/platform/permission/project"
 )
 
 // ActionProjectType scopes the permission check to a specific project type.

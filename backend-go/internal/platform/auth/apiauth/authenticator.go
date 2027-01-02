@@ -15,11 +15,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/api/internal/platform/keystore"
-	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/services/assumeprivilege"
 )
 
 // maxMachineIdentityTokenAge is the maximum TTL in seconds for identity access tokens.

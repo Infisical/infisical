@@ -85,9 +85,11 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		if err != nil {
 			return nil, err
 		}
-		if used >= *maxTags {
+		if used+1 > *maxTags {
 			return nil, errutil.BadRequest(
-				"Project already has the maximum of %d tags. Delete tags you no longer use before creating another.", *maxTags)
+				"Project already has the maximum of %d tags. Delete tags you no longer use before creating another.", *maxTags).
+				WithName("ResourceLimitExceeded").
+				WithDetails(map[string]any{"limit": "tagsPerProject", "max": *maxTags, "used": used, "adding": 1})
 		}
 	}
 

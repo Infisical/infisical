@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/requestid"
 )
 
 // ContextHandler wraps an slog.Handler and enriches every log record

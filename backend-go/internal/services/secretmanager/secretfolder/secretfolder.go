@@ -8,9 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/qb"
-	"github.com/infisical/api/internal/platform/errutil"
 )
 
 type folderRow struct {

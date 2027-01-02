@@ -6,10 +6,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/platform/permission"
 	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
 	secretsvc "github.com/infisical/api/internal/services/secretmanager/secret"

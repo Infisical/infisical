@@ -29,8 +29,8 @@ type row struct {
 	ProjectID          string     `db:"projectId"`
 	CreatedBy          *uuid.UUID `db:"createdBy"`
 	CreatedByActorType string     `db:"createdByActorType"`
-	CreatedAt          time.Time     `db:"createdAt"`
-	UpdatedAt          time.Time     `db:"updatedAt"`
+	CreatedAt          time.Time  `db:"createdAt"`
+	UpdatedAt          time.Time  `db:"updatedAt"`
 }
 
 func (r *row) model() *models.Tag {

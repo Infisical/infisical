@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/services/assumeprivilege"
 )
 
 // AuthMode identifies which authentication mechanisms are allowed for a route.

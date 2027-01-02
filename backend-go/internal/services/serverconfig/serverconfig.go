@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg"
 )
 
 var adminConfigDBUUID = uuid.MustParse("00000000-0000-0000-0000-000000000000")

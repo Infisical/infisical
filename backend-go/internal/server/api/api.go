@@ -7,10 +7,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/infisical/api/internal/platform/config"
-	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/ee/services/license"
+	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/queue"
 	"github.com/infisical/api/internal/services/kms"
 )

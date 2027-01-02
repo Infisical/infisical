@@ -10,10 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/qb"
 	"github.com/infisical/api/internal/platform/pg/sqln"
-	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/services/secretmanager/secretfolder"
 	"github.com/infisical/api/internal/services/secretmanager/secretimport"
