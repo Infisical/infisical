@@ -272,6 +272,12 @@ const envSchema = z
     INFISICAL_PLATFORM_VERSION: zpStr(z.string().optional()),
     KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN: zodStrBool.default("false"),
     PORT: z.coerce.number().default(IS_PACKAGED ? 8080 : 4000),
+    SHUTDOWN_TIMEOUT: zodTimeoutMs({
+      envVar: "SHUTDOWN_TIMEOUT",
+      description: "How long the process can take to stop after SIGTERM or SIGINT before it exits anyway",
+      // below the 30s after which Kubernetes kills a pod by default, so the log line that names the stuck step gets out
+      defaultValue: "25s"
+    }),
     DISABLE_SECRET_SCANNING: z
       .enum(["true", "false"])
       .default("false")

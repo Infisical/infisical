@@ -20,6 +20,7 @@ import { axiosResponseInterceptor } from "./lib/config/request";
 import { removeTemporaryBaseDirectory } from "./lib/files";
 import { initLogger } from "./lib/logger";
 import { CustomLogger } from "./lib/logger/logger";
+import { createSignalHandler, runShutdownSteps } from "./lib/shutdown/shutdown";
 import { registerInfrastructureMetrics } from "./lib/telemetry/metrics";
 import { queueServiceFactory } from "./queue";
 import { main } from "./server/app";
@@ -95,23 +96,23 @@ const run = async () => {
 
   const bootstrap = await bootstrapCheck({ db, smtp });
 
-  // eslint-disable-next-line
-  process.on("SIGINT", async () => {
-    await server.close();
-    await queue.shutdown();
-    await db.destroy();
-    await removeTemporaryBaseDirectory();
-    process.exit(0);
-  });
+  const shutdown = async () => {
+    const exitCode = await runShutdownSteps({
+      steps: [
+        { name: "close the HTTP server", run: () => server.close() },
+        { name: "stop the queue workers", run: () => queue.shutdown() },
+        { name: "close the database connections", run: () => db.destroy() },
+        { name: "remove temporary files", run: () => removeTemporaryBaseDirectory() }
+      ],
+      timeoutMs: envConfig.SHUTDOWN_TIMEOUT,
+      logger
+    });
+    process.exit(exitCode);
+  };
 
-  // eslint-disable-next-line
-  process.on("SIGTERM", async () => {
-    await server.close();
-    await queue.shutdown();
-    await db.destroy();
-    await removeTemporaryBaseDirectory();
-    process.exit(0);
-  });
+  const onSignal = createSignalHandler({ shutdown, forceExit: () => process.exit(1), logger });
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
 
   if (!envConfig.isDevelopmentMode) {
     process.on("uncaughtException", (error) => {
