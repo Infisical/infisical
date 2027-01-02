@@ -24,11 +24,6 @@ func notFound(connectionID uuid.UUID) error {
 	return errutil.NotFound("Could not find App Connection with ID %s", connectionID)
 }
 
-// rotationNotPorted is the refusal for everything that needs the credential rotation engine.
-func rotationNotPorted() error {
-	return errutil.NotImplemented("App connection credential rotation is not available in this server yet")
-}
-
 // getVisible runs before any permission or provider check, so a connection outside the org or
 // the route's project looks just like a missing one.
 func (s *Service) getVisible(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, projectScope string) (*models.AppConnection, error) {
@@ -163,13 +158,6 @@ func (s *Service) revealForUser(ctx context.Context, connection *models.AppConne
 	return s.withFederatedCredential(revealed), nil
 }
 
-// RotationInput is the rotation schedule a create request asks for.
-type RotationInput struct {
-	RotationInterval int
-	RotateAtUTCHours int
-	RotateAtUTCMins  int
-}
-
 type CreateInput struct {
 	Name                         string
 	Description                  *string
@@ -182,7 +170,7 @@ type CreateInput struct {
 	GatewayPoolID                *uuid.UUID
 	ProjectID                    string
 	IsAutoRotationEnabled        bool
-	Rotation                     *RotationInput
+	Rotation                     *models.RotationScheduleChange
 }
 
 func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateInput) (*models.Revealed, error) {
@@ -273,9 +261,6 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 	if err != nil {
 		return nil, err
 	}
-	if in.IsAutoRotationEnabled && in.Rotation != nil {
-		return nil, rotationNotPorted()
-	}
 	if in.IsPlatformManagedCredentials && definition.TransitionToPlatform == nil {
 		return nil, errutil.BadRequest("%s Connections do not support platform managed credentials.", in.App.Name())
 	}
@@ -312,9 +297,35 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 		if err != nil {
 			return err
 		}
-		return s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		var rotation *preparedRotation
+		if in.IsAutoRotationEnabled && in.Rotation != nil {
+			schedule, err := completeSchedule(in.Rotation)
+			if err != nil {
+				return err
+			}
+			rotation, err = s.prepareRotation(ctx, connection, method.RotationStrategy, schedule, credentials)
+			if err != nil {
+				return err
+			}
+		}
+		return s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
 			if created, err = st.Connections.Insert(ctx, connection); err != nil {
 				return err
+			}
+			if rotation != nil {
+				rotated := models.Restore(created.Record())
+				rotated.ReplaceCredentials(rotation.encryptedCredentials)
+				if saved, err := st.Connections.Save(ctx, rotated, nil); err != nil {
+					return err
+				} else if saved == nil {
+					return notFound(created.ID())
+				}
+				if _, err := st.Rotations.Insert(ctx, rotation.rotation); err != nil {
+					return err
+				}
+				if rotation.afterCommit != nil {
+					tx.AfterCommit(rotation.afterCommit)
+				}
 			}
 			if method.UsesGitHubApp {
 				return st.Connections.LinkGitHubApp(ctx, created.ID(), gitHubAppUUID(method, credentials))
@@ -428,8 +439,7 @@ type UpdateInput struct {
 	IsPlatformManagedCredentials *bool
 	Route                        models.RequestedRoute
 	IsAutoRotationEnabled        *bool
-	// HasRotation is true when the request carries a rotation schedule change.
-	HasRotation bool
+	Rotation                     *models.RotationScheduleChange
 }
 
 func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.Provider, in *UpdateInput, projectScope string) (*models.Revealed, error) {
@@ -507,8 +517,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 		}
 	}
 
-	if in.IsAutoRotationEnabled != nil || in.HasRotation || (in.Credentials != nil && connection.IsAutoRotationEnabled()) {
-		return nil, rotationNotPorted()
+	existing, err := s.findRotation(ctx, connection.ID())
+	if err != nil {
+		return nil, err
 	}
 	change.HasCredentials = updatedCredentials != nil
 	if err := models.AssertCredentialsForPlatform(change); err != nil {
@@ -517,6 +528,10 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 	platformManaged := in.IsPlatformManagedCredentials != nil && *in.IsPlatformManagedCredentials
 	if platformManaged && (!registered || definition.TransitionToPlatform == nil) {
 		return nil, errutil.BadRequest("%s Connections do not support platform managed credentials.", connection.Provider().Name())
+	}
+	rotationChange, err := models.PlanRotationChange(in.Credentials != nil, in.IsAutoRotationEnabled, in.Rotation, existing)
+	if err != nil {
+		return nil, err
 	}
 
 	var encryptedConfiguration []byte
@@ -557,7 +572,48 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 				return err
 			}
 		}
-		return s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		nextRotation := existing
+		var afterCommit func(context.Context)
+		var expected []byte
+		now := rotationNow()
+		if existing != nil && in.Credentials != nil {
+			nextRotation.Pause()
+			connection.DisableAutoRotation()
+		}
+		response := connection.Record()
+		switch rotationChange.Kind {
+		case models.RotationNone:
+		case models.RotationPause:
+			nextRotation.Pause()
+			connection.DisableAutoRotation()
+		case models.RotationResume:
+			if err := nextRotation.Resume(rotationChange.Schedule, now, s.deps.Rotation.Timing); err != nil {
+				return err
+			}
+			connection.EnableAutoRotation()
+		case models.RotationReschedule:
+			if err := nextRotation.Reschedule(rotationChange.Schedule, now, s.deps.Rotation.Timing); err != nil {
+				return err
+			}
+		case models.RotationCreate:
+			schedule, err := completeSchedule(&rotationChange.Schedule)
+			if err != nil {
+				return err
+			}
+			current, err := s.decryptCredentials(ctx, connection)
+			if err != nil {
+				return err
+			}
+			rotation, err := s.prepareRotation(ctx, connection, method.RotationStrategy, schedule, current)
+			if err != nil {
+				return err
+			}
+			nextRotation, afterCommit = rotation.rotation, rotation.afterCommit
+			expected = asRead.EncryptedCredentials()
+			connection.ReplaceCredentials(rotation.encryptedCredentials)
+			connection.EnableAutoRotation()
+		}
+		return s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
 			if method.HandsCredentialsToGateway {
 				if err := st.Connections.LockForUpdate(ctx, in.ConnectionID); err != nil {
 					return err
@@ -574,14 +630,40 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 					return err
 				}
 			}
-			if saved, err = st.Connections.Save(ctx, connection, nil); err != nil {
+			if saved, err = st.Connections.Save(ctx, connection, expected); err != nil {
 				return err
 			}
 			if saved == nil {
+				if expected != nil {
+					return errutil.Conflict("App connection credentials changed during rotation")
+				}
 				return notFound(in.ConnectionID)
 			}
+			if nextRotation != nil {
+				if rotationChange.Kind == models.RotationCreate {
+					if _, err := st.Rotations.Insert(ctx, nextRotation); err != nil {
+						return err
+					}
+					if afterCommit != nil {
+						tx.AfterCommit(afterCommit)
+					}
+				} else if err := st.Rotations.Save(ctx, nextRotation); err != nil {
+					return err
+				}
+			}
 			if credentials != nil && method.UsesGitHubApp {
-				return st.Connections.LinkGitHubApp(ctx, in.ConnectionID, gitHubAppUUID(method, credentials))
+				if err := st.Connections.LinkGitHubApp(ctx, in.ConnectionID, gitHubAppUUID(method, credentials)); err != nil {
+					return err
+				}
+			}
+			// The TS update returns the connection saved before applying the rotation change.
+			if rotationChange.Kind == models.RotationCreate || rotationChange.Kind == models.RotationResume || rotationChange.Kind == models.RotationPause {
+				record := saved.Record()
+				record.IsAutoRotationEnabled = response.IsAutoRotationEnabled
+				if rotationChange.Kind == models.RotationCreate {
+					record.EncryptedCredentials = response.EncryptedCredentials
+				}
+				saved = models.Restore(record)
 			}
 			return nil
 		})
@@ -755,22 +837,6 @@ func assertUnused(ctx context.Context, usage store.UsageStore, provider models.P
 		return errutil.BadRequest("Cannot delete this App Connection because %s DNS validation records created through it (%s%s). Wait for them to be issued or fail, or cancel them, then try again.", subject, strings.Join(shown, ", "), more)
 	}
 	return nil
-}
-
-// TriggerCredentialRotation runs the checks the TS service runs and then refuses: the rotation
-// engine is not ported.
-func (s *Service) TriggerCredentialRotation(ctx context.Context, actor *auth.Identity, app models.Provider, connectionID uuid.UUID, projectScope string) error {
-	connection, err := s.getVisible(ctx, actor, connectionID, projectScope)
-	if err != nil {
-		return err
-	}
-	if err := connection.AssertProvider(app); err != nil {
-		return err
-	}
-	if err := s.assert(ctx, actor, ActionRotateCredentials, connection, nil); err != nil {
-		return err
-	}
-	return rotationNotPorted()
 }
 
 // Options lists the providers a product accepts.

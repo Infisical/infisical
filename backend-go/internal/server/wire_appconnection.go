@@ -17,6 +17,7 @@ import (
 
 	appconnhandler "github.com/infisical/api/internal/domain/platform/appconnection/handler"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	"github.com/infisical/api/internal/domain/platform/appconnection/providers/rotationazure"
 	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	appconnstore "github.com/infisical/api/internal/domain/platform/appconnection/store"
@@ -25,12 +26,14 @@ import (
 	"github.com/infisical/api/internal/ee/services/license"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
 	"github.com/infisical/api/internal/services/kms"
 )
 
@@ -53,9 +56,19 @@ func init() {
 				SiteURL:    w.Infra.Config.SiteURL,
 			}
 			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
-				Store: appconnstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Store:     appconnstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Rotations: appconnstore.NewRotationPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Rotation: appconnservice.RotationDeps{
+					Queue: w.Infra.Queue,
+					Providers: map[appconnmodels.RotationStrategy]appconnregistry.RotationProviderFactory{
+						appconnmodels.RotationStrategyAzureClientSecret: rotationazure.New(providerClient),
+					},
+					Locker:   appConnectionRotationLock{w.Infra.KeyStore},
+					Notifier: appConnectionRotationNotifier{},
+					Timing:   appconnmodels.RotationTiming{Development: w.Infra.Config.IsRotationDevelopmentMode, Test: w.Infra.Config.IsTestMode},
+				},
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.Stores {
-					return appconnservice.Stores{Connections: appconnstore.NewPostgres(c), Usage: appconnstore.NewUsagePostgres(c)}
+					return appconnservice.Stores{Connections: appconnstore.NewPostgres(c), Usage: appconnstore.NewUsagePostgres(c), Rotations: appconnstore.NewRotationPostgres(c)}
 				}),
 				Permission: appConnectionPermission{w.Services.Platform.Permission},
 				Projects:   appConnectionProjects{w.Infra.DB},
@@ -72,12 +85,50 @@ func init() {
 			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{
 				Deps: providers, Logger: w.Logger, Connect: svc.Connect,
 			})
+			if err := w.Infra.Queue.StartWorker(queue.QueueAppConnectionCredentialRotationRotate, svc.HandleRotationJob, queue.WorkerOptions{}); err != nil {
+				return err
+			}
+			if err := w.Infra.Queue.StartWorker(queue.QueueAppConnectionCredentialRotation, svc.HandleRotationScheduleJob, queue.WorkerOptions{}); err != nil {
+				return err
+			}
 			return nil
 		},
 		Mount: func(w *Wiring) {
+			pattern := "0 0 * * *"
+			if w.Infra.Config.IsRotationDevelopmentMode {
+				pattern = "* * * * *"
+			}
+			job := cron.Job{
+				Name: cron.JobAppConnectionCredentialRotationQueueRotations, Pattern: pattern, RunHashTTL: 72 * time.Hour,
+				Handler: func(ctx context.Context) error {
+					return w.Infra.Queue.Enqueue(ctx, queue.QueueAppConnectionCredentialRotation,
+						queue.JobAppConnectionCredentialRotationQueueRotations, nil,
+						queue.JobOptions{JobID: cron.JobAppConnectionCredentialRotationQueueRotations})
+				},
+			}
+			if err := Resolve[*cron.Manager](w, ProvidedCron).Register(job); err != nil {
+				panic("server: registering cron " + job.Name + ": " + err.Error())
+			}
 			w.Router.Route("/api/v1/app-connections", handler.Register)
 		},
 	})
+}
+
+type appConnectionRotationLock struct{ keys keystore.KeyStore }
+
+func (l appConnectionRotationLock) LockRotation(ctx context.Context, id uuid.UUID) (func(context.Context) error, error) {
+	lock, err := l.keys.AcquireLock(ctx, []string{"credential-rotation-lock-" + id.String()}, time.Minute, nil)
+	if err != nil {
+		return nil, err
+	}
+	return lock.Release, nil
+}
+
+type appConnectionRotationNotifier struct{}
+
+func (appConnectionRotationNotifier) NotifyRotationFailure(context.Context, *appconnservice.RotationFailure) error {
+	// TODO(port): Resolve rotation failure recipients and send email and in-app notifications.
+	return errutil.NotImplemented("Credential rotation failure notifications are not available in this server yet")
 }
 
 type appConnectionTelemetry struct{ w *Wiring }

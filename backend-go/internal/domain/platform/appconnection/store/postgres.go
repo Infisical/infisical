@@ -200,18 +200,13 @@ func (r *listingRow) rotation() *models.RotationSummary {
 	if r.RotationID == nil || r.RotationInterval == nil || r.RotationStatus == nil {
 		return nil
 	}
-	var at struct {
-		Hours   *int `json:"hours"`
-		Minutes *int `json:"minutes"`
-	}
-	if err := json.Unmarshal(r.RotateAtUTC, &at); err != nil || at.Hours == nil || at.Minutes == nil {
+	schedule, err := rotationSchedule(*r.RotationInterval, r.RotateAtUTC)
+	if err != nil {
 		return nil
 	}
-	if *r.RotationInterval < 1 || *r.RotationInterval > 365 || *at.Hours < 0 || *at.Hours > 23 || *at.Minutes < 0 || *at.Minutes > 59 {
-		return nil
-	}
+	at := schedule.At()
 	return &models.RotationSummary{
-		RotationInterval: *r.RotationInterval, RotateAtUTCHours: *at.Hours, RotateAtUTCMinutes: *at.Minutes,
+		RotationInterval: schedule.Interval(), RotateAtUTCHours: at.Hours, RotateAtUTCMinutes: at.Minutes,
 		RotationStatus: models.RotationStatus(*r.RotationStatus), NextRotationAt: r.NextRotationAt,
 		EncryptedLastRotationMessage: r.EncryptedLastRotationMessage,
 	}

@@ -282,7 +282,7 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 				ConnectionID: req.ConnectionID, Name: in.name, SetDescription: in.setDescription, Description: in.description,
 				Credentials: in.credentials, SetConfiguration: in.setConfiguration, Configuration: in.configuration,
 				IsPlatformManagedCredentials: in.isPlatformManaged, Route: in.route,
-				IsAutoRotationEnabled: in.isAutoRotationEnabled, HasRotation: in.hasRotation,
+				IsAutoRotationEnabled: in.isAutoRotationEnabled, Rotation: in.rotation,
 			}, "")
 			if err != nil {
 				return nil, err
@@ -321,16 +321,13 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 
 	route.Register(r, route.Route[byIDReq, connectionRes]{
 		Method: http.MethodPost, Path: "/{connectionId}/rotate-credentials", OperationID: "rotate" + op + "AppConnectionCredentials", Tags: tags,
-		Description: "Trigger a credential rotation for the specified " + appName + " Connection.", RateLimit: route.WriteLimit, Auth: authModes,
+		Description: "Rotate the credentials for the specified " + appName + " Connection.", RateLimit: route.WriteLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *byIDReq) (*connectionRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
 			}
-			if err := h.svc.TriggerCredentialRotation(ctx, actor, app, req.ConnectionID, ""); err != nil {
-				return nil, err
-			}
-			connection, err := h.svc.FindByID(ctx, actor, app, req.ConnectionID, "")
+			connection, err := h.svc.RotateCredentials(ctx, actor, app, req.ConnectionID, "")
 			if err != nil {
 				return nil, err
 			}

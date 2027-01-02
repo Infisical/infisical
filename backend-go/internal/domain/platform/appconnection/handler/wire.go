@@ -3,6 +3,8 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -12,7 +14,6 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
-	"github.com/infisical/api/internal/domain/platform/appconnection/service"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -164,8 +165,7 @@ type parsed struct {
 	route                 models.RequestedRoute
 	projectID             string
 	isAutoRotationEnabled *bool
-	rotation              *service.RotationInput
-	hasRotation           bool
+	rotation              *models.RotationScheduleChange
 	setConfiguration      bool
 	configuration         map[string]any
 }
@@ -246,58 +246,104 @@ func (i *issues) flag(raw json.RawMessage, field string, supported, nullable boo
 }
 
 type rotationBody struct {
-	RotationInterval *float64 `json:"rotationInterval"`
-	RotateAtUTC      *struct {
-		Hours   *float64 `json:"hours"`
-		Minutes *float64 `json:"minutes"`
-	} `json:"rotateAtUtc"`
+	RotationInterval json.RawMessage `json:"rotationInterval"`
+	RotateAtUTC      json.RawMessage `json:"rotateAtUtc"`
 }
 
-func whole(v *float64, lo, hi float64) bool {
-	return v != nil && *v == float64(int(*v)) && *v >= lo && *v <= hi
+func (i *issues) rotationInteger(raw json.RawMessage, optional bool, lo, hi int, path ...any) *int {
+	if absent(raw) {
+		if !optional {
+			i.add("invalid_type", "Required", path...)
+		}
+		return nil
+	}
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		i.add("invalid_type", "Expected number", path...)
+		return nil
+	}
+	number, ok := parsed.(float64)
+	if !ok {
+		i.add("invalid_type", "Expected number, received "+zodJSONType(parsed), path...)
+		return nil
+	}
+	if number != math.Trunc(number) {
+		i.add("invalid_type", "Expected integer, received float", path...)
+	}
+	if number < float64(lo) {
+		i.add("too_small", fmt.Sprintf("Number must be greater than or equal to %d", lo), path...)
+	}
+	if number > float64(hi) {
+		i.add("too_big", fmt.Sprintf("Number must be less than or equal to %d", hi), path...)
+	}
+	if number != math.Trunc(number) || number < float64(lo) || number > float64(hi) {
+		return nil
+	}
+	n := int(number)
+	return &n
+}
+
+func zodJSONType(value any) string {
+	switch value.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case float64:
+		return "number"
+	case string:
+		return "string"
+	case []any:
+		return "array"
+	default:
+		return "object"
+	}
+}
+
+func (i *issues) rotationObject(raw json.RawMessage, out any, path ...any) bool {
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) && json.Unmarshal(raw, out) == nil {
+		return true
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		i.add("invalid_type", "Expected object", path...)
+	} else {
+		i.add("invalid_type", "Expected object, received "+zodJSONType(value), path...)
+	}
+	return false
 }
 
 // rotation reads a rotation schedule. An update may send only the parts it changes.
-func (i *issues) rotation(raw json.RawMessage, supported, partial bool, appName string) (*service.RotationInput, bool) {
-	if absent(raw) || isNull(raw) {
-		return nil, false
+func (i *issues) rotation(raw json.RawMessage, supported, partial bool, appName string) *models.RotationScheduleChange {
+	if absent(raw) || (!supported && isNull(raw)) {
+		return nil
 	}
 	if !supported {
 		i.add("invalid_type", "Not supported for "+appName+" Connections", "rotation")
-		return nil, false
+		return nil
 	}
 	var body rotationBody
-	if err := json.Unmarshal(raw, &body); err != nil {
-		i.add("invalid_type", "Expected object", "rotation")
-		return nil, false
+	if !i.rotationObject(raw, &body, "rotation") {
+		return nil
 	}
-	in := &service.RotationInput{}
-	if body.RotationInterval == nil {
-		if !partial {
-			i.add("invalid_type", "Required", "rotation", "rotationInterval")
-		}
-	} else if !whole(body.RotationInterval, 1, 365) {
-		i.add("custom", "Rotation interval must be a whole number of days between 1 and 365", "rotation", "rotationInterval")
-	} else {
-		in.RotationInterval = int(*body.RotationInterval)
+	in := &models.RotationScheduleChange{
+		Interval: i.rotationInteger(body.RotationInterval, partial, 1, 365, "rotation", "rotationInterval"),
 	}
-	if body.RotateAtUTC == nil {
+	if absent(body.RotateAtUTC) {
 		if !partial {
 			i.add("invalid_type", "Required", "rotation", "rotateAtUtc")
 		}
-	} else {
-		if !whole(body.RotateAtUTC.Hours, 0, 23) {
-			i.add("custom", "Hours must be a whole number between 0 and 23", "rotation", "rotateAtUtc", "hours")
-		} else {
-			in.RotateAtUTCHours = int(*body.RotateAtUTC.Hours)
-		}
-		if !whole(body.RotateAtUTC.Minutes, 0, 59) {
-			i.add("custom", "Minutes must be a whole number between 0 and 59", "rotation", "rotateAtUtc", "minutes")
-		} else {
-			in.RotateAtUTCMins = int(*body.RotateAtUTC.Minutes)
+		return in
+	}
+	var at struct{ Hours, Minutes json.RawMessage }
+	if i.rotationObject(body.RotateAtUTC, &at, "rotation", "rotateAtUtc") {
+		hour := i.rotationInteger(at.Hours, false, 0, 23, "rotation", "rotateAtUtc", "hours")
+		minute := i.rotationInteger(at.Minutes, false, 0, 59, "rotation", "rotateAtUtc", "minutes")
+		if hour != nil && minute != nil {
+			in.At = &models.RotateAtUTC{Hours: *hour, Minutes: *minute}
 		}
 	}
-	return in, true
+	return in
 }
 
 // shared validates the fields create and update have in common.
@@ -319,7 +365,7 @@ func (i *issues) shared(body *writeBody, d *registry.Definition, update bool, p 
 	p.route.Gateway = i.optionalID(body.GatewayID, "gatewayId", d.SupportsGateways, appName)
 	p.route.GatewayPool = i.optionalID(body.GatewayPoolID, "gatewayPoolId", d.SupportsGateways, appName)
 	p.isAutoRotationEnabled = i.flag(body.IsAutoRotationEnabled, "isAutoRotationEnabled", d.SupportsCredentialRotation, true, appName)
-	p.rotation, p.hasRotation = i.rotation(body.Rotation, d.SupportsCredentialRotation, update, appName)
+	p.rotation = i.rotation(body.Rotation, d.SupportsCredentialRotation, update, appName)
 	if !absent(body.Configuration) {
 		if err := json.Unmarshal(body.Configuration, &p.configuration); err != nil || isNull(body.Configuration) {
 			i.add("invalid_type", "Expected object", "configuration")
@@ -366,6 +412,9 @@ func parseCreate(body *writeBody, d *registry.Definition) (*parsed, error) {
 		}
 	}
 	found.refine(p, true)
+	if len(found) == 0 && p.isAutoRotationEnabled != nil && *p.isAutoRotationEnabled && d.RotatingMethod != "" && method != d.RotatingMethod {
+		found.add("custom", "Credential rotation is only supported for the "+d.RotatingMethod+" method", "isAutoRotationEnabled")
+	}
 	return p, found.err()
 }
 

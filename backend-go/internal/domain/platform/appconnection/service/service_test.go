@@ -284,8 +284,8 @@ func TestCreate_Rejections(t *testing.T) {
 			status: http.StatusBadRequest, message: "authenticate as their gateway. Set gatewayId or gatewayPoolId."},
 		{name: "org tree at the plan's maximum", arrange: func(f *fixture) { f.plan.limit = 1; f.create(f.t, service.CreateInput{Name: "first"}) },
 			status: http.StatusBadRequest, message: "already have the maximum of 1 app connections"},
-		{name: "auto rotation", in: service.CreateInput{IsAutoRotationEnabled: true, Rotation: &service.RotationInput{RotationInterval: 30}},
-			status: http.StatusNotImplemented, message: "rotation"},
+		{name: "auto rotation", in: service.CreateInput{IsAutoRotationEnabled: true, Rotation: rotationScheduleChange(30)},
+			status: http.StatusBadRequest, message: "Credential rotation is not supported"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -605,11 +605,15 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-func TestTriggerCredentialRotation_IsNotImplemented(t *testing.T) {
+func rotationScheduleChange(days int) *models.RotationScheduleChange {
+	return &models.RotationScheduleChange{Interval: &days, At: &models.RotateAtUTC{}}
+}
+
+func TestRotateCredentials_RejectsUnconfiguredConnections(t *testing.T) {
 	f := newFixture(t)
 	created := f.create(t, service.CreateInput{Name: "openai"})
-	err := f.svc.TriggerCredentialRotation(context.Background(), f.actor, plainProvider, created.ID, "")
-	assertError(t, err, http.StatusNotImplemented, "rotation")
+	_, err := f.svc.RotateCredentials(context.Background(), f.actor, plainProvider, created.ID, "")
+	assertError(t, err, http.StatusNotFound, "Credential rotation is not configured for this connection")
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

@@ -96,13 +96,24 @@ type Telemetry interface {
 	Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any)
 }
 
+type RotationLocker interface {
+	LockRotation(context.Context, uuid.UUID) (func(context.Context) error, error)
+}
+
+type RotationFailureNotifier interface {
+	NotifyRotationFailure(context.Context, *RotationFailure) error
+}
+
 // Stores are the stores a transaction gets.
 type Stores struct {
 	Connections store.Store
 	Usage       store.UsageStore
+	Rotations   store.CredentialRotationStore
 }
 
 type Deps struct {
+	Rotations  store.CredentialRotationStore
+	Rotation   RotationDeps
 	Store      store.Store
 	Tx         pgtx.Runner[Stores]
 	Permission Permission

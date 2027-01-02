@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -17,6 +18,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/fireworks"
+	"github.com/infisical/api/internal/domain/platform/appconnection/providers/rotationazure"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/service"
 	appconnectiontest "github.com/infisical/api/internal/domain/platform/appconnection/testing"
@@ -27,6 +29,7 @@ import (
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue/queuetest"
 )
 
 const basePath = "/api/v1/app-connections"
@@ -91,6 +94,8 @@ type routeFixture struct {
 	logs      []*audit.CreateAuditLogDTO
 	auditErr  error
 	telemetry []recordedChange
+	rotations *appconnectiontest.FakeRotationStore
+	jobs      *queuetest.Fake
 }
 
 func (f *routeFixture) CreateAuditLog(_ context.Context, dto *audit.CreateAuditLogDTO) error {
@@ -111,6 +116,7 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
 		store: appconnectiontest.NewFakeStore(), rules: &accessRules{},
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()},
 	}
+	f.rotations, f.jobs = appconnectiontest.NewFakeRotationStore(f.store), queuetest.New()
 	logger := slog.New(slog.DiscardHandler)
 	writer := httpx.NewErrorWriter(logger)
 	providers := &registry.Deps{
@@ -127,6 +133,13 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
 	svc := service.New(t.Context(), logger, &service.Deps{
 		Store: f.store, Tx: pgtx.NewInMemoryRunner(stores, f.store.Snapshot),
 		Permission: f.rules, Cipher: plaintextCipher{}, Plan: unlimitedPlan{}, Providers: providers, Telemetry: f,
+		Rotations: f.rotations,
+		Rotation: service.RotationDeps{
+			Queue: f.jobs,
+			Providers: map[models.RotationStrategy]registry.RotationProviderFactory{
+				models.RotationStrategyAzureClientSecret: rotationazure.New(providers.HTTPClient),
+			},
+		},
 	})
 	h := New(svc, f, &registry.RouteDeps{Deps: providers, Logger: logger, Connect: svc.Connect})
 	mux := chi.NewRouter()
@@ -188,6 +201,59 @@ func upstreamResponse(status int, body string) (*http.Response, error) {
 	res.WriteHeader(status)
 	res.Body.WriteString(body)
 	return res.Result(), nil
+}
+
+func TestRegister_RotateCredentials(t *testing.T) {
+	f := newRouteFixture(t, nil)
+	id := f.seed(t, models.ProviderAnthropic, `{"apiKey":"hidden-secret"}`)
+	path := "/anthropic/" + id + "/rotate-credentials"
+	f.request(t, http.MethodPost, path, "", auth.AuthMode("invalid"), http.StatusUnauthorized)
+	f.request(t, http.MethodPost, path, "", auth.AuthModeJWT, http.StatusNotFound)
+	require.Empty(t, f.logs)
+	require.Empty(t, f.jobs.Jobs())
+
+	// Seed a configured row to test the shared route independently of provider validation.
+	schedule, err := models.NewRotationSchedule(30, models.RotateAtUTC{})
+	require.NoError(t, err)
+	rotation, err := models.NewCredentialRotation(&models.CredentialRotationRecord{
+		ConnectionID: uuid.MustParse(id), Strategy: models.RotationStrategyAzureClientSecret,
+		Schedule: schedule, EncryptedConfig: []byte("{}"), EncryptedGenerated: []byte("[{},null]"),
+	}, time.Now(), models.RotationTiming{})
+	require.NoError(t, err)
+	_, err = f.rotations.Insert(t.Context(), rotation)
+	require.NoError(t, err)
+
+	f.rules.denied = service.ActionRotateCredentials
+	f.request(t, http.MethodPost, path, "", auth.AuthModeIdentityAccessToken, http.StatusForbidden)
+	require.Empty(t, f.jobs.Jobs())
+	f.rules.denied = ""
+	body := f.request(t, http.MethodPost, path, "", auth.AuthModeOAuth, http.StatusOK)
+	require.Equal(t, route.WriteLimit, f.bucket)
+	require.Contains(t, body, `"appConnection":{`)
+	require.Contains(t, body, `"credentials":{}`)
+	require.NotContains(t, body, "hidden-secret")
+	require.Len(t, f.jobs.Jobs(), 1)
+	require.Len(t, f.logs, 1)
+	require.Equal(t, audit.EventTypeRotateAppConnectionCredentials, f.logs[0].Event.Type)
+	require.Equal(t, audit.RotateAppConnectionCredentialsEventMetadata{ConnectionID: id}, f.logs[0].Event.Metadata)
+}
+
+func TestRotationScheduleValidation_PreservesOmissionAndZero(t *testing.T) {
+	var validation issues
+	partial := validation.rotation([]byte(`{"rotateAtUtc":{"hours":0,"minutes":0}}`), true, true, "Azure")
+	require.NoError(t, validation.err())
+	require.Nil(t, partial.Interval)
+	require.Equal(t, &models.RotateAtUTC{}, partial.At)
+	empty := validation.rotation([]byte(`{}`), true, true, "Azure")
+	require.NoError(t, validation.err())
+	require.Equal(t, &models.RotationScheduleChange{}, empty)
+
+	validation.rotation([]byte(`{"rotationInterval":366,"rotateAtUtc":{"hours":0.5,"minutes":null}}`), true, false, "Azure")
+	require.Equal(t, issues{
+		{Code: "too_big", Message: "Number must be less than or equal to 365", Path: []any{"rotation", "rotationInterval"}},
+		{Code: "invalid_type", Message: "Expected integer, received float", Path: []any{"rotation", "rotateAtUtc", "hours"}},
+		{Code: "invalid_type", Message: "Expected number, received null", Path: []any{"rotation", "rotateAtUtc", "minutes"}},
+	}, validation)
 }
 
 func TestRegister_GenericConnections(t *testing.T) {
