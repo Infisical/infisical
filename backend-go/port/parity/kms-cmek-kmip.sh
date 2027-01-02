@@ -57,6 +57,23 @@ seed() {
 }
 
 # seed_kmip ORG PROJECT OUTSIDER_TOKEN: a connected KMIP server and a client certificate.
+# Keys whose material both backends must share: the proxy cannot translate a ciphertext, signature or
+# MAC produced by one side into the other side's, so round trips only agree on a key copied with the database.
+seed_keys() {
+  BASE=$TS
+  local project=$1 spec name
+  for spec in AES: RSA:sign-verify:RSA_2048 EC:sign-verify:ECC_NIST_P256 ED:sign-verify:ED25519 \
+    MAC:generate-verify-mac:HMAC_SHA_256 KEM:encapsulate-decapsulate:ML_KEM_768; do
+    name=${spec%%:*}; spec=${spec#*:}
+    if [ -z "$spec" ]; then
+      call POST /api/v1/kms/keys "{\"projectId\":\"$project\",\"name\":\"seed-${name,,}\"}"
+    else
+      call POST /api/v1/kms/keys "{\"projectId\":\"$project\",\"name\":\"seed-${name,,}\",\"keyUsage\":\"${spec%%:*}\",\"algorithm\":\"${spec#*:}\"}"
+    fi
+    echo "SEED_$name=$(field .key.id)" >>"$STATE"
+  done
+}
+
 seed_kmip() {
   BASE=$TS
   local org=$1 project=$2 outsider_token=$3
@@ -89,6 +106,7 @@ CLIENT_SERIAL=$client_serial
 RO_CLIENT_ID=$ro_client
 RO_CLIENT_SERIAL=$ro_serial
 EOF
+  seed_keys "$project"
   echo "wrote $STATE; now copy the TS database over the Go one and restart Go"
 }
 
@@ -130,8 +148,9 @@ cmek() {
   call PATCH "/api/v1/kms/keys/$aes" '{"description":"x"}' "$OUTSIDER_TOKEN"
   call GET "/api/v1/kms/keys/$aes"
   call POST "/api/v1/kms/keys/$aes/encrypt" "{\"plaintext\":\"$(b64 hello)\"}"
+  call POST "/api/v1/kms/keys/$SEED_AES/encrypt" "{\"plaintext\":\"$(b64 hello)\"}"
   local ct; ct=$(field .ciphertext)
-  call POST "/api/v1/kms/keys/$aes/decrypt" "{\"ciphertext\":\"$ct\"}"
+  call POST "/api/v1/kms/keys/$SEED_AES/decrypt" "{\"ciphertext\":\"$ct\"}"
   call POST "/api/v1/kms/keys/$aes/encrypt" '{"plaintext":"not base64!"}'
   call POST "/api/v1/kms/keys/$aes/encrypt" '{}'
   call POST "/api/v1/kms/keys/$aes/encrypt" "{\"plaintext\":\"$(b64 hello)\"}" "$OUTSIDER_TOKEN"
@@ -165,7 +184,7 @@ cmek() {
   call POST /api/v1/kms/keys "{\"projectId\":\"$p\",\"name\":\"mldsa-$RUN\",\"keyUsage\":\"sign-verify\",\"algorithm\":\"ML_DSA_65\"}"
   local mldsa; mldsa=$(field .key.id)
   local key
-  for key in "$rsa" "$ec" "$ed" "$mldsa"; do
+  for key in "$SEED_RSA" "$SEED_EC" "$SEED_ED" "$mldsa"; do
     call GET "/api/v1/kms/keys/$key/signing-algorithms"
     local alg; alg=$(field '.signingAlgorithms[0]')
     call GET "/api/v1/kms/keys/$key/public-key"
@@ -202,10 +221,10 @@ cmek() {
   echo "--- cmek: mac"
   call POST /api/v1/kms/keys "{\"projectId\":\"$p\",\"name\":\"mac-$RUN\",\"keyUsage\":\"generate-verify-mac\",\"algorithm\":\"HMAC_SHA_256\"}"
   local mac; mac=$(field .key.id)
-  call POST "/api/v1/kms/keys/$mac/generate-mac" "{\"data\":\"$(b64 hello)\"}"
+  call POST "/api/v1/kms/keys/$SEED_MAC/generate-mac" "{\"data\":\"$(b64 hello)\"}"
   local tag; tag=$(field .mac)
-  call POST "/api/v1/kms/keys/$mac/verify-mac" "{\"data\":\"$(b64 hello)\",\"mac\":\"$tag\"}"
-  call POST "/api/v1/kms/keys/$mac/verify-mac" "{\"data\":\"$(b64 other)\",\"mac\":\"$tag\"}"
+  call POST "/api/v1/kms/keys/$SEED_MAC/verify-mac" "{\"data\":\"$(b64 hello)\",\"mac\":\"$tag\"}"
+  call POST "/api/v1/kms/keys/$SEED_MAC/verify-mac" "{\"data\":\"$(b64 other)\",\"mac\":\"$tag\"}"
   call POST "/api/v1/kms/keys/$mac/verify-mac" "{\"data\":\"$(b64 hello)\",\"mac\":\"!!\"}"
   call POST "/api/v1/kms/keys/$mac/verify-mac" "{\"data\":\"$(b64 hello)\"}"
   call POST "/api/v1/kms/keys/$mac/generate-mac" '{}'
@@ -221,14 +240,14 @@ cmek() {
   call POST /api/v1/kms/keys "{\"projectId\":\"$p\",\"name\":\"kem-$RUN\",\"keyUsage\":\"encapsulate-decapsulate\",\"algorithm\":\"ML_KEM_768\"}"
   local kem; kem=$(field .key.id)
   call GET "/api/v1/kms/keys/$kem/public-key"
-  call POST "/api/v1/kms/keys/$kem/encapsulate"
+  call POST "/api/v1/kms/keys/$SEED_KEM/encapsulate"
   local kem_ct; kem_ct=$(field .ciphertext)
-  call POST "/api/v1/kms/keys/$kem/decapsulate" "{\"ciphertext\":\"$kem_ct\"}"
+  call POST "/api/v1/kms/keys/$SEED_KEM/decapsulate" "{\"ciphertext\":\"$kem_ct\"}"
   call POST "/api/v1/kms/keys/$kem/decapsulate" "{\"ciphertext\":\"$(b64 short)\"}"
   call POST "/api/v1/kms/keys/$kem/decapsulate" '{}'
-  call POST "/api/v1/kms/keys/$kem/wrap-key" "{\"plaintext\":\"$(b64 0123456789abcdef0123456789abcdef)\"}"
+  call POST "/api/v1/kms/keys/$SEED_KEM/wrap-key" "{\"plaintext\":\"$(b64 0123456789abcdef0123456789abcdef)\"}"
   local wrapped; wrapped=$(field .wrappedKey)
-  call POST "/api/v1/kms/keys/$kem/unwrap-key" "{\"wrappedKey\":\"$wrapped\"}"
+  call POST "/api/v1/kms/keys/$SEED_KEM/unwrap-key" "{\"wrappedKey\":\"$wrapped\"}"
   call POST "/api/v1/kms/keys/$kem/unwrap-key" "{\"wrappedKey\":\"$(b64 short)\"}"
   call POST "/api/v1/kms/keys/$kem/wrap-key" '{}'
   call POST "/api/v1/kms/keys/$kem/unwrap-key" '{}'
@@ -493,6 +512,11 @@ case ${1:-run} in
 seed)
   seed
   ;;
+seed-keys)
+  # shellcheck disable=SC1090
+  . "$STATE"
+  seed_keys "$PROJECT_ID"
+  ;;
 seed-kmip)
   # shellcheck disable=SC1090
   . "$STATE"
@@ -509,7 +533,7 @@ run)
   echo "done; see $ROOT/.shadow/diffs.jsonl and $PROXY/__shadow/summary"
   ;;
 *)
-  echo "usage: $0 seed|seed-kmip|run" >&2
+  echo "usage: $0 seed|seed-kmip|seed-keys|run" >&2
   exit 2
   ;;
 esac
