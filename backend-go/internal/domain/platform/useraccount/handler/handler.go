@@ -77,7 +77,7 @@ type SanitizedUser struct {
 	ID              string              `json:"id"`
 }
 
-func toSanitizedUser(user *models.User) SanitizedUser {
+func ToSanitizedUser(user *models.User) SanitizedUser {
 	u := user.Record()
 	return SanitizedUser{
 		Username: u.Username, Email: u.Email, IsEmailVerified: u.IsEmailVerified, FirstName: u.FirstName,
@@ -188,7 +188,7 @@ func (h *Handler) RegisterV2(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return &sanitizedUserRes{User: toSanitizedUser(user)}, nil
+			return &sanitizedUserRes{User: ToSanitizedUser(user)}, nil
 		},
 	})
 
@@ -209,7 +209,7 @@ func (h *Handler) RegisterV2(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return &sanitizedUserRes{User: toSanitizedUser(user)}, nil
+			return &sanitizedUserRes{User: ToSanitizedUser(user)}, nil
 		},
 	})
 }

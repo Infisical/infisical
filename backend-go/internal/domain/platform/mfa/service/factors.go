@@ -356,3 +356,43 @@ func (s *Service) ConsumeRecoveryCode(ctx context.Context, userID, code string) 
 		return st.Factors.SaveRecoveryCodes(ctx, set)
 	})
 }
+
+// AssertFactorRemovable refuses up front when removing the factor would leave an MFA-enabled user
+// with nothing to answer.
+func (s *Service) AssertFactorRemovable(ctx context.Context, userID string, method models.Method) error {
+	user, err := s.findUser(ctx, userID)
+	if err != nil || user == nil {
+		return err
+	}
+	_, err = s.reselectAfterRemoving(ctx, s.deps.Stores.Factors, user, method)
+	return err
+}
+
+func (s *Service) AssertDisableAllowed(ctx context.Context, userID string) error {
+	enforcing, err := s.deps.Orgs.ListMfaEnforcingPolicies(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if len(enforcing) > 0 {
+		return errutil.Forbidden("Two-factor authentication is required by your organization and cannot be disabled")
+	}
+	return nil
+}
+
+// MethodToActivate is the requested method, else the one already selected, else email.
+func (s *Service) MethodToActivate(ctx context.Context, userID string, requested *models.Method) (models.Method, error) {
+	user, err := s.findUser(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if user == nil {
+		return "", errutil.NotFound("User with ID '%s' not found", userID)
+	}
+	if requested != nil {
+		return *requested, nil
+	}
+	if selected := user.SelectedMfaMethod(); selected != "" {
+		return models.Method(selected), nil
+	}
+	return models.MethodEmail, nil
+}
