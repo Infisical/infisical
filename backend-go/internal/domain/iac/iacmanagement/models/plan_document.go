@@ -42,7 +42,10 @@ func ParsePlanDocument(raw []byte) (*PlanDocument, error) {
 }
 
 func (d *PlanDocument) resourceChanges() []*JSONObject {
-	list, _ := d.plan.values["resource_changes"].([]any)
+	list, ok := d.plan.values["resource_changes"].([]any)
+	if !ok {
+		return nil
+	}
 	out := make([]*JSONObject, 0, len(list))
 	for _, item := range list {
 		if o, ok := item.(*JSONObject); ok {
@@ -62,10 +65,16 @@ func changeOf(resource *JSONObject) *JSONObject {
 }
 
 func actionsOf(change *JSONObject) []string {
-	list, _ := change.values["actions"].([]any)
+	list, ok := change.values["actions"].([]any)
+	if !ok {
+		return nil
+	}
 	actions := make([]string, 0, len(list))
 	for _, a := range list {
-		s, _ := a.(string)
+		s, isString := a.(string)
+		if !isString {
+			continue
+		}
 		actions = append(actions, s)
 	}
 	return actions
@@ -298,11 +307,9 @@ func (d *PlanDocument) Review(secrets []string) *PlanReview {
 		}
 		before, after, withValues := reviewValues(change)
 		out := NewJSONObject()
-		address, _ := resource.values["address"].(string)
-		out.Set("address", maskText(address))
+		out.Set("address", maskText(stringOrEmpty(resource.values["address"])))
 		if prev, present := resource.Get("previous_address"); present {
-			prevText, _ := prev.(string)
-			out.Set("previous_address", maskText(prevText))
+			out.Set("previous_address", maskText(stringOrEmpty(prev)))
 		}
 		out.Set("type", stringOr(resource, "type"))
 		if provider, present := resource.Get("provider_name"); present {

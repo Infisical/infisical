@@ -284,3 +284,19 @@ func (o *JSONObject) MarshalJSON() ([]byte, error) {
 	writeJSON(&buf, o)
 	return buf.Bytes(), nil
 }
+
+// stringOrEmpty reads a JSON string, treating any other value as empty.
+func stringOrEmpty(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}
+
+// objectOrNil reads a JSON object, treating any other value as absent.
+func objectOrNil(v any) *JSONObject {
+	if o, ok := v.(*JSONObject); ok {
+		return o
+	}
+	return nil
+}

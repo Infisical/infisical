@@ -274,7 +274,7 @@ resourcesLoop:
 				break
 			}
 			v, _ := rawOutputs.Get(name)
-			output, _ := v.(*JSONObject)
+			output := objectOrNil(v)
 			sensitive := false
 			var typ, value any = "string", nil
 			valuePresent := false
@@ -336,7 +336,10 @@ func instancesOf(resource *JSONObject) []*JSONObject {
 // or part of it, sensitive.
 func isIDSensitive(instance *JSONObject) bool {
 	v, _ := instance.Get("sensitive_attributes")
-	paths, _ := v.([]any)
+	paths, ok := v.([]any)
+	if !ok {
+		return false
+	}
 	for _, p := range paths {
 		steps, ok := p.([]any)
 		if !ok || len(steps) == 0 {

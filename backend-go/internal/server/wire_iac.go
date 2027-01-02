@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
 	iachandler "github.com/infisical/api/internal/domain/iac/iacmanagement/handler"
 	iacmodels "github.com/infisical/api/internal/domain/iac/iacmanagement/models"
@@ -120,7 +121,9 @@ func (g iacGateways) FindGateway(ctx context.Context, gatewayID, orgID string) (
 		IacRuns bool `json:"iacRuns"`
 	}
 	if len(record.Capabilities) > 0 {
-		_ = json.Unmarshal(record.Capabilities, &capabilities)
+		if err := json.Unmarshal(record.Capabilities, &capabilities); err != nil {
+			capabilities.IacRuns = false
+		}
 	}
 	return &iacservice.Gateway{Name: record.Name, RunsIac: capabilities.IacRuns}, nil
 }
@@ -142,5 +145,5 @@ func (r iacRunReporter) ReportRun(ctx context.Context, run *iacmodels.Run) {
 	if record.Trigger == iacmodels.RunTriggerManual {
 		return
 	}
-	r.w.Logger.WarnContext(ctx, "iac: could not report the run to the repository: GitHub reporting is not ported", "runId", record.ID)
+	r.w.Logger.WarnContext(ctx, "iac: could not report the run to the repository: GitHub reporting is not ported", slog.String("runId", record.ID))
 }

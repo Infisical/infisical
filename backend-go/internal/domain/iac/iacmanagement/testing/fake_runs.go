@@ -355,11 +355,16 @@ func (s fakeLogs) ListByRunID(_ context.Context, runID string, afterID *string, 
 	defer s.f.mu.Unlock()
 	after := -1
 	if afterID != nil {
-		after, _ = strconv.Atoi(*afterID)
+		if n, err := strconv.Atoi(*afterID); err == nil {
+			after = n
+		}
 	}
 	var out []store.RunLogChunk
 	for _, c := range s.f.logs {
-		id, _ := strconv.Atoi(c.ID)
+		id, err := strconv.Atoi(c.ID)
+		if err != nil {
+			continue
+		}
 		if job, ok := s.f.jobs[c.JobID]; ok && job.RunID == runID && id > after && len(out) < limit {
 			out = append(out, c)
 		}

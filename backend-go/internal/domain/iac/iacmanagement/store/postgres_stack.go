@@ -79,7 +79,8 @@ func stackArgs(s *models.Stack) pgx.NamedArgs {
 		if info == nil {
 			info = map[string]any{}
 		}
-		raw, _ := json.Marshal(engineLockJSON{ID: rec.EngineLock.ID, RunID: rec.EngineLock.RunID, Info: info})
+		raw, _ := json.Marshal( //nolint:errcheck,errchkjson // the lock info was decoded from JSON, so it always re-encodes
+			engineLockJSON{ID: rec.EngineLock.ID, RunID: rec.EngineLock.RunID, Info: info})
 		text := string(raw)
 		engineLock = &text
 	}
