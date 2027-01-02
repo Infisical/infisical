@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +43,8 @@ func init() {
 				Groups:       accessRequestGroups{approvalUserGroups{conn: conn}},
 				Roles:        accessRequestRoles{w.Services.Platform.Permission},
 				Reviews:      accessRequestReviews{w: w, requests: approvalstore.NewRequestStore(conn)},
+				Plans:        secretChangePlans{w},
+				Approvals:    accessRequestApprovals{w},
 				Grants:       accessRequestGrants{pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c })},
 			})
 			requests = requesthandler.New(svc, w.Services.Platform.AuditLog, webhookTelemetry{w})
@@ -60,7 +63,8 @@ func (p accessRequestProjects) FindBySlug(ctx context.Context, orgID uuid.UUID, 
 	if err != nil || found == nil {
 		return nil, err
 	}
-	return &requestservice.Project{ID: found.ID(), Name: found.Name(), OrgID: found.OrgID().String()}, nil
+	upgrading := found.Version() == 1 && found.Record().UpgradeStatus != nil && *found.Record().UpgradeStatus == "IN_PROGRESS"
+	return &requestservice.Project{ID: found.ID(), Name: found.Name(), OrgID: found.OrgID().String(), UpgradeInProgress: upgrading}, nil
 }
 
 func (p accessRequestProjects) FindByID(ctx context.Context, projectID string) (*requestservice.Project, error) {
@@ -313,4 +317,38 @@ func (r accessRequestReviews) BreakGlass(ctx context.Context, actor *auth.Identi
 
 func (r accessRequestReviews) ExpireIfOverdue(ctx context.Context, requestID string) error {
 	return r.approvals().ExpireRequestIfOverdue(ctx, requestID)
+}
+
+// accessRequestApprovals opens access requests through the shared approvals engine, where secret access
+// policies and their grants live.
+type accessRequestApprovals struct{ w *Wiring }
+
+func (a accessRequestApprovals) approvals() *approvalsservice.Service {
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals")
+}
+
+func (a accessRequestApprovals) MatchPolicy(ctx context.Context, projectID string, inputs json.RawMessage) (*string, error) {
+	policy, err := a.approvals().MatchPolicy(ctx, string(approvalmodels.PolicyTypeSecretAccess), projectID, inputs)
+	if err != nil || policy == nil {
+		return nil, err
+	}
+	id := policy.ID()
+	return &id, nil
+}
+
+func (a accessRequestApprovals) HasActiveGrant(ctx context.Context, actor *auth.Identity, projectID string, inputs json.RawMessage) (bool, error) {
+	return a.approvals().HasActiveGrant(ctx, actor, string(approvalmodels.PolicyTypeSecretAccess), projectID, inputs)
+}
+
+func (a accessRequestApprovals) Open(ctx context.Context, in requestservice.OpenInput) (string, error) {
+	userID := in.RequesterUserID
+	created, err := a.approvals().OpenRequestFromPolicy(ctx, string(approvalmodels.PolicyTypeSecretAccess), approvalsservice.OpenFromPolicyInput{
+		ProjectID: in.ProjectID, OrganizationID: in.OrgID, PolicyID: in.PolicyID, PolicyName: in.PolicyName,
+		PolicyUpdatedAt: in.PolicyUpdatedAt, Payload: in.RequestData, Justification: in.Justification, ExpiresAt: in.ExpiresAt,
+		Requester: approvalmodels.Requester{UserID: &userID, Name: in.RequesterName, Email: in.RequesterEmail},
+	})
+	if err != nil {
+		return "", err
+	}
+	return created.ID(), nil
 }

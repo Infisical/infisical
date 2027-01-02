@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
@@ -225,9 +226,9 @@ type requestIDReq struct {
 }
 
 func (h *Handler) Register(r *route.Router) {
-	route.Register(r, route.Route[route.Empty, approvalRes]{
+	route.Register(r, route.Route[createReq, approvalRes]{
 		Method: http.MethodPost, Path: "/", OperationID: "createAccessApprovalRequest",
-		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Handler: notPorted[route.Empty, approvalRes]("Create access approval request"),
+		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Validate: validateCreate, Handler: h.create,
 	})
 	route.Register(r, route.Route[countReq, countRes]{
 		Method: http.MethodGet, Path: "/count", OperationID: "getAccessApprovalRequestCount",
@@ -427,4 +428,93 @@ func (h *Handler) review(ctx context.Context, req *reviewReq) (*reviewRes, error
 		ID: review.ID, Status: review.Decision.Status, RequestID: review.RequestID,
 		CreatedAt: review.Decision.CreatedAt, UpdatedAt: review.Decision.CreatedAt, ReviewerUserID: review.ReviewerUserID,
 	}}, nil
+}
+
+type createReq struct {
+	ProjectSlug string `query:"projectSlug" validate:"required"`
+	Body        struct {
+		Permissions    json.RawMessage `json:"permissions" validate:"required"`
+		IsTemporary    *bool           `json:"isTemporary" validate:"required"`
+		TemporaryRange *string         `json:"temporaryRange"`
+		Note           *string         `json:"note" validate:"omitempty,max=255"`
+	}
+}
+
+// validateCreate ports the Zod body: permissions is a nonempty list of [string, string, ...] tuples, and a
+// temporaryRange of "" or "permanent" means none.
+func validateCreate(_ context.Context, req *createReq) error {
+	req.ProjectSlug = strings.TrimSpace(req.ProjectSlug)
+	var tuples [][]json.RawMessage
+	if err := json.Unmarshal(req.Body.Permissions, &tuples); err != nil {
+		return errutil.Invalid("Expected array, received "+jsonKind(req.Body.Permissions), "permissions")
+	}
+	if len(tuples) == 0 {
+		return errutil.Invalid("Array must contain at least 1 element(s)", "permissions")
+	}
+	for i, tuple := range tuples {
+		if len(tuple) < 2 {
+			return errutil.Invalid("Array must contain at least 2 element(s)", "permissions", i)
+		}
+		for j := 0; j < 2; j++ {
+			var text string
+			if json.Unmarshal(tuple[j], &text) != nil {
+				return errutil.Invalid("Expected string, received "+jsonKind(tuple[j]), "permissions", i, j)
+			}
+		}
+	}
+	if r := req.Body.TemporaryRange; r != nil && (*r == "" || *r == "permanent") {
+		req.Body.TemporaryRange = nil
+	}
+	if r := req.Body.TemporaryRange; r != nil {
+		if ms, ok := config.ParseMs(*r); !ok || ms <= 0 {
+			return errutil.Invalid(invalidPeriod, "temporaryRange")
+		}
+	}
+	return nil
+}
+
+func jsonKind(raw json.RawMessage) string {
+	switch t := strings.TrimSpace(string(raw)); {
+	case t == "null":
+		return "null"
+	case strings.HasPrefix(t, "{"):
+		return "object"
+	case strings.HasPrefix(t, "["):
+		return "array"
+	case strings.HasPrefix(t, "\""):
+		return "string"
+	case t == "true" || t == "false":
+		return "boolean"
+	default:
+		return "number"
+	}
+}
+
+func (h *Handler) create(ctx context.Context, req *createReq) (*approvalRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := &service.CreateInput{ProjectSlug: req.ProjectSlug, Permissions: req.Body.Permissions,
+		IsTemporary: *req.Body.IsTemporary, TemporaryRange: req.Body.TemporaryRange, Note: req.Body.Note}
+	out, err := h.svc.Create(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	metadata := audit.AccessApprovalRequestCreateEventMetadata{RequestID: out.Request.ID, PolicyID: deref(out.Request.PolicyID),
+		IsTemporary: in.IsTemporary, TemporaryRange: in.TemporaryRange, Permissions: in.Permissions}
+	if in.Note != nil && *in.Note != "" {
+		metadata.Note = in.Note
+	}
+	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: out.ProjectID, Event: audit.Event{
+		Type: audit.EventTypeAccessApprovalRequestCreate, Metadata: metadata,
+	}}); err != nil {
+		return nil, err
+	}
+	properties := map[string]any{"requestId": out.Request.ID, "projectId": out.ProjectID, "isTemporary": in.IsTemporary}
+	if in.TemporaryRange != nil {
+		properties["temporaryRange"] = *in.TemporaryRange
+	}
+	h.telemetry.Record(ctx, actor, telemetrymodels.EventAccessApprovalRequestCreated, properties)
+	return &approvalRes{Approval: toApproval(out.Request)}, nil
 }

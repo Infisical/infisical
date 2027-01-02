@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
@@ -20,6 +21,37 @@ type Project struct {
 	ID    string
 	Name  string
 	OrgID string
+	// UpgradeInProgress is a v1 project mid-upgrade, which refuses writes.
+	UpgradeInProgress bool
+}
+
+type Plans interface {
+	AllowsSecretApproval(ctx context.Context, orgID string) (bool, error)
+}
+
+// OpenInput is a request checked against the policy as it was at PolicyUpdatedAt.
+type OpenInput struct {
+	ProjectID       string
+	OrgID           string
+	PolicyID        string
+	PolicyName      string
+	PolicyUpdatedAt time.Time
+	RequestData     json.RawMessage
+	Justification   *string
+	ExpiresAt       *time.Time
+	RequesterUserID string
+	RequesterName   string
+	RequesterEmail  string
+}
+
+type Approvals interface {
+	// MatchPolicy returns the ID of the secret access policy covering the inputs, or nil.
+	MatchPolicy(ctx context.Context, projectID string, inputs json.RawMessage) (*string, error)
+	// HasActiveGrant reports whether the actor already holds a live grant matching the inputs.
+	HasActiveGrant(ctx context.Context, actor *auth.Identity, projectID string, inputs json.RawMessage) (bool, error)
+	// Open creates the request, and its delegated request when the policy has an external reviewer, in one
+	// transaction that first confirms the policy is unchanged. It returns the request ID.
+	Open(ctx context.Context, in OpenInput) (string, error)
 }
 
 type Projects interface {
@@ -133,6 +165,8 @@ type Deps struct {
 	Groups       Groups
 	Grants       Grants
 	Roles        Roles
+	Plans        Plans
+	Approvals    Approvals
 	Reviews      Reviews
 	Now          func() time.Time
 }

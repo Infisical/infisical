@@ -108,20 +108,21 @@ func ParseData(raw json.RawMessage) *Data {
 	var envelope struct {
 		Version     *int `json:"version"`
 		RequestData *struct {
-			Permissions    json.RawMessage  `json:"permissions"`
-			IsTemporary    *bool            `json:"isTemporary"`
-			TemporaryRange *json.RawMessage `json:"temporaryRange"`
+			Permissions    json.RawMessage `json:"permissions"`
+			IsTemporary    *bool           `json:"isTemporary"`
+			TemporaryRange json.RawMessage `json:"temporaryRange"`
 		} `json:"requestData"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil || envelope.Version == nil || *envelope.Version != 1 || envelope.RequestData == nil {
 		return nil
 	}
 	in := envelope.RequestData
-	if in.IsTemporary == nil || in.TemporaryRange == nil {
+	// temporaryRange is required but nullable; a json.RawMessage keeps a literal null, so only an absent key is empty.
+	if in.IsTemporary == nil || len(in.TemporaryRange) == 0 {
 		return nil
 	}
 	var temporaryRange *string
-	if json.Unmarshal(*in.TemporaryRange, &temporaryRange) != nil {
+	if json.Unmarshal(in.TemporaryRange, &temporaryRange) != nil {
 		return nil
 	}
 	return &Data{Permissions: in.Permissions, IsTemporary: *in.IsTemporary, TemporaryRange: temporaryRange}

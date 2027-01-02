@@ -177,6 +177,8 @@ type fixture struct {
 	delegated *delegated
 	roles     *roles
 	reviews   *reviews
+	plans     *plans
+	approvals *approvals
 	project   *service.Project
 	approver  string
 	member    string
@@ -210,11 +212,18 @@ func newFixture(t *testing.T, readAll bool) *fixture {
 	f.delegated = &delegated{delegatedIDs: map[string]bool{}}
 	f.roles = &roles{}
 	f.reviews = &reviews{step: &service.Step{ApproverUserIDs: []string{f.approver}, ApproverGroupIDs: []string{f.groupID}}}
+	f.plans = &plans{allowed: true}
+	f.approvals = &approvals{store: f.store, policyID: f.policy.ID().String()}
+	f.build()
+	return f
+}
+
+func (f *fixture) build() {
 	f.svc = service.New(context.Background(), slog.Default(), &service.Deps{Store: f.store, Projects: projects{f.project},
 		Permissions: permissions{f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
 		Environments: environments{[]service.Environment{{ID: "env-prod", Slug: "prod", Name: "Prod"}}},
-		Delegated:    f.delegated, Groups: groups{}, Roles: f.roles, Reviews: f.reviews, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
-	return f
+		Delegated:    f.delegated, Groups: groups{}, Roles: f.roles, Reviews: f.reviews, Grants: grants{f.store, f.now},
+		Plans: f.plans, Approvals: f.approvals, Now: func() time.Time { return f.now }})
 }
 
 func (f *fixture) seed(requester string, policyID *string, status, env string, offset time.Duration) models.Request {
