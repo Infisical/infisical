@@ -15,6 +15,7 @@ import (
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	botsservice "github.com/infisical/api/internal/domain/platform/projectbot/service"
 	synchandler "github.com/infisical/api/internal/domain/secretsmanager/secretsync/handler"
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers"
 	syncmodels "github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
 	syncservice "github.com/infisical/api/internal/domain/secretsmanager/secretsync/service"
 	syncstore "github.com/infisical/api/internal/domain/secretsmanager/secretsync/store"
