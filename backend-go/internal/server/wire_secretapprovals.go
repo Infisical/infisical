@@ -67,7 +67,6 @@ func init() {
 				policies.RegisterV1(r)
 			})
 			w.Router.Route("/api/v1/secret-approval-requests", secretapprovals.RegisterSecretApprovalRequests)
-			w.Router.Route("/api/v1/access-approvals/requests", secretapprovals.RegisterAccessApprovalRequests)
 		},
 	})
 }

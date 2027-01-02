@@ -1,0 +1,102 @@
+// Package service ports the legacy access request routes onto secret-access requests of the shared approvals
+// domain. Requests, reviews and grants are owned by approvals; this service checks the legacy rules and
+// permissions, and shapes approvals' rows into the legacy contract.
+package service
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	policymodels "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalpolicy/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/store"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+type Project struct {
+	ID    string
+	Name  string
+	OrgID string
+}
+
+type Projects interface {
+	// FindBySlug returns the org's project with the slug, or nil.
+	FindBySlug(ctx context.Context, orgID uuid.UUID, slug string) (*Project, error)
+}
+
+// Checker answers the permission questions the access request routes ask of the actor's secrets permission.
+type Checker interface {
+	CanReadApprovalRequests() bool
+}
+
+type Permissions interface {
+	// Resolve loads the actor's secrets permission in a project, failing when the actor has no access to it.
+	Resolve(ctx context.Context, actor *auth.Identity, projectID string) (Checker, error)
+}
+
+type Policies interface {
+	// FindForProject returns the project's secret access policies.
+	FindForProject(ctx context.Context, projectID string) ([]*policymodels.Policy, error)
+}
+
+type Environment struct {
+	ID   string
+	Slug string
+	Name string
+}
+
+type Environments interface {
+	ListForProject(ctx context.Context, projectID string) ([]Environment, error)
+}
+
+// DelegatedStatus is where a request stands in the external approval system that reviews it.
+type DelegatedStatus struct {
+	RequestID    string
+	Status       string
+	StatusReason *string
+	Provider     any
+}
+
+type Delegated interface {
+	ListRequests(ctx context.Context, requestIDs []string) ([]DelegatedStatus, error)
+}
+
+type Deps struct {
+	Store        store.Store
+	Projects     Projects
+	Permissions  Permissions
+	Policies     Policies
+	Environments Environments
+	Delegated    Delegated
+	Now          func() time.Time
+}
+
+type Service struct {
+	logger *slog.Logger
+	deps   *Deps
+}
+
+func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	return &Service{logger: logger, deps: deps}
+}
+
+func (s *Service) projectBySlug(ctx context.Context, actor *auth.Identity, slug string) (*Project, Checker, error) {
+	project, err := s.deps.Projects.FindBySlug(ctx, actor.OrgID, slug)
+	if err != nil {
+		return nil, nil, err
+	}
+	if project == nil {
+		return nil, nil, errutil.NotFound("Project with slug '%s' not found", slug)
+	}
+	checker, err := s.deps.Permissions.Resolve(ctx, actor, project.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return project, checker, nil
+}

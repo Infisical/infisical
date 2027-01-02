@@ -1,0 +1,205 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	policymodels "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalpolicy/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/service"
+	accessapprovalrequesttest "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/testing"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+type projects struct{ project *service.Project }
+
+func (p projects) FindBySlug(_ context.Context, _ uuid.UUID, slug string) (*service.Project, error) {
+	if p.project == nil || slug != "proj" {
+		return nil, nil
+	}
+	return p.project, nil
+}
+
+type checker struct{ readAll bool }
+
+func (c checker) CanReadApprovalRequests() bool { return c.readAll }
+
+type permissions struct{ checker checker }
+
+func (p permissions) Resolve(context.Context, *auth.Identity, string) (service.Checker, error) {
+	return p.checker, nil
+}
+
+type policies struct{ list []*policymodels.Policy }
+
+func (p policies) FindForProject(context.Context, string) ([]*policymodels.Policy, error) {
+	return p.list, nil
+}
+
+type environments struct{ list []service.Environment }
+
+func (e environments) ListForProject(context.Context, string) ([]service.Environment, error) {
+	return e.list, nil
+}
+
+type delegated struct{ list []service.DelegatedStatus }
+
+func (d delegated) ListRequests(context.Context, []string) ([]service.DelegatedStatus, error) {
+	return d.list, nil
+}
+
+type fixture struct {
+	svc      *service.Service
+	store    *accessapprovalrequesttest.FakeStore
+	actor    *auth.Identity
+	policy   *policymodels.Policy
+	checker  *checker
+	project  *service.Project
+	approver string
+	member   string
+	groupID  string
+	now      time.Time
+}
+
+func payload(env, path string) json.RawMessage {
+	return json.RawMessage(`{"version":1,"requestData":{"permissions":[["read","secrets",{"environment":"` + env +
+		`","secretPath":{"$glob":"` + path + `"}}]],"isTemporary":true,"temporaryRange":"1h"}}`)
+}
+
+func newFixture(t *testing.T, readAll bool) *fixture {
+	t.Helper()
+	f := &fixture{store: accessapprovalrequesttest.NewFakeStore(), now: time.Now(), approver: uuid.NewString(), member: uuid.NewString(),
+		groupID: uuid.NewString(), project: &service.Project{ID: uuid.NewString(), Name: "P", OrgID: uuid.NewString()}}
+	f.actor = &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.MustParse(f.project.OrgID)}
+	constraints, _ := json.Marshal(map[string]any{"version": 1, "constraints": map[string]any{"allowedSelfApprovals": true,
+		"requireJustification": false, "maxTimePeriod": "2h"}})
+	f.policy = policymodels.Restore(policymodels.PolicyRecord{ID: uuid.New(), Name: "pol", ProjectID: f.project.ID, EnforcementLevel: "hard",
+		Constraints: constraints, SecretPath: "/app", Environments: []policymodels.Environment{{ID: uuid.New(), Name: "Dev", Slug: "dev"}},
+		Steps: []policymodels.Step{{StepNumber: 1, RequiredApprovals: 1, Approvers: []policymodels.Approver{
+			{Type: policymodels.ApproverUser, ID: f.approver}, {Type: policymodels.ApproverGroup, ID: f.groupID}}}},
+		Bypassers: []policymodels.Approver{{Type: policymodels.ApproverGroup, ID: f.groupID}}})
+	f.store.AddUser(models.User{ID: f.actor.ActorID.String(), Username: "actor"})
+	f.store.AddUser(models.User{ID: f.approver, Username: "approver"})
+	f.store.AddUser(models.User{ID: f.member, Username: "member"})
+	f.store.AddGroupMember(models.GroupMember{GroupID: f.groupID, UserID: f.member})
+	f.store.AddOrgMembership(f.project.OrgID, models.OrgMembership{UserID: f.approver, IsActive: true})
+	f.checker = &checker{readAll: readAll}
+	f.svc = service.New(context.Background(), slog.Default(), &service.Deps{Store: f.store, Projects: projects{f.project},
+		Permissions: permissions{*f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
+		Environments: environments{[]service.Environment{{ID: "env-prod", Slug: "prod", Name: "Prod"}}},
+		Delegated:    delegated{}, Now: func() time.Time { return f.now }})
+	return f
+}
+
+func (f *fixture) seed(requester string, policyID *string, status, env string, offset time.Duration) models.Request {
+	r := models.Request{ID: uuid.NewString(), ProjectID: f.project.ID, OrganizationID: f.project.OrgID, PolicyID: policyID,
+		RequesterID: &requester, RequesterName: "n", RequesterEmail: "e", Status: status, CurrentStep: 1,
+		RequestData: payload(env, "/app"), CreatedAt: f.now.Add(offset), UpdatedAt: f.now.Add(offset)}
+	f.store.Seed(r)
+	return r
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestList_ComposesLegacyItems(t *testing.T) {
+	f := newFixture(t, true)
+	policyID := f.policy.ID().String()
+	approved := f.seed(f.actor.ActorID.String(), &policyID, "approved", "dev", 0)
+	grantID := uuid.NewString()
+	f.store.AddGrant(models.Grant{ID: grantID, RequestID: &approved.ID, Status: "active", CreatedAt: ptr(f.now)})
+	f.store.AddPrivilege(models.Privilege{ID: "priv", GrantID: grantID, ProjectID: &f.project.ID, IsTemporary: true, Permissions: json.RawMessage(`[]`)})
+	f.store.AddApproval(models.Approval{RequestID: approved.ID, ApproverUserID: f.approver, Decision: "approved", CreatedAt: ptr(f.now)})
+	orphan := f.seed(f.actor.ActorID.String(), nil, "cancelled", "prod", time.Minute)
+	f.seed(f.actor.ActorID.String(), nil, "cancelled", "gone", 2*time.Minute)
+
+	items, err := f.svc.List(context.Background(), f.actor, &service.ListInput{ProjectSlug: "proj"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("want the request on a deleted environment skipped, got %d items", len(items))
+	}
+	first, second := items[0], items[1]
+	if first.ID != orphan.ID || first.Status != models.StatusPending || first.Policy.ID != nil || first.Policy.DeletedAt == nil ||
+		first.Policy.EnvID != "env-prod" || first.EnvironmentName != "prod" {
+		t.Fatalf("deleted-policy item: %+v", first)
+	}
+	if second.Status != models.StatusApproved || second.PrivilegeID == nil || second.Privilege == nil || second.ApprovedBy == nil ||
+		second.ApprovedBy.UserID != f.approver || second.ApprovedByUserID == nil || second.Policy.ID == nil || second.EnvironmentName != "dev" {
+		t.Fatalf("approved item: %+v", second)
+	}
+	if len(second.Policy.Approvers) != 2 || !second.Policy.Approvers[0].IsOrgMembershipActive || second.Policy.Approvers[1].UserID != f.member ||
+		len(second.Policy.Bypassers) != 1 || second.Policy.Bypassers[0] != f.member || second.Policy.MaxTimePeriod == nil {
+		t.Fatalf("policy: %+v", second.Policy)
+	}
+	if len(second.Reviewers) != 1 || second.Reviewers[0].Status != "approved" {
+		t.Fatalf("reviewers: %+v", second.Reviewers)
+	}
+}
+
+func TestList_RevokedGrantClearsPrivilege(t *testing.T) {
+	f := newFixture(t, true)
+	policyID := f.policy.ID().String()
+	r := f.seed(f.actor.ActorID.String(), &policyID, "approved", "dev", 0)
+	f.store.AddGrant(models.Grant{ID: "g", RequestID: &r.ID, Status: "revoked", RevokedByUserID: &f.approver, CreatedAt: ptr(f.now)})
+	f.store.AddPrivilege(models.Privilege{ID: "priv", GrantID: "g"})
+	items, err := f.svc.List(context.Background(), f.actor, &service.ListInput{ProjectSlug: "proj"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items[0].Status != models.StatusRevoked || items[0].PrivilegeID != nil || items[0].Privilege != nil || items[0].RevokedBy == nil {
+		t.Fatalf("got %+v", items[0])
+	}
+}
+
+func TestList_WithoutReadAllOnlyShowsOwnRequests(t *testing.T) {
+	f := newFixture(t, false)
+	policyID := f.policy.ID().String()
+	f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", 0)
+	f.seed(f.approver, &policyID, "pending", "dev", time.Minute)
+
+	items, err := f.svc.List(context.Background(), f.actor, &service.ListInput{ProjectSlug: "proj"})
+	if err != nil || len(items) != 1 || items[0].RequestedByUserID != f.actor.ActorID.String() {
+		t.Fatalf("got %+v %v", items, err)
+	}
+	other, err := f.svc.List(context.Background(), f.actor, &service.ListInput{ProjectSlug: "proj", AuthorUserID: &f.approver})
+	if err != nil || len(other) != 0 {
+		t.Fatalf("another author: %+v %v", other, err)
+	}
+}
+
+func TestList_UnknownProject(t *testing.T) {
+	f := newFixture(t, true)
+	_, err := f.svc.List(context.Background(), f.actor, &service.ListInput{ProjectSlug: "nope"})
+	var e *errutil.Error
+	if !errors.As(err, &e) || e.Message != "Project with slug 'nope' not found" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCount_SplitsPendingAndFinalized(t *testing.T) {
+	f := newFixture(t, true)
+	policyID := f.policy.ID().String()
+	f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", 0)
+	rejected := f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", time.Second)
+	f.store.AddApproval(models.Approval{RequestID: rejected.ID, ApproverUserID: f.approver, Decision: "rejected"})
+	expired := f.seed(f.actor.ActorID.String(), &policyID, "pending", "dev", 2*time.Second)
+	f.store.Update(expired.ID, func(r *models.Request) { r.ExpiresAt = ptr(f.now.Add(-time.Minute)) })
+	f.seed(f.actor.ActorID.String(), &policyID, "approved", "dev", 3*time.Second)
+	f.seed(f.actor.ActorID.String(), nil, "pending", "prod", 4*time.Second)
+
+	count, err := f.svc.Count(context.Background(), f.actor, "proj", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count.PendingCount != 1 || count.FinalizedCount != 4 {
+		t.Fatalf("got %+v", count)
+	}
+}

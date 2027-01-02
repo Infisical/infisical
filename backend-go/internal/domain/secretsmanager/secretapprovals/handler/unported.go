@@ -55,17 +55,3 @@ func RegisterSecretApprovalRequests(r *route.Router) {
 		{http.MethodGet, "/{id}", "getSecretApprovalRequest", "Get secret approval request", route.ReadLimit, jwtIdentityOAu, false},
 	})
 }
-
-// RegisterAccessApprovalRequests mounts under /api/v1/access-approvals/requests.
-func RegisterAccessApprovalRequests(r *route.Router) {
-	register(r, []unportedRoute{
-		{http.MethodPost, "/", "createAccessApprovalRequest", "Create access approval request", route.WriteLimit, jwtOAuth, false},
-		{http.MethodGet, "/count", "getAccessApprovalRequestCount", "Count access approval requests", route.NoLimit, jwtOAuth, false},
-		{http.MethodGet, "/", "listAccessApprovalRequests", "List access approval requests", route.NoLimit, jwtOAuth, false},
-		{http.MethodPost, "/{requestId}/review", "reviewAccessApprovalRequest", "Review access approval request", route.NoLimit, jwtOnly, false},
-		{http.MethodPost, "/{requestId}/revoke", "revokeAccessApprovalRequest", "Revoke access approval request", route.WriteLimit, jwtOAuth, false},
-		{http.MethodPost, "/{requestId}/retry-delegated-dispatch", "retryAccessApprovalRequestDelegatedDispatch", "Retry access approval request delegated dispatch", route.WriteLimit, jwtOnly, false},
-		{http.MethodPost, "/{requestId}/cancel-delegated-dispatch", "cancelAccessApprovalRequest", "Cancel access approval request delegated dispatch", route.WriteLimit, jwtOnly, false},
-		{http.MethodPatch, "/{requestId}", "updateAccessApprovalRequest", "Update access approval request", route.NoLimit, jwtOnly, false},
-	})
-}

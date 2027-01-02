@@ -186,3 +186,36 @@ func IsExpired(expiresAt *time.Time, now time.Time) bool {
 
 func IsApprovedDecision(decision string) bool { return decision == decisionApproved }
 func IsRejectedDecision(decision string) bool { return decision == decisionRejected }
+
+// Scope is the environment and secret path every rule of a request targets.
+type Scope struct {
+	EnvSlug    string
+	SecretPath string
+}
+
+// ReadRequestedScope ports readRequestedScope: the scope of the first rule, or nil when it has none.
+func ReadRequestedScope(permissions json.RawMessage) *Scope {
+	var rules []json.RawMessage
+	if json.Unmarshal(permissions, &rules) != nil || len(rules) == 0 {
+		return nil
+	}
+	var first []json.RawMessage
+	if json.Unmarshal(rules[0], &first) != nil || len(first) < 3 {
+		return nil
+	}
+	var conditions struct {
+		Environment any `json:"environment"`
+		SecretPath  *struct {
+			Glob any `json:"$glob"`
+		} `json:"secretPath"`
+	}
+	if json.Unmarshal(first[2], &conditions) != nil || conditions.SecretPath == nil {
+		return nil
+	}
+	env, okEnv := conditions.Environment.(string)
+	path, okPath := conditions.SecretPath.Glob.(string)
+	if !okEnv || !okPath {
+		return nil
+	}
+	return &Scope{EnvSlug: env, SecretPath: path}
+}
