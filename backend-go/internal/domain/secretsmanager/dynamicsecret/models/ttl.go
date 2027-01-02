@@ -1,7 +1,6 @@
 package models
 
 import (
-	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -58,7 +57,7 @@ func ParseDuration(value string) (time.Duration, bool) {
 func MustParseTTL(value string) (time.Duration, error) {
 	d, ok := ParseDuration(value)
 	if !ok {
-		return 0, errutil.BadRequest(fmt.Sprintf("Invalid date format string: %s", value))
+		return 0, errutil.BadRequest("Invalid date format string: %s", value)
 	}
 	return d, nil
 }

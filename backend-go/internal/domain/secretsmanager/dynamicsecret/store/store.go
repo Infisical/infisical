@@ -4,11 +4,15 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/models"
 )
+
+// ErrNameTaken is returned when a folder already has a dynamic secret with the name.
+var ErrNameTaken = errors.New("dynamic secret name taken in folder")
 
 // Store reads and writes dynamic secrets and leases. Lookups return (nil, nil) when absent.
 type Store interface {

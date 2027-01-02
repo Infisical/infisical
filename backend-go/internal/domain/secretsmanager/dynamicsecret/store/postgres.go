@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/dynamicsecret/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -70,6 +72,9 @@ func (r *row) model() *models.DynamicSecret {
 }
 
 func dbErr(op string, err error) error {
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.ConstraintName == "dynamic_secrets_name_folderid_unique" {
+		return ErrNameTaken
+	}
 	return errutil.DatabaseErr("Failed to query dynamic secrets").WithErrf("%s: %w", op, err)
 }
 
