@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,6 +69,7 @@ func init() {
 				Environments:       projectEnvironments{w.Infra.DB},
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
+				IdentityMembers:    newProjectIdentityMembers(w),
 				AssumedActors:      projectPermissionView{w},
 				Encryption: pmservice.EncryptionDeps{
 					Keys: projectEncryption{w}, Backups: projectEncryption{w}, Plan: projectWritePlan{w},
@@ -98,6 +100,8 @@ func init() {
 			w.Router.Route("/api/v1/projects", func(r *route.Router) {
 				handler.Register(r)
 				handler.RegisterEncryption(r)
+				handler.RegisterIdentityMembers(r)
+				handler.RegisterLegacyIdentityMembers(r, false)
 				handler.RegisterProjectRoles(r, projectTelemetry{w})
 			})
 			w.Router.Route("/api/v1/workspace", func(r *route.Router) {
@@ -105,6 +109,7 @@ func init() {
 			})
 			w.Router.Route("/api/v2/workspace", func(r *route.Router) {
 				handler.RegisterWorkspaceRolesV2(r, projectTelemetry{w})
+				handler.RegisterLegacyIdentityMembers(r, true)
 			})
 			w.Router.Route("/api/v1/organization-admin", func(r *route.Router) {
 				handler.RegisterOrgAdmin(r, projectAdminNotifier{w})
@@ -114,6 +119,429 @@ func init() {
 }
 
 type projectListingRoles struct{ w *Wiring }
+
+func newProjectIdentityMembers(w *Wiring) *pmservice.IdentityMemberDeps {
+	conn := pgtx.PoolConn(w.Infra.DB)
+	a := projectIdentityDirectory{w}
+	runner := pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pmservice.IdentityMemberTx {
+		return projectIdentityMemberStores{conn: c, memberships: accessstore.NewMembershipsPostgres(c), locks: accessstore.NewLocksPostgres(c)}
+	})
+	return &pmservice.IdentityMemberDeps{
+		Directory: a, Policy: a, Plan: projectWritePlan{w}, Roles: projectIdentityRoles{w},
+		Members: projectIdentityMemberStores{conn: conn, memberships: accessstore.NewMembershipsPostgres(conn)},
+		Write: func(ctx context.Context, work func(context.Context, pmservice.IdentityMemberTx) error) error {
+			return runner.Run(ctx, func(ctx context.Context, st pmservice.IdentityMemberTx, _ *pgtx.Tx) error { return work(ctx, st) })
+		},
+		Changed: a.changed,
+	}
+}
+
+type projectIdentityRoles struct{ w *Wiring }
+
+func (p projectIdentityRoles) FindBySlug(ctx context.Context, owner accessmodels.RoleOwner, slug string) (*accessmodels.Role, error) {
+	return Resolve[*accessservice.Roles](p.w, RolesServiceName).FindBySlug(ctx, owner, slug)
+}
+
+type projectIdentityMemberStores struct {
+	conn        pgtx.Conn
+	memberships accessstore.Memberships
+	locks       accessstore.Locks
+}
+
+func (p projectIdentityMemberStores) List(ctx context.Context, scope accessmodels.Scope) ([]*accessmodels.Membership, error) {
+	return p.memberships.ListByScope(ctx, scope, accessmodels.ActorIdentity, pgtx.Replica)
+}
+
+func (p projectIdentityMemberStores) Find(ctx context.Context, scope accessmodels.Scope, id uuid.UUID) (*accessmodels.Membership, error) {
+	return p.find(ctx, scope, id, pgtx.Replica)
+}
+
+func (p projectIdentityMemberStores) find(ctx context.Context, scope accessmodels.Scope, id uuid.UUID, from pgtx.ReadFrom) (*accessmodels.Membership, error) {
+	rows, err := p.memberships.FindByActors(ctx, scope, []accessmodels.Actor{{Kind: accessmodels.ActorIdentity, ID: id}}, from)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func (p projectIdentityMemberStores) ByID(ctx context.Context, id uuid.UUID) (*accessmodels.Membership, error) {
+	return p.memberships.FindByID(ctx, id, pgtx.Replica)
+}
+
+func (p projectIdentityMemberStores) Add(ctx context.Context, row *accessmodels.Membership, root uuid.UUID) error {
+	id := row.Actor().ID
+	if err := p.locks.OrgAccess(ctx, root, []uuid.UUID{id}); err != nil {
+		return err
+	}
+	existing, err := p.find(ctx, row.Scope(), id, pgtx.Primary)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return errutil.BadRequest("Identity is already a member")
+	}
+	active, err := projectIdentityOrgAccess(ctx, p.conn, row.OrgID(), id)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return errutil.BadRequest("'%s' is no longer an active member of this organization, so access was not granted.", id)
+	}
+	return p.memberships.Insert(ctx, row)
+}
+
+func (p projectIdentityMemberStores) lockMember(ctx context.Context, expected *accessmodels.Membership, retain string) (*accessmodels.Membership, error) {
+	if retain != "" {
+		if err := p.locks.LastAdmin(ctx, accessstore.LockScopeProject, expected.ProjectID()); err != nil {
+			return nil, err
+		}
+	}
+	ids, err := p.memberships.LockByIDs(ctx, []uuid.UUID{expected.ID()})
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	row, err := p.memberships.FindByID(ctx, expected.ID(), pgtx.Primary)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	if !row.UpdatedAt().Equal(expected.UpdatedAt()) {
+		return nil, errutil.Conflict("Membership changed while this request was in flight. Retry the change.")
+	}
+	return row, nil
+}
+
+func (p projectIdentityMemberStores) assertRetainsAdmin(ctx context.Context, row, changed *accessmodels.Membership, retain string, now time.Time) error {
+	if retain == "" {
+		return nil
+	}
+	if changed != nil && changed.IsActive() {
+		for _, role := range changed.Roles() {
+			rec := role.Record()
+			if rec.Role == "admin" && rec.CustomRoleID == nil &&
+				(!rec.IsTemporary || (rec.TemporaryAccessEndTime != nil && rec.TemporaryAccessEndTime.After(now))) {
+				return nil
+			}
+		}
+	}
+	count := accessstore.RoleHolderCount{Scope: row.Scope(), Role: "admin", Holders: accessstore.RoleHolderRule{CountsUnexpiredTemporary: true}, OnlyMembershipIDs: []uuid.UUID{row.ID()}}
+	loses, err := p.memberships.CountLiveRoleHolders(ctx, count, now, pgtx.Primary)
+	if err != nil || loses == 0 {
+		return err
+	}
+	count.ExcludeMembershipIDs, count.OnlyMembershipIDs = count.OnlyMembershipIDs, nil
+	remaining, err := p.memberships.CountLiveRoleHolders(ctx, count, now, pgtx.Primary)
+	if err != nil {
+		return err
+	}
+	if remaining == 0 {
+		return errutil.BadRequest("%s", retain)
+	}
+	return nil
+}
+
+func (p projectIdentityMemberStores) Change(ctx context.Context, expected *accessmodels.Membership, roles []accessmodels.RoleInput, custom accessmodels.CustomRoleIDs, retain string) (*accessmodels.Membership, error) {
+	row, err := p.lockMember(ctx, expected, retain)
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, errutil.NotFound("Membership with ID '%s' not found", expected.ID())
+	}
+	now := time.Now()
+	if err := row.ChangeRoles(roles, custom, now); err != nil {
+		return nil, err
+	}
+	if err := p.assertRetainsAdmin(ctx, row, row, retain, now); err != nil {
+		return nil, err
+	}
+	return p.memberships.Save(ctx, row)
+}
+
+func (p projectIdentityMemberStores) Remove(ctx context.Context, expected *accessmodels.Membership, retain string) (*accessmodels.Membership, error) {
+	row, err := p.lockMember(ctx, expected, retain)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	if err := p.assertRetainsAdmin(ctx, row, nil, retain, time.Now()); err != nil {
+		return nil, err
+	}
+	if err := p.memberships.DeleteByIDs(ctx, []uuid.UUID{row.ID()}); err != nil {
+		return nil, err
+	}
+	if err := p.cleanup(ctx, row); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+// TODO(port): application memberships and alert lifecycle — use their transaction-bound cleanup services.
+func (p projectIdentityMemberStores) cleanup(ctx context.Context, row *accessmodels.Membership) error {
+	resource, err := p.memberships.FindDirectInProject(ctx, row.OrgID(), row.ProjectID(), row.Actor(), pgtx.Primary)
+	if err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, 0, len(resource))
+	for _, m := range resource {
+		if m.Scope().Kind == accessmodels.ScopeResource {
+			ids = append(ids, m.ID())
+		}
+	}
+	if len(ids) != 0 {
+		if err := p.memberships.DeleteByIDs(ctx, ids); err != nil {
+			return err
+		}
+	}
+	if err := p.clearIdentityPersonalValues(ctx, row); err != nil {
+		return err
+	}
+	return p.deleteIdentityAlerts(ctx, row)
+}
+
+// TODO(port): agent-vault — use the transaction-bound personal values cleanup.
+func (p projectIdentityMemberStores) clearIdentityPersonalValues(ctx context.Context, row *accessmodels.Membership) error {
+	w := p.conn.Writer()
+	projectID, id := row.ProjectID(), row.Actor().ID
+	var present bool
+	err := w.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_vault_personal_values v
+ JOIN agent_vault_services s ON s.id=v."serviceId" WHERE s."projectId"=$1 AND v."identityId"=$2)`, projectID, id).Scan(&present)
+	if err != nil {
+		return errutil.DatabaseErr("Find agent vault personal values").WithErr(err)
+	}
+	if !present {
+		return nil
+	}
+	if _, err := w.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, keystore.PgLockClearAgentVaultPersonalValues(projectID)); err != nil {
+		return errutil.DatabaseErr("Lock agent vault personal values").WithErr(err)
+	}
+	_, err = w.Exec(ctx, `
+WITH live_project_roles AS (
+ SELECT m."actorIdentityId",m."actorGroupId",r.role FROM memberships m JOIN membership_roles r ON r."membershipId"=m.id
+ WHERE m.scope='project' AND m."scopeProjectId"=$1 AND m."isActive"
+   AND (NOT r."isTemporary" OR r."temporaryAccessEndTime">CURRENT_TIMESTAMP)
+), held_groups AS (
+ SELECT g."groupId" FROM identity_group_membership g
+ JOIN live_project_roles r ON r."actorGroupId"=g."groupId" WHERE g."identityId"=$2
+)
+DELETE FROM agent_vault_personal_values v USING agent_vault_services s
+WHERE v."serviceId"=s.id AND s."projectId"=$1 AND v."identityId"=$2
+ AND NOT EXISTS (SELECT 1 FROM live_project_roles r WHERE r.role='admin'
+   AND (r."actorIdentityId"=$2 OR r."actorGroupId" IN (SELECT "groupId" FROM held_groups)))
+ AND NOT EXISTS (
+   SELECT 1 FROM memberships m WHERE m.scope='resource' AND m."scopeProjectId"=$1
+     AND (m."actorIdentityId"=$2 OR m."actorGroupId" IN (SELECT "groupId" FROM held_groups))
+     AND ((m."scopeResourceType"='agent-vault-service' AND m."scopeResourceId"=s.id::text)
+       OR (m."scopeResourceType"='agent-vault-access-bundle' AND EXISTS (
+         SELECT 1 FROM agent_vault_access_bundle_services b
+         WHERE b."accessBundleId"::text=m."scopeResourceId" AND b."serviceId"=s.id)))
+ )`, projectID, id)
+	if err != nil {
+		return errutil.DatabaseErr("Delete agent vault personal values without a grant").WithErr(err)
+	}
+	return nil
+}
+
+func (p projectIdentityMemberStores) deleteIdentityAlerts(ctx context.Context, row *accessmodels.Membership) error {
+	w := p.conn.Writer()
+	rows, err := w.Query(ctx, `SELECT id FROM alerts WHERE "orgId"=$1 AND "projectId"=$2 AND "resourceType"='identity.authentication' AND "resourceId"=$3`, row.OrgID(), row.ProjectID(), row.Actor().ID.String())
+	if err != nil {
+		return errutil.DatabaseErr("List identity authentication alerts").WithErr(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return errutil.DatabaseErr("List identity authentication alerts").WithErr(err)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err = w.Exec(ctx, `
+UPDATE alert_slack_messages m
+SET "alertId"=NULL,"alertChannelId"=NULL,"detachedEncryptedConfig"=c."encryptedConfig","detachedProjectId"=c."projectId"
+FROM alert_channels c, alerts a, alert_channel_memberships cm
+WHERE m."alertId"=ANY($1) AND a.id=m."alertId" AND c.id=m."alertChannelId"
+ AND cm."alertId"=a.id AND cm."channelId"=c.id AND a.enabled AND c.enabled`, ids)
+	if err != nil {
+		return errutil.DatabaseErr("Detach alert slack messages from alerts").WithErr(err)
+	}
+	rows, err = w.Query(ctx, `SELECT DISTINCT "channelId" FROM alert_channel_memberships WHERE "alertId"=ANY($1)`, ids)
+	if err != nil {
+		return errutil.DatabaseErr("List identity authentication alert channels").WithErr(err)
+	}
+	channels, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return errutil.DatabaseErr("List identity authentication alert channels").WithErr(err)
+	}
+	if _, err = w.Exec(ctx, `DELETE FROM alerts WHERE id=ANY($1)`, ids); err != nil {
+		return errutil.DatabaseErr("Delete identity authentication alerts").WithErr(err)
+	}
+	if len(channels) > 0 {
+		if _, err = w.Exec(ctx, `DELETE FROM alert_channels WHERE id=ANY($1)`, channels); err != nil {
+			return errutil.DatabaseErr("Delete identity authentication alert channels").WithErr(err)
+		}
+	}
+	return nil
+}
+
+// TODO(port): machine-identities — replace directory reads and lockouts with the identity service.
+type projectIdentityDirectory struct{ w *Wiring }
+
+func (p projectIdentityDirectory) Facts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]pmservice.IdentityFact, error) {
+	out := make(map[uuid.UUID]pmservice.IdentityFact, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := pgtx.PoolConn(p.w.Infra.DB).Reader(pgtx.Replica).Query(ctx, `SELECT id,name,"orgId","projectId","isDisabled","hasDeleteProtection" FROM identities WHERE id=ANY($1)`, ids)
+	if err != nil {
+		return nil, errutil.DatabaseErr("ListIdentityFacts").WithErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f pmservice.IdentityFact
+		if err := rows.Scan(&f.ID, &f.Name, &f.OrgID, &f.ProjectID, &f.Disabled, &f.DeleteProtected); err != nil {
+			return nil, errutil.DatabaseErr("ListIdentityFacts").WithErr(err)
+		}
+		out[f.ID] = f
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("ListIdentityFacts").WithErr(err)
+	}
+	return out, nil
+}
+
+func (p projectIdentityDirectory) Details(ctx context.Context, ids []uuid.UUID, lockouts, metadata bool) (map[uuid.UUID]pmservice.IdentityDetails, error) {
+	out := make(map[uuid.UUID]pmservice.IdentityDetails, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	conn := pgtx.PoolConn(p.w.Infra.DB)
+	q := conn.Reader(pgtx.Replica)
+	rows, err := q.Query(ctx, `
+SELECT i.id, array_remove(ARRAY[
+  CASE WHEN EXISTS (SELECT 1 FROM identity_universal_auths a WHERE a."identityId"=i.id) THEN 'universal-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_gcp_auths a WHERE a."identityId"=i.id) THEN 'gcp-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_alicloud_auths a WHERE a."identityId"=i.id) THEN 'alicloud-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_aws_auths a WHERE a."identityId"=i.id) THEN 'aws-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_kubernetes_auths a WHERE a."identityId"=i.id) THEN 'kubernetes-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_oci_auths a WHERE a."identityId"=i.id) THEN 'oci-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_oidc_auths a WHERE a."identityId"=i.id) THEN 'oidc-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_azure_auths a WHERE a."identityId"=i.id) THEN 'azure-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_token_auths a WHERE a."identityId"=i.id) THEN 'token-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_jwt_auths a WHERE a."identityId"=i.id) THEN 'jwt-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_ldap_auths a WHERE a."identityId"=i.id) THEN 'ldap-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_tls_cert_auths a WHERE a."identityId"=i.id) THEN 'tls-cert-auth' END,
+  CASE WHEN EXISTS (SELECT 1 FROM identity_spiffe_auths a WHERE a."identityId"=i.id) THEN 'spiffe-auth' END
+], NULL) FROM identities i WHERE i.id=ANY($1)`, ids)
+	if err != nil {
+		return nil, errutil.DatabaseErr("ListAuthMethods").WithErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var methods []string
+		if err := rows.Scan(&id, &methods); err != nil {
+			return nil, errutil.DatabaseErr("ListAuthMethods").WithErr(err)
+		}
+		out[id] = pmservice.IdentityDetails{Methods: methods}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("ListAuthMethods").WithErr(err)
+	}
+	if metadata {
+		attrs, err := accessstore.NewIdentityAttributesPostgres(conn).ListForActors(ctx, accessmodels.ActorIdentity, ids, nil, pgtx.Replica)
+		if err != nil {
+			return nil, err
+		}
+		for _, attr := range attrs {
+			d := out[attr.ActorID]
+			d.Metadata = append(d.Metadata, pmservice.IdentityMetadata{ID: attr.ID.String(), Key: attr.Key, Value: attr.Value})
+			out[attr.ActorID] = d
+		}
+	}
+	if lockouts {
+		now := strconv.FormatInt(time.Now().UnixMilli(), 10)
+		for _, id := range ids {
+			members, err := p.w.Infra.KeyStore.SortedSetRangeByScore(ctx, keystore.PrefixIdentityLockoutIndex(id.String()), now, "+inf")
+			if err != nil {
+				return nil, err
+			}
+			d := out[id]
+			seen := map[string]bool{}
+			for _, key := range members {
+				method, _, ok := strings.Cut(key, ":")
+				if ok && method != "" && !seen[method] {
+					d.LockedMethods = append(d.LockedMethods, method)
+					seen[method] = true
+				}
+			}
+			out[id] = d
+		}
+	}
+	return out, nil
+}
+
+const projectIdentityActiveAccess = `coalesce(
+ (SELECT m."isActive" FROM memberships m WHERE m.scope='organization' AND m."scopeOrgId"=$1 AND m."actorIdentityId"=i.id),
+ EXISTS (SELECT 1 FROM memberships m JOIN identity_group_membership g ON g."groupId"=m."actorGroupId"
+         WHERE m.scope='organization' AND m."scopeOrgId"=$1 AND m."isActive" AND g."identityId"=i.id)
+)`
+
+func projectIdentityOrgAccess(ctx context.Context, conn pgtx.Conn, org, id uuid.UUID) (bool, error) {
+	var active bool
+	err := conn.Reader(pgtx.Primary).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM identities i WHERE i.id=$2 AND `+projectIdentityActiveAccess+`)`, org, id).Scan(&active)
+	if err != nil {
+		return false, errutil.DatabaseErr("Find actors with active org access").WithErr(err)
+	}
+	return active, nil
+}
+
+func (p projectIdentityDirectory) ActiveOrgAccess(ctx context.Context, org, id uuid.UUID) (bool, error) {
+	return projectIdentityOrgAccess(ctx, pgtx.PoolConn(p.w.Infra.DB), org, id)
+}
+
+func (p projectIdentityDirectory) Available(ctx context.Context, scope accessmodels.Scope) ([]pmservice.IdentityFact, error) {
+	rows, err := pgtx.PoolConn(p.w.Infra.DB).Reader(pgtx.Replica).Query(ctx, `
+SELECT i.id,i.name FROM identities i WHERE i."projectId" IS NULL AND `+projectIdentityActiveAccess+`
+AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.scope='project' AND m."scopeOrgId"=$1 AND m."scopeProjectId"=$2 AND m."actorIdentityId"=i.id)
+`, scope.OrgID, scope.ProjectID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("ListOrgLevelIdentitiesByIds").WithErr(err)
+	}
+	defer rows.Close()
+	out := []pmservice.IdentityFact{}
+	for rows.Next() {
+		var f pmservice.IdentityFact
+		if err := rows.Scan(&f.ID, &f.Name); err != nil {
+			return nil, errutil.DatabaseErr("ListOrgLevelIdentitiesByIds").WithErr(err)
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("ListOrgLevelIdentitiesByIds").WithErr(err)
+	}
+	return out, nil
+}
+
+func (p projectIdentityDirectory) AssertOrgIdentityRead(ctx context.Context, actor *auth.Identity) error {
+	return assertProjectOrgAction(ctx, p.w, actor, "read", "identity")
+}
+
+func (p projectIdentityDirectory) NewPrivilegeSystem(ctx context.Context, org uuid.UUID) (bool, error) {
+	var enabled bool
+	err := pgtx.PoolConn(p.w.Infra.DB).Reader(pgtx.Replica).QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id=$1`, org).Scan(&enabled)
+	if err != nil {
+		return false, errutil.DatabaseErr("Find organization privilege system").WithErr(err)
+	}
+	return enabled, nil
+}
+
+func (p projectIdentityDirectory) changed(ctx context.Context, scope accessmodels.Scope) {
+	meter := Resolve[*licenseservice.Metering](p.w, licenseMeteringName)
+	meter.Emit(ctx, scope.OrgID.String(), license.MeterSecretIdentities)
+	meter.Emit(ctx, scope.OrgID.String(), license.MeterPamIdentities)
+	_, err := p.w.Infra.KeyStore.IncrementSeededWithExpiry(ctx, keystore.PrefixProjectFolderAccessRosterVersion(scope.ProjectID), time.Now().UnixMilli(), keystore.TTLProjectFolderAccessRosterVersion)
+	if err != nil {
+		p.w.Logger.WarnContext(ctx, "Failed to clear folder access roster cache", "projectId", scope.ProjectID, "error", err)
+	}
+}
 
 type projectEncryption struct{ w *Wiring }
 
@@ -339,7 +767,11 @@ func assertProjectOrgAction(ctx context.Context, w *Wiring, actor *auth.Identity
 			sets = append(sets, rules)
 		case slug == "admin":
 			sets = append(sets, []casl.Rule{{Subject: casl.StringList{subject}, Action: casl.StringList{action}}})
-		case slug == "member", slug == "no-access":
+		case slug == "member":
+			if subject == "identity" && action == "read" {
+				sets = append(sets, []casl.Rule{{Subject: casl.StringList{subject}, Action: casl.StringList{action}}})
+			}
+		case slug == "no-access":
 		default:
 			return errutil.NotFound("Organization role '%s' not found", slug).WithName("OrgRoleInvalid")
 		}

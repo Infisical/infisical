@@ -140,19 +140,37 @@ func interpolateProjectRules(ctx context.Context, actor *auth.Identity, holder a
 }
 
 func (s *Service) projectAbility(ctx context.Context, actor *auth.Identity, projectID string) (*casl.Ability, error) {
+	_, a, err := s.identityProjectAbility(ctx, actor, projectID, false)
+	return a, err
+}
+
+func (s *Service) identityProjectAbility(ctx context.Context, actor *auth.Identity, projectID string, withFolderGrants bool) (*models.Project, *casl.Ability, error) {
 	p, holder, grants, err := s.loadProjectGrants(ctx, actor, projectID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rules, err := projectRules(p.Type(), grants.Active(time.Now()))
+	now := time.Now()
+	rules, err := projectRules(p.Type(), grants.Active(now))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if withFolderGrants && p.Type() == models.TypeSecretManager && !grants.HasActiveBuiltInRole("admin", now) {
+		folders, err := s.deps.ProjectPermissions.FolderGrants(ctx, holder, projectID)
+		if err != nil {
+			return nil, nil, err
+		}
+		overrides, err := folderGrantRules(folders)
+		if err != nil {
+			return nil, nil, err
+		}
+		rules = append(rules, overrides...)
 	}
 	rules, err = interpolateProjectRules(ctx, actor, holder, &grants, rules)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return casl.NewAbility(rules)
+	a, err := casl.NewAbility(rules)
+	return p, a, err
 }
 
 func (s *Service) assertProjectAction(ctx context.Context, actor *auth.Identity, projectID, action, subject string) error {

@@ -86,6 +86,7 @@ type Environments interface {
 type Deps struct {
 	RoleRoutes         *RoleRouteDeps
 	Encryption         EncryptionDeps
+	IdentityMembers    *IdentityMemberDeps
 	OrgAdmin           *OrgAdminDeps
 	ListingRoles       ListingRoles
 	ProjectPermissions ProjectPermissions
