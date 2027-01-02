@@ -23,4 +23,13 @@ type Store interface {
 	SaveName(ctx context.Context, user *models.User) (*models.User, error)
 	SaveAuthMethods(ctx context.Context, user *models.User) (*models.User, error)
 	SaveDevices(ctx context.Context, user *models.User) (*models.User, error)
+	// IncrementFailedMfaAttempts counts a failed MFA attempt and returns the user as it is after.
+	IncrementFailedMfaAttempts(ctx context.Context, userID string) (*models.User, error)
+	SaveMfaLock(ctx context.Context, user *models.User) (*models.User, error)
+	// ResetMfaFailures clears the count and a temporary lock after a successful verification.
+	ResetMfaFailures(ctx context.Context, userID string) error
+	// Unlock lifts both the permanent and the temporary MFA lock.
+	Unlock(ctx context.Context, userID string) error
+	// SaveMfaSettings writes whether MFA is on and the selected method.
+	SaveMfaSettings(ctx context.Context, user *models.User) (*models.User, error)
 }

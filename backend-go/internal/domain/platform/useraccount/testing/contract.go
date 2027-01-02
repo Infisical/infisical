@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -143,5 +144,57 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		user, err = s.FindByID(ctx, userID, pgtx.Primary)
 		require.NoError(t, err)
 		require.Equal(t, 0, user.FailedPasswordAttempts())
+	})
+
+	t.Run("counts failed MFA attempts, saves the lock and unlocks", func(t *testing.T) {
+		user, err := s.IncrementFailedMfaAttempts(ctx, userID)
+		require.NoError(t, err)
+		require.Equal(t, 1, *user.Record().ConsecutiveFailedMfaAttempts)
+		missing, err := s.IncrementFailedMfaAttempts(ctx, uuid.NewString())
+		require.NoError(t, err)
+		require.Nil(t, missing)
+
+		for range 4 {
+			user, err = s.IncrementFailedMfaAttempts(ctx, userID)
+			require.NoError(t, err)
+		}
+		require.True(t, user.EscalateMfaLock(time.Now()))
+		user, err = s.SaveMfaLock(ctx, user)
+		require.NoError(t, err)
+		require.NotNil(t, user.Record().TemporaryLockDateEnd)
+		require.Error(t, user.AssertNotLockedForSignIn(time.Now()))
+
+		require.NoError(t, s.ResetMfaFailures(ctx, userID))
+		user, err = s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, 0, *user.Record().ConsecutiveFailedMfaAttempts)
+		require.Nil(t, user.Record().TemporaryLockDateEnd)
+
+		locked := true
+		rec := user.Record()
+		rec.IsLocked = &locked
+		_, err = s.SaveMfaLock(ctx, models.Restore(rec))
+		require.NoError(t, err)
+		require.NoError(t, s.Unlock(ctx, userID))
+		user, err = s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		require.False(t, user.IsPermanentlyLocked())
+	})
+
+	t.Run("saves MFA settings and leaves the rest alone", func(t *testing.T) {
+		user, err := s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		require.NoError(t, user.EnableMfa("totp"))
+		saved, err := s.SaveMfaSettings(ctx, user)
+		require.NoError(t, err)
+		require.True(t, saved.IsMfaEnabled())
+		require.Equal(t, "totp", saved.SelectedMfaMethod())
+		require.Equal(t, user.Record().FirstName, saved.Record().FirstName)
+
+		saved.DisableMfa()
+		saved, err = s.SaveMfaSettings(ctx, saved)
+		require.NoError(t, err)
+		require.False(t, saved.IsMfaEnabled())
+		require.Equal(t, "totp", saved.SelectedMfaMethod())
 	})
 }

@@ -173,3 +173,53 @@ func (f *FakeStore) ResetFailedPasswordAttempts(_ context.Context, userID string
 	f.addFailedPasswordAttempts(userID, func(int) int { return 0 })
 	return nil
 }
+
+func (f *FakeStore) update(userID string, change func(rec *models.Record)) *models.User {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.users[userID]
+	if !ok {
+		return nil
+	}
+	change(&rec)
+	f.users[userID] = rec
+	return models.Restore(rec)
+}
+
+func (f *FakeStore) IncrementFailedMfaAttempts(_ context.Context, userID string) (*models.User, error) {
+	return f.update(userID, func(rec *models.Record) {
+		attempts := 1
+		if rec.ConsecutiveFailedMfaAttempts != nil {
+			attempts += *rec.ConsecutiveFailedMfaAttempts
+		}
+		rec.ConsecutiveFailedMfaAttempts = &attempts
+	}), nil
+}
+
+func (f *FakeStore) SaveMfaLock(_ context.Context, user *models.User) (*models.User, error) {
+	return f.save(user, func(stored *models.Record, changed models.Record) {
+		stored.IsLocked, stored.TemporaryLockDateEnd = changed.IsLocked, changed.TemporaryLockDateEnd
+	})
+}
+
+func (f *FakeStore) ResetMfaFailures(_ context.Context, userID string) error {
+	f.update(userID, func(rec *models.Record) {
+		zero := 0
+		rec.ConsecutiveFailedMfaAttempts, rec.TemporaryLockDateEnd = &zero, nil
+	})
+	return nil
+}
+
+func (f *FakeStore) Unlock(_ context.Context, userID string) error {
+	f.update(userID, func(rec *models.Record) {
+		zero, unlocked := 0, false
+		rec.ConsecutiveFailedMfaAttempts, rec.IsLocked, rec.TemporaryLockDateEnd = &zero, &unlocked, nil
+	})
+	return nil
+}
+
+func (f *FakeStore) SaveMfaSettings(_ context.Context, user *models.User) (*models.User, error) {
+	return f.save(user, func(stored *models.Record, changed models.Record) {
+		stored.IsMfaEnabled, stored.SelectedMfaMethod = changed.IsMfaEnabled, changed.SelectedMfaMethod
+	})
+}

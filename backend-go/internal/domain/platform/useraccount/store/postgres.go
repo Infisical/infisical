@@ -172,3 +172,48 @@ func (s *postgres) ResetFailedPasswordAttempts(ctx context.Context, userID strin
 	}
 	return nil
 }
+
+func (s *postgres) IncrementFailedMfaAttempts(ctx context.Context, userID string) (*models.User, error) {
+	rows, err := s.conn.Writer().Query(ctx, `
+		UPDATE users u SET "consecutiveFailedMfaAttempts" = COALESCE(u."consecutiveFailedMfaAttempts", 0) + 1
+		WHERE u.id = @id RETURNING `+userColumns, pgx.NamedArgs{"id": userID})
+	return oneUser(rows, err, "Increment failed MFA attempts")
+}
+
+func (s *postgres) SaveMfaLock(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		UPDATE users u SET "isLocked" = @isLocked, "temporaryLockDateEnd" = @temporaryLockDateEnd
+		WHERE u.id = @id RETURNING `+userColumns,
+		pgx.NamedArgs{"id": rec.ID, "isLocked": rec.IsLocked, "temporaryLockDateEnd": rec.TemporaryLockDateEnd})
+	return oneUser(rows, err, "Save user MFA lock")
+}
+
+func (s *postgres) ResetMfaFailures(ctx context.Context, userID string) error {
+	_, err := s.conn.Writer().Exec(ctx,
+		`UPDATE users SET "consecutiveFailedMfaAttempts" = 0, "temporaryLockDateEnd" = NULL WHERE id = @id`,
+		pgx.NamedArgs{"id": userID})
+	if err != nil {
+		return dbErr("Reset MFA failures", err)
+	}
+	return nil
+}
+
+func (s *postgres) Unlock(ctx context.Context, userID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `
+		UPDATE users SET "consecutiveFailedMfaAttempts" = 0, "isLocked" = false, "temporaryLockDateEnd" = NULL
+		WHERE id = @id`, pgx.NamedArgs{"id": userID})
+	if err != nil {
+		return dbErr("Unlock user", err)
+	}
+	return nil
+}
+
+func (s *postgres) SaveMfaSettings(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		UPDATE users u SET "isMfaEnabled" = @isMfaEnabled, "selectedMfaMethod" = @selectedMfaMethod
+		WHERE u.id = @id RETURNING `+userColumns,
+		pgx.NamedArgs{"id": rec.ID, "isMfaEnabled": rec.IsMfaEnabled, "selectedMfaMethod": rec.SelectedMfaMethod})
+	return oneUser(rows, err, "Save user MFA settings")
+}
