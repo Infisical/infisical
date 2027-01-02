@@ -23,6 +23,7 @@ import (
 	"github.com/infisical/api/internal/platform/eventbus"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
 	"github.com/infisical/api/internal/services/kms"
 )
 
@@ -35,7 +36,7 @@ func init() {
 		Name: PamSessionServiceName,
 		Build: func(ctx context.Context, w *Wiring) error {
 			conn := pgtx.PoolConn(w.Infra.DB)
-			svc := pamsessionservice.New(ctx, w.Logger, &pamsessionservice.Deps{
+			deps := &pamsessionservice.Deps{
 				Store:       pamsessionstore.NewPostgres(conn),
 				Projects:    pamSessionProjects{orgPamProjects{db: w.Infra.DB}},
 				Permission:  pamSessionPermission{permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn},
@@ -50,7 +51,16 @@ func init() {
 				Chunks:           pamsessionstore.NewChunkPostgres(conn),
 				RecordingConfigs: pamRecordingConfigs{conn: conn},
 				Counter:          w.Infra.KeyStore,
-			})
+			}
+			if w.Infra.Queue != nil {
+				deps.Queue = w.Infra.Queue
+			}
+			svc := pamsessionservice.New(ctx, w.Logger, deps)
+			if w.Infra.Queue != nil && !w.Infra.Config.IsSecondaryInstance {
+				if err := w.Infra.Queue.StartWorker(queue.QueuePamSessionExpiration, svc.HandleExpirationJob, queue.WorkerOptions{}); err != nil {
+					return err
+				}
+			}
 			Provide(w, PamSessionServiceName, svc)
 			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, pamSessionActivityExports{conn: conn, streamsEnabled: w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration})
 			return nil
@@ -345,12 +355,16 @@ func (g pamSessionGateways) CancelSession(ctx context.Context, in pamsessionserv
 	connections := Resolve[*gatewayservice.ConnectionService](g.w, GatewayConnectionServiceName)
 	tunnels := Resolve[*tunnel.Client](g.w, GatewayTunnelClientName)
 	logger := g.w.Logger.With("sessionId", in.SessionID, "gatewayId", in.GatewayID)
+	actorID := ""
+	if in.Actor.Kind != "" {
+		actorID = in.Actor.ID.String()
+	}
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		details, err := connections.PAMConnectionDetails(ctx, gatewayservice.PAMTarget{
 			GatewayID: in.GatewayID.String(), SessionID: in.SessionID.String(), AccountType: in.AccountType,
 			Host: "0.0.0.0", Port: 0, ClientSupportsDirect: true,
-			Actor: gatewayservice.PAMActor{Type: string(in.Actor.Kind), ID: in.Actor.ID.String(), Name: in.ActorEmail},
+			Actor: gatewayservice.PAMActor{Type: string(in.Actor.Kind), ID: actorID, Name: in.ActorEmail},
 		})
 		if err != nil || details == nil {
 			logger.ErrorContext(ctx, "Failed to get gateway connection details for PAM session termination", "error", err)

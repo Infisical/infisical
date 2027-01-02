@@ -113,6 +113,25 @@ func (s *Session) IsFinished() bool { return !s.rec.Status.isLive() }
 func (s *Session) BelongsToProject(projectID string) bool { return s.rec.ProjectID == projectID }
 
 // IsOrphaned reports whether the session's account was deleted. Only a product admin may see it.
+// Actor is who started the session: its machine identity when it has one, else its user.
+func (s *Session) Actor() *Owner {
+	if s.rec.IdentityID != nil {
+		return &Owner{Kind: OwnerIdentity, ID: *s.rec.IdentityID}
+	}
+	if s.rec.UserID != nil {
+		return &Owner{Kind: OwnerUser, ID: *s.rec.UserID}
+	}
+	return nil
+}
+
+// ActorContact is the email a gateway shows for the session's actor; identities carry only a name.
+func (s *Session) ActorContact() string {
+	if s.rec.ActorEmail != "" {
+		return s.rec.ActorEmail
+	}
+	return s.rec.ActorName
+}
+
 func (s *Session) IsOrphaned() bool { return s.rec.AccountID == nil }
 
 // IsOwnedBy reports whether the user or identity launched the session. Each session has exactly one

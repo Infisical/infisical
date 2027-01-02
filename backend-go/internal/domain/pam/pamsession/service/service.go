@@ -111,7 +111,8 @@ type Deps struct {
 	RecordingConfigs RecordingConfigs
 	Counter          ByteCounter
 
-	Now func() time.Time
+	Queue Scheduler
+	Now   func() time.Time
 }
 
 type Service struct {

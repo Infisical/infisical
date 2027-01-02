@@ -16,6 +16,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/queue"
 )
 
 const projectID = "pam-project"
@@ -88,6 +89,7 @@ type env struct {
 	chunks *pamsessiontest.FakeChunkStore
 	audit  *auditRecorder
 	counts *keystore.MemoryKeyStore
+	deps   *service.Deps
 	svc    *service.Service
 	now    time.Time
 }
@@ -100,11 +102,12 @@ func newEnv(t *testing.T) *env {
 	e.chunks = pamsessiontest.NewFakeChunkStore(e.store)
 	e.audit = &auditRecorder{}
 	e.counts = keystore.NewMemoryKeyStore()
-	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
+	e.deps = &service.Deps{
 		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{}, Credentials: e.creds,
 		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Audit: e.audit,
 		Chunks: e.chunks, RecordingConfigs: postgresRecordings{}, Counter: e.counts, Now: func() time.Time { return e.now },
-	})
+	}
+	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), e.deps)
 	return e
 }
 
@@ -302,4 +305,53 @@ func TestCredentialsRefuseExpiredSession(t *testing.T) {
 		t.Fatal("expired session served")
 	}
 	e.assertUnchanged(t, s)
+}
+
+type queued struct {
+	name string
+	opts queue.JobOptions
+}
+
+type fakeQueue struct{ jobs []queued }
+
+func (q *fakeQueue) Enqueue(_ context.Context, _ queue.Name, name string, _ any, opts queue.JobOptions) error {
+	q.jobs = append(q.jobs, queued{name: name, opts: opts})
+	return nil
+}
+
+func TestScheduleExpiration(t *testing.T) {
+	e := newEnv(t)
+	q := &fakeQueue{}
+	e.deps.Queue = q
+	id := uuid.New()
+	if err := e.svc.ScheduleExpiration(context.Background(), id, e.now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ScheduleExpiration(context.Background(), id, e.now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.jobs) != 2 || q.jobs[0].opts.JobID != "pam-session-expiration-"+id.String() || q.jobs[0].opts.Delay != 0 || q.jobs[1].opts.Delay != time.Hour {
+		t.Fatalf("jobs %+v", q.jobs)
+	}
+}
+
+func TestExpireEndsLiveSessionOnce(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	identity := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw; r.UserID = nil; r.IdentityID = &identity; r.ActorEmail = "" })
+	ended, err := e.svc.Expire(context.Background(), s.ID)
+	if err != nil || ended == nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if got, _ := e.store.Get(s.ID); got.Status != models.StatusEnded {
+		t.Fatalf("status %s", got.Status)
+	}
+	if len(e.rec.cancelled) != 1 || e.rec.cancelled[0].Actor != (models.Owner{Kind: models.OwnerIdentity, ID: identity}) || e.rec.cancelled[0].ActorEmail != "a" {
+		t.Fatalf("cancelled %+v", e.rec.cancelled)
+	}
+	again, err := e.svc.Expire(context.Background(), s.ID)
+	if err != nil || again != nil || len(e.rec.cancelled) != 1 {
+		t.Fatalf("second expire: %v %v", again, err)
+	}
 }
