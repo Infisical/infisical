@@ -174,4 +174,3 @@ func merge(base pgx.NamedArgs, extra pgx.NamedArgs) pgx.NamedArgs {
 	}
 	return base
 }
-

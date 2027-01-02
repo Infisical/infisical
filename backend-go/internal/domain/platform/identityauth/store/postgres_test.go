@@ -1,0 +1,32 @@
+//go:build integration
+
+package store_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/identityauth/store"
+	identityauthtest "github.com/infisical/api/internal/domain/platform/identityauth/testing"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtest"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+func newIdentity(db pg.DB) func(t *testing.T) uuid.UUID {
+	return func(t *testing.T) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := db.Primary().QueryRow(t.Context(),
+			`INSERT INTO identities (name, "orgId") VALUES ('contract', $1) RETURNING id`, pgtest.NewOrg(t, db)).Scan(&id); err != nil {
+			t.Fatalf("insert identity: %v", err)
+		}
+		return id
+	}
+}
+
+func TestPostgresAWSStore_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	identityauthtest.RunAWSStoreContract(t, store.NewAWS(pgtx.PoolConn(db)), newIdentity(db))
+}

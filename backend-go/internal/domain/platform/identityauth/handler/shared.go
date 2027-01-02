@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"

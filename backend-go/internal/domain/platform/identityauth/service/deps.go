@@ -15,8 +15,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
+	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
