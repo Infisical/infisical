@@ -154,8 +154,8 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			if got != nil || err != nil {
 				t.Fatalf("UpdateStatusUnlessRevoked(%s): %+v %v", status, got, err)
 			}
-			stored, _ := s.FindByID(ctx, rec.ID)
-			if stored.Status() != status {
+			stored, err := s.FindByID(ctx, rec.ID)
+			if err != nil || stored.Status() != status {
 				t.Fatalf("status changed to %s", stored.Status())
 			}
 		}

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,7 +35,7 @@ func init() {
 				Permission: signerPermission{
 					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
 				},
-				Locker: signerLocker{w.Infra.KeyStore},
+				Locker: signerLocker{keys: w.Infra.KeyStore, logger: w.Logger},
 			})
 			Provide(w, "certificates/codesigning", svc)
 			handler = cshandler.New(svc, certManagerActiveProject{db}, signerAudit{w.Services.Platform.AuditLog})
@@ -166,7 +167,10 @@ func (p signerPermission) ProjectSigners(ctx context.Context, actor *auth.Identi
 }
 
 // signerLocker holds a signer's certificate lock for ten minutes without retrying, as signer-certificate-lock.ts.
-type signerLocker struct{ keys keystore.KeyStore }
+type signerLocker struct {
+	keys   keystore.KeyStore
+	logger *slog.Logger
+}
 
 func (l signerLocker) LockSigner(ctx context.Context, signerID uuid.UUID) (func(context.Context), bool, error) {
 	lock, err := l.keys.AcquireLock(ctx, []string{keystore.PrefixSignerCertificateLock(signerID.String())},
@@ -177,7 +181,12 @@ func (l signerLocker) LockSigner(ctx context.Context, signerID uuid.UUID) (func(
 	if err != nil {
 		return nil, false, errutil.InternalServer("Failed to lock the signer").WithErrf("signerLocker.LockSigner(%s): %w", signerID, err)
 	}
-	return func(ctx context.Context) { _ = lock.Release(ctx) }, true, nil
+	return func(ctx context.Context) {
+		if err := lock.Release(ctx); err != nil {
+			l.logger.WarnContext(ctx, "failed to release the signer certificate lock; it expires on its own",
+				slog.String("signerId", signerID.String()), slog.Any("error", err))
+		}
+	}, true, nil
 }
 
 type signerAudit struct{ audit *auditlog.Service }
