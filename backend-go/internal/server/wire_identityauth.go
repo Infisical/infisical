@@ -1,0 +1,350 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
+	eventsservice "github.com/infisical/api/internal/domain/platform/events/service"
+	identityauthclients "github.com/infisical/api/internal/domain/platform/identityauth/clients"
+	identityauthhandler "github.com/infisical/api/internal/domain/platform/identityauth/handler"
+	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
+	identityauthstore "github.com/infisical/api/internal/domain/platform/identityauth/store"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
+	auditlog "github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/reqctx"
+	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/gocasl"
+)
+
+// identityLoginServiceName is where machine-identities-core provides the shared login pipeline
+// (identityauthservice.LoginPipeline).
+const identityLoginServiceName = "platform/machineidentities/login"
+
+const identityAuthSTSTimeout = 10 * time.Second
+
+func init() {
+	var handler *identityauthhandler.Handler
+	RegisterDomain(Domain{
+		Name: "platform/identityauth",
+		Build: func(ctx context.Context, w *Wiring) error {
+			db := w.Infra.DB
+			maxTokenAge := int64(w.Infra.Config.MaxMachineIdentityTokenAgeSeconds)
+			buildStores := func(conn pgtx.Conn) identityauthservice.Stores {
+				return identityauthservice.Stores{
+					AWS:    identityauthstore.NewAWS(conn),
+					Tokens: identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
+				}
+			}
+			svc := identityauthservice.New(ctx, w.Logger, &identityauthservice.Deps{
+				Tx:             pgtx.NewRunner(db, buildStores),
+				Stores:         buildStores(pgtx.PoolConn(db)),
+				Directory:      identityAuthDirectory{db: db},
+				Permissions:    identityAuthPermissions{permission: w.Services.Platform.Permission, db: db},
+				InstanceAdmins: identityAuthInstanceAdmins{db: db},
+				Plan:           identityAuthPlan{w},
+				Events:         identityAuthEvents{w},
+				TokenCaches:    identityAuthTokenCaches{keyStore: w.Infra.KeyStore},
+				Login:          identityAuthLogin{w},
+				AWSSTS:         &identityauthclients.AWSSTS{HTTP: URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthSTSTimeout)},
+			})
+			Provide(w, "platform/identityauth", svc)
+			handler = identityauthhandler.New(identityauthhandler.Deps{
+				Service:      svc,
+				Recorder:     w.Services.Platform.AuditLog,
+				LoginAuditor: identityAuthLoginAuditor{audit: w.Services.Platform.AuditLog},
+				Telemetry:    identityAuthTelemetry{w},
+				// TODO(port): machine-identities-core - the per-identity login limit
+				// (ratelimit.IdentityLoginLimiter) is built by the core login routes; share it once it is provided.
+				LoginLimiter: nil,
+			})
+			return nil
+		},
+		Mount: func(w *Wiring) { w.Router.Route("/api/v1/auth", handler.Register) },
+	})
+}
+
+// identityAuthLogin hands a verified login to the pipeline machine-identities-core owns (identity
+// checks, organization scope, token issuance).
+// TODO(port): machine-identities-core - until it provides the pipeline, logins answer 501.
+type identityAuthLogin struct{ w *Wiring }
+
+func (l identityAuthLogin) Login(ctx context.Context, in identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
+	pipeline, ok := l.w.shared[identityLoginServiceName].(identityauthservice.LoginPipeline)
+	if !ok {
+		return nil, errutil.NotImplemented("Machine identity login is not available on this server yet")
+	}
+	return pipeline.Login(ctx, in)
+}
+
+// identityAuthDirectory reads an identity, whether it holds a role in the organization, and which
+// auth methods it has.
+// TODO(port): machine-identities-core - replace with its identity directory.
+type identityAuthDirectory struct{ db pg.DB }
+
+var identityAuthMethodTables = []struct {
+	method auth.IdentityAuthMethod
+	table  string
+}{
+	{auth.IdentityAuthMethodUniversal, "identity_universal_auths"},
+	{auth.IdentityAuthMethodToken, "identity_token_auths"},
+	{auth.IdentityAuthMethodKubernetes, "identity_kubernetes_auths"},
+	{auth.IdentityAuthMethodGCP, "identity_gcp_auths"},
+	{auth.IdentityAuthMethodAliCloud, "identity_alicloud_auths"},
+	{auth.IdentityAuthMethodAWS, "identity_aws_auths"},
+	{auth.IdentityAuthMethodAzure, "identity_azure_auths"},
+	{auth.IdentityAuthMethodTLSCert, "identity_tls_cert_auths"},
+	{auth.IdentityAuthMethodOCI, "identity_oci_auths"},
+	{auth.IdentityAuthMethodOIDC, "identity_oidc_auths"},
+	{auth.IdentityAuthMethodJWT, "identity_jwt_auths"},
+	{auth.IdentityAuthMethodLDAP, "identity_ldap_auths"},
+	{auth.IdentityAuthMethodSPIFFE, "identity_spiffe_auths"},
+}
+
+func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*identityauthservice.ManagedIdentity, error) {
+	id, err := uuid.Parse(identityID)
+	if err != nil {
+		return nil, nil //nolint:nilnil // an id that is not a UUID names no identity
+	}
+	dbErr := func(err error) error {
+		return errutil.DatabaseErr("Failed to find identity").WithErrf("identityAuthDirectory.FindOrgMemberIdentity(identityId=%s): %w", identityID, err)
+	}
+	query := `SELECT i.id, i.name, i."orgId", i."projectId", i."hasDeleteProtection", i."isDisabled", i."createdAt", i."updatedAt",
+		EXISTS (
+			SELECT 1 FROM memberships m JOIN membership_roles r ON r."membershipId" = m.id
+			WHERE m.scope = 'organization' AND m."actorIdentityId" = i.id AND m."scopeOrgId" = @orgId
+		)`
+	for _, t := range identityAuthMethodTables {
+		query += `, EXISTS (SELECT 1 FROM ` + t.table + ` a WHERE a."identityId" = i.id)`
+	}
+	query += ` FROM identities i WHERE i.id = @id`
+
+	var rec mi.IdentityRecord
+	var holdsRole bool
+	attached := make([]bool, len(identityAuthMethodTables))
+	dest := []any{&rec.ID, &rec.Name, &rec.OrgID, &rec.ProjectID, &rec.HasDeleteProtection, &rec.IsDisabled, &rec.CreatedAt, &rec.UpdatedAt, &holdsRole}
+	for i := range attached {
+		dest = append(dest, &attached[i])
+	}
+	err = d.db.Replica().QueryRow(ctx, query, pgx.NamedArgs{"id": id, "orgId": orgID}).Scan(dest...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // absent identity is not an error
+	}
+	if err != nil {
+		return nil, dbErr(err)
+	}
+	if !holdsRole {
+		return nil, nil //nolint:nilnil // an identity with no role in the organization is not found through it
+	}
+	found := &identityauthservice.ManagedIdentity{Identity: mi.RestoreIdentity(rec), OrgID: orgID}
+	for i, t := range identityAuthMethodTables {
+		if attached[i] {
+			found.AuthMethods = append(found.AuthMethods, t.method)
+		}
+	}
+	return found, nil
+}
+
+// identityAuthPermissions checks the Identity subject at the organization, or at the project for
+// a project identity.
+// TODO(port): permission-engine - the legacy privilege boundary (assertBounds against the
+// identity's own grants) needs the engine's grant comparison; AssertManage refuses on
+// organizations still on the legacy privilege system until it is available.
+type identityAuthPermissions struct {
+	permission *permission.Service
+	db         pg.DB
+}
+
+const orgIdentitySubject = "identity"
+
+func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.Identity, check identityauthservice.AuthAccessCheck) error {
+	action := string(check.Action)
+	if projectID := check.Identity.ProjectID(); projectID != nil {
+		result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+			Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: *projectID,
+			ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+			ActionProjectType: permission.ActionProjectTypeAny,
+		})
+		if err != nil {
+			return err
+		}
+		subject := project.IdentitySubject{IdentityID: check.Identity.ID().String()}
+		if !gocasl.Can(result.Permission.Ability, gocasl.DefineAction[project.IdentitySubject](action), subject) {
+			return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubIdentity).WithName("PermissionDenied")
+		}
+		return nil
+	}
+	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, check.OrgID)
+	if err != nil {
+		return err
+	}
+	if !member {
+		return errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", check.OrgID, actor.Actor)
+	}
+	if !canOnOrgIdentity(grants, action) {
+		return errutil.Forbidden("You are not allowed to %s on %s", action, orgIdentitySubject).WithName("PermissionDenied")
+	}
+	return nil
+}
+
+func (p identityAuthPermissions) AssertManage(ctx context.Context, actor *auth.Identity, check identityauthservice.AuthAccessCheck) error {
+	if err := p.AssertAccess(ctx, actor, check); err != nil {
+		return err
+	}
+	var usesNewPrivilegeSystem bool
+	err := p.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @orgId`,
+		pgx.NamedArgs{"orgId": check.OrgID}).Scan(&usesNewPrivilegeSystem)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to load organization").WithErrf("identityAuthPermissions.AssertManage(orgId=%s): %w", check.OrgID, err)
+	}
+	if usesNewPrivilegeSystem {
+		return nil
+	}
+	return errutil.NotImplemented("Managing identity auth on an organization that uses the legacy privilege system is not available on this server yet")
+}
+
+// canOnOrgIdentity evaluates the organization Identity subject over everything the actor holds.
+// The built-in admin holds every identity action; the built-in member reads, creates, edits and
+// deletes identities but does not manage their auth.
+func canOnOrgIdentity(grants []permission.OrgGrant, action string) bool {
+	allowed := false
+	for _, grant := range grants {
+		switch {
+		case grant.Role == orgRoleAdmin:
+			allowed = true
+		case grant.Role == orgRoleMember:
+			switch action {
+			case "read", "create", "edit", "delete":
+				allowed = true
+			}
+		case grant.Permissions != nil:
+			var packed []gocasl.PackedRule
+			if err := json.Unmarshal([]byte(*grant.Permissions), &packed); err != nil {
+				continue
+			}
+			for _, rule := range gocasl.UnpackRules(packed) {
+				if ruleCovers(rule.Subject, orgIdentitySubject, "all") && ruleCovers(rule.Action, action, "manage") {
+					allowed = !rule.Inverted
+				}
+			}
+		}
+	}
+	return allowed
+}
+
+// TODO(port): super-admin - read through the server config service once it is shared.
+type identityAuthInstanceAdmins struct{ db pg.DB }
+
+func (a identityAuthInstanceAdmins) IsInstanceAdminIdentity(ctx context.Context, identityID uuid.UUID) (bool, error) {
+	var isAdmin bool
+	err := a.db.Replica().QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM super_admin WHERE @identityId = ANY("adminIdentityIds"))`,
+		pgx.NamedArgs{"identityId": identityID.String()}).Scan(&isAdmin)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to load server config").WithErrf("identityAuthInstanceAdmins.IsInstanceAdminIdentity: %w", err)
+	}
+	return isAdmin, nil
+}
+
+// identityAuthEvents resolves the outbox at request time: Build order is undefined.
+type identityAuthEvents struct{ w *Wiring }
+
+func (e identityAuthEvents) EmitIn(ctx context.Context, tx *pgtx.Tx, events []eventmodels.Input) error {
+	return Resolve[*eventsservice.Service](e.w, ProvidedEvents).EmitIn(ctx, tx, events)
+}
+
+type identityAuthPlan struct{ w *Wiring }
+
+func (p identityAuthPlan) AllowsIPAllowlisting(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	plan, err := p.w.Infra.License.GetPlan(ctx, orgID.String())
+	if err != nil {
+		return false, err
+	}
+	return plan.IPAllowlisting, nil
+}
+
+// identityAuthTokens removes what an auth method issued, through the core's token stores.
+type identityAuthTokens struct {
+	conn               pgtx.Conn
+	maxTokenAgeSeconds int64
+}
+
+func (t identityAuthTokens) DeleteForAuthMethod(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
+	_, err := corestore.NewAccessTokenPostgres(t.conn).DeleteForAuthMethod(ctx, identityID.String(), method)
+	return err
+}
+
+func (t identityAuthTokens) InsertAuthMethodRevocation(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
+	marker := coremodels.NewScopedRevocation(identityID.String(), string(method), t.maxTokenAgeSeconds, time.Now())
+	return corestore.NewRevocationPostgres(t.conn).Insert(ctx, marker)
+}
+
+// identityAuthTokenCaches touches the keys the access token validation reads. The key names and
+// TTLs are frozen: pods of the TS backend read the same keys.
+type identityAuthTokenCaches struct{ keyStore keystore.KeyStore }
+
+const identityRevocationVersionTTL = 7 * 24 * time.Hour
+
+// The version is seeded with the current time so a counter that expired and restarts never
+// repeats a value a cached verdict was stamped with.
+func (c identityAuthTokenCaches) BumpRevocationVersion(ctx context.Context, identityID uuid.UUID) error {
+	key := keystore.PrefixIdentityRevocationVersion(identityID.String())
+	seeded, err := c.keyStore.SetItemWithExpiryNX(ctx, key, identityRevocationVersionTTL, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	if err != nil {
+		return errutil.InternalServer("Failed to revoke identity tokens").WithErrf("identityAuthTokenCaches.BumpRevocationVersion: %w", err)
+	}
+	if seeded {
+		return nil
+	}
+	if _, err := c.keyStore.IncrementBy(ctx, key, 1); err != nil {
+		return errutil.InternalServer("Failed to revoke identity tokens").WithErrf("identityAuthTokenCaches.BumpRevocationVersion: %w", err)
+	}
+	if _, err := c.keyStore.SetExpiry(ctx, key, identityRevocationVersionTTL); err != nil {
+		return errutil.InternalServer("Failed to revoke identity tokens").WithErrf("identityAuthTokenCaches.BumpRevocationVersion: %w", err)
+	}
+	return nil
+}
+
+// A failed invalidation is not an error: the cached list expires by itself within five minutes.
+func (c identityAuthTokenCaches) InvalidateTrustedIPs(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
+	_, _ = c.keyStore.DeleteItem(ctx, keystore.PrefixIdentityTrustedIps(identityID.String(), string(method)))
+	return nil
+}
+
+type identityAuthLoginAuditor struct{ audit *auditlog.Service }
+
+func (a identityAuthLoginAuditor) RecordLogin(ctx context.Context, identity identityauthhandler.LoginIdentity, event auditlog.Event) {
+	client := reqctx.ClientFrom(ctx)
+	_ = a.audit.RecordResolved(ctx, &auditlog.ResolvedInput{
+		OrgID: identity.OrgID, Event: event,
+		Actor: auditlog.Actor{
+			Type:     auditlog.ActorTypeIdentity,
+			Metadata: auditlog.IdentityActorMetadata{Name: identity.Name, IdentityID: identity.IdentityID},
+		},
+		IPAddress: client.IP, UserAgent: client.UserAgent, UserAgentType: auditlog.GetUserAgentType(client.UserAgent),
+	})
+}
+
+type identityAuthTelemetry struct{ w *Wiring }
+
+func (t identityAuthTelemetry) Record(ctx context.Context, event, organizationID string, properties map[string]any) {
+	billingTelemetry(t).Record(ctx, event, organizationID, properties)
+}
+
+// TODO(port): machine-identities-core - the login telemetry (debounced "Machine Identity Login"
+// event) is owned by the core login pipeline.
+func (identityAuthTelemetry) RecordLogin(context.Context, string, string, auth.IdentityAuthMethod) {}
