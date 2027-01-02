@@ -309,4 +309,3 @@ func (u pamSessionUsers) Email(ctx context.Context, userID uuid.UUID) (string, e
 	}
 	return *email, nil
 }
-
