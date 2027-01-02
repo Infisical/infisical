@@ -90,7 +90,7 @@ type createConnectionReq struct {
 	Body struct {
 		mutationBody
 		Method    string `json:"method" validate:"required"`
-		ProjectID string `json:"projectId,omitempty"`
+		ProjectID string `json:"projectId,omitempty" validate:"omitempty,max=36"`
 	}
 }
 type updateConnectionReq struct {

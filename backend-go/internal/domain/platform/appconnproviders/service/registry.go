@@ -4,11 +4,25 @@ import (
 	"strings"
 
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/models"
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 type Provider struct {
 	App     models.App
 	Methods string
+}
+
+func requireSupportedProvider(app models.App) error {
+	switch app {
+	case models.AppOnePass, models.AppHCVault, models.AppHeroku, models.AppLDAP,
+		models.AppMongoDB, models.AppMsSql, models.AppMySql, models.AppNetlify,
+		models.AppOpenAI, models.AppOracleDB, models.AppPostgres, models.AppRailway,
+		models.AppRedis, models.AppRender, models.AppSSH, models.AppSupabase,
+		models.AppTerraformCloud, models.AppVercel:
+		return nil
+	default:
+		return errutil.BadRequest("%s is not supported in this version", app.Name())
+	}
 }
 
 var Providers = []Provider{
@@ -49,7 +63,7 @@ var Providers = []Provider{
 	{models.AppPostgres, "username-and-password"},
 	{models.AppPowerDns, "api-key"},
 	{models.AppQovery, "access-token"},
-	{models.AppRailway, "account-token"},
+	{models.AppRailway, "account-token project-token team-token"},
 	{models.AppRedfish, "basic-auth"},
 	{models.AppRedis, "username-and-password"},
 	{models.AppRender, "api-key"},

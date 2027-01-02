@@ -10,49 +10,72 @@ import (
 )
 
 func (l *Lookups) ValidateCredentials(ctx context.Context, app models.App, method string, credentials map[string]json.RawMessage) ([]byte, error) {
+	if err := requireSupportedProvider(app); err != nil {
+		return nil, err
+	}
 	expected, field, label := "api-key", "apiKey", "API Key"
 	prefix := "Failed to validate credentials"
-	var target string
+	call := httpCall{}
 	var adminKey bool
 	switch app {
 	case models.AppOpenAI:
-		target = openAIAPIURL + "/organization/admin_api_keys?limit=1"
-		adminKey = true
-	case models.AppOpenRouter:
-		target = openRouterAPIURL + "/keys"
+		call.URL = openAIAPIURL + "/organization/admin_api_keys?limit=1"
 		adminKey = true
 	case models.AppRender:
-		target, label = "https://api.render.com/v1/users", "API key"
+		call.URL, label = "https://api.render.com/v1/users", "API key"
 	case models.AppNetlify:
-		target = "https://api.netlify.com/api/v1/accounts"
+		call.URL = "https://api.netlify.com/api/v1/accounts"
 		expected, field, label = "access-token", "accessToken", "Access Token"
-	case models.AppNorthflank:
-		target = "https://api.northflank.com/v1/projects"
+	case models.AppVercel, models.AppTerraformCloud:
 		expected, field, label = "api-token", "apiToken", "API Token"
-		prefix = "Failed to validate Northflank credentials"
+		if app == models.AppVercel {
+			call.URL = vercelAPIURL + "/v2/user"
+		} else {
+			call.URL = terraformCloudAPIURL + "/api/v2/organizations"
+		}
+	case models.AppOnePass, models.AppHCVault, models.AppHeroku, models.AppRailway, models.AppSupabase:
+		return l.validateHTTPCredentials(ctx, app, method, credentials)
+	case models.AppPostgres, models.AppRedis, models.AppSSH:
+		return l.validateProtocolCredentials(ctx, app, method, credentials)
 	default:
-		return nil, errutil.NotImplemented("Credential validation is not available for %s", app.Name()).WithShownMessage()
+		return nil, errutil.NotImplemented("Credential validation for %s requires a %s driver not available in this build", app.Name(), app.Name()).WithShownMessage()
 	}
 	if method != expected {
 		return nil, errutil.Invalid("Invalid discriminator value. Expected '"+expected+"'", "method")
 	}
-	var key string
-	if json.Unmarshal(credentials[field], &key) != nil || strings.TrimSpace(key) == "" {
-		return nil, errutil.Invalid(label+" required", "credentials", field)
+	key, err := requiredCredential(credentials, field, label)
+	if err != nil {
+		return nil, err
 	}
-	key = strings.TrimSpace(key)
-	headers := bearer(key)
+	call.Headers = bearer(key)
 	if app == models.AppRender && len([]rune(key)) > 256 {
 		return nil, errutil.Invalid("API key cannot exceed 256 characters", "credentials", field)
 	}
+	var response []byte
 	if adminKey {
-		headers["Content-Type"] = "application/json"
+		call.Headers["Content-Type"] = "application/json"
+	} else if app == models.AppTerraformCloud {
+		call.Headers["Content-Type"] = "application/vnd.api+json"
 	}
-	if err := l.doJSON(ctx, httpCall{URL: target, Headers: headers}, nil); err != nil {
+	if err := l.doJSON(ctx, call, &response); err != nil {
 		if adminKey {
 			return nil, errutil.Unauthorized("Unable to validate connection: invalid API key or insufficient permissions")
 		}
+		if app == models.AppVercel {
+			return nil, errutil.BadRequest("%s: %s", prefix, strings.ReplaceAll(providerResponseMessage(err), key, "********************"))
+		}
 		return nil, errutil.BadRequest("%s: %s", prefix, requestMessage(err))
 	}
+	if app == models.AppTerraformCloud && emptyProviderResponse(response) {
+		return nil, errutil.InternalServer("Failed to get organizations: Response was empty").WithName("ExternalSystemError")
+	}
 	return json.Marshal(map[string]string{field: key})
+}
+
+func requiredCredential(fields map[string]json.RawMessage, key, label string) (string, error) {
+	var value string
+	if json.Unmarshal(fields[key], &value) != nil || strings.TrimSpace(value) == "" {
+		return "", errutil.Invalid(label+" required", "credentials", key)
+	}
+	return strings.TrimSpace(value), nil
 }

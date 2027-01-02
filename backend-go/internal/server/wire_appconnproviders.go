@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
+	"github.com/jackc/pgx/v5"
 
 	providershandler "github.com/infisical/api/internal/domain/platform/appconnproviders/handler"
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
@@ -65,8 +67,9 @@ func init() {
 			handler = providershandler.New(lookups)
 			handler.SetCRUD(providersservice.NewCRUD(&providersservice.CRUDDeps{
 				Store: conn, Permission: permission, Cipher: cipher, Plan: appConnectionPlan{w.Infra.License}, Validator: lookups,
-				Limits: appConnectionLimits{w},
-				Tx:     pgtx.NewRunner(w.Infra.DB, providersstore.NewPostgres),
+				Limits:   appConnectionLimits{w},
+				Projects: appConnectionProjects{pgtx.PoolConn(w.Infra.DB)},
+				Tx:       pgtx.NewRunner(w.Infra.DB, providersstore.NewPostgres),
 			}), w.Services.Platform.AuditLog)
 			return nil
 		},
@@ -74,6 +77,21 @@ func init() {
 			w.Router.Route("/api/v1/app-connections", handler.Register)
 		},
 	})
+}
+
+type appConnectionProjects struct{ conn pgtx.Conn }
+
+// TODO(port): projects. Use its project lookup when available.
+func (p appConnectionProjects) ProjectType(ctx context.Context, id string) (string, error) {
+	var projectType string
+	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, "SELECT type FROM projects WHERE id = $1", id).Scan(&projectType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errutil.NotFound("Project with ID '%s' not found", id)
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to find project").WithErr(err)
+	}
+	return projectType, nil
 }
 
 type appConnectionLimits struct{ w *Wiring }

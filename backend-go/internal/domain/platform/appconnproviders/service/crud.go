@@ -41,10 +41,15 @@ type CRUDDeps struct {
 	Cipher     Cipher
 	Plan       Plan
 	Validator  CredentialValidator
+	Projects   ProjectTypes
 	Limits     interface {
 		GetResourceLimits(context.Context, string) license.ResourceLimits
 	}
 	Tx pgtx.Runner[store.Store]
+}
+
+type ProjectTypes interface {
+	ProjectType(context.Context, string) (string, error)
 }
 
 type CredentialValidator interface {
@@ -229,6 +234,9 @@ func (s *CRUD) reveal(ctx context.Context, conn *models.Connection) (*Connection
 }
 
 func (s *CRUD) Rotate(ctx context.Context, actor *auth.Identity, app models.App, id uuid.UUID) error {
+	if err := requireSupportedProvider(app); err != nil {
+		return err
+	}
 	conn, err := s.visible(ctx, actor, id)
 	if err != nil {
 		return err
@@ -283,24 +291,36 @@ type Create struct {
 
 func (s *CRUD) Create(ctx context.Context, actor *auth.Identity, req Create) (*ConnectionView, error) {
 	app, projectID := req.App, req.ProjectID
+	if err := requireSupportedProvider(app); err != nil {
+		return nil, err
+	}
 	ability, err := s.deps.Permission.ScopeAbility(ctx, actor, "")
 	if err != nil {
 		return nil, err
 	}
 	if projectID != "" {
+		projectType, err := s.deps.Projects.ProjectType(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
 		ability, err = s.deps.Permission.ScopeAbility(ctx, actor, projectID)
 		if err != nil {
 			return nil, err
 		}
-	}
-	if err := ability.Assert(permissionAction("create", projectID), connectionSubject, nil); err != nil {
+		if err := ability.Assert(permissionAction("create", projectID), connectionSubject, nil); err != nil {
+			return nil, err
+		}
+		if projectType == "agent-vault" {
+			return nil, errutil.BadRequest("%s Connections can't be used in this project. It supports: AWS.", app.Name())
+		}
+	} else if err := ability.Assert(permissionAction("create", ""), connectionSubject, nil); err != nil {
 		return nil, err
 	}
 	if err := s.assertPlan(ctx, actor, app, "create"); err != nil {
 		return nil, err
 	}
-	if req.Advanced || projectID != "" {
-		return nil, errutil.NotImplemented("App Connection project, gateway, configuration and rotation support is not available").WithShownMessage()
+	if req.Advanced {
+		return nil, errutil.NotImplemented("App Connection gateway, configuration and rotation support is not available").WithShownMessage()
 	}
 	limits := s.deps.Limits.GetResourceLimits(ctx, actor.OrgID.String())
 	if limits.Max(license.ResourceAppConnectionsPerOrg) != nil {
@@ -318,12 +338,16 @@ func (s *CRUD) Create(ctx context.Context, actor *auth.Identity, req Create) (*C
 	if err != nil {
 		return nil, err
 	}
-	encrypted, err := s.deps.Cipher.Encrypt(ctx, actor.OrgID, nil, plain)
+	var scope *string
+	if projectID != "" {
+		scope = &projectID
+	}
+	encrypted, err := s.deps.Cipher.Encrypt(ctx, actor.OrgID, scope, plain)
 	if err != nil {
 		return nil, err
 	}
 	conn, err := s.deps.Store.Create(ctx, models.Record{App: app, Name: req.Name, Method: req.Method, Description: req.Description,
-		OrgID: actor.OrgID, EncryptedCredentials: encrypted})
+		OrgID: actor.OrgID, ProjectID: scope, EncryptedCredentials: encrypted})
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +376,9 @@ type Update struct {
 }
 
 func (s *CRUD) Update(ctx context.Context, actor *auth.Identity, app models.App, id uuid.UUID, req Update) (*ConnectionView, error) {
+	if err := requireSupportedProvider(app); err != nil {
+		return nil, err
+	}
 	conn, err := s.visible(ctx, actor, id)
 	if err != nil {
 		return nil, err

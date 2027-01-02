@@ -24,6 +24,9 @@ import json, pathlib, re, sys
 base = pathlib.Path(sys.argv[1])
 apps = dict(re.findall(r"(App\w+)\s+App = \"([^\"]+)\"", (base/"models/app.go").read_text()))
 owned = {apps[name] for name in re.findall(r"\{models\.(App\w+),", (base/"service/registry.go").read_text())}
+if sys.argv[3] == "1":
+    scope = (base/"service/registry.go").read_text().split("func requireSupportedProvider", 1)[1].split("default:", 1)[0]
+    owned &= {apps[name] for name in re.findall(r"models\.(App\w+)", scope)}
 for path, operations in json.load(sys.stdin)["paths"].items():
     match = re.match(r"/api/v1/app-connections/([^/]+)", path)
     if not match or match[1] not in owned:
@@ -33,7 +36,12 @@ for path, operations in json.load(sys.stdin)["paths"].items():
     for method in operations:
         if method in {"get", "post", "patch", "delete", "put"}:
             print(method.upper(), path)
-' "$providers" "$missing")
+' "$providers" "$missing" "${KEPT_ONLY:-0}")
+
+if [[ -z "$routes" ]]; then
+  printf 'No provider routes found in %s\n' "$spec" >&2
+  exit 1
+fi
 
 while read -r method path; do
   request "" "$method" "$path"
