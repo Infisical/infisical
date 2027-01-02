@@ -43,7 +43,9 @@ type fakeUsage struct {
 	meters    []string
 }
 
-func (f *fakeUsage) SyncSeats(_ context.Context, orgID string) { f.seatSyncs = append(f.seatSyncs, orgID) }
+func (f *fakeUsage) SyncSeats(_ context.Context, orgID string) {
+	f.seatSyncs = append(f.seatSyncs, orgID)
+}
 
 func (f *fakeUsage) Emit(_ context.Context, _ string, meter licensemodels.Meter) {
 	f.meters = append(f.meters, meter.Key)
