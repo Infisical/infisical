@@ -1,0 +1,2122 @@
+{
+  "accountTypes": [
+    {
+      "type": "postgres",
+      "name": "PostgreSQL",
+      "icon": "Postgres.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionStringSchemes": [
+        "postgres",
+        "postgresql"
+      ],
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 5432
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "schema",
+          "label": "Default Schema",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "The schema Web Access sessions open in, entered exactly as named (case-sensitive). Leave it empty to open public."
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "forceWhen": [
+            {
+              "when": {
+                "field": "credentials.authMethod",
+                "equals": "aws-iam"
+              },
+              "value": true,
+              "reason": "AWS IAM authentication requires an encrypted connection."
+            }
+          ]
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          },
+          "tooltip": "The CA certificate used to verify the server. Amazon RDS and Aurora publish one per region, e.g. https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem"
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "Password",
+              "value": "password"
+            },
+            {
+              "label": "AWS IAM (RDS / Aurora)",
+              "value": "aws-iam",
+              "docsUrl": "https://infisical.com/docs/documentation/platform/pam/accounts/postgresql#aws-iam-authentication"
+            }
+          ],
+          "defaultValue": "password"
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "password"
+          }
+        },
+        {
+          "key": "awsRegion",
+          "label": "AWS Region",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "aws-iam"
+          },
+          "tooltip": "The region of the RDS or Aurora instance (e.g. us-east-1)."
+        },
+        {
+          "key": "roleArn",
+          "label": "Role ARN",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "aws-iam"
+          },
+          "tooltip": "The IAM role Infisical assumes to generate the authentication token. It needs rds-db:connect on this account's database user, and its trust policy must allow Infisical using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        },
+        {
+          "key": "output-masking",
+          "label": "Output Masking",
+          "description": "Masks listed columns and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as NULL."
+        },
+        {
+          "key": "max-rows-returned",
+          "label": "Max Rows Returned",
+          "description": "Most rows a query sends back to the user (1 to 1000000). The query still runs in full, and the user is told how many rows were held back."
+        }
+      ]
+    },
+    {
+      "type": "cockroachdb",
+      "name": "CockroachDB",
+      "icon": "CockroachDB.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionStringSchemes": [
+        "postgres",
+        "postgresql"
+      ],
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 26257
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "schema",
+          "label": "Default Schema",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "The schema Web Access sessions open in, entered exactly as named (case-sensitive). Leave it empty to open public."
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "defaultValue": true
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "defaultValue": true,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "mysql",
+      "name": "MySQL",
+      "icon": "MySql.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 3306
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "mssql",
+      "name": "Microsoft SQL Server",
+      "icon": "MsSql.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 1433
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "defaultValue": "master"
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "SQL Server Authentication",
+              "value": "sql-login"
+            },
+            {
+              "label": "Windows Authentication (NTLM)",
+              "value": "ntlm"
+            },
+            {
+              "label": "Windows Authentication (Kerberos)",
+              "value": "kerberos"
+            }
+          ],
+          "defaultValue": "sql-login"
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        },
+        {
+          "key": "domain",
+          "label": "Domain",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "ntlm"
+          }
+        },
+        {
+          "key": "realm",
+          "label": "Realm",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "kerberos"
+          }
+        },
+        {
+          "key": "kdcAddress",
+          "label": "KDC Address",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "kerberos"
+          }
+        },
+        {
+          "key": "spn",
+          "label": "SPN",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "kerberos"
+          }
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "oracledb",
+      "name": "Oracle Database",
+      "icon": "Oracle.png",
+      "supportsWebAccess": false,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 1521
+        },
+        {
+          "key": "database",
+          "label": "Service Name",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The Oracle service name. For example FREEPDB1 or ORCL."
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "mongodb",
+      "name": "MongoDB",
+      "icon": "MongoDB.png",
+      "supportsWebAccess": false,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "connectionString",
+          "label": "Connection String",
+          "widget": "textarea",
+          "required": true,
+          "secret": false,
+          "tooltip": "Supports mongodb:// and mongodb+srv:// URIs. Do not include credentials or database in the URI."
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "defaultValue": "admin"
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        },
+        {
+          "key": "output-masking",
+          "label": "Output Masking",
+          "description": "Masks listed fields and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as null."
+        },
+        {
+          "key": "max-rows-returned",
+          "label": "Max Rows Returned",
+          "description": "Most documents a cursor sends back to the user (1 to 1000000). Once it is reached, the rest are discarded and the cursor is closed."
+        }
+      ]
+    },
+    {
+      "type": "redis",
+      "name": "Redis",
+      "icon": "Redis.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 6379
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "defaultValue": "default",
+          "tooltip": "The Redis ACL username. Use 'default' for the default user."
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "optional": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "snowflake",
+      "name": "Snowflake",
+      "icon": "Snowflake.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "account",
+          "label": "Account Identifier",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The account identifier from the Snowflake URL, without the snowflakecomputing.com suffix (e.g. myorg-myaccount)."
+        },
+        {
+          "key": "warehouse",
+          "label": "Default Warehouse",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "The warehouse a session runs its queries on. Leave empty to use the user's own default."
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The database sessions open. The explorer lists the schemas and tables inside it."
+        },
+        {
+          "key": "schema",
+          "label": "Default Schema",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "The schema a session starts in. A session can still switch to another schema the role can reach."
+        },
+        {
+          "key": "role",
+          "label": "Default Role",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "The role a session starts with. A session can still switch to another role the user holds, so grant the user only the roles its sessions should reach."
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "Key Pair (Recommended)",
+              "value": "key-pair"
+            },
+            {
+              "label": "Programmatic Access Token",
+              "value": "programmatic-access-token"
+            },
+            {
+              "label": "Password",
+              "value": "password"
+            }
+          ],
+          "defaultValue": "key-pair",
+          "tooltip": "Snowflake blocks single-factor password sign-in for human users, so key pair or a programmatic access token is required for most accounts."
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "privateKey",
+          "label": "Private Key",
+          "widget": "textarea",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "key-pair"
+          },
+          "tooltip": "The PKCS#8 private key whose public key is set on the Snowflake user (RSA_PUBLIC_KEY)."
+        },
+        {
+          "key": "privateKeyPassphrase",
+          "label": "Private Key Passphrase",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "optional": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "key-pair"
+          }
+        },
+        {
+          "key": "token",
+          "label": "Programmatic Access Token",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "programmatic-access-token"
+          }
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "password"
+          }
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        },
+        {
+          "key": "command-blocking",
+          "label": "Command Blocking",
+          "description": "Matching SQL statements will be rejected (one regex per line)."
+        },
+        {
+          "key": "output-masking",
+          "label": "Output Masking",
+          "description": "Masks listed columns and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as NULL."
+        },
+        {
+          "key": "max-rows-returned",
+          "label": "Max Rows Returned",
+          "description": "Most rows a query sends back to the user (1 to 1000000). Snowflake results already stop at 10000 rows. The query still runs in full, and the user is told how many rows were held back."
+        }
+      ]
+    },
+    {
+      "type": "clickhouse",
+      "name": "ClickHouse",
+      "icon": "ClickHouse.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "HTTP Port",
+          "widget": "number",
+          "required": false,
+          "secret": false,
+          "defaultValue": 8123,
+          "tooltip": "The HTTP interface port: 8123 for plain HTTP, 8443 for HTTPS. Leave it empty if the server only serves the native protocol."
+        },
+        {
+          "key": "nativePort",
+          "label": "Native Port",
+          "widget": "number",
+          "required": false,
+          "secret": false,
+          "defaultValue": 9000,
+          "tooltip": "The native TCP port, usually 9000 for plain TCP or 9440 with SSL. clickhouse-client and other native drivers need it. Leave it empty if the server only serves HTTP."
+        },
+        {
+          "key": "database",
+          "label": "Database",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "defaultValue": "default",
+          "tooltip": "The database sessions open. The explorer lists the tables inside it."
+        },
+        {
+          "key": "sslEnabled",
+          "label": "SSL Enabled",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "sslEnabled",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "defaultValue": "default",
+          "tooltip": "The ClickHouse user sessions connect as. Use 'default' for the built-in user."
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "optional": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        },
+        {
+          "key": "command-blocking",
+          "label": "Command Blocking",
+          "description": "Matching SQL statements will be rejected (one regex per line)."
+        }
+      ]
+    },
+    {
+      "type": "ssh",
+      "name": "SSH",
+      "icon": "SSH.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 22
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "Password",
+              "value": "password"
+            },
+            {
+              "label": "Public Key",
+              "value": "public-key"
+            },
+            {
+              "label": "Certificate",
+              "value": "certificate"
+            }
+          ]
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "password"
+          }
+        },
+        {
+          "key": "privateKey",
+          "label": "Private Key",
+          "widget": "textarea",
+          "required": false,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "public-key"
+          }
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        },
+        {
+          "key": "command-blocking",
+          "label": "Command Blocking",
+          "description": "Matching commands will be rejected (one regex per line)."
+        },
+        {
+          "key": "output-masking",
+          "label": "Output Masking",
+          "description": "Matching output is replaced with [MASKED] before the user sees it."
+        }
+      ]
+    },
+    {
+      "type": "kubernetes",
+      "name": "Kubernetes",
+      "icon": "Kubernetes.png",
+      "supportsWebAccess": false,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "url",
+          "label": "Kubernetes API URL",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "sslCertificate",
+          "label": "SSL Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "Service Account Token",
+              "value": "service-account-token"
+            },
+            {
+              "label": "Gateway Kubernetes Auth",
+              "value": "gateway-kubernetes-auth"
+            }
+          ]
+        },
+        {
+          "key": "serviceAccountToken",
+          "label": "Service Account Token",
+          "widget": "textarea",
+          "required": true,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "service-account-token"
+          }
+        },
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "gateway-kubernetes-auth"
+          }
+        },
+        {
+          "key": "serviceAccountName",
+          "label": "Service Account Name",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "gateway-kubernetes-auth"
+          }
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "gcp-service-account",
+      "name": "GCP Service Account",
+      "icon": "Google Cloud Platform.png",
+      "supportsWebAccess": false,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "serviceAccountEmail",
+          "label": "Service Account Email",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "description": "The service account ID must end with \"{{organizationIdPrefix}}\", e.g. service-account-{{organizationIdPrefix}}@my-project.iam.gserviceaccount.com",
+          "descriptionWhen": {
+            "field": "credentials.authMethod",
+            "equals": "impersonation"
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "authMethod",
+          "label": "Auth Method",
+          "widget": "select",
+          "required": true,
+          "secret": false,
+          "options": [
+            {
+              "label": "Impersonation (Recommended)",
+              "value": "impersonation"
+            },
+            {
+              "label": "Static Key",
+              "value": "static-key"
+            }
+          ],
+          "defaultValue": "impersonation",
+          "tooltip": "Impersonation uses the platform's GCP identity to generate short-lived tokens for the target service account.\nStatic Key uses a service account key JSON stored directly in the PAM account."
+        },
+        {
+          "key": "serviceAccountKeyJson",
+          "label": "Service Account Key JSON",
+          "widget": "textarea",
+          "required": true,
+          "secret": true,
+          "showWhen": {
+            "field": "authMethod",
+            "equals": "static-key"
+          }
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "windows",
+      "name": "Windows",
+      "icon": "Windows.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": true,
+      "connectionFields": [
+        {
+          "key": "host",
+          "label": "Host",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "port",
+          "label": "RDP Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 3389
+        },
+        {
+          "key": "winrmPort",
+          "label": "WinRM Port",
+          "widget": "number",
+          "required": false,
+          "secret": false,
+          "defaultValue": 5985
+        },
+        {
+          "key": "useWinrmHttps",
+          "label": "Use WinRM HTTPS",
+          "widget": "boolean",
+          "required": false,
+          "secret": false
+        },
+        {
+          "key": "winrmRejectUnauthorized",
+          "label": "Reject Unauthorized (WinRM)",
+          "widget": "boolean",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useWinrmHttps",
+            "equals": true
+          }
+        },
+        {
+          "key": "winrmCaCert",
+          "label": "WinRM CA Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useWinrmHttps",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "windows-ad",
+      "name": "Windows AD",
+      "icon": "ActiveDirectory.png",
+      "supportsWebAccess": true,
+      "requiresGateway": true,
+      "supportsDependencies": true,
+      "connectionFields": [
+        {
+          "key": "domain",
+          "label": "FQDN",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The fully qualified domain name of the Active Directory domain (e.g. corp.example.com)."
+        },
+        {
+          "key": "dcAddress",
+          "label": "DC Address",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "Hostname or IP address of a domain controller, used for LDAP connections (e.g. dc01.corp.example.com)."
+        },
+        {
+          "key": "hosts",
+          "label": "Allowed Hosts",
+          "widget": "textarea",
+          "required": true,
+          "secret": false,
+          "tooltip": "Hostnames or IP addresses this account is allowed to connect to. One per line or comma-separated."
+        },
+        {
+          "key": "port",
+          "label": "LDAP Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 389
+        },
+        {
+          "key": "rdpPort",
+          "label": "RDP Port",
+          "widget": "number",
+          "required": true,
+          "secret": false,
+          "defaultValue": 3389
+        },
+        {
+          "key": "useLdaps",
+          "label": "Use LDAPS",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "ldapRejectUnauthorized",
+          "label": "Reject Unauthorized",
+          "widget": "boolean",
+          "required": true,
+          "secret": false
+        },
+        {
+          "key": "ldapCaCert",
+          "label": "CA Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useLdaps",
+            "equals": true
+          }
+        },
+        {
+          "key": "ldapTlsServerName",
+          "label": "TLS Server Name",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useLdaps",
+            "equals": true
+          }
+        },
+        {
+          "key": "winrmPort",
+          "label": "WinRM Port",
+          "widget": "number",
+          "required": false,
+          "secret": false,
+          "defaultValue": 5985
+        },
+        {
+          "key": "useWinrmHttps",
+          "label": "Use WinRM HTTPS",
+          "widget": "boolean",
+          "required": false,
+          "secret": false
+        },
+        {
+          "key": "winrmRejectUnauthorized",
+          "label": "Reject Unauthorized (WinRM)",
+          "widget": "boolean",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useWinrmHttps",
+            "equals": true
+          }
+        },
+        {
+          "key": "winrmCaCert",
+          "label": "WinRM CA Certificate",
+          "widget": "textarea",
+          "required": false,
+          "secret": false,
+          "showWhen": {
+            "field": "useWinrmHttps",
+            "equals": true
+          }
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "username",
+          "label": "Username",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "Use the DOMAIN\\username format for domain authentication (e.g. CORP\\Administrator)."
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "widget": "password",
+          "required": false,
+          "secret": true
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "aws-iam",
+      "name": "AWS IAM",
+      "icon": "Amazon Web Services.png",
+      "supportsWebAccess": true,
+      "requiresGateway": false,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "roleArn",
+          "label": "Role ARN",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The ARN of the IAM role Infisical assumes when accessing this account. Its trust policy must allow Infisical using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
+        }
+      ],
+      "credentialFields": [],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (900 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (900 to 86400). CLI sessions without a gateway, and all web sessions, end after 3600 seconds. It doesn't limit how long approved access lasts."
+        }
+      ]
+    },
+    {
+      "type": "azure-cli",
+      "name": "Azure CLI",
+      "icon": "Microsoft Azure.png",
+      "supportsWebAccess": false,
+      "requiresGateway": true,
+      "supportsDependencies": false,
+      "connectionFields": [
+        {
+          "key": "tenantId",
+          "label": "Tenant ID",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The Microsoft Entra ID (Azure AD) directory (tenant) ID the service principal belongs to."
+        },
+        {
+          "key": "subscriptionId",
+          "label": "Subscription ID",
+          "widget": "text",
+          "required": false,
+          "secret": false,
+          "tooltip": "Optional. The Azure subscription the CLI session defaults to (az account set)."
+        }
+      ],
+      "credentialFields": [
+        {
+          "key": "clientId",
+          "label": "Client ID",
+          "widget": "text",
+          "required": true,
+          "secret": false,
+          "tooltip": "The application (client) ID of the service principal Infisical brokers access to."
+        },
+        {
+          "key": "clientSecret",
+          "label": "Client Secret",
+          "widget": "password",
+          "required": true,
+          "secret": true,
+          "tooltip": "A client secret for the service principal. Stored encrypted and never returned in read responses."
+        }
+      ],
+      "applicablePolicies": [
+        {
+          "key": "requires-approval",
+          "label": "Require Approval",
+          "description": "Users must request and receive approval before launching sessions and viewing credentials."
+        },
+        {
+          "key": "allow-auto-approval",
+          "label": "Allow Auto-Approval",
+          "description": "Requests are approved instantly when they pass one of the folder's auto-approval rules. Set the rules under the folder's Approvals tab."
+        },
+        {
+          "key": "allow-break-glass",
+          "label": "Allow Break-Glass",
+          "description": "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
+        },
+        {
+          "key": "max-access-duration",
+          "label": "Max Access Duration",
+          "description": "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        },
+        {
+          "key": "require-mfa",
+          "label": "Require MFA",
+          "description": "Users must re-authenticate with MFA before accessing."
+        },
+        {
+          "key": "require-reason",
+          "label": "Require Reason",
+          "description": "Users must provide a reason before accessing."
+        },
+        {
+          "key": "device-posture",
+          "label": "Require Device Posture",
+          "description": "Users must connect from a company device that passes the checks you choose."
+        },
+        {
+          "key": "max-session-duration",
+          "label": "Max Session Duration",
+          "description": "Maximum length of a single session in seconds (60 to 86400). It doesn't limit how long approved access lasts."
+        }
+      ]
+    }
+  ]
+}

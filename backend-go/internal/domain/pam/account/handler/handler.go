@@ -106,6 +106,14 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: h.permissions,
 	})
 
+	route.Register(r, route.Route[route.Empty, typesRes]{
+		Method: http.MethodGet, Path: "/types", OperationID: "listPamAccountTypes", Tags: tags,
+		Description: "List supported PAM account types and their form field metadata", RateLimit: route.ReadLimit, Auth: auth3,
+		Handler: func(context.Context, *route.Empty) (*typesRes, error) {
+			return &typesRes{AccountTypes: models.TypeMetadata()}, nil
+		},
+	})
+
 	for _, t := range accounttype.All {
 		typ := t
 		route.Register(r, route.Route[idReq, deleteRes]{
@@ -120,7 +128,6 @@ func (h *Handler) Register(r *route.Router) {
 		limit                                  route.RateLimit
 		auth                                   route.AuthSpec
 	}{
-		{http.MethodGet, "/types", "listPamAccountTypes", "List supported PAM account types and their form field metadata", route.ReadLimit, auth3},
 		{http.MethodGet, "/", "listPamAccounts", "List all PAM accounts in the project", route.ReadLimit, auth3},
 		{http.MethodGet, "/accessible", "listAccessiblePamAccounts", "List PAM accounts the caller can launch", route.ReadLimit, auth3},
 		{http.MethodGet, "/{accountId}/rotation", "getPamAccountRotation", "Get a PAM account's credential rotation state", route.ReadLimit, auth3},
@@ -254,4 +261,8 @@ func (h *Handler) delete(ctx context.Context, typ accounttype.Type, req *idReq) 
 			AccountName: d.Account.Name()},
 	}})
 	return &deleteRes{Account: toBase(d.Account)}, nil
+}
+
+type typesRes struct {
+	AccountTypes []json.RawMessage `json:"accountTypes"`
 }
