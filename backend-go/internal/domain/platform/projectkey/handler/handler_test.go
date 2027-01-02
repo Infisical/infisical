@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infisical/api/internal/domain/platform/projectkey/handler"
+	"github.com/infisical/api/internal/domain/platform/projectkey/models"
 	"github.com/infisical/api/internal/domain/platform/projectkey/service"
 	projectkeytest "github.com/infisical/api/internal/domain/platform/projectkey/testing"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx"
@@ -55,7 +57,7 @@ func TestUploadProjectKeyRoute(t *testing.T) {
 		},
 		WriteError: writer.Write,
 	}, spec)
-	router.Route("/api/v1/workspace", handler.New(svc).Register)
+	router.Route("/api/v1/workspace", handler.New(svc, nopAudit{}).Register)
 	rawSpec, err := json.Marshal(spec.Document())
 	require.NoError(t, err)
 	require.Contains(t, string(rawSpec), `"operationId":"uploadProjectKey"`)
@@ -93,4 +95,62 @@ func TestUploadProjectKeyRoute(t *testing.T) {
 	require.NotNil(t, got)
 	require.Equal(t, "key", got.Record().EncryptedKey)
 	require.Empty(t, got.Record().Nonce)
+}
+
+type nopAudit struct{}
+
+func (nopAudit) Record(context.Context, *auth.Identity, *auditlog.RecordInput) {}
+
+type recordedAudit struct{ events []*auditlog.RecordInput }
+
+func (a *recordedAudit) Record(_ context.Context, _ *auth.Identity, in *auditlog.RecordInput) {
+	a.events = append(a.events, in)
+}
+
+func TestEncryptedKeyRoute(t *testing.T) {
+	db := projectkeytest.NewFakeStore()
+	sender, receiver := uuid.New(), uuid.New()
+	svc := service.New(t.Context(), slog.Default(), &service.Deps{Store: db, Permission: access{}, Memberships: access{}})
+	audit := &recordedAudit{}
+	mux := chi.NewRouter()
+	writer := httpx.NewErrorWriter(slog.Default())
+	router := route.NewRouter(mux, &route.Hooks{
+		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
+			require.Equal(t, []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeOAuth}, spec.Modes)
+			return func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), &auth.Identity{ActorID: receiver})))
+				})
+			}
+		},
+		RateLimit: func(bucket route.RateLimit) func(http.Handler) http.Handler {
+			require.Equal(t, route.ReadLimit, bucket)
+			return func(next http.Handler) http.Handler { return next }
+		},
+		WriteError: writer.Write,
+	}, route.NewSpec())
+	router.Route("/api/v2/workspace", handler.New(svc, audit).RegisterDeprecatedV2)
+
+	get := func() string {
+		t.Helper()
+		out := httptest.NewRecorder()
+		mux.ServeHTTP(out, httptest.NewRequest(http.MethodGet, "/api/v2/workspace/project/encrypted-key", nil))
+		require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+		return out.Body.String()
+	}
+	require.Empty(t, get())
+	require.Len(t, audit.events, 1)
+	require.Equal(t, auditlog.EventTypeGetProjectKey, audit.events[0].Event.Type)
+	require.Equal(t, auditlog.GetProjectKeyEventMetadata{KeyID: ""}, audit.events[0].Event.Metadata)
+
+	key, err := models.New("project", receiver.String(), sender, "cipher", "nonce")
+	require.NoError(t, err)
+	require.NoError(t, db.Create(t.Context(), key))
+	db.SetSenderPublicKey(sender, "sender-public")
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(get()), &body))
+	require.Equal(t, "cipher", body["encryptedKey"])
+	require.Equal(t, receiver.String(), body["receiverId"])
+	require.Equal(t, map[string]any{"publicKey": "sender-public"}, body["sender"])
+	require.Equal(t, auditlog.GetProjectKeyEventMetadata{KeyID: body["id"].(string)}, audit.events[1].Event.Metadata)
 }

@@ -9,15 +9,23 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/infisical/api/internal/domain/platform/projectkey/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/requestid"
 )
 
-type Handler struct{ service *service.Service }
+type Audit interface {
+	Record(context.Context, *auth.Identity, *auditlog.RecordInput)
+}
 
-func New(svc *service.Service) *Handler { return &Handler{service: svc} }
+type Handler struct {
+	service *service.Service
+	audit   Audit
+}
+
+func New(svc *service.Service, audit Audit) *Handler { return &Handler{service: svc, audit: audit} }
 
 type uploadRequest struct {
 	ProjectID string `path:"workspaceId"`

@@ -37,10 +37,13 @@ func init() {
 				Store: keystore.NewPostgres(conn), Permission: keyPermission{w}, Memberships: keyMemberships{conn},
 			})
 			Provide(w, ProvidedProjectKey, svc)
-			handler = keyhandler.New(svc)
+			handler = keyhandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v1/workspace", handler.Register) },
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/workspace", handler.Register)
+			w.Router.Route("/api/v2/workspace", handler.RegisterDeprecatedV2)
+		},
 	})
 }
 
