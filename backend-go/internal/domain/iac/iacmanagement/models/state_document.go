@@ -387,4 +387,3 @@ func stringOr(o *JSONObject, key string) string {
 	}
 	return jsTemplate(v, true)
 }
-

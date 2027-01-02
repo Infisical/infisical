@@ -28,7 +28,9 @@ func NewProjectSettings(projectID, orgID string) *ProjectSettings {
 }
 
 // RestoreProjectSettings rebuilds settings from stored data. Only stores call it.
-func RestoreProjectSettings(rec ProjectSettingsRecord) *ProjectSettings { return &ProjectSettings{rec: rec} }
+func RestoreProjectSettings(rec ProjectSettingsRecord) *ProjectSettings {
+	return &ProjectSettings{rec: rec}
+}
 
 // Record returns the settings as stores and handlers read them.
 func (p *ProjectSettings) Record() ProjectSettingsRecord { return p.rec }

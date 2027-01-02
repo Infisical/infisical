@@ -36,8 +36,8 @@ type StateOutput struct {
 }
 
 var (
-	primitiveTypeKind  = regexp.MustCompile(`^[a-z]+$`)
-	compositeTypeKind  = regexp.MustCompile(`^\[\s*"([a-z]+)"`)
+	primitiveTypeKind = regexp.MustCompile(`^[a-z]+$`)
+	compositeTypeKind = regexp.MustCompile(`^\[\s*"([a-z]+)"`)
 )
 
 // SensitiveOutputTypeKind keeps only a sensitive output's type's kind: an object type's attribute names are the

@@ -53,8 +53,8 @@ const (
 )
 
 var (
-	engineVersionPattern  = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
-	stackNamePattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	engineVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+	stackNamePattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	// Starts with a letter or digit, so the executor can never read it as a container runtime option.
 	imageReferencePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._\-/:@]*$`)
 	trailingGlob          = regexp.MustCompile(`/\*{1,2}$`)
@@ -88,16 +88,16 @@ type StackLock struct {
 
 // StackRecord is a stack as stored.
 type StackRecord struct {
-	ID             string
-	ProjectID      string
-	Name           string
-	Description    string
-	Engine         Engine
-	EngineVersion  string
-	CustomImage    *string
-	CustomCommand  *string
-	WorkingDir     string
-	AutoApply      bool
+	ID            string
+	ProjectID     string
+	Name          string
+	Description   string
+	Engine        Engine
+	EngineVersion string
+	CustomImage   *string
+	CustomCommand *string
+	WorkingDir    string
+	AutoApply     bool
 	// Nil tracks the branch of the project's repository connection.
 	Branch                *string
 	TriggerPaths          []string
