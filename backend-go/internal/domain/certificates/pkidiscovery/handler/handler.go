@@ -1,7 +1,5 @@
-// Package handler declares the PKI discovery job and certificate installation routes, mounted at
-// /api/v1/cert-manager/discovery-jobs and /api/v1/cert-manager/installations. Network scanning, scan
-// history and installation tracking are not ported, so every route answers 501 once the caller is
-// authenticated.
+// Package handler declares the PKI discovery job routes, mounted at /api/v1/cert-manager/discovery-jobs.
+// Discovery jobs and their scans are not ported, so every route answers 501 once the caller is authenticated.
 package handler
 
 import (
@@ -51,15 +49,5 @@ func (h *Handler) RegisterDiscoveryJobs(r *route.Router) {
 		{http.MethodPost, "/{discoveryId}/scan", "triggerPkiDiscoveryScan", "Trigger a manual PKI discovery scan", route.WriteLimit},
 		{http.MethodGet, "/{discoveryId}/latest-scan", "getPkiDiscoveryLatestScan", "Get the latest scan for a PKI discovery configuration", route.ReadLimit},
 		{http.MethodGet, "/{discoveryId}/scans", "listPkiDiscoveryScans", "Get scan history for a PKI discovery configuration", route.ReadLimit},
-	})
-}
-
-// RegisterInstallations mounts under /api/v1/cert-manager/installations.
-func (h *Handler) RegisterInstallations(r *route.Router) {
-	register(r, "PKI Installations", "PKI certificate installations", []endpoint{
-		{http.MethodGet, "/", "listPkiInstallations", "List PKI certificate installations", route.ReadLimit},
-		{http.MethodGet, "/{installationId}", "getPkiInstallation", "Get a PKI certificate installation by ID with linked certificates", route.ReadLimit},
-		{http.MethodPatch, "/{installationId}", "updatePkiInstallation", "Update a PKI certificate installation", route.WriteLimit},
-		{http.MethodDelete, "/{installationId}", "deletePkiInstallation", "Delete a PKI certificate installation", route.WriteLimit},
 	})
 }
