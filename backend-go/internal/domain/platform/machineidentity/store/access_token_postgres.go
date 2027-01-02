@@ -123,7 +123,8 @@ func (s *accessTokenPostgres) FindForAuthMethod(ctx context.Context, tokenID str
 	if !isUUID(tokenID) {
 		return nil, nil //nolint:nilnil // absent row
 	}
-	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+	// On the primary: a rename or revoke saves over the version read here.
+	rows, err := s.conn.Reader(pgtx.Primary).Query(ctx, `
 		SELECT `+accessTokenColumns+` FROM identity_access_tokens t
 		WHERE t.id = @id AND t."authMethod" = @method AND (NOT @activeOnly OR t."isAccessTokenRevoked" = false)`,
 		pgx.NamedArgs{"id": tokenID, "method": string(method), "activeOnly": activeOnly})
