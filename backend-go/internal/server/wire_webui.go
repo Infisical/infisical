@@ -3,11 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/runmode"
 	"os"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/infisical/api/internal/platform/bootstrap"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/requestid"
@@ -20,11 +20,11 @@ func init() {
 		Build: func(_ context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
 			// TODO(port): config-env. INFISICAL_RUN_MODES is not in config.Config yet.
-			runModes, err := bootstrap.ParseRunModes(os.Getenv("INFISICAL_RUN_MODES"))
+			runModes, err := runmode.Parse(os.Getenv(runmode.EnvVar))
 			if err != nil {
 				return err
 			}
-			if !runModes.API() {
+			if !runModes.API {
 				return nil
 			}
 			return webui.Mount(w.Router.Mux(), &webui.Options{

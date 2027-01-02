@@ -22,6 +22,7 @@ import (
 	"github.com/infisical/api/internal/platform/pg/schema"
 	"github.com/infisical/api/internal/platform/queue"
 	redisdb "github.com/infisical/api/internal/platform/redis"
+	"github.com/infisical/api/internal/platform/runmode"
 	"github.com/infisical/api/internal/server"
 	"github.com/infisical/api/internal/server/api"
 	"github.com/redis/go-redis/v9"
@@ -69,7 +70,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	dbReport.PrintReport(logger)
 
 	// TODO(port): config-env. INFISICAL_RUN_MODES is not in config.Config yet.
-	runModes, err := bootstrap.ParseRunModes(os.Getenv("INFISICAL_RUN_MODES"))
+	runModes, err := runmode.Parse(os.Getenv(runmode.EnvVar))
 	if err != nil {
 		logger.ErrorContext(ctx, "invalid environment", slog.Any("error", err))
 		return err
@@ -224,7 +225,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 
 // runMigrations brings the schema up to date before anything reads it, as
 // runMigrations does in backend/src/main.ts.
-func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger, db pg.DB, runModes bootstrap.RunModes) error {
+func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger, db pg.DB, runModes runmode.Modes) error {
 	opts := &migrate.Options{
 		Logger:                     logger,
 		Application:                db.Primary(),
@@ -232,7 +233,7 @@ func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		KnexMigrations:             schema.KnexMigrations(),
 		Production:                 cfg.NodeEnv == config.NodeEnvProduction,
 		PlatformVersion:            cfg.InfisicalPlatformVersion,
-		WorkerOnly:                 !runModes.API(),
+		WorkerOnly:                 !runModes.API,
 		GenerateSanitizedSchema:    cfg.GenerateSanitizedSchema,
 		SanitizedSchemaRole:        cfg.SanitizedSchemaRole,
 		FailOnSanitizedSchemaError: os.Getenv("FAIL_ON_SANITIZED_SCHEMA_ERROR") == "true",

@@ -3,8 +3,13 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/hibiken/asynq"
@@ -121,6 +126,8 @@ type Service struct {
 	server      *asynq.Server
 	mux         *asynq.ServeMux
 	redisClient redis.UniversalClient
+	inspector   *asynq.Inspector
+	named       *namedQueues
 }
 
 // NewService creates a new queue service using an existing Redis client.
@@ -133,6 +140,8 @@ func NewService(_ context.Context, logger *slog.Logger, redisClient redis.Univer
 		client:      client,
 		mux:         mux,
 		redisClient: redisClient,
+		inspector:   asynq.NewInspectorFromRedisClient(redisClient),
+		named:       newNamedQueues(),
 	}
 }
 
@@ -183,29 +192,97 @@ type ServerConfig struct {
 	LogLevel    asynq.LogLevel
 }
 
-// Start begins processing tasks. This is a blocking call.
+// Start begins processing tasks and blocks until Close. Which queues are
+// consumed depends on the run modes (SetRunModes); in an API-only process
+// nothing is consumed and Start only waits.
 func (s *Service) Start(cfg ServerConfig) error {
 	concurrency := cfg.Concurrency
 	if concurrency <= 0 {
 		concurrency = 10
 	}
 
-	s.server = asynq.NewServerFromRedisClient(s.redisClient, asynq.Config{
-		Concurrency: concurrency,
-		LogLevel:    cfg.LogLevel,
-		Logger:      newAsynqLogger(s.logger),
-	})
+	s.named.mu.Lock()
+	if s.named.running {
+		s.named.mu.Unlock()
+		return errors.New("queue: already started")
+	}
+	s.named.running = true
+	for _, w := range s.named.workers {
+		if err := s.launch(w); err != nil {
+			s.named.mu.Unlock()
+			return err
+		}
+	}
+	workersEnabled := s.named.modes.GeneralWorkers || s.named.modes.SecretScanning
+	if s.named.modes.GeneralWorkers {
+		s.server = asynq.NewServerFromRedisClient(s.redisClient, asynq.Config{
+			Concurrency:     concurrency,
+			LogLevel:        cfg.LogLevel,
+			Logger:          newAsynqLogger(s.logger),
+			ShutdownTimeout: workerShutdownTimeout,
+		})
+		if err := s.server.Start(s.mux); err != nil {
+			s.named.mu.Unlock()
+			return fmt.Errorf("queue: starting default worker: %w", err)
+		}
+	}
+	if workersEnabled {
+		s.named.done.Add(1)
+		go s.runSchedulers()
+	}
+	s.named.mu.Unlock()
 
-	s.logger.InfoContext(context.Background(), "starting queue worker", slog.Int("concurrency", concurrency))
-	return s.server.Run(s.mux)
+	s.logger.InfoContext(context.Background(), "queue started",
+		slog.Int("concurrency", concurrency), slog.Bool("generalWorkers", s.named.modes.GeneralWorkers),
+		slog.Bool("secretScanning", s.named.modes.SecretScanning))
+	// The process waits for Start to return before it calls Close, so Start
+	// also returns on the signals that end the process, as asynq's Run does.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
+	select {
+	case <-s.named.stop:
+	case <-signals:
+	}
+	return nil
 }
 
-// Close shuts down the queue server and closes the client connection.
+// Close stops the schedulers, lets in-flight jobs finish (bounded by the
+// shutdown timeout), and closes the client connection.
 func (s *Service) Close() error {
-	if s.server != nil {
-		s.server.Shutdown()
+	s.named.mu.Lock()
+	select {
+	case <-s.named.stop:
+	default:
+		close(s.named.stop)
 	}
-	return s.client.Close()
+	servers := []*asynq.Server{}
+	if s.server != nil {
+		servers = append(servers, s.server)
+	}
+	for _, w := range s.named.workers {
+		if w.server != nil {
+			servers = append(servers, w.server)
+		}
+	}
+	depthGauge := s.named.depthGauge
+	s.named.depthGauge = nil
+	s.named.mu.Unlock()
+
+	if depthGauge != nil {
+		if err := depthGauge.Unregister(); err != nil {
+			s.logger.Warn("queue: unregistering the depth gauge failed", slog.Any("error", err))
+		}
+	}
+	s.named.done.Wait()
+	var shutdown sync.WaitGroup
+	for _, server := range servers {
+		shutdown.Go(server.Shutdown)
+	}
+	shutdown.Wait()
+	// The asynq client shares the Redis connection it was given and refuses
+	// to close it; whoever created the connection closes it.
+	return nil
 }
 
 func buildAsynqOptions(opts *EnqueueOpts) []asynq.Option {

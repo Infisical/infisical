@@ -1,10 +1,10 @@
 package server
 
 import (
+	"github.com/infisical/api/internal/platform/runmode"
 	"net/http"
 	"os"
 
-	"github.com/infisical/api/internal/platform/bootstrap"
 	"github.com/infisical/api/internal/platform/requestid"
 	"github.com/infisical/api/internal/platform/webui"
 )
@@ -14,11 +14,11 @@ import (
 // product API is served (backend/src/server/routes/api-routes.ts).
 func runModeRoutes(next http.Handler) (http.Handler, error) {
 	// TODO(port): config-env. INFISICAL_RUN_MODES is not in config.Config yet.
-	runModes, err := bootstrap.ParseRunModes(os.Getenv("INFISICAL_RUN_MODES"))
+	runModes, err := runmode.Parse(os.Getenv(runmode.EnvVar))
 	if err != nil {
 		return nil, err
 	}
-	if runModes.API() {
+	if runModes.API {
 		return next, nil
 	}
 	return statusOnly(next), nil
