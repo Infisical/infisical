@@ -46,3 +46,9 @@ GCP service account, Azure CLI.
 Deferred: Snowflake, ClickHouse, Windows, Windows AD account types; device posture EDR providers
 (SentinelOne). Folders, accounts, templates, memberships, approvals, sessions and recordings for kept types
 are in scope.
+
+## Instance admin (signup) for parity checks
+
+`POST /api/v1/admin/signup`, bootstrap and the other `/api/v1/admin/*` routes are being ported on branch
+`go-port/instance-admin`. If signup returns 404 on Go during your same-request check, merge
+`origin/go-port/instance-admin` into your branch first (do not re-port admin routes in your unit).
