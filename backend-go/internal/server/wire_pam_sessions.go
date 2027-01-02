@@ -1,0 +1,312 @@
+package server
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	pamsessionhandler "github.com/infisical/api/internal/domain/pam/pamsession/handler"
+	pamsessionservice "github.com/infisical/api/internal/domain/pam/pamsession/service"
+	pamsessionstore "github.com/infisical/api/internal/domain/pam/pamsession/store"
+	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
+	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
+	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/eventbus"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/services/kms"
+)
+
+// PamSessionServiceName resolves to *pamsessionservice.Service.
+const PamSessionServiceName = "pam/pamsession"
+
+func init() {
+	var handler *pamsessionhandler.Handler
+	RegisterDomain(Domain{
+		Name: PamSessionServiceName,
+		Build: func(ctx context.Context, w *Wiring) error {
+			conn := pgtx.PoolConn(w.Infra.DB)
+			svc := pamsessionservice.New(ctx, w.Logger, &pamsessionservice.Deps{
+				Store:       pamsessionstore.NewPostgres(conn),
+				Projects:    pamSessionProjects{orgPamProjects{db: w.Infra.DB}},
+				Permission:  pamSessionPermission{permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn},
+				Accounts:    pamSessionAccounts{conn: conn},
+				Credentials: pamSessionCredentials{},
+				Keys:        pamRecordingKeys{kms: w.Services.Platform.KMS},
+				Events:      pamSessionEvents{w: w},
+				Gateways:    pamSessionGateways{w: w},
+				Users:       pamSessionUsers{conn: conn},
+			})
+			Provide(w, PamSessionServiceName, svc)
+			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog)
+			return nil
+		},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/pam/sessions", handler.Register)
+		},
+	})
+}
+
+// TODO(port): pam-core. Replace with its project resolver, which also creates the project on first use.
+type pamSessionProjects struct{ projects orgPamProjects }
+
+func (p pamSessionProjects) PamProjectID(ctx context.Context, orgID uuid.UUID) (string, error) {
+	id, err := p.projects.FindNewestPamProjectID(ctx, orgID)
+	if err != nil {
+		return "", err
+	}
+	if id == nil {
+		return "", errutil.NotImplemented("Creating the organization's PAM project is not available yet")
+	}
+	return *id, nil
+}
+
+// pamResourceRoleActions is what each folder and account role allows (pam-roles.ts).
+// TODO(port): pam-core. Read the role tables from its models.
+var pamResourceRoleActions = map[string][]pamsessionservice.Action{
+	"admin": {
+		"read-folder", "edit-folder", "delete-folder", "read-accounts", "create-accounts", "edit-accounts",
+		"delete-accounts", "launch-sessions", "view-sessions", "terminate-sessions", "view-credentials",
+		"approve-requests", "revoke-grants", "manage-policies", "manage-rotation", "manage-members", "view-audit-logs",
+	},
+	"operator":  {"read-folder", "read-accounts", "launch-sessions", "view-credentials"},
+	"connector": {"read-folder", "read-accounts", "launch-sessions"},
+	"auditor":   {"read-folder", "read-accounts", "view-sessions", "view-audit-logs"},
+}
+
+func pamRoleAllows(slug string, action pamsessionservice.Action) bool {
+	for _, allowed := range pamResourceRoleActions[slug] {
+		if allowed == action {
+			return true
+		}
+	}
+	return false
+}
+
+// TODO(port): pam-core. Replace with its PAM permission service.
+type pamSessionPermission struct {
+	permission *permission.Service
+	grants     accessstore.Grants
+	conn       pgtx.Conn
+}
+
+func (p pamSessionPermission) projectPermission(ctx context.Context, actor *auth.Identity, projectID string) (*permission.GetProjectPermissionResult, error) {
+	return p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeAny,
+	})
+}
+
+func (p pamSessionPermission) ProductMembership(ctx context.Context, actor *auth.Identity, projectID string) (bool, error) {
+	result, err := p.projectPermission(ctx, actor, projectID)
+	if err != nil {
+		return false, err
+	}
+	return result.HasRole("admin"), nil
+}
+
+func (p pamSessionPermission) ResourcesAllowing(ctx context.Context, actor *auth.Identity, projectID string, action pamsessionservice.Action) ([]uuid.UUID, []uuid.UUID, error) {
+	var roles []string
+	for slug := range pamResourceRoleActions {
+		if pamRoleAllows(slug, action) {
+			roles = append(roles, slug)
+		}
+	}
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT DISTINCT m."scopeResourceType", m."scopeResourceId"
+		FROM memberships m JOIN membership_roles r ON r."membershipId" = m.id
+		WHERE m.scope = 'resource' AND m."scopeProjectId" = @project AND m."isActive"
+			AND m."scopeResourceType" IN ('pam-folder', 'pam-account')
+			AND r.role = ANY(@roles::text[]) AND r."customRoleId" IS NULL
+			AND (NOT r."isTemporary" OR (r."temporaryAccessStartTime" <= now() AND r."temporaryAccessEndTime" > now()))
+			AND (
+				(@kind = 'user' AND (m."actorUserId" = @actor OR m."actorGroupId" IN
+					(SELECT "groupId" FROM user_group_membership WHERE "userId" = @actor)))
+				OR (@kind = 'identity' AND (m."actorIdentityId" = @actor OR m."actorGroupId" IN
+					(SELECT "groupId" FROM identity_group_membership WHERE "identityId" = @actor))))`,
+		pgx.NamedArgs{"project": projectID, "roles": roles, "kind": string(actor.Actor), "actor": actor.ActorID})
+	if err != nil {
+		return nil, nil, errutil.DatabaseErr("Failed to load PAM resource memberships").WithErr(err)
+	}
+	type resource struct {
+		Type string `db:"scopeResourceType"`
+		ID   string `db:"scopeResourceId"`
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[resource])
+	if err != nil {
+		return nil, nil, errutil.DatabaseErr("Failed to load PAM resource memberships").WithErr(err)
+	}
+	var folders, accounts []uuid.UUID
+	for _, r := range found {
+		id, err := uuid.Parse(r.ID)
+		if err != nil {
+			continue
+		}
+		if r.Type == "pam-folder" {
+			folders = append(folders, id)
+		} else {
+			accounts = append(accounts, id)
+		}
+	}
+	return folders, accounts, nil
+}
+
+// AssertAccountAccess counts the actor's folder and account roles together. The product admin is
+// not refused without a role but gets nothing from it; anyone else without one is refused.
+func (p pamSessionPermission) AssertAccountAccess(ctx context.Context, actor *auth.Identity, projectID string, accountID uuid.UUID, folderID *uuid.UUID, action pamsessionservice.Action) error {
+	if actor.AuthMode == auth.AuthModeOAuth {
+		return errutil.NotImplemented("PAM resource permissions for OAuth are not available yet")
+	}
+	project, err := p.projectPermission(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	isAdmin := project.HasRole("admin")
+	holder := accessmodels.Actor{Kind: accessmodels.ActorKind(actor.Actor), ID: actor.ActorID}
+	var grants accessmodels.ActorGrants
+	if folderID != nil {
+		folderGrants, err := p.grants.FindActorGrants(ctx, holder, accessmodels.ResourceScope(actor.OrgID, projectID, "pam-folder", folderID.String()))
+		if err != nil {
+			return err
+		}
+		grants = grants.Merge(folderGrants)
+	}
+	accountGrants, err := p.grants.FindActorGrants(ctx, holder, accessmodels.ResourceScope(actor.OrgID, projectID, "pam-account", accountID.String()))
+	if err != nil {
+		return err
+	}
+	grants = grants.Merge(accountGrants)
+	if !grants.HasMembership() && !isAdmin {
+		return errutil.Forbidden("You are not a member of this pam-account.").WithName("PermissionDenied")
+	}
+	allowed := false
+	holdsAccount := false
+	now := time.Now()
+	for _, membership := range grants.Memberships() {
+		if membership.Scope().ResourceID == accountID.String() {
+			holdsAccount = true
+		}
+		for _, role := range membership.ActiveRoles(now) {
+			slug := role.EffectiveSlug()
+			if _, ok := pamResourceRoleActions[slug]; !ok || role.IsCustom() {
+				return errutil.NotFound("PAM role '%s' not found", slug).WithName("PamRoleInvalid")
+			}
+			if pamRoleAllows(slug, action) {
+				allowed = true
+			}
+		}
+	}
+	if allowed {
+		return nil
+	}
+	if folderID != nil && !isAdmin && grants.HasMembership() && !holdsAccount {
+		return errutil.Forbidden("You are not a member of this pam-account.").WithName("PermissionDenied")
+	}
+	return errutil.PermissionDenied(string(action), "pam-resource", []any{})
+}
+
+// TODO(port): pam-accounts. Replace with its account reads.
+type pamSessionAccounts struct{ conn pgtx.Conn }
+
+func (a pamSessionAccounts) FolderOf(ctx context.Context, accountID uuid.UUID) (*uuid.UUID, error) {
+	var folderID *uuid.UUID
+	err := a.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "folderId" FROM pam_accounts WHERE id = $1`, accountID).Scan(&folderID)
+	if err != nil && err != pgx.ErrNoRows {
+		return nil, errutil.DatabaseErr("Failed to load PAM account").WithErrf("pamSessionAccounts.FolderOf(account=%s): %w", accountID, err)
+	}
+	return folderID, nil
+}
+
+// TODO(port): pam-accounts. Decrypting account credentials, gateway connection details, policy rules
+// and cloud credential minting belong to the accounts unit.
+type pamSessionCredentials struct{}
+
+func (pamSessionCredentials) Resolve(context.Context, pamsessionservice.CredentialsInput) (*pamsessionservice.ResolvedCredentials, error) {
+	return nil, errutil.NotImplemented("Resolving PAM session credentials for a gateway is not available yet")
+}
+
+type pamRecordingKeys struct{ kms *kms.Service }
+
+func (k pamRecordingKeys) Encrypt(ctx context.Context, projectID string, plaintext []byte) ([]byte, error) {
+	pair, err := k.kms.CreateCipherPairWithProjectDataKey(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Encrypt(plaintext)
+}
+
+func (k pamRecordingKeys) Decrypt(ctx context.Context, projectID string, ciphertext []byte) ([]byte, error) {
+	pair, err := k.kms.CreateCipherPairWithProjectDataKey(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Decrypt(ciphertext)
+}
+
+type pamSessionEvents struct{ w *Wiring }
+
+// SessionTerminated is not awaited, so a stalled Redis cannot delay the cancellation that follows.
+func (e pamSessionEvents) SessionTerminated(ctx context.Context, sessionID uuid.UUID) {
+	bus := Resolve[*eventbus.Bus](e.w, ProvidedEventBus)
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		if err := bus.Publish(ctx, eventbus.PamSessionTerminated, map[string]string{"sessionId": sessionID.String()}); err != nil {
+			e.w.Logger.ErrorContext(ctx, "Failed to publish PAM session termination", "sessionId", sessionID, "error", err)
+		}
+	}()
+}
+
+// pamCancellationFlushTimeout bounds how long the cancellation tunnel waits for the gateway to close it.
+const pamCancellationFlushTimeout = 5 * time.Second
+
+type pamSessionGateways struct{ w *Wiring }
+
+// CancelSession opens a tunnel with the cancellation ALPN; the connection itself is the signal.
+func (g pamSessionGateways) CancelSession(ctx context.Context, in pamsessionservice.CancelInput) {
+	connections := Resolve[*gatewayservice.ConnectionService](g.w, GatewayConnectionServiceName)
+	tunnels := Resolve[*tunnel.Client](g.w, GatewayTunnelClientName)
+	logger := g.w.Logger.With("sessionId", in.SessionID, "gatewayId", in.GatewayID)
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		details, err := connections.PAMConnectionDetails(ctx, gatewayservice.PAMTarget{
+			GatewayID: in.GatewayID.String(), SessionID: in.SessionID.String(), AccountType: in.AccountType,
+			Host: "0.0.0.0", Port: 0, ClientSupportsDirect: true,
+			Actor: gatewayservice.PAMActor{Type: string(in.Actor.Kind), ID: in.Actor.ID.String(), Name: in.ActorEmail},
+		})
+		if err != nil || details == nil {
+			logger.ErrorContext(ctx, "Failed to get gateway connection details for PAM session termination", "error", err)
+			return
+		}
+		conn, err := tunnels.Dial(ctx, details.Target(), tunnel.Options{Protocol: tunnel.ProtocolPAMSessionCancellation})
+		if err != nil {
+			logger.ErrorContext(ctx, "PAM session termination signal failed (best-effort)", "error", err)
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetReadDeadline(time.Now().Add(pamCancellationFlushTimeout))
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+}
+
+// TODO(port): user-accounts. Replace with its user reads.
+type pamSessionUsers struct{ conn pgtx.Conn }
+
+func (u pamSessionUsers) Email(ctx context.Context, userID uuid.UUID) (string, error) {
+	var email *string
+	err := u.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, userID).Scan(&email)
+	if err != nil && err != pgx.ErrNoRows {
+		return "", errutil.DatabaseErr("Failed to load user").WithErrf("pamSessionUsers.Email(user=%s): %w", userID, err)
+	}
+	if email == nil {
+		return "", nil
+	}
+	return *email, nil
+}
+
