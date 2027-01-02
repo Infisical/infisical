@@ -21,3 +21,16 @@ func ruleViolation(format string, args ...any) *errutil.Error {
 func stateConflict(format string, args ...any) *errutil.Error {
 	return errutil.Conflict("%s", fmt.Sprintf(format, args...))
 }
+
+// jsLength is a string's length as JavaScript counts it (UTF-16 code units), which is how the TS spec bounds text.
+func jsLength(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}

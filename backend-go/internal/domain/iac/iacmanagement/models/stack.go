@@ -454,7 +454,7 @@ func (s *Stack) LockByUser(userID, reason string, now time.Time) error {
 		return err
 	}
 	trimmed := strings.TrimSpace(reason)
-	if len([]rune(trimmed)) > maxLockReasonLength {
+	if jsLength(trimmed) > maxLockReasonLength {
 		return ruleViolation("Lock reason cannot be longer than %d characters", maxLockReasonLength)
 	}
 	s.setLock(nil, &userID, &trimmed, now)
@@ -588,7 +588,7 @@ func (s *Stack) clearLock() {
 
 func normalizeWorkingDirectory(value string) (string, error) {
 	trimmed := strings.Trim(strings.TrimSpace(value), "/")
-	if len([]rune(trimmed)) > maxWorkingDirectoryLength {
+	if jsLength(trimmed) > maxWorkingDirectoryLength {
 		return "", ruleViolation("Working directory cannot be longer than %d characters", maxWorkingDirectoryLength)
 	}
 	if slices.Contains(strings.Split(trimmed, "/"), "..") {
@@ -611,7 +611,7 @@ func normalizeStackName(value string) (string, error) {
 
 func normalizeStackDescription(value string) (string, error) {
 	description := strings.TrimSpace(value)
-	if len([]rune(description)) > maxStackDescriptionLength {
+	if jsLength(description) > maxStackDescriptionLength {
 		return "", ruleViolation("Stack description cannot be longer than %d characters", maxStackDescriptionLength)
 	}
 	return description, nil
@@ -619,7 +619,7 @@ func normalizeStackDescription(value string) (string, error) {
 
 func normalizeBranch(value *string) (*string, error) {
 	branch := strings.TrimSpace(deref(value))
-	if len([]rune(branch)) > maxBranchLength {
+	if jsLength(branch) > maxBranchLength {
 		return nil, ruleViolation("A branch name cannot be longer than %d characters", maxBranchLength)
 	}
 	if branch == "" {
@@ -673,7 +673,7 @@ func normalizeTriggerPaths(paths []string, workingDir string) ([]string, error) 
 		return nil, ruleViolation("At most %d trigger paths are allowed", maxTriggerPaths)
 	}
 	for _, p := range triggerPaths {
-		if len([]rune(p)) > maxTriggerPathLength {
+		if jsLength(p) > maxTriggerPathLength {
 			return nil, ruleViolation("A trigger path cannot be longer than %d characters", maxTriggerPathLength)
 		}
 	}
