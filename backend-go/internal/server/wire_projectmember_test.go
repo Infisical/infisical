@@ -14,18 +14,29 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	grouphandler "github.com/infisical/api/internal/domain/platform/group/handler"
 	groupservice "github.com/infisical/api/internal/domain/platform/group/service"
 	grouptest "github.com/infisical/api/internal/domain/platform/group/testing"
 	projectmemberhandler "github.com/infisical/api/internal/domain/platform/projectmember/handler"
+	projectmembermodels "github.com/infisical/api/internal/domain/platform/projectmember/models"
 	projectmemberservice "github.com/infisical/api/internal/domain/platform/projectmember/service"
 	projectmembertest "github.com/infisical/api/internal/domain/platform/projectmember/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/permission/casl"
 )
 
 type allowAll struct{}
+
+func (allowAll) GetProjectRules(context.Context, *auth.Identity, string) (*casl.Ability, error) {
+	return casl.NewAbility([]casl.Rule{{Action: casl.StringList{"manage"}, Subject: casl.StringList{"all"}}})
+}
+
+func (allowAll) ResolveMemberRoles(context.Context, *projectmembermodels.Project, []string, bool) ([]casl.RolePermission, access.CustomRoleIDs, error) {
+	return nil, nil, nil
+}
 
 func (allowAll) AssertReadMembers(context.Context, *auth.Identity, string) error { return nil }
 func (allowAll) AssertGroups(context.Context, *auth.Identity, string, groupservice.Action) error {
@@ -46,7 +57,8 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org}
 
 	memberHandler := projectmemberhandler.New(projectmemberservice.New(t.Context(), logger,
-		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}, Usernames: federatedUsernames{members}}))
+		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}, Usernames: federatedUsernames{members},
+			Update: projectmemberservice.UpdateDeps{Permission: allowAll{}}}))
 	groupHandler := grouphandler.New(groupservice.New(t.Context(), logger,
 		&groupservice.Deps{Store: groups, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
 
@@ -221,14 +233,23 @@ func TestProjectMembershipRoutes(t *testing.T) {
 		for _, path := range []string{
 			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
 			"/api/v1/projects/" + projectID + "/memberships/identities/" + uuid.NewString() + "/permissions/audit",
-			"/api/v1/projects/" + projectID + "/identity-memberships",
-			"/api/v2/workspace/" + projectID + "/identity-memberships/" + uuid.NewString(),
 			"/api/v1/additional-privilege/identity/",
 			"/api/v1/additional-privilege/identity",
 			"/api/v1/additional-privilege/identity/some-slug",
 		} {
 			if code, body := get(t, path); code != http.StatusNotImplemented {
 				t.Errorf("%s: %d %s", path, code, body)
+			}
+		}
+	})
+	t.Run("deprecated identity reads are wired on both mounts", func(t *testing.T) {
+		for _, prefix := range []string{"/api/v1/projects/", "/api/v2/workspace/"} {
+			list := prefix + projectID + "/identity-memberships"
+			if code, body := get(t, list); code != http.StatusOK || strings.TrimSpace(body) != `{"identityMemberships":[],"totalCount":0}` {
+				t.Errorf("%s: %d %s", list, code, body)
+			}
+			if code, body := get(t, list+"/"+uuid.NewString()); code != http.StatusNotFound {
+				t.Errorf("%s: %d %s", list, code, body)
 			}
 		}
 	})

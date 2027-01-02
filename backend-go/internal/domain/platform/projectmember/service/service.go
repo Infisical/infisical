@@ -39,6 +39,7 @@ type Deps struct {
 	Update            UpdateDeps
 	Removal           RemovalEffects
 	Invitation        InvitationEffects
+	Identity          IdentityEffects
 }
 
 type Service struct {

@@ -19,6 +19,7 @@ type Fixtures interface {
 	NewProject(orgID uuid.UUID) string
 	NewUser(username string) uuid.UUID
 	NewGhostUser() uuid.UUID
+	NewIdentity(orgID uuid.UUID, name string) uuid.UUID
 	// AddMember makes the user a member of the project with those built-in roles and returns
 	// the membership ID.
 	AddMember(projectID string, userID uuid.UUID, roles ...string) uuid.UUID
@@ -34,6 +35,47 @@ type Fixtures interface {
 
 // RunStoreContract is what every store.Store must do.
 func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
+	t.Run("identity memberships", func(t *testing.T) {
+		ctx := t.Context()
+		org := fx.NewOrg()
+		project := fx.NewProject(org)
+		id := fx.NewIdentity(org, "Deploy Bot")
+		actor := access.Actor{Kind: access.ActorIdentity, ID: id}
+		orgMember, err := access.NewMembership(access.NewMembershipInput{Scope: access.OrgScope(org), Actor: actor, Roles: []access.RoleInput{{Role: "member"}}}, time.Now())
+		require.NoError(t, err)
+		require.NoError(t, s.InsertMembership(ctx, orgMember))
+		active, err := s.IdentityHasOrgAccess(ctx, org, id)
+		require.NoError(t, err)
+		require.True(t, active)
+		identity, err := s.FindIdentity(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, "Deploy Bot", identity.Name)
+		scope := access.ProjectScope(org, project)
+		m, err := access.NewMembership(access.NewMembershipInput{Scope: scope, Actor: actor, Roles: []access.RoleInput{{Role: "viewer"}}}, time.Now())
+		require.NoError(t, err)
+		require.NoError(t, s.InsertMembership(ctx, m))
+		byID, err := s.IdentityMembershipByID(ctx, m.ID())
+		require.NoError(t, err)
+		require.Equal(t, actor, byID.Actor())
+		byActor, err := s.IdentityMember(ctx, scope, id)
+		require.NoError(t, err)
+		require.Equal(t, m.ID(), byActor.ID())
+		require.NoError(t, byActor.ChangeRoles([]access.RoleInput{{Role: "member"}}, nil, time.Now()))
+		_, err = s.SaveMembership(ctx, byActor)
+		require.NoError(t, err)
+		rows, count, err := s.ListIdentityMembers(ctx, org, project, nil, models.IdentityPage{Search: "BOT", Limit: 1})
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+		require.Len(t, rows, 1)
+		require.Equal(t, m.ID(), rows[0].Membership.ID)
+		require.Equal(t, "member", rows[0].Roles[0].Role)
+		require.Empty(t, rows[0].Identity.AuthMethods)
+		require.NoError(t, s.DeleteMembers(ctx, []uuid.UUID{m.ID()}))
+		rows, count, err = s.ListIdentityMembers(ctx, org, project, &id, models.IdentityPage{})
+		require.NoError(t, err)
+		require.Empty(t, rows)
+		require.Zero(t, count)
+	})
 	ctx := t.Context()
 	org := fx.NewOrg()
 	projectID, other := fx.NewProject(org), fx.NewProject(org)

@@ -10,6 +10,9 @@ import (
 func (f *FakeStore) DeleteMembers(_ context.Context, ids []uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for _, id := range ids {
+		delete(f.identityMembers, id)
+	}
 	f.memberships = slices.DeleteFunc(f.memberships, func(member *fakeMembership) bool { return slices.Contains(ids, member.ID) })
 	return nil
 }

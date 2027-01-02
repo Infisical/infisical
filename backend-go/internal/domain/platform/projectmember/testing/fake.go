@@ -37,10 +37,12 @@ type FakeStore struct {
 	projectGroupUsers map[string]map[uuid.UUID]bool
 	// orgMembers records each user's own organization membership and whether it is active;
 	// groupMembers holds the users an active organization group brings in.
-	orgMembers   map[uuid.UUID]map[uuid.UUID]bool
-	orgMemberIDs map[uuid.UUID]map[uuid.UUID]uuid.UUID
-	groupMembers map[uuid.UUID]map[uuid.UUID]bool
-	aliases      []fakeAlias
+	orgMembers      map[uuid.UUID]map[uuid.UUID]bool
+	orgMemberIDs    map[uuid.UUID]map[uuid.UUID]uuid.UUID
+	groupMembers    map[uuid.UUID]map[uuid.UUID]bool
+	aliases         []fakeAlias
+	identities      map[uuid.UUID]models.Identity
+	identityMembers map[uuid.UUID]access.MembershipRecord
 }
 
 type fakeAlias struct {
@@ -76,10 +78,12 @@ func (f *FakeStore) SnapshotMutations() func() {
 	for id, projectKeys := range f.projectKeys {
 		keys[id] = maps.Clone(projectKeys)
 	}
+	identityMembers := maps.Clone(f.identityMembers)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.memberships, f.projectKeys = memberships, keys
+		f.identityMembers = identityMembers
 	}
 }
 

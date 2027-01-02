@@ -91,6 +91,14 @@ func (f *FakeStore) FindProjectMembers(_ context.Context, scope access.Scope, id
 
 func (f *FakeStore) InsertMembership(ctx context.Context, member *access.Membership) error {
 	f.mu.Lock()
+	if member.Actor().Kind == access.ActorIdentity {
+		if f.identityMembers == nil {
+			f.identityMembers = make(map[uuid.UUID]access.MembershipRecord)
+		}
+		f.identityMembers[member.ID()] = member.Record()
+		f.mu.Unlock()
+		return nil
+	}
 	user := f.users[member.Actor().ID]
 	f.memberships = append(f.memberships, &fakeMembership{
 		Membership: models.Membership{ID: member.ID(), ProjectID: member.ProjectID(), CreatedAt: member.CreatedAt(), User: user},

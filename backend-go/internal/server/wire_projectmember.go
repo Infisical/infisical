@@ -9,6 +9,7 @@ import (
 	"github.com/infisical/gocasl"
 
 	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accessservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
 	groupmodels "github.com/infisical/api/internal/domain/platform/group/models"
 	notificationmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	notificationservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
@@ -49,6 +50,9 @@ func init() {
 					runner: pgtx.NewRunner(w.Infra.DB, projectmemberstore.NewRemovalCleanup),
 				},
 				Invitation: projectMemberInvitationEffects{w, projectmemberstore.NewRemovalCleanup(pgtx.PoolConn(w.Infra.DB))},
+				Identity: projectMemberIdentityEffects{
+					w: w, cleanup: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c }),
+				},
 			})
 			Provide(w, "platform/projectmember", svc)
 			handler = projectmemberhandler.New(svc)
@@ -221,6 +225,53 @@ func invalidateProjectMemberRoster(ctx context.Context, w *Wiring, projectID str
 	const folderRosterTTL = 10 * time.Minute
 	if _, err := w.Infra.KeyStore.IncrementSeededWithExpiry(ctx, "project-folder-access-roster-version:"+projectID, time.Now().UnixMilli(), folderRosterTTL); err != nil {
 		w.Logger.WarnContext(ctx, "Failed to invalidate project folder access roster", "projectId", projectID, "error", err)
+	}
+}
+
+type projectMemberIdentityEffects struct {
+	w       *Wiring
+	cleanup pgtx.Runner[pgtx.Conn]
+}
+
+func (e projectMemberIdentityEffects) CleanProjectIdentity(ctx context.Context, tx *pgtx.Tx, removed *access.Membership) error {
+	orgID, projectID, identityID := removed.OrgID(), removed.ProjectID(), removed.Actor().ID
+	if err := (groupAccessEvents{e.w}).Emit(ctx, tx, []accessservice.Event{{
+		ID: uuid.New(), Type: "com.infisical.access-control.membership.removed.v1",
+		Data: map[string]any{"membershipId": removed.ID(), "scope": "project", "orgId": orgID, "projectId": projectID,
+			"resourceType": nil, "resourceId": nil, "actorType": "identity", "actorId": identityID},
+	}}); err != nil {
+		return err
+	}
+	return e.cleanup.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		// TODO(port): access-control — use the resource membership removal service.
+		if _, err := c.Writer().Exec(ctx, `DELETE FROM memberships WHERE scope='resource' AND "scopeOrgId"=$1 AND "scopeProjectId"=$2 AND "actorIdentityId"=$3`, orgID, projectID, identityID); err != nil {
+			return errutil.DatabaseErr("remove identity resource memberships").WithErr(err)
+		}
+		// TODO(port): agent-vault — clear personal values without surviving application grants.
+		var hasPersonalValues bool
+		if err := c.Reader(pgtx.Primary).QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM agent_vault_personal_values v JOIN agent_vault_services s ON s.id=v."serviceId"
+			WHERE s."projectId"=$1 AND v."identityId"=$2)`, projectID, identityID).Scan(&hasPersonalValues); err != nil {
+			return errutil.DatabaseErr("check identity personal values").WithErr(err)
+		}
+		if hasPersonalValues {
+			return errutil.NotImplemented("Agent Vault identity personal value cleanup is not implemented")
+		}
+		// TODO(port): alerting — delegate transactional alert lifecycle cleanup.
+		if _, err := c.Writer().Exec(ctx, `DELETE FROM alerts WHERE "orgId"=$1 AND "projectId"=$2 AND "resourceType"='identity.authentication' AND "resourceId"=$3`, orgID, projectID, identityID.String()); err != nil {
+			return errutil.DatabaseErr("delete project identity alerts").WithErr(err)
+		}
+		return nil
+	})
+}
+
+func (e projectMemberIdentityEffects) RecordProjectIdentityChange(ctx context.Context, actor *auth.Identity, projectID string, identityID uuid.UUID, canonicalDelete bool) {
+	groupIdentityEffects{e.w}.EmitIdentityUsage(ctx, actor.OrgID)
+	invalidateProjectMemberRoster(ctx, e.w, projectID)
+	if canonicalDelete {
+		e.w.Services.Platform.AuditLog.Record(ctx, actor, &auditlog.RecordInput{ProjectID: projectID, Event: auditlog.Event{
+			Type: auditlog.EventTypeDeleteIdentityProjectMembership, Metadata: auditlog.DeleteIdentityProjectMembershipEventMetadata{IdentityID: identityID.String()},
+		}})
 	}
 }
 

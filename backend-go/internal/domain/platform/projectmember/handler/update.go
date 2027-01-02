@@ -58,13 +58,23 @@ type updateRes struct {
 }
 
 func (b updateBody) roleInputs() ([]access.RoleInput, error) {
+	roles, err := b.parseRoles()
+	if err != nil {
+		return nil, err
+	}
+	for _, role := range roles {
+		if !role.IsTemporary {
+			return roles, nil
+		}
+	}
+	return nil, errutil.Invalid("At least one long lived role is required", "roles")
+}
+
+func (b updateBody) parseRoles() ([]access.RoleInput, error) {
 	roles := make([]access.RoleInput, 0, len(b.Roles))
-	permanent := false
 	for i, input := range b.Roles {
 		role := access.RoleInput{Role: input.Role, IsTemporary: input.IsTemporary}
-		if !input.IsTemporary {
-			permanent = true
-		} else {
+		if input.IsTemporary {
 			index := strconv.Itoa(i)
 			if input.TemporaryMode == nil || *input.TemporaryMode != "relative" {
 				return nil, errutil.Invalid("Invalid temporary permission mode", "roles", index, "temporaryMode")
@@ -87,9 +97,6 @@ func (b updateBody) roleInputs() ([]access.RoleInput, error) {
 		}
 		roles = append(roles, role)
 	}
-	if !permanent {
-		return nil, errutil.Invalid("At least one long lived role is required", "roles")
-	}
 	return roles, nil
 }
 
@@ -106,10 +113,14 @@ func (h *Handler) updateRoles(ctx context.Context, projectID, membershipID strin
 	if err != nil {
 		return nil, err
 	}
-	result := &updateRes{Roles: make([]updatedRole, 0, len(inputs))}
+	return updatedMembershipRoles(member, strings.TrimSpace(membershipID)), nil
+}
+
+func updatedMembershipRoles(member *access.Membership, membershipID string) *updateRes {
+	result := &updateRes{Roles: make([]updatedRole, 0, len(member.Roles()))}
 	for _, assignment := range member.Roles() {
 		r := assignment.Record()
-		out := updatedRole{ID: r.ID, Role: r.Role, CustomRoleID: r.CustomRoleID, ProjectMembershipID: strings.TrimSpace(membershipID),
+		out := updatedRole{ID: r.ID, Role: r.Role, CustomRoleID: r.CustomRoleID, ProjectMembershipID: membershipID,
 			IsTemporary: r.IsTemporary, TemporaryAccessStartTime: r.TemporaryAccessStartTime, TemporaryAccessEndTime: r.TemporaryAccessEndTime,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 		if r.IsTemporary {
@@ -117,7 +128,7 @@ func (h *Handler) updateRoles(ctx context.Context, projectID, membershipID strin
 		}
 		result.Roles = append(result.Roles, out)
 	}
-	return result, nil
+	return result
 }
 
 func (h *Handler) registerRoleUpdate(r *route.Router) {

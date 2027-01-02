@@ -19,6 +19,7 @@ type Store interface {
 	Updates
 	Removals
 	Additions
+	Identities
 	ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error)
 	FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error)
 	// FindByUsername is not scoped to an organization: the project alone selects the rows.

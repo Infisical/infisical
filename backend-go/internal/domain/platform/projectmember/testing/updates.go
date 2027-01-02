@@ -81,12 +81,24 @@ func (f *FakeStore) CountAdminHolders(_ context.Context, scope access.Scope, exc
 			count++
 		}
 	}
+	for _, member := range f.identityMembers {
+		if member.Scope == scope && member.IsActive && !slices.Contains(exclude, member.ID) &&
+			slices.ContainsFunc(member.Roles, func(role access.RoleAssignmentRecord) bool {
+				return role.Role == "admin" && (!role.IsTemporary || role.TemporaryAccessEndTime != nil && role.TemporaryAccessEndTime.After(now))
+			}) {
+			count++
+		}
+	}
 	return count, nil
 }
 
 func (f *FakeStore) SaveMembership(_ context.Context, membership *access.Membership) (*access.Membership, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if _, ok := f.identityMembers[membership.ID()]; ok {
+		f.identityMembers[membership.ID()] = membership.Record()
+		return access.RestoreMembership(membership.Record()), nil
+	}
 	for _, existing := range f.memberships {
 		if existing.ID != membership.ID() {
 			continue

@@ -30,6 +30,10 @@ func (f fixtures) insert(sql string, args ...any) string {
 
 func (f fixtures) NewOrg() uuid.UUID { return uuid.MustParse(pgtest.NewOrg(f.t, f.db)) }
 
+func (f fixtures) NewIdentity(orgID uuid.UUID, name string) uuid.UUID {
+	return uuid.MustParse(f.insert(`INSERT INTO identities ("orgId", name) VALUES ($1, $2) RETURNING id::text`, orgID, name))
+}
+
 func (f fixtures) NewProject(orgID uuid.UUID) string {
 	name := "project-" + uuid.NewString()[:8]
 	return f.insert(`INSERT INTO projects (name, slug, "orgId", type) VALUES ($1, $1, $2, 'secret-manager') RETURNING id`, name, orgID)
