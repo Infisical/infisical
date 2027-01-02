@@ -195,6 +195,34 @@ Port the behavior; write the code the way a Go reader expects it.
 - Replacing a value others may change: compare and swap (`UPDATE ... WHERE value = @expected`; no row is a
   conflict). Create-on-first-use: `INSERT ... ON CONFLICT DO NOTHING`, and the loser reads the winner's row.
 
+## Outbound connections (SSRF)
+
+Any address a user or admin configured (webhook URL, app connection host, database or LDAP server, OIDC issuer,
+JWKS URL, ACME directory, log stream endpoint) is untrusted. The TS backend defends each call site by validating
+the URL and then pinning the resolved IP into the client. The Go backend does not validate URLs at call sites at
+all: it connects through `internal/platform/egress`, whose dialer checks the IP **the socket is about to connect
+to**, on every connection. DNS rebinding, redirects, odd IP spellings and libraries that resolve the host
+themselves all end at that same check, so there is no validate-then-connect gap.
+
+- Build one `egress.Policy` per feature in the composition root from the instance settings
+  (`ALLOW_INTERNAL_IP_CONNECTIONS`, the per-feature `*_ALLOW_INTERNAL_IP` flags, development mode) and pass it in
+  `Deps`. `AllowInternal` never comes from request input.
+- HTTP: `policy.HTTPClient(timeout)`. It ignores proxy env vars, refuses `user:pass@` URLs, limits redirects and
+  caps the response body (`egress.ErrResponseTooLarge`).
+- Everything else: give the client `policy.DialContext` (pgx `ConnConfig.DialFunc`, go-ldap `DialWithDialer`,
+  `ssh.NewClientConn` over a dialed conn, redis `Dialer`, gRPC `WithContextDialer`, `tls.Client` over a dialed
+  conn). A vendor SDK gets the policy's `*http.Client`; if an SDK cannot take a client or a dialer, do not use
+  it for user-configured hosts.
+- A connection that goes through an Infisical gateway or relay dials the gateway, not the target, and is exempt:
+  the gateway enforces its own rules.
+- Map `errors.Is(err, egress.ErrBlocked)` to the message the TS backend sends ("Local IPs not allowed as URL")
+  where a client can see it.
+- Domain code must not use `http.Get`, `http.DefaultClient`, `net.Dial` or `tls.Dial`; `forbidigo` enforces it
+  under `internal/domain/`. Fixed first-party or vendor endpoints (the license server, a cloud API at its
+  public hostname) also go through a policy client so there is one rule to remember.
+- Shape checks that are about the API contract, not safety (an Azure Key Vault URL must be
+  `https://<name>.vault.azure.net`), stay as plain validation in the model.
+
 ## Domain package rules
 
 - **models**: see "Domain modeling". No pgx, no HTTP, no JSON tags.
