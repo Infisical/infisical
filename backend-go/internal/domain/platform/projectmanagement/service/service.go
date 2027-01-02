@@ -99,6 +99,7 @@ type Deps struct {
 	Environments       Environments
 	ProjectUsers       ProjectUsers
 	BlindIndex         SecretBlindIndex
+	ServiceTokens      ServiceTokens
 }
 
 type Service struct {

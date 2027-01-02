@@ -69,6 +69,7 @@ func init() {
 				Environments:       projectEnvironments{w.Infra.DB},
 				ProjectUsers:       projectUsers{w.Infra.DB},
 				BlindIndex:         projectBlindIndex{},
+				ServiceTokens:      projectServiceTokens{w.Infra.DB},
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
 				IdentityMembers:    newProjectIdentityMembers(w),

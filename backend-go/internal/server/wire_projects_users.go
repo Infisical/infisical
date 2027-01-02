@@ -108,3 +108,29 @@ func (projectBlindIndex) EnableForProject(context.Context, *auth.Identity, strin
 func (projectBlindIndex) ProjectStatus(context.Context, *auth.Identity, string) (*pmservice.BlindIndexStatus, error) {
 	return nil, errutil.NotImplemented("Secret blind indexing is not supported yet")
 }
+
+// TODO(port): service tokens — serviceTokenDAL.find({ projectId }), read directly until the service
+// token capability is ported.
+type projectServiceTokens struct{ db pg.DB }
+
+func (s projectServiceTokens) ListByProject(ctx context.Context, projectID string) ([]pmservice.ServiceToken, error) {
+	rows, err := s.db.Replica().Query(ctx, `
+		SELECT id, name, scopes, permissions, "lastUsed", "expiresAt", "createdAt", "updatedAt", "createdBy",
+			"projectId", "expiryNotificationSent"
+		FROM service_tokens WHERE "projectId" = $1 ORDER BY "createdAt" DESC`, projectID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find service tokens").WithErrf("projectServiceTokens.ListByProject: %w", err)
+	}
+	tokens, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pmservice.ServiceToken, error) {
+		var t pmservice.ServiceToken
+		var scopes []byte
+		err := r.Scan(&t.ID, &t.Name, &scopes, &t.Permissions, &t.LastUsed, &t.ExpiresAt, &t.CreatedAt, &t.UpdatedAt,
+			&t.CreatedBy, &t.ProjectID, &t.ExpiryNotificationSent)
+		t.Scopes = scopes
+		return t, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find service tokens").WithErrf("projectServiceTokens.ListByProject: %w", err)
+	}
+	return tokens, nil
+}
