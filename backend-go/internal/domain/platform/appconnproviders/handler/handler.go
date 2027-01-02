@@ -37,6 +37,7 @@ func machineAuth() route.AuthSpec {
 // Register mounts every provider's lookup routes; r is rooted at /api/v1/app-connections.
 func (h *Handler) Register(r *route.Router) {
 	for prefix, register := range map[string]func(*route.Router){
+		"/hashicorp-vault":       h.registerHCVault,
 		"/hasura-cloud":          h.registerHasuraCloud,
 		"/heroku":                h.registerHeroku,
 		"/humanitec":             h.registerHumanitec,
