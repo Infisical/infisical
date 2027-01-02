@@ -25,6 +25,7 @@ import { publicKeyToJwk, isJwkKeyAlgorithm } from "@app/lib/crypto/sign/jwk";
 import { getSigningAlgorithmsForKeyAlgorithm, signingService } from "@app/lib/crypto/sign/signing";
 import { AsymmetricKeyAlgorithm } from "@app/lib/crypto/sign/types";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { decryptIntegrationAuths } from "@app/lib/crypto/secret-encryption";
 import { rsaOaepDecrypt, rsaPkcs1Encrypt, rsaSign } from "@app/lib/crypto/rsa";
 import { generateSrpServerKey, generateUserSrpKeys, srpCheckClientProof } from "@app/lib/crypto/srp";
 
@@ -66,6 +67,34 @@ const main = async () => {
       }
     }
   }
+
+  const memberKeys = await crypto.encryption().asymmetric().generateKeyPair();
+  const senderKeys = await crypto.encryption().asymmetric().generateKeyPair();
+  const projectKey = nodeCrypto.randomBytes(16).toString("hex");
+  const sealedProjectKey = crypto.encryption().asymmetric().encrypt(projectKey, memberKeys.publicKey, senderKeys.privateKey);
+  const encryptField = (value: string) =>
+    crypto.encryption().symmetric().encrypt({ plaintext: value, key: projectKey, keySize: SymmetricKeySize.Bits128 });
+  const accessField = encryptField("access-token ✓");
+  const accessIdField = encryptField("AKIAEXAMPLE");
+  const integrationAuthRow = {
+    id: "00000000-0000-4000-8000-000000000001",
+    accessCiphertext: accessField.ciphertext,
+    accessIV: accessField.iv,
+    accessTag: accessField.tag,
+    accessIdCiphertext: accessIdField.ciphertext,
+    accessIdIV: accessIdField.iv,
+    accessIdTag: accessIdField.tag
+  };
+  const latestKey = {
+    encryptedKey: sealedProjectKey.ciphertext,
+    nonce: sealedProjectKey.nonce,
+    sender: { publicKey: senderKeys.publicKey }
+  };
+  const [decryptedIntegrationAuth] = decryptIntegrationAuths(
+    [integrationAuthRow as never],
+    memberKeys.privateKey,
+    latestKey as never
+  );
 
   const base64Key = Buffer.alloc(32, 7).toString("base64");
   const textKey = "0123456789abcdef0123456789abcdef";
@@ -255,6 +284,12 @@ const main = async () => {
       signature: rsaSign(rsaMessage, rsaPrivateDer).toString("base64")
     },
     sign: signVectors,
+    secretEncryption: {
+      privateKey: memberKeys.privateKey,
+      latestKey,
+      row: integrationAuthRow,
+      decrypted: decryptedIntegrationAuth.decrypted
+    },
     base64: {
       isBase64: base64Inputs.flatMap((input) =>
         base64Options.map((options) => ({ input, options, valid: isBase64(input, options) }))
