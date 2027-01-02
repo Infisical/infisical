@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/vercel"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -38,23 +41,55 @@ func setupVercel(t *testing.T) (*fixture.Project, uuid.UUID, *vercel.ControlPlan
 // as {}.
 func newVercelSync(t *testing.T, proj *fixture.Project, conn *fixture.AppConnection) uuid.UUID {
 	t.Helper()
+	res := createVercelSync(t, proj, conn, "sync-"+uuid.NewString()[:8], map[string]any{
+		"scope": "project", "app": vercelProject, "appName": "app", "env": "production", "teamId": "team_harness",
+	})
+	require.NotNilf(t, res.JSON200, "creating a Vercel sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return res.JSON200.SecretSync.Id
+}
+
+func createVercelSync(t *testing.T, proj *fixture.Project, conn *fixture.AppConnection, name string, config map[string]any) *api.CreateVercelSecretSyncResponse {
+	t.Helper()
 	raw, err := json.Marshal(map[string]any{
-		"name":              "sync-" + uuid.NewString()[:8],
+		"name":              name,
 		"projectId":         proj.ID,
 		"connectionId":      conn.ID,
 		"environment":       "dev",
 		"secretPath":        "/",
 		"isAutoSyncEnabled": false,
 		"syncOptions":       map[string]any{"initialSyncBehavior": "overwrite-destination"},
-		"destinationConfig": map[string]any{
-			"scope": "project", "app": vercelProject, "appName": "app", "env": "production", "teamId": "team_harness",
-		},
+		"destinationConfig": config,
 	})
 	require.NoError(t, err)
 	res, err := proj.Tenant().Admin.API.CreateVercelSecretSyncWithBodyWithResponse(t.Context(), "application/json", bytes.NewReader(raw))
 	require.NoError(t, err, "creating a Vercel sync")
-	require.NotNilf(t, res.JSON200, "creating a Vercel sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.SecretSync.Id
+	return res
+}
+
+func TestVercelSecretSync_TeamAccess(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should refuse a team sync without shared variable access and accept a retry after access is granted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := harness.From(t).NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		conn := fixture.NewAppConnection(t, tn, fixture.VercelAPITokenAppConnection)
+		fake := vercel.Open(t, conn.FakenetAdmin(t), conn.Nonce())
+		fake.Fail(t, http.MethodGet, "/v1/env", http.StatusForbidden, fakenet.Times(1))
+		config := map[string]any{"scope": "team", "teamId": "team_harness", "targetEnvironments": []string{"production"}}
+
+		// Action
+		refused := createVercelSync(t, proj, conn, "team-sync", config)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, refused.StatusCode())
+		require.Contains(t, string(refused.Body), "Use Project scope for a project-scoped token")
+		retried := createVercelSync(t, proj, conn, "team-sync", config)
+		require.NotNilf(t, retried.JSON200, "retry returned %d: %s", retried.StatusCode(), apierr.Body(retried.Body))
+		require.Equal(t, 2, fake.Received(t, http.MethodGet, "/v1/env"))
+	})
 }
 
 // syncVercel runs the sync and waits for the status it ends with.

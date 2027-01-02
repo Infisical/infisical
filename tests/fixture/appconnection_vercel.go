@@ -12,7 +12,7 @@ import (
 )
 
 // VercelAPITokenAppConnection is a Vercel App Connection over an API token, the only
-// method Vercel connections have. Creating it calls GET /v2/user on api.vercel.com,
+// method Vercel connections have. Creating it calls GET /v10/projects on api.vercel.com,
 // which the fake answers, so a working connection also proves interception.
 var VercelAPITokenAppConnection = AppConnectionKind{
 	App:    "vercel",

@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,9 +39,9 @@ func (a *Account) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.mux.Serv
 func (a *Account) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 
-	// Creating a Vercel app connection calls this to check the token works, so the fake
-	// answers it by existing rather than because a test registered anything.
+	mux.HandleFunc("GET /v10/projects", a.listProjects)
 	mux.HandleFunc("GET /v2/user", a.user)
+	mux.HandleFunc("GET /v1/env", listSharedEnvs)
 
 	// The project routes a project-scope secret sync uses. Vercel versions each route on
 	// its own, which is why create is v10, deleting by id is v9, and deleting many is v1.
@@ -69,6 +71,34 @@ func (a *Account) user(w http.ResponseWriter, _ *http.Request) {
 	defer a.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]any{"id": "user_harness", "username": a.Username, "email": a.Username + "@vercel.test"},
+	})
+}
+
+func (a *Account) listProjects(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ids := slices.Sorted(maps.Keys(a.Projects))
+	if limit, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && limit > 0 && limit < len(ids) {
+		ids = ids[:limit]
+	}
+	projects := make([]map[string]string, 0, len(ids))
+	for _, id := range ids {
+		projects = append(projects, map[string]string{"id": id, "name": strings.TrimPrefix(id, "prj_"), "accountId": "team_harness"})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"projects":   projects,
+		"pagination": map[string]any{"count": len(projects), "next": nil, "prev": nil},
+	})
+}
+
+func listSharedEnvs(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("teamId") != "team_harness" {
+		writeErr(w, http.StatusNotFound, "not_found", "Team not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"data":       []any{},
+		"pagination": map[string]any{"count": 0, "next": nil, "prev": nil},
 	})
 }
 

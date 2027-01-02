@@ -49,6 +49,32 @@ func create(t *testing.T, ts *httptest.Server, token, key, value, typ string, ta
 		map[string]any{"key": key, "value": value, "type": typ, "target": target})
 }
 
+func TestVercelTokenChecks(t *testing.T) {
+	ts := newServer(t)
+
+	t.Run("lists projects for the requesting token", func(t *testing.T) {
+		status, _ := do(t, ts, http.MethodGet, "scoped-token", envs, nil)
+		require.Equal(t, http.StatusOK, status)
+
+		status, body := do(t, ts, http.MethodGet, "scoped-token", "/v10/projects?limit=1", nil)
+		require.Equal(t, http.StatusOK, status)
+		require.JSONEq(t, `{"projects":[{"id":"prj_app","name":"app","accountId":"team_harness"}],"pagination":{"count":1,"next":null,"prev":null}}`, string(body))
+
+		status, body = do(t, ts, http.MethodGet, "different-token", "/v10/projects?limit=1", nil)
+		require.Equal(t, http.StatusOK, status)
+		require.JSONEq(t, `{"projects":[],"pagination":{"count":0,"next":null,"prev":null}}`, string(body))
+	})
+
+	t.Run("checks access to the requested team's shared variables", func(t *testing.T) {
+		status, body := do(t, ts, http.MethodGet, "scoped-token", "/v1/env?teamId=team_harness", nil)
+		require.Equal(t, http.StatusOK, status)
+		require.JSONEq(t, `{"data":[],"pagination":{"count":0,"next":null,"prev":null}}`, string(body))
+
+		status, _ = do(t, ts, http.MethodGet, "scoped-token", "/v1/env?teamId=team_unknown", nil)
+		require.Equal(t, http.StatusNotFound, status)
+	})
+}
+
 type listed struct {
 	Envs []struct {
 		ID    string `json:"id"`

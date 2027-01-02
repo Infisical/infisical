@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -16,11 +17,14 @@ export class VercelLookups {
       actor
     );
     try {
-      const projects = await new VercelClient(appConnection).listProjects(projectSearch);
-      return projects;
+      return await new VercelClient(appConnection).listProjects(projectSearch);
     } catch (error) {
       logger.error(error, "Failed to establish connection with Vercel");
-      return [];
+      if (error instanceof RuleViolationError) throw error;
+      throw new RuleViolationError({
+        cause: error,
+        message: "Could not load Vercel projects. Try again later."
+      });
     }
   }
 }

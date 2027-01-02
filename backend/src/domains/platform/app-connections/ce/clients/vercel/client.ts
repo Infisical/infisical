@@ -1,8 +1,9 @@
-import { AxiosError } from "axios";
-
 /* eslint-disable no-await-in-loop */
+import { isAxiosError } from "axios";
+
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
+import { causeOf } from "@app/lib/errors/guards";
 import { TVercelBranches } from "@app/services/integration-auth/integration-auth-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -13,9 +14,12 @@ import {
   VercelApp,
   VercelEnvironment,
   VercelOrgWithApps,
+  VercelProject,
   VercelTeam,
   VercelUserResponse
 } from "../../models/providers/vercel/vercel-connection-types";
+
+const VERCEL_MAX_PAGES = 100;
 
 export const vercelConnectionOption = () => {
   return {
@@ -28,11 +32,18 @@ export const vercelConnectionOption = () => {
 interface ApiResponse<T> {
   pagination?: {
     count: number;
-    next: number;
+    next: number | null;
   };
   data: T[];
   [key: string]: unknown;
 }
+
+const isVercelScopeError = (error: unknown) => {
+  const upstreamError = error instanceof RuleViolationError ? causeOf(error) : error;
+  return (
+    isAxiosError(upstreamError) && (upstreamError.response?.status === 403 || upstreamError.response?.status === 404)
+  );
+};
 
 export class VercelClient {
   constructor(private readonly connection: Pick<TVercelConnectionConfig, "credentials">) {}
@@ -45,22 +56,24 @@ export class VercelClient {
     const { credentials: inputCredentials } = this.connection;
 
     try {
-      await request.get(`${IntegrationUrls.VERCEL_API_URL}/v2/user`, {
+      // Project-scoped tokens can list projects without access to user metadata.
+      await request.get(`${IntegrationUrls.VERCEL_API_URL}/v10/projects`, {
+        params: { limit: 1 },
         headers: {
           Authorization: `Bearer ${inputCredentials.apiToken}`
         }
       });
     } catch (error: unknown) {
-      if (error instanceof AxiosError) {
+      if (isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to validate credentials: ${
-            error.response?.data ? JSON.stringify(error.response?.data) : error.message || "Unknown error"
-          }`
+          cause: error,
+          message:
+            "Failed to validate the Vercel API token. Verify that the token is valid, has not expired, and has access to the projects you want to sync."
         });
       }
       throw new RuleViolationError({
-        message: `Unable to validate connection: ${(error as Error).message || "Verify credentials"}`
+        cause: error,
+        message: "Could not validate the Vercel API token. Try again later."
       });
     }
 
@@ -76,77 +89,91 @@ export class VercelClient {
       dataPath: "teams"
     });
 
-    const personalAccountResponse = await request.get<VercelUserResponse>(`${IntegrationUrls.VERCEL_API_URL}/v2/user`, {
-      headers: {
-        Authorization: `Bearer ${apiToken}`,
-        "Accept-Encoding": "application/json"
-      }
-    });
-
-    if (personalAccountResponse?.data?.user) {
-      const { user } = personalAccountResponse.data;
-      teams.push({
-        id: user.id,
-        name: user.name || "Personal Account",
-        slug: user.username || "personal"
+    try {
+      const personalAccountResponse = await request.get<VercelUserResponse>(`${IntegrationUrls.VERCEL_API_URL}/v2/user`, {
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Accept-Encoding": "application/json"
+        }
       });
+
+      if (personalAccountResponse?.data?.user) {
+        const { user } = personalAccountResponse.data;
+        teams.push({
+          id: user.id,
+          name: user.name || "Personal Account",
+          slug: user.username || "personal"
+        });
+      }
+    } catch (error) {
+      if (!isVercelScopeError(error)) throw error;
     }
 
     return teams;
   }
 
   async listProjects(projectSearch?: string): Promise<VercelOrgWithApps[]> {
-    const orgs = await this.listTeams();
+    let orgs: VercelTeam[];
+    try {
+      orgs = await this.listTeams();
+    } catch (error) {
+      if (!isVercelScopeError(error)) throw error;
+      return this.listScopedProjects(projectSearch);
+    }
 
-    const orgsWithApps: VercelOrgWithApps[] = [];
+    if (!orgs.length) return this.listScopedProjects(projectSearch);
 
     const orgPromises = orgs.map(async (org) => {
       try {
         const projects = await this.fetchOrgProjects(org.id, projectSearch);
-
-        const enhancedProjectsPromises = projects.map(async (project) => {
-          try {
-            const [environments, previewBranches] = await Promise.all([
-              this.fetchProjectEnvironments(project.name, org.id),
-              this.fetchPreviewBranches(project.id)
-            ]);
-
-            return {
-              name: project.name,
-              id: project.id,
-              envs: environments,
-              previewBranches
-            };
-          } catch (error) {
-            return {
-              name: project.name,
-              id: project.id,
-              envs: [],
-              previewBranches: []
-            };
-          }
-        });
-
-        const enhancedProjects = await Promise.all(enhancedProjectsPromises);
-
         return {
           ...org,
-          apps: enhancedProjects
+          apps: await Promise.all(projects.map((project) => this.fetchProjectDetails(project, org.id)))
         };
       } catch (error) {
-        return null;
+        if (isVercelScopeError(error)) return null;
+        throw error;
       }
     });
 
     const results = await Promise.all(orgPromises);
+    return results.filter((result) => result !== null);
+  }
 
-    results.forEach((result) => {
-      if (result !== null) {
-        orgsWithApps.push(result);
+  private async listScopedProjects(projectSearch?: string): Promise<VercelOrgWithApps[]> {
+    const projects = await this.fetchOrgProjects(undefined, projectSearch);
+    const orgs = new Map<string, VercelOrgWithApps>();
+
+    projects.forEach((project) => {
+      if (!project.accountId) {
+        throw new RuleViolationError({
+          message: `Vercel did not return the owning account for project '${project.id}' in the response. Try again later.`
+        });
       }
+
+      let org = orgs.get(project.accountId);
+      if (!org) {
+        org = { id: project.accountId, name: project.accountId, slug: project.accountId, apps: [] };
+        orgs.set(project.accountId, org);
+      }
+      org.apps.push(project);
     });
 
-    return orgsWithApps;
+    return Promise.all(
+      Array.from(orgs.values()).map(async (org) => ({
+        ...org,
+        apps: await Promise.all(org.apps.map((project) => this.fetchProjectDetails(project, org.id)))
+      }))
+    );
+  }
+
+  private async fetchProjectDetails(project: VercelApp, teamId: string): Promise<VercelApp> {
+    const [envs, previewBranches] = await Promise.all([
+      this.fetchProjectEnvironments(project.id, teamId),
+      this.fetchPreviewBranches(project.id, teamId)
+    ]);
+
+    return { name: project.name, id: project.id, envs, previewBranches };
   }
 
   private async fetchAllPages<T>({
@@ -162,11 +189,19 @@ export class VercelClient {
   }): Promise<T[]> {
     const allItems: T[] = [];
     let hasMoreItems = true;
+    let pageCount = 0;
     let params: Record<string, string | number> = { limit: 100, ...initialParams };
 
     while (hasMoreItems && (!maxItems || allItems.length < maxItems)) {
+      pageCount += 1;
+      if (pageCount > VERCEL_MAX_PAGES) {
+        throw new RuleViolationError({
+          message: "Vercel returned too many pages of results. Try again later."
+        });
+      }
+
       try {
-        const response = await request.get<ApiResponse<T>>(apiUrl, {
+        const response = await request.get<ApiResponse<T> | T[]>(apiUrl, {
           params,
           headers: {
             Authorization: `Bearer ${this.apiToken}`,
@@ -176,13 +211,15 @@ export class VercelClient {
 
         if (!response?.data) {
           throw new ExternalSystemError({
-            message: `Failed to fetch data from ${apiUrl}: Response was empty or malformed`
+            message: "Vercel returned an empty or invalid response while loading resources. Try again later."
           });
         }
 
         let itemsData: T[];
 
-        if (dataPath && dataPath in response.data) {
+        if (Array.isArray(response.data)) {
+          itemsData = response.data;
+        } else if (dataPath && dataPath in response.data) {
           itemsData = response.data[dataPath] as T[];
         } else {
           itemsData = response.data.data;
@@ -190,21 +227,22 @@ export class VercelClient {
 
         if (!Array.isArray(itemsData)) {
           throw new ExternalSystemError({
-            message: `Failed to fetch data from ${apiUrl}: Expected array but got ${typeof itemsData}`
+            message: "Vercel returned an invalid resource list. Try again later."
           });
         }
 
         allItems.push(...itemsData);
 
-        if (response.data.pagination?.next) {
-          params = { ...params, since: response.data.pagination.next };
+        if (!Array.isArray(response.data) && response.data.pagination?.next) {
+          params = { ...params, until: response.data.pagination.next };
         } else {
           hasMoreItems = false;
         }
       } catch (error) {
-        if (error instanceof AxiosError) {
+        if (isAxiosError(error)) {
           throw new RuleViolationError({
-            message: `Failed to fetch data from ${apiUrl}: ${error.message || "Unknown error"}`
+            cause: error,
+            message: "Failed to load Vercel resources. Verify the API token's permissions and try again."
           });
         }
         throw error;
@@ -214,13 +252,13 @@ export class VercelClient {
     return allItems;
   }
 
-  private async fetchOrgProjects(orgId: string, projectSearch?: string): Promise<VercelApp[]> {
+  private async fetchOrgProjects(orgId: string | undefined, projectSearch?: string): Promise<VercelProject[]> {
     const params: Record<string, string | number> = {
-      teamId: orgId,
+      ...(orgId ? { teamId: orgId } : {}),
       ...(projectSearch ? { search: projectSearch } : {}),
       limit: 10
     };
-    return this.fetchAllPages<VercelApp>({
+    return this.fetchAllPages<VercelProject>({
       apiUrl: `${IntegrationUrls.VERCEL_API_URL}/v10/projects`,
       initialParams: params,
       dataPath: "projects",
@@ -231,7 +269,7 @@ export class VercelClient {
   private async fetchProjectEnvironments(projectId: string, teamId: string): Promise<VercelEnvironment[]> {
     try {
       return await this.fetchAllPages<VercelEnvironment>({
-        apiUrl: `${IntegrationUrls.VERCEL_API_URL}/v10/projects/${projectId}/custom-environments?teamId=${teamId}`,
+        apiUrl: `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${projectId}/custom-environments?teamId=${teamId}`,
         initialParams: {},
         dataPath: "environments"
       });
@@ -240,13 +278,14 @@ export class VercelClient {
     }
   }
 
-  private async fetchPreviewBranches(projectId: string): Promise<string[]> {
+  private async fetchPreviewBranches(projectId: string, teamId: string): Promise<string[]> {
     try {
       const { data } = await request.get<TVercelBranches[]>(
         `${IntegrationUrls.VERCEL_API_URL}/v1/integrations/git-branches`,
         {
           params: {
-            projectId
+            projectId,
+          teamId
           },
           headers: {
             Authorization: `Bearer ${this.apiToken}`,
