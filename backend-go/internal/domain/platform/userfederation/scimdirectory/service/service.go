@@ -42,6 +42,10 @@ type Org struct {
 	UsesOIDC bool
 	// RootOrgID is the org itself for a root org.
 	RootOrgID uuid.UUID
+	// SignsInWithSAMLOrOIDC is false for an org with no active SSO method or only LDAP; SCIM users belong to one of the two.
+	SignsInWithSAMLOrOIDC bool
+	// AuthEnforced means members must sign in through SSO, which lets the identity provider own their email address.
+	AuthEnforced bool
 }
 
 type Organizations interface {
@@ -59,6 +63,7 @@ type Deps struct {
 	Events        Events
 	License       License
 	Groups        GroupWriter
+	Users         UserWriter
 }
 
 type Service struct {
