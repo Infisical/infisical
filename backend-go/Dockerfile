@@ -43,11 +43,14 @@ COPY --from=frontend-builder /app/dist ./internal/platform/webui/dist
 # GOFIPS140=v1.0.0 builds against the FIPS 140-3 validated Go Cryptographic Module (the production-fips target needs it).
 ARG GOFIPS140=off
 RUN GOFIPS140=$GOFIPS140 go build -trimpath -ldflags="-s -w" -o /out/infisical ./cmd/infisical
+# The API-only image never serves the frontend, so its binary leaves the build out.
+RUN GOFIPS140=$GOFIPS140 go build -trimpath -ldflags="-s -w" -tags nofrontend -o /out/infisical-api ./cmd/infisical
 
 FROM debian:trixie-slim AS runtime
 
 # ca-certificates and git serve secret scanning, openssh-client SSH dynamic secrets and certificates,
-# curl the health check, wget the ECS health check, bash scripts/export-assets.sh.
+# smbclient (rpcclient) Windows account rotation, curl the health check, wget the ECS health check,
+# bash scripts/export-assets.sh.
 ARG INFISICAL_CLI_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -56,6 +59,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget \
     git \
     openssh-client \
+    smbclient \
     && curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash \
     && test -n "$INFISICAL_CLI_VERSION" \
     && apt-get update && apt-get install -y --no-install-recommends infisical="$INFISICAL_CLI_VERSION" \
@@ -73,6 +77,13 @@ RUN chown -R non-root-user /etc/ssl/certs \
 ARG INFISICAL_PLATFORM_VERSION
 ENV INFISICAL_PLATFORM_VERSION $INFISICAL_PLATFORM_VERSION
 ENV HOST=0.0.0.0
+# Where a mounted Thales Luna HSM client keeps Chrystoki.conf.
+ENV ChrystokiConfigurationPath=/usr/safenet/lunaclient/
+
+ARG DD_GIT_REPOSITORY_URL
+ENV DD_GIT_REPOSITORY_URL $DD_GIT_REPOSITORY_URL
+ARG DD_GIT_COMMIT_SHA
+ENV DD_GIT_COMMIT_SHA $DD_GIT_COMMIT_SHA
 
 LABEL org.opencontainers.image.title="Infisical"
 LABEL org.opencontainers.image.description="Open-source secret management platform"
@@ -83,13 +94,14 @@ LABEL org.opencontainers.image.vendor="Infisical"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.base.name="debian:trixie-slim"
 LABEL org.opencontainers.image.version="${INFISICAL_PLATFORM_VERSION}"
+LABEL org.opencontainers.image.revision="${DD_GIT_COMMIT_SHA}"
 
 # API only on port 4000 without the frontend, the contract of backend/Dockerfile:
 # docker build -f backend-go/Dockerfile --target backend .
 FROM runtime AS backend
 
 WORKDIR /app
-COPY --from=backend-builder /out/infisical ./infisical
+COPY --from=backend-builder /out/infisical-api ./infisical
 
 ENV PORT 4000
 

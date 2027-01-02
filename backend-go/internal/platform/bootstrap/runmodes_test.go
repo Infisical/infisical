@@ -32,3 +32,10 @@ func TestRunModes_API(t *testing.T) {
 	require.True(t, RunModes{RunModeGeneralWorkers, RunModeAPI}.API())
 	require.False(t, RunModes{RunModeGeneralWorkers}.API())
 }
+
+func TestRunModes_Workers(t *testing.T) {
+	require.False(t, RunModes{RunModeAPI}.Workers())
+	require.True(t, RunModes{RunModeAPI, RunModeGeneralWorkers}.Workers())
+	require.True(t, RunModes{RunModeSecretScanning}.Workers())
+	require.False(t, RunModes{RunModeSecretScanning}.API())
+}

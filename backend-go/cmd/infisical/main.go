@@ -188,13 +188,15 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(ctx)
 
-	// Start queue worker.
-	wg.Go(func() {
-		if err := queueSvc.Start(queue.ServerConfig{Concurrency: 10}); err != nil {
-			logger.ErrorContext(ctx, "queue worker error", slog.Any("error", err))
-			errc <- err
-		}
-	})
+	// An api-only instance enqueues work and leaves consuming it to the worker instances.
+	if runModes.Workers() {
+		wg.Go(func() {
+			if err := queueSvc.Start(queue.ServerConfig{Concurrency: 10}); err != nil {
+				logger.ErrorContext(ctx, "queue worker error", slog.Any("error", err))
+				errc <- err
+			}
+		})
+	}
 
 	if err := welcome(ctx); err != nil {
 		logger.ErrorContext(ctx, "failed to read instance settings", slog.Any("error", err))

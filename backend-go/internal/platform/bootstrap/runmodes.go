@@ -44,3 +44,9 @@ func ParseRunModes(value string) (RunModes, error) {
 
 // API reports whether this process serves the HTTP API and the frontend, and migrates the database.
 func (m RunModes) API() bool { return slices.Contains(m, RunModeAPI) }
+
+// Workers reports whether this process consumes queues. Which queues each worker
+// mode consumes is decided where the handlers are registered.
+func (m RunModes) Workers() bool {
+	return slices.Contains(m, RunModeGeneralWorkers) || slices.Contains(m, RunModeSecretScanning)
+}

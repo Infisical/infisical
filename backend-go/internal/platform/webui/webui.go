@@ -3,17 +3,14 @@
 //
 // The build is copied into dist/ before `go build` (see backend-go/Dockerfile and
 // `make frontend`). A binary built without it still serves /runtime-ui-env.js, and
-// refuses to start in standalone mode.
+// refuses to start in standalone mode. The `nofrontend` build tag leaves the build out
+// of the binary altogether, for the API-only image.
 package webui
 
 import (
-	"embed"
 	"errors"
 	"io/fs"
 )
-
-//go:embed all:dist
-var embedded embed.FS
 
 // ErrNoBuild means the binary was compiled without the frontend build.
 var ErrNoBuild = errors.New("webui: the frontend build is not embedded in this binary (dist/index.html is missing); build with `make build-standalone` or use the image from backend-go/Dockerfile")

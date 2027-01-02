@@ -22,7 +22,7 @@ type Server struct {
 	services *api.Services
 	config   *config.Config
 	logger   *slog.Logger
-	router   chi.Router
+	router   http.Handler
 }
 
 // NewServer creates a new HTTP server with chi routing.
@@ -36,17 +36,22 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		return nil, err
 	}
 
+	handler, err := runModeRoutes(router)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Server{
 		services: services,
 		config:   cfg,
 		logger:   logger,
-		router:   router,
+		router:   handler,
 	}, nil
 }
 
 // Listen starts the HTTP server.
 func (s *Server) Listen(ctx context.Context, addr string, wg *sync.WaitGroup, errc chan error) {
-	var handler http.Handler = s.router
+	handler := s.router
 
 	// Middleware stack (applied in reverse order - last wraps first)
 	// Inner middlewares (closest to handler) first, outer middlewares last

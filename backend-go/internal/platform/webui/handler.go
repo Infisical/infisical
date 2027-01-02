@@ -83,7 +83,7 @@ func Mount(mux chi.Router, opts *Options) error {
 	mux.HandleFunc("/*", func(w http.ResponseWriter, r *http.Request) {
 		isPageRequest := r.Method == http.MethodGet || r.Method == http.MethodHead
 		if !isPageRequest || strings.HasPrefix(r.URL.Path, "/api") {
-			writeNotFound(w, r, opts.RequestID)
+			NotFound(w, r, opts.RequestID)
 			return
 		}
 		page := indexHTML
@@ -165,7 +165,8 @@ func runtimeEnvScript(env RuntimeEnv) ([]byte, error) {
 	return []byte(js), nil
 }
 
-func writeNotFound(w http.ResponseWriter, r *http.Request, requestID func(context.Context) string) {
+// NotFound writes the body the TS error handler sends for a route that does not exist.
+func NotFound(w http.ResponseWriter, r *http.Request, requestID func(context.Context) string) {
 	body := struct {
 		ReqID            string `json:"reqId"`
 		StatusCode       int    `json:"statusCode"`
