@@ -11,10 +11,12 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra/target"
+	"github.com/Infisical/infisical/tests/internal/id"
 )
 
 // pamAWSKey is the instance's own AWS credential, which assumes the role an AWS IAM account names.
-const pamAWSKey = "AKIAPAMHARNESSCALLER"
+// It is a nonce so the event stream, which keeps only this binary's credentials, carries what it asks STS for.
+var pamAWSKey = id.Nonce()
 
 var kinds = []pam.Kind{pam.MySQL, pam.CockroachDB, pam.MongoDB, pam.Redis, pam.ClickHouse, pam.SSH, pam.MSSQL, pam.Oracle}
 

@@ -2,6 +2,7 @@ package aws
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -97,8 +98,20 @@ func (a *STSAccount) assumeRole(c call) (any, *apiError) {
 		duration = d
 	}
 
+	sourceIdentity, tags := c.form.Get("SourceIdentity"), map[string]string{}
+	for i := 1; c.form.Has(fmt.Sprintf("Tags.member.%d.Key", i)); i++ {
+		tags[c.form.Get(fmt.Sprintf("Tags.member.%d.Key", i))] = c.form.Get(fmt.Sprintf("Tags.member.%d.Value", i))
+	}
+	var extraActions []string
+	if sourceIdentity != "" {
+		extraActions = append(extraActions, "sts:SetSourceIdentity")
+	}
+	if len(tags) > 0 {
+		extraActions = append(extraActions, "sts:TagSession")
+	}
+
 	role, ok := lookupRole(arn)
-	if !ok || !role.trusts(c.account(), externalID) {
+	if !ok || !role.trusts(c.account(), externalID, extraActions...) {
 		return nil, errf(http.StatusForbidden, "AccessDenied",
 			"User: arn:aws:iam::%s:user/infisical is not authorized to perform: sts:AssumeRole on resource: %s", c.account(), arn)
 	}
@@ -106,7 +119,9 @@ func (a *STSAccount) assumeRole(c call) (any, *apiError) {
 	user := "assumed-role/" + role.RoleName + "/" + session
 	expires := now().Add(time.Duration(duration) * time.Second)
 	id, secret, token := issueSessionKey(role.Owner, user, expires)
-	a.events.Publish(RoleAssumed{RoleArn: arn, ExternalID: externalID})
+	a.events.Publish(RoleAssumed{
+		RoleArn: arn, ExternalID: externalID, RoleSessionName: session, SourceIdentity: sourceIdentity, Tags: tags,
+	})
 	return struct {
 		Credentials     xmlCredentials     `xml:"Credentials"`
 		AssumedRoleUser xmlAssumedRoleUser `xml:"AssumedRoleUser"`

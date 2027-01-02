@@ -27,12 +27,13 @@ func RoleArn(accountKey, name string) string {
 }
 
 // TrustPolicy lets one account assume a role, and only with the given external ID
-// when it is not empty, as a customer's trust policy for a third party does.
-func TrustPolicy(trustedAccountID, externalID string) string {
+// when it is not empty, as a customer's trust policy for a third party does. Extra
+// actions, such as sts:SetSourceIdentity, are allowed beside sts:AssumeRole.
+func TrustPolicy(trustedAccountID, externalID string, extraActions ...string) string {
 	stmt := map[string]any{
 		"Effect":    "Allow",
 		"Principal": map[string]any{"AWS": "arn:aws:iam::" + trustedAccountID + ":root"},
-		"Action":    "sts:AssumeRole",
+		"Action":    append([]string{"sts:AssumeRole"}, extraActions...),
 	}
 	if externalID != "" {
 		stmt["Condition"] = map[string]any{"StringEquals": map[string]any{"sts:ExternalId": externalID}}
@@ -108,27 +109,33 @@ func (s *statementList) UnmarshalJSON(b []byte) error {
 // statements with an AWS account principal and a StringEquals on sts:ExternalId.
 // Anything else fails closed. On AWS an explicit Deny overrides every Allow, and denies
 // are not evaluated here, so a policy holding any statement but an Allow refuses everyone.
-func (r Role) trusts(callerAccount, externalID string) bool {
+// A request that sets a source identity or session tags needs those actions allowed too,
+// as on AWS, where one missing refuses the whole AssumeRole.
+func (r Role) trusts(callerAccount, externalID string, actions ...string) bool {
 	var doc struct{ Statement statementList }
 	if err := json.Unmarshal([]byte(r.AssumeRolePolicyDocument), &doc); err != nil {
 		return false
 	}
-	allowed := false
+	allowed := map[string]bool{}
 	for _, s := range doc.Statement {
 		if s.Effect != "Allow" {
 			return false
-		}
-		if allowed || !slices.Contains(s.Action, "sts:AssumeRole") {
-			continue
 		}
 		if !slices.ContainsFunc(s.Principal.AWS, func(p string) bool {
 			return p == callerAccount || p == "arn:aws:iam::"+callerAccount+":root"
 		}) {
 			continue
 		}
-		allowed = conditionsHold(s.Condition, externalID)
+		if !conditionsHold(s.Condition, externalID) {
+			continue
+		}
+		for _, action := range s.Action {
+			allowed[action] = true
+		}
 	}
-	return allowed
+	return !slices.ContainsFunc(append([]string{"sts:AssumeRole"}, actions...), func(action string) bool {
+		return !allowed[action]
+	})
 }
 
 func conditionsHold(cond map[string]map[string]stringList, externalID string) bool {

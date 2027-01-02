@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: PAM AWS IAM roles need two more trust policy actions
+description: Infisical now sets a source identity and session tags when it assumes the role of a PAM AWS IAM account, so AWS CloudTrail shows who opened each session. AWS refuses the role assumption unless the role's trust policy allows sts:SetSourceIdentity and sts:TagSession, so sessions and health checks for existing AWS IAM accounts fail until it does.
+action: Before upgrading, add sts:SetSourceIdentity and sts:TagSession beside sts:AssumeRole in the trust policy of every IAM role a PAM AWS IAM account uses, and allow both actions in the IAM policy of the AWS credentials your instance runs with. If people assume other roles from a session, add sts:SetSourceIdentity to the trust policies of those roles too.

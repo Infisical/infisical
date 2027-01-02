@@ -984,7 +984,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
       roleArn: {
         label: "Role ARN",
         tooltip:
-          "The ARN of the IAM role Infisical assumes when accessing this account. Its trust policy must allow Infisical using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
+          "The ARN of the IAM role Infisical assumes when accessing this account. Its trust policy must allow Infisical to assume the role, set the source identity and tag the session, using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
       }
     }
   },
