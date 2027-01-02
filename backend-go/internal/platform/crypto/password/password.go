@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -95,7 +96,7 @@ func HashFIPS(password string, costFactor int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fipsPrefix + strconv.Itoa(costFactor) + "$" + b64.Encode(append(salt, derived...)), nil
+	return fipsPrefix + strconv.Itoa(costFactor) + "$" + b64.Encode(slices.Concat(salt, derived)), nil
 }
 
 func CompareFIPS(password, hash string) bool {

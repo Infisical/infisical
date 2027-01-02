@@ -15,6 +15,7 @@
 package kem
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -24,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/infisical/api/internal/platform/crypto/pqcopenssl"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -173,7 +175,7 @@ func (s *Service) ValidatePrivateKey(ctx context.Context, privateKey []byte) err
 
 	if parsed.embeddedPublicKey != nil {
 		derived, ok := rawPublicKeyFromSPKI(derivedSPKI)
-		if !ok || string(derived) != string(parsed.embeddedPublicKey) {
+		if !ok || !bytes.Equal(derived, parsed.embeddedPublicKey) {
 			return &PrivateKeyInvalidError{Message: "Invalid private key material. The embedded ML-KEM public key does not match the private key."}
 		}
 	}
@@ -234,7 +236,7 @@ func (s *Service) WrapKey(ctx context.Context, publicKey, plaintext []byte) ([]b
 	}
 
 	header := []byte{wrapVersion, s.params.wrapAlgorithmID}
-	associatedData := append(header[:2:2], encapsulated.Ciphertext...)
+	associatedData := slices.Concat(header, encapsulated.Ciphertext)
 	iv := make([]byte, wrapIVBytes)
 	// crypto/rand.Read never returns an error; it aborts the process if the OS source fails.
 	_, _ = rand.Read(iv)

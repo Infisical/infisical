@@ -27,7 +27,7 @@ var (
 	multiplierK = hashToInt(padToGroup(modulusN), padToGroup(generatorG))
 )
 
-var ErrInvalidClientPublicKey = errors.New("Invalid A value, abort")
+var ErrInvalidClientPublicKey = errors.New("Invalid A value, abort") //nolint:staticcheck // message matches the TS backend
 
 // ServerKey is the server's ephemeral key pair for one login attempt.
 type ServerKey struct {

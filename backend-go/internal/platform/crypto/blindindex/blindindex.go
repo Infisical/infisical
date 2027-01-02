@@ -68,13 +68,13 @@ type LegacySecretNameInput struct {
 
 // LegacySecretName is the base64 Argon2id hash of a secret name under the
 // project's encrypted salt, the index of pre-V2 secrets.
-func LegacySecretName(in LegacySecretNameInput) (string, error) {
+func LegacySecretName(in LegacySecretNameInput) (string, error) { //nolint:gocritic // plain input struct, copied once per call
 	hasKey := false
 	for _, candidate := range in.Candidates {
 		hasKey = hasKey || candidate.RootEncryptionKey != "" || candidate.EncryptionKey != ""
 	}
 	if !hasKey {
-		return "", errors.New("Missing secret blind index key")
+		return "", errors.New("Missing secret blind index key") //nolint:staticcheck // message matches the TS backend
 	}
 
 	var (
@@ -95,9 +95,9 @@ func LegacySecretName(in LegacySecretNameInput) (string, error) {
 	}
 	if !decrypted {
 		if lastErr != nil {
-			return "", errors.New("No configured encryption key decrypts this secret blind index")
+			return "", errors.New("No configured encryption key decrypts this secret blind index") //nolint:staticcheck // message matches the TS backend
 		}
-		return "", errors.New("Missing secret blind index key")
+		return "", errors.New("Missing secret blind index key") //nolint:staticcheck // message matches the TS backend
 	}
 
 	hash := kdf.Argon2id32([]byte(in.SecretName), b64.DecodeLenient(salt))
@@ -106,7 +106,7 @@ func LegacySecretName(in LegacySecretNameInput) (string, error) {
 
 // decryptSalt returns "" with no error when the candidate has no key matching
 // the row's encoding, so the next candidate is tried.
-func decryptSalt(in LegacySecretNameInput, keys rootkey.Keys) (string, error) {
+func decryptSalt(in LegacySecretNameInput, keys rootkey.Keys) (string, error) { //nolint:gocritic // plain input struct, copied once per call
 	if keys.RootEncryptionKey != "" && in.KeyEncoding == rootkey.EncodingBase64 {
 		return symmetric.DecryptWithBase64Key(in.Salt, keys.RootEncryptionKey)
 	}

@@ -98,10 +98,10 @@ func TestErrors(t *testing.T) {
 		t.Fatal("verifying with a malformed key must be an error, not a false")
 	}
 
-	cancelled, cancel := context.WithCancel(ctx)
+	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := GenerateKey(cancelled, "ML-DSA-44"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled context: %v", err)
+	if _, err := GenerateKey(canceled, "ML-DSA-44"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled context: %v", err)
 	}
 }
 

@@ -252,7 +252,7 @@ func (s *Service) Verify(ctx context.Context, data, signature, publicKey []byte,
 		}
 		key, err := x509.ParsePKIXPublicKey(publicKey)
 		if err != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // a key or algorithm that cannot be read makes the signature invalid, not the call
 		}
 		edKey, ok := key.(ed25519.PublicKey)
 		return ok && ed25519.Verify(edKey, data, signature), nil
@@ -260,7 +260,7 @@ func (s *Service) Verify(ctx context.Context, data, signature, publicKey []byte,
 
 	params, err := schemeFor(signingAlgorithm)
 	if err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // a key or algorithm that cannot be read makes the signature invalid, not the call
 	}
 	if isDigest && params.pss {
 		return false, errutil.BadRequest("RSA PSS does not support digested input")
@@ -268,7 +268,7 @@ func (s *Service) Verify(ctx context.Context, data, signature, publicKey []byte,
 
 	key, err := x509.ParsePKIXPublicKey(publicKey)
 	if err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // a key or algorithm that cannot be read makes the signature invalid, not the call
 	}
 
 	digest := data

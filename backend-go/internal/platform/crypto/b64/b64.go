@@ -77,7 +77,7 @@ func DecodeLenient(s string) []byte {
 	}
 
 	out := make([]byte, base64.RawStdEncoding.DecodedLen(len(sextets)))
-	n, _ := base64.RawStdEncoding.Decode(out, sextets)
+	n, _ := base64.RawStdEncoding.Decode(out, sextets) //nolint:errcheck // sextets was filtered to the alphabet above, so Decode cannot fail
 	return out[:n]
 }
 

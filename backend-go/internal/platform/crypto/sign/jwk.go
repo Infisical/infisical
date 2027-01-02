@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"fmt"
 	"math/big"
 
 	"github.com/infisical/api/internal/platform/errutil"
@@ -54,12 +55,17 @@ func PublicJWKParams(publicKey []byte) (PublicJWK, error) {
 	case *rsa.PublicKey:
 		return PublicJWK{KeyType: "RSA", N: b64url(k.N.Bytes()), E: b64url(big.NewInt(int64(k.E)).Bytes())}, nil
 	case *ecdsa.PublicKey:
-		size := (k.Curve.Params().BitSize + 7) / 8
+		// 0x04 || X || Y, both coordinates padded to the field size.
+		point, err := k.Bytes()
+		if err != nil {
+			return PublicJWK{}, fmt.Errorf("encoding EC public key: %w", err)
+		}
+		size := (len(point) - 1) / 2
 		return PublicJWK{
 			KeyType: "EC",
 			Curve:   k.Curve.Params().Name,
-			X:       b64url(k.X.FillBytes(make([]byte, size))),
-			Y:       b64url(k.Y.FillBytes(make([]byte, size))),
+			X:       b64url(point[1 : 1+size]),
+			Y:       b64url(point[1+size:]),
 		}, nil
 	case ed25519.PublicKey:
 		return PublicJWK{KeyType: "OKP", Curve: "Ed25519", X: b64url(k)}, nil

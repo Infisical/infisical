@@ -181,12 +181,12 @@ func TestCompositeVerify_RejectsRSA2048Half(t *testing.T) {
 	c := vector.combination
 
 	rsa2048, _ := rsa.GenerateKey(rand.Reader, 2048)
-	real, err := c.NewSoftwareSigner(vector.privateKey)
+	software, err := c.NewSoftwareSigner(vector.privateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 	signature, err := c.Sign(ctx, message, stubSigner{
-		mldsa: real.SignMLDSA,
+		mldsa: software.SignMLDSA,
 		classical: func(_ context.Context, m []byte) ([]byte, error) {
 			sum := sha256.Sum256(m)
 			return rsa.SignPSS(rand.Reader, rsa2048, crypto.SHA256, sum[:], &rsa.PSSOptions{SaltLength: 32})
@@ -206,7 +206,7 @@ func TestCompositeSign_RefusesEmptyComponent(t *testing.T) {
 	ctx := context.Background()
 	message, vectors := loadRFCVectors(t)
 	vector := vectors["MLDSA65-ECDSA-P256-SHA512"]
-	real, err := vector.combination.NewSoftwareSigner(vector.privateKey)
+	software, err := vector.combination.NewSoftwareSigner(vector.privateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,10 +214,10 @@ func TestCompositeSign_RefusesEmptyComponent(t *testing.T) {
 
 	_, err = vector.combination.Sign(ctx, message, stubSigner{
 		mldsa:     func(ctx context.Context, m []byte, _ string) ([]byte, error) { return empty(ctx, m) },
-		classical: real.SignClassical,
+		classical: software.SignClassical,
 	})
 	assertErrorContains(t, "empty ML-DSA half", err, "ML-DSA signature of 0 bytes")
-	_, err = vector.combination.Sign(ctx, message, stubSigner{mldsa: real.SignMLDSA, classical: empty})
+	_, err = vector.combination.Sign(ctx, message, stubSigner{mldsa: software.SignMLDSA, classical: empty})
 	assertErrorContains(t, "empty classical half", err, "classical signature of 0 bytes")
 }
 

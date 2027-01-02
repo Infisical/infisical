@@ -105,7 +105,7 @@ type EncryptionKeys struct {
 }
 
 // PrivateKey decrypts the user's private key with their password.
-func PrivateKey(password string, user EncryptionKeys) (string, error) {
+func PrivateKey(password string, user EncryptionKeys) (string, error) { //nolint:gocritic // a row of strings, copied once per login
 	privateKey := symmetric.Encrypted{Ciphertext: user.EncryptedPrivateKey, IV: user.IV, Tag: user.Tag}
 
 	if user.EncryptionVersion == EncryptionV1 {

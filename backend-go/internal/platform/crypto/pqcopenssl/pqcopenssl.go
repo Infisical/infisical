@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -108,7 +109,7 @@ func withTempDir[T any](ctx context.Context, fn func(ctx context.Context, dir st
 		if err != nil {
 			return zero, fmt.Errorf("creating PQC temp dir: %w", err)
 		}
-		defer func() { _ = os.RemoveAll(dir) }()
+		defer func() { _ = os.RemoveAll(dir) }() //nolint:errcheck // best effort: the directory holds nothing once the call returns
 		return fn(ctx, dir)
 	})
 }
@@ -208,8 +209,11 @@ func Sign(ctx context.Context, privateDER, data []byte, contextString string) ([
 		if err := writeFiles(dir, map[string][]byte{"key.der": privateDER, "data.bin": data}); err != nil {
 			return nil, err
 		}
-		args := []string{"pkeyutl", "-sign", "-inkey", filepath.Join(dir, "key.der"), "-keyform", "DER", "-in", filepath.Join(dir, "data.bin")}
-		return runOrFail(ctx, nil, append(args, contextArgs(contextString)...)...)
+		args := slices.Concat(
+			[]string{"pkeyutl", "-sign", "-inkey", filepath.Join(dir, "key.der"), "-keyform", "DER", "-in", filepath.Join(dir, "data.bin")},
+			contextArgs(contextString),
+		)
+		return runOrFail(ctx, nil, args...)
 	})
 }
 

@@ -117,7 +117,7 @@ func decodeSecret(secret string) ([]byte, error) {
 	return decoded, nil
 }
 
-func (a Authenticator) newHash() (func() hash.Hash, int, error) {
+func (a Authenticator) newHash() (newHash func() hash.Hash, digestSize int, err error) {
 	switch a.Algorithm {
 	case SHA1:
 		return sha1.New, 20, nil
@@ -169,7 +169,7 @@ func (a Authenticator) tokenAt(key []byte, newHash func() hash.Hash, at time.Tim
 	return token
 }
 
-func (a Authenticator) prepare(secret string) ([]byte, func() hash.Hash, error) {
+func (a Authenticator) prepare(secret string) (key []byte, newHash func() hash.Hash, err error) {
 	if a.Digits < 1 || a.Digits > 9 || a.Step < time.Second {
 		return nil, nil, fmt.Errorf("unsupported TOTP parameters: %d digits, %s step", a.Digits, a.Step)
 	}

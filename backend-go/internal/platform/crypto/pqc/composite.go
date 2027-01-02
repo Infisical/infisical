@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/infisical/api/internal/platform/crypto/pqcopenssl"
 )
@@ -112,7 +113,10 @@ var ed25519SmallOrderPoints = func() map[string]bool {
 		"edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
 		"eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
 	} {
-		raw, _ := hex.DecodeString(point)
+		raw, err := hex.DecodeString(point)
+		if err != nil {
+			panic(err)
+		}
 		points[string(raw)] = true
 		raw[31] ^= 0x80
 		points[string(raw)] = true
@@ -159,9 +163,12 @@ func (a ClassicalAlgorithm) generate() (crypto.Signer, error) {
 func (a ClassicalAlgorithm) exportPrivateKey(key crypto.Signer) ([]byte, error) {
 	switch k := key.(type) {
 	case *ecdsa.PrivateKey:
-		curve, oid, _, _ := a.curve()
-		size := (curve.Params().BitSize + 7) / 8
-		return asn1.Marshal(sec1PrivateKey{Version: 1, PrivateKey: k.D.FillBytes(make([]byte, size)), Curve: oid})
+		_, oid, _, _ := a.curve()
+		scalar, err := k.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("encoding EC private key: %w", err)
+		}
+		return asn1.Marshal(sec1PrivateKey{Version: 1, PrivateKey: scalar, Curve: oid})
 	case *rsa.PrivateKey:
 		return x509.MarshalPKCS1PrivateKey(k), nil
 	case ed25519.PrivateKey:
@@ -310,7 +317,7 @@ func digest(hash crypto.Hash, data []byte) []byte {
 	}
 }
 
-func (c Combination) messageRepresentative(message []byte) []byte {
+func (c *Combination) messageRepresentative(message []byte) []byte {
 	out := make([]byte, 0, len(messagePrefix)+len(c.Label)+1+c.PreHash.Size())
 	out = append(out, messagePrefix...)
 	out = append(out, c.Label...)
@@ -318,12 +325,12 @@ func (c Combination) messageRepresentative(message []byte) []byte {
 	return append(out, digest(c.PreHash, message)...)
 }
 
-func (c Combination) mldsaSeedPKCS8(seed []byte) ([]byte, error) {
+func (c *Combination) mldsaSeedPKCS8(seed []byte) ([]byte, error) {
 	// [0] IMPLICIT OCTET STRING: the seed-only private key form of RFC 9881.
 	return EncodePKCS8(c.MLDSA.OID, append([]byte{0x80, mldsaSeedLength}, seed...))
 }
 
-func (c Combination) mldsaPublicKey(ctx context.Context, seed []byte) ([]byte, error) {
+func (c *Combination) mldsaPublicKey(ctx context.Context, seed []byte) ([]byte, error) {
 	pkcs8, err := c.mldsaSeedPKCS8(seed)
 	if err != nil {
 		return nil, err
@@ -343,7 +350,7 @@ type ComponentSigner interface {
 }
 
 // Sign produces a composite signature over message.
-func (c Combination) Sign(ctx context.Context, message []byte, signer ComponentSigner) ([]byte, error) {
+func (c *Combination) Sign(ctx context.Context, message []byte, signer ComponentSigner) ([]byte, error) {
 	representative := c.messageRepresentative(message)
 	mldsaSignature, err := signer.SignMLDSA(ctx, representative, c.Label)
 	if err != nil {
@@ -354,8 +361,8 @@ func (c Combination) Sign(ctx context.Context, message []byte, signer ComponentS
 		return nil, err
 	}
 	if len(mldsaSignature) != c.MLDSA.SignatureLength || len(classicalSignature) == 0 {
-		return nil, fmt.Errorf(
-			"Composite %s signing returned an ML-DSA signature of %d bytes (expected %d) and a classical signature of %d bytes", //nolint:staticcheck // message matches the TS backend
+		return nil, fmt.Errorf( //nolint:staticcheck // message matches the TS backend
+			"Composite %s signing returned an ML-DSA signature of %d bytes (expected %d) and a classical signature of %d bytes",
 			c.Label, len(mldsaSignature), c.MLDSA.SignatureLength, len(classicalSignature),
 		)
 	}
@@ -377,7 +384,7 @@ func (s *softwareSigner) SignClassical(_ context.Context, representative []byte)
 }
 
 // NewSoftwareSigner signs with a raw composite private key held in memory.
-func (c Combination) NewSoftwareSigner(rawPrivateKey []byte) (ComponentSigner, error) {
+func (c *Combination) NewSoftwareSigner(rawPrivateKey []byte) (ComponentSigner, error) {
 	if len(rawPrivateKey) < mldsaSeedLength {
 		return nil, fmt.Errorf("The composite private key is too short for %s", c.Algorithm) //nolint:staticcheck // message matches the TS backend
 	}
@@ -389,13 +396,13 @@ func (c Combination) NewSoftwareSigner(rawPrivateKey []byte) (ComponentSigner, e
 	if err != nil {
 		return nil, err
 	}
-	return &softwareSigner{combination: c, mldsaPKCS8: mldsaPKCS8, classical: classical}, nil
+	return &softwareSigner{combination: *c, mldsaPKCS8: mldsaPKCS8, classical: classical}, nil
 }
 
 // Verify reports whether signature is a valid composite signature. A
 // malformed key or signature is not valid; an error means the ML-DSA check
 // could not be run.
-func (c Combination) Verify(ctx context.Context, rawPublicKey, message, signature []byte) (bool, error) {
+func (c *Combination) Verify(ctx context.Context, rawPublicKey, message, signature []byte) (bool, error) {
 	publicKeyLength, signatureLength := c.MLDSA.PublicKeyLength, c.MLDSA.SignatureLength
 	if len(rawPublicKey) <= publicKeyLength || len(signature) <= signatureLength {
 		return false, nil
@@ -404,7 +411,7 @@ func (c Combination) Verify(ctx context.Context, rawPublicKey, message, signatur
 	representative := c.messageRepresentative(message)
 	classicalKey, err := c.Classical.importPublicKey(rawPublicKey[publicKeyLength:])
 	if err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // a key that cannot be read makes the signature invalid, not the call
 	}
 	if !c.Classical.verify(classicalKey, representative, signature[signatureLength:]) {
 		return false, nil
@@ -423,7 +430,7 @@ type KeyPair struct {
 	RawPrivateKey []byte
 }
 
-func (c Combination) GenerateKeyPair(ctx context.Context) (KeyPair, error) {
+func (c *Combination) GenerateKeyPair(ctx context.Context) (KeyPair, error) {
 	seed := make([]byte, mldsaSeedLength)
 	// crypto/rand.Read never returns an error; it aborts the process if the OS source fails.
 	_, _ = rand.Read(seed)
@@ -446,12 +453,12 @@ func (c Combination) GenerateKeyPair(ctx context.Context) (KeyPair, error) {
 	}
 	return KeyPair{
 		RawPublicKey:  append(mldsaPublic, classicalPublic...),
-		RawPrivateKey: append(seed, classicalPrivate...),
+		RawPrivateKey: slices.Concat(seed, classicalPrivate),
 	}, nil
 }
 
 // DerivePublicKey returns the raw composite public key of a raw private key.
-func (c Combination) DerivePublicKey(ctx context.Context, rawPrivateKey []byte) ([]byte, error) {
+func (c *Combination) DerivePublicKey(ctx context.Context, rawPrivateKey []byte) ([]byte, error) {
 	if len(rawPrivateKey) < mldsaSeedLength {
 		return nil, fmt.Errorf("The composite private key is too short for %s", c.Algorithm) //nolint:staticcheck // message matches the TS backend
 	}
@@ -471,7 +478,7 @@ func (c Combination) DerivePublicKey(ctx context.Context, rawPrivateKey []byte) 
 }
 
 // BuildPublicKeySPKI joins the SPKIs of the two halves into a composite SPKI.
-func (c Combination) BuildPublicKeySPKI(mldsaSPKI, classicalSPKI []byte) ([]byte, error) {
+func (c *Combination) BuildPublicKeySPKI(mldsaSPKI, classicalSPKI []byte) ([]byte, error) {
 	mldsaPublic, err := RawKeyFromSPKI(mldsaSPKI)
 	if err != nil {
 		return nil, fmt.Errorf("parsing ML-DSA public key: %w", err)
@@ -490,7 +497,7 @@ type SplitPublicKey struct {
 	ClassicalSPKI  []byte
 }
 
-func (c Combination) SplitPublicKeySPKI(publicKeySPKI []byte) (SplitPublicKey, error) {
+func (c *Combination) SplitPublicKeySPKI(publicKeySPKI []byte) (SplitPublicKey, error) {
 	raw, err := RawKeyFromSPKI(publicKeySPKI)
 	if err != nil {
 		return SplitPublicKey{}, fmt.Errorf("parsing composite public key: %w", err)
@@ -527,7 +534,7 @@ func CombinationForSPKI(publicKeySPKI []byte) (Combination, bool) {
 // ImportPrivateKey reads a PKCS#8 composite private key. It returns
 // (nil, nil) when the key is well formed but belongs to another algorithm,
 // so callers can try the next candidate.
-func (c Combination) ImportPrivateKey(privateKeyPKCS8 []byte) (ComponentSigner, error) {
+func (c *Combination) ImportPrivateKey(privateKeyPKCS8 []byte) (ComponentSigner, error) {
 	var info privateKeyInfo
 	rest, err := asn1.Unmarshal(privateKeyPKCS8, &info)
 	if err != nil {
@@ -550,7 +557,7 @@ func (c Combination) ImportPrivateKey(privateKeyPKCS8 []byte) (ComponentSigner, 
 
 // PrivateKeyMatches reports whether signer holds the private key of
 // publicKeySPKI, by signing a random challenge and verifying it.
-func (c Combination) PrivateKeyMatches(ctx context.Context, signer ComponentSigner, publicKeySPKI []byte) (bool, error) {
+func (c *Combination) PrivateKeyMatches(ctx context.Context, signer ComponentSigner, publicKeySPKI []byte) (bool, error) {
 	rawPublicKey, err := RawKeyFromSPKI(publicKeySPKI)
 	if err != nil {
 		return false, fmt.Errorf("parsing composite public key: %w", err)

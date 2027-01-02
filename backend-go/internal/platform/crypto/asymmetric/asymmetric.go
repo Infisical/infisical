@@ -131,7 +131,7 @@ func DecryptNaCl(in DecryptInput) (string, error) {
 	copy(nonce[:], nonceBytes)
 	plaintext, ok := box.Open(nil, ciphertext, &nonce, public, private)
 	if !ok {
-		return "", errors.New("Invalid ciphertext or keys")
+		return "", errors.New("Invalid ciphertext or keys") //nolint:staticcheck // message matches the TS backend
 	}
 	return string(plaintext), nil
 }

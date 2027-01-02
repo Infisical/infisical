@@ -112,6 +112,6 @@ func digestByName(name string) (func() hash.Hash, crypto.Hash, error) {
 	case "sha512":
 		return sha512.New, crypto.SHA512, nil
 	default:
-		return nil, 0, fmt.Errorf("Invalid digest: %s", name)
+		return nil, 0, fmt.Errorf("Invalid digest: %s", name) //nolint:staticcheck // message matches the TS backend
 	}
 }

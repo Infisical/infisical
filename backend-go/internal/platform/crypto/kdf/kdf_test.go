@@ -52,3 +52,24 @@ func TestArgon2id32_MatchesNodeArgon2(t *testing.T) {
 		t.Errorf("got %q, want %q", got, f.Hash)
 	}
 }
+
+func TestDeriveCookieSigningKey_DiffersForOneBitOfRootKey(t *testing.T) {
+	rootKey := make([]byte, 32)
+	for i := range rootKey {
+		rootKey[i] = byte(i)
+	}
+	neighbor := append([]byte(nil), rootKey...)
+	neighbor[31]-- // 0x1f to 0x1e, one bit apart
+
+	key, err := DeriveCookieSigningKey(rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighborKey, err := DeriveCookieSigningKey(neighbor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key == neighborKey {
+		t.Error("root keys one bit apart derived the same cookie key")
+	}
+}

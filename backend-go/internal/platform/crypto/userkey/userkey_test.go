@@ -27,7 +27,7 @@ func load(t *testing.T) fixture {
 	return f
 }
 
-func v2Row(f fixture) EncryptionKeys {
+func v2Row(f *fixture) EncryptionKeys {
 	return EncryptionKeys{
 		EncryptionVersion: EncryptionV2,
 		ProtectedKey:      f.V2.ProtectedKey, ProtectedKeyIV: f.V2.ProtectedKeyIV, ProtectedKeyTag: f.V2.ProtectedKeyTag,
@@ -37,11 +37,11 @@ func v2Row(f fixture) EncryptionKeys {
 
 func TestPrivateKey_V2_TypeScriptKeys(t *testing.T) {
 	f := load(t)
-	got, err := PrivateKey(f.Password, v2Row(f))
+	got, err := PrivateKey(f.Password, v2Row(&f))
 	if err != nil || got != f.V2.PlainPrivateKey {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	if _, err := PrivateKey(f.Password+"x", v2Row(f)); err == nil {
+	if _, err := PrivateKey(f.Password+"x", v2Row(&f)); err == nil {
 		t.Error("decrypted with the wrong password")
 	}
 }
@@ -66,19 +66,19 @@ func TestPrivateKey_Rejections(t *testing.T) {
 		t.Errorf("v1 without ciphertext: %v", err)
 	}
 
-	missingSalt := v2Row(f)
+	missingSalt := v2Row(&f)
 	missingSalt.Salt = ""
 	if _, err := PrivateKey(f.Password, missingSalt); err == nil || err.Error() != "User encrypted private key not found" {
 		t.Errorf("v2 without salt: %v", err)
 	}
 
-	noProtectedKey := v2Row(f)
+	noProtectedKey := v2Row(&f)
 	noProtectedKey.ProtectedKey = ""
 	if _, err := PrivateKey(f.Password, noProtectedKey); err == nil || err.Error() != "GetUserPrivateKey: Encryption version not found" {
 		t.Errorf("v2 without protected key: %v", err)
 	}
 
-	unknown := v2Row(f)
+	unknown := v2Row(&f)
 	unknown.EncryptionVersion = 3
 	if _, err := PrivateKey(f.Password, unknown); err == nil || err.Error() != "GetUserPrivateKey: Encryption version not found" {
 		t.Errorf("unknown version: %v", err)

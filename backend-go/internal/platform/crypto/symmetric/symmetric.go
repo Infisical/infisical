@@ -38,7 +38,7 @@ const (
 	Bits256 KeySize = "256-bits"
 )
 
-var ErrInvalidKeyLength = errors.New("Invalid key length")
+var ErrInvalidKeyLength = errors.New("Invalid key length") //nolint:staticcheck // message matches the TS backend
 
 // Encrypted is a ciphertext with every part base64 encoded.
 type Encrypted struct {
@@ -92,7 +92,7 @@ func decrypt(enc Encrypted, key []byte) (string, error) {
 	ciphertext := b64.DecodeLenient(enc.Ciphertext)
 
 	if len(tag) != tagSize {
-		return "", fmt.Errorf("Invalid authentication tag length: %d", len(tag))
+		return "", fmt.Errorf("Invalid authentication tag length: %d", len(tag)) //nolint:staticcheck // message matches the TS backend
 	}
 	gcm, err := newGCM(key, len(iv))
 	if err != nil {
@@ -101,7 +101,7 @@ func decrypt(enc Encrypted, key []byte) (string, error) {
 
 	plaintext, err := gcm.Open(nil, iv, append(ciphertext, tag...), nil)
 	if err != nil {
-		return "", errors.New("Unsupported state or unable to authenticate data")
+		return "", errors.New("Unsupported state or unable to authenticate data") //nolint:staticcheck // message matches the TS backend
 	}
 	return strings.ToValidUTF8(string(plaintext), "\uFFFD"), nil
 }
@@ -118,7 +118,7 @@ func newGCM(key []byte, ivSize int) (cipher.AEAD, error) {
 		return cipher.NewGCM(block)
 	}
 	if ivSize == 0 {
-		return nil, errors.New("Invalid initialization vector")
+		return nil, errors.New("Invalid initialization vector") //nolint:staticcheck // message matches the TS backend
 	}
 	return cipher.NewGCMWithNonceSize(block, ivSize)
 }
