@@ -17,7 +17,7 @@ import (
 func newUser(t *testing.T, db pg.DB) string {
 	t.Helper()
 	var id string
-	if err := db.Primary().QueryRow(t.Context(), `INSERT INTO users DEFAULT VALUES RETURNING id::text`).Scan(&id); err != nil {
+	if err := db.Primary().QueryRow(t.Context(), `INSERT INTO users (username) VALUES ($1) RETURNING id::text`, "user-"+uuid.NewString()).Scan(&id); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
 	return id
