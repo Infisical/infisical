@@ -104,6 +104,10 @@ services:
       - DB_CONNECTION_URI=postgres://infisical:infisical@db/infisical?sslmode=disable
       - TELEMETRY_ENABLED=false
       - OPENAPI_FULL_SPEC=true
+      # Branch switches recreate files, and when ext4 reuses the inode tsx's file watcher goes deaf
+      # to that file until the container restarts. Polling avoids it. Override in .env if needed.
+      - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING:-true}
+      - CHOKIDAR_INTERVAL=${CHOKIDAR_INTERVAL:-1000}
       # Dev-only: lets the backend accept PingFederate's self-signed cert when testing
       # OIDC locally via `make up-dev-pingfed`. NEVER set this in production.
       # - NODE_TLS_REJECT_UNAUTHORIZED=0
