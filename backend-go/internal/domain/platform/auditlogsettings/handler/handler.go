@@ -96,10 +96,11 @@ var (
 	tags      = []string{"Audit Logs"}
 )
 
-// RegisterOrganization mounts the routes under /api/v1/organization.
-func (h *Handler) RegisterOrganization(r *route.Router) {
+// RegisterOrganization registers the routes; prefix is /api/v1/organization. The paths are registered whole rather than
+// under a sub-router because other capabilities mount routes under the same prefix.
+func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 	route.Register(r, route.Route[route.Empty, settingsRes]{
-		Method: http.MethodGet, Path: "/audit-log-settings", OperationID: "getOrganizationAuditLogSettings",
+		Method: http.MethodGet, Path: prefix + "/audit-log-settings", OperationID: "getOrganizationAuditLogSettings",
 		Description: "Get which audit log event classes the organization records", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, _ *route.Empty) (*settingsRes, error) {
@@ -116,7 +117,7 @@ func (h *Handler) RegisterOrganization(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[updateOrgReq, settingsRes]{
-		Method: http.MethodPut, Path: "/audit-log-settings", OperationID: "updateOrganizationAuditLogSettings",
+		Method: http.MethodPut, Path: prefix + "/audit-log-settings", OperationID: "updateOrganizationAuditLogSettings",
 		Description: "Update which audit log event classes the organization records. Requires the organization admin role.",
 		Tags:        tags, RateLimit: route.WriteLimit, Auth: writeAuth,
 		Handler: func(ctx context.Context, req *updateOrgReq) (*settingsRes, error) {
@@ -138,10 +139,11 @@ func (h *Handler) RegisterOrganization(r *route.Router) {
 	})
 }
 
-// RegisterProject mounts the routes under /api/v1/projects.
-func (h *Handler) RegisterProject(r *route.Router) {
+// RegisterProject registers the routes; prefix is /api/v1/projects. The paths are registered whole rather than
+// under a sub-router because other capabilities mount routes under the same prefix.
+func (h *Handler) RegisterProject(r *route.Router, prefix string) {
 	route.Register(r, route.Route[getProjectReq, settingsRes]{
-		Method: http.MethodGet, Path: "/{projectId}/audit-log-settings", OperationID: "getProjectAuditLogSettings",
+		Method: http.MethodGet, Path: prefix + "/{projectId}/audit-log-settings", OperationID: "getProjectAuditLogSettings",
 		Description: "Get which audit log event classes the project records", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *getProjectReq) (*settingsRes, error) {
@@ -158,7 +160,7 @@ func (h *Handler) RegisterProject(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[updateProjectReq, settingsRes]{
-		Method: http.MethodPut, Path: "/{projectId}/audit-log-settings", OperationID: "updateProjectAuditLogSettings",
+		Method: http.MethodPut, Path: prefix + "/{projectId}/audit-log-settings", OperationID: "updateProjectAuditLogSettings",
 		Description: "Update which audit log event classes the project records. Requires the project admin role.",
 		Tags:        tags, RateLimit: route.WriteLimit, Auth: writeAuth,
 		Handler: func(ctx context.Context, req *updateProjectReq) (*settingsRes, error) {

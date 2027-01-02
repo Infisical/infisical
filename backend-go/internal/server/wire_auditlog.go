@@ -13,11 +13,11 @@ import (
 	settingshandler "github.com/infisical/api/internal/domain/platform/auditlogsettings/handler"
 	settingsservice "github.com/infisical/api/internal/domain/platform/auditlogsettings/service"
 	settingsstore "github.com/infisical/api/internal/domain/platform/auditlogsettings/store"
+	streamhandler "github.com/infisical/api/internal/domain/platform/auditlogstream/handler"
 	"github.com/infisical/api/internal/ee/services/license"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -85,12 +85,11 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/organization", func(r *route.Router) {
-				settingsHandler.RegisterOrganization(r)
-				logsHandler.RegisterOrganization(r)
-			})
-			w.Router.Route("/api/v1/projects", settingsHandler.RegisterProject)
-			w.Router.Route("/api/v1/workspace", logsHandler.RegisterDeprecatedProject)
+			settingsHandler.RegisterOrganization(w.Router, "/api/v1/organization")
+			logsHandler.RegisterOrganization(w.Router, "/api/v1/organization")
+			settingsHandler.RegisterProject(w.Router, "/api/v1/projects")
+			logsHandler.RegisterDeprecatedProject(w.Router, "/api/v1/workspace")
+			streamhandler.Register(w.Router, "/api/v1/audit-log-streams")
 		},
 	})
 }

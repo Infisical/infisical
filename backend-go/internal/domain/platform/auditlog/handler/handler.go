@@ -295,10 +295,11 @@ func notImplemented(what string) error {
 
 var readAuth = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 
-// RegisterOrganization mounts the routes under /api/v1/organization.
-func (h *Handler) RegisterOrganization(r *route.Router) {
+// RegisterOrganization registers the routes; prefix is /api/v1/organization. The paths are registered whole rather than
+// under a sub-router because other capabilities mount routes under the same prefix.
+func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 	route.Register(r, route.Route[listReq, listRes]{
-		Method: http.MethodGet, Path: "/audit-logs", OperationID: "listOrganizationAuditLogs",
+		Method: http.MethodGet, Path: prefix + "/audit-logs", OperationID: "listOrganizationAuditLogs",
 		Description: "Get all audit logs for an organization", Tags: []string{"Audit Logs"},
 		RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *listReq) (*listRes, error) {
@@ -338,7 +339,7 @@ func (h *Handler) RegisterOrganization(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[countReq, countRes]{
-		Method: http.MethodGet, Path: "/audit-logs/count", OperationID: "countOrganizationAuditLogs",
+		Method: http.MethodGet, Path: prefix + "/audit-logs/count", OperationID: "countOrganizationAuditLogs",
 		Description: "Count audit logs for an organization that match the same filters as the export. The count stops at 10,000.",
 		Tags:        []string{"Audit Logs"}, RateLimit: auditLogCountLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *countReq) (*countRes, error) {
@@ -360,21 +361,21 @@ func (h *Handler) RegisterOrganization(r *route.Router) {
 
 	// TODO(port): audit-log - the file export, the storage status and the AI filter are not ported.
 	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodGet, Path: "/audit-logs/export", OperationID: "exportOrganizationAuditLogs",
+		Method: http.MethodGet, Path: prefix + "/audit-logs/export", OperationID: "exportOrganizationAuditLogs",
 		Tags: []string{"Audit Logs"}, RateLimit: auditLogExportLimit, Auth: readAuth,
 		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
 			return nil, notImplemented("Exporting audit logs")
 		},
 	})
 	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodGet, Path: "/audit-logs/postgres-storage-status", OperationID: "getOrganizationAuditLogPostgresStorageStatus",
+		Method: http.MethodGet, Path: prefix + "/audit-logs/postgres-storage-status", OperationID: "getOrganizationAuditLogPostgresStorageStatus",
 		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT),
 		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
 			return nil, notImplemented("The PostgreSQL audit log storage status")
 		},
 	})
 	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodPost, Path: "/audit-logs/generate-filter", OperationID: "generateOrganizationAuditLogFilter",
+		Method: http.MethodPost, Path: prefix + "/audit-logs/generate-filter", OperationID: "generateOrganizationAuditLogFilter",
 		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: aiPromptLimit, Auth: route.Auth(auth.AuthModeJWT),
 		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
 			return nil, notImplemented("Generating an audit log filter")
@@ -382,10 +383,10 @@ func (h *Handler) RegisterOrganization(r *route.Router) {
 	})
 }
 
-// RegisterDeprecatedProject mounts the deprecated project route under /api/v1/workspace.
-func (h *Handler) RegisterDeprecatedProject(r *route.Router) {
+// RegisterDeprecatedProject registers the deprecated project route; prefix is /api/v1/workspace.
+func (h *Handler) RegisterDeprecatedProject(r *route.Router, prefix string) {
 	route.Register(r, route.Route[projectListReq, projectListRes]{
-		Method: http.MethodGet, Path: "/{workspaceId}/audit-logs", OperationID: "listProjectAuditLogsDeprecated",
+		Method: http.MethodGet, Path: prefix + "/{workspaceId}/audit-logs", OperationID: "listProjectAuditLogsDeprecated",
 		Description: "Return audit logs", Hidden: true, RateLimit: route.ReadLimit, Auth: readAuth,
 		Handler: func(ctx context.Context, req *projectListReq) (*projectListRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
