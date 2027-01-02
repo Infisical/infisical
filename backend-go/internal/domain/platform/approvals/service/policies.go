@@ -513,12 +513,15 @@ func (s *Service) DeletePolicy(ctx context.Context, actor *auth.Identity, policy
 		return "", err
 	}
 	var canceled []*models.Request
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, tx *pgtx.Tx) error {
 		var err error
 		if canceled, err = st.Requests.ClosePendingByPolicy(ctx, policyID, models.ClosureCancelled); err != nil {
 			return err
 		}
-		return st.Policies.DeleteByID(ctx, policyID)
+		if err := st.Policies.DeleteByID(ctx, policyID); err != nil {
+			return err
+		}
+		return s.emitClosed(ctx, tx, RequestCancelled, canceled)
 	})
 	if err != nil {
 		return "", err

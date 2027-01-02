@@ -149,3 +149,28 @@ func TestLifecycleMaintenance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, models.RequestStatusCancelled, canceled.Status())
 }
+
+func TestDeletePolicyInTx(t *testing.T) {
+	h := newHarness(t)
+	policy := registerPolicy(t, h, &service.Type{PrepareGrant: prepareGrant}, nil)
+	grant := approveWithGrant(t, h).Grant
+	pending := createRequest(t, h)
+
+	var revoked []*models.Grant
+	err := h.tx.Run(t.Context(), func(ctx context.Context, _ store.Stores, tx *pgtx.Tx) (err error) {
+		revoked, err = h.svc.DeletePolicyInTx(ctx, tx, policy.ID(), nil)
+		return err
+	})
+	require.NoError(t, err)
+	require.Len(t, revoked, 1)
+	require.Equal(t, grant.ID(), revoked[0].ID())
+	stored, err := h.stores.Grants.FindByID(t.Context(), grant.ID())
+	require.NoError(t, err)
+	require.Equal(t, models.GrantStatusRevoked, stored.Status())
+	request, err := h.stores.Requests.FindByID(t.Context(), pending.ID())
+	require.NoError(t, err)
+	require.Equal(t, models.RequestStatusCancelled, request.Status())
+	gone, err := h.stores.Policies.FindByID(t.Context(), policy.ID())
+	require.NoError(t, err)
+	require.Nil(t, gone)
+}

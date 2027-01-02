@@ -266,3 +266,36 @@ func (s *Service) emitClosed(ctx context.Context, tx *pgtx.Tx, event RequestEven
 	}
 	return nil
 }
+
+// DeletePolicyInTx deletes a policy in the caller's transaction: its pending requests are canceled, its open ones
+// closed and its active grants revoked. The caller ends the access the returned grants gave.
+func (s *Service) DeletePolicyInTx(ctx context.Context, tx *pgtx.Tx, policyID string, revokedByUserID *string) ([]*models.Grant, error) {
+	var revoked []*models.Grant
+	err := s.deps.Tx.Within(tx).Run(ctx, func(ctx context.Context, st store.Stores, tx *pgtx.Tx) error {
+		canceled, err := st.Requests.ClosePendingByPolicy(ctx, policyID, models.ClosureCancelled)
+		if err != nil {
+			return err
+		}
+		if err := s.emitClosed(ctx, tx, RequestCancelled, canceled); err != nil {
+			return err
+		}
+		if err := st.Requests.CloseOpenByPolicy(ctx, policyID); err != nil {
+			return err
+		}
+		active, err := st.Grants.ListActiveByPolicy(ctx, policyID)
+		if err != nil {
+			return err
+		}
+		for _, grant := range active {
+			saved, err := s.revokeStillActive(ctx, &st, grant, revokedByUserID, nil)
+			if err != nil {
+				return err
+			}
+			if saved != nil {
+				revoked = append(revoked, saved)
+			}
+		}
+		return st.Policies.DeleteByID(ctx, policyID)
+	})
+	return revoked, err
+}
