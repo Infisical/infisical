@@ -15,6 +15,7 @@ import (
 
 // GatewayStatus is what a session needs to know about a gateway before routing work to it.
 type GatewayStatus struct {
+	OrgID          uuid.UUID
 	Name           string
 	NeverConnected bool
 	Capabilities   map[string]any

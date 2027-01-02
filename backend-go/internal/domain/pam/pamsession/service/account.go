@@ -19,6 +19,9 @@ type Account struct {
 	// The account's own gateway or pool, falling back to its template's.
 	GatewayID     *uuid.UUID
 	GatewayPoolID *uuid.UUID
+	// RecordingConnectionID is the account's recording app connection, falling back to its template's.
+	RecordingConnectionID *uuid.UUID
+	SettingsOverrides     map[string]any
 
 	TemplatePolicies map[string]any
 	TemplateSettings map[string]any

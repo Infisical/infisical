@@ -235,6 +235,13 @@ func (f *FakeStore) Activate(_ context.Context, id uuid.UUID) (*models.Session, 
 	return models.Restore(rec), nil
 }
 
+func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.sessions, id)
+	return nil
+}
+
 func (f *FakeStore) End(_ context.Context, id uuid.UUID) (*models.Session, error) {
 	return f.finish(id, models.StatusEnded)
 }

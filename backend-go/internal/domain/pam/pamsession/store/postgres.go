@@ -237,6 +237,13 @@ func (s *postgres) Activate(ctx context.Context, id uuid.UUID) (*models.Session,
 	return oneSession(rows, err, "pamsession.Activate")
 }
 
+func (s *postgres) Delete(ctx context.Context, id uuid.UUID) error {
+	if _, err := s.conn.Writer().Exec(ctx, `DELETE FROM pam_sessions WHERE id = $1`, id); err != nil {
+		return errutil.DatabaseErr("Failed to delete PAM session").WithErrf("pamsession.Delete(session=%s): %w", id, err)
+	}
+	return nil
+}
+
 func (s *postgres) End(ctx context.Context, id uuid.UUID) (*models.Session, error) {
 	return s.finish(ctx, id, models.StatusEnded, "pamsession.End")
 }

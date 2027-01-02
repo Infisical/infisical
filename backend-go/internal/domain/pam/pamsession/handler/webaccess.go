@@ -12,6 +12,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/domain/pam/pamsession/models"
+	"github.com/infisical/api/internal/domain/pam/pamsession/service"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -71,6 +74,12 @@ type (
 	}
 	ticketRes struct {
 		Ticket string `json:"ticket"`
+	}
+	accountAccessAudit struct {
+		AccountID    uuid.UUID `json:"accountId"`
+		ResourceName string    `json:"resourceName"`
+		AccountName  string    `json:"accountName"`
+		Reason       *string   `json:"reason,omitempty"`
 	}
 	webAccessReq struct {
 		AccountID uuid.UUID `path:"accountId" doc:"The ID of the account"`
@@ -139,7 +148,7 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			}
 			return validateHost(b.TargetHost, "targetHost")
 		},
-		Handler: func(ctx context.Context, _ *accessReq) (*accessRes, error) {
+		Handler: func(ctx context.Context, req *accessReq) (*accessRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -147,9 +156,34 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			if !isUserSession(actor) && actor.AuthMode != auth.AuthModeIdentityAccessToken {
 				return nil, errutil.BadRequest("Account access requires user or machine identity authentication")
 			}
-			// TODO(port): pam-accounts. Starting a session resolves the account by path, its template
-			// policy, approvals, MFA and device checks, then calls ScheduleExpiration.
-			return nil, errutil.NotImplemented("Accessing a PAM account is not available yet")
+			b := req.Body
+			method := models.AccessMethodCLI
+			if b.AccessMethod == string(models.AccessMethodWeb) {
+				method = models.AccessMethodWeb
+			}
+			result, err := h.svc.Access(ctx, actor, service.AccessInput{
+				Path: b.Path, Reason: b.Reason, Duration: b.Duration, MFASessionID: b.MFASessionID,
+				DeviceVerificationID: b.DeviceVerificationID, AccessMethod: method, TargetHost: b.TargetHost,
+			})
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, &audit.RecordInput{
+				ProjectID: result.PamProjectID,
+				Event: audit.Event{Type: audit.EventTypePamAccountAccess, Metadata: accountAccessAudit{
+					AccountID: result.AccountID, ResourceName: result.AccountName, AccountName: result.AccountName, Reason: b.Reason,
+				}},
+			})
+			res := &accessRes{
+				SessionID: result.SessionID.String(), AccountType: result.AccountType, Metadata: result.Metadata,
+				SessionDurationMs: result.SessionDuration.Milliseconds(),
+			}
+			if c := result.Connection; c != nil {
+				res.GatewayID, res.RelayHost, res.DirectAddress = c.GatewayID, c.RelayHost, c.DirectAddress
+				res.RelayClientCertificate, res.RelayClientPrivateKey, res.RelayServerCertificateChain = c.RelayClientCertificate, c.RelayClientPrivateKey, c.RelayServerCertificateChain
+				res.GatewayClientCertificate, res.GatewayClientPrivateKey, res.GatewayServerCertificateChain = c.GatewayClientCertificate, c.GatewayClientPrivateKey, c.GatewayServerCertificateChain
+			}
+			return res, nil
 		},
 	})
 

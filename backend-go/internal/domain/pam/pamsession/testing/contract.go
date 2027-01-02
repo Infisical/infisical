@@ -108,6 +108,26 @@ func RunStoreContract(t *testing.T, s store.Store, chunks store.ChunkStore, fx F
 		}
 	})
 
+	t.Run("Delete removes only the named session", func(t *testing.T) {
+		project, org := fx.NewProject(t)
+		account, _ := fx.NewAccount(t, project)
+		gateway, _ := fx.NewGateway(t, org)
+		doomed := create(t, s, sessionSpec{project: project, account: account, user: fx.NewUser(t), gateway: &gateway})
+		kept := create(t, s, sessionSpec{project: project, account: account, user: fx.NewUser(t), gateway: &gateway})
+		if err := s.Delete(ctx, doomed.ID()); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+		if got, err := s.FindByID(ctx, doomed.ID()); got != nil || err != nil {
+			t.Fatalf("FindByID after Delete: %+v %v", got, err)
+		}
+		if got, err := s.FindByID(ctx, kept.ID()); got == nil || err != nil {
+			t.Fatalf("other session: %+v %v", got, err)
+		}
+		if err := s.Delete(ctx, uuid.New()); err != nil {
+			t.Fatalf("Delete missing: %v", err)
+		}
+	})
+
 	t.Run("status moves apply once and only to live sessions", func(t *testing.T) {
 		project, org := fx.NewProject(t)
 		account, _ := fx.NewAccount(t, project)

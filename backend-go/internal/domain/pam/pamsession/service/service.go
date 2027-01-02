@@ -6,6 +6,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"net"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,7 @@ type Action string
 const (
 	ActionViewSessions      Action = "view-sessions"
 	ActionTerminateSessions Action = "terminate-sessions"
+	ActionLaunchSessions    Action = "launch-sessions"
 )
 
 // Permission is what the session rules need from the PAM permission service.
@@ -81,11 +83,16 @@ type Deps struct {
 	Accounts         Accounts
 	AccountSecrets   AccountSecrets
 	GatewayDirectory GatewayDirectory
-	Keys             RecordingKeys
-	Events           Events
-	Gateways         Gateways
-	Users            Users
-	Audit            Auditor
+	Connector        GatewayConnector
+	Limits           LaunchLimits
+	Actors           ActorProfiles
+	// LookupSRV resolves a MongoDB SRV host; it defaults to the system resolver.
+	LookupSRV func(host string) ([]*net.SRV, error)
+	Keys      RecordingKeys
+	Events    Events
+	Gateways  Gateways
+	Users     Users
+	Audit     Auditor
 
 	Chunks           store.ChunkStore
 	RecordingConfigs RecordingConfigs
@@ -101,6 +108,12 @@ type Service struct {
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
+	if deps.LookupSRV == nil {
+		deps.LookupSRV = func(host string) ([]*net.SRV, error) {
+			_, records, err := net.LookupSRV("mongodb", "tcp", host)
+			return records, err
+		}
+	}
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}

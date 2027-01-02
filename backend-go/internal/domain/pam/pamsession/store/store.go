@@ -36,6 +36,8 @@ type Store interface {
 	Activate(ctx context.Context, id uuid.UUID) (*models.Session, error)
 	End(ctx context.Context, id uuid.UUID) (*models.Session, error)
 	Terminate(ctx context.Context, id uuid.UUID) (*models.Session, error)
+	// Delete removes a session whose launch failed before the actor could use it.
+	Delete(ctx context.Context, id uuid.UUID) error
 
 	// ClaimRecordingSecrets stores the wrapped key and upload-token hash unless a key is already
 	// there, and returns whichever key is stored; found is false when the session does not exist.

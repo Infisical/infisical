@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,8 @@ import (
 	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	onetimetokenmodels "github.com/infisical/api/internal/domain/platform/onetimetoken/models"
 	onetimetokenservice "github.com/infisical/api/internal/domain/platform/onetimetoken/service"
 	"github.com/infisical/api/internal/platform/auth"
@@ -45,6 +48,9 @@ func init() {
 				Accounts:         pamSessionAccounts{conn: conn},
 				AccountSecrets:   pamAccountSecrets{conn: conn, keys: pamRecordingKeys{kms: w.Services.Platform.KMS}},
 				GatewayDirectory: pamGatewayDirectory{conn: conn},
+				Connector:        pamGatewayConnector{w: w},
+				Limits:           pamLaunchLimits{w: w},
+				Actors:           pamActorProfiles{conn: conn},
 				Keys:             pamRecordingKeys{kms: w.Services.Platform.KMS},
 				Events:           pamSessionEvents{w: w},
 				Gateways:         pamSessionGateways{w: w},
@@ -320,6 +326,7 @@ type pamAccountSecrets struct {
 
 const pamAccountDetailSelect = `
 	SELECT a.id, a.name, a."projectId", a."folderId", f.name, t.type,
+		COALESCE(a."recordingConnectionId", t."recordingConnectionId"), a."settingsOverrides",
 		COALESCE(a."gatewayId", t."gatewayId"), COALESCE(a."gatewayPoolId", t."gatewayPoolId"),
 		t.policies, t.settings, a."encryptedConnectionDetails", a."encryptedCredentials", a."encryptedInternalMetadata"
 	FROM pam_accounts a
@@ -348,11 +355,12 @@ func (a pamAccountSecrets) find(ctx context.Context, query string, args ...any) 
 	var (
 		account                           pamsessionservice.Account
 		projectID                         *string
-		policies, settings                []byte
+		policies, settings, overrides     []byte
 		connection, credentials, internal []byte
 	)
 	err := a.conn.Reader(pgtx.Replica).QueryRow(ctx, query, args...).Scan(
 		&account.ID, &account.Name, &projectID, &account.FolderID, &account.FolderName, &account.AccountType,
+		&account.RecordingConnectionID, &overrides,
 		&account.GatewayID, &account.GatewayPoolID, &policies, &settings, &connection, &credentials, &internal)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -368,6 +376,9 @@ func (a pamAccountSecrets) find(ctx context.Context, query string, args ...any) 
 	}
 	if account.TemplateSettings, err = jsonObject(settings); err != nil {
 		return nil, errutil.InternalServer("Failed to read account template").WithErrf("pamAccountSecrets.find(account=%s): %w", account.ID, err)
+	}
+	if account.SettingsOverrides, err = jsonObject(overrides); err != nil {
+		return nil, errutil.InternalServer("Failed to read account settings").WithErrf("pamAccountSecrets.find(account=%s): %w", account.ID, err)
 	}
 	if account.ConnectionDetails, err = a.decrypt(ctx, account.ProjectID, connection); err != nil {
 		return nil, err
@@ -422,8 +433,8 @@ func (g pamGatewayDirectory) FindGateway(ctx context.Context, gatewayID uuid.UUI
 		capabilities               []byte
 	)
 	err := g.conn.Reader(pgtx.Replica).QueryRow(ctx, `
-		SELECT name, "relayId", "directAddress", heartbeat, "directHeartbeat", capabilities
-		FROM gateways_v2 WHERE id = $1`, gatewayID).Scan(&status.Name, &relayID, &directAddress, &heartbeat, &directHeartbeat, &capabilities)
+		SELECT "orgId", name, "relayId", "directAddress", heartbeat, "directHeartbeat", capabilities
+		FROM gateways_v2 WHERE id = $1`, gatewayID).Scan(&status.OrgID, &status.Name, &relayID, &directAddress, &heartbeat, &directHeartbeat, &capabilities)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -505,6 +516,70 @@ func (g pamSessionGateways) CancelSession(ctx context.Context, in pamsessionserv
 		_ = conn.SetReadDeadline(time.Now().Add(pamCancellationFlushTimeout))
 		_, _ = io.Copy(io.Discard, conn)
 	}()
+}
+
+type pamGatewayConnector struct{ w *Wiring }
+
+func (g pamGatewayConnector) Connect(ctx context.Context, in pamsessionservice.ConnectInput) (*pamsessionservice.GatewayConnection, error) {
+	connections := Resolve[*gatewayservice.ConnectionService](g.w, GatewayConnectionServiceName)
+	details, err := connections.PAMConnectionDetails(ctx, gatewayservice.PAMTarget{
+		GatewayID: in.GatewayID.String(), SessionID: in.SessionID.String(), AccountType: in.AccountType,
+		Duration: in.Duration, Host: in.Host, Port: in.Port, ClientSupportsDirect: in.ClientSupportsDirect,
+		Actor: gatewayservice.PAMActor{Type: string(in.Actor.Kind), ID: in.Actor.ID.String(), Name: in.ActorName},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if details == nil {
+		return nil, nil
+	}
+	out := &pamsessionservice.GatewayConnection{
+		GatewayID: details.GatewayID, DirectAddress: details.DirectAddress, RelayHost: details.RelayHost,
+		GatewayClientCertificate:      details.Gateway.ClientCertificate,
+		GatewayClientPrivateKey:       details.Gateway.ClientPrivateKey,
+		GatewayServerCertificateChain: details.Gateway.ServerCertificateChain,
+	}
+	if r := details.Relay; r != nil {
+		out.RelayClientCertificate, out.RelayClientPrivateKey, out.RelayServerCertificateChain = r.ClientCertificate, r.ClientPrivateKey, r.ServerCertificateChain
+	}
+	return out, nil
+}
+
+type pamLaunchLimits struct{ w *Wiring }
+
+func (l pamLaunchLimits) PamLaunchLimits(ctx context.Context, orgID uuid.UUID) (pamsessionservice.LaunchLimitValues, error) {
+	limits := Resolve[*licenseservice.Service](l.w, licenseServiceName).GetResourceLimits(ctx, orgID.String())
+	return pamsessionservice.LaunchLimitValues{
+		CLISessionsPerUser:     limits.Max(licensemodels.ResourcePamCliSessionsPerUser),
+		LivePostgresRecordings: limits.Max(licensemodels.ResourcePamActivePostgresRecordingSessionsPerOrg),
+		PostgresRecordingGB:    limits.Max(licensemodels.ResourcePamPostgresRecordingStorageGbPerOrg),
+	}, nil
+}
+
+// TODO(port): user-accounts. Replace with its user and identity reads.
+type pamActorProfiles struct{ conn pgtx.Conn }
+
+func (p pamActorProfiles) Describe(ctx context.Context, actor *auth.Identity) (string, string, error) {
+	if actor.Actor == auth.ActorTypeIdentity {
+		var name string
+		err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT name FROM identities WHERE id = $1`, actor.ActorID).Scan(&name)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", "", errutil.DatabaseErr("Failed to load identity").WithErrf("pamActorProfiles.Describe(identity=%s): %w", actor.ActorID, err)
+		}
+		return "", name, nil
+	}
+	var email, first, last *string
+	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT email, "firstName", "lastName" FROM users WHERE id = $1`, actor.ActorID).Scan(&email, &first, &last)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", "", errutil.DatabaseErr("Failed to load user").WithErrf("pamActorProfiles.Describe(user=%s): %w", actor.ActorID, err)
+	}
+	deref := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return deref(email), strings.TrimSpace(deref(first) + " " + deref(last)), nil
 }
 
 // TODO(port): user-accounts. Replace with its user reads.
