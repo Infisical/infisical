@@ -115,6 +115,40 @@ func (f *pgFixtures) History(t *testing.T) pittest.HistorySeed {
 	return seed
 }
 
+func (f *pgFixtures) Versions(t *testing.T) pittest.VersionSeed {
+	ctx := context.Background()
+	q := f.db.Primary()
+	folderID := f.Folder(t)
+	seed := pittest.VersionSeed{FolderID: folderID}
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO users (username) VALUES (@u) RETURNING id`, pgx.NamedArgs{"u": uuid.NewString()}).Scan(&seed.UserID))
+	require.NoError(t, q.QueryRow(ctx, `SELECT "projectId" FROM project_environments WHERE id = @id`, pgx.NamedArgs{"id": f.envOf[folderID]}).Scan(&seed.ProjectID))
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO secrets_v2 (key, "folderId", version) VALUES ('DB_URL', @folderId, 3) RETURNING id`,
+		pgx.NamedArgs{"folderId": folderID}).Scan(&seed.SecretID))
+	var tagID uuid.UUID
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO secret_tags (slug, color, "projectId") VALUES ('prod', '#fff', @projectId) RETURNING id`,
+		pgx.NamedArgs{"projectId": seed.ProjectID}).Scan(&tagID))
+	_, err := q.Exec(ctx, `INSERT INTO secret_v2_tag_junction ("secrets_v2Id", "secret_tagsId") VALUES (@s, @t)`, pgx.NamedArgs{"s": seed.SecretID, "t": tagID})
+	require.NoError(t, err)
+	for v := 1; v <= 3; v++ {
+		var id uuid.UUID
+		require.NoError(t, q.QueryRow(ctx, `INSERT INTO secret_versions_v2 (key, "secretId", "folderId", version, "secretValueBlindIndex", "createdAt")
+			VALUES ('DB_URL', @secretId, @folderId, @version, 'bi', now() + make_interval(mins => @version)) RETURNING id`,
+			pgx.NamedArgs{"secretId": seed.SecretID, "folderId": folderID, "version": v}).Scan(&id))
+		seed.Versions = append(seed.Versions, id)
+	}
+	_, err = q.Exec(ctx, `INSERT INTO secret_version_v2_tag_junction ("secret_versions_v2Id", "secret_tagsId") VALUES (@v, @t)`,
+		pgx.NamedArgs{"v": seed.Versions[1], "t": tagID})
+	require.NoError(t, err)
+	otherFolder := f.Folder(t)
+	var otherSecret uuid.UUID
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO secrets_v2 (key, "folderId", version) VALUES ('DB_URL', @folderId, 1) RETURNING id`,
+		pgx.NamedArgs{"folderId": otherFolder}).Scan(&otherSecret))
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO secret_versions_v2 (key, "secretId", "folderId", version, "parentVersionId")
+		VALUES ('DB_URL', @secretId, @folderId, 1, @parent) RETURNING id`,
+		pgx.NamedArgs{"secretId": otherSecret, "folderId": otherFolder, "parent": seed.Versions[0]}).Scan(&seed.Replica))
+	return seed
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	pittest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), &pgFixtures{db: db, envOf: map[uuid.UUID]uuid.UUID{}})

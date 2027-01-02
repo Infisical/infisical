@@ -14,12 +14,14 @@ import (
 	"github.com/infisical/api/internal/domain/secretsmanager/pit/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // Access answers the actor's read checks on one project.
 type Access interface {
 	CanReadCommits(environment, secretPath string) bool
 	CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool
+	CanEditSecret(environment, secretPath, key string, tagSlugs []string) bool
 }
 
 type Permission interface {
@@ -44,8 +46,13 @@ type Decrypter interface {
 	Decrypt(cipherText []byte) ([]byte, error)
 }
 
+type Encrypter interface {
+	Encrypt(plainText []byte) ([]byte, error)
+}
+
 type Ciphers interface {
 	ProjectDecrypter(ctx context.Context, projectID string) (Decrypter, error)
+	ProjectEncrypter(ctx context.Context, projectID string) (Encrypter, error)
 }
 
 // States rebuilds a folder's resources as they were at a commit.
@@ -61,6 +68,7 @@ type Deps struct {
 	Folders    Folders
 	Ciphers    Ciphers
 	States     States
+	Tx         pgtx.Runner[store.Store]
 }
 
 type Service struct {

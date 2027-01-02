@@ -40,6 +40,8 @@ func (a access) CanReadSecretValue(_, _, key string, _ []string) bool {
 	return !a.p.hiddenKeys[key]
 }
 
+func (a access) CanEditSecret(_, _, _ string, _ []string) bool { return a.p.allowed }
+
 type folders struct {
 	byPath map[string]uuid.UUID
 	locs   map[uuid.UUID]service.Location

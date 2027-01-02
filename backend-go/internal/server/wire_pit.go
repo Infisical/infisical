@@ -33,6 +33,7 @@ func init() {
 			db := w.Infra.DB
 			svc := pitservice.New(ctx, w.Logger, &pitservice.Deps{
 				Commits:    pitstore.NewPostgres(pgtx.PoolConn(db)),
+				Tx:         pgtx.NewRunner(db, pitstore.NewPostgres),
 				Permission: commitPermission{w.Services.Platform.Permission},
 				Folders:    folderPaths{db: db, folders: foldersstore.NewPostgres(pgtx.PoolConn(db))},
 				Ciphers:    pitCiphers{w},
@@ -43,8 +44,8 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/pit", handler.RegisterPIT)
-			w.Router.Route("/api/v1/secret/{secretId}/secret-versions", pithandler.RegisterSecretVersionsV1)
-			w.Router.Route("/api/v2/secret-versions", pithandler.RegisterSecretVersionsV2)
+			w.Router.Route("/api/v1/secret/{secretId}/secret-versions", handler.RegisterSecretVersionsV1)
+			w.Router.Route("/api/v2/secret-versions", handler.RegisterSecretVersionsV2)
 		},
 	})
 }
@@ -72,11 +73,21 @@ func (a commitAccess) CanReadCommits(environment, secretPath string) bool {
 	return gocasl.Can(a.ability, project.CommitsActionRead, project.CommitsSubject{Environment: environment, SecretPath: secretPath})
 }
 
+func (a commitAccess) CanEditSecret(environment, secretPath, key string, tagSlugs []string) bool {
+	return gocasl.Can(a.ability, project.SecretActionEdit, project.SecretSubject{
+		Environment: environment, SecretPath: secretPath, SecretName: key, SecretTags: tagSlugs,
+	})
+}
+
 func (a commitAccess) CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool {
 	return a.secrets.CanReadSecretValue(environment, secretPath, key, tagSlugs)
 }
 
 type pitCiphers struct{ w *Wiring }
+
+func (c pitCiphers) ProjectEncrypter(ctx context.Context, projectID string) (pitservice.Encrypter, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+}
 
 func (c pitCiphers) ProjectDecrypter(ctx context.Context, projectID string) (pitservice.Decrypter, error) {
 	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)

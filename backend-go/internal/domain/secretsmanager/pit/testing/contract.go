@@ -17,10 +17,12 @@ type Fixtures interface {
 	Folder(t *testing.T) uuid.UUID
 	Commit(t *testing.T, folderID uuid.UUID, spec CommitSpec) uuid.UUID
 	History(t *testing.T) HistorySeed
+	Versions(t *testing.T) VersionSeed
 }
 
 // RunStoreContract checks the behavior every Store implementation must share.
 func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
+	runVersionContract(t, s, fx)
 	ctx := context.Background()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 

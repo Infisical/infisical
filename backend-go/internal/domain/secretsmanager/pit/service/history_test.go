@@ -23,6 +23,11 @@ func (plainCiphers) ProjectDecrypter(context.Context, string) (service.Decrypter
 }
 func (plainCiphers) Decrypt(b []byte) ([]byte, error) { return b, nil }
 
+func (plainCiphers) ProjectEncrypter(context.Context, string) (service.Encrypter, error) {
+	return plainCiphers{}, nil
+}
+func (plainCiphers) Encrypt(b []byte) ([]byte, error) { return append([]byte("enc:"), b...), nil }
+
 type states struct {
 	calls int
 	diffs []commitmodels.Difference

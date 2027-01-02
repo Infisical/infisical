@@ -33,6 +33,8 @@ type fakeHistory struct {
 	folderVersions map[uuid.UUID][]models.FolderVersion
 	secretVersions []models.SecretVersion
 	secretKeys     map[uuid.UUID]string
+	secrets        map[uuid.UUID]models.Secret
+	versionRows    []models.ListedVersion
 }
 
 // SeedCommit records a commit of the project with its changes, numbered after every commit seeded so far.

@@ -1,6 +1,6 @@
 // Package handler declares the point-in-time recovery and secret version routes. Commit count, list,
-// authors, changes, state-at-commit and shallow compare are served; deep compare, rollback, revert, batch commit and the
-// secret version routes are not ported yet and answer 501 with the TS method, path, auth modes, rate
+// authors, changes, state-at-commit, shallow compare and the secret version routes are served; deep compare, rollback, revert
+// and batch commit are not ported yet and answer 501 with the TS method, path, auth modes, rate
 // limit and operationId in place.
 // Spec: backend/src/ee/routes/v1/pit-router.ts, v1/secret-version-router.ts, v2/secret-version-router.ts.
 package handler
@@ -15,10 +15,9 @@ import (
 )
 
 var (
-	pitTags                   = []string{"PIT"}
-	userAuth                  = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
-	errPITNotImplemented      = errutil.NotImplemented("Point-in-time recovery is not implemented yet")
-	errVersionsNotImplemented = errutil.NotImplemented("Secret versions are not implemented yet")
+	pitTags              = []string{"PIT"}
+	userAuth             = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
+	errPITNotImplemented = errutil.NotImplemented("Point-in-time recovery is not implemented yet")
 )
 
 type pending struct {
@@ -44,20 +43,5 @@ func (h *Handler) RegisterPIT(r *route.Router) {
 		{http.MethodPost, "/commits/{commitId}/rollback", "rollbackFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/commits/{commitId}/revert", "revertFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/batch/commit", "createBatchFolderCommit", route.SecretsLimit},
-	})
-}
-
-// RegisterSecretVersionsV1 mounts the route; the caller supplies the
-// /api/v1/secret/{secretId}/secret-versions prefix.
-func RegisterSecretVersionsV1(r *route.Router) {
-	register(r, []string{"Secret Versions"}, errVersionsNotImplemented, []pending{
-		{http.MethodGet, "/", "listSecretVersionsById", route.ReadLimit},
-	})
-}
-
-// RegisterSecretVersionsV2 mounts the route; the caller supplies the /api/v2/secret-versions prefix.
-func RegisterSecretVersionsV2(r *route.Router) {
-	register(r, []string{"Secret Versions"}, errVersionsNotImplemented, []pending{
-		{http.MethodDelete, "/{versionId}/redact-value", "redactSecretVersionValue", route.WriteLimit},
 	})
 }
