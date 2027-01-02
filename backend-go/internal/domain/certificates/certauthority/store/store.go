@@ -1,0 +1,58 @@
+// Package store persists certificate authorities and their certificates, keys, CRLs and
+// cross-signed certificates.
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/certificates/certauthority/models"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+var (
+	// ErrDuplicateName is returned by Create when the project already has a CA with the name.
+	ErrDuplicateName = errors.New("certauthority: duplicate CA name")
+	// ErrReferencedByProfile is returned by DeleteUnprotected when a certificate profile uses the CA.
+	ErrReferencedByProfile = errors.New("certauthority: CA is used by a certificate profile")
+	// ErrReferenced is returned by DeleteUnprotected when another row references the CA.
+	ErrReferenced = errors.New("certauthority: CA is referenced")
+)
+
+// Store reads and writes CA rows. Lookups return (nil, nil) when the row is absent.
+type Store interface {
+	FindByID(ctx context.Context, from pgtx.ReadFrom, id uuid.UUID) (*models.CA, error)
+	FindByName(ctx context.Context, projectID, name string) (*models.CA, error)
+	// ListByProject lists a project's CAs, oldest first, optionally of one type.
+	ListByProject(ctx context.Context, projectID string, caType *models.Type) ([]*models.CA, error)
+	// CountInOrgTree counts the CAs of live projects in the org's tree (the org, its root and the
+	// root's sub-orgs); internalOnly counts internal CAs only.
+	CountInOrgTree(ctx context.Context, orgID uuid.UUID, internalOnly bool) (int, error)
+	Create(ctx context.Context, ca *models.CA) (*models.CA, error)
+	Save(ctx context.Context, ca *models.CA) (*models.CA, error)
+	// LockProjectDeletes serializes CA deletes in a project until the transaction ends.
+	LockProjectDeletes(ctx context.Context, projectID string) error
+	// DeleteUnprotected deletes the CA unless it has delete protection, reporting whether it did.
+	DeleteUnprotected(ctx context.Context, id uuid.UUID) (bool, error)
+
+	CreateSecret(ctx context.Context, secret *models.Secret) (*models.Secret, error)
+	FindSecret(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (*models.Secret, error)
+
+	CreateCert(ctx context.Context, cert *models.Cert) (*models.Cert, error)
+	FindCert(ctx context.Context, from pgtx.ReadFrom, id uuid.UUID) (*models.Cert, error)
+	// ListCerts lists a CA's certificates by version, oldest first.
+	ListCerts(ctx context.Context, caID uuid.UUID) ([]*models.Cert, error)
+
+	CreateCrl(ctx context.Context, crl *models.Crl) (*models.Crl, error)
+	FindCrl(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (*models.Crl, error)
+	// ReplaceCrl stores crl over the CA's CRL only while its number is still expectedNumber;
+	// false means another writer got there first.
+	ReplaceCrl(ctx context.Context, crl *models.Crl, expectedNumber int64) (bool, error)
+
+	FindCrossSigned(ctx context.Context, caID uuid.UUID) (*models.CrossSignedCert, error)
+	// SaveCrossSigned creates or replaces the CA's one cross-signed certificate.
+	SaveCrossSigned(ctx context.Context, cert *models.CrossSignedCert) (*models.CrossSignedCert, error)
+	DeleteCrossSigned(ctx context.Context, caID uuid.UUID) (bool, error)
+}
