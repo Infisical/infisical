@@ -56,6 +56,7 @@ func init() {
 					JWT:        identityauthstore.NewJWT(conn),
 					OIDC:       identityauthstore.NewOIDC(conn),
 					Kubernetes: identityauthstore.NewKubernetes(conn),
+					LDAP:       identityauthstore.NewLDAP(conn),
 					Tokens:     identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
@@ -86,7 +87,12 @@ func init() {
 				},
 				KubernetesGateways:  identityAuthGateways{},
 				KubernetesTemplates: identityAuthKubernetesTemplates{},
-				OrgCipher:           identityAuthOrgCipher{w},
+				LDAP: &identityauthclients.LDAPDirectory{
+					Egress: HostEgressPolicy(w.Infra.Config, false), Logger: w.Logger, SelfHosted: !w.Infra.Config.IsCloud,
+				},
+				LDAPTemplates: identityAuthLDAPTemplates{},
+				Lockouts:      &identityauthclients.Lockouts{Keys: w.Infra.KeyStore, Logger: w.Logger},
+				OrgCipher:     identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -158,6 +164,22 @@ var identityAuthMethodTables = []struct {
 	{auth.IdentityAuthMethodJWT, "identity_jwt_auths"},
 	{auth.IdentityAuthMethodLDAP, "identity_ldap_auths"},
 	{auth.IdentityAuthMethodSPIFFE, "identity_spiffe_auths"},
+}
+
+func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (uuid.UUID, bool, error) {
+	id, err := uuid.Parse(identityID)
+	if err != nil {
+		return uuid.Nil, false, nil
+	}
+	var orgID uuid.UUID
+	err = d.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM identities WHERE id = @id`, pgx.NamedArgs{"id": id}).Scan(&orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
+	if err != nil {
+		return uuid.Nil, false, errutil.DatabaseErr("Failed to find identity").WithErrf("identityAuthDirectory.FindIdentityOrg(identityId=%s): %w", identityID, err)
+	}
+	return orgID, true, nil
 }
 
 func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*identityauthservice.ManagedIdentity, error) {
@@ -314,6 +336,14 @@ func (e identityAuthEvents) EmitIn(ctx context.Context, tx *pgtx.Tx, events []ev
 
 type identityAuthPlan struct{ w *Wiring }
 
+func (p identityAuthPlan) AllowsLDAP(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	plan, err := p.w.Infra.License.GetPlan(ctx, orgID.String())
+	if err != nil {
+		return false, err
+	}
+	return plan.LDAP, nil
+}
+
 func (p identityAuthPlan) AllowsIPAllowlisting(ctx context.Context, orgID uuid.UUID) (bool, error) {
 	plan, err := p.w.Infra.License.GetPlan(ctx, orgID.String())
 	if err != nil {
@@ -432,4 +462,13 @@ func (identityAuthKubernetesTemplates) ResolveForLink(context.Context, *auth.Ide
 
 func (identityAuthKubernetesTemplates) AssertDirectHostAllowed(context.Context, string) error {
 	return errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
+}
+
+// identityAuthLDAPTemplates refuses LDAP auth template links until the enterprise auth template
+// service is ported.
+// TODO(port): machine-identities auth templates (EE)
+type identityAuthLDAPTemplates struct{}
+
+func (identityAuthLDAPTemplates) ResolveForLink(context.Context, *auth.Identity, identityauthservice.LDAPTemplateLink) (*identityauthservice.LDAPTemplate, error) {
+	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
 }

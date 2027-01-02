@@ -54,6 +54,9 @@ func (m *ManagedIdentity) has(method auth.IdentityAuthMethod) bool {
 // organization or project owns it. It returns (nil, nil) when there is none.
 type IdentityDirectory interface {
 	FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*ManagedIdentity, error)
+	// FindIdentityOrg is the organization that owns the identity; found is false when there is
+	// no such identity.
+	FindIdentityOrg(ctx context.Context, identityID string) (orgID uuid.UUID, found bool, err error)
 }
 
 // AuthAccessCheck is one permission question about an identity's auth.
@@ -80,6 +83,7 @@ type InstanceAdmins interface {
 
 type Plan interface {
 	AllowsIPAllowlisting(ctx context.Context, orgID uuid.UUID) (bool, error)
+	AllowsLDAP(ctx context.Context, orgID uuid.UUID) (bool, error)
 }
 
 type EventEmitter interface {
@@ -109,6 +113,7 @@ type Stores struct {
 	JWT        store.JWTStore
 	OIDC       store.OIDCStore
 	Kubernetes store.KubernetesStore
+	LDAP       store.LDAPStore
 	Tokens     TokenRevoker
 }
 
@@ -175,6 +180,9 @@ type Deps struct {
 	Kubernetes          KubernetesAPI
 	KubernetesGateways  KubernetesGateways
 	KubernetesTemplates KubernetesTemplates
+	LDAP                LDAPDirectory
+	LDAPTemplates       LDAPTemplates
+	Lockouts            Lockouts
 	OrgCipher           OrgCipher
 }
 

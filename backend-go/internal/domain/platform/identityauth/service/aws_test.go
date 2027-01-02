@@ -34,6 +34,9 @@ type world struct {
 	jwtErr            error
 	oidc              *identityauthtest.FakeStore[models.OIDCAuth]
 	kubernetes        *identityauthtest.FakeStore[models.KubernetesAuth]
+	ldap              *identityauthtest.FakeStore[models.LDAPAuth]
+	directory         *ldapDirectory
+	lockouts          *lockouts
 	oidcVerified      service.OIDCVerifyInput
 	oidcTemplate      *service.OIDCTemplateFields
 	oidcTemplateLoads int
@@ -56,6 +59,7 @@ type world struct {
 	denyManage     error
 	instanceAdmin  bool
 	ipAllowlisting bool
+	ldapPlan       bool
 	caller         models.AWSCaller
 	stsErr         error
 	gcpCaller      models.GCPCaller
@@ -108,6 +112,9 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	if attached, _ := w.kubernetes.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodKubernetes)
 	}
+	if attached, _ := w.ldap.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodLDAP)
+	}
 	return found, nil
 }
 
@@ -127,6 +134,15 @@ func (w *world) IsInstanceAdminIdentity(context.Context, uuid.UUID) (bool, error
 
 func (w *world) AllowsIPAllowlisting(context.Context, uuid.UUID) (bool, error) {
 	return w.ipAllowlisting, nil
+}
+
+func (w *world) AllowsLDAP(context.Context, uuid.UUID) (bool, error) { return w.ldapPlan, nil }
+
+func (w *world) FindIdentityOrg(_ context.Context, identityID string) (uuid.UUID, bool, error) {
+	if identityID != w.identity.ID().String() {
+		return uuid.Nil, false, nil
+	}
+	return w.identity.OrgID(), true, nil
 }
 
 func (w *world) EmitIn(_ context.Context, _ *pgtx.Tx, events []eventmodels.Input) error {
@@ -170,7 +186,7 @@ func (v azureVerifier) VerifyToken(context.Context, string, string, string) (mod
 }
 
 func (w *world) snapshot() func() {
-	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot(), w.oidc.Snapshot(), w.kubernetes.Snapshot()}
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot(), w.oidc.Snapshot(), w.kubernetes.Snapshot(), w.ldap.Snapshot()}
 	return func() {
 		for _, restore := range restores {
 			restore()
@@ -271,18 +287,21 @@ func newWorld(t *testing.T) *world {
 		jwt:        identityauthtest.NewFakeJWTStore(),
 		oidc:       identityauthtest.NewFakeOIDCStore(),
 		kubernetes: identityauthtest.NewFakeKubernetesStore(),
+		ldap:       identityauthtest.NewFakeLDAPStore(),
 		actor:      &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}),
-		inOrg: true, ipAllowlisting: true, loginIdentity: true,
+		inOrg: true, ipAllowlisting: true, ldapPlan: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, Tokens: w}
+	w.directory, w.lockouts = &ldapDirectory{connects: true}, &lockouts{states: map[service.LockoutKey]mi.LockoutState{}}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, LDAP: w.ldap, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
 		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w}, JWTKeys: jwtKeys{w}, OIDC: oidcVerifier{w}, OIDCTemplates: oidcTemplates{w}, Kubernetes: kubernetesAPI{w}, KubernetesGateways: kubernetesGateways{w}, KubernetesTemplates: kubernetesTemplates{w}, OrgCipher: orgCipher{},
+		LDAP: w.directory, LDAPTemplates: w.directory, Lockouts: w.lockouts,
 	})
 	return w
 }
