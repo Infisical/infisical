@@ -15,6 +15,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/fn"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/qb"
@@ -45,6 +46,10 @@ type GetProjectPermissionArgs struct {
 // ProjectPermission is the resolved permission set for a project-level actor.
 type ProjectPermission struct {
 	Ability *gocasl.Ability
+	// Rules is the same permission evaluated exactly as the TS backend does: the last matching rule
+	// decides, and a check without fields passes when any rule for the subject could allow it. Prefer
+	// it over Ability, whose forbid rules always win. Nil for a service token.
+	Rules *casl.Ability
 }
 
 // Membership represents a project membership entry with its assigned roles.
@@ -121,11 +126,16 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 		return nil, errutil.BadRequest("Invalid actor provided").WithErrf("GetProjectPermission: unsupported actor type %s", args.Actor)
 	}
 
-	// TODO(go): request-scoped memoization — avoid redundant permission checks within same request.
-	// Port of permission-service.ts:447-455, 568.
-	// Implementation requires:
-	// - Request context with memoizer (similar to Node.js @fastify/request-context)
-	// - Memoization key based on projectId + actor + actorId + actorAuthMethod + actionProjectType + actorOrgId
+	memoKey := projectMemoKey{
+		projectID: args.ProjectID, actor: args.Actor, actorID: args.ActorID, authMethod: args.ActorAuthMethod,
+		projectType: args.ActionProjectType, orgID: args.ActorOrgID,
+	}
+	return memoize(ctx, memoKey, func() (*GetProjectPermissionResult, error) {
+		return p.resolveProjectPermission(ctx, args)
+	})
+}
+
+func (p *Service) resolveProjectPermission(ctx context.Context, args *GetProjectPermissionArgs) (*GetProjectPermissionResult, error) {
 
 	// TODO(go): Redis fingerprint cache — two-tier caching with marker TTL (10s) + data TTL (10m).
 	// Port of permission-service.ts:465-483 (withCacheFingerprint).
@@ -246,11 +256,18 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 		return nil, errutil.InternalServer("Failed to load permission rules").WithErrf("GetProjectPermission: %w", err)
 	}
 
+	faithful, err := faithfulAbility(rulesJSON, casl.TemplateIdentity{
+		ID: args.ActorID.String(), Username: username, Metadata: metadataMap, Auth: identityAuthMap,
+	})
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to load permission rules").WithErrf("GetProjectPermission: %w", err)
+	}
+
 	// 18. Build memberships for result
 	memberships := buildMembershipsFromPermissionData(permissionData)
 
 	return &GetProjectPermissionResult{
-		Permission:            ProjectPermission{Ability: ability},
+		Permission:            ProjectPermission{Ability: ability, Rules: faithful},
 		Memberships:           memberships,
 		HasProjectEnforcement: checkProjectEnforcement(projectDetails),
 	}, nil
