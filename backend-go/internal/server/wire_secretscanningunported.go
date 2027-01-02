@@ -39,12 +39,7 @@ func secretScanningProviderRoutes(typeID string) []unportedRoute {
 }
 
 var legacySecretScanningRoutes = []unportedRoute{
-	{http.MethodPost, "/create-installation-session/organization", "", route.WriteLimit, jwtOnly},
 	{http.MethodPost, "/link-installation", "", route.WriteLimit, jwtOnly},
-	{http.MethodGet, "/installation-status/organization/{organizationId}", "", route.ReadLimit, jwtOAuth},
-	{http.MethodGet, "/organization/{organizationId}/risks/export", "", route.ReadLimit, jwtOAuth},
-	{http.MethodGet, "/organization/{organizationId}/risks", "", route.ReadLimit, jwtOAuth},
-	{http.MethodPost, "/organization/{organizationId}/risks/{riskId}/status", "", route.WriteLimit, jwtOAuth},
 }
 
 var honeyTokenRoutes = []unportedRoute{
@@ -99,9 +94,6 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/secret-scanning/webhooks", func(r *route.Router) {
 				registerUnported(r, secretScanningWebhookRoutes, "Secret Scanning webhooks")
-			})
-			w.Router.Route("/api/v1/secret-scanning", func(r *route.Router) {
-				registerUnported(r, legacySecretScanningRoutes, "Legacy Secret Scanning")
 			})
 			w.Router.Route("/api/v1/honey-tokens", func(r *route.Router) {
 				for path, typeID := range map[string]string{"aws": "Aws", "openai": "Openai"} {
