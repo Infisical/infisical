@@ -41,7 +41,12 @@ func New(secrets Secrets, projects Projects, recorder Recorder) *Handler {
 	return &Handler{secrets: secrets, projects: projects, recorder: recorder}
 }
 
-var allModes = route.Auth(auth.AuthModeJWT, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+var (
+	allModes      = route.Auth(auth.AuthModeJWT, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	legacyModes   = route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	noTokenModes  = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	userOnlyModes = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
+)
 
 // RegisterV4 mounts the routes under /api/v4/secrets.
 func (h *Handler) RegisterV4(r *route.Router) {
@@ -53,18 +58,20 @@ func (h *Handler) RegisterV4(r *route.Router) {
 		Method: http.MethodGet, Path: "/{secretName}", OperationID: "getSecretByNameV4", Tags: []string{"Secrets"},
 		Summary: "Get secret by name", RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.getV4,
 	})
+	h.registerUnportedV4(r)
 }
 
 // RegisterV3 mounts the deprecated routes under /api/v3/secrets.
 func (h *Handler) RegisterV3(r *route.Router) {
 	route.Register(r, route.Route[listV3Req, listRes]{
 		Method: http.MethodGet, Path: "/raw", Tags: []string{"Secrets"},
-		RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.listV3,
+		RateLimit: route.SecretsLimit, Auth: legacyModes, Handler: h.listV3,
 	})
 	route.Register(r, route.Route[getV3Req, secretRes]{
 		Method: http.MethodGet, Path: "/raw/{secretName}", Tags: []string{"Secrets"},
-		RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.getV3,
+		RateLimit: route.SecretsLimit, Auth: legacyModes, Handler: h.getV3,
 	})
+	h.registerUnportedV3(r)
 }
 
 type listV4Req struct {
@@ -94,8 +101,8 @@ type listV3Req struct {
 }
 
 type listRes struct {
-	Secrets []SecretRaw    `json:"secrets"`
-	Imports []SecretImport `json:"imports,omitempty"`
+	Secrets []SecretRaw     `json:"secrets"`
+	Imports *[]SecretImport `json:"imports,omitempty"`
 }
 
 type getV4Req struct {
@@ -171,7 +178,8 @@ func (h *Handler) list(ctx context.Context, actor *auth.Identity, in *service.Li
 	}
 	res := &listRes{Secrets: toSecretRaws(result.DirectSecrets, in.ProjectID)}
 	if in.IncludeImports {
-		res.Imports = toImports(result, in.ProjectID)
+		imports := toImports(result, in.ProjectID)
+		res.Imports = &imports
 	}
 	h.recorder.Audit(ctx, actor, in.ProjectID, audit.EventTypeGetSecrets, map[string]any{
 		"environment": in.Environment, "secretPath": in.SecretPath, "numberOfSecrets": len(res.Secrets),
