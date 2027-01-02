@@ -76,6 +76,7 @@ type Revocations interface {
 	CancelRestored(ctx context.Context, leaseID uuid.UUID) error
 	QueueFailed(ctx context.Context, leaseID, dynamicSecretID uuid.UUID) error
 	Prune(ctx context.Context, dynamicSecretID uuid.UUID) error
+	QueueFailureEmail(ctx context.Context, leaseID, dynamicSecretID uuid.UUID) error
 }
 
 // Actors names the actor a lease is taken by: a user's username or an identity's name, "" when gone.
