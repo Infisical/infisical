@@ -507,3 +507,8 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, typ models.T
 func deleteProtected(name string) error {
 	return errutil.BadRequest("Certificate authority \"%s\" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.", name)
 }
+
+// Editable reports whether the actor holds Admin or Operator on the CA, as editableOnly listings need.
+func (s *Service) Editable(ctx context.Context, actor *auth.Identity, projectID string, caID uuid.UUID) (bool, error) {
+	return s.deps.ResourcePermission.Allows(ctx, actor, projectID, caID, ResourceActionEdit)
+}

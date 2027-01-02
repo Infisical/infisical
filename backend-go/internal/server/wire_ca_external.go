@@ -56,6 +56,7 @@ func init() {
 				w.Router.Route("/api/v1/pki/ca/"+string(typ), handler.RegisterDeprecatedType(typ))
 			}
 			w.Router.Route("/api/v1/cert-manager/ca/quota", handler.RegisterQuota)
+			w.Router.Route("/api/v1/cert-manager/ca", handler.RegisterGeneral(internalCAsNotPorted{}))
 		},
 	})
 }
@@ -230,4 +231,12 @@ func (a externalCAAudit) Record(ctx context.Context, actor *auth.Identity, event
 		return errutil.InternalServer("Failed to record the audit log").WithErrf("externalCAAudit.Record: unknown event %q", event.Type)
 	}
 	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
+}
+
+// internalCAsNotPorted stands in for the internal CA listing until ca-internal provides it.
+// TODO(port): ca-internal. Render internal CAs from the certauthority service.
+type internalCAsNotPorted struct{}
+
+func (internalCAsNotPorted) ListInternal(context.Context, *auth.Identity, string) ([]extcahandler.InternalCA, error) {
+	return nil, errutil.NotImplemented("Listing certificate authorities of every type is not supported yet. List them per type under /api/v1/cert-manager/ca/<type>.")
 }

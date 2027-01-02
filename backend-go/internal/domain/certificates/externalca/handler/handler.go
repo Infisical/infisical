@@ -216,6 +216,15 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 			},
 		})
 
+		switch typ {
+		case models.TypeADCS:
+			h.registerTemplates(r, typ, "getAdcsTemplates")
+		case models.TypeAzureADCS:
+			h.registerTemplates(r, typ, "getAzureAdcsTemplates")
+		case models.TypeACME, models.TypeAWSPCA, models.TypeDigiCert, models.TypeAWSACMPublicCA, models.TypeVenafiTPP,
+			models.TypeGoDaddy, models.TypeGCPCAS, models.TypeZeroSSL:
+		}
+
 		route.Register(r, route.Route[idReq, certificateAuthority]{
 			Method: http.MethodDelete, Path: "/{id}", OperationID: "delete" + op + "CertificateAuthorityV1",
 			Tags: tags, RateLimit: route.WriteLimit, Auth: authModes,
