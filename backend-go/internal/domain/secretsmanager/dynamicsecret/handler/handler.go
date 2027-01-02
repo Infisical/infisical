@@ -6,6 +6,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -34,6 +35,27 @@ type Handler struct {
 func New(svc *service.Service, audit Audit) *Handler { return &Handler{svc: svc, audit: audit} }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// providerUnionOrder is the member order of the TS DynamicSecretProviderSchema union, which its
+// discriminator error lists; it differs from the enum order.
+var providerUnionOrder = []models.ProviderType{
+	models.ProviderSQLDatabase, models.ProviderClickhouse, models.ProviderCassandra, models.ProviderSapAse,
+	models.ProviderAwsIam, models.ProviderRedis, models.ProviderSapHana, models.ProviderAwsElastiCache,
+	models.ProviderAwsMemoryDB, models.ProviderMongoAtlas, models.ProviderElasticSearch, models.ProviderMongoDB,
+	models.ProviderRabbitMQ, models.ProviderAzureEntraID, models.ProviderAzureSQLDatabase, models.ProviderLdap,
+	models.ProviderSnowflake, models.ProviderTotp, models.ProviderKubernetes, models.ProviderVertica,
+	models.ProviderGcpIam, models.ProviderGithub, models.ProviderCouchbase, models.ProviderMilvus,
+	models.ProviderSSH, models.ProviderIbmAPIConnect, models.ProviderTailscale, models.ProviderOAuth2,
+	models.ProviderKafka, models.ProviderOpenRouter, models.ProviderNeon, models.ProviderPlanetScale,
+}
+
+func providerTypeNames() []string {
+	names := make([]string, len(providerUnionOrder))
+	for i, t := range providerUnionOrder {
+		names[i] = string(t)
+	}
+	return names
+}
 
 func validateName(name string) error { return validateSlug("Name", name, "name") }
 
@@ -83,24 +105,24 @@ func toMetadata(in []Metadata) []models.MetadataEntry {
 	return out
 }
 
-func withInputs(r *service.Result) DynamicSecretWithInputs {
+func withInputs(r *service.Result, ds DynamicSecret) DynamicSecretWithInputs {
 	var inputs any
 	if r.Inputs != nil {
 		inputs = r.Inputs
 	}
-	return DynamicSecretWithInputs{DynamicSecret: toDynamicSecret(r.DynamicSecret), Inputs: inputs}
+	return DynamicSecretWithInputs{DynamicSecret: ds, Inputs: inputs}
 }
 
 type (
 	provider struct {
-		Type   string         `json:"type" validate:"required"`
+		Type   string         `json:"type"`
 		Inputs map[string]any `json:"inputs"`
 	}
 	createReq struct {
 		Body struct {
 			ProjectSlug      string     `json:"projectSlug" validate:"required"`
 			Provider         provider   `json:"provider"`
-			DefaultTTL       string     `json:"defaultTTL" validate:"required"`
+			DefaultTTL       *string    `json:"defaultTTL" validate:"required"`
 			MaxTTL           *string    `json:"maxTTL"`
 			Path             string     `json:"path"`
 			EnvironmentSlug  string     `json:"environmentSlug" validate:"required"`
@@ -178,14 +200,35 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPost, Path: "/", OperationID: "createDynamicSecret", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: all,
 		Validate: func(_ context.Context, req *createReq) error {
-			if err := validateTTL(&req.Body.DefaultTTL, "defaultTTL"); err != nil {
+			var issues []errutil.Issue
+			if *req.Body.DefaultTTL == "" {
+				_, err := models.ValidateTTL("")
 				return err
 			}
-			if err := validateTTL(req.Body.MaxTTL, "maxTTL"); err != nil {
-				return err
+			if !models.ProviderType(req.Body.Provider.Type).Valid() {
+				issues = append(issues, errutil.InvalidDiscriminator(providerTypeNames(), "provider", "type"))
+			}
+			ttlChecks := []struct {
+				value *string
+				field string
+			}{{req.Body.DefaultTTL, "defaultTTL"}, {req.Body.MaxTTL, "maxTTL"}}
+			for _, c := range ttlChecks {
+				if err := validateTTL(c.value, c.field); err != nil {
+					var invalid *errutil.ValidationError
+					if !errors.As(err, &invalid) {
+						return err
+					}
+					issues = append(issues, invalid.Issues...)
+				}
 			}
 			req.Body.Name = strings.TrimSpace(req.Body.Name)
-			return validateName(req.Body.Name)
+			if err := validateName(req.Body.Name); err != nil {
+				issues = append(issues, err.(*errutil.ValidationError).Issues...)
+			}
+			if len(issues) > 0 {
+				return &errutil.ValidationError{Issues: issues}
+			}
+			return nil
 		},
 		Handler: h.create,
 	})
@@ -257,10 +300,10 @@ func (h *Handler) Register(r *route.Router) {
 
 type entraUsersReq struct {
 	Body struct {
-		TenantID      string `json:"tenantId" validate:"required" doc:"The tenant ID of the Azure Entra ID"`
-		ApplicationID string `json:"applicationId" validate:"required" doc:"The application ID of the Azure Entra ID App Registration"`
-		ClientSecret  string `json:"clientSecret" validate:"required" doc:"The client secret of the Azure Entra ID App Registration"`
-		ProjectSlug   string `json:"projectSlug" doc:"The slug of the project to configure the dynamic secret in"`
+		TenantID      *string `json:"tenantId" validate:"required,min=1" doc:"The tenant ID of the Azure Entra ID"`
+		ApplicationID *string `json:"applicationId" validate:"required,min=1" doc:"The application ID of the Azure Entra ID App Registration"`
+		ClientSecret  *string `json:"clientSecret" validate:"required,min=1" doc:"The client secret of the Azure Entra ID App Registration"`
+		ProjectSlug   string  `json:"projectSlug" doc:"The slug of the project to configure the dynamic secret in"`
 	}
 }
 
@@ -279,8 +322,8 @@ func (h *Handler) entraIDUsers(ctx context.Context, req *entraUsersReq) (*[]entr
 		return nil, err
 	}
 	users, err := h.svc.EntraIDUsers(ctx, actor, service.EntraIDUsersInput{
-		TenantID: req.Body.TenantID, ApplicationID: req.Body.ApplicationID,
-		ClientSecret: req.Body.ClientSecret, ProjectSlug: req.Body.ProjectSlug,
+		TenantID: *req.Body.TenantID, ApplicationID: *req.Body.ApplicationID,
+		ClientSecret: *req.Body.ClientSecret, ProjectSlug: req.Body.ProjectSlug,
 	})
 	if err != nil {
 		return nil, err
@@ -312,7 +355,7 @@ func (h *Handler) create(ctx context.Context, req *createReq) (*dynamicSecretWit
 	b := req.Body
 	res, err := h.svc.Create(ctx, actor, service.CreateInput{
 		Location: location(b.ProjectSlug, b.EnvironmentSlug, b.Path), Name: b.Name,
-		Type: models.ProviderType(b.Provider.Type), Inputs: b.Provider.Inputs, DefaultTTL: b.DefaultTTL,
+		Type: models.ProviderType(b.Provider.Type), Inputs: b.Provider.Inputs, DefaultTTL: *b.DefaultTTL,
 		MaxTTL: b.MaxTTL, Metadata: toMetadata(b.Metadata), UsernameTemplate: b.UsernameTemplate,
 	})
 	if err != nil {
@@ -326,7 +369,7 @@ func (h *Handler) create(ctx context.Context, req *createReq) (*dynamicSecretWit
 			UsernameTemplate: ds.UsernameTemplate(), Environment: res.Environment, SecretPath: res.SecretPath,
 			ProjectID: res.ProjectID,
 		}})
-	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(res)}, nil
+	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(res, toDynamicSecret(res.DynamicSecret))}, nil
 }
 
 func uuidString(id *uuid.UUID) *string {
@@ -361,7 +404,7 @@ func (h *Handler) update(ctx context.Context, req *updateReq) (*dynamicSecretWit
 			UpdatedFields: res.UpdatedFields, Environment: res.Environment, SecretPath: res.SecretPath,
 			ProjectID: res.ProjectID,
 		}})
-	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(&res.Result)}, nil
+	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(&res.Result, toDynamicSecret(res.DynamicSecret))}, nil
 }
 
 func (h *Handler) delete(ctx context.Context, req *deleteReq) (*dynamicSecretRes, error) {
@@ -403,7 +446,7 @@ func (h *Handler) get(ctx context.Context, req *getReq) (*dynamicSecretWithInput
 			DynamicSecretName: ds.Name(), DynamicSecretID: ds.ID().String(), DynamicSecretType: string(ds.Type()),
 			Environment: res.Environment, SecretPath: res.SecretPath, ProjectID: res.ProjectID,
 		}})
-	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(res)}, nil
+	return &dynamicSecretWithInputsRes{DynamicSecret: withInputs(res, toDynamicSecretWithMetadata(res.DynamicSecret))}, nil
 }
 
 func (h *Handler) list(ctx context.Context, req *listReq) (*listRes, error) {
@@ -422,7 +465,7 @@ func (h *Handler) list(ctx context.Context, req *listReq) (*listRes, error) {
 		}})
 	res := &listRes{DynamicSecrets: make([]DynamicSecret, len(found))}
 	for i, ds := range found {
-		res.DynamicSecrets[i] = toDynamicSecret(ds)
+		res.DynamicSecrets[i] = toDynamicSecretWithMetadata(ds)
 	}
 	return res, nil
 }

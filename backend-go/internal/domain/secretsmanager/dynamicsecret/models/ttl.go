@@ -62,12 +62,15 @@ func MustParseTTL(value string) (time.Duration, error) {
 	return d, nil
 }
 
-// ValidateTTL applies the route-level TTL rule. An unparsable value is a 400 (ms() throws inside the
-// TS refinement); an out-of-range one is a validation issue with the returned message.
+// ValidateTTL applies the route-level TTL rule. ms() throws on an empty string (a 400) and yields
+// undefined for any other unparsable value, which passes the TS range comparisons, so that is no issue.
 func ValidateTTL(value string) (issue string, err error) {
-	d, err := MustParseTTL(value)
-	if err != nil {
-		return "", err
+	if value == "" {
+		return "", errutil.BadRequest("Invalid date format string: ")
+	}
+	d, ok := ParseDuration(value)
+	if !ok {
+		return "", nil
 	}
 	if d < MinTTL {
 		return "TTL must be a greater than 1min", nil

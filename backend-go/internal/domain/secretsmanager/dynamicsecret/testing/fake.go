@@ -117,7 +117,12 @@ func (f *Fake) ListByFolder(_ context.Context, folderID uuid.UUID) ([]*models.Dy
 			recs = append(recs, rec)
 		}
 	}
-	sort.Slice(recs, func(i, j int) bool { return recs[i].Name < recs[j].Name })
+	sort.Slice(recs, func(i, j int) bool {
+		if !recs[i].CreatedAt.Equal(recs[j].CreatedAt) {
+			return recs[i].CreatedAt.Before(recs[j].CreatedAt)
+		}
+		return recs[i].ID.String() < recs[j].ID.String()
+	})
 	out := make([]*models.DynamicSecret, len(recs))
 	for i, rec := range recs {
 		out[i] = models.Restore(rec)

@@ -85,7 +85,7 @@ func RunStoreContract(t *testing.T, s store.Store, newFolder func(t *testing.T) 
 		require.NoError(t, err)
 	})
 
-	t.Run("list is ordered by name", func(t *testing.T) {
+	t.Run("list is in creation order", func(t *testing.T) {
 		folder := newFolder(t)
 		for _, name := range []string{"b", "c", "a"} {
 			_, err := s.Create(ctx, folder.OrgID, NewDynamicSecret(folder.ID, name))
@@ -93,7 +93,7 @@ func RunStoreContract(t *testing.T, s store.Store, newFolder func(t *testing.T) 
 		}
 		list, err := s.ListByFolder(ctx, folder.ID)
 		require.NoError(t, err)
-		require.Equal(t, []string{"a", "b", "c"}, []string{list[0].Name(), list[1].Name(), list[2].Name()})
+		require.Equal(t, []string{"b", "c", "a"}, []string{list[0].Name(), list[1].Name(), list[2].Name()})
 	})
 
 	t.Run("save writes settings and status, metadata is replaced separately", func(t *testing.T) {

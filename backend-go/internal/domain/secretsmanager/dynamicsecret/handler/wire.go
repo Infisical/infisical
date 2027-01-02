@@ -34,7 +34,8 @@ type DynamicSecret struct {
 	GatewayV2ID       *uuid.UUID `json:"gatewayV2Id"`
 	GatewayPoolID     *uuid.UUID `json:"gatewayPoolId"`
 	RevocationFailing bool       `json:"revocationFailing"`
-	Metadata          []Metadata `json:"metadata,omitempty"`
+	// Metadata is present only where the TS DAL joined resource_metadata (get, list, lease creation).
+	Metadata *[]Metadata `json:"metadata,omitempty"`
 }
 
 // DynamicSecretWithInputs adds the redacted provider inputs.
@@ -60,7 +61,24 @@ type Lease struct {
 // LeaseWithDynamicSecret is the lease returned by getDynamicSecretLease.
 type LeaseWithDynamicSecret struct {
 	Lease
-	DynamicSecret DynamicSecret `json:"dynamicSecret"`
+	DynamicSecret LeaseDynamicSecret `json:"dynamicSecret"`
+}
+
+// LeaseDynamicSecret is the subset of dynamic secret columns the TS lease findById selects; the
+// gateway and username template keys are absent rather than null.
+type LeaseDynamicSecret struct {
+	ID                uuid.UUID `json:"id"`
+	Name              string    `json:"name"`
+	Version           int       `json:"version"`
+	Type              string    `json:"type"`
+	DefaultTTL        string    `json:"defaultTTL"`
+	MaxTTL            *string   `json:"maxTTL"`
+	FolderID          uuid.UUID `json:"folderId"`
+	Status            *string   `json:"status"`
+	StatusDetails     *string   `json:"statusDetails"`
+	RevocationFailing bool      `json:"revocationFailing"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 func toDynamicSecret(ds *models.DynamicSecret) DynamicSecret {
@@ -72,13 +90,26 @@ func toDynamicSecret(ds *models.DynamicSecret) DynamicSecret {
 		UsernameTemplate: r.UsernameTemplate, GatewayV2ID: r.GatewayV2ID, GatewayPoolID: r.GatewayPoolID,
 		RevocationFailing: r.RevocationFailing,
 	}
-	if r.Metadata != nil {
-		out.Metadata = make([]Metadata, len(r.Metadata))
-		for i, m := range r.Metadata {
-			out.Metadata[i] = Metadata{Key: m.Key, Value: m.Value}
-		}
-	}
 	return out
+}
+
+func toDynamicSecretWithMetadata(ds *models.DynamicSecret) DynamicSecret {
+	out := toDynamicSecret(ds)
+	metadata := make([]Metadata, len(ds.Metadata()))
+	for i, m := range ds.Metadata() {
+		metadata[i] = Metadata{Key: m.Key, Value: m.Value}
+	}
+	out.Metadata = &metadata
+	return out
+}
+
+func toLeaseDynamicSecret(ds *models.DynamicSecret) LeaseDynamicSecret {
+	r := ds.Record()
+	return LeaseDynamicSecret{
+		ID: r.ID, Name: r.Name, Version: r.Version, Type: string(r.Type), DefaultTTL: r.DefaultTTL, MaxTTL: r.MaxTTL,
+		FolderID: r.FolderID, Status: r.Status, StatusDetails: r.StatusDetails, RevocationFailing: r.RevocationFailing,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
 }
 
 func toLease(lease *models.Lease) Lease {

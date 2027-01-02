@@ -144,8 +144,10 @@ func (s *postgres) FindByName(ctx context.Context, folderID uuid.UUID, name stri
 }
 
 func (s *postgres) ListByFolder(ctx context.Context, folderID uuid.UUID) ([]*models.DynamicSecret, error) {
+	// The TS findWithMetadata has no ORDER BY, so it lists in insertion order until rows are updated;
+	// creation order is that order made stable.
 	return s.query(ctx, s.conn.Reader(pgtx.Replica), "dynamicsecret.ListByFolder",
-		`WHERE ds."folderId" = @folderId ORDER BY ds.name ASC`, pgx.NamedArgs{"folderId": folderID})
+		`WHERE ds."folderId" = @folderId ORDER BY ds."createdAt", ds.id`, pgx.NamedArgs{"folderId": folderID})
 }
 
 func (s *postgres) Save(ctx context.Context, ds *models.DynamicSecret) (*models.DynamicSecret, error) {

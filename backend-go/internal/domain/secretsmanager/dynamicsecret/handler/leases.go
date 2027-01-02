@@ -185,7 +185,7 @@ func (h *Handler) createLease(ctx context.Context, name, projectSlug, environmen
 			ProjectID: res.ProjectID, Environment: res.Environment, SecretPath: res.SecretPath,
 			LeaseID: lease.ID().String(), LeaseExternalEntityID: lease.ExternalEntityID(), LeaseExpireAt: lease.ExpireAt(),
 		}})
-	return &createLeaseRes{Lease: toLease(lease), DynamicSecret: toDynamicSecret(ds), Data: res.Data}, nil
+	return &createLeaseRes{Lease: toLease(lease), DynamicSecret: toDynamicSecretWithMetadata(ds), Data: res.Data}, nil
 }
 
 func (h *Handler) revokeLease(ctx context.Context, req *revokeLeaseReq) (*leaseRes, error) {
@@ -264,5 +264,5 @@ func (h *Handler) getLease(ctx context.Context, req *getLeaseReq) (*leaseWithDyn
 			LeaseID: lease.ID().String(), LeaseExternalEntityID: lease.ExternalEntityID(), LeaseExpireAt: lease.ExpireAt(),
 			Environment: res.Environment, SecretPath: res.SecretPath, ProjectID: res.ProjectID,
 		}})
-	return &leaseWithDynamicSecretRes{Lease: LeaseWithDynamicSecret{Lease: toLease(lease), DynamicSecret: toDynamicSecret(ds)}}, nil
+	return &leaseWithDynamicSecretRes{Lease: LeaseWithDynamicSecret{Lease: toLease(lease), DynamicSecret: toLeaseDynamicSecret(ds)}}, nil
 }
