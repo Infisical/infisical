@@ -1,0 +1,214 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	cshandler "github.com/infisical/api/internal/domain/certificates/codesigning/handler"
+	csmodels "github.com/infisical/api/internal/domain/certificates/codesigning/models"
+	csservice "github.com/infisical/api/internal/domain/certificates/codesigning/service"
+	csstore "github.com/infisical/api/internal/domain/certificates/codesigning/store"
+	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
+	auditlog "github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+func init() {
+	var handler *cshandler.Handler
+	RegisterDomain(Domain{
+		Name: "certificates/codesigning",
+		Build: func(ctx context.Context, w *Wiring) error {
+			db := w.Infra.DB
+			conn := pgtx.PoolConn(db)
+			svc := csservice.New(ctx, w.Logger, &csservice.Deps{
+				Store: csstore.NewPostgres(conn),
+				Permission: signerPermission{
+					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
+				},
+				Locker: signerLocker{w.Infra.KeyStore},
+			})
+			Provide(w, "certificates/codesigning", svc)
+			handler = cshandler.New(svc, certManagerActiveProject{db}, signerAudit{w.Services.Platform.AuditLog})
+			return nil
+		},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/cert-manager/signers", handler.Register)
+		},
+	})
+}
+
+const (
+	signerResourceType  = "pki-signer"
+	projectAdminRole    = "admin"
+	projectNoAccessRole = "no-access"
+)
+
+// signerPermission ports project-resource-permission getResourcePermission for signers and the project check
+// of the signer list.
+// TODO(port): project-resource-permission. Replace with that unit's resolver once it is ported.
+type signerPermission struct {
+	permission *permission.Service
+	grants     accessstore.Grants
+	conn       pgtx.Conn
+}
+
+func signerHolder(actor *auth.Identity) accessmodels.Actor {
+	return accessmodels.Actor{Kind: accessmodels.ActorKind(actor.Actor), ID: actor.ActorID}
+}
+
+func (p signerPermission) SignerAccess(ctx context.Context, actor *auth.Identity, projectID string, signerID uuid.UUID) (csmodels.Access, error) {
+	now := time.Now()
+	holder := signerHolder(actor)
+	projectGrants, err := p.grants.FindActorGrants(ctx, holder, accessmodels.ProjectScope(actor.OrgID, projectID))
+	if err != nil {
+		return csmodels.Access{}, err
+	}
+	if !projectGrants.HasMembership() {
+		orgGrants, err := p.grants.FindActorGrants(ctx, holder, accessmodels.OrgScope(actor.OrgID))
+		if err != nil {
+			return csmodels.Access{}, err
+		}
+		if !orgGrants.HasMembership() {
+			return csmodels.Access{}, errutil.Forbidden(
+				"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
+				actor.OrgID, holder.Kind,
+			).WithName("PermissionDeniedError")
+		}
+	}
+	access := csmodels.Access{Delegated: actor.AuthMode == auth.AuthModeOAuth}
+	for _, grant := range projectGrants.DistinctActiveRoleGrants(nil, now) {
+		if grant.IsBuiltIn(projectAdminRole) {
+			access.ProjectAdmin = true
+		}
+	}
+	access.ProjectMember = len(projectGrants.DistinctActiveRoleGrants([]string{projectNoAccessRole}, now)) > 0
+
+	signerGrants, err := p.grants.FindActorGrants(ctx, holder,
+		accessmodels.ResourceScope(actor.OrgID, projectID, signerResourceType, signerID.String()))
+	if err != nil {
+		return csmodels.Access{}, err
+	}
+	access.SignerMember = signerGrants.HasMembership()
+	for _, grant := range signerGrants.Active(now) {
+		slug, ok := grant.BuiltInSlug()
+		access.Grants = append(access.Grants, csmodels.Grant{Slug: slug, Custom: !ok})
+	}
+	for _, held := range signerGrants.Memberships() {
+		membership := csmodels.Membership{ID: held.ID()}
+		actorID := held.Actor().ID
+		switch held.Actor().Kind {
+		case accessmodels.ActorUser:
+			membership.UserID = &actorID
+		case accessmodels.ActorIdentity:
+			membership.IdentityID = &actorID
+		case accessmodels.ActorGroup:
+			membership.GroupID = &actorID
+		}
+		for _, role := range held.Roles() {
+			rec := role.Record()
+			r := csmodels.MembershipRole{Role: rec.Role}
+			if rec.CustomRoleSlug != "" {
+				slug := rec.CustomRoleSlug
+				r.CustomRoleSlug = &slug
+			}
+			membership.Roles = append(membership.Roles, r)
+		}
+		access.Memberships = append(access.Memberships, membership)
+	}
+	return access, nil
+}
+
+func (p signerPermission) ProjectSigners(ctx context.Context, actor *auth.Identity, projectID string) ([]uuid.UUID, error) {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeCertificateManager,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := result.Permission.Rules.Assert("read", "code-signers", nil); err != nil {
+		return nil, err
+	}
+	if result.HasRole(projectAdminRole) {
+		return nil, nil
+	}
+	actorColumn, groupTable, groupColumn := `"actorUserId"`, "user_group_membership", `"userId"`
+	if actor.Actor == auth.ActorTypeIdentity {
+		actorColumn, groupTable, groupColumn = `"actorIdentityId"`, "identity_group_membership", `"identityId"`
+	}
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT DISTINCT m."scopeResourceId" FROM memberships m
+		WHERE m.scope = 'resource' AND m."scopeProjectId" = @projectId AND m."scopeResourceType" = @resourceType
+			AND m."scopeResourceId" IS NOT NULL
+			AND (m.`+actorColumn+` = @actorId OR m."actorGroupId" IN (SELECT "groupId" FROM `+groupTable+` WHERE `+groupColumn+` = @actorId))`,
+		pgx.NamedArgs{"projectId": projectID, "resourceType": signerResourceType, "actorId": actor.ActorID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find resource memberships for actor").WithErrf("signerPermission.ProjectSigners(%s): %w", projectID, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find resource memberships for actor").WithErrf("signerPermission.ProjectSigners(%s): %w", projectID, err)
+	}
+	if ids == nil {
+		ids = []uuid.UUID{}
+	}
+	return ids, nil
+}
+
+// signerLocker holds a signer's certificate lock for ten minutes without retrying, as signer-certificate-lock.ts.
+type signerLocker struct{ keys keystore.KeyStore }
+
+func (l signerLocker) LockSigner(ctx context.Context, signerID uuid.UUID) (func(context.Context), bool, error) {
+	lock, err := l.keys.AcquireLock(ctx, []string{keystore.PrefixSignerCertificateLock(signerID.String())},
+		10*time.Minute, &keystore.LockSettings{RetryCount: 0})
+	if errors.Is(err, keystore.ErrResourceLocked) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, errutil.InternalServer("Failed to lock the signer").WithErrf("signerLocker.LockSigner(%s): %w", signerID, err)
+	}
+	return func(ctx context.Context) { _ = lock.Release(ctx) }, true, nil
+}
+
+type signerAudit struct{ audit *auditlog.Service }
+
+func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event cshandler.AuditEvent) error {
+	var ev auditlog.Event
+	id := event.SignerID.String()
+	switch event.Type {
+	case cshandler.AuditListSigners:
+		ev.Type = auditlog.EventTypeGetPkiSigners
+		ev.Metadata = auditlog.GetPkiSignersEventMetadata{Count: event.Count, Offset: event.Offset, Limit: event.Limit}
+	case cshandler.AuditGetSigner:
+		ev.Type = auditlog.EventTypeGetPkiSigner
+		ev.Metadata = auditlog.GetPkiSignerEventMetadata{SignerID: id, Name: event.Name}
+	case cshandler.AuditUpdateSigner:
+		ev.Type = auditlog.EventTypeUpdatePkiSigner
+		ev.Metadata = auditlog.UpdatePkiSignerEventMetadata{SignerID: id, Name: event.Name}
+	case cshandler.AuditEnableSigner:
+		ev.Type = auditlog.EventTypeEnablePkiSigner
+		ev.Metadata = auditlog.EnablePkiSignerEventMetadata{SignerID: id, Name: event.Name}
+	case cshandler.AuditDisableSigner:
+		ev.Type = auditlog.EventTypeDisablePkiSigner
+		ev.Metadata = auditlog.DisablePkiSignerEventMetadata{SignerID: id, Name: event.Name}
+	case cshandler.AuditListOperations:
+		ev.Type = auditlog.EventTypeGetPkiSigningOperations
+		ev.Metadata = auditlog.GetPkiSigningOperationsEventMetadata{SignerID: id, SignerName: event.Name, Count: event.Count}
+	case cshandler.AuditGetOperation:
+		ev.Type = auditlog.EventTypeGetPkiSigningOperation
+		ev.Metadata = auditlog.GetPkiSigningOperationEventMetadata{SignerID: id, SignerName: event.Name, OperationID: event.OperationID.String()}
+	default:
+		return errutil.InternalServer("Failed to record the audit log").WithErrf("signerAudit.Record: unknown event %q", event.Type)
+	}
+	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
+}
