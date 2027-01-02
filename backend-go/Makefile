@@ -1,4 +1,4 @@
-.PHONY: image frontend build-standalone lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
+.PHONY: image image-fips image-backend sanitized-schema-sync frontend build-standalone lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
 
 # golangci-lint version - keep in sync with .github/workflows/run-backend-go-tests.yml
 GOLANGCI_LINT_VERSION := v2.12.2
@@ -50,6 +50,13 @@ build-standalone: frontend build
 IMAGE ?= infisical/infisical-go:local
 image:
 	docker build -f Dockerfile -t $(IMAGE) ..
+
+# FIPS variant (Dockerfile.fips.standalone-infisical) and the API-only port-4000 variant (backend/Dockerfile).
+image-fips:
+	docker build -f Dockerfile --target production-fips --build-arg GOFIPS140=v1.0.0 -t $(IMAGE)-fips ..
+
+image-backend:
+	docker build -f Dockerfile --target backend -t $(IMAGE)-backend ..
 
 # Regenerate oapi-codegen-dd code from openapi.yml specs
 generate:

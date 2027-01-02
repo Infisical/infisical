@@ -81,7 +81,10 @@ func ensureStartupLockTable(ctx context.Context, db *pgxpool.Pool) error {
 // refreshes a heartbeat; a holder that crashed is replaced once its heartbeat is stale.
 func withStartupLock(ctx context.Context, logger *slog.Logger, db *pgxpool.Pool, timing LockTiming, work func(ctx context.Context) error) error {
 	timing = timing.withDefaults()
-	hostname, _ := os.Hostname()
+	hostname, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("migrate: reading the hostname: %w", err)
+	}
 	holder := lockHolder{
 		db:        db,
 		sessionID: cryptorand.Text(),
@@ -96,14 +99,14 @@ func withStartupLock(ctx context.Context, logger *slog.Logger, db *pgxpool.Pool,
 	var heartbeat sync.WaitGroup
 	heartbeat.Go(func() { holder.heartbeat(heartbeatCtx, logger, timing.Heartbeat) })
 
-	err := work(ctx)
+	err = work(ctx)
 	if err == nil {
 		logger.InfoContext(ctx, "Migrations completed successfully")
 	}
 
 	stopHeartbeat()
 	heartbeat.Wait()
-	// The lock is released even when the boot was cancelled while migrating.
+	// The lock is released even when the boot was canceled while migrating.
 	holder.release(context.WithoutCancel(ctx), logger)
 	return err
 }

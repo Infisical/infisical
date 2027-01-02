@@ -40,9 +40,11 @@ RUN go mod download
 COPY backend-go/ .
 COPY --from=frontend-builder /app/dist ./internal/platform/webui/dist
 
-RUN go build -trimpath -ldflags="-s -w" -o /out/infisical ./cmd/infisical
+# GOFIPS140=v1.0.0 builds against the FIPS 140-3 validated Go Cryptographic Module (the production-fips target needs it).
+ARG GOFIPS140=off
+RUN GOFIPS140=$GOFIPS140 go build -trimpath -ldflags="-s -w" -o /out/infisical ./cmd/infisical
 
-FROM debian:trixie-slim AS production
+FROM debian:trixie-slim AS runtime
 
 # ca-certificates and git serve secret scanning, openssh-client SSH dynamic secrets and certificates,
 # curl the health check, wget the ECS health check, bash scripts/export-assets.sh.
@@ -68,6 +70,40 @@ RUN chown -R non-root-user /etc/ssl/certs \
     && chown non-root-user /usr/sbin/update-ca-certificates \
     && chmod u+rx /usr/sbin/update-ca-certificates
 
+ARG INFISICAL_PLATFORM_VERSION
+ENV INFISICAL_PLATFORM_VERSION $INFISICAL_PLATFORM_VERSION
+ENV HOST=0.0.0.0
+
+LABEL org.opencontainers.image.title="Infisical"
+LABEL org.opencontainers.image.description="Open-source secret management platform"
+LABEL org.opencontainers.image.url="https://infisical.com"
+LABEL org.opencontainers.image.documentation="https://infisical.com/docs"
+LABEL org.opencontainers.image.source="https://github.com/Infisical/infisical"
+LABEL org.opencontainers.image.vendor="Infisical"
+LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.base.name="debian:trixie-slim"
+LABEL org.opencontainers.image.version="${INFISICAL_PLATFORM_VERSION}"
+
+# API only on port 4000 without the frontend, the contract of backend/Dockerfile:
+# docker build -f backend-go/Dockerfile --target backend .
+FROM runtime AS backend
+
+WORKDIR /app
+COPY --from=backend-builder /out/infisical ./infisical
+
+ENV PORT 4000
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s \
+    CMD curl -fsS "http://localhost:${PORT:-4000}/api/status" > /dev/null || exit 1
+
+EXPOSE 4000
+
+USER 1001
+
+CMD ["/app/infisical"]
+
+FROM runtime AS standalone
+
 ARG POSTHOG_API_KEY
 ENV POSTHOG_API_KEY=$POSTHOG_API_KEY
 ARG INTERCOM_ID=intercom-id
@@ -80,21 +116,7 @@ COPY backend-go/scripts/export-assets.sh ./scripts/export-assets.sh
 # The binary serves its embedded copy; this one is what scripts/export-assets.sh uploads to a CDN.
 COPY --from=frontend-builder /app/dist ./frontend-build
 
-ARG INFISICAL_PLATFORM_VERSION
-ENV INFISICAL_PLATFORM_VERSION $INFISICAL_PLATFORM_VERSION
-
-LABEL org.opencontainers.image.title="Infisical"
-LABEL org.opencontainers.image.description="Open-source secret management platform"
-LABEL org.opencontainers.image.url="https://infisical.com"
-LABEL org.opencontainers.image.documentation="https://infisical.com/docs"
-LABEL org.opencontainers.image.source="https://github.com/Infisical/infisical"
-LABEL org.opencontainers.image.vendor="Infisical"
-LABEL org.opencontainers.image.licenses="MIT"
-LABEL org.opencontainers.image.base.name="debian:trixie-slim"
-LABEL org.opencontainers.image.version="${INFISICAL_PLATFORM_VERSION}"
-
 ENV PORT 8080
-ENV HOST=0.0.0.0
 ENV HTTPS_ENABLED false
 ENV NODE_ENV production
 ENV STANDALONE_BUILD true
@@ -111,3 +133,12 @@ EXPOSE 443
 USER 1001
 
 CMD ["./standalone-entrypoint.sh"]
+
+# The contract of Dockerfile.fips.standalone-infisical. Build with --build-arg GOFIPS140=v1.0.0
+# (`make image-fips`) so the frozen validated module is linked; fips140=on runs it in FIPS mode.
+FROM standalone AS production-fips
+
+ENV FIPS_ENABLED=true
+ENV GODEBUG=fips140=on
+
+FROM standalone AS production
