@@ -3,6 +3,8 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -97,6 +99,9 @@ type httpCall struct {
 	URL     string
 	Headers map[string]string
 	Body    any // JSON-encoded when set
+	// TLS overrides certificate verification for a host whose credentials carry their own CA or
+	// opt out of verification. Nil uses the system roots.
+	TLS *tls.Config
 }
 
 // doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil).
@@ -124,12 +129,42 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	for name, value := range call.Headers {
 		req.Header.Set(name, value)
 	}
+	if call.TLS != nil {
+		client := &http.Client{
+			Timeout:   l.deps.HTTP.Timeout,
+			Transport: &http.Transport{DialContext: l.deps.Dial, TLSClientConfig: call.TLS},
+		}
+		defer client.CloseIdleConnections()
+		return sendWith(client, req, out)
+	}
 	return l.send(req, out)
+}
+
+// customTLS builds the verification settings for a host configured with its own CA certificate or
+// with verification turned off. It returns nil when the defaults apply.
+func customTLS(caCertificate string, rejectUnauthorized *bool) (*tls.Config, error) {
+	skipVerify := rejectUnauthorized != nil && !*rejectUnauthorized
+	if caCertificate == "" && !skipVerify {
+		return nil, nil
+	}
+	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: skipVerify} //nolint:gosec // the connection's owner turned verification off
+	if caCertificate != "" {
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM([]byte(caCertificate)) {
+			return nil, errutil.BadRequest("Invalid SSL certificate")
+		}
+		config.RootCAs = roots
+	}
+	return config, nil
 }
 
 // send runs a request and decodes a 2xx JSON body into out (skipped when out is nil).
 func (l *Lookups) send(req *http.Request, out any) error {
-	res, err := l.deps.HTTP.Do(req)
+	return sendWith(l.deps.HTTP, req, out)
+}
+
+func sendWith(client *http.Client, req *http.Request, out any) error {
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}

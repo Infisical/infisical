@@ -41,6 +41,8 @@ func (h *Handler) Register(r *route.Router) {
 		"/litellm":         h.registerLiteLLM,
 		"/netlify":         h.registerNetlify,
 		"/northflank":      h.registerNorthflank,
+		"/octopus-deploy":  h.registerOctopusDeploy,
+		"/powerdns":        h.registerPowerDNS,
 		"/okta":            h.registerOkta,
 		"/ona":             h.registerOna,
 		"/open-router":     h.registerOpenRouter,
