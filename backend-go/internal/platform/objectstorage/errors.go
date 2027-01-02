@@ -83,6 +83,7 @@ var (
 // awsFailure is what the classification needs from an SDK error.
 type awsFailure struct {
 	code        string
+	message     string
 	serverFault bool
 	status      int
 	network     bool
@@ -95,6 +96,7 @@ func inspect(err error) awsFailure {
 	if errors.As(err, &apiErr) {
 		failure.fromStorage = true
 		failure.code = apiErr.ErrorCode()
+		failure.message = apiErr.ErrorMessage()
 		failure.serverFault = apiErr.ErrorFault() == smithy.FaultServer
 	}
 	var response *awshttp.ResponseError
