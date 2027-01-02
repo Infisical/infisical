@@ -41,8 +41,8 @@ type Projects interface {
 
 // Accounts reads the PAM account a session was launched against.
 type Accounts interface {
-	// FolderOf returns the folder of the account, nil when the account is at the root or does not exist.
-	FolderOf(ctx context.Context, accountID uuid.UUID) (*uuid.UUID, error)
+	// FindFolder returns the account's folder (nil at the root); found is false when the account does not exist.
+	FindFolder(ctx context.Context, accountID uuid.UUID) (folderID *uuid.UUID, found bool, err error)
 }
 
 // GatewayCredentials resolves the connection details and credentials a gateway needs to open a
@@ -105,7 +105,13 @@ type Deps struct {
 	Events      Events
 	Gateways    Gateways
 	Users       Users
-	Now         func() time.Time
+	Audit       Auditor
+
+	Chunks           store.ChunkStore
+	RecordingConfigs RecordingConfigs
+	Counter          ByteCounter
+
+	Now func() time.Time
 }
 
 type Service struct {
@@ -168,7 +174,7 @@ func (s *Service) Get(ctx context.Context, actor *auth.Identity, id uuid.UUID) (
 // deleted is left to the product admin.
 func (s *Service) checkSession(ctx context.Context, actor *auth.Identity, session *models.Session, action Action) error {
 	if accountID := session.AccountID(); accountID != nil {
-		folderID, err := s.deps.Accounts.FolderOf(ctx, *accountID)
+		folderID, _, err := s.deps.Accounts.FindFolder(ctx, *accountID)
 		if err != nil {
 			return err
 		}

@@ -15,6 +15,7 @@ import (
 	pamsessiontest "github.com/infisical/api/internal/domain/pam/pamsession/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 )
 
 const projectID = "pam-project"
@@ -44,7 +45,9 @@ func (fixedProject) PamProjectID(context.Context, uuid.UUID) (string, error) { r
 
 type noFolder struct{}
 
-func (noFolder) FolderOf(context.Context, uuid.UUID) (*uuid.UUID, error) { return nil, nil }
+func (noFolder) FindFolder(context.Context, uuid.UUID) (*uuid.UUID, bool, error) {
+	return nil, true, nil
+}
 
 type fakeCredentials struct{ err error }
 
@@ -78,12 +81,15 @@ func (r *recorder) CancelSession(_ context.Context, in service.CancelInput) {
 func (r *recorder) Email(context.Context, uuid.UUID) (string, error) { return "a@b.c", nil }
 
 type env struct {
-	store *pamsessiontest.FakeStore
-	perm  *fakePermission
-	rec   *recorder
-	creds *fakeCredentials
-	svc   *service.Service
-	now   time.Time
+	store  *pamsessiontest.FakeStore
+	perm   *fakePermission
+	rec    *recorder
+	creds  *fakeCredentials
+	chunks *pamsessiontest.FakeChunkStore
+	audit  *auditRecorder
+	counts *keystore.MemoryKeyStore
+	svc    *service.Service
+	now    time.Time
 }
 
 func newEnv(t *testing.T) *env {
@@ -91,9 +97,13 @@ func newEnv(t *testing.T) *env {
 	e := &env{store: pamsessiontest.NewFakeStore(), perm: &fakePermission{}, rec: &recorder{}, creds: &fakeCredentials{},
 		now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
 	e.store.AddProject(projectID, uuid.New())
+	e.chunks = pamsessiontest.NewFakeChunkStore(e.store)
+	e.audit = &auditRecorder{}
+	e.counts = keystore.NewMemoryKeyStore()
 	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
 		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{}, Credentials: e.creds,
-		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Now: func() time.Time { return e.now },
+		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Audit: e.audit,
+		Chunks: e.chunks, RecordingConfigs: postgresRecordings{}, Counter: e.counts, Now: func() time.Time { return e.now },
 	})
 	return e
 }

@@ -34,6 +34,20 @@ func (b StorageBackend) IsExternal() bool {
 	}
 }
 
+// DisplayName is the storage's product name as users see it.
+func (b StorageBackend) DisplayName() string {
+	switch b {
+	case StorageAWSS3:
+		return "S3"
+	case StorageAzureBlob:
+		return "Azure Blob Storage"
+	case StoragePostgres:
+		return "Infisical"
+	default:
+		return string(b)
+	}
+}
+
 const (
 	// MaxChunkBytes bounds one chunk's ciphertext (PAM_RECORDING_MAX_CHUNK_BYTES).
 	MaxChunkBytes int64 = 256 * 1024 * 1024

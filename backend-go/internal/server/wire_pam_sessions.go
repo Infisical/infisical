@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	pamsessionhandler "github.com/infisical/api/internal/domain/pam/pamsession/handler"
+	pamsessionmodels "github.com/infisical/api/internal/domain/pam/pamsession/models"
 	pamsessionservice "github.com/infisical/api/internal/domain/pam/pamsession/service"
 	pamsessionstore "github.com/infisical/api/internal/domain/pam/pamsession/store"
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
@@ -42,9 +45,14 @@ func init() {
 				Events:      pamSessionEvents{w: w},
 				Gateways:    pamSessionGateways{w: w},
 				Users:       pamSessionUsers{conn: conn},
+				Audit:       w.Services.Platform.AuditLog,
+
+				Chunks:           pamsessionstore.NewChunkPostgres(conn),
+				RecordingConfigs: pamRecordingConfigs{conn: conn},
+				Counter:          w.Infra.KeyStore,
 			})
 			Provide(w, PamSessionServiceName, svc)
-			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog)
+			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, pamSessionActivityExports{conn: conn, streamsEnabled: w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration})
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -215,13 +223,77 @@ func (p pamSessionPermission) AssertAccountAccess(ctx context.Context, actor *au
 // TODO(port): pam-accounts. Replace with its account reads.
 type pamSessionAccounts struct{ conn pgtx.Conn }
 
-func (a pamSessionAccounts) FolderOf(ctx context.Context, accountID uuid.UUID) (*uuid.UUID, error) {
+func (a pamSessionAccounts) FindFolder(ctx context.Context, accountID uuid.UUID) (*uuid.UUID, bool, error) {
 	var folderID *uuid.UUID
 	err := a.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "folderId" FROM pam_accounts WHERE id = $1`, accountID).Scan(&folderID)
-	if err != nil && err != pgx.ErrNoRows {
-		return nil, errutil.DatabaseErr("Failed to load PAM account").WithErrf("pamSessionAccounts.FolderOf(account=%s): %w", accountID, err)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
 	}
-	return folderID, nil
+	if err != nil {
+		return nil, false, errutil.DatabaseErr("Failed to load PAM account").WithErrf("pamSessionAccounts.FindFolder(account=%s): %w", accountID, err)
+	}
+	return folderID, true, nil
+}
+
+// TODO(port): pam-accounts. Replace with its template settings; external storage also needs the
+// app-connections unit to reveal the recording connection.
+type pamRecordingConfigs struct{ conn pgtx.Conn }
+
+func (c pamRecordingConfigs) Resolve(ctx context.Context, accountID uuid.UUID) (*pamsessionservice.RecordingConfig, error) {
+	var settings []byte
+	err := c.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT t.settings FROM pam_accounts a JOIN pam_account_templates t ON t.id = a."templateId" WHERE a.id = $1`, accountID).Scan(&settings)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to load PAM account template").WithErrf("pamRecordingConfigs.Resolve(account=%s): %w", accountID, err)
+	}
+	if settings == nil || string(settings) == "null" {
+		return nil, nil
+	}
+	var parsed struct {
+		RecordingStorageBackend *string `json:"recordingStorageBackend"`
+	}
+	if err := json.Unmarshal(settings, &parsed); err != nil {
+		return nil, nil
+	}
+	backend := pamsessionmodels.StoragePostgres
+	if parsed.RecordingStorageBackend != nil {
+		backend = pamsessionmodels.StorageBackend(*parsed.RecordingStorageBackend)
+	}
+	switch backend {
+	case pamsessionmodels.StoragePostgres:
+		return &pamsessionservice.RecordingConfig{Backend: backend}, nil
+	case pamsessionmodels.StorageAWSS3, pamsessionmodels.StorageAzureBlob:
+		return nil, errutil.NotImplemented("Recording sessions to %s is not available yet", backend.DisplayName())
+	default:
+		return nil, nil
+	}
+}
+
+// TODO(port): pam-sessions. Exporting activity needs PamSessionActivityEvent (pam-core) and the
+// log stream outbox; until then an upload to an org with an activity stream is refused, like TS
+// refuses it when the export cannot be queued.
+type pamSessionActivityExports struct {
+	conn           pgtx.Conn
+	streamsEnabled bool
+}
+
+func (a pamSessionActivityExports) QueueChunkExport(ctx context.Context, orgID, _ uuid.UUID, _ int) error {
+	if !a.streamsEnabled {
+		return nil
+	}
+	var receiving bool
+	err := a.conn.Reader(pgtx.Primary).QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM audit_log_streams WHERE "orgId" = $1 AND filters ? 'pamSessionActivity' AND filters->'pamSessionActivity' <> 'null'::jsonb)`, orgID).Scan(&receiving)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to load audit log streams").WithErrf("pamSessionActivityExports.QueueChunkExport(org=%s): %w", orgID, err)
+	}
+	if receiving {
+		return errutil.NotImplemented("Exporting PAM session activity to log streams is not available yet")
+	}
+	return nil
 }
 
 // TODO(port): pam-accounts. Decrypting account credentials, gateway connection details, policy rules

@@ -23,11 +23,14 @@ type Auditor interface {
 }
 
 type Handler struct {
-	svc   *service.Service
-	audit Auditor
+	svc      *service.Service
+	audit    Auditor
+	activity ActivityExports
 }
 
-func New(svc *service.Service, auditor Auditor) *Handler { return &Handler{svc: svc, audit: auditor} }
+func New(svc *service.Service, auditor Auditor, activity ActivityExports) *Handler {
+	return &Handler{svc: svc, audit: auditor, activity: activity}
+}
 
 // Session is the wire shape (SanitizedSessionSchema).
 type Session struct {
@@ -134,6 +137,7 @@ type (
 func (h *Handler) Register(r *route.Router) {
 	tags := []string{"PAM Sessions"}
 	user := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	h.registerRecording(r)
 
 	route.Register(r, route.Route[listReq, listRes]{
 		Method: http.MethodGet, Path: "/",
