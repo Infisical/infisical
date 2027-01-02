@@ -3,9 +3,13 @@
 //
 // The schema is still authored as Knex migrations under backend/src/db/migrations.
 // This binary bundles their result (pg/schema/baseline.sql) and their names, so it
-// can create the schema in an empty database and recognize one the TypeScript
-// image migrated, but it cannot apply a single migration to a database that is
-// partly migrated: boot fails with ErrIncrementalMigration in that case.
+// can create the schema in an empty database (application and audit log) and
+// recognize one the TypeScript image migrated, but it cannot apply a single
+// migration to a database that is partly migrated: boot fails with
+// ErrIncrementalMigration in that case.
+//
+// Instances of both backends serialize on the infisical_migrations_startup_lock
+// row (startuplock.go), so a mixed rollout migrates once.
 package migrate
 
 import (
@@ -31,6 +35,12 @@ type BootState struct {
 	UnknownApplied []string
 	// Pending are in this binary but not yet applied.
 	Pending []string
+}
+
+// partlyMigrated reports a database that is behind but has some of the bundled
+// migrations, which only the TypeScript image can bring up to date.
+func (s BootState) partlyMigrated(bundled []string) bool {
+	return s.Direction == DirectionBehind && len(s.Pending) < len(bundled)
 }
 
 // BootDirection compares the migrations applied to a database with the bundled ones.

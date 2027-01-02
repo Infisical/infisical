@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -170,24 +171,196 @@ func TestRun_ForkedHistoryIsRefused(t *testing.T) {
 	require.Equal(t, before, appliedNames(t, db))
 }
 
-func TestRun_AuditLogDatabaseNeedingMigrationIsRefused(t *testing.T) {
+func TestRun_EmptyAuditLogDatabaseGetsBundledSchema(t *testing.T) {
 	ctx := context.Background()
 	opts := options(emptyDatabase(t))
 	opts.AuditLog = emptyDatabase(t)
 
-	err := migrate.Run(ctx, opts)
+	require.NoError(t, migrate.Run(ctx, opts))
+
+	bundled := migrate.BundledNames(schema.KnexMigrations(), true)
+	require.ElementsMatch(t, bundled, appliedNames(t, opts.AuditLog))
+	require.ElementsMatch(t, bundled, appliedNames(t, opts.Application))
+	require.Equal(t, tableCount(t, opts.Application), tableCount(t, opts.AuditLog))
+}
+
+func TestRun_PartlyMigratedAuditLogDatabaseIsRefused(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	auditLog := emptyDatabase(t)
+	require.NoError(t, migrate.Run(ctx, options(auditLog)))
+	_, err := auditLog.Exec(ctx, `DELETE FROM public.infisical_migrations WHERE id = (SELECT max(id) FROM public.infisical_migrations)`)
+	require.NoError(t, err)
+	opts.AuditLog = auditLog
+	before := appliedNames(t, auditLog)
+
+	err = migrate.Run(ctx, opts)
 
 	require.ErrorIs(t, err, migrate.ErrIncrementalMigration)
+	require.Equal(t, before, appliedNames(t, auditLog))
 	require.Zero(t, tableCount(t, opts.Application))
+}
+
+func TestRun_PartlyMigratedApplicationLeavesAuditLogDatabaseUntouched(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	require.NoError(t, migrate.Run(ctx, opts))
+	_, err := opts.Application.Exec(ctx, `DELETE FROM public.infisical_migrations WHERE id = (SELECT max(id) FROM public.infisical_migrations)`)
+	require.NoError(t, err)
+	opts.AuditLog = emptyDatabase(t)
+
+	err = migrate.Run(ctx, opts)
+
+	require.ErrorIs(t, err, migrate.ErrIncrementalMigration)
 	require.Zero(t, tableCount(t, opts.AuditLog))
 }
 
-func TestRun_SanitizedSchemaIsReportedNotFaked(t *testing.T) {
+func TestRun_WorkerOnlyInstanceDoesNotMigrate(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	opts.WorkerOnly = true
+
+	require.NoError(t, migrate.Run(ctx, opts))
+
+	require.Zero(t, tableCount(t, opts.Application))
+}
+
+func TestRun_WorkerOnlyInstanceRefusesForkedHistory(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	require.NoError(t, migrate.Run(ctx, opts))
+	_, err := opts.Application.Exec(ctx, `UPDATE public.infisical_migrations SET name = '29990101000000_future.mjs' WHERE id = (SELECT max(id) FROM public.infisical_migrations)`)
+	require.NoError(t, err)
+	opts.WorkerOnly = true
+
+	err = migrate.Run(ctx, opts)
+
+	require.ErrorContains(t, err, "Database migration history does not match this image")
+}
+
+// holdStartupLock marks the startup lock as held by another instance whose last heartbeat was `age` ago.
+func holdStartupLock(t *testing.T, db *pgxpool.Pool, age time.Duration) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.Exec(ctx, `
+		CREATE TABLE public.infisical_migrations_startup_lock (
+			index serial PRIMARY KEY, is_locked integer, session_id varchar(255), node varchar(255), heartbeat_updated_at timestamptz)`)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `
+		INSERT INTO public.infisical_migrations_startup_lock (is_locked, session_id, node, heartbeat_updated_at)
+		VALUES (1, 'other-session', 'other-node', NOW() - $1 * INTERVAL '1 millisecond')`, age.Milliseconds())
+	require.NoError(t, err)
+}
+
+func TestRun_WaitsForInstanceHoldingStartupLock(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	holdStartupLock(t, opts.Application, 0)
+	opts.StartupLock = migrate.LockTiming{AcquireTimeout: 300 * time.Millisecond, Heartbeat: time.Minute, RetryDelay: 50 * time.Millisecond}
+
+	err := migrate.Run(ctx, opts)
+
+	require.ErrorContains(t, err, "Failed to acquire startup lock within 300ms timeout")
+	require.ErrorContains(t, err, "Another instance may be running migrations.")
+	require.Equal(t, 1, tableCount(t, opts.Application), "only the lock table exists")
+	var session string
+	require.NoError(t, opts.Application.QueryRow(ctx, `SELECT session_id FROM public.infisical_migrations_startup_lock`).Scan(&session))
+	require.Equal(t, "other-session", session)
+}
+
+func TestRun_TakesOverStartupLockOfCrashedInstance(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	holdStartupLock(t, opts.Application, 16*time.Second)
+
+	require.NoError(t, migrate.Run(ctx, opts))
+
+	require.NotEmpty(t, appliedNames(t, opts.Application))
+	var locked int
+	var session *string
+	require.NoError(t, opts.Application.QueryRow(ctx, `SELECT is_locked, session_id FROM public.infisical_migrations_startup_lock`).Scan(&locked, &session))
+	require.Zero(t, locked)
+	require.Nil(t, session)
+}
+
+func TestRun_MigratesOnceStartupLockIsReleased(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	holdStartupLock(t, opts.Application, 0)
+	opts.StartupLock = migrate.LockTiming{RetryDelay: 50 * time.Millisecond}
+
+	done := make(chan error, 1)
+	go func() { done <- migrate.Run(ctx, opts) }()
+	time.Sleep(200 * time.Millisecond)
+	_, err := opts.Application.Exec(ctx, `UPDATE public.infisical_migrations_startup_lock SET is_locked = 0, session_id = NULL, node = NULL, heartbeat_updated_at = NULL`)
+	require.NoError(t, err)
+
+	require.NoError(t, <-done)
+	require.NotEmpty(t, appliedNames(t, opts.Application))
+}
+
+func viewCount(t *testing.T, db *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	require.NoError(t, db.QueryRow(context.Background(),
+		`SELECT count(*) FROM information_schema.views WHERE table_schema = 'analytics'`).Scan(&n))
+	return n
+}
+
+func TestRun_SanitizedSchemaIsCreatedAfterMigrating(t *testing.T) {
 	ctx := context.Background()
 	opts := options(emptyDatabase(t))
 	opts.GenerateSanitizedSchema = true
+	opts.FailOnSanitizedSchemaError = true
+
+	require.NoError(t, migrate.Run(ctx, opts))
+
+	views := viewCount(t, opts.Application)
+	require.Positive(t, views)
+	var columns []string
+	rows, err := opts.Application.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'analytics' AND table_name = 'users'`)
+	require.NoError(t, err)
+	columns, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.Contains(t, columns, "id")
+	require.NotContains(t, columns, "hashedPassword")
+
+	require.NoError(t, migrate.Run(ctx, opts), "a boot with nothing pending recreates the views")
+	require.Equal(t, views, viewCount(t, opts.Application))
+}
+
+func TestRun_SanitizedSchemaGrantsRole(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	role := fmt.Sprintf("analyst_%d", time.Now().UnixNano())
+	_, err := opts.Application.Exec(ctx, "CREATE ROLE "+role)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = opts.Application.Exec(ctx, "DROP OWNED BY "+role)
+		_, _ = opts.Application.Exec(ctx, "DROP ROLE "+role)
+	})
+	opts.GenerateSanitizedSchema = true
+	opts.SanitizedSchemaRole = role
+	opts.FailOnSanitizedSchemaError = true
+
+	require.NoError(t, migrate.Run(ctx, opts))
+
+	var canRead bool
+	require.NoError(t, opts.Application.QueryRow(ctx, `SELECT has_table_privilege($1, 'analytics.users', 'SELECT')`, role).Scan(&canRead))
+	require.True(t, canRead)
+}
+
+func TestRun_SanitizedSchemaFailureStopsBootOnlyWhenAsked(t *testing.T) {
+	ctx := context.Background()
+	opts := options(emptyDatabase(t))
+	opts.GenerateSanitizedSchema = true
+	opts.SanitizedSchemaRole = "no role; DROP"
 	require.NoError(t, migrate.Run(ctx, opts), "not fatal without FAIL_ON_SANITIZED_SCHEMA_ERROR")
+	before := viewCount(t, opts.Application)
 
 	opts.FailOnSanitizedSchemaError = true
-	require.ErrorIs(t, migrate.Run(ctx, opts), migrate.ErrSanitizedSchema)
+	err := migrate.Run(ctx, opts)
+
+	require.ErrorContains(t, err, "SANITIZED_SCHEMA_SECURITY_VIOLATION: Invalid role name.")
+	require.Equal(t, before, viewCount(t, opts.Application), "the failed recreation is rolled back with its drop")
 }

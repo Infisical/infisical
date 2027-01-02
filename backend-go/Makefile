@@ -68,3 +68,7 @@ test-hsm: test-hsm-image
 schema-dump:
 	docker exec $(PG_CONTAINER) pg_dump -U infisical --schema-only --no-owner --no-privileges infisical | sed '/^\\/d' > internal/platform/pg/schema/baseline.sql
 	docker exec $(PG_CONTAINER) pg_dump -U infisical --data-only --no-owner --inserts -t infisical_migrations -t infisical_migrations_lock infisical | sed '/^\\/d' > internal/platform/pg/schema/knex_migrations.sql
+
+# Refresh the copy of the sanitized-schema view list the binary embeds.
+sanitized-schema-sync:
+	cp ../backend/src/db/sanitized-schema.yaml internal/platform/pg/migrate/sanitized-schema.yaml
