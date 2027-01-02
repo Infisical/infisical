@@ -60,4 +60,10 @@ type Store interface {
 	CountApprovalPolicySteps(ctx context.Context, policyID uuid.UUID) (int, error)
 	CreateOperation(ctx context.Context, op *models.Operation) error
 	MarkSigned(ctx context.Context, signerID uuid.UUID, at time.Time) error
+	// ActivityTrend counts the project's operations per period of the window; nil signerIDs counts every signer.
+	ActivityTrend(ctx context.Context, projectID string, signerIDs []uuid.UUID, w models.ActivityWindow) (map[string]models.ActivityCount, error)
+	// ActivityBySigner counts the project's settled operations per signer and period; nil signerIDs counts every signer.
+	ActivityBySigner(ctx context.Context, projectID string, signerIDs []uuid.UUID, w models.ActivityWindow) ([]models.SignerPeriodActivity, error)
+	// SignerNames names the project's signers; nil signerIDs names every signer.
+	SignerNames(ctx context.Context, projectID string, signerIDs []uuid.UUID) ([]models.SignerName, error)
 }

@@ -43,6 +43,7 @@ func init() {
 				}),
 				Approvers: signerApprovers{w: w},
 				Keys:      signerCertificateKeys{w: w},
+				Cache:     w.Infra.KeyStore,
 				Permission: signerPermission{
 					permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn,
 				},

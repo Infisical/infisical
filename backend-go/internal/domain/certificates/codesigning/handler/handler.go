@@ -208,6 +208,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerMembers(r)
 	h.registerKeys(r)
 	h.registerSign(r)
+	h.registerActivity(r)
 	h.registerNotImplemented(r)
 }
 

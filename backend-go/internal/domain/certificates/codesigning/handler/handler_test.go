@@ -91,7 +91,8 @@ func newHarness(t *testing.T) *harness {
 	})
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Store: h.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: h.store}, h.store.Snapshot),
-		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{},
+		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{}, Cache: codesigningtest.NewFakeCache(),
+		Now: time.Now,
 	})
 	actor := &auth.Identity{ActorID: uuid.New(), OrgID: org, Actor: auth.ActorTypeUser}
 	h.org = org
@@ -219,8 +220,32 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	code, body := h.do(t, http.MethodPost, "/"+h.signer.ID.String()+"/certificate/renew", `{}`)
 	require.Equal(t, http.StatusNotImplemented, code)
 	require.Equal(t, errutil.NotImplemented("x").Name, body["error"])
-	code, _ = h.do(t, http.MethodGet, "/activity-trend", "")
+	code, _ = h.do(t, http.MethodGet, "/"+h.signer.ID.String()+"/approval-policy", "")
 	require.Equal(t, http.StatusNotImplemented, code)
+}
+
+func TestActivityRoutes(t *testing.T) {
+	h := newHarness(t)
+	code, body := h.do(t, http.MethodGet, "/activity-trend?range=7d", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, body["periods"], 8)
+
+	code, body = h.do(t, http.MethodGet, "/activity-by-signer?signerIds="+strings.ToUpper(h.signer.ID.String())+","+h.signer.ID.String(), "")
+	require.Equal(t, http.StatusOK, code)
+	totals := body["signerTotals"].([]any)
+	require.Len(t, totals, 1)
+	require.Equal(t, h.signer.ID.String(), totals[0].(map[string]any)["signerId"])
+
+	ids := make([]string, models.MaxActivitySigners+1)
+	for i := range ids {
+		ids[i] = uuid.NewString()
+	}
+	for _, query := range []string{"signerIds=" + strings.Join(ids, ","), "signerIds=nope", "range=1y", "orderBy=name"} {
+		code, _ = h.do(t, http.MethodGet, "/activity-by-signer?"+query, "")
+		require.Equal(t, http.StatusUnprocessableEntity, code, query)
+	}
+	code, _ = h.do(t, http.MethodGet, "/activity-trend?signerIds="+uuid.NewString(), "")
+	require.Equal(t, http.StatusNotFound, code)
 }
 
 func TestSignValidatesBody(t *testing.T) {

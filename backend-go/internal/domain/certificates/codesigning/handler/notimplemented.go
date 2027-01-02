@@ -34,8 +34,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/{signerId}/certificate/import", "importSignerCertificate", route.WriteLimit, readModes, false},
 	{http.MethodGet, "/{signerId}/approval-policy", "getSignerApprovalPolicy", route.ReadLimit, readModes, false},
 	{http.MethodPut, "/{signerId}/approval-policy", "updateSignerApprovalPolicy", route.WriteLimit, writeModes, false},
-	{http.MethodGet, "/activity-trend", "getSigningActivityTrend", route.ReadLimit, readModes, true},
-	{http.MethodGet, "/activity-by-signer", "getSigningActivityBySigner", route.ReadLimit, readModes, true},
 	{http.MethodGet, "/{signerId}/requests", "listSignerRequests", route.ReadLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/requests", "requestToSign", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/requests/pre-approve", "preApproveSigning", route.WriteLimit, readModes, false},

@@ -222,6 +222,47 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("CountApprovalPolicySteps(unknown): %d %v", n, err)
 		}
 	})
+	t.Run("activity counts settled operations per period", func(t *testing.T) {
+		project, _ := fx.NewProject(t)
+		signer := newSigner(t, project, "activity", models.StatusActive, base)
+		other := newSigner(t, project, "activity-other", models.StatusActive, base)
+		at := time.Now().UTC().Add(-time.Minute)
+		for _, op := range []struct {
+			signerID uuid.UUID
+			status   models.OperationStatus
+		}{{signer.ID, models.OperationSuccess}, {signer.ID, models.OperationDenied}, {signer.ID, models.OperationPending}, {other.ID, models.OperationFailed}} {
+			fx.NewOperation(t, models.Operation{
+				SignerID: op.signerID, ProjectID: project, Status: op.status, SigningAlgorithm: "ECDSA_SHA_256",
+				DataHash: "abc", ActorType: "user", ActorID: uuid.New(), CreatedAt: at,
+			})
+		}
+		w := models.NewActivityWindow(models.ActivityRangeSevenDays, time.Now())
+		today := at.Format("2006-01-02")
+		trend, err := s.ActivityTrend(ctx, project, nil, w)
+		if err != nil || trend[today] != (models.ActivityCount{Success: 1, Failed: 2}) {
+			t.Fatalf("ActivityTrend: %+v %v", trend, err)
+		}
+		trend, err = s.ActivityTrend(ctx, project, []uuid.UUID{other.ID}, w)
+		if err != nil || trend[today] != (models.ActivityCount{Failed: 1}) {
+			t.Fatalf("ActivityTrend(other): %+v %v", trend, err)
+		}
+		rows, err := s.ActivityBySigner(ctx, project, []uuid.UUID{signer.ID}, w)
+		if err != nil || len(rows) != 1 || rows[0].SignerID != signer.ID || rows[0].Period != today || rows[0].ActivityCount != (models.ActivityCount{Success: 1, Failed: 1}) {
+			t.Fatalf("ActivityBySigner: %+v %v", rows, err)
+		}
+		monthly := models.NewActivityWindow(models.ActivityRangeSixMonths, time.Now())
+		rows, err = s.ActivityBySigner(ctx, project, nil, monthly)
+		if err != nil || len(rows) != 2 || rows[0].Period != at.Format("2006-01") {
+			t.Fatalf("ActivityBySigner(monthly): %+v %v", rows, err)
+		}
+		names, err := s.SignerNames(ctx, project, []uuid.UUID{other.ID})
+		if err != nil || len(names) != 1 || names[0].Name != "activity-other" {
+			t.Fatalf("SignerNames: %+v %v", names, err)
+		}
+		if names, err = s.SignerNames(ctx, project, nil); err != nil || len(names) != 2 {
+			t.Fatalf("SignerNames(all): %+v %v", names, err)
+		}
+	})
 }
 
 func equal(a, b []string) bool {
