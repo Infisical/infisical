@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	accessservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
 	license "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/platform/projects/models"
-	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/casl"
@@ -53,30 +51,7 @@ type CustomRoleAccess interface {
 }
 
 func (s *Service) assertRoleAction(ctx context.Context, actor *auth.Identity, projectID, action string) error {
-	p, holder, grants, err := s.loadProjectGrants(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	rules, err := projectRules(p.Type(), grants.Active(time.Now()))
-	if err != nil {
-		return err
-	}
-	rules, err = interpolateProjectRules(ctx, actor, holder, &grants, rules)
-	if err != nil {
-		return err
-	}
-	ability, err := casl.NewAbility(rules)
-	if err != nil {
-		return err
-	}
-	if err := ability.Assert(action, "role", nil); err != nil {
-		var refusal *errutil.Error
-		if errors.As(err, &refusal) {
-			return auditlog.Denied(refusal, auditlog.Denial{Action: action, Subject: "role"})
-		}
-		return err
-	}
-	return nil
+	return s.assertProjectAction(ctx, actor, projectID, action, "role")
 }
 
 func IsBuiltInRoleSlug(slug string) bool {

@@ -15,6 +15,7 @@ import (
 	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
 	notificationmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	notificationservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
+	kmssvc "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	kmsstore "github.com/infisical/api/internal/domain/platform/kmscore/store"
 	license "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
@@ -68,6 +69,9 @@ func init() {
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
 				AssumedActors:      projectPermissionView{w},
+				Encryption: pmservice.EncryptionDeps{
+					Keys: projectEncryption{w}, Backups: projectEncryption{w}, Plan: projectWritePlan{w},
+				},
 				RoleRoutes: &pmservice.RoleRouteDeps{
 					ResolveRoles: func() pmservice.CustomRoleAccess { return Resolve[*accessservice.Roles](w, RolesServiceName) },
 					Projects:     projectRoleProjects{projects, pgtx.PoolConn(w.Infra.DB)}, Plan: projectWritePlan{w},
@@ -93,6 +97,7 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/projects", func(r *route.Router) {
 				handler.Register(r)
+				handler.RegisterEncryption(r)
 				handler.RegisterProjectRoles(r, projectTelemetry{w})
 			})
 			w.Router.Route("/api/v1/workspace", func(r *route.Router) {
@@ -109,6 +114,52 @@ func init() {
 }
 
 type projectListingRoles struct{ w *Wiring }
+
+type projectEncryption struct{ w *Wiring }
+
+func (p projectEncryption) CurrentKey(ctx context.Context, projectID string) (pmservice.ProjectKMSKey, error) {
+	id, err := Resolve[*kmssvc.DataKeys](p.w, KmsCoreDataKeys).ProjectSecretManagerKmsKeyID(ctx, projectID)
+	if err != nil {
+		return pmservice.ProjectKMSKey{}, err
+	}
+	key, err := Resolve[*kmssvc.KmsKeys](p.w, KmsCoreKeys).Get(ctx, id)
+	if err != nil {
+		return pmservice.ProjectKMSKey{}, err
+	}
+	return pmservice.ProjectKMSKey{ID: key.ID.String(), Name: key.Name, IsExternal: key.IsExternal}, nil
+}
+
+func (p projectEncryption) SwitchKey(ctx context.Context, projectID string, externalID *string) (pmservice.ProjectKMSKey, error) {
+	keys := Resolve[*kmssvc.DataKeys](p.w, KmsCoreDataKeys)
+	if externalID == nil {
+		key, err := keys.UseInternalKms(ctx, projectID)
+		if err != nil {
+			return pmservice.ProjectKMSKey{}, err
+		}
+		return pmservice.ProjectKMSKey{ID: key.ID.String(), Name: key.Name, IsExternal: key.IsExternal}, nil
+	}
+	id, err := uuid.Parse(*externalID)
+	if err != nil || len(*externalID) != 36 {
+		return pmservice.ProjectKMSKey{}, errutil.NotFound("KMS with ID '%s' not found", *externalID)
+	}
+	key, err := keys.UseExternalKms(ctx, projectID, id)
+	if err != nil {
+		return pmservice.ProjectKMSKey{}, err
+	}
+	return pmservice.ProjectKMSKey{ID: key.ID.String(), Name: key.Name, IsExternal: key.IsExternal}, nil
+}
+
+func (p projectEncryption) ExportBackup(ctx context.Context, projectID string) (string, error) {
+	return Resolve[*kmssvc.DataKeys](p.w, KmsCoreDataKeys).ProjectKeyBackup(ctx, projectID)
+}
+
+func (p projectEncryption) LoadBackup(ctx context.Context, projectID, backup string) (pmservice.ProjectKMSKey, error) {
+	key, err := Resolve[*kmssvc.DataKeys](p.w, KmsCoreDataKeys).LoadProjectKeyBackup(ctx, projectID, backup)
+	if err != nil {
+		return pmservice.ProjectKMSKey{}, err
+	}
+	return pmservice.ProjectKMSKey{ID: key.ID.String(), Name: key.Name, IsExternal: key.IsExternal}, nil
+}
 
 type projectRoleProjects struct {
 	*projectsservice.Service

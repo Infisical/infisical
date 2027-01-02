@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/projects/models"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/casl"
@@ -135,6 +137,35 @@ func interpolateProjectRules(ctx context.Context, actor *auth.Identity, holder a
 		entries = narrowOAuth(entries, scopes)
 	}
 	return entries, nil
+}
+
+func (s *Service) projectAbility(ctx context.Context, actor *auth.Identity, projectID string) (*casl.Ability, error) {
+	p, holder, grants, err := s.loadProjectGrants(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := projectRules(p.Type(), grants.Active(time.Now()))
+	if err != nil {
+		return nil, err
+	}
+	rules, err = interpolateProjectRules(ctx, actor, holder, &grants, rules)
+	if err != nil {
+		return nil, err
+	}
+	return casl.NewAbility(rules)
+}
+
+func (s *Service) assertProjectAction(ctx context.Context, actor *auth.Identity, projectID, action, subject string) error {
+	ability, err := s.projectAbility(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	err = ability.Assert(action, subject, nil)
+	var refusal *errutil.Error
+	if errors.As(err, &refusal) {
+		return auditlog.Denied(refusal, auditlog.Denial{Action: action, Subject: subject})
+	}
+	return err
 }
 
 func membershipsView(grants access.ActorGrants, now time.Time) []MembershipView {
