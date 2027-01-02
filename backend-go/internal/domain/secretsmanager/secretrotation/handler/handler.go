@@ -313,4 +313,6 @@ func (h *Handler) registerType(r *route.Router, t models.Type) {
 			}, nil
 		},
 	})
+
+	h.registerWrites(r, t, prefix, id)
 }
