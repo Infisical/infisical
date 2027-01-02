@@ -212,7 +212,7 @@ func deref(s *string) string {
 
 func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[createReq, policyRes]{
-		Method: http.MethodPost, Path: "/", OperationID: "createCertificatePolicy",
+		Method: http.MethodPost, Path: "/certificate-policies", OperationID: "createCertificatePolicy",
 		Tags: tags, RateLimit: route.WriteLimit, Auth: authModes,
 		Validate: func(_ context.Context, req *createReq) error {
 			if req.Body.Name == nil {
@@ -255,7 +255,7 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[listReq, listRes]{
-		Method: http.MethodGet, Path: "/", OperationID: "listCertificatePolicies",
+		Method: http.MethodGet, Path: "/certificate-policies", OperationID: "listCertificatePolicies",
 		Tags: tags, RateLimit: route.ReadLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *listReq) (*listRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -287,7 +287,7 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[getReq, policyRes]{
-		Method: http.MethodGet, Path: "/{id}", OperationID: "getCertificatePolicy",
+		Method: http.MethodGet, Path: "/certificate-policies/{id}", OperationID: "getCertificatePolicy",
 		Tags: tags, RateLimit: route.ReadLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *getReq) (*policyRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -308,7 +308,7 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[updateReq, policyRes]{
-		Method: http.MethodPatch, Path: "/{id}", OperationID: "updateCertificatePolicy",
+		Method: http.MethodPatch, Path: "/certificate-policies/{id}", OperationID: "updateCertificatePolicy",
 		Tags: tags, RateLimit: route.WriteLimit, Auth: authModes,
 		Validate: func(_ context.Context, req *updateReq) error {
 			if n := req.Body.Name; n != nil && (len(*n) == 0 || len([]rune(*n)) > 255) {
@@ -343,7 +343,7 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	route.Register(r, route.Route[idReq, policyRes]{
-		Method: http.MethodDelete, Path: "/{id}", OperationID: "deleteCertificatePolicy",
+		Method: http.MethodDelete, Path: "/certificate-policies/{id}", OperationID: "deleteCertificatePolicy",
 		Tags: tags, RateLimit: route.WriteLimit, Auth: authModes,
 		Handler: func(ctx context.Context, req *idReq) (*policyRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)

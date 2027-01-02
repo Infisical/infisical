@@ -50,7 +50,7 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/cert-manager/certificate-policies", handler.Register)
+			w.Router.Route("/api/v1/cert-manager", handler.Register)
 		},
 	})
 }
