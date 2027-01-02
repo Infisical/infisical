@@ -29,7 +29,12 @@ func sessionAuth() route.AuthSpec { return route.Auth(auth.AuthModeJWT, auth.Aut
 // Register mounts every provider's lookup routes; r is rooted at /api/v1/app-connections.
 func (h *Handler) Register(r *route.Router) {
 	for prefix, register := range map[string]func(*route.Router){
-		"/humanitec": h.registerHumanitec,
+		"/hasura-cloud":  h.registerHasuraCloud,
+		"/heroku":        h.registerHeroku,
+		"/humanitec":     h.registerHumanitec,
+		"/keeper":        h.registerKeeper,
+		"/laravel-forge": h.registerLaravelForge,
+		"/litellm":       h.registerLiteLLM,
 	} {
 		r.Route(prefix, register)
 	}

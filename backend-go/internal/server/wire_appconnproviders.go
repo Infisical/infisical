@@ -48,6 +48,10 @@ func init() {
 				Connector: access,
 				HTTP:      policy.HTTPClient(appConnectionRequestTimeout),
 				Dial:      policy.DialContext,
+				Settings: providersservice.Settings{
+					// TODO(port): instance-config. The TS backend lets the admin console override this value.
+					HerokuOAuthClientSecret: w.Infra.Config.InfAppConnectionHerokuOAuthClientSecret,
+				},
 			})
 			handler = providershandler.New(lookups)
 			return nil

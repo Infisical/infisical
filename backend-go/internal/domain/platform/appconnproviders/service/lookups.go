@@ -3,12 +3,16 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -20,6 +24,12 @@ import (
 // Connector loads a connection as an actor, decrypted. Access implements it.
 type Connector interface {
 	Connect(ctx context.Context, actor *auth.Identity, allowed []models.App, connectionID uuid.UUID) (*models.Revealed, error)
+	SaveRefreshedCredentials(ctx context.Context, connectionID uuid.UUID, credentials any, ifCurrentHash string) error
+}
+
+// Settings are the instance settings provider requests need.
+type Settings struct {
+	HerokuOAuthClientSecret string
 }
 
 type LookupsDeps struct {
@@ -28,7 +38,8 @@ type LookupsDeps struct {
 	// an internal address.
 	HTTP *http.Client
 	// Dial is the same policy's dialer, for providers that do not speak HTTP (LDAP).
-	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	Dial     func(ctx context.Context, network, address string) (net.Conn, error)
+	Settings Settings
 }
 
 // Lookups answers what a provider's routes look up as the actor (its projects, apps, zones, ...).
@@ -112,6 +123,11 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	for name, value := range call.Headers {
 		req.Header.Set(name, value)
 	}
+	return l.send(req, out)
+}
+
+// send runs a request and decodes a 2xx JSON body into out (skipped when out is nil).
+func (l *Lookups) send(req *http.Request, out any) error {
 	res, err := l.deps.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -141,3 +157,43 @@ func upstreamFailure(provider string, err error) error {
 func bearer(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
 }
+
+func basic(username, password string) map[string]string {
+	return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))}
+}
+
+// requestMessage is the text the TS messages embed for a failed request (an Error's message).
+func requestMessage(err error) string {
+	if err == nil {
+		return "Unknown error"
+	}
+	return err.Error()
+}
+
+// responseStatus returns the status of a non-2xx response, 0 when the request never got one.
+func responseStatus(err error) int {
+	var failed *statusError
+	if errors.As(err, &failed) {
+		return failed.Status
+	}
+	return 0
+}
+
+func isRequestRefusal(err error) bool {
+	var refusal *errutil.Error
+	return errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest
+}
+
+// withQuery appends the non-empty parameters to rawURL.
+func withQuery(rawURL string, params url.Values) string {
+	if len(params) == 0 {
+		return rawURL
+	}
+	separator := "?"
+	if strings.Contains(rawURL, "?") {
+		separator = "&"
+	}
+	return rawURL + separator + params.Encode()
+}
+
+func trimTrailingSlash(rawURL string) string { return strings.TrimRight(rawURL, "/") }
