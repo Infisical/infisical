@@ -129,6 +129,7 @@ export const PlanetScaleProvider = (): TDynamicProviderFns => {
         {
           name,
           role: providerInputs.role,
+          ...(providerInputs.replica ? { replica: true } : {}),
           // PlanetScale invalidates the password at the lease expiry, even if the lease revocation never runs
           ttl: Math.ceil((expireAt - Date.now()) / 1000)
         },

@@ -721,6 +721,7 @@ export type TDynamicSecretProvider =
         database: string;
         branch: string;
         role: PlanetScalePasswordRole;
+        replica?: boolean;
       };
     };
 
