@@ -1,0 +1,112 @@
+// Package store reads the user memberships of a project.
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/infisical/api/internal/domain/platform/projectmember/models"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+// Store reads project memberships held by users. Every method is scoped to one organization;
+// memberships without a role and memberships of ghost users are not returned.
+type Store interface {
+	ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error)
+	FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error)
+	// FindMemberUserID resolves a project membership ID of the organization, in any of its
+	// projects, to the user holding it.
+	FindMemberUserID(ctx context.Context, orgID, membershipID uuid.UUID) (*uuid.UUID, error)
+}
+
+type postgres struct {
+	conn pgtx.Conn
+}
+
+// NewPostgres returns the Store backed by the memberships, membership_roles and users tables.
+func NewPostgres(conn pgtx.Conn) Store { return &postgres{conn: conn} }
+
+func queryErr(op string, err error) error {
+	return errutil.DatabaseErr("Failed to query project memberships").WithErrf("projectmember.%s: %w", op, err)
+}
+
+// membershipsSQL yields one row per granted role; the inner join on membership_roles drops
+// memberships without roles, as the TS DAL does.
+const membershipsSQL = `
+	SELECT m.id, m."scopeProjectId", m."createdAt",
+	       u.id, u.username, u.email, u."firstName", u."lastName",
+	       mr.id, mr.role, r.id, r.name, r.slug, mr."isTemporary", mr."temporaryMode", mr."temporaryRange",
+	       mr."temporaryAccessStartTime", mr."temporaryAccessEndTime"
+	FROM memberships m
+	JOIN users u ON u.id = m."actorUserId"
+	JOIN membership_roles mr ON mr."membershipId" = m.id
+	LEFT JOIN roles r ON r.id = mr."customRoleId"
+	WHERE m.scope = 'project' AND m."scopeOrgId" = @orgId AND m."scopeProjectId" = @projectId
+	  AND u."isGhost" = false`
+
+func (s *postgres) ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error) {
+	memberships, err := s.query(ctx, membershipsSQL, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
+	if err != nil {
+		return nil, queryErr("ListByProject", err)
+	}
+	return memberships, nil
+}
+
+func (s *postgres) FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error) {
+	memberships, err := s.query(ctx, membershipsSQL+` AND m."actorUserId" = @userId`,
+		pgx.NamedArgs{"orgId": orgID, "projectId": projectID, "userId": userID})
+	if err != nil {
+		return nil, queryErr("FindByUser", err)
+	}
+	if len(memberships) == 0 {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	return &memberships[0], nil
+}
+
+// query folds the role rows of each membership into one Membership.
+func (s *postgres) query(ctx context.Context, sql string, args pgx.NamedArgs) ([]models.Membership, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, sql+` ORDER BY m."createdAt", m.id, mr."createdAt", mr.id`, args)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	memberships := []models.Membership{}
+	for rows.Next() {
+		var m models.Membership
+		var role models.Role
+		if err := rows.Scan(&m.ID, &m.ProjectID, &m.CreatedAt,
+			&m.User.ID, &m.User.Username, &m.User.Email, &m.User.FirstName, &m.User.LastName,
+			&role.ID, &role.Role, &role.CustomRoleID, &role.CustomRoleName, &role.CustomRoleSlug, &role.IsTemporary,
+			&role.TemporaryMode, &role.TemporaryRange, &role.TemporaryAccessStartTime, &role.TemporaryAccessEndTime); err != nil {
+			return nil, err
+		}
+		if last := len(memberships) - 1; last >= 0 && memberships[last].ID == m.ID {
+			memberships[last].Roles = append(memberships[last].Roles, role)
+			continue
+		}
+		m.Roles = []models.Role{role}
+		memberships = append(memberships, m)
+	}
+	return memberships, rows.Err()
+}
+
+func (s *postgres) FindMemberUserID(ctx context.Context, orgID, membershipID uuid.UUID) (*uuid.UUID, error) {
+	var userID *uuid.UUID
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT "actorUserId" FROM memberships
+		WHERE scope = 'project' AND id = @id AND "scopeOrgId" = @orgId LIMIT 1`,
+		pgx.NamedArgs{"id": membershipID, "orgId": orgID}).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	if err != nil {
+		return nil, queryErr("FindMemberUserID", err)
+	}
+	return userID, nil
+}

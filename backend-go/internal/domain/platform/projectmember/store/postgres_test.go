@@ -1,0 +1,64 @@
+//go:build integration
+
+package store_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/projectmember/store"
+	projectmembertest "github.com/infisical/api/internal/domain/platform/projectmember/testing"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtest"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+type fixtures struct {
+	t  *testing.T
+	db pg.DB
+}
+
+func (f fixtures) insert(sql string, args ...any) string {
+	f.t.Helper()
+	var id string
+	if err := f.db.Primary().QueryRow(f.t.Context(), sql, args...).Scan(&id); err != nil {
+		f.t.Fatalf("fixture %q: %v", sql, err)
+	}
+	return id
+}
+
+func (f fixtures) NewOrg() uuid.UUID { return uuid.MustParse(pgtest.NewOrg(f.t, f.db)) }
+
+func (f fixtures) NewProject(orgID uuid.UUID) string {
+	name := "project-" + uuid.NewString()[:8]
+	return f.insert(`INSERT INTO projects (name, slug, "orgId", type) VALUES ($1, $1, $2, 'secret-manager') RETURNING id`, name, orgID)
+}
+
+func (f fixtures) NewUser(username string) uuid.UUID {
+	return uuid.MustParse(f.insert(`INSERT INTO users (username, email) VALUES ($1, $1) RETURNING id::text`, username))
+}
+
+func (f fixtures) NewGhostUser() uuid.UUID {
+	return uuid.MustParse(f.insert(`INSERT INTO users (username, "isGhost") VALUES ($1, true) RETURNING id::text`, "ghost-"+uuid.NewString()))
+}
+
+func (f fixtures) AddMember(projectID string, userID uuid.UUID, roles ...string) uuid.UUID {
+	id := f.insert(`INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", "actorUserId")
+		SELECT 'project', "orgId", id, $2 FROM projects WHERE id = $1 RETURNING id::text`, projectID, userID)
+	for _, role := range roles {
+		f.insert(`INSERT INTO membership_roles (role, "membershipId") VALUES ($1, $2) RETURNING id::text`, role, id)
+	}
+	return uuid.MustParse(id)
+}
+
+func (f fixtures) GrantCustomRole(membershipID uuid.UUID, slug string) {
+	roleID := f.insert(`INSERT INTO roles (name, slug, permissions, "projectId")
+		SELECT $1, $1, '[]', "scopeProjectId" FROM memberships WHERE id = $2 RETURNING id::text`, slug, membershipID)
+	f.insert(`INSERT INTO membership_roles (role, "customRoleId", "membershipId") VALUES ('custom', $1, $2) RETURNING id::text`, roleID, membershipID)
+}
+
+func TestPostgresStore_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	projectmembertest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), fixtures{t: t, db: db})
+}
