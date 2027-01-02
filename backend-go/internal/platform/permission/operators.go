@@ -3,31 +3,21 @@ package permission
 import (
 	"strings"
 
-	"github.com/bmatcuk/doublestar/v4"
 	"github.com/infisical/gocasl"
+
+	"github.com/infisical/api/internal/platform/permission/casl"
 )
 
-// opGlob implements the $glob operator for path matching.
-// Port of the picomatch-based $glob from Node.js (backend/src/lib/casl/index.ts).
-// Uses doublestar for glob matching which supports ** patterns like picomatch.
+// opGlob implements the $glob operator with picomatch semantics, which is what stored rules were
+// written against.
 func opGlob(fieldValue, constraint any) bool {
 	val, ok := fieldValue.(string)
 	pattern, ok2 := constraint.(string)
-	if !ok || !ok2 {
+	if !ok || !ok2 || strings.TrimSpace(pattern) == "" {
 		return false
 	}
-
-	if strings.TrimSpace(pattern) == "" {
-		return false
-	}
-
-	// doublestar.Match handles *, **, ?, and character classes.
-	matched, err := doublestar.Match(pattern, val)
-	if err != nil {
-		return false
-	}
-
-	return matched
+	matcher := casl.GlobMatcher(pattern)
+	return matcher != nil && matcher.Match(val)
 }
 
 // PermissionFieldOps returns the default gocasl field operators extended with the custom $glob operator.

@@ -1,0 +1,2422 @@
+[
+ {
+  "title": "child with equal privilege",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "child with less privilege",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create",
+     "edit"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "child with more privilege",
+  "parent": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create",
+     "edit"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets"
+   }
+  ]
+ },
+ {
+  "title": "parent with multiple and child with multiple",
+  "parent": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets"
+   },
+   {
+    "action": [
+     "create",
+     "edit"
+    ],
+    "subject": "members"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "members"
+   },
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets"
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child with no access",
+  "parent": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets"
+   },
+   {
+    "action": [
+     "create",
+     "edit"
+    ],
+    "subject": "members"
+   }
+  ],
+  "child": [],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Parent and child disjoint set",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "dev"
+     }
+    }
+   },
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "dev"
+     }
+    }
+   },
+   {
+    "action": "delete",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "dev"
+     }
+    }
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Parent with inverted rules",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$eq": "/"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Parent with inverted rules - child accessing invalid one",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$eq": "/hello/world"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$eq": "/hello/world"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "prod"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "prod"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "staging"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "staging"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $ne should not be subset of parent $eq with different value",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "qa"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $ne should not be subset of parent $eq with same value",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $ne should not be subset of parent $in when value is outside $in list",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "prod"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "prod"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/",
+       "/staging"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/dev**"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/hello"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/hello"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/",
+       "/hello"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/",
+       "/hello"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$ne": "dev"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "prod"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "prod"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$in": [
+       "dev",
+       "staging"
+      ]
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "edit"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "edit",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$glob": "dev**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/hello/world"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/hello/world",
+       "/hello/world2"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) truthy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**/world"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/print"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/print"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello/world"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$ne": "/hello/world"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/",
+       "/hello"
+      ]
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$in": [
+       "/",
+       "/hello"
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $operator (parent /hello/** $GLOB) falsy cases \"\"",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "create"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "create",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob is rejected ('/apps/*' parent, '/apps/**' child)",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob equally narrow than parent $glob is accepted ('/apps/*' parent, '/apps/foo' child)",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/foo"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Disjoint glob siblings ('/apps/*' parent, '/secret/*' child) is rejected",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/*"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/*"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/@(public|shared)/*\",\"/public/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/@(public|shared)/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/public/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/public/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/+(foo|bar)/*\",\"/foo/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/+(foo|bar)/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/foo/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/foo/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/!(public)/*\",\"/admin/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/!(public)/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/admin/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/admin/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/?(opt)/*\",\"/opt/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/?(opt)/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/opt/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/opt/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/{a,b}/*\",\"/a/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/{a,b}/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/a/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/a/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/[ab]/*\",\"/a/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/[ab]/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/a/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/a/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child $glob broader than parent $glob with unsupported metacharacters is rejected (parent=%s, child=%s) [\"/h?llo/*\",\"/hello/**\"]",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/h?llo/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/hello/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Identical extglob $glob on parent and child is accepted (reference equality)",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/@(public|shared)/*"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/@(public|shared)/*"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child broader than parent's deny region is rejected (deny '/secret/**' + child '/**')",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child overlapping extglob deny region is rejected (deny '/@(secret|restricted)/**' + child '/secret/**')",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "secretPath": {
+      "$glob": "/@(secret|restricted)/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "Child without the deny-region's constrained field is rejected (deny path='/secret/**' + child {})",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   }
+  ]
+ },
+ {
+  "title": "Child fully outside the deny region is accepted (deny '/secret/**' + child '/apps/**')",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$glob": "/apps/**"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Child disjoint from deny via a different field is accepted (deny env=dev path='/secret/**' + child env=prod)",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true,
+    "conditions": {
+     "environment": {
+      "$eq": "dev"
+     },
+     "secretPath": {
+      "$glob": "/secret/**"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Folder read in the child does not raise its privilege above a parent without it",
+  "parent": [
+   {
+    "action": [
+     "create",
+     "edit",
+     "delete"
+    ],
+    "subject": "secret-folders"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read",
+     "create",
+     "edit",
+     "delete"
+    ],
+    "subject": "secret-folders"
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Folder read in the child is ignored even when the child holds no other folder action",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secret-folders",
+    "conditions": {
+     "environment": {
+      "$eq": "prod"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ },
+ {
+  "title": "Folder write in the child is still bounded by the parent",
+  "parent": [
+   {
+    "action": [
+     "read",
+     "create"
+    ],
+    "subject": "secret-folders"
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read",
+     "delete"
+    ],
+    "subject": "secret-folders"
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "delete",
+    "subject": "secret-folders"
+   }
+  ]
+ },
+ {
+  "title": "Unconditional inverted rule denies all subsets",
+  "parent": [
+   {
+    "action": "read",
+    "subject": "secrets"
+   },
+   {
+    "action": "read",
+    "subject": "secrets",
+    "inverted": true
+   }
+  ],
+  "child": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "secretPath": {
+      "$eq": "/"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "refuses a child rule that names a parent's denied folder with extra slashes",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": "dev",
+     "secretPath": {
+      "$ne": "/locked"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": "dev",
+     "secretPath": {
+      "$eq": "//locked"
+     }
+    }
+   }
+  ],
+  "isValid": false,
+  "missingPermissions": [
+   {
+    "action": "read",
+    "subject": "secrets",
+    "conditions": {
+     "environment": "dev",
+     "secretPath": {
+      "$eq": "//locked"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "title": "accepts a child rule that names the parent's folder with extra slashes",
+  "parent": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": "dev",
+     "secretPath": {
+      "$eq": "/app"
+     }
+    }
+   }
+  ],
+  "child": [
+   {
+    "action": [
+     "read"
+    ],
+    "subject": "secrets",
+    "conditions": {
+     "environment": "dev",
+     "secretPath": {
+      "$eq": "//app/"
+     }
+    }
+   }
+  ],
+  "isValid": true,
+  "missingPermissions": []
+ }
+]

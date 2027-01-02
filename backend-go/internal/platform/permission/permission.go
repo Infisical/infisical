@@ -12,13 +12,12 @@ import (
 	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
+	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/fn"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/api/internal/platform/pg/qb"
-	"github.com/infisical/api/internal/platform/pg/sqln"
 )
 
 // ActionProjectType scopes the permission check to a specific project type.
@@ -45,6 +44,10 @@ type GetProjectPermissionArgs struct {
 // ProjectPermission is the resolved permission set for a project-level actor.
 type ProjectPermission struct {
 	Ability *gocasl.Ability
+	// Rules is the same permission evaluated exactly as the TS backend does: the last matching rule
+	// decides, and a check without fields passes when any rule for the subject could allow it. Prefer
+	// it over Ability, whose forbid rules always win.
+	Rules *casl.Ability
 }
 
 // Membership represents a project membership entry with its assigned roles.
@@ -80,13 +83,22 @@ func (r *GetProjectPermissionResult) HasRole(role string) bool {
 
 // Deps holds the dependencies for the permission shared service.
 type Deps struct {
-	DB pg.DB
+	DB     pg.DB
+	Grants ProjectGrants
+}
+
+// ProjectGrants reads what an actor holds in a project: memberships (its own and its groups'), roles,
+// additional privileges and identity attributes.
+type ProjectGrants interface {
+	Get(ctx context.Context, actor accesscontrol.Actor, scope accesscontrol.Scope) (accesscontrol.ActorGrants, error)
+	GetCachedProjectGrants(ctx context.Context, actor accesscontrol.Actor, orgID uuid.UUID, projectID string) (accesscontrol.ActorGrants, error)
 }
 
 // Service provides project and org permission checks.
 type Service struct {
 	logger *slog.Logger
 	db     pg.DB
+	grants ProjectGrants
 }
 
 // NewService creates a new permission service instance.
@@ -94,6 +106,7 @@ func NewService(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 	return &Service{
 		logger: logger.With(slog.String("service", "permission")),
 		db:     deps.DB,
+		grants: deps.Grants,
 	}
 }
 
@@ -121,18 +134,12 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 		return nil, errutil.BadRequest("Invalid actor provided").WithErrf("GetProjectPermission: unsupported actor type %s", args.Actor)
 	}
 
-	// TODO(go): request-scoped memoization — avoid redundant permission checks within same request.
-	// Port of permission-service.ts:447-455, 568.
-	// Implementation requires:
-	// - Request context with memoizer (similar to Node.js @fastify/request-context)
-	// - Memoization key based on projectId + actor + actorId + actorAuthMethod + actionProjectType + actorOrgId
+	return memoize(ctx, projectMemoKey(args), func() (*GetProjectPermissionResult, error) {
+		return p.resolveProjectPermission(ctx, args)
+	})
+}
 
-	// TODO(go): Redis fingerprint cache — two-tier caching with marker TTL (10s) + data TTL (10m).
-	// Port of permission-service.ts:465-483 (withCacheFingerprint).
-	// Implementation requires:
-	// - Redis keystore integration
-	// - Fingerprint-based cache invalidation (permissionDAL.getPermissionFingerprint)
-	// - Cache reviver for date fields
+func (p *Service) resolveProjectPermission(ctx context.Context, args *GetProjectPermissionArgs) (*GetProjectPermissionResult, error) {
 
 	// 4. Find project
 	projectDetails, err := p.findProjectByID(ctx, args.ProjectID)
@@ -156,35 +163,22 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 		).WithErrf("GetProjectPermission(projectId=%s): type mismatch", args.ProjectID)
 	}
 
-	// 7. Query permission data
-	permissionData, err := p.getPermission(ctx, &getPermissionParams{
-		Scope:     AccessScopeProject,
-		OrgID:     projectDetails.OrgID,
-		ProjectID: args.ProjectID,
-		ActorID:   args.ActorID,
-		ActorType: args.Actor,
-	})
+	// 7. Read what the actor holds in the project, served from the grants cache
+	grants, err := p.grants.GetCachedProjectGrants(ctx, grantHolder(args.Actor, args.ActorID), projectDetails.OrgID, args.ProjectID)
 	if err != nil {
 		return nil, errutil.DatabaseErr("getting project permission").WithErrf("GetProjectPermission(projectId=%s, actorId=%s): %w", args.ProjectID, args.ActorID, err)
 	}
 
 	// 8. Empty check
-	if len(permissionData) == 0 {
+	if !grants.HasMembership() {
 		return nil, errutil.Forbidden(
 			"You are not a member of this project with ID %s. Please assign this %s to the project with the appropriate permissions, then try again.",
 			args.ProjectID, string(args.Actor),
 		).WithErrf("GetProjectPermission(projectId=%s, actorId=%s): no membership found", args.ProjectID, args.ActorID)
 	}
 
-	// 9. Flatten active roles
-	permissionFromRoles := flattenActiveRolesFromMemberships(permissionData)
-
-	// 10. TODO(go): SSO enforcement — validate SSO requirements and bypass permissions.
-	// Port of permission-service.ts:508-516 (validateOrgSSO) and L377-396 (canBypassSso).
-	// Implementation requires:
-	// - validateOrgSSO function checking orgAuthEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled
-	// - Org-level permission check for SSO bypass capability
-	// - Only applies to auth.ActorTypeUser
+	// 9. Active roles and privileges; expired temporary ones grant nothing
+	permissionFromRoles := rolesFromGrants(grants.Active(time.Now()))
 
 	// 11. Build rules
 	rules, parseErrors := buildProjectPermissionRules(permissionFromRoles)
@@ -215,12 +209,7 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 	}
 
 	// 14. Build template vars with metadata
-	metadataMap := make(map[string]string)
-	if len(permissionData) > 0 {
-		for _, metadataEntry := range permissionData[0].Metadata {
-			metadataMap[metadataEntry.Key] = metadataEntry.Value
-		}
-	}
+	metadataMap := grants.AttributeMap()
 
 	// 15. Build identity auth info for template vars (OIDC/Kubernetes/AWS claims)
 	// Port of permission-service.ts:528-532.
@@ -246,11 +235,18 @@ func (p *Service) GetProjectPermission(ctx context.Context, args *GetProjectPerm
 		return nil, errutil.InternalServer("Failed to load permission rules").WithErrf("GetProjectPermission: %w", err)
 	}
 
+	faithful, err := faithfulAbility(rulesJSON, casl.TemplateIdentity{
+		ID: args.ActorID.String(), Username: username, Metadata: metadataMap, Auth: identityAuthMap,
+	})
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to load permission rules").WithErrf("GetProjectPermission: %w", err)
+	}
+
 	// 18. Build memberships for result
-	memberships := buildMembershipsFromPermissionData(permissionData)
+	memberships := membershipsFromGrants(grants)
 
 	return &GetProjectPermissionResult{
-		Permission:            ProjectPermission{Ability: ability},
+		Permission:            ProjectPermission{Ability: ability, Rules: faithful},
 		Memberships:           memberships,
 		HasProjectEnforcement: checkProjectEnforcement(projectDetails),
 	}, nil
@@ -322,71 +318,56 @@ func (p *Service) getServiceTokenProjectPermission(
 		return nil, errutil.InternalServer("Failed to load service token rules").WithErrf("getServiceTokenProjectPermission: %w", err)
 	}
 
+	faithful, err := faithfulAbility(rulesJSON, casl.TemplateIdentity{})
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to load service token rules").WithErrf("getServiceTokenProjectPermission: %w", err)
+	}
+
 	return &GetProjectPermissionResult{
-		Permission:            ProjectPermission{Ability: ability},
+		Permission:            ProjectPermission{Ability: ability, Rules: faithful},
 		Memberships:           nil,
 		HasProjectEnforcement: checkProjectEnforcement(serviceTokenProject),
 	}, nil
 }
 
-// flattenActiveRolesFromMemberships filters expired temporary roles and flattens all active
-// roles + additional privileges from memberships.
-// Exact port of permission-service.ts:125-146.
-func flattenActiveRolesFromMemberships(memberships []permissionData) []roleWithPermissions {
-	now := time.Now()
-	var result []roleWithPermissions
-
-	for i := range memberships {
-		membership := &memberships[i]
-		for j := range membership.Roles {
-			role := &membership.Roles[j]
-			isTemporary := role.IsTemporary.Valid && role.IsTemporary.V
-			if isTemporary && (!role.TemporaryAccessEndTime.Valid || now.After(role.TemporaryAccessEndTime.V)) {
-				continue
-			}
-			var permissions *string
-			if role.Permissions.Valid {
-				permissions = &role.Permissions.V
-			}
-			result = append(result, roleWithPermissions{
-				Role:        role.Role,
-				Permissions: permissions,
-			})
-		}
-
-		for j := range membership.AdditionalPrivileges {
-			additionalPrivilege := &membership.AdditionalPrivileges[j]
-			isTemporary := additionalPrivilege.IsTemporary.Valid && additionalPrivilege.IsTemporary.V
-			if isTemporary && (!additionalPrivilege.TemporaryAccessEndTime.Valid || now.After(additionalPrivilege.TemporaryAccessEndTime.V)) {
-				continue
-			}
-			var permissions *string
-			if additionalPrivilege.Permissions.Valid {
-				permissions = &additionalPrivilege.Permissions.V
-			}
-			result = append(result, roleWithPermissions{
-				Role:        project.RoleCustom,
-				Permissions: permissions,
-			})
-		}
+// grantHolder names the request's actor the way Access Control stores it.
+func grantHolder(actorType auth.ActorType, actorID uuid.UUID) accesscontrol.Actor {
+	kind := accesscontrol.ActorUser
+	if actorType == auth.ActorTypeIdentity {
+		kind = accesscontrol.ActorIdentity
 	}
-
-	return result
+	return accesscontrol.Actor{Kind: kind, ID: actorID}
 }
 
-// buildMembershipsFromPermissionData converts DAL permission data to the service result type.
-func buildMembershipsFromPermissionData(permissionData []permissionData) []Membership {
-	memberships := make([]Membership, 0, len(permissionData))
-	for i := range permissionData {
-		data := &permissionData[i]
-		membership := Membership{ID: data.ID}
-		for j := range data.Roles {
-			role := &data.Roles[j]
-			membershipRole := MembershipRole{Role: role.Role}
-			if role.CustomRoleSlug.Valid {
-				membershipRole.CustomRoleSlug = role.CustomRoleSlug.V
-			}
-			membership.Roles = append(membership.Roles, membershipRole)
+// rolesFromGrants names each grant for buildProjectPermissionRules: a built-in role by its slug, a
+// custom role or an additional privilege by its packed rules.
+func rolesFromGrants(grants []accesscontrol.Grant) []roleWithPermissions {
+	roles := make([]roleWithPermissions, 0, len(grants))
+	for _, grant := range grants {
+		if slug, isBuiltIn := grant.BuiltInSlug(); isBuiltIn {
+			roles = append(roles, roleWithPermissions{Role: slug})
+			continue
+		}
+		role := roleWithPermissions{Role: project.RoleCustom}
+		if packed := grant.PackedRules(); len(packed) > 0 {
+			permissions := string(packed)
+			role.Permissions = &permissions
+		}
+		roles = append(roles, role)
+	}
+	return roles
+}
+
+// membershipsFromGrants lists every membership with all its roles, expired ones included, as HasRole
+// has always read them.
+func membershipsFromGrants(grants accesscontrol.ActorGrants) []Membership {
+	held := grants.Memberships()
+	memberships := make([]Membership, 0, len(held))
+	for _, heldMembership := range held {
+		membership := Membership{ID: heldMembership.ID()}
+		for _, role := range heldMembership.Roles() {
+			record := role.Record()
+			membership.Roles = append(membership.Roles, MembershipRole{Role: record.Role, CustomRoleSlug: record.CustomRoleSlug})
 		}
 		memberships = append(memberships, membership)
 	}
@@ -445,64 +426,6 @@ func buildIdentityAuthMap(ctx context.Context, actorID uuid.UUID) map[string]any
 	return result
 }
 
-// --- Query Types ---
-
-// AccessScope determines whether the permission query is for an organization or project.
-type AccessScope string
-
-const (
-	AccessScopeOrganization AccessScope = "organization"
-	AccessScopeProject      AccessScope = "project"
-)
-
-// getPermissionParams holds the input for the main permission query.
-type getPermissionParams struct {
-	Scope     AccessScope
-	OrgID     uuid.UUID
-	ProjectID string
-	ActorID   uuid.UUID
-	ActorType auth.ActorType
-}
-
-// RoleInfo represents a single role assignment from the permission query.
-type RoleInfo struct {
-	ID                     uuid.UUID
-	Role                   string
-	IsTemporary            sql.Null[bool]
-	TemporaryAccessEndTime sql.Null[time.Time]
-	CustomRoleSlug         sql.Null[string]
-	Permissions            sql.Null[string]
-}
-
-// AdditionalPrivilegeInfo represents an additional privilege from the permission query.
-type AdditionalPrivilegeInfo struct {
-	ID                     uuid.UUID
-	Permissions            sql.Null[string]
-	IsTemporary            sql.Null[bool]
-	TemporaryAccessEndTime sql.Null[time.Time]
-}
-
-// MetadataInfo represents identity metadata key-value pair.
-type MetadataInfo struct {
-	ID    uuid.UUID
-	Key   string
-	Value string
-}
-
-// permissionData is the nested result of the permission query.
-type permissionData struct {
-	ID                          uuid.UUID
-	ScopeOrgID                  uuid.UUID
-	OrgAuthEnforced             sql.Null[bool]
-	OrgGoogleSsoAuthEnforced    bool
-	BypassOrgAuthEnabled        bool
-	ShouldUseNewPrivilegeSystem bool
-	RootOrgID                   sql.Null[uuid.UUID]
-	Roles                       []RoleInfo
-	AdditionalPrivileges        []AdditionalPrivilegeInfo
-	Metadata                    []MetadataInfo
-}
-
 // projectDetail holds project info needed by the permission service.
 type projectDetail struct {
 	ID                                          string
@@ -520,212 +443,6 @@ type serviceTokenDetail struct {
 	ExpiresAt   *time.Time
 	Scopes      string
 	Permissions []string
-}
-
-// permissionGrouper groups flat permission rows by membership ID.
-var permissionGrouper = sqln.Grouper[permissionData, uuid.UUID]{
-	Key: func(p *permissionData) uuid.UUID { return p.ID },
-	Merge: func(existing, row *permissionData) {
-		if len(row.Roles) > 0 {
-			existing.Roles = fn.AppendUnique(existing.Roles, row.Roles[0], func(r RoleInfo) uuid.UUID { return r.ID })
-		}
-		if len(row.AdditionalPrivileges) > 0 {
-			existing.AdditionalPrivileges = fn.AppendUnique(existing.AdditionalPrivileges, row.AdditionalPrivileges[0], func(a AdditionalPrivilegeInfo) uuid.UUID { return a.ID })
-		}
-		if len(row.Metadata) > 0 {
-			existing.Metadata = fn.AppendUnique(existing.Metadata, row.Metadata[0], func(m MetadataInfo) uuid.UUID { return m.ID })
-		}
-	},
-}
-
-// --- Query methods ---
-
-// getPermission executes the main permission join query.
-func (s *Service) getPermission(ctx context.Context, params *getPermissionParams) ([]permissionData, error) {
-	// Build actor subquery for group membership
-	var groupSubquery string
-	if params.ActorType == auth.ActorTypeUser {
-		groupSubquery = `
-			SELECT grp.id FROM groups grp
-			INNER JOIN user_group_membership ugm ON ugm."groupId" = grp.id
-			WHERE ugm."userId" = @actorID
-		`
-	} else {
-		groupSubquery = `
-			SELECT grp.id FROM groups grp
-			INNER JOIN identity_group_membership igm ON igm."groupId" = grp.id
-			WHERE igm."identityId" = @actorID
-		`
-	}
-
-	// Build WHERE conditions using qb.Where
-	where := qb.NewWhere().Add(`membership."scopeOrgId" = @orgID`)
-
-	// Actor condition
-	if params.ActorType == auth.ActorTypeUser {
-		where.Add(`(membership."actorUserId" = @actorID OR membership."actorGroupId" IN (` + groupSubquery + `))`)
-	} else {
-		where.Add(`(membership."actorIdentityId" = @actorID OR membership."actorGroupId" IN (` + groupSubquery + `))`)
-	}
-
-	// Scope condition
-	if params.Scope == AccessScopeOrganization {
-		where.Add("membership.scope = 'organization'")
-	} else {
-		where.Add("membership.scope = 'project'").Add(`membership."scopeProjectId" = @projectID`)
-	}
-
-	// Build additional privilege join condition.
-	// Match the privilege against the request's actor literal, not against
-	// membership.actor*Id. Group-derived memberships have actorUserId/actorIdentityId
-	// NULL, so the column-to-column predicate dropped privileges for any user/identity
-	// whose only project access is via a group.
-	apJoinCond := qb.NewWhere()
-	if params.ActorType == auth.ActorTypeIdentity {
-		apJoinCond.Add(`addlPriv."actorIdentityId" = @actorID`)
-	} else {
-		apJoinCond.Add(`addlPriv."actorUserId" = @actorID`)
-	}
-	if params.Scope == AccessScopeOrganization {
-		apJoinCond.Add(`membership."scopeOrgId" = addlPriv."orgId"`)
-	} else {
-		apJoinCond.Add(`membership."scopeProjectId" = addlPriv."projectId"`)
-	}
-
-	// Build metadata join condition
-	metaJoinCond := qb.NewWhere()
-	if params.ActorType == auth.ActorTypeUser {
-		metaJoinCond.Add(`identityMeta."userId" = @actorID`).Add(`membership."scopeOrgId" = identityMeta."orgId"`)
-	} else {
-		metaJoinCond.Add(`identityMeta."identityId" = @actorID`)
-	}
-
-	query := `
-		SELECT
-			membership.id AS membership_id,
-			membership."scopeOrgId",
-			org."authEnforced",
-			org."googleSsoAuthEnforced",
-			org."bypassOrgAuthEnabled",
-			org."shouldUseNewPrivilegeSystem",
-			org."rootOrgId",
-			memberRole.id AS role_id,
-			memberRole.role,
-			memberRole."isTemporary" AS role_is_temporary,
-			memberRole."temporaryAccessEndTime" AS role_temporary_access_end_time,
-			customRole.slug AS custom_role_slug,
-			customRole.permissions AS custom_role_permissions,
-			addlPriv.id AS ap_id,
-			addlPriv.permissions AS ap_permissions,
-			addlPriv."isTemporary" AS ap_is_temporary,
-			addlPriv."temporaryAccessEndTime" AS ap_temporary_access_end_time,
-			identityMeta.id AS meta_id,
-			identityMeta.key AS meta_key,
-			identityMeta.value AS meta_value
-		FROM memberships membership
-		INNER JOIN membership_roles memberRole ON membership.id = memberRole."membershipId"
-		INNER JOIN organizations org ON membership."scopeOrgId" = org.id
-		LEFT JOIN roles customRole ON memberRole."customRoleId" = customRole.id
-		LEFT JOIN additional_privileges addlPriv ON ` + apJoinCond.String() + `
-		LEFT JOIN identity_metadata identityMeta ON ` + metaJoinCond.String() + `
-		WHERE ` + where.String()
-
-	args := pgx.NamedArgs{
-		"orgID":     params.OrgID,
-		"actorID":   params.ActorID,
-		"projectID": params.ProjectID,
-	}
-
-	rows, err := s.db.Replica().Query(ctx, query, args)
-	if err != nil {
-		return nil, err
-	}
-
-	flatRows, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (permissionData, error) {
-		var (
-			membershipID             uuid.UUID
-			scopeOrgID               uuid.UUID
-			orgAuthEnforced          sql.Null[bool]
-			orgGoogleSsoAuthEnforced bool
-			orgBypassOrgAuthEnabled  bool
-			orgShouldUseNewPrivSys   bool
-			orgRootOrgID             sql.Null[uuid.UUID]
-			roleID                   sql.Null[uuid.UUID]
-			role                     sql.Null[string]
-			roleIsTemporary          sql.Null[bool]
-			roleTemporaryEndTime     sql.Null[time.Time]
-			customRoleSlug           sql.Null[string]
-			customRolePermissions    sql.Null[string]
-			apID                     sql.Null[uuid.UUID]
-			apPermissions            sql.Null[string]
-			apIsTemporary            sql.Null[bool]
-			apTemporaryEndTime       sql.Null[time.Time]
-			metaID                   sql.Null[uuid.UUID]
-			metaKey                  sql.Null[string]
-			metaValue                sql.Null[string]
-		)
-
-		if err := row.Scan(
-			&membershipID, &scopeOrgID,
-			&orgAuthEnforced, &orgGoogleSsoAuthEnforced, &orgBypassOrgAuthEnabled,
-			&orgShouldUseNewPrivSys, &orgRootOrgID,
-			&roleID, &role, &roleIsTemporary, &roleTemporaryEndTime,
-			&customRoleSlug, &customRolePermissions,
-			&apID, &apPermissions, &apIsTemporary, &apTemporaryEndTime,
-			&metaID, &metaKey, &metaValue,
-		); err != nil {
-			return permissionData{}, err
-		}
-
-		data := permissionData{
-			ID:                          membershipID,
-			ScopeOrgID:                  scopeOrgID,
-			OrgAuthEnforced:             orgAuthEnforced,
-			OrgGoogleSsoAuthEnforced:    orgGoogleSsoAuthEnforced,
-			BypassOrgAuthEnabled:        orgBypassOrgAuthEnabled,
-			ShouldUseNewPrivilegeSystem: orgShouldUseNewPrivSys,
-			RootOrgID:                   orgRootOrgID,
-		}
-
-		if roleID.Valid {
-			data.Roles = []RoleInfo{{
-				ID:                     roleID.V,
-				Role:                   role.V,
-				IsTemporary:            roleIsTemporary,
-				TemporaryAccessEndTime: roleTemporaryEndTime,
-				CustomRoleSlug:         customRoleSlug,
-				Permissions:            customRolePermissions,
-			}}
-		}
-
-		if apID.Valid {
-			data.AdditionalPrivileges = []AdditionalPrivilegeInfo{{
-				ID:                     apID.V,
-				Permissions:            apPermissions,
-				IsTemporary:            apIsTemporary,
-				TemporaryAccessEndTime: apTemporaryEndTime,
-			}}
-		}
-
-		if metaID.Valid {
-			data.Metadata = []MetadataInfo{{
-				ID:    metaID.V,
-				Key:   metaKey.V,
-				Value: metaValue.V,
-			}}
-		}
-
-		return data, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if len(flatRows) == 0 {
-		return nil, nil
-	}
-
-	return sqln.GroupRows(flatRows, permissionGrouper), nil
 }
 
 // findProjectByID returns basic project details needed for permission checks.
