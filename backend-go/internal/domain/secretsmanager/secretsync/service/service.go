@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/registry"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/store"
-	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 )

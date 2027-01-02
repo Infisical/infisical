@@ -128,6 +128,12 @@ func preserveFolderStructureProblem(p registry.Provider, config map[string]any) 
 	return p.PreserveFolderStructureProblem(config)
 }
 
+// preservesFolderStructure reports whether the sync keeps its folders as path segments instead
+// of flattening every synced folder into one list.
+func preservesFolderStructure(p registry.Provider, config, options map[string]any) bool {
+	return models.OptionBool(options, "preserveFolderStructure") && preserveFolderStructureProblem(p, config) == ""
+}
+
 func assertCanPreserveFolderStructure(p registry.Provider, config map[string]any, includeAllSubFolders bool, options map[string]any) error {
 	if !models.OptionBool(options, "preserveFolderStructure") {
 		return nil
