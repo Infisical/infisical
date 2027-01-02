@@ -186,10 +186,34 @@ func (h *Handler) register(r *route.Router, withIDs operationIDs) {
 		Handler: h.listCertificates,
 	})
 
-	h.unavailable(r, http.MethodPost, "/certificates/search", withIDs.id("searchPkiSyncFilterCertificates"), route.ReadLimit, allModes, "Previewing PKI sync filters")
-	h.unavailable(r, http.MethodPost, "/certificate-orders/search", withIDs.id("searchPkiSyncCertificateOrders"), route.ReadLimit, allModes, "Searching certificate orders for PKI syncs")
-	h.unavailable(r, http.MethodPost, "/{pkiSyncId}/certificates", withIDs.id("addCertificatesToPkiSync"), route.WriteLimit, allModes, "Adding certificates to a PKI sync")
-	h.unavailable(r, http.MethodDelete, "/{pkiSyncId}/certificates", withIDs.id("removeCertificatesFromPkiSync"), route.WriteLimit, allModes, "Removing certificates from a PKI sync")
+	route.Register(r, route.Route[previewReq, previewRes]{
+		Method: http.MethodPost, Path: "/certificates/search", OperationID: withIDs.id("searchPkiSyncFilterCertificates"), Tags: tags,
+		Description: "List the certificates a set of filters matches, for an existing PKI Sync or an Application.",
+		RateLimit:   route.ReadLimit, Auth: allModes,
+		Validate: func(_ context.Context, req *previewReq) error {
+			return validateScope(req.Body.PkiSyncID, req.Body.ApplicationID)
+		},
+		Handler: h.previewFilters,
+	})
+	route.Register(r, route.Route[orderSearchReq, orderSearchRes]{
+		Method: http.MethodPost, Path: "/certificate-orders/search", OperationID: withIDs.id("searchPkiSyncCertificateOrders"), Tags: tags,
+		Description: "Resolve certificate orders to the certificate each one currently holds.",
+		RateLimit:   route.ReadLimit, Auth: allModes,
+		Validate: func(_ context.Context, req *orderSearchReq) error {
+			return validateScope(req.Body.PkiSyncID, req.Body.ApplicationID)
+		},
+		Handler: h.searchCertificateOrders,
+	})
+	route.Register(r, route.Route[certificateIDsReq, addCertificatesRes]{
+		Method: http.MethodPost, Path: "/{pkiSyncId}/certificates", OperationID: withIDs.id("addCertificatesToPkiSync"), Tags: tags,
+		Description: "Add certificates to a PKI Sync.", RateLimit: route.WriteLimit, Auth: allModes,
+		Validate: validateCertificateIDs, Handler: h.addCertificates,
+	})
+	route.Register(r, route.Route[certificateIDsReq, removeCertificatesRes]{
+		Method: http.MethodDelete, Path: "/{pkiSyncId}/certificates", OperationID: withIDs.id("removeCertificatesFromPkiSync"), Tags: tags,
+		Description: "Remove certificates from a PKI Sync.", RateLimit: route.WriteLimit, Auth: allModes,
+		Validate: validateCertificateIDs, Handler: h.removeCertificates,
+	})
 
 	for _, o := range models.Options(false) {
 		r.Route("/"+string(o.Destination), func(r *route.Router) { h.registerDestination(r, o, withIDs) })
