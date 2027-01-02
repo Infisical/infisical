@@ -5,18 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/github"
+	"github.com/Infisical/infisical/tests/fakes/oauth"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/google/uuid"
 )
 
 // GitHubPATAppConnection is a GitHub App Connection over a personal access token.
-//
-// PAT rather than the GitHub App or OAuth methods because it is the one that needs
-// no prior handshake: the App method requires a `code` from an install callback and
-// a server-configured app, neither of which a blackbox test can produce. The
-// outbound call is the same either way, which is what this is here to exercise.
 var GitHubPATAppConnection = AppConnectionKind{
 	App:    "github",
 	Host:   github.Service.Host(),
@@ -68,4 +66,47 @@ func GitHubPATAppConnectionBody(name, token string) ([]byte, error) {
 	}
 	body.Name = name
 	return json.Marshal(body)
+}
+
+// GitHubAppConnectionWith connects a personal installation through the same callback as the dashboard.
+func GitHubAppConnectionWith(seeds ...any) AppConnectionKind {
+	return AppConnectionKind{
+		App: "github", Host: github.Service.Host(),
+		seed: func(tt *testing.T, adminURL, credential string) {
+			tt.Helper()
+			fakenet.Track(tt, adminURL, oauth.GitHub.Host(), credential)
+			gh := github.Open(tt, adminURL, credential)
+			gh.Seed(tt, github.Account{Installed: true, PersonalApp: true})
+			for _, seed := range seeds {
+				gh.Seed(tt, seed)
+			}
+		},
+		create: func(ctx context.Context, c *api.ClientWithResponses, name, credential string) (uuid.UUID, error) {
+			var creds api.CreateGitHubAppConnectionJSONBody_0_Credentials
+			if err := creds.FromCreateGitHubAppConnectionJSONBody0Credentials1(api.CreateGitHubAppConnectionJSONBody0Credentials1{
+				Code: credential, InstallationId: github.InstallationIDString(credential),
+			}); err != nil {
+				return uuid.Nil, err
+			}
+			var body api.CreateGitHubAppConnectionJSONBody
+			if err := body.FromCreateGitHubAppConnectionJSONBody0(api.CreateGitHubAppConnectionJSONBody0{
+				Method: api.CreateGitHubAppConnectionJSONBody0MethodGithubApp, Credentials: creds,
+			}); err != nil {
+				return uuid.Nil, err
+			}
+			body.Name = name
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			res, err := c.CreateGitHubAppConnectionWithBodyWithResponse(ctx, "application/json", bytes.NewReader(raw))
+			if err != nil {
+				return uuid.Nil, err
+			}
+			if res.JSON200 == nil {
+				return uuid.Nil, fmt.Errorf("creating the GitHub App connection returned %d: %s", res.StatusCode(), res.Body)
+			}
+			return appConnectionID(res.Body, "github")
+		},
+	}
 }

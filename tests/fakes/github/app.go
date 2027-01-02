@@ -123,6 +123,8 @@ func verifyAppJWT(token string) error {
 
 func (a *Account) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /user/installations", a.userInstallations)
+	mux.HandleFunc("GET /app/installations/{id}", a.installation)
+	mux.HandleFunc("DELETE /installation/token", a.revokeInstallationToken)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", a.installationToken)
 	mux.HandleFunc("GET /installation/repositories", a.installationRepositories)
 	mux.HandleFunc("GET /user/installations/{id}/repositories", a.userInstallationRepositories)
@@ -197,7 +199,9 @@ func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var scope struct {
-		Repositories []string `json:"repositories"`
+		Repositories  []string          `json:"repositories"`
+		RepositoryIDs []int64           `json:"repository_ids"`
+		Permissions   map[string]string `json:"permissions"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&scope); err != nil {
@@ -206,6 +210,10 @@ func (a *Account) installationToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	credential, _ := installations.Load(r.PathValue("id"))
+	if a.PersonalApp {
+		a.issuePersonalToken(w, credential.(string), scope.RepositoryIDs, scope.Permissions)
+		return
+	}
 	body := map[string]any{
 		"token":                installationTokenPrefix + credential.(string),
 		"expires_at":           time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
@@ -241,9 +249,21 @@ func (a *Account) installationRepositories(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	names := a.sortedRepos(false)
+	if a.PersonalApp {
+		token := a.liveToken(r)
+		if token == nil {
+			writeErr(w, http.StatusUnauthorized, "Bad credentials")
+			return
+		}
+		names = slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(token.RepositoryIDs, RepositoryID(name)) })
+	}
 	out := []map[string]any{}
 	for _, name := range page(w, r, names) {
-		out = append(out, repositoryJSON(name))
+		repo := repositoryJSON(name)
+		if a.PersonalApp {
+			repo["owner"] = a.personalOwner()
+		}
+		out = append(out, repo)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(names), "repositories": out})
 }

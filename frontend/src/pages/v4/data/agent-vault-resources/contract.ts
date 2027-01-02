@@ -41,6 +41,7 @@ import type {
 import type {
   useAgentVaultVariableKeyStatus,
   useGetAgentVaultAccessBundle,
+  useGetAgentVaultGitHubInstallation,
   useGetAgentVaultHook,
   useGetAgentVaultOauthAuthorization,
   useGetAgentVaultService,
@@ -64,6 +65,7 @@ import type {
   TAgentVaultProxyCa,
   TAgentVaultSkillVersionWithFiles
 } from "@app/hooks/api/agentVault/types";
+import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
 
@@ -101,6 +103,8 @@ export type AgentVaultResourcesAdapter = {
   useAddGrants: ProjectMutationOf<typeof useAddAgentVaultGrants>;
   useRevokeGrants: ProjectMutationOf<typeof useRevokeAgentVaultGrants>;
 
+  useGitHubConnections: (projectId: string) => V4QueryResult<TAvailableAppConnection[]>;
+  useGitHubInstallation: QueryOf<typeof useGetAgentVaultGitHubInstallation>;
   useServices: QueryOf<typeof useListAgentVaultServices>;
   useService: QueryOf<typeof useGetAgentVaultService>;
   useHooks: QueryOf<typeof useListAgentVaultHooks>;

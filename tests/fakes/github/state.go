@@ -25,9 +25,11 @@ type Account struct {
 	Name   string  `json:"name,omitempty"`
 	Emails []Email `json:"emails,omitempty"`
 
-	// Installed is whether the IaC GitHub App is installed on the account. The installation's id is
+	// Installed is whether a GitHub App is installed on the account. The installation's id is
 	// InstallationID of the account's credential.
-	Installed bool `json:"installed,omitempty"`
+	Installed          bool                `json:"installed,omitempty"`
+	PersonalApp        bool                `json:"personalApp,omitempty"`
+	InstallationTokens []InstallationToken `json:"installationTokens,omitempty"`
 	// Repositories by full name that the installation covers and the user who connects it cannot access.
 	HiddenFromUser map[string]bool `json:"hiddenFromUser,omitempty"`
 

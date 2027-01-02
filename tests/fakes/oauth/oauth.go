@@ -75,6 +75,16 @@ func (s service) Scope(r *http.Request) (string, bool) {
 		if err := r.ParseForm(); err != nil {
 			return "", false
 		}
+		// GitHub accepts JSON for an App connection and a form for login and IaC.
+		if s.provider == providerGitHub && strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			var params map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+				return "", false
+			}
+			for key, value := range params {
+				r.PostForm.Set(key, value)
+			}
+		}
 		if s.provider == providerGoogle && isJWTBearerGrant(r) {
 			return gcpInstanceScope, true
 		}

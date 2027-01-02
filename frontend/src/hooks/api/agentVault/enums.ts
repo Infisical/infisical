@@ -68,6 +68,7 @@ export enum AgentVaultMcpTransport {
 }
 
 export enum AgentVaultCredentialType {
+  GitHubApp = "github-app",
   Bearer = "bearer",
   Basic = "basic",
   Passthrough = "passthrough",

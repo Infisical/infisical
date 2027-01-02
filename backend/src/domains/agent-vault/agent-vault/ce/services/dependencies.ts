@@ -1,4 +1,5 @@
 import { type TActorContext } from "@app/domains/lib/actor-context";
+import { type TReadOptions } from "@app/domains/lib/data-access";
 import { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 
 import {
@@ -94,7 +95,10 @@ export type TAccessBundlePermissionService = {
   // Refuses a project of another type and a non-member.
   getAgentVaultPermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultPermission>;
   // Actors that aren't a user or identity reach no bundles.
-  getAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultReachability>;
+  getAccessBundlePermission(
+    input: TGetAccessBundlePermissionInput,
+    grantRead?: TReadOptions
+  ): Promise<TAgentVaultReachability>;
   getGrantedAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultGrantedReachability>;
   // null means every one, so a null side just returns the other one. Works on any ids: bundles, services or skills.
   intersectAccessBundleIds(a: string[] | null, b: string[] | null): string[] | null;

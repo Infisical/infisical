@@ -10,6 +10,7 @@ export * from "./agent-vault-access-bundles";
 export * from "./agent-vault-allowed-app-configs";
 export * from "./agent-vault-delegation-subjects";
 export * from "./agent-vault-delegations";
+export * from "./agent-vault-github-leases";
 export * from "./agent-vault-hooks";
 export * from "./agent-vault-personal-value-references";
 export * from "./agent-vault-personal-values";

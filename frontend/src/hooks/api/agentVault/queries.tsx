@@ -39,6 +39,7 @@ import {
   TListAgentVaultServicesDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultGitHubInstallation,
   TAgentVaultGrantCandidate,
   TAgentVaultGrantMember,
   TAgentVaultGrantTarget,
@@ -211,6 +212,8 @@ export const agentVaultKeys = {
     scope: AgentVaultVariableScope,
     keys: string[]
   ) => [...agentVaultKeys.variables(orgId, projectId), "key-status", scope, keys] as const,
+  githubInstallation: (orgId: string, projectId: string, connectionId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "github-installation", connectionId] as const,
   services: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "services"] as const,
   serviceList: (orgId: string, projectId: string, params: TListAgentVaultServicesDTO) =>
@@ -1153,6 +1156,24 @@ export const useAgentVaultVariableKeyStatus = (
     };
   }, [data, keySignature, type]);
 };
+
+export const useGetAgentVaultGitHubInstallation = (
+  projectId: string,
+  connectionId: string,
+  orgId: string
+) =>
+  useQuery({
+    queryKey: agentVaultKeys.githubInstallation(orgId, projectId, connectionId),
+    enabled: Boolean(projectId && connectionId),
+    retry: false,
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ installation: TAgentVaultGitHubInstallation }>(
+        `/api/v1/agent-vault/services/github-installations/${connectionId}`,
+        { params: { projectId } }
+      );
+      return data.installation;
+    }
+  });
 
 export const useListAgentVaultServices = (
   projectId: string,

@@ -10,7 +10,8 @@ export enum AgentVaultCredentialType {
   Basic = "basic",
   Passthrough = "passthrough",
   OAuth = "oauth",
-  SshKey = "ssh-key"
+  SshKey = "ssh-key",
+  GitHubApp = "github-app"
 }
 
 export enum AgentVaultOauthStatus {

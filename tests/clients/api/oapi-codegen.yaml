@@ -213,6 +213,17 @@ output-options:
     - createInternalCertificateAuthorityV1
     - getCertificateAuthorityQuotaV1
     - importCertificate
+    - describeAgentVaultGitHubInstallation
+    - createAgentVaultService
+    - listAgentVaultServices
+    - createAgentVaultAccessBundle
+    - addAgentVaultAccessBundleService
+    - addAgentVaultAccessBundleMembers
+    - revokeAgentVaultAccessBundleMembers
+    - createAgentVaultSession
+    - resolveAgentVaultSession
+    - getAgentVaultSession
+    - updateAgentVaultService
     - createAgentVaultProxy
     - agentVaultProxyHeartbeat
     - revokeAgentVaultProxyAccess

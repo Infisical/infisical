@@ -7,6 +7,7 @@ import {
   TAgentVaultOauthServiceSettings
 } from "../agent-vault-oauth/agent-vault-oauth-types";
 import { TOnBehalfOfUser } from "../agent-vault-session/agent-vault-session-types";
+import { TAgentVaultGitHubCredential } from "../agent-vault/agent-vault-credential-schemas";
 import {
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
@@ -43,6 +44,7 @@ export type TAgentVaultCredentialInput =
       memberProvidedFields?: TAgentVaultBasicMemberField[];
     }
   | { type: AgentVaultCredentialType.Passthrough }
+  | TAgentVaultGitHubCredential
   | {
       type: AgentVaultCredentialType.OAuth;
       // A sign-in the caller finished in the dashboard, whose tokens and settings the service keeps.
@@ -129,6 +131,7 @@ export type TAgentVaultCredentialSummary =
   | TAgentVaultBasicCredentialSummary
   | { type: AgentVaultCredentialType.Passthrough }
   | TAgentVaultSshKeyCredentialSummary
+  | TAgentVaultGitHubCredential
   | TAgentVaultOauthCredentialSummary;
 
 export type TAgentVaultVariableReferenceSummary = { variableId: string; key: string } & (
@@ -163,7 +166,8 @@ export type TAgentVaultServiceSummary = {
             | AgentVaultCredentialType.Bearer
             | AgentVaultCredentialType.Basic
             | AgentVaultCredentialType.Passthrough
-            | AgentVaultCredentialType.OAuth;
+            | AgentVaultCredentialType.OAuth
+            | AgentVaultCredentialType.GitHubApp;
         }
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];

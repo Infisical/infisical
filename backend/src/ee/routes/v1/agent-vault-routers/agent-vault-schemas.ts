@@ -44,7 +44,8 @@ import {
 import {
   AGENT_VAULT_NO_CONTROL_CHARS_MESSAGE,
   AGENT_VAULT_NO_CONTROL_CHARS_RE,
-  AGENT_VAULT_SSH_KEY_MAX_LENGTH
+  AGENT_VAULT_SSH_KEY_MAX_LENGTH,
+  AgentVaultGitHubCredentialSchema
 } from "@app/ee/services/agent-vault/agent-vault-credential-schemas";
 import {
   AGENT_VAULT_MEMBER_PROVIDED_FIELDS,
@@ -474,7 +475,8 @@ const credentialInputSchema = ({ mcp }: { mcp: boolean }) =>
       basicCredentialInput.describe(docsTitle("Basic Auth", mcp)),
       passthroughCredentialInput.describe(docsTitle("Pass-through", mcp)),
       oauthCredentialInput({ mcp }).describe(docsTitle("OAuth")),
-      sshKeyCredentialInput.describe(docsTitle("SSH Key", true))
+      sshKeyCredentialInput.describe(docsTitle("SSH Key", true)),
+      AgentVaultGitHubCredentialSchema.describe(docsTitle("GitHub App", mcp))
     ])
     .superRefine(checkCredentialFields({ requireValues: true }));
 
@@ -562,7 +564,8 @@ const credentialUpdateSchema = ({
             .optional()
             .describe(openApiHidden())
         })
-        .describe(docsTitle("SSH Key", !ssh))
+        .describe(docsTitle("SSH Key", !ssh)),
+      AgentVaultGitHubCredentialSchema.describe(docsTitle("GitHub App", mcp || native))
     ])
     .superRefine((data, ctx) => {
       checkCredentialFields({ requireValues: false })(data, ctx);
@@ -678,7 +681,8 @@ const credentialSummarySchemas = {
     bearerCredentialSummarySchema,
     basicCredentialSummarySchema("Basic Auth"),
     passthroughCredentialSummarySchema,
-    oauthCredentialSummarySchema
+    oauthCredentialSummarySchema,
+    AgentVaultGitHubCredentialSchema.describe(docsTitle("GitHub App"))
   ]),
   [AgentVaultServiceType.Mcp]: z.discriminatedUnion("type", [
     bearerCredentialSummarySchema,

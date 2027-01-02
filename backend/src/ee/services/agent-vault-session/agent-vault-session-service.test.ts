@@ -268,7 +268,13 @@ describe("mintSession, inline services with a saved hook", () => {
   });
 });
 
-type TCatalogEntry = { id: string; name: string; hostPattern: string; type?: AgentVaultServiceType };
+type TCatalogEntry = {
+  credentialType?: AgentVaultCredentialType;
+  id: string;
+  name: string;
+  hostPattern: string;
+  type?: AgentVaultServiceType;
+};
 
 const GITHUB: TCatalogEntry = { id: "svc-github", name: "github", hostPattern: "api.github.com" };
 const LINEAR: TCatalogEntry = { id: "svc-linear", name: "linear", hostPattern: "api.linear.app" };
@@ -316,6 +322,13 @@ const buildMintWithServices = ({
         }
       ];
   const findServiceOverrides = vi.fn().mockResolvedValue(overrides);
+  const lockBundle = vi.fn(async ({ id }: { id: string }) => bundles.find((bundle) => bundle.id === id));
+  const lockBundleServices = vi.fn(async (bundleId: string) =>
+    (bundleServicesOnPrimary[bundleId] ?? []).filter(({ id }) => !deletedOnPrimary.includes(id))
+  );
+  const findBundleServices = vi.fn(
+    async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
+  );
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ raw: vi.fn() })),
@@ -325,7 +338,7 @@ const buildMintWithServices = ({
     agentVaultSessionInlineServiceDAL: { insertForSession },
     agentVaultSessionServiceDAL: { insertMany: insertListedServices },
     agentVaultSessionInlineSkillDAL: { insertForSession: vi.fn(async () => []) },
-    agentVaultAccessBundleDAL: { find: vi.fn().mockResolvedValue(bundles) },
+    agentVaultAccessBundleDAL: { find: vi.fn().mockResolvedValue(bundles), lockByIdInProject: lockBundle },
     resourceMetadataDAL: { insertMany: vi.fn() },
     agentVaultServiceDAL: {
       find: vi.fn(async ({ $in }: { $in: { id: string[] } }) =>
@@ -333,9 +346,8 @@ const buildMintWithServices = ({
           .filter((entry) => $in.id.includes(entry.id) && !deletedOnPrimary.includes(entry.id))
           .map((entry) => ({ type: AgentVaultServiceType.Http, description: null, ...entry }))
       ),
-      findByAccessBundleId: vi.fn(
-        async (bundleId: string, tx?: unknown) => (tx ? bundleServicesOnPrimary : bundleServices)[bundleId] ?? []
-      ),
+      lockByAccessBundleId: lockBundleServices,
+      findByAccessBundleId: findBundleServices,
       findCatalogByNames: vi.fn(async ({ names }: { names: string[] }) =>
         catalog
           .filter((entry) => names.includes(entry.name))
@@ -356,7 +368,7 @@ const buildMintWithServices = ({
     }),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
-  return { service, insertListedServices, findServiceOverrides };
+  return { service, insertListedServices, findServiceOverrides, lockBundle, lockBundleServices, findBundleServices };
 };
 
 const mintWith = (
@@ -373,6 +385,36 @@ const inline = (hostPattern: string, name?: string) => ({
 });
 
 describe("mintSession, services listed by name", () => {
+  test("a GitHub service deleted before the bundle rows are locked cannot issue a session", async () => {
+    const { service, lockBundle, lockBundleServices } = buildMintWithServices({
+      isAdmin: true,
+      bundles: [{ id: "bundle-1", name: "engineering" }],
+      bundleServices: { "bundle-1": [{ ...GITHUB, credentialType: AgentVaultCredentialType.GitHubApp }] },
+      deletedOnPrimary: [GITHUB.id]
+    });
+    await expect(
+      service.mintSession({
+        projectId: PROJECT_ID,
+        ctx,
+        accessBundle: "engineering",
+        actorName: "Ana Silva",
+        actorEmail: null,
+        label: null
+      })
+    ).rejects.toThrow(/removed from the access bundle/);
+    expect(lockBundle).toHaveBeenCalledWith({ id: "bundle-1", projectId: PROJECT_ID }, expect.anything());
+    expect(lockBundle).toHaveBeenCalledBefore(lockBundleServices);
+  });
+
+  test("a GitHub App service requires its bundle even when listed directly by an admin", async () => {
+    const { service, insertListedServices } = buildMintWithServices({
+      isAdmin: true,
+      catalog: [{ ...GITHUB, credentialType: AgentVaultCredentialType.GitHubApp }]
+    });
+    await expect(mintWith(service, ["github"])).rejects.toThrow(/explicit grant/);
+    expect(insertListedServices).not.toHaveBeenCalled();
+  });
+
   test("an Admin names any project service, and the list reads back in the order sent", async () => {
     const { service, insertListedServices } = buildMintWithServices({ isAdmin: true });
 
@@ -473,6 +515,32 @@ describe("mintSession, services listed by name", () => {
       "The services 'github' and 'gh-proxy' both cover api.github.com:443, so one session can't carry both."
     );
     expect(insertListedServices).not.toHaveBeenCalled();
+  });
+
+  test("shares bundle service reads across the preflight and transactional checks without changing the bundle rows", async () => {
+    const held = [{ id: "svc-status", name: "status", hostPattern: "status.example.com" }];
+    const { service, findBundleServices } = buildMintWithServices({
+      isAdmin: true,
+      bundles: [{ id: "bundle-1", name: "engineering" }],
+      bundleServices: { "bundle-1": held }
+    });
+
+    await expect(
+      service.mintSession({
+        projectId: PROJECT_ID,
+        ctx,
+        accessBundle: "engineering",
+        services: ["github", inline("scratch.example.com", "scratch")],
+        actorName: "Ana Silva",
+        actorEmail: null,
+        label: null
+      })
+    ).resolves.toBeDefined();
+
+    expect(findBundleServices).toHaveBeenCalledTimes(2);
+    expect(findBundleServices).toHaveBeenNthCalledWith(1, "bundle-1", undefined);
+    expect(findBundleServices).toHaveBeenNthCalledWith(2, "bundle-1", expect.any(Object));
+    expect(held).toEqual([{ id: "svc-status", name: "status", hostPattern: "status.example.com" }]);
   });
 
   test("refuses a service deleted since the catalog read with the same 400 as an unknown name", async () => {

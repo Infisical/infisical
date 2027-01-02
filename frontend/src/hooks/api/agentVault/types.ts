@@ -64,7 +64,22 @@ export type TAgentVaultSharedOauthCredentialSummary = TAgentVaultOauthCredential
 };
 export type TAgentVaultBasicMemberField = TAgentVaultMemberProvidedField;
 
+export type TAgentVaultGitHubCredential = {
+  type: AgentVaultCredentialType.GitHubApp;
+  connectionId: string;
+  repositories: { type: "selected"; ids: number[] };
+  permissions: { contents: "read" | "write" };
+  maxSessionSeconds: number;
+};
+
+export type TAgentVaultGitHubInstallation = {
+  account: { id: number; login: string; type: "User" };
+  permissions: Record<string, string>;
+  repositories: { id: number; fullName: string }[];
+};
+
 export type TAgentVaultCredentialSummary =
+  | TAgentVaultGitHubCredential
   | {
       type: AgentVaultCredentialType.Bearer;
       headerName: string;
@@ -91,6 +106,7 @@ export type TAgentVaultOauthCredentialInput = {
 
 // A member-provided field is sent without a value: each member sets their own.
 export type TAgentVaultCredentialInput =
+  | TAgentVaultGitHubCredential
   | {
       type: AgentVaultCredentialType.Bearer;
       headerName?: string;
@@ -256,6 +272,7 @@ export type TAgentVaultService = (
         | AgentVaultCredentialType.Bearer
         | AgentVaultCredentialType.Basic
         | AgentVaultCredentialType.Passthrough
+        | AgentVaultCredentialType.GitHubApp
         | AgentVaultCredentialType.OAuth
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];
@@ -560,6 +577,13 @@ export type TAgentVaultMcpApp = {
 };
 
 export type TAgentVaultSession = {
+  github?: {
+    repositories: string[];
+    permissions: { metadata: "read"; contents: "read" | "write" };
+    providerExpiresAt: string | null;
+    tokenRevokedAt: string | null;
+    lastRevokeFailureAt: string | null;
+  };
   id: string;
   label: string | null;
   metadata: Record<string, string>;

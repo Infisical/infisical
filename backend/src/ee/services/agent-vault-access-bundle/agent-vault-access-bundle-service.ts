@@ -31,6 +31,8 @@ import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
 import { findOnBehalfOfListScope, TOnBehalfOfDeps } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
+import { assertGitHubServiceDestination } from "../agent-vault-github/agent-vault-github-policy";
+import type { TAgentVaultGitHubService } from "../agent-vault-github/agent-vault-github-service";
 import {
   AGENT_VAULT_GRANTEE_ACTOR_TYPES,
   agentVaultGrantFnsFactory,
@@ -112,7 +114,10 @@ import {
 import { TAgentVaultOauthVariableConfig } from "../agent-vault-variable/agent-vault-variable-types";
 import { TAgentVaultActorNameDALs } from "../agent-vault/agent-vault-actor-name-fns";
 import { describeConflict, findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
-import { TAgentVaultCredentialConfig } from "../agent-vault/agent-vault-credential-schemas";
+import {
+  AgentVaultGitHubCredentialSchema,
+  TAgentVaultCredentialConfig
+} from "../agent-vault/agent-vault-credential-schemas";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import {
   AgentVaultCredentialType,
@@ -212,6 +217,15 @@ import {
 } from "./agent-vault-transformation-fns";
 
 type TAgentVaultAccessBundleServiceFactoryDep = {
+  agentVaultGitHubService: Pick<
+    TAgentVaultGitHubService,
+    | "validateServiceCredential"
+    | "describeInstallation"
+    | "revokeForGrants"
+    | "revokeForServiceChange"
+    | "revokeForRemovedService"
+    | "revokeSessionCredentials"
+  >;
   agentVaultAccessBundleDAL: TAgentVaultAccessBundleDALFactory;
   agentVaultServiceDAL: TAgentVaultServiceDALFactory;
   agentVaultServiceCustomHeaderDAL: TAgentVaultServiceCustomHeaderDALFactory;
@@ -291,6 +305,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   const bundleScope = (projectId: string, accessBundleId: string) =>
     agentVaultGrantScope(projectId, ResourceType.AgentVaultAccessBundle, accessBundleId);
 
+  const lockServiceNames = (projectId: string, tx: Knex) =>
+    tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultServiceNames(projectId)]);
+
   const bundleGrantTarget = (projectId: string, bundleId: string, requestedId: string): TAgentVaultGrantTarget => ({
     projectId,
     resourceType: ResourceType.AgentVaultAccessBundle,
@@ -314,6 +331,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     switch (service.credentialType as AgentVaultCredentialType) {
       // Nothing secret and nothing that identifies the token. The member-provided summary includes the client ID, so the
       // UI can show which admin-entered client is kept.
+      case AgentVaultCredentialType.GitHubApp:
+        return AgentVaultGitHubCredentialSchema.parse(service.credentialConfig);
       case AgentVaultCredentialType.OAuth: {
         const variableId = oauthVariableIdOf(service);
         if (variableId) {
@@ -462,7 +481,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             AgentVaultCredentialType.Bearer,
             AgentVaultCredentialType.Basic,
             AgentVaultCredentialType.Passthrough,
-            AgentVaultCredentialType.OAuth
+            AgentVaultCredentialType.OAuth,
+            AgentVaultCredentialType.GitHubApp
           ])
         ) {
           throw unsupportedCredential();
@@ -1304,11 +1324,18 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     // a grant, a personal values save or a removal. The services stay in the project; the delete only takes their links,
     // and roles go with the grants. Whoever the bundle gave a service to keeps what they saved for it only while
     // another bundle still gives it to them.
-    return agentVaultAccessBundleDAL.transaction(async (tx) => {
+    const { deleted, revoked } = await agentVaultAccessBundleDAL.transaction(async (tx) => {
+      await lockServiceNames(rest.projectId, tx);
       await agentVaultAccessBundleDAL.lockByIdInProject({ id: bundle.id, projectId: rest.projectId }, tx);
       const services = await agentVaultServiceDAL.lockByAccessBundleId(bundle.id, tx);
       const grants = await membershipDAL.delete(bundleScope(rest.projectId, bundle.id), tx);
-      const deleted = await agentVaultAccessBundleDAL.deleteById(bundle.id, tx);
+      const revokedSessions = grants.length
+        ? await deps.agentVaultGitHubService.revokeForGrants(
+            grants.map(({ id }) => id),
+            tx
+          )
+        : [];
+      const deletedBundle = await agentVaultAccessBundleDAL.deleteById(bundle.id, tx);
       await clearPersonalValuesAfterRevoke(
         { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
         {
@@ -1320,8 +1347,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         },
         tx
       );
-      return deleted;
+      return { deleted: deletedBundle, revoked: revokedSessions };
     });
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
+    return deleted;
   };
 
   // A bundle can't hold two services covering the same host, so a service is checked against every bundle it is or
@@ -1356,9 +1385,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       }
     }
   };
-
-  const lockServiceNames = (projectId: string, tx: Knex) =>
-    tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultServiceNames(projectId)]);
 
   // `details.field` names the input at fault, so the service sheet can show it on the Name field.
   const serviceNameTaken = (name: string) =>
@@ -1498,6 +1524,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       tls: toNativeTlsConfigInput(tls)
     });
     const hostPattern = resolveServiceHostPattern(serviceType, serviceConfig, requestedHostPattern);
+    if (credential.type === AgentVaultCredentialType.GitHubApp) {
+      assertGitHubServiceDestination(hostPattern, {
+        hook: Boolean(hook),
+        customHeaders: Boolean(customHeaders?.length),
+        substitutions: Boolean(substitutions?.length)
+      });
+      await deps.agentVaultGitHubService.validateServiceCredential(credential, rest.projectId, rest.ctx);
+    }
 
     if (await agentVaultServiceDAL.findByNameInProject({ name, projectId: rest.projectId })) {
       throw serviceNameTaken(name);
@@ -1629,6 +1663,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             responseMasking: responseMasking ?? null,
             credentialType: credential.type,
             credentialConfig,
+            ...(credential.type === AgentVaultCredentialType.GitHubApp
+              ? { githubConnectionId: credential.connectionId }
+              : {}),
             encryptedCredential,
             memberProvidedFields,
             ...serviceHook?.columns
@@ -1829,6 +1866,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       tls
     });
     if (credential) assertCredentialTypeSupported(serviceType, credential.type);
+    if (credential?.type === AgentVaultCredentialType.GitHubApp) {
+      await deps.agentVaultGitHubService.validateServiceCredential(credential, rest.projectId, rest.ctx);
+    }
 
     // The fields of the type's config this request sent. Ones left out keep their stored value, so the config
     // is merged here for the fast checks and again under the lock against the row read there.
@@ -2363,6 +2403,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         const locked = await agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId: rest.projectId }, tx);
         if (!locked) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
         const reconciled = reconcileWithLockedRow(locked);
+        if ((credential?.type ?? locked.credentialType) === AgentVaultCredentialType.GitHubApp) {
+          const [storedHeaders, storedSubstitutions] = await Promise.all([
+            customHeaders === undefined
+              ? agentVaultServiceCustomHeaderDAL.findByServiceIds([locked.id], tx)
+              : customHeaders,
+            substitutions === undefined
+              ? agentVaultServiceSubstitutionDAL.findByServiceIds([locked.id], tx)
+              : substitutions
+          ]);
+          assertGitHubServiceDestination(reconciled.hostPattern ?? locked.hostPattern, {
+            hook: Boolean(hook === undefined ? locked.hookId : hook),
+            customHeaders: Boolean(storedHeaders?.length),
+            substitutions: Boolean(storedSubstitutions?.length)
+          });
+        }
         const tlsCaChanged = reconciled.serviceConfig
           ? describeNativeTlsCaChange(locked.config, reconciled.serviceConfig)
           : undefined;
@@ -2419,6 +2474,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedTools === undefined ? {} : { allowedTools }),
                 ...(responseMasking === undefined ? {} : { responseMasking }),
                 ...reconciled.credentialUpdate,
+                ...(credential && (credential.type === AgentVaultCredentialType.GitHubApp || locked.githubConnectionId)
+                  ? {
+                      githubConnectionId:
+                        credential.type === AgentVaultCredentialType.GitHubApp ? credential.connectionId : null
+                    }
+                  : {}),
                 ...serviceHook?.columns
               },
               tx
@@ -2559,9 +2620,14 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ];
         await insertReferenceRows(rest.projectId, referenceRows, tx);
         const variableReferences = await agentVaultServiceVariableReferenceDAL.findByServiceIds([service.id], tx);
+        const revokedGitHubSessions =
+          locked.credentialType === AgentVaultCredentialType.GitHubApp
+            ? await deps.agentVaultGitHubService.revokeForServiceChange(updatedService, tx)
+            : [];
 
         return {
           updatedService,
+          revokedGitHubSessions,
           updatedCustomHeaders,
           updatedSubstitutions,
           variableReferences,
@@ -2594,6 +2660,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       throw err;
     }
 
+    await deps.agentVaultGitHubService.revokeSessionCredentials(result.revokedGitHubSessions);
     return {
       service: {
         ...projectService(
@@ -2916,12 +2983,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       loadTransformations([service]),
       agentVaultServiceDAL.findBundlesForServices([service.id], null)
     ]);
-    const deleted = await agentVaultServiceDAL.transaction(async (tx) => {
+    const { deleted, revoked } = await agentVaultServiceDAL.transaction(async (tx) => {
       const locked = await agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId: rest.projectId }, tx);
       if (!locked) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
       await membershipDAL.delete(agentVaultGrantScope(rest.projectId, ResourceType.AgentVaultService, service.id), tx);
-      return agentVaultServiceDAL.deleteById(service.id, tx);
+      const revokedSessions =
+        locked.credentialType === AgentVaultCredentialType.GitHubApp
+          ? await deps.agentVaultGitHubService.revokeForRemovedService(service.id, tx)
+          : [];
+      return { deleted: await agentVaultServiceDAL.deleteById(service.id, tx), revoked: revokedSessions };
     });
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
     return {
       service: {
         ...projectService(
@@ -3164,7 +3236,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     // Bundle, then service, the order every path takes them, and the service row is what a personal values save holds,
     // so a save in flight either commits first and is cleared below, or waits and then finds the link gone.
-    const service = await agentVaultServiceDAL.transaction(async (tx) => {
+    const { service, revoked } = await agentVaultServiceDAL.transaction(async (tx) => {
       await lockServiceNames(rest.projectId, tx);
       const locked = await agentVaultAccessBundleDAL.lockByIdInProject(
         { id: bundle.id, projectId: rest.projectId },
@@ -3186,8 +3258,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         { projectId: rest.projectId, serviceIds: [row.id], everyActor: true },
         tx
       );
-      return row;
+      const revokedSessions =
+        row.credentialType === AgentVaultCredentialType.GitHubApp
+          ? await deps.agentVaultGitHubService.revokeForRemovedService(serviceId, tx, bundle.id)
+          : [];
+      return { service: row, revoked: revokedSessions };
     });
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revoked);
 
     const [view] = await $viewServices(rest, [service], { reach: EVERY_SERVICE }, serviceVisibilityOf(permission));
     return { service: view, accessBundle: { id: bundle.id, name: bundle.name } };
@@ -3266,20 +3343,35 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
+    let revokedGitHubSessions: string[] = [];
     const outcome = await revokeGrants({
       ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
       actorIds: { userIds, groupIds, machineIdentityIds },
-      afterRevoke: (rows, tx) =>
-        clearPersonalValuesAfterRevoke(
+      afterRevoke: async (rows, tx) => {
+        revokedGitHubSessions = await deps.agentVaultGitHubService.revokeForGrants(
+          rows.map(({ id }) => id),
+          tx
+        );
+        await clearPersonalValuesAfterRevoke(
           { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
           { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
           tx
-        )
+        );
+      }
     });
+    await deps.agentVaultGitHubService.revokeSessionCredentials(revokedGitHubSessions);
     return { ...outcome, accessBundleName: bundle.name };
   };
 
   return {
+    describeGitHubInstallation: async ({
+      projectId,
+      ctx,
+      connectionId
+    }: Pick<TGetAccessBundleDTO, "ctx" | "projectId"> & { connectionId: string }) => {
+      await requireServiceWrite({ projectId, ctx });
+      return deps.agentVaultGitHubService.describeInstallation(connectionId, projectId, ctx);
+    },
     listAccessBundles,
     getAccessBundleById,
     createAccessBundle,

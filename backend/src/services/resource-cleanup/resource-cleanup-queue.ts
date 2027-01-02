@@ -3,6 +3,7 @@ import type { TApprovalLifecycleService } from "@app/domains/platform/approvals/
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAccessTokenService, TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { TInvitationReminderService } from "@app/domains/platform/org-management/ce/module";
+import type { TAgentVaultGitHubService } from "@app/ee/services/agent-vault-github/agent-vault-github-service";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { THoneyTokenCleanupQueueFactory } from "@app/ee/services/honey-token/honey-token-cleanup-queue";
@@ -41,6 +42,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   honeyTokenCleanupQueue: Pick<THoneyTokenCleanupQueueFactory, "queueFolderlessHoneyTokenCleanup">;
   agentVaultSessionInlineServiceDAL: Pick<TAgentVaultSessionInlineServiceDALFactory, "deleteSecretsOfEndedSessions">;
   agentVaultSessionInlineSkillDAL: Pick<TAgentVaultSessionInlineSkillDALFactory, "deleteFilesOfEndedSessions">;
+  agentVaultGitHubService: Pick<TAgentVaultGitHubService, "pruneClearedOrphanLeases">;
 };
 
 export type TDailyResourceCleanUpQueueServiceFactory = ReturnType<typeof dailyResourceCleanUpQueueServiceFactory>;
@@ -65,7 +67,8 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   pamDeviceVerificationDAL,
   honeyTokenCleanupQueue,
   agentVaultSessionInlineServiceDAL,
-  agentVaultSessionInlineSkillDAL
+  agentVaultSessionInlineSkillDAL,
+  agentVaultGitHubService
 }: TDailyResourceCleanUpQueueServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -152,6 +155,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         // Revoke deletes them at once, so this catches sessions that expired or lost their owner within the hour.
         await agentVaultSessionInlineServiceDAL.deleteSecretsOfEndedSessions();
         await agentVaultSessionInlineSkillDAL.deleteFilesOfEndedSessions();
+        await agentVaultGitHubService.pruneClearedOrphanLeases();
       }
     });
   };

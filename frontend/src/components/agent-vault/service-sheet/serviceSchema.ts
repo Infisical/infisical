@@ -95,9 +95,7 @@ export const FORM_FIELD_OF_CREDENTIAL_FIELD: Record<
 export const storedMemberFields = (
   service?: TAgentVaultService | null
 ): TAgentVaultMemberProvidedField[] =>
-  service &&
-  service.credential.type !== AgentVaultCredentialType.Passthrough &&
-  service.credential.type !== AgentVaultCredentialType.SshKey
+  service && "memberProvidedFields" in service.credential
     ? (service.credential.memberProvidedFields ?? [])
     : [];
 
@@ -132,6 +130,7 @@ export const hostOf = (serverUrl: string) => {
 };
 
 export const CREDENTIAL_LABELS: Record<AgentVaultCredentialType, string> = {
+  [AgentVaultCredentialType.GitHubApp]: "GitHub App",
   [AgentVaultCredentialType.Bearer]: "Bearer",
   [AgentVaultCredentialType.Basic]: "Basic Auth",
   [AgentVaultCredentialType.Passthrough]: "Pass-through",
@@ -176,6 +175,7 @@ export const HTTP_CREDENTIAL_TYPES = [
   AgentVaultCredentialType.Bearer,
   AgentVaultCredentialType.Basic,
   AgentVaultCredentialType.OAuth,
+  AgentVaultCredentialType.GitHubApp,
   AgentVaultCredentialType.Passthrough
 ];
 
@@ -494,6 +494,7 @@ export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
   ],
   [ServiceStep.Credential]: [
     "credentialType",
+    "githubCredential",
     "headerName",
     "headerPrefix",
     "username",
@@ -939,6 +940,18 @@ export const buildServiceSchema = (
       toolScope: z.nativeEnum(McpToolScope),
       allowedTools: z.array(z.string()),
       credentialType: z.nativeEnum(AgentVaultCredentialType),
+      githubCredential: z
+        .object({
+          type: z.literal(AgentVaultCredentialType.GitHubApp),
+          connectionId: z.string(),
+          repositories: z.object({
+            type: z.literal("selected"),
+            ids: z.array(z.number().int().positive())
+          }),
+          maxSessionSeconds: z.number(),
+          permissions: z.object({ contents: z.enum(["read", "write"]) })
+        })
+        .optional(),
       // Checked in superRefine, only while Bearer is selected: switching away hides these fields but keeps them.
       headerName: z.string().trim().optional(),
       headerPrefix: z.string().trim().optional(),
@@ -1003,8 +1016,12 @@ export const buildServiceSchema = (
       if (data.hook.hookId) addHookNarrowingIssues(data.hook, data.serviceType, ctx);
       const isMcp = data.serviceType === AgentVaultServiceType.Mcp;
       const isHttp = data.serviceType === AgentVaultServiceType.Http;
-      const issue = (path: string, message: string) =>
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+      const issue = (path: string | string[], message: string) =>
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: typeof path === "string" ? [path] : path,
+          message
+        });
 
       if (isNativeServiceType(data.serviceType)) {
         if (data.name.length > MAX_NATIVE_SERVICE_NAME_LENGTH) {
@@ -1164,6 +1181,39 @@ export const buildServiceSchema = (
       }
 
       if (isHttp) addPathPrefixIssues(data.pathPrefixes, ctx, ["pathPrefixes"]);
+
+      if (data.credentialType === AgentVaultCredentialType.GitHubApp) {
+        const { githubCredential } = data;
+        if (!githubCredential?.connectionId) {
+          issue(["githubCredential", "connectionId"], "Choose a GitHub App connection.");
+        } else {
+          if (!githubCredential.repositories.ids.length)
+            issue(["githubCredential", "repositories"], "Select at least one repository.");
+          else if (githubCredential.repositories.ids.length > 500)
+            issue(["githubCredential", "repositories"], "Select at most 500 repositories.");
+          if (
+            !Number.isInteger(githubCredential.maxSessionSeconds) ||
+            githubCredential.maxSessionSeconds < 60 ||
+            githubCredential.maxSessionSeconds > 3600
+          )
+            issue(
+              ["githubCredential", "maxSessionSeconds"],
+              "Set the maximum session length between 1 and 60 minutes."
+            );
+        }
+        if (
+          data.hosts.length !== 1 ||
+          !["api.github.com", "uploads.github.com", "github.com"].includes(data.hosts[0])
+        ) {
+          issue("hosts", "Use one exact host: api.github.com, uploads.github.com or github.com.");
+        }
+        if (data.customHeaders.length)
+          issue("customHeaders", "Remove custom headers before using a GitHub App.");
+        if (data.substitutions.length)
+          issue("substitutions", "Remove substitutions before using a GitHub App.");
+        if (data.hook.hookId) issue("hook", "Remove the hook to use a GitHub App.");
+        return;
+      }
 
       const hasHeaderShape = data.credentialType === AgentVaultCredentialType.Bearer;
 

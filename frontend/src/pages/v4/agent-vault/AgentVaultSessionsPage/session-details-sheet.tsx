@@ -223,6 +223,19 @@ const MetadataDetail = ({ session }: { session: TAgentVaultSession }) => {
   );
 };
 
+const gitHubTokenStatus = ({ github, revokedAt, expiresAt }: TAgentVaultSession) => {
+  if (!github?.providerExpiresAt) return "Not issued";
+  if (
+    github.tokenRevokedAt &&
+    Date.parse(github.tokenRevokedAt) < Date.parse(github.providerExpiresAt)
+  )
+    return "Revoked";
+  if (Date.parse(github.providerExpiresAt) <= Date.now()) return "Expired";
+  if (github.lastRevokeFailureAt) return "Revocation failed, retry pending";
+  if (revokedAt || (expiresAt && Date.parse(expiresAt) <= Date.now())) return "Revocation pending";
+  return `Expires ${formatTimestamp(github.providerExpiresAt)}`;
+};
+
 const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
   const namedSkills = sessionNamedSkills(session);
   const inlineSkills = sessionInlineSkills(session);
@@ -400,6 +413,26 @@ const SessionStrip = ({
             />
           </DetailValue>
         </Detail>
+      )}
+      {session.github && (
+        <>
+          <Detail>
+            <DetailLabel>GitHub repositories</DetailLabel>
+            <DetailValue>{session.github.repositories.join(", ")}</DetailValue>
+          </Detail>
+          <Detail>
+            <DetailLabel>Contents</DetailLabel>
+            <DetailValue>
+              {session.github.permissions.contents === "write" ? "Read and write" : "Read only"}
+            </DetailValue>
+          </Detail>
+          {session.github.providerExpiresAt && (
+            <Detail>
+              <DetailLabel>GitHub token</DetailLabel>
+              <DetailValue>{gitHubTokenStatus(session)}</DetailValue>
+            </Detail>
+          )}
+        </>
       )}
       <SkillDetails session={session} />
       <Detail>

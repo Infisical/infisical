@@ -195,10 +195,16 @@ const oauthSettingsCredentialPatch = (
 const buildOAuthSettingsCredential = (data: TServiceForm) =>
   isCredentialMemberProvided(data) ? memberOAuthCredential(data) : ownOAuthCredential(data);
 
+const githubCredential = (data: TServiceForm) => {
+  if (!data.githubCredential) throw new Error("Choose a GitHub App connection.");
+  return data.githubCredential;
+};
+
 // A member-provided field is sent without a value: each member sets their own.
 const buildHttpCredential = (
   data: TServiceForm
 ): TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput => {
+  if (data.credentialType === AgentVaultCredentialType.GitHubApp) return githubCredential(data);
   if (data.credentialType === AgentVaultCredentialType.OAuth) {
     return isOAuthVariableCredential(data)
       ? { type: AgentVaultCredentialType.OAuth, variable: data.oauthVariableKey }
@@ -214,6 +220,7 @@ const buildHttpCredential = (
 // A field left at the sentinel is omitted so the stored value is kept. A bearer token can never be
 // empty, so an empty one is omitted too, where an empty Basic half clears that half.
 const buildHttpCredentialPatch = (data: TServiceForm): TAgentVaultCredentialUpdate => {
+  if (data.credentialType === AgentVaultCredentialType.GitHubApp) return githubCredential(data);
   const { bearer, basic, isMemberProvided } = memberFieldsOf(data);
   if (data.credentialType === AgentVaultCredentialType.Passthrough) {
     return { type: AgentVaultCredentialType.Passthrough };

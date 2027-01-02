@@ -170,7 +170,11 @@ export const BASIC_NEEDS_A_HALF_MESSAGE =
 // NULL, never an empty list, is what the column stores for a credential the admin sets in full. An OAuth sign-in left
 // to members is `credential-value`, the field that holds the token.
 export const memberFieldsOf = (credential: TAgentVaultCredentialInput): TAgentVaultMemberProvidedField[] | null => {
-  if (credential.type === AgentVaultCredentialType.Passthrough || credential.type === AgentVaultCredentialType.SshKey) {
+  if (
+    credential.type === AgentVaultCredentialType.Passthrough ||
+    credential.type === AgentVaultCredentialType.SshKey ||
+    credential.type === AgentVaultCredentialType.GitHubApp
+  ) {
     return null;
   }
   const fields = [...new Set<TAgentVaultMemberProvidedField>(credential.memberProvidedFields ?? [])];
@@ -227,6 +231,8 @@ export const splitCredential = (credential: TAgentVaultCredentialInput): TCreden
       throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_MESSAGE });
     case AgentVaultCredentialType.Passthrough:
       return { config: { type: AgentVaultCredentialType.Passthrough }, secret: null, memberProvidedFields: null };
+    case AgentVaultCredentialType.GitHubApp:
+      return { config: credential, secret: null, memberProvidedFields: null };
     default: {
       const unknown: never = credential;
       throw new BadRequestError({ message: `Unknown credential type '${(unknown as { type: string }).type}'` });
@@ -241,7 +247,8 @@ export const nextMemberFieldsOf = (credential: TAgentVaultCredentialUpdate, stor
     credential.type !== stored.credentialType ||
     credential.type === AgentVaultCredentialType.Passthrough ||
     (credential.type === AgentVaultCredentialType.OAuth && (credential.authorizationId || credential.variable)) ||
-    credential.type === AgentVaultCredentialType.SshKey
+    credential.type === AgentVaultCredentialType.SshKey ||
+    credential.type === AgentVaultCredentialType.GitHubApp
   ) {
     return memberFieldsOf(credential);
   }
@@ -256,6 +263,7 @@ export const mergeCredential = (
   stored: TAgentVaultServices,
   storedSecret: Record<string, string> | null
 ): TCredentialWrite => {
+  if (credential.type === AgentVaultCredentialType.GitHubApp) return splitCredential(credential);
   if (credential.type === AgentVaultCredentialType.OAuth) {
     throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_MESSAGE });
   }

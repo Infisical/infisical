@@ -172,6 +172,8 @@ const setup = (
 ) => {
   const findCaFingerprintsByProjectId = vi.fn(async () => ["SHA256:AA:BB"]);
   // The stored token version is 1; the DAL's update matches no row for any other.
+  const readSessionPolicies = vi.fn();
+  const readSessionCredential = vi.fn();
   const recordHeartbeat = vi.fn(async (_proxyId: string, tokenVersion: number) =>
     tokenVersion === 1 ? { id: "proxy-1", pollInterval: 60, heartbeatTTL: 60 } : undefined
   );
@@ -182,9 +184,30 @@ const setup = (
   const findOauthForResolve = vi.fn(async ({ variableIds }: { variableIds: string[] }) =>
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
-  const findResolvableServices = vi.fn(async () => rows);
+  const findResolvableServices = vi
+    .fn<(options: { onPrimary?: boolean }) => Promise<TResolveServiceRow[]>>()
+    .mockResolvedValue(rows);
   const findOwnerMcpServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
+  const getAccessBundlePermission = vi.fn(async () => ({
+    permission: Permission.fromRules({
+      rules: [
+        { action: ProjectPermissionAgentVaultSessionActions.Read, subject: ProjectPermissionSub.AgentVaultSessions },
+        ...(isOwnerAdmin
+          ? [
+              {
+                action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
+                subject: ProjectPermissionSub.AgentVaultSessions
+              }
+            ]
+          : [])
+      ]
+    }) as never,
+    reachesEveryBundle: isOwnerAdmin,
+    accessBundleIds: isOwnerAdmin ? null : [],
+    grantedServiceIds: isOwnerAdmin ? null : ownerServiceGrants,
+    grantedSkillIds: isOwnerAdmin ? null : []
+  }));
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
   );
@@ -258,28 +281,7 @@ const setup = (
     machineIdentityService: { findById: findOwnerIdentity },
     projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
-      getAccessBundlePermission: async () => ({
-        permission: Permission.fromRules({
-          rules: [
-            {
-              action: ProjectPermissionAgentVaultSessionActions.Read,
-              subject: ProjectPermissionSub.AgentVaultSessions
-            },
-            ...(isOwnerAdmin
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-                    subject: ProjectPermissionSub.AgentVaultSessions
-                  }
-                ]
-              : [])
-          ]
-        }) as never,
-        reachesEveryBundle: isOwnerAdmin,
-        accessBundleIds: isOwnerAdmin ? null : [],
-        grantedServiceIds: isOwnerAdmin ? null : ownerServiceGrants,
-        grantedSkillIds: isOwnerAdmin ? null : []
-      }),
+      getAccessBundlePermission,
       intersectReach
     },
     actorContextService: {
@@ -290,6 +292,7 @@ const setup = (
     agentVaultAccessService,
     resourceAuthMethodService: {} as never,
     resourceTokenService: {} as never,
+    agentVaultGitHubService: { readSessionPolicies, readSessionCredential } as never,
     agentVaultOauthService: {
       refreshServiceToken: refreshServiceToken as never,
       reportMissingScopes: reportMissingScopes as never
@@ -300,6 +303,8 @@ const setup = (
   });
   return {
     service,
+    readSessionPolicies,
+    readSessionCredential,
     markSessionUsed,
     findOwnerMcpServices,
     findSessionOnPrimary,
@@ -309,6 +314,7 @@ const setup = (
     findInlineServices,
     findOauthForResolve,
     findResolvableServices,
+    getAccessBundlePermission,
     findReachableBundles,
     findHooks,
     findSessionMetadata,
@@ -635,6 +641,81 @@ describe("resolve's lazy refresh", () => {
   });
 });
 
+describe("GitHub App services", () => {
+  const api = serviceRow({
+    name: "api",
+    type: AgentVaultServiceType.Http,
+    hostPattern: "api.github.com",
+    config: null,
+    credentialType: AgentVaultCredentialType.GitHubApp,
+    credentialConfig: {},
+    encryptedCredential: null
+  });
+  const resolve = (service: ReturnType<typeof setup>["service"]) =>
+    service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false });
+
+  test("a session without a GitHub grant does not acquire a GitHub service added later", async () => {
+    const { service, readSessionPolicies, readSessionCredential } = setup(async () => refreshed, [api]);
+    expect((await service.getSessionServices({ sessionToken: "token" })).services).toEqual([]);
+    expect((await resolve(service)).services).toEqual([]);
+    expect(readSessionPolicies).not.toHaveBeenCalled();
+    expect(readSessionCredential).not.toHaveBeenCalled();
+  });
+
+  test("resolves GitHub authorization from the primary even when the session is on the replica", async () => {
+    const { service, findResolvableServices, getAccessBundlePermission, readSessionCredential } = setup(
+      async () => refreshed,
+      [api],
+      [],
+      { session: { githubDelegation: {} }, isOwnerAdmin: false }
+    );
+    findResolvableServices.mockImplementation(async ({ onPrimary }) => (onPrimary ? [api] : []));
+    readSessionCredential.mockResolvedValue({
+      token: "fixture-token",
+      servicePolicies: new Map([[api.id, {}]])
+    });
+
+    const result = await resolve(service);
+
+    expect(getAccessBundlePermission).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
+    expect(readSessionCredential).toHaveBeenCalledWith(expect.anything(), [api]);
+    expect(result.services).toHaveLength(1);
+  });
+
+  test.each([
+    ["api.github.com", { type: "bearer", value: "fixture-token", headerName: "Authorization" }],
+    ["github.com", { type: "basic", username: "x-access-token", password: "fixture-token" }]
+  ] as const)(
+    "lists and resolves only the original GitHub service and policy on %s",
+    async (hostPattern, credential) => {
+      const added = serviceRow({
+        ...api,
+        id: "44444444-4444-4444-8444-444444444444",
+        name: "upload",
+        hostPattern: "uploads.github.com"
+      });
+      const { service, readSessionPolicies, readSessionCredential, createCipherPairWithDataKey } = setup(
+        async () => refreshed,
+        [{ ...api, hostPattern }, added],
+        [],
+        { session: { githubDelegation: {} } }
+      );
+      const policy = { allowedMethods: ["GET"], allowedPathPrefixes: ["/repos"] };
+      const policies = new Map([[api.id, policy]]);
+      readSessionPolicies.mockResolvedValue(policies);
+      readSessionCredential.mockResolvedValue({ token: "fixture-token", servicePolicies: policies });
+
+      const list = await service.getSessionServices({ sessionToken: "token" });
+      expect(list.services).toMatchObject([{ name: "api", credential: { type: credential.type } }]);
+      expect(readSessionCredential).not.toHaveBeenCalled();
+      expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
+
+      const result = await resolve(service);
+      expect(result.services).toMatchObject([{ name: "api", ...policy, credential }]);
+    }
+  );
+});
+
 describe("the services list a session's agent reads", () => {
   const noRefresh = async () => {
     throw new Error("listing services never refreshes a token");
@@ -871,6 +952,7 @@ describe("resolve for a session on a user's behalf", () => {
       agentVaultAccessService: agentVaultAccess(),
       resourceAuthMethodService: {} as never,
       resourceTokenService: {} as never,
+      agentVaultGitHubService: {} as never,
       agentVaultOauthService: {
         refreshServiceToken: vi.fn() as never,
         reportMissingScopes: vi.fn() as never

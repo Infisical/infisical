@@ -32,7 +32,8 @@ export const AgentVaultSessionsSchema = z.object({
   oauthClientId: z.string().nullable().optional(),
   oauthClientName: z.string().nullable().optional(),
   serviceScope: z.string().nullable().optional(),
-  mcpGatewayId: z.string().uuid().nullable().optional()
+  mcpGatewayId: z.string().uuid().nullable().optional(),
+  githubDelegation: z.unknown().nullable().optional()
 });
 
 export type TAgentVaultSessions = z.infer<typeof AgentVaultSessionsSchema>;

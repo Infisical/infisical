@@ -1018,6 +1018,22 @@ type State = TDemoProject & { counter: number };
 seedDemoProject("agent-platform", {
   bundles: seedBundles,
   services: seedServices,
+  githubConnections: [
+    {
+      id: uuid("c7", 1),
+      name: "Release automation",
+      projectId: "agent-platform",
+      installation: {
+        account: { id: 1, login: "acme-dev", type: "User" },
+        permissions: { contents: "write", metadata: "read" },
+        repositories: [
+          { id: 101, fullName: "acme-dev/cli" },
+          { id: 102, fullName: "acme-dev/dashboard" },
+          { id: 103, fullName: "acme-dev/docs" }
+        ]
+      }
+    }
+  ],
   hooks: seedHooks,
   variables: seedVariables,
   skills: seedSkills,
@@ -1494,6 +1510,7 @@ const httpCredentialOf = (
     { type: AgentVaultServiceType.Http }
   >["credential"]
 ): Extract<TAgentVaultService, { type: AgentVaultServiceType.Http }>["credential"] => {
+  if (credential.type === AgentVaultCredentialType.GitHubApp) return credential;
   if (credential.type === AgentVaultCredentialType.OAuth)
     return credential.variable
       ? oauthVariableCredentialOf(state, credential.variable)
@@ -1653,6 +1670,7 @@ const updatedCredential = (
   current: TAgentVaultService["credential"],
   credential: NonNullable<TUpdateAgentVaultServiceDTO["credential"]>
 ): TAgentVaultService["credential"] => {
+  if (credential.type === AgentVaultCredentialType.GitHubApp) return credential;
   const dto = credential as {
     type: AgentVaultCredentialType;
     variable?: string;
@@ -1984,6 +2002,12 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
 
+  useGitHubConnections: query("githubConnections", (state) => state.githubConnections),
+  useGitHubInstallation: query(
+    "githubInstallation",
+    (state, _projectId, connectionId: string) =>
+      state.githubConnections.find(({ id }) => id === connectionId)?.installation
+  ),
   useServices: query("services", (state, _projectId: string, params = {}) =>
     listServices(state, params)
   ),

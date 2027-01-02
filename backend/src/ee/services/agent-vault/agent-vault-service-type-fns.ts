@@ -144,7 +144,8 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
       AgentVaultCredentialType.Bearer,
       AgentVaultCredentialType.Basic,
       AgentVaultCredentialType.Passthrough,
-      AgentVaultCredentialType.OAuth
+      AgentVaultCredentialType.OAuth,
+      AgentVaultCredentialType.GitHubApp
     ],
     deriveHostPattern: null,
     supportsRequestRules: true,
@@ -342,7 +343,8 @@ const CREDENTIAL_LABELS: Record<AgentVaultCredentialType, string> = {
   [AgentVaultCredentialType.Basic]: "basic auth",
   [AgentVaultCredentialType.Passthrough]: "pass-through",
   [AgentVaultCredentialType.OAuth]: "OAuth",
-  [AgentVaultCredentialType.SshKey]: "an SSH key"
+  [AgentVaultCredentialType.SshKey]: "an SSH key",
+  [AgentVaultCredentialType.GitHubApp]: "a GitHub App"
 };
 
 export const assertCredentialTypeSupported = (

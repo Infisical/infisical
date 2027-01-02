@@ -221,6 +221,8 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
     description: service.description ?? "",
     hosts: displayHostPattern(service.hostPattern).split(", "),
     credentialType: credential.type,
+    githubCredential:
+      credential.type === AgentVaultCredentialType.GitHubApp ? credential : undefined,
     headerName:
       credential.type === AgentVaultCredentialType.Bearer ? credential.headerName : "Authorization",
     headerPrefix:
@@ -230,7 +232,8 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
         ? storedValue(AgentVaultVariableReferenceField.CredentialUsername)
         : undefined,
     secret:
-      credential.type === AgentVaultCredentialType.Passthrough
+      credential.type === AgentVaultCredentialType.Passthrough ||
+      credential.type === AgentVaultCredentialType.GitHubApp
         ? ""
         : storedValue(AgentVaultVariableReferenceField.CredentialValue),
     memberProvidedFields,

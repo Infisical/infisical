@@ -27,3 +27,9 @@ type CommentPosted struct {
 
 func (CommitStatusSet) EventName() string { return "github.commit-status-set" }
 func (CommentPosted) EventName() string   { return "github.comment-posted" }
+
+type InstallationTokenIssued struct{ InstallationToken }
+type InstallationTokenRevoked struct{ InstallationToken }
+
+func (InstallationTokenIssued) EventName() string  { return "github.installation-token-issued" }
+func (InstallationTokenRevoked) EventName() string { return "github.installation-token-revoked" }

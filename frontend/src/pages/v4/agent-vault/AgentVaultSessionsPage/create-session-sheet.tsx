@@ -43,7 +43,11 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { useDebounce, useTimedReset } from "@app/hooks";
-import { AgentVaultMemberType, AgentVaultSessionErrorCode } from "@app/hooks/api/agentVault/enums";
+import {
+  AgentVaultCredentialType,
+  AgentVaultMemberType,
+  AgentVaultSessionErrorCode
+} from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultAccessBundleListItem,
   TAgentVaultMintedSession,
@@ -400,7 +404,9 @@ const ServicesField = ({
     orderDirection: "asc",
     limit: SERVICE_PICKER_LIMIT
   });
-  const listed = data?.services ?? [];
+  const listed = (data?.services ?? []).filter(
+    (service) => service.credential.type !== AgentVaultCredentialType.GitHubApp
+  );
   const selectedIds = new Set(value.map((service) => service.id));
   const known = [...value, ...listed.filter((service) => !selectedIds.has(service.id))];
   return (

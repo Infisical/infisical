@@ -26,6 +26,8 @@ import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
 import { TAgentVaultDelegationDALFactory } from "../agent-vault-delegation/agent-vault-delegation-dal";
 import { findCallerDelegation, resolveOnBehalfOfUser } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
+import type { TAgentVaultGitHubService } from "../agent-vault-github/agent-vault-github-service";
+import { githubSessionSchema } from "../agent-vault-github/agent-vault-github-service";
 import { TAgentVaultHookDALFactory } from "../agent-vault-hook/agent-vault-hook-dal";
 import {
   assertAgentVaultHooksOnPlan,
@@ -44,6 +46,7 @@ import { TAgentVaultVariableDALFactory } from "../agent-vault-variable/agent-vau
 import { findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
 import { isForeignKeyViolation } from "../agent-vault/agent-vault-db-error-fns";
 import {
+  AgentVaultCredentialType,
   AgentVaultMemberType,
   AgentVaultServiceType,
   AgentVaultSessionScope,
@@ -119,10 +122,10 @@ type TAgentVaultSessionServiceFactoryDep = {
     TAgentVaultSessionInlineSkillDALFactory,
     "insertForSession" | "findSummariesBySessionIds" | "deleteFilesBySessionId"
   >;
-  agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "find">;
+  agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "find" | "lockByIdInProject">;
   agentVaultServiceDAL: Pick<
     TAgentVaultServiceDALFactory,
-    "find" | "findByAccessBundleId" | "findCatalogByNames" | "findIdsInBundles"
+    "find" | "findByAccessBundleId" | "lockByAccessBundleId" | "findCatalogByNames" | "findIdsInBundles"
   >;
   agentVaultVariableDAL: Pick<TAgentVaultVariableDALFactory, "findKeys" | "findOauthForResolve">;
   agentVaultSkillDAL: Pick<TAgentVaultSkillDALFactory, "findByNamesInProject">;
@@ -139,6 +142,10 @@ type TAgentVaultSessionServiceFactoryDep = {
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
   sessionService: Pick<TSessionService, "revokeSession">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry">;
+  agentVaultGitHubService: Pick<
+    TAgentVaultGitHubService,
+    "prepareSession" | "issueSessionCredential" | "recordSessionRevocation" | "revokeSessionCredential"
+  >;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -170,7 +177,8 @@ export const agentVaultSessionServiceFactory = ({
   licenseService,
   agentVaultLlmUsageDAL,
   sessionService,
-  keyStore
+  keyStore,
+  agentVaultGitHubService
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -187,23 +195,40 @@ export const agentVaultSessionServiceFactory = ({
     oauthTokenSessionId,
     oauthClientId,
     oauthClientName,
+    githubDelegation,
+    githubProviderExpiresAt,
+    githubTokenRevokedAt,
+    githubLastRevokeFailureAt,
     ...session
-  }: TAgentVaultSessionListRow) => ({
-    ...session,
-    // The app an MCP session was signed in from. Null for a session minted with a token.
-    client:
-      session.source === AgentVaultSessionSource.App && oauthClientId
-        ? toMcpAppView({ clientId: oauthClientId, clientName: oauthClientName ?? oauthClientId })
-        : null,
-    status: deriveSessionStatus({
+  }: TAgentVaultSessionListRow) => {
+    const github = githubSessionSchema.safeParse(githubDelegation);
+    return {
       ...session,
-      userId,
-      identityId,
-      onBehalfOfUserId,
-      onBehalfOfUserName,
-      oauthTokenSessionId
-    })
-  });
+      // The app an MCP session was signed in from. Null for a session minted with a token.
+      client:
+        session.source === AgentVaultSessionSource.App && oauthClientId
+          ? toMcpAppView({ clientId: oauthClientId, clientName: oauthClientName ?? oauthClientId })
+          : null,
+      status: deriveSessionStatus({
+        ...session,
+        userId,
+        identityId,
+        onBehalfOfUserId,
+        onBehalfOfUserName,
+        oauthTokenSessionId
+      }),
+      ...(github.success &&
+        github.data.scope && {
+          github: {
+            repositories: github.data.scope.repositories.map(({ fullName }) => fullName),
+            permissions: github.data.scope.permissions,
+            providerExpiresAt: githubProviderExpiresAt ?? null,
+            tokenRevokedAt: githubTokenRevokedAt ?? null,
+            lastRevokeFailureAt: githubLastRevokeFailureAt ?? null
+          }
+        })
+    };
+  };
 
   // Rows written by one statement share a createdAt, so each gets its own, one millisecond apart, to keep the
   // order the keys were sent in.
@@ -698,7 +723,13 @@ export const agentVaultSessionServiceFactory = ({
       service: servicesByName.get(name)!,
       position
     }));
-    const assertNoServiceHostConflicts = async (tx?: Knex) => {
+    const selectedBundle = accessBundle ? bundlesByName.get(accessBundle) : undefined;
+    const readBundleServices = (tx?: Knex) =>
+      selectedBundle ? agentVaultServiceDAL.findByAccessBundleId(selectedBundle.id, tx) : Promise.resolve([]);
+    const assertNoServiceHostConflicts = async (
+      bundleServices: Awaited<ReturnType<typeof readBundleServices>>,
+      tx?: Knex
+    ) => {
       if (!orderedServices.length) return;
       const current = tx
         ? await agentVaultServiceDAL.find({ $in: { id: orderedServices.map(({ service }) => service.id) } }, { tx })
@@ -715,11 +746,7 @@ export const agentVaultSessionServiceFactory = ({
         }
         return { ...service, hostPattern: fresh.hostPattern ?? null };
       });
-      const sessionServices = (
-        await Promise.all(
-          accessBundles.map((name) => agentVaultServiceDAL.findByAccessBundleId(bundlesByName.get(name)!.id, tx))
-        )
-      ).flat();
+      const sessionServices = [...bundleServices];
       const throughBundleIds = new Set(sessionServices.map(({ id }) => id));
       freshServices.forEach((service) => {
         const [conflict] = findHostPatternConflicts(
@@ -752,19 +779,16 @@ export const agentVaultSessionServiceFactory = ({
         assertNoOverrideConflicts(preparedInlineServices, overrides);
       }
     };
-    await assertNoServiceHostConflicts();
-
-    // A fast failure only: the check that counts runs again in the transaction, under the lock renames take.
-    const assertNoBundleConflicts = async (tx?: Knex) => {
-      if (!preparedInlineServices.length) return;
-      for (const name of accessBundles) {
-        const bundle = bundlesByName.get(name)!;
-        // eslint-disable-next-line no-await-in-loop
-        const bundleServices = await agentVaultServiceDAL.findByAccessBundleId(bundle.id, tx);
-        assertNoAccessBundleConflicts(preparedInlineServices, { name: bundle.name, services: bundleServices });
+    const assertNoBundleConflicts = (bundleServices: Awaited<ReturnType<typeof readBundleServices>>) => {
+      if (selectedBundle && preparedInlineServices.length) {
+        assertNoAccessBundleConflicts(preparedInlineServices, { name: selectedBundle.name, services: bundleServices });
       }
     };
-    await assertNoBundleConflicts();
+    if (orderedServices.length || preparedInlineServices.length) {
+      const bundleServices = await readBundleServices();
+      await assertNoServiceHostConflicts(bundleServices);
+      assertNoBundleConflicts(bundleServices);
+    }
 
     // Sealed before the transaction: with an external KMS this is a network call, and the transaction stays short.
     // Each value is sealed on its own, the way a project's services keep them, so the two can share one table. An
@@ -838,11 +862,47 @@ export const agentVaultSessionServiceFactory = ({
 
     const { session, insertedInlineServices, insertedInlineSkills, inlineHookNamesById } =
       await agentVaultSessionDAL.transaction(async (tx) => {
-        if ((preparedInlineServices.length && accessBundles.length) || orderedServices.length) {
+        if (accessBundle || orderedServices.length) {
           await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultServiceNames(projectId)]);
-          await assertNoBundleConflicts(tx);
-          await assertNoServiceHostConflicts(tx);
         }
+        const bundleId = selectedBundle?.id;
+        const bundleServices = await readBundleServices(tx);
+        assertNoBundleConflicts(bundleServices);
+        await assertNoServiceHostConflicts(bundleServices, tx);
+        const githubServices = [...bundleServices, ...orderedServices.map(({ service }) => service)].filter(
+          (service) => service.credentialType === AgentVaultCredentialType.GitHubApp
+        );
+        if (
+          githubServices.length &&
+          (onBehalfOf || githubServices.some((service) => !bundleServices.some(({ id }) => id === service.id)))
+        ) {
+          throw new BadRequestError({
+            message: "GitHub services require an explicit grant on the session's access bundle."
+          });
+        }
+        if (githubServices.length && bundleId) {
+          // Grant revocation and bundle deletion take the bundle lock before touching grants or services.
+          if (!(await agentVaultAccessBundleDAL.lockByIdInProject({ id: bundleId, projectId }, tx))) {
+            throw new BadRequestError({ message: "The GitHub access bundle was removed. Try again." });
+          }
+          // Deletion takes only the service row lock. Either it sees this session or we see the service is gone.
+          const locked = await agentVaultServiceDAL.lockByAccessBundleId(bundleId, tx);
+          const serviceIds = new Set(locked.map(({ id }) => id));
+          if (githubServices.some(({ id }) => !serviceIds.has(id))) {
+            throw new BadRequestError({ message: "A GitHub service was removed from the access bundle. Try again." });
+          }
+        }
+        const github = githubServices.length
+          ? await agentVaultGitHubService.prepareSession({
+              services: bundleServices,
+              bundleId,
+              projectId,
+              orgId: ctx.org.id,
+              actor: owner,
+              requestedMs: ttlMs,
+              tx
+            })
+          : undefined;
         const created = await agentVaultSessionDAL.createWithId(
           {
             id: sessionId,
@@ -851,7 +911,8 @@ export const agentVaultSessionServiceFactory = ({
             label: label || null,
             tokenHash,
             expiresAt,
-            encryptedSessionLogKey
+            encryptedSessionLogKey,
+            ...github
           },
           tx
         );
@@ -944,14 +1005,18 @@ export const agentVaultSessionServiceFactory = ({
           inlineHookNamesById: new Map(savedHooks.map((hook) => [hook.id, hook.name]))
         };
       });
+    const sessionExpiresAt = session.githubDelegation
+      ? await agentVaultGitHubService.issueSessionCredential(session, ctx.org.id)
+      : session.expiresAt;
     const oauthVariables = await findInlineOauthVariableKeys(insertedInlineServices);
+    const requestedTtlSeconds = ttlMs === null ? null : Math.floor(ttlMs / 1000);
 
     return {
       session: {
         id: session.id,
         label: session.label ?? null,
         metadata,
-        expiresAt: session.expiresAt ?? null,
+        expiresAt: sessionExpiresAt ?? null,
         createdAt: session.createdAt,
         accessBundle: accessBundle ? { id: bundlesByName.get(accessBundle)!.id, name: accessBundle } : null,
         services: [
@@ -987,7 +1052,10 @@ export const agentVaultSessionServiceFactory = ({
           .map(({ skill }): TAgentVaultSessionSkillSummary => skill)
       },
       token,
-      ttlSeconds: ttlMs === null ? null : Math.floor(ttlMs / 1000),
+      ttlSeconds:
+        session.githubDelegation && sessionExpiresAt
+          ? Math.max(0, Math.floor((sessionExpiresAt.getTime() - Date.now()) / 1000))
+          : requestedTtlSeconds,
       onBehalfOf: onBehalfOfUser
         ? { userId: onBehalfOfUser.user.id, username: onBehalfOfUser.user.username, email: onBehalfOfUser.user.email }
         : null
@@ -1091,11 +1159,15 @@ export const agentVaultSessionServiceFactory = ({
 
     // revokedNow lets the caller audit a real revocation without auditing a repeat. Revoking twice stays a
     // 200 with the original revokedAt, so the second caller is not the one who revoked it.
-    if (session.revokedAt) return { session: { ...toSessionView(session), metadata }, revokedNow: false };
+    if (session.revokedAt) {
+      if (session.githubDelegation) await agentVaultGitHubService.revokeSessionCredential(session.id);
+      return { session: { ...toSessionView(session), metadata }, revokedNow: false };
+    }
 
     // The timestamp comes from the written row: a read-back could land on a replica that has not seen it.
     const revoked = await agentVaultSessionDAL.transaction(async (tx) => {
       const row = await agentVaultSessionDAL.revokeIfActive(session.id, new Date(), tx);
+      if (row && session.githubDelegation) await agentVaultGitHubService.recordSessionRevocation(session.id, tx);
       // Revoked by this call or found already over, the session can't use its inline services' secrets or its inline
       // skills' files again.
       await agentVaultSessionInlineServiceDAL.deleteSecretsBySessionId(session.id, tx);
@@ -1114,6 +1186,7 @@ export const agentVaultSessionServiceFactory = ({
       });
     }
 
+    if (session.githubDelegation) await agentVaultGitHubService.revokeSessionCredential(session.id);
     if (revoked) {
       return {
         session: { ...toSessionView({ ...session, revokedAt: revoked.revokedAt ?? null }), metadata },

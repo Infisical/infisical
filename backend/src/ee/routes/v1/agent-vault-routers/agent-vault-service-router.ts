@@ -10,6 +10,7 @@ import {
 import { parseHostPatterns } from "@app/ee/services/agent-vault/agent-vault-host-pattern-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
+import { AGENT_VAULT_GITHUB } from "@app/lib/api-docs/agent-vault-github";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
@@ -84,6 +85,53 @@ const hookChangeKindOf = ({ previous, current }: { previous: unknown; current: u
 // A project's services, which access bundles hold through links, like skills. Personal values hang off the service,
 // since a member sets them once however many bundles give them the service.
 export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider) => {
+  server.route({
+    method: "GET",
+    url: "/github-installations/:connectionId",
+    config: { rateLimit: readLimit },
+    schema: {
+      hide: false,
+      operationId: "describeAgentVaultGitHubInstallation",
+      tags: [ApiDocsTags.AgentVaultServices],
+      params: z.object({ connectionId: z.string().uuid().toLowerCase().describe(AGENT_VAULT_GITHUB.connectionId) }),
+      querystring: z.object({ projectId: AgentVaultProjectIdSchema }),
+      response: {
+        200: z.object({
+          installation: z
+            .object({
+              account: z
+                .object({
+                  id: z.number().describe(AGENT_VAULT_GITHUB.accountId),
+                  login: z.string().describe(AGENT_VAULT_GITHUB.accountLogin),
+                  type: z.literal("User").describe(AGENT_VAULT_GITHUB.accountType)
+                })
+                .describe(AGENT_VAULT_GITHUB.account),
+              permissions: z.record(z.string()).describe(AGENT_VAULT_GITHUB.installationPermissions),
+              repositories: z
+                .array(
+                  z
+                    .object({
+                      id: z.number().describe(AGENT_VAULT_GITHUB.repositoryId),
+                      fullName: z.string().describe(AGENT_VAULT_GITHUB.repositoryFullName)
+                    })
+                    .describe(AGENT_VAULT_GITHUB.repository)
+                )
+                .describe(AGENT_VAULT_GITHUB.installationRepositories)
+            })
+            .describe(AGENT_VAULT_GITHUB.installation)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => ({
+      installation: await server.services.agentVaultAccessBundle.describeGitHubInstallation({
+        projectId: await resolveRequestedProjectId(req, req.query.projectId, "query"),
+        ctx: actorContext(req),
+        connectionId: req.params.connectionId
+      })
+    })
+  });
+
   server.route({
     method: "GET",
     url: "/",
@@ -237,7 +285,8 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             ...oauthAuditFieldsOf(service.credential),
             memberProvidedFields:
               service.credential.type === AgentVaultCredentialType.Passthrough ||
-              service.credential.type === AgentVaultCredentialType.SshKey
+              service.credential.type === AgentVaultCredentialType.SshKey ||
+              service.credential.type === AgentVaultCredentialType.GitHubApp
                 ? undefined
                 : service.credential.memberProvidedFields,
             ...transformationNames,
@@ -342,7 +391,8 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             memberProvidedFields:
               req.body.credential &&
               service.credential.type !== AgentVaultCredentialType.Passthrough &&
-              service.credential.type !== AgentVaultCredentialType.SshKey
+              service.credential.type !== AgentVaultCredentialType.SshKey &&
+              service.credential.type !== AgentVaultCredentialType.GitHubApp
                 ? service.credential.memberProvidedFields
                 : undefined,
             customHeaderNames: update.customHeaders?.map((header) => header.name),
