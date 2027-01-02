@@ -22,6 +22,7 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := projectmemberservice.New(ctx, w.Logger, &projectmemberservice.Deps{
 				Store:             projectmemberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Usernames:         storedUsernames{},
 				OrgPermission:     projectMemberOrgPermission{w.Services.Platform.Permission},
 				ProjectPermission: projectMemberPermission{w.Services.Platform.Permission},
 			})
@@ -60,4 +61,13 @@ type projectMemberOrgPermission struct{ permission *permission.Service }
 
 func (p projectMemberOrgPermission) AssertReadMembers(ctx context.Context, actor *auth.Identity) error {
 	return orgAuditLogRules(p).assert(ctx, actor, "read", "member")
+}
+
+// storedUsernames accepts an identifier only when it is the stored username.
+// TODO(port): the federated account service resolves SSO identifiers (an IdP subject or alias)
+// to the member's username; until it is ported those identifiers find no membership.
+type storedUsernames struct{}
+
+func (storedUsernames) Canonical(_ context.Context, _, identifier string) (string, error) {
+	return identifier, nil
 }

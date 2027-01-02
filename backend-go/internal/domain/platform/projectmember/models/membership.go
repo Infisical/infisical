@@ -2,6 +2,8 @@
 package models
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,4 +39,16 @@ type Role struct {
 	TemporaryRange           *string
 	TemporaryAccessStartTime *time.Time
 	TemporaryAccessEndTime   *time.Time
+}
+
+// SortRolesByName orders the roles by the name a reader sees: the custom role's name, or the
+// built-in role slug, ignoring case.
+func (m *Membership) SortRolesByName() {
+	displayName := func(r Role) string {
+		if r.CustomRoleName != nil && *r.CustomRoleName != "" {
+			return strings.ToLower(*r.CustomRoleName)
+		}
+		return strings.ToLower(r.Role)
+	}
+	slices.SortStableFunc(m.Roles, func(a, b Role) int { return strings.Compare(displayName(a), displayName(b)) })
 }

@@ -26,7 +26,13 @@ type OrgPermission interface {
 	AssertReadMembers(ctx context.Context, actor *auth.Identity) error
 }
 
+// Usernames turns what a caller typed for a user into the username stored for them.
+type Usernames interface {
+	Canonical(ctx context.Context, projectID, identifier string) (string, error)
+}
+
 type Deps struct {
+	Usernames         Usernames
 	Store             store.Store
 	OrgPermission     OrgPermission
 	ProjectPermission ProjectPermission
@@ -107,4 +113,27 @@ func (s *Service) ListAvailableUsers(ctx context.Context, actor *auth.Identity, 
 		return nil, errutil.NotFound("Project with ID '%s' not found", projectID)
 	}
 	return s.deps.Store.ListAvailableUsers(ctx, actor.OrgID, projectID)
+}
+
+// GetByUsername returns the membership of the user with that username, roles ordered by name.
+//
+// Spec: getProjectMembershipByUsername in
+// backend/src/services/project-membership/project-membership-service.ts.
+func (s *Service) GetByUsername(ctx context.Context, actor *auth.Identity, projectID, username string) (*models.Membership, error) {
+	if err := s.deps.ProjectPermission.AssertReadMembers(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	canonical, err := s.deps.Usernames.Canonical(ctx, projectID, username)
+	if err != nil {
+		return nil, err
+	}
+	membership, err := s.deps.Store.FindByUsername(ctx, projectID, canonical)
+	if err != nil {
+		return nil, err
+	}
+	if membership == nil {
+		return nil, errutil.NotFound("Project membership not found for user '%s'", username)
+	}
+	membership.SortRolesByName()
+	return membership, nil
 }

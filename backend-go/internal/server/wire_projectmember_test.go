@@ -46,7 +46,7 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org}
 
 	memberHandler := projectmemberhandler.New(projectmemberservice.New(t.Context(), logger,
-		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
+		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}, Usernames: storedUsernames{}}))
 	groupHandler := grouphandler.New(groupservice.New(t.Context(), logger,
 		&groupservice.Deps{Store: groups, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
 
@@ -160,6 +160,29 @@ func TestProjectMembershipRoutes(t *testing.T) {
 		want := `{"users":[{"id":"` + candidate.String() + `","username":"bob@example.com","email":"bob@example.com","firstName":null,"lastName":null}]}`
 		if code != http.StatusOK || strings.TrimSpace(body) != want {
 			t.Fatalf("%d %s", code, body)
+		}
+	})
+
+	t.Run("membership details by username", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/projects/", "/api/v1/workspace/"} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path+projectID+"/memberships/details",
+				strings.NewReader(`{"username":" alice@example.com "}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.Mux().ServeHTTP(rec, req)
+			var res struct {
+				Membership map[string]json.RawMessage `json:"membership"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+			}
+			if _, ok := res.Membership["createdAt"]; ok {
+				t.Errorf("%s: details carry createdAt, which the TS schema omits", path)
+			}
+			want := `{"id":"` + alice.String() + `","username":"alice@example.com","email":"alice@example.com","firstName":null,"lastName":null,"publicKey":""}`
+			if string(res.Membership["user"]) != want {
+				t.Errorf("%s: user = %s", path, res.Membership["user"])
+			}
 		}
 	})
 

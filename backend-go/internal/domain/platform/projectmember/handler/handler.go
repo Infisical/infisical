@@ -78,6 +78,33 @@ type (
 	availableUsersRes struct {
 		Users []memberUser `json:"users"`
 	}
+	// membershipDetails is the membership without createdAt; its user carries the empty
+	// publicKey the TS route still sends.
+	membershipDetails struct {
+		ID        uuid.UUID    `json:"id"`
+		UserID    uuid.UUID    `json:"userId"`
+		ProjectID string       `json:"projectId"`
+		User      detailedUser `json:"user"`
+		Roles     []memberRole `json:"roles"`
+	}
+	detailedUser struct {
+		memberUser
+		PublicKey string `json:"publicKey"`
+	}
+	detailsRes struct {
+		Membership membershipDetails `json:"membership"`
+	}
+	detailsBody struct {
+		Username string `json:"username" validate:"required" doc:"The username to get project membership of. Email is the default username."`
+	}
+	detailsReq struct {
+		ProjectID string `path:"projectId" validate:"min=1" doc:"The ID of the project to get memberships from."`
+		Body      detailsBody
+	}
+	workspaceDetailsReq struct {
+		WorkspaceID string `path:"workspaceId" validate:"min=1" doc:"The ID of the project to get memberships from."`
+		Body        detailsBody
+	}
 	// The /api/v1/workspace aliases name the project parameter workspaceId.
 	workspaceListReq struct {
 		WorkspaceID string `path:"workspaceId" doc:"The ID of the project to get memberships from."`
@@ -136,6 +163,26 @@ func (h *Handler) get(ctx context.Context, projectID, membershipID string) (*mem
 		return nil, err
 	}
 	return &membershipRes{Membership: toMembership(m, projectID)}, nil
+}
+
+func (h *Handler) details(ctx context.Context, projectID, username string) (*detailsRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return nil, errutil.Invalid("String must contain at least 1 character(s)", "username")
+	}
+	m, err := h.svc.GetByUsername(ctx, actor, projectID, username)
+	if err != nil {
+		return nil, err
+	}
+	wire := toMembership(m, m.ProjectID)
+	return &detailsRes{Membership: membershipDetails{
+		ID: wire.ID, UserID: wire.UserID, ProjectID: wire.ProjectID, Roles: wire.Roles,
+		User: detailedUser{memberUser: wire.User},
+	}}, nil
 }
 
 var (
@@ -200,6 +247,13 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
+	route.Register(r, route.Route[detailsReq, detailsRes]{
+		Method: http.MethodPost, Path: "/{projectId}/memberships/details", OperationID: "getProjectMembershipByUsername", Tags: tags,
+		Description: "Return project user memberships", RateLimit: route.ReadLimit, Auth: listAuth,
+		Handler: func(ctx context.Context, req *detailsReq) (*detailsRes, error) {
+			return h.details(ctx, strings.TrimSpace(req.ProjectID), req.Body.Username)
+		},
+	})
 	route.Register(r, route.Route[availableUsersReq, availableUsersRes]{
 		Method: http.MethodGet, Path: "/{projectId}/memberships/available-users", OperationID: "listAvailableProjectUsers", Tags: tags,
 		Description: "List organization users who can be added to the project", RateLimit: route.ReadLimit, Auth: browserAuth,
@@ -226,7 +280,6 @@ func (h *Handler) Register(r *route.Router) {
 	const member, folderAccess = "/{projectId}/memberships/{membershipId}", "/{projectId}/users/{userId}/secret-folder-access"
 	registerUnported(r, []unported{
 		{http.MethodGet, member + "/permissions/audit", "getProjectMembershipPermissionAudit", route.ReadLimit, getAuth, true},
-		{http.MethodPost, "/{projectId}/memberships/details", "getProjectMembershipByUsername", route.ReadLimit, listAuth, false},
 		{http.MethodPost, "/{projectId}/memberships", "inviteProjectMembers", route.WriteLimit, writeAuth, false},
 		{http.MethodPatch, member, "updateProjectMembership", route.WriteLimit, writeAuth, false},
 		{http.MethodDelete, "/{projectId}/memberships", "removeProjectMembers", route.WriteLimit, writeAuth, false},
@@ -258,9 +311,16 @@ func (h *Handler) RegisterWorkspaceV1(r *route.Router) {
 		},
 	})
 
+	route.Register(r, route.Route[workspaceDetailsReq, detailsRes]{
+		Method: http.MethodPost, Path: "/{workspaceId}/memberships/details", Tags: tags,
+		Description: "Return project user memberships", RateLimit: route.ReadLimit, Auth: listAuth,
+		Handler: func(ctx context.Context, req *workspaceDetailsReq) (*detailsRes, error) {
+			return h.details(ctx, strings.TrimSpace(req.WorkspaceID), req.Body.Username)
+		},
+	})
+
 	const member = "/{workspaceId}/memberships/{membershipId}"
 	registerUnported(r, []unported{
-		{http.MethodPost, "/{workspaceId}/memberships/details", "", route.ReadLimit, listAuth, false},
 		{http.MethodPost, "/{workspaceId}/memberships", "", route.WriteLimit, writeAuth, false},
 		{http.MethodPatch, member, "", route.WriteLimit, writeAuth, false},
 		{http.MethodDelete, member, "", route.WriteLimit, writeAuth, false},

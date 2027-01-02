@@ -31,7 +31,8 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	ctx := t.Context()
 	org := fx.NewOrg()
 	projectID, other := fx.NewProject(org), fx.NewProject(org)
-	alice, bob, roleless, ghost := fx.NewUser("alice-"+uuid.NewString()), fx.NewUser("bob-"+uuid.NewString()), fx.NewUser("carol-"+uuid.NewString()), fx.NewGhostUser()
+	bobName := "bob-" + uuid.NewString()
+	alice, bob, roleless, ghost := fx.NewUser("alice-"+uuid.NewString()), fx.NewUser(bobName), fx.NewUser("carol-"+uuid.NewString()), fx.NewGhostUser()
 	aliceMembership := fx.AddMember(projectID, alice, "admin")
 	bobMembership := fx.AddMember(projectID, bob, "viewer")
 	fx.GrantCustomRole(bobMembership, "deployer")
@@ -76,6 +77,18 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 		if got, err := s.FindByUser(ctx, org, other, bob); err != nil || got != nil {
 			t.Fatalf("other project: got %+v, %v", got, err)
+		}
+	})
+
+	t.Run("FindByUsername", func(t *testing.T) {
+		found, err := s.FindByUsername(ctx, projectID, bobName)
+		if err != nil || found == nil || found.ID != bobMembership || len(found.Roles) != 2 {
+			t.Fatalf("got %+v, %v", found, err)
+		}
+		for what, lookup := range map[string][2]string{"other project": {other, bobName}, "unknown user": {projectID, "nobody-" + uuid.NewString()}} {
+			if got, err := s.FindByUsername(ctx, lookup[0], lookup[1]); err != nil || got != nil {
+				t.Fatalf("%s: got %+v, %v; want nil, nil", what, got, err)
+			}
 		}
 	})
 

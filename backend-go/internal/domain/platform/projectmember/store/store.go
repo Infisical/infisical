@@ -18,6 +18,8 @@ import (
 type Store interface {
 	ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error)
 	FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error)
+	// FindByUsername is not scoped to an organization: the project alone selects the rows.
+	FindByUsername(ctx context.Context, projectID, username string) (*models.Membership, error)
 	// FindMemberUserID resolves a project membership ID of the organization, in any of its
 	// projects, to the user holding it.
 	FindMemberUserID(ctx context.Context, orgID, membershipID uuid.UUID) (*uuid.UUID, error)
@@ -52,11 +54,12 @@ const membershipsSQL = `
 	JOIN users u ON u.id = m."actorUserId"
 	JOIN membership_roles mr ON mr."membershipId" = m.id
 	LEFT JOIN roles r ON r.id = mr."customRoleId"
-	WHERE m.scope = 'project' AND m."scopeOrgId" = @orgId AND m."scopeProjectId" = @projectId
-	  AND u."isGhost" = false`
+	WHERE m.scope = 'project' AND m."scopeProjectId" = @projectId AND u."isGhost" = false`
+
+const inOrgSQL = ` AND m."scopeOrgId" = @orgId`
 
 func (s *postgres) ListByProject(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.Membership, error) {
-	memberships, err := s.query(ctx, membershipsSQL, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
+	memberships, err := s.query(ctx, membershipsSQL+inOrgSQL, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
 	if err != nil {
 		return nil, queryErr("ListByProject", err)
 	}
@@ -64,10 +67,22 @@ func (s *postgres) ListByProject(ctx context.Context, orgID uuid.UUID, projectID
 }
 
 func (s *postgres) FindByUser(ctx context.Context, orgID uuid.UUID, projectID string, userID uuid.UUID) (*models.Membership, error) {
-	memberships, err := s.query(ctx, membershipsSQL+` AND m."actorUserId" = @userId`,
+	memberships, err := s.query(ctx, membershipsSQL+inOrgSQL+` AND m."actorUserId" = @userId`,
 		pgx.NamedArgs{"orgId": orgID, "projectId": projectID, "userId": userID})
 	if err != nil {
 		return nil, queryErr("FindByUser", err)
+	}
+	if len(memberships) == 0 {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	return &memberships[0], nil
+}
+
+func (s *postgres) FindByUsername(ctx context.Context, projectID, username string) (*models.Membership, error) {
+	memberships, err := s.query(ctx, membershipsSQL+` AND u.username = @username`,
+		pgx.NamedArgs{"projectId": projectID, "username": username})
+	if err != nil {
+		return nil, queryErr("FindByUsername", err)
 	}
 	if len(memberships) == 0 {
 		return nil, nil //nolint:nilnil // absent row is not an error, see Store

@@ -33,6 +33,16 @@ func (p *orgPermission) AssertReadMembers(context.Context, *auth.Identity) error
 	return nil
 }
 
+// aliases maps a typed identifier to the stored username, like the federated account lookup.
+type aliases map[string]string
+
+func (a aliases) Canonical(_ context.Context, _, identifier string) (string, error) {
+	if username, ok := a[identifier]; ok {
+		return username, nil
+	}
+	return identifier, nil
+}
+
 func status(err error) int {
 	var apiErr *errutil.Error
 	if errors.As(err, &apiErr) {
@@ -150,4 +160,39 @@ func TestListAvailableUsers(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestGetByUsername(t *testing.T) {
+	fake := projectmembertest.NewFakeStore()
+	perm := &permission{readable: map[string]bool{}}
+	svc := service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
+		Store: fake, ProjectPermission: perm, Usernames: aliases{"alice@idp": "alice"},
+	})
+	orgID := fake.NewOrg()
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID, RootOrgID: orgID}
+	projectID, hidden := fake.NewProject(orgID), fake.NewProject(orgID)
+	perm.readable[projectID] = true
+	membershipID := fake.AddMember(projectID, fake.NewUser("alice"), "viewer", "admin")
+	fake.GrantCustomRole(membershipID, "Deployer")
+	fake.AddMember(hidden, fake.NewUser("bob"), "admin")
+
+	for _, identifier := range []string{"alice", "alice@idp"} {
+		got, err := svc.GetByUsername(t.Context(), actor, projectID, identifier)
+		if err != nil || got.ID != membershipID {
+			t.Fatalf("%s: %+v, %v", identifier, got, err)
+		}
+		if names := []string{got.Roles[0].Role, got.Roles[1].Role, got.Roles[2].Role}; names[0] != "admin" || names[1] != "custom" || names[2] != "viewer" {
+			t.Fatalf("roles not ordered by name: %v", names)
+		}
+	}
+
+	_, err := svc.GetByUsername(t.Context(), actor, projectID, "bob")
+	if status(err) != http.StatusNotFound || err.Error() != "Project membership not found for user 'bob'" {
+		t.Fatalf("err = %v", err)
+	}
+	for _, username := range []string{"bob", "nobody"} {
+		if _, err := svc.GetByUsername(t.Context(), actor, hidden, username); status(err) != http.StatusForbidden {
+			t.Fatalf("permission must be checked before the lookup: %v", err)
+		}
+	}
 }

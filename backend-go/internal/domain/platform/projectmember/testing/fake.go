@@ -191,3 +191,16 @@ func (f *FakeStore) ListAvailableUsers(_ context.Context, orgID uuid.UUID, proje
 	slices.SortFunc(users, func(a, b models.User) int { return cmp.Compare(a.Username, b.Username) })
 	return users, nil
 }
+
+func (f *FakeStore) FindByUsername(_ context.Context, projectID, username string) (*models.Membership, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, m := range f.memberships {
+		if m.ProjectID == projectID && m.User.Username == username && !m.ghost && len(m.Roles) > 0 {
+			copied := m.Membership
+			copied.Roles = slices.Clone(m.Roles)
+			return &copied, nil
+		}
+	}
+	return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+}
