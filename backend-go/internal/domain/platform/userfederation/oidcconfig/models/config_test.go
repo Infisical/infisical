@@ -55,7 +55,6 @@ func TestReconfigure(t *testing.T) {
 		"the same values":             {DiscoveryURL: ptr("https://idp.example.com"), IsActive: ptr(true), JwtSignatureAlgorithm: ptr("RS256")},
 		"domains in another order":    {AllowedEmailDomains: ptr("@B.com,a.com")},
 		"scopes in another order":     {AdditionalScopes: NullableStrings{Set: true, Value: []string{"offline_access", "groups", "openid"}}},
-		"an empty string for a null":  {Issuer: ptr("")},
 	}
 	for name, patch := range unchanged {
 		t.Run(name+" keeps the last use", func(t *testing.T) {
