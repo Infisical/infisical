@@ -43,6 +43,7 @@ type fakeCommit struct {
 type FakeStore struct {
 	mu      sync.Mutex
 	commits []fakeCommit
+	hist    fakeHistory
 }
 
 var _ store.Store = (*FakeStore)(nil)
