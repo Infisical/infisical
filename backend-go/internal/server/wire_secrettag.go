@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,7 +27,7 @@ func init() {
 		Name: "secretsmanager/secrettag",
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := tagsservice.New(ctx, w.Logger, &tagsservice.Deps{
-				Store:       tagsstore.NewPostgres(w.Infra.DB),
+				Store:       tagsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Permission:  tagPermission{w.Services.Platform.Permission},
 				Limits:      tagLimits{w.Infra.License},
 				SecretCache: secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore},
