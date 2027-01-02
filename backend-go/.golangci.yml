@@ -28,8 +28,19 @@ linters:
     - unparam
     - sloglint
     - wastedassign
+    - forbidigo
 
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # Connections to user-configured addresses go through internal/platform/egress (see AGENTS.md).
+        - pattern: ^http\.(Get|Post|PostForm|Head|DefaultClient|DefaultTransport)$
+          msg: use an egress.Policy HTTP client (internal/platform/egress)
+        - pattern: ^net\.(Dial|DialTimeout|DialTCP|DialUDP|DialIP)$
+          msg: dial through egress.Policy (internal/platform/egress)
+        - pattern: ^tls\.(Dial|DialWithDialer)$
+          msg: dial through egress.Policy, then wrap with tls.Client
     revive:
       rules:
         - name: dot-imports
@@ -112,6 +123,11 @@ linters:
       - path: internal/libs/
         linters:
           - sloglint
+
+      # The egress rule is for domain code; platform packages build the clients.
+      - path-except: internal/domain/
+        linters:
+          - forbidigo
 
       # Test files and utilities can be more relaxed.
       - path: _test\.go
