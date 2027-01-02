@@ -12,6 +12,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/store"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 const (
@@ -39,8 +40,14 @@ type DeliveryQueue interface {
 	Enqueue(ctx context.Context, notifications []CreateInput) error
 }
 
+// Stores is what a use case gets bound to its transaction.
+type Stores struct {
+	Notifications store.Store
+}
+
 type Deps struct {
 	Store store.Store
+	Tx    pgtx.Runner[Stores]
 	Queue DeliveryQueue
 	// Now and Pause default to the real clock; tests replace them.
 	Now   func() time.Time
@@ -50,6 +57,7 @@ type Deps struct {
 type Service struct {
 	logger *slog.Logger
 	store  store.Store
+	tx     pgtx.Runner[Stores]
 	queue  DeliveryQueue
 	now    func() time.Time
 	pause  func(time.Duration)
@@ -58,7 +66,7 @@ type Service struct {
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 	s := &Service{
 		logger: logger.With(slog.String("service", "in-app-notifications")),
-		store:  deps.Store, queue: deps.Queue, now: deps.Now, pause: deps.Pause,
+		store:  deps.Store, tx: deps.Tx, queue: deps.Queue, now: deps.Now, pause: deps.Pause,
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -102,9 +110,9 @@ func (s *Service) PruneExpiredNotifications(ctx context.Context) {
 	s.logger.InfoContext(ctx, "daily-resource-cleanup: prune notifications started")
 	for {
 		deleted := 0
-		err := s.store.InTx(ctx, func(tx store.Store) error {
+		err := s.tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
 			var err error
-			deleted, err = tx.DeleteCreatedBefore(ctx, cutoff, pruneBatchSize)
+			deleted, err = st.Notifications.DeleteCreatedBefore(ctx, cutoff, pruneBatchSize)
 			return err
 		})
 		if err != nil {
@@ -153,8 +161,8 @@ func findOwned(ctx context.Context, s store.Store, userID string, id uuid.UUID) 
 // ChangeReadState marks one of the user's own notifications read or unread.
 func (s *Service) ChangeReadState(ctx context.Context, userID string, id uuid.UUID, isRead bool) (*models.Notification, error) {
 	var saved *models.Notification
-	err := s.store.InTx(ctx, func(tx store.Store) error {
-		n, err := findOwned(ctx, tx, userID, id)
+	err := s.tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		n, err := findOwned(ctx, st.Notifications, userID, id)
 		if err != nil {
 			return err
 		}
@@ -163,7 +171,7 @@ func (s *Service) ChangeReadState(ctx context.Context, userID string, id uuid.UU
 		} else {
 			n.MarkAsUnread(s.now())
 		}
-		saved, err = tx.Save(ctx, n)
+		saved, err = st.Notifications.Save(ctx, n)
 		if err != nil {
 			return err
 		}
@@ -172,7 +180,10 @@ func (s *Service) ChangeReadState(ctx context.Context, userID string, id uuid.UU
 		}
 		return nil
 	})
-	return saved, err
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
 }
 
 func (s *Service) MarkAllAsRead(ctx context.Context, scope store.InboxScope) error {
@@ -182,13 +193,13 @@ func (s *Service) MarkAllAsRead(ctx context.Context, scope store.InboxScope) err
 // DeleteNotification removes one of the user's own notifications and returns it.
 func (s *Service) DeleteNotification(ctx context.Context, userID string, id uuid.UUID) (*models.Notification, error) {
 	var deleted *models.Notification
-	err := s.store.InTx(ctx, func(tx store.Store) error {
-		n, err := findOwned(ctx, tx, userID, id)
+	err := s.tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		n, err := findOwned(ctx, st.Notifications, userID, id)
 		if err != nil {
 			return err
 		}
 		deleted = n
-		return tx.Delete(ctx, n)
+		return st.Notifications.Delete(ctx, n)
 	})
 	if err != nil {
 		return nil, err

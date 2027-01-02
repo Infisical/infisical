@@ -17,6 +17,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/store"
 	inappnotificationstest "github.com/infisical/api/internal/domain/platform/inappnotifications/testing"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // fakeQueue holds batches until the test runs them, like the worker would.
@@ -38,7 +39,8 @@ func build(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{store: inappnotificationstest.NewFakeStore(), queue: &fakeQueue{}}
 	h.svc = service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
-		Store: h.store, Queue: h.queue, Pause: func(time.Duration) { h.pauses++ },
+		Store: h.store, Queue: h.queue,
+		Tx: pgtx.NewInMemoryRunner(service.Stores{Notifications: h.store}, h.store.Snapshot), Pause: func(time.Duration) { h.pauses++ },
 	})
 	return h
 }
@@ -111,7 +113,7 @@ func TestDeliverUserNotifications_DeliversEachNotificationUnread(t *testing.T) {
 		t.Fatalf("stored %d", len(all))
 	}
 	for _, n := range all {
-		if n.IsRead || *n.OrgID != "org-1" {
+		if n.IsRead() || *n.Record().OrgID != "org-1" {
 			t.Fatalf("unexpected %+v", n)
 		}
 	}
@@ -139,7 +141,7 @@ func TestPruneExpiredNotifications_PrunesPastRetentionAndKeepsTheRest(t *testing
 
 	h.svc.PruneExpiredNotifications(t.Context())
 
-	if h.stored(t, expired.ID) != nil || h.stored(t, kept.ID) == nil {
+	if h.stored(t, expired.ID()) != nil || h.stored(t, kept.ID()) == nil {
 		t.Fatal("wrong notifications pruned")
 	}
 }
@@ -155,7 +157,7 @@ func TestPruneExpiredNotifications_StopsAfterThreeFailedBatchesInARow(t *testing
 	if h.pauses != 3 || h.store.FailDeleteCreatedBeforeTimes != 997 {
 		t.Fatalf("pauses %d remaining failures %d", h.pauses, h.store.FailDeleteCreatedBeforeTimes)
 	}
-	if h.stored(t, expired.ID) == nil {
+	if h.stored(t, expired.ID()) == nil {
 		t.Fatal("nothing must be pruned")
 	}
 }
@@ -175,9 +177,9 @@ func TestListNotifications_ListsWhatTheUserSeesNewestFirstWithoutWhatIsPastReten
 
 	got := []uuid.UUID{}
 	for _, n := range listed {
-		got = append(got, n.ID)
+		got = append(got, n.ID())
 	}
-	if want := []uuid.UUID{newer.ID, older.ID}; !reflect.DeepEqual(got, want) {
+	if want := []uuid.UUID{newer.ID(), older.ID()}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
@@ -186,12 +188,12 @@ func TestChangeReadState_MarksReadAndUnreadAgain(t *testing.T) {
 	h := build(t)
 	n := h.seed(t, "user-1", "org-1", 0)
 
-	read, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID, true)
-	if err != nil || !read.IsRead || !h.stored(t, n.ID).IsRead {
+	read, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID(), true)
+	if err != nil || !read.IsRead() || !h.stored(t, n.ID()).IsRead() {
 		t.Fatalf("read: %+v %v", read, err)
 	}
-	unread, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID, false)
-	if err != nil || unread.IsRead || h.stored(t, n.ID).IsRead {
+	unread, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID(), false)
+	if err != nil || unread.IsRead() || h.stored(t, n.ID()).IsRead() {
 		t.Fatalf("unread: %+v %v", unread, err)
 	}
 }
@@ -200,14 +202,14 @@ func TestInbox_AnswersAnotherUsersNotificationAsNotFoundAndLeavesItAlone(t *test
 	h := build(t)
 	n := h.seed(t, "user-2", "org-1", 0)
 
-	_, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID, true)
+	_, err := h.svc.ChangeReadState(t.Context(), "user-1", n.ID(), true)
 	assertNotFound(t, err)
-	_, err = h.svc.DeleteNotification(t.Context(), "user-1", n.ID)
+	_, err = h.svc.DeleteNotification(t.Context(), "user-1", n.ID())
 	assertNotFound(t, err)
 	_, err = h.svc.DeleteNotification(t.Context(), "user-1", uuid.New())
 	assertNotFound(t, err)
 
-	if stored := h.stored(t, n.ID); stored == nil || stored.IsRead {
+	if stored := h.stored(t, n.ID()); stored == nil || stored.IsRead() {
 		t.Fatalf("notification changed: %+v", stored)
 	}
 }
@@ -217,12 +219,12 @@ func TestDeleteNotification_DeletesAndReturnsIt(t *testing.T) {
 	n := h.seed(t, "user-1", "org-1", 0)
 	kept := h.seed(t, "user-1", "org-1", 0)
 
-	deleted, err := h.svc.DeleteNotification(t.Context(), "user-1", n.ID)
+	deleted, err := h.svc.DeleteNotification(t.Context(), "user-1", n.ID())
 
-	if err != nil || deleted.ID != n.ID {
+	if err != nil || deleted.ID() != n.ID() {
 		t.Fatalf("got %+v %v", deleted, err)
 	}
-	if h.stored(t, n.ID) != nil || h.stored(t, kept.ID) == nil {
+	if h.stored(t, n.ID()) != nil || h.stored(t, kept.ID()) == nil {
 		t.Fatal("wrong notification deleted")
 	}
 }
@@ -237,14 +239,14 @@ func TestMarkAllAsRead_ThenClear_WithoutTouchingAnotherOrgOrUser(t *testing.T) {
 	if err := h.svc.MarkAllAsRead(t.Context(), inbox); err != nil {
 		t.Fatal(err)
 	}
-	if !h.stored(t, inOrg.ID).IsRead || !h.stored(t, everywhere.ID).IsRead || h.stored(t, otherOrg.ID).IsRead || h.stored(t, otherUser.ID).IsRead {
+	if !h.stored(t, inOrg.ID()).IsRead() || !h.stored(t, everywhere.ID()).IsRead() || h.stored(t, otherOrg.ID()).IsRead() || h.stored(t, otherUser.ID()).IsRead() {
 		t.Fatal("wrong notifications marked read")
 	}
 
 	if err := h.svc.DeleteReadNotifications(t.Context(), inbox); err != nil {
 		t.Fatal(err)
 	}
-	if h.stored(t, inOrg.ID) != nil || h.stored(t, everywhere.ID) != nil || h.stored(t, otherOrg.ID) == nil || h.stored(t, otherUser.ID) == nil {
+	if h.stored(t, inOrg.ID()) != nil || h.stored(t, everywhere.ID()) != nil || h.stored(t, otherOrg.ID()) == nil || h.stored(t, otherUser.ID()) == nil {
 		t.Fatal("wrong notifications cleared")
 	}
 }
@@ -256,7 +258,7 @@ func TestDeleteReadNotifications_KeepsUnread(t *testing.T) {
 	if err := h.svc.DeleteReadNotifications(t.Context(), inbox); err != nil {
 		t.Fatal(err)
 	}
-	if h.stored(t, unread.ID) == nil {
+	if h.stored(t, unread.ID()) == nil {
 		t.Fatal("unread notification was cleared")
 	}
 }

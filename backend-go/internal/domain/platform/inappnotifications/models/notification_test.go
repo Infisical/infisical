@@ -20,15 +20,15 @@ func mustNew(t *testing.T, in models.NewInput) *models.Notification {
 }
 
 func TestNew_StartsUnreadTiedToNoOrgWithOptionalFieldsEmpty(t *testing.T) {
-	n := mustNew(t, input)
-	if n.UserID != "user-1" || n.Type != models.TypeImportFailed || n.Title != "Import failed" {
-		t.Fatalf("unexpected notification: %+v", n)
+	rec := mustNew(t, input).Record()
+	if rec.UserID != "user-1" || rec.Type != models.TypeImportFailed || rec.Title != "Import failed" {
+		t.Fatalf("unexpected notification: %+v", rec)
 	}
-	if n.OrgID != nil || n.Body != nil || n.Link != nil || n.IsRead {
-		t.Fatalf("optional fields must be empty and the notification unread: %+v", n)
+	if rec.OrgID != nil || rec.Body != nil || rec.Link != nil || rec.IsRead {
+		t.Fatalf("optional fields must be empty and the notification unread: %+v", rec)
 	}
-	if len(n.ID.String()) != 36 {
-		t.Fatalf("id: %s", n.ID)
+	if len(rec.ID.String()) != 36 {
+		t.Fatalf("id: %s", rec.ID)
 	}
 }
 
@@ -70,11 +70,11 @@ func TestBelongsTo_OnlyTheUserItWasSentTo(t *testing.T) {
 func TestMarkAsRead_MovesBetweenReadAndUnread(t *testing.T) {
 	n := mustNew(t, input)
 	n.MarkAsRead(time.Now())
-	if !n.IsRead {
+	if !n.IsRead() {
 		t.Fatal("expected read")
 	}
 	n.MarkAsUnread(time.Now())
-	if n.IsRead {
+	if n.IsRead() {
 		t.Fatal("expected unread")
 	}
 }

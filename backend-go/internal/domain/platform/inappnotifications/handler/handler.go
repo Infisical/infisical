@@ -45,9 +45,10 @@ type Notification struct {
 }
 
 func toNotification(n *models.Notification) Notification {
+	rec := n.Record()
 	return Notification{
-		ID: n.ID, UserID: n.UserID, OrgID: n.OrgID, Type: string(n.Type), Title: n.Title, Body: n.Body,
-		Link: n.Link, IsRead: n.IsRead, CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
+		ID: rec.ID, UserID: rec.UserID, OrgID: rec.OrgID, Type: string(rec.Type), Title: rec.Title, Body: rec.Body,
+		Link: rec.Link, IsRead: rec.IsRead, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	notificationsservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	notificationsstore "github.com/infisical/api/internal/domain/platform/inappnotifications/store"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/api/internal/platform/queue"
 )
 
@@ -23,7 +24,10 @@ func init() {
 		Name: InAppNotificationsService,
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := notificationsservice.New(ctx, w.Logger, &notificationsservice.Deps{
-				Store: notificationsstore.NewPostgres(w.Infra.DB),
+				Store: notificationsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) notificationsservice.Stores {
+					return notificationsservice.Stores{Notifications: notificationsstore.NewPostgres(conn)}
+				}),
 				Queue: notificationDeliveryQueue{w.Infra.Queue},
 			})
 			if w.Infra.Queue != nil {

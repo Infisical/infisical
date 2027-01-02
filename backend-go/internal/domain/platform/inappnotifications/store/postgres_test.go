@@ -11,6 +11,7 @@ import (
 	inappnotificationstest "github.com/infisical/api/internal/domain/platform/inappnotifications/testing"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtest"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 func newUser(t *testing.T, db pg.DB) string {
@@ -26,7 +27,9 @@ func newUser(t *testing.T, db pg.DB) string {
 
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
-	inappnotificationstest.RunStoreContract(t, store.NewPostgres(db), inappnotificationstest.Fixtures{
+	tx := pgtx.NewRunner(db, func(conn pgtx.Conn) store.Store { return store.NewPostgres(conn) })
+	// The primary reads what the contract just wrote; the test database has no replica lag to hide.
+	inappnotificationstest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), tx, inappnotificationstest.Fixtures{
 		NewUser: func(t *testing.T) string { return newUser(t, db) },
 		NewOrg:  func(t *testing.T) string { return pgtest.NewOrg(t, db) },
 	})

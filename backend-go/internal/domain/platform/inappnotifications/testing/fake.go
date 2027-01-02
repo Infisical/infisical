@@ -3,6 +3,7 @@ package inappnotificationstest
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -13,17 +14,17 @@ import (
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/store"
 )
 
-// FakeStore is an in-memory store.Store. InTx runs work directly, without rollback.
+// FakeStore is an in-memory store.Store.
 type FakeStore struct {
 	mu   sync.Mutex
-	rows map[uuid.UUID]models.Notification
+	rows map[uuid.UUID]models.Record
 
 	// FailDeleteCreatedBefore, when set, is returned by that many DeleteCreatedBefore calls.
 	FailDeleteCreatedBefore      error
 	FailDeleteCreatedBeforeTimes int
 }
 
-func NewFakeStore() *FakeStore { return &FakeStore{rows: map[uuid.UUID]models.Notification{}} }
+func NewFakeStore() *FakeStore { return &FakeStore{rows: map[uuid.UUID]models.Record{}} }
 
 // All returns every stored notification, oldest first.
 func (s *FakeStore) All() []*models.Notification {
@@ -31,23 +32,33 @@ func (s *FakeStore) All() []*models.Notification {
 	defer s.mu.Unlock()
 	all := make([]*models.Notification, 0, len(s.rows))
 	for _, row := range s.rows {
-		all = append(all, clone(row))
+		all = append(all, models.Restore(row))
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt.Before(all[j].CreatedAt) })
+	sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt().Before(all[j].CreatedAt()) })
 	return all
 }
 
-func clone(row models.Notification) *models.Notification { return &row }
+// Snapshot captures the rows and returns a function that puts them back (for pgtx.NewInMemoryRunner).
+func (s *FakeStore) Snapshot() (restore func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	saved := maps.Clone(s.rows)
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.rows = saved
+	}
+}
 
-func isVisible(row *models.Notification, scope store.InboxScope) bool {
-	return row.BelongsTo(scope.UserID) && row.IsVisibleIn(scope.OrgID)
+func isVisible(row models.Record, scope store.InboxScope) bool {
+	return models.Restore(row).IsVisibleTo(scope.UserID, scope.OrgID)
 }
 
 func (s *FakeStore) Insert(_ context.Context, notifications []*models.Notification) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, n := range notifications {
-		s.rows[n.ID] = *n
+		s.rows[n.ID()] = n.Record()
 	}
 	return nil
 }
@@ -59,7 +70,7 @@ func (s *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Notificat
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
-	return clone(row), nil
+	return models.Restore(row), nil
 }
 
 func (s *FakeStore) ListVisible(_ context.Context, query store.ListQuery) ([]*models.Notification, error) {
@@ -67,11 +78,11 @@ func (s *FakeStore) ListVisible(_ context.Context, query store.ListQuery) ([]*mo
 	defer s.mu.Unlock()
 	listed := []*models.Notification{}
 	for _, row := range s.rows {
-		if isVisible(&row, query.InboxScope) && !row.CreatedAt.Before(query.CreatedFrom) && row.CreatedAt.Before(query.CreatedBefore) {
-			listed = append(listed, clone(row))
+		if isVisible(row, query.InboxScope) && !row.CreatedAt.Before(query.CreatedFrom) && row.CreatedAt.Before(query.CreatedBefore) {
+			listed = append(listed, models.Restore(row))
 		}
 	}
-	sort.Slice(listed, func(i, j int) bool { return listed[i].CreatedAt.After(listed[j].CreatedAt) })
+	sort.Slice(listed, func(i, j int) bool { return listed[i].CreatedAt().After(listed[j].CreatedAt()) })
 	if len(listed) > query.Limit {
 		listed = listed[:query.Limit]
 	}
@@ -81,19 +92,19 @@ func (s *FakeStore) ListVisible(_ context.Context, query store.ListQuery) ([]*mo
 func (s *FakeStore) Save(_ context.Context, notification *models.Notification) (*models.Notification, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	row, ok := s.rows[notification.ID]
+	row, ok := s.rows[notification.ID()]
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
-	row.IsRead = notification.IsRead
+	row.IsRead = notification.IsRead()
 	s.rows[row.ID] = row
-	return clone(row), nil
+	return models.Restore(row), nil
 }
 
 func (s *FakeStore) Delete(_ context.Context, notification *models.Notification) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.rows, notification.ID)
+	delete(s.rows, notification.ID())
 	return nil
 }
 
@@ -101,7 +112,7 @@ func (s *FakeStore) MarkAllVisibleAsRead(_ context.Context, scope store.InboxSco
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, row := range s.rows {
-		if isVisible(&row, scope) {
+		if isVisible(row, scope) {
 			row.IsRead = true
 			s.rows[id] = row
 		}
@@ -113,7 +124,7 @@ func (s *FakeStore) DeleteVisibleRead(_ context.Context, scope store.InboxScope)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, row := range s.rows {
-		if isVisible(&row, scope) && row.IsRead {
+		if isVisible(row, scope) && row.IsRead {
 			delete(s.rows, id)
 		}
 	}
@@ -127,7 +138,7 @@ func (s *FakeStore) DeleteCreatedBefore(_ context.Context, cutoff time.Time, lim
 		s.FailDeleteCreatedBeforeTimes--
 		return 0, s.FailDeleteCreatedBefore
 	}
-	expired := []models.Notification{}
+	expired := []models.Record{}
 	for _, row := range s.rows {
 		if row.CreatedAt.Before(cutoff) {
 			expired = append(expired, row)
@@ -142,5 +153,3 @@ func (s *FakeStore) DeleteCreatedBefore(_ context.Context, cutoff time.Time, lim
 	}
 	return len(expired), nil
 }
-
-func (s *FakeStore) InTx(_ context.Context, work func(tx store.Store) error) error { return work(s) }

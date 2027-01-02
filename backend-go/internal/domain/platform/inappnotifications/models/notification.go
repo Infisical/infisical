@@ -1,4 +1,7 @@
-// Package models holds the in-app notification entity and its rules.
+// Package models holds the in-app notification and its rules.
+//
+// A notification is a message in one user's inbox, optionally tied to one org. Who may see it, how
+// long it is kept and what its columns can hold depend only on its own fields, so they live here.
 // Spec: backend/src/domains/platform/in-app-notifications/ce/models/user-notification.ts.
 package models
 
@@ -56,8 +59,9 @@ const (
 	retentionMonths = 3
 )
 
-// Notification is one row of a user's inbox. OrgID is nil when it shows in every org the user opens.
-type Notification struct {
+// Record is a notification as stored. Stores build it from a row and pass it to Restore.
+// OrgID is nil when the notification shows in every org the user opens.
+type Record struct {
 	ID        uuid.UUID
 	UserID    string
 	OrgID     *string
@@ -68,6 +72,11 @@ type Notification struct {
 	IsRead    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Notification is one entry of a user's inbox.
+type Notification struct {
+	rec Record
 }
 
 // NewInput is what a sender provides. Empty OrgID, Body and Link mean "not set".
@@ -88,11 +97,21 @@ func New(in NewInput, now time.Time) (*Notification, error) {
 	if utf8.RuneCountInString(in.Link) > maxLinkLength {
 		return nil, errutil.BadRequest("Notification link cannot be longer than %d characters", maxLinkLength)
 	}
-	return &Notification{
+	return &Notification{rec: Record{
 		ID: uuid.New(), UserID: in.UserID, OrgID: optional(in.OrgID), Type: in.Type, Title: in.Title,
-		Body: optional(in.Body), Link: optional(in.Link), CreatedAt: now, UpdatedAt: now,
-	}, nil
+		Body: optional(in.Body), Link: optional(in.Link), IsRead: false, CreatedAt: now, UpdatedAt: now,
+	}}, nil
 }
+
+// Restore rebuilds a notification from stored data without validating it. Only stores call it.
+func Restore(rec Record) *Notification { return &Notification{rec: rec} }
+
+// Record returns the notification as stores and handlers read it.
+func (n *Notification) Record() Record { return n.rec }
+
+func (n *Notification) ID() uuid.UUID        { return n.rec.ID }
+func (n *Notification) IsRead() bool         { return n.rec.IsRead }
+func (n *Notification) CreatedAt() time.Time { return n.rec.CreatedAt }
 
 func optional(value string) *string {
 	if value == "" {
@@ -107,17 +126,27 @@ func RetentionCutoff(now time.Time) time.Time {
 	return now.AddDate(0, -retentionMonths, 0)
 }
 
-func (n *Notification) BelongsTo(userID string) bool { return n.UserID == userID }
+func (n *Notification) BelongsTo(userID string) bool { return n.rec.UserID == userID }
 
 // IsVisibleIn is the same rule as the store's visibility filter; change them together.
-func (n *Notification) IsVisibleIn(orgID string) bool { return n.OrgID == nil || *n.OrgID == orgID }
+func (n *Notification) IsVisibleIn(orgID string) bool {
+	return n.rec.OrgID == nil || *n.rec.OrgID == orgID
+}
+
+// IsVisibleTo reports whether the notification shows in the user's inbox for the org.
+func (n *Notification) IsVisibleTo(userID, orgID string) bool {
+	return n.BelongsTo(userID) && n.IsVisibleIn(orgID)
+}
+
+// IsExpired reports whether the notification was created before the retention cutoff.
+func (n *Notification) IsExpired(cutoff time.Time) bool { return n.rec.CreatedAt.Before(cutoff) }
 
 func (n *Notification) MarkAsRead(now time.Time) {
-	n.IsRead = true
-	n.UpdatedAt = now
+	n.rec.IsRead = true
+	n.rec.UpdatedAt = now
 }
 
 func (n *Notification) MarkAsUnread(now time.Time) {
-	n.IsRead = false
-	n.UpdatedAt = now
+	n.rec.IsRead = false
+	n.rec.UpdatedAt = now
 }

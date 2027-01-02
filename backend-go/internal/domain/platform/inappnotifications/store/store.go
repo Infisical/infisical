@@ -36,9 +36,7 @@ type Store interface {
 	Delete(ctx context.Context, notification *models.Notification) error
 	MarkAllVisibleAsRead(ctx context.Context, scope InboxScope) error
 	DeleteVisibleRead(ctx context.Context, scope InboxScope) error
-	// DeleteCreatedBefore removes at most limit rows and returns how many. Call it inside InTx:
-	// the Postgres implementation raises the statement timeout for the transaction only.
+	// DeleteCreatedBefore removes at most limit rows and returns how many. Run it in a transaction:
+	// the Postgres implementation raises the statement timeout for that transaction only.
 	DeleteCreatedBefore(ctx context.Context, cutoff time.Time, limit int) (int, error)
-	// InTx runs work on a Store bound to one transaction, committed when work returns nil.
-	InTx(ctx context.Context, work func(tx Store) error) error
 }

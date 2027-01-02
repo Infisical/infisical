@@ -1,6 +1,7 @@
 package inappnotificationstest
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	"github.com/infisical/api/internal/domain/platform/inappnotifications/store"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // Fixtures returns ids the store can reference: real user and org rows for Postgres, any uuid for the fake.
@@ -31,21 +33,23 @@ func notificationFor(t *testing.T, userID string, opts notificationOpts) *models
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.IsRead = opts.isRead
-	return n
+	rec := n.Record()
+	rec.IsRead = opts.isRead
+	return models.Restore(rec)
 }
 
 func ids(notifications ...*models.Notification) []uuid.UUID {
 	out := make([]uuid.UUID, len(notifications))
 	for i, n := range notifications {
-		out[i] = n.ID
+		out[i] = n.ID()
 	}
 	return out
 }
 
-// RunStoreContract is the behaviour every store.Store must have.
+// RunStoreContract is the behaviour every store.Store must have. tx runs work on a store bound to
+// one transaction.
 // Spec: backend/src/domains/platform/in-app-notifications/ce/testing/user-notification-store-contract.ts.
-func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
+func RunStoreContract(t *testing.T, s store.Store, tx pgtx.Runner[store.Store], fixtures Fixtures) {
 	t.Helper()
 	ctx := t.Context()
 
@@ -57,7 +61,7 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 	}
 	find := func(t *testing.T, n *models.Notification) *models.Notification {
 		t.Helper()
-		found, err := s.FindByID(ctx, n.ID)
+		found, err := s.FindByID(ctx, n.ID())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,9 +96,10 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 		if found == nil {
 			t.Fatal("not found")
 		}
-		found.CreatedAt, found.UpdatedAt = found.CreatedAt.UTC(), found.UpdatedAt.UTC()
-		if !reflect.DeepEqual(found, n) {
-			t.Fatalf("got %+v want %+v", found, n)
+		got := found.Record()
+		got.CreatedAt, got.UpdatedAt = got.CreatedAt.UTC(), got.UpdatedAt.UTC()
+		if !reflect.DeepEqual(got, n.Record()) {
+			t.Fatalf("got %+v want %+v", got, n.Record())
 		}
 	})
 
@@ -125,7 +130,7 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 		insert(t, old, middle, recent)
 
 		inWindow := list(t, store.ListQuery{
-			InboxScope: store.InboxScope{UserID: user, OrgID: org}, CreatedFrom: middle.CreatedAt, CreatedBefore: recent.CreatedAt, Limit: 100,
+			InboxScope: store.InboxScope{UserID: user, OrgID: org}, CreatedFrom: middle.CreatedAt(), CreatedBefore: recent.CreatedAt(), Limit: 100,
 		})
 		limitedQuery := everything(user, org)
 		limitedQuery.Limit = 2
@@ -147,7 +152,7 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 		}
 
 		stored := find(t, n)
-		if stored == nil || !stored.IsRead || saved == nil || saved.ID != stored.ID || !saved.IsRead {
+		if stored == nil || !stored.IsRead() || saved == nil || saved.ID() != stored.ID() || !saved.IsRead() {
 			t.Fatalf("stored %+v saved %+v", stored, saved)
 		}
 	})
@@ -184,7 +189,7 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 		if err := s.MarkAllVisibleAsRead(ctx, store.InboxScope{UserID: user, OrgID: org}); err != nil {
 			t.Fatal(err)
 		}
-		got := []bool{find(t, inOrg).IsRead, find(t, everywhere).IsRead, find(t, inOtherOrg).IsRead, find(t, someoneElses).IsRead}
+		got := []bool{find(t, inOrg).IsRead(), find(t, everywhere).IsRead(), find(t, inOtherOrg).IsRead(), find(t, someoneElses).IsRead()}
 		if !reflect.DeepEqual(got, []bool{true, true, false, false}) {
 			t.Fatalf("read states %v", got)
 		}
@@ -217,9 +222,9 @@ func RunStoreContract(t *testing.T, s store.Store, fixtures Fixtures) {
 		// anything the other subtests insert.
 		prune := func() int {
 			deleted := 0
-			err := s.InTx(ctx, func(tx store.Store) error {
+			err := tx.Run(ctx, func(ctx context.Context, bound store.Store, _ *pgtx.Tx) error {
 				var err error
-				deleted, err = tx.DeleteCreatedBefore(ctx, time.Now().AddDate(0, 0, -60), 2)
+				deleted, err = bound.DeleteCreatedBefore(ctx, time.Now().AddDate(0, 0, -60), 2)
 				return err
 			})
 			if err != nil {
