@@ -1,5 +1,7 @@
 import { FastifyReply, FastifyRequest, LogController } from "fastify";
 
+import { ActorType } from "@app/lib/auth/actor-types";
+
 const STATUS_PROBE_ROUTE = "/api/status";
 
 const isHealthyStatusProbe = (request: FastifyRequest, reply: FastifyReply) =>
@@ -10,9 +12,9 @@ const requestSummary = (request: FastifyRequest, reply: FastifyReply) => ({
   res: reply,
   responseTime: Math.round(reply.elapsedTime),
   // Auth can succeed and the request still be refused before the actor is built.
-  orgId: request.actor?.orgId ?? request.auth?.orgId,
-  actorId: request.actor?.id,
-  actorType: request.actor?.type ?? request.auth?.actorType,
+  orgId: request.actor?.orgId ?? request.auth?.orgId ?? request.loginIdentity?.orgId,
+  actorId: request.actor?.id ?? request.loginIdentity?.identityId,
+  actorType: request.actor?.type ?? request.auth?.actorType ?? (request.loginIdentity && ActorType.IDENTITY),
   rateLimitMessage: request.rateLimitMessage
 });
 
@@ -23,7 +25,9 @@ export class RequestLogController extends LogController {
     // Fastify reports completion on "finish", which never fires when the connection drops first.
     reply.raw.once("close", () => {
       if (!reply.raw.writableFinished) {
-        request.log.info(requestSummary(request, reply), "request closed before completing");
+        // Fastify's status is 200 until a response is sent, which would count the request as a success.
+        const sentResponse = reply.raw.headersSent ? reply : undefined;
+        request.log.info({ ...requestSummary(request, reply), res: sentResponse }, "request closed before completing");
       }
     });
   }

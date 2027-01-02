@@ -40,12 +40,26 @@ const startServer = async () => {
     throw new RateLimitError({ message: "Rate limit exceeded. Please try again in 5 seconds" });
   });
   server.get("/hangs", () => new Promise(() => {}));
+  server.get("/streams", (_req, res) => {
+    res.hijack();
+    res.raw.writeHead(200);
+    res.raw.write("first chunk");
+  });
+  server.post("/login", async (req) => {
+    req.loginIdentity = { identityId: "identity-2", orgId: "org-2" };
+    return {};
+  });
 
   await server.listen({ port: 0, host: "127.0.0.1" });
   const { port } = server.server.address() as { port: number };
   return {
-    port,
     get: (path: string) => fetch(`http://127.0.0.1:${port}${path}`),
+    post: (path: string) => fetch(`http://127.0.0.1:${port}${path}`, { method: "POST" }),
+    disconnectFrom: (path: string) => {
+      const socket = connect(port, "127.0.0.1", () => {
+        socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\n\r\n`, () => setTimeout(() => socket.destroy(), 50));
+      });
+    },
     failProbe: () => {
       probeStatus = 503;
     },
@@ -99,15 +113,30 @@ describe("RequestLogController", () => {
   });
 
   test("logs a request whose client disconnects before the response", async () => {
-    const { port, requestLines } = await startServer();
-    const socket = connect(port, "127.0.0.1", () => {
-      socket.write("GET /hangs HTTP/1.1\r\nHost: localhost\r\n\r\n", () => setTimeout(() => socket.destroy(), 50));
-    });
+    const { disconnectFrom, requestLines } = await startServer();
+    disconnectFrom("/hangs");
 
     await vi.waitFor(() => expect(requestLines()).toHaveLength(1));
     expect(requestLines()[0]).toMatchObject({
       msg: "request closed before completing",
       req: { method: "GET", url: "/hangs" }
     });
+    expect(requestLines()[0]).not.toHaveProperty("res");
+  });
+
+  test("keeps the status of a response that was cut off partway", async () => {
+    const { disconnectFrom, requestLines } = await startServer();
+    disconnectFrom("/streams");
+
+    await vi.waitFor(() => expect(requestLines()).toHaveLength(1));
+    expect(requestLines()[0]).toMatchObject({ msg: "request closed before completing", res: { statusCode: 200 } });
+  });
+
+  test("names the machine identity that logged in without a token", async () => {
+    const { post, requestLines } = await startServer();
+    await post("/login");
+
+    await vi.waitFor(() => expect(requestLines()).toHaveLength(1));
+    expect(requestLines()[0]).toMatchObject({ orgId: "org-2", actorId: "identity-2", actorType: "identity" });
   });
 });

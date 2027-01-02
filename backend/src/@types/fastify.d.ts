@@ -268,6 +268,7 @@ declare module "fastify" {
     rateLimits: RateLimitConfiguration;
     rateLimitPlanSlug: string | null;
     rateLimitMessage?: string;
+    loginIdentity?: { identityId: string; orgId: string };
     passportUser: TProviderSession;
     passportMachineIdentity: {
       identityId: string;
