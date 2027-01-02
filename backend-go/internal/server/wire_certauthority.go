@@ -305,3 +305,23 @@ func (s caSigningConfigs) EnsureManual(ctx context.Context, internalCaID uuid.UU
 	}
 	return nil
 }
+
+// UseInternalParent replaces any other signing config of the CA with an internal one under parentCaID.
+func (s caSigningConfigs) UseInternalParent(ctx context.Context, internalCaID, parentCaID uuid.UUID) error {
+	tx, err := s.db.Primary().Begin(ctx)
+	if err != nil {
+		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	args := pgx.NamedArgs{"caId": internalCaID, "parentCaId": parentCaID}
+	if _, err := tx.Exec(ctx, `DELETE FROM ca_signing_configs WHERE "caId" = @caId AND (type <> 'internal' OR "parentCaId" IS DISTINCT FROM @parentCaId)`, args); err != nil {
+		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO ca_signing_configs ("caId", type, "parentCaId") VALUES (@caId, 'internal', @parentCaId) ON CONFLICT ("caId") DO NOTHING`, args); err != nil {
+		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errutil.DatabaseErr("Failed to save CA signing config").WithErrf("caSigningConfigs.UseInternalParent: %w", err)
+	}
+	return nil
+}

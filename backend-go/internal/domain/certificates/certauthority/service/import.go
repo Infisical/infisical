@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -15,9 +16,11 @@ import (
 	"github.com/infisical/api/internal/platform/x509util"
 )
 
-// SigningConfigs records how an intermediate CA gets its certificate; importing one makes it manual.
+// SigningConfigs records how an intermediate CA gets its certificate: importing one makes it manual,
+// generating one under an internal parent makes it internal.
 type SigningConfigs interface {
 	EnsureManual(ctx context.Context, internalCaID uuid.UUID) error
+	UseInternalParent(ctx context.Context, internalCaID, parentCaID uuid.UUID) error
 }
 
 type ImportInput struct {
@@ -82,13 +85,45 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 		return nil, errutil.BadRequest("Failed to import an externally signed certificate for this intermediate CA due to plan restriction. Upgrade plan to use externally signed intermediate CAs.")
 	}
 
+	saved, err := s.installSignedCertificate(ctx, ca, signedCertificate{
+		Certificate: in.Certificate, CertificateChain: in.CertificateChain, Trigger: models.CrlTriggerCaCertificateImport,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if s.deps.SigningConfigs != nil {
+		if err := s.deps.SigningConfigs.EnsureManual(ctx, internal.ID); err != nil {
+			return nil, err
+		}
+	}
+	return saved, nil
+}
+
+// signedCertificate is a CA certificate signed by another CA, ready to install. ParentCaID names the
+// internal CA that signed it; when nil, a project CA whose certificate signed it becomes the parent.
+type signedCertificate struct {
+	Certificate      string
+	CertificateChain string
+	ParentCaID       *uuid.UUID
+	Trigger          models.CrlTrigger
+}
+
+// installSignedCertificate validates a certificate signed for the CA's key and subject and makes it the
+// active one (importCertToCa after its access checks).
+func (s *Service) installSignedCertificate(ctx context.Context, ca *models.CA, in signedCertificate) (*models.CA, error) {
+	internal := ca.Internal()
 	var current *CertChain
+	var err error
 	if internal.ActiveCaCertID != nil {
 		if current, err = s.activeCertChain(ctx, ca); err != nil {
 			return nil, err
 		}
 	}
-	cert, err := x509util.ParseCertificatePEM(in.Certificate)
+	cert, err := x509util.ParseCertificatePEMChecked(in.Certificate)
+	var mismatch *x509util.SignatureAlgorithmMismatchError
+	if errors.As(err, &mismatch) {
+		return nil, errutil.BadRequest("%s", mismatch.Error())
+	}
 	if err != nil {
 		return nil, errutil.BadRequest("Failed to parse certificate")
 	}
@@ -103,7 +138,10 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	}); len(mismatches) > 0 {
 		return nil, errutil.BadRequest("%s", x509util.ImportMismatchMessage(mismatches))
 	}
-	pool, ok := x509util.ParsePEMCertificateChain(in.CertificateChain)
+	pool, ok, err := parseCrossSignedPEMs(in.CertificateChain)
+	if err != nil {
+		return nil, err
+	}
 	if !ok || len(pool) == 0 {
 		return nil, errutil.BadRequest("Failed to parse certificate chain")
 	}
@@ -111,10 +149,13 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if !ok {
 		return nil, errutil.BadRequest("Invalid certificate chain")
 	}
-	parentCaID, err := s.parentInProject(ctx, ca.ProjectID(), chain[1])
-	if err != nil {
-		return nil, err
+	parentCaID := in.ParentCaID
+	if parentCaID == nil {
+		if parentCaID, err = s.parentInProject(ctx, ca.ProjectID(), chain[1]); err != nil {
+			return nil, err
+		}
 	}
+	isParentChanging := parentCaID != nil && (internal.ParentCaID == nil || *internal.ParentCaID != *parentCaID)
 	if current != nil {
 		currentDN, err := x509util.NameFromDER(current.Parsed.RawSubject)
 		if err != nil {
@@ -149,7 +190,7 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	}
 	var saved *models.CA
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
-		if parentCaID != nil {
+		if isParentChanging {
 			id := ca.ID()
 			if err := assertCrossSignedAllowSubCa(ctx, st, *parentCaID, &id, s.deps.Now()); err != nil {
 				return err
@@ -178,12 +219,7 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	s.rebuildCrlAfterChange(ctx, saved, models.CrlTriggerCaCertificateImport)
-	if s.deps.SigningConfigs != nil {
-		if err := s.deps.SigningConfigs.EnsureManual(ctx, internal.ID); err != nil {
-			return nil, err
-		}
-	}
+	s.rebuildCrlAfterChange(ctx, saved, in.Trigger)
 	return saved, nil
 }
 

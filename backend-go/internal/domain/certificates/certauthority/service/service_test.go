@@ -646,3 +646,117 @@ func TestRegenerateCrl(t *testing.T) {
 		t.Fatalf("unknown CA: %v", err)
 	}
 }
+
+type fakeSigningConfigs struct {
+	manual   map[uuid.UUID]bool
+	internal map[uuid.UUID]uuid.UUID
+}
+
+func (f *fakeSigningConfigs) EnsureManual(_ context.Context, id uuid.UUID) error {
+	f.manual[id] = true
+	return nil
+}
+
+func (f *fakeSigningConfigs) UseInternalParent(_ context.Context, id, parentID uuid.UUID) error {
+	delete(f.manual, id)
+	f.internal[id] = parentID
+	return nil
+}
+
+func TestGenerateRootCert_ReplacesTheActiveCertificate(t *testing.T) {
+	svc, st, deps := newService(t)
+	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstCert := *root.Internal().ActiveCaCertID
+	in := service.GenerateCertInput{NotBefore: now, NotAfter: now.AddDate(5, 0, 0), MaxPathLength: 2}
+
+	deps.deniedResource[service.ActionEdit] = true
+	if _, err := svc.GenerateRootCert(t.Context(), actor, root.ID(), in); status(err) != 403 {
+		t.Fatalf("without edit access: %v", err)
+	}
+	deps.deniedResource[service.ActionEdit] = false
+	past := in
+	past.NotAfter = now.Add(-time.Hour)
+	if _, err := svc.GenerateRootCert(t.Context(), actor, root.ID(), past); status(err) != 400 {
+		t.Fatalf("notAfter in the past: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, root.ID()); *got.Internal().ActiveCaCertID != firstCert {
+		t.Fatal("rejected generation changed the active certificate")
+	}
+
+	out, err := svc.GenerateRootCert(t.Context(), actor, root.ID(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.CertID == firstCert || *out.CA.Internal().ActiveCaCertID != out.CertID || out.CertificateChain != "" {
+		t.Fatalf("generated %+v", out)
+	}
+	cert, err := x509util.ParseCertificatePEM(out.Certificate)
+	if err != nil || cert.MaxPathLen != 2 || !cert.NotAfter.Equal(in.NotAfter) || x509util.SerialToHex(cert.SerialNumber) != out.SerialNumber {
+		t.Fatalf("certificate %+v, %v", cert, err)
+	}
+	if rows, _ := st.ListCerts(t.Context(), root.ID()); len(rows) != 2 || rows[1].Version != 2 {
+		t.Fatalf("certificate versions %+v", rows)
+	}
+
+	in2 := rootInput("intermediate")
+	in2.Type, in2.NotAfter = models.InternalIntermediate, nil
+	sub, _ := svc.CreateInternal(t.Context(), actor, in2)
+	if _, err := svc.GenerateRootCert(t.Context(), actor, sub.ID(), in); status(err) != 400 || message(err) != "Certificate generation is only available for root CAs" {
+		t.Fatalf("intermediate: %v", err)
+	}
+}
+
+func TestGenerateIntermediateCert_SignsUnderTheParent(t *testing.T) {
+	svc, st, deps := newService(t)
+	configs := &fakeSigningConfigs{manual: map[uuid.UUID]bool{}, internal: map[uuid.UUID]uuid.UUID{}}
+	svc = service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
+		Store: st, Tx: pgtx.NewInMemoryRunner(service.Stores{CAs: st}, st.Snapshot), Access: deps, Permission: projectPermission{deps},
+		Projects: deps, Licenses: deps, Keys: deps, Profiles: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
+		SigningConfigs: configs, Now: func() time.Time { return now },
+	})
+	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := rootInput("intermediate")
+	in.Type, in.NotAfter, in.CommonName = models.InternalIntermediate, nil, "Intermediate CA"
+	sub, err := svc.CreateInternal(t.Context(), actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := service.GenerateCertInput{NotBefore: now, NotAfter: now.AddDate(1, 0, 0), MaxPathLength: 0}
+
+	if _, err := svc.GenerateIntermediateCert(t.Context(), actor, sub.ID(), uuid.New(), gen); status(err) != 404 {
+		t.Fatalf("unknown parent: %v", err)
+	}
+	tooLate := gen
+	tooLate.NotAfter = now.AddDate(50, 0, 0)
+	if _, err := svc.GenerateIntermediateCert(t.Context(), actor, sub.ID(), root.ID(), tooLate); status(err) != 400 {
+		t.Fatalf("notAfter past the parent: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, sub.ID()); got.Status() != models.StatusPendingCertificate {
+		t.Fatal("rejected generation changed the CA")
+	}
+
+	out, err := svc.GenerateIntermediateCert(t.Context(), actor, sub.ID(), root.ID(), gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := st.FindByID(t.Context(), pgtx.Primary, sub.ID())
+	if saved.Status() != models.StatusActive || *saved.Internal().ParentCaID != root.ID() || *saved.Internal().ActiveCaCertID != out.CertID {
+		t.Fatalf("saved CA %+v", saved.Internal())
+	}
+	cert, err := x509util.ParseCertificatePEM(out.Certificate)
+	if err != nil || cert.Subject.CommonName != "Intermediate CA" || !cert.MaxPathLenZero {
+		t.Fatalf("certificate %+v, %v", cert, err)
+	}
+	if configs.internal[saved.Internal().ID] != root.ID() {
+		t.Fatalf("signing config %+v", configs)
+	}
+	if _, err := svc.GenerateIntermediateCert(t.Context(), actor, root.ID(), root.ID(), gen); status(err) != 400 {
+		t.Fatalf("root under itself: %v", err)
+	}
+}
