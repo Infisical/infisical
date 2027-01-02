@@ -196,4 +196,16 @@ func TestApprovalHTTP(t *testing.T) {
 	require.Equal(t, models.RequestStatusApproved, broken.Status)
 	require.Equal(t, models.RequestStatusCancelled, decodeRequest(call(&requester, http.MethodPost, pam+"/requests/"+create().ID+"/cancel", "", 200)).Status)
 	require.JSONEq(t, fmt.Sprintf(`{"policyId":%q}`, policyID), call(&requester, http.MethodDelete, pam+"/"+policyID, "", 200))
+
+	require.JSONEq(t, `{"apps":[],"fieldApps":[],"requesterApps":[],"ai":{"model":null,"contextApps":[],"contextConnections":[]},"connections":[]}`,
+		call(&requester, http.MethodGet, pam+"/auto-approval/catalog"+query, "", 200))
+	require.Contains(t, call(&requester, http.MethodGet, pam+"/auto-approval/catalog?scope=pam-folder&id=folder", "", 422), "Invalid pam-folder ID")
+	call(&requester, http.MethodGet, pam+"/auto-approval/catalog?scope=org&id="+projectID, "", 422)
+	call(&requester, http.MethodGet, prefix+"cert-request/auto-approval/catalog"+query, "", 404)
+	call(&requester, http.MethodGet, prefix+"secret-change/auto-approval/catalog"+query, "", 501)
+	options := pam + "/auto-approval/options" + query + "&connectionId=" + uuid.NewString() + "&subject=issue&constraint=status-is"
+	call(&requester, http.MethodGet, options, "", 501)
+	require.Contains(t, call(&requester, http.MethodGet, options+"&selected=nope", "", 422), "selected must be a JSON array")
+	require.Contains(t, call(&requester, http.MethodGet, options+`&siblings=%5B%5D`, "", 422), "siblings must map each constraint to a list of values")
+	call(&requester, http.MethodGet, pam+"/auto-approval/options"+query+"&subject=issue&constraint=status-is", "", 422)
 }

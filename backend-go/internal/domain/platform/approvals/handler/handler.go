@@ -359,8 +359,11 @@ func (h *Handler) Register(r *route.Router) {
 	}
 	slices.Sort(types)
 	for _, policyType := range types {
-		if h.types[policyType].AutoApprovalOnly || h.types[policyType].AllowRequestCreation {
+		switch {
+		case h.types[policyType].AutoApprovalOnly:
 			h.registerUnported(r, policyType)
+		case h.types[policyType].AllowRequestCreation:
+			h.registerAutoApproval(r, policyType)
 		}
 		if !h.types[policyType].AutoApprovalOnly {
 			h.registerPolicies(r, policyType)

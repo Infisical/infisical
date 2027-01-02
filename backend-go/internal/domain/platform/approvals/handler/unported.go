@@ -26,6 +26,6 @@ func (h *Handler) registerUnported(r *route.Router, policyType string) {
 		})
 	}
 
-	byType(http.MethodGet, "/{policyType}/auto-approval/catalog", "getApprovalPolicyAutoApprovalCatalog", "Get auto-approval catalog", route.ReadLimit, manage)
-	byType(http.MethodGet, "/{policyType}/auto-approval/options", "listApprovalPolicyAutoApprovalOptions", "List auto-approval options", route.ReadLimit, manage)
+	byType(http.MethodGet, "/{policyType}/auto-approval/catalog", "getApprovalPolicyAutoApprovalCatalog", "Get secret change auto-approval catalog", route.ReadLimit, manage)
+	byType(http.MethodGet, "/{policyType}/auto-approval/options", "listApprovalPolicyAutoApprovalOptions", "List secret change auto-approval options", route.ReadLimit, manage)
 }

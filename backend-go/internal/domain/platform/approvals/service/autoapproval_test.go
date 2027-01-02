@@ -94,3 +94,21 @@ func TestAutoApprovalConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoApprovalCatalogAndOptions(t *testing.T) {
+	h := newHarness(t)
+	scope := service.ScopeInput{Scope: models.PolicyScopeProject, ScopeID: h.projectID}
+
+	catalog, err := h.svc.GetAutoApprovalCatalog(t.Context(), h.admin, fakeType, scope)
+	require.NoError(t, err)
+	require.Equal(t, h.projectID, catalog.ProjectID)
+	_, err = h.svc.GetAutoApprovalCatalog(t.Context(), h.outsider, fakeType, scope)
+	requireError(t, err, 403, "User has insufficient privileges")
+	_, err = h.svc.GetAutoApprovalCatalog(t.Context(), h.admin, "unknown-type", scope)
+	require.Error(t, err)
+
+	err = h.svc.ListAutoApprovalOptions(t.Context(), h.outsider, fakeType, scope)
+	requireError(t, err, 403, "User has insufficient privileges")
+	err = h.svc.ListAutoApprovalOptions(t.Context(), h.admin, fakeType, scope)
+	requireError(t, err, 501, "Auto-approval options from App Connections are not available yet")
+}
