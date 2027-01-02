@@ -174,11 +174,12 @@ export const iacIntegrationsServiceFactory = ({
   const disconnectRepository: TIacIntegrations["disconnectRepository"] = ({ actor, projectId }) =>
     iacVcsConnectionService.deleteConnection({ actor, projectId });
 
-  // Reports of one commit are written one at a time, each from the runs as they are when its turn comes, so the
-  // status and the comment end on the latest state whichever run reported last.
-  const withReportLock = async (projectId: string, commitSha: string, report: () => Promise<void>) => {
+  // Reports of one project are written one at a time, each from the runs as they are when its turn comes, so the
+  // status and the comment end on the latest state whichever run reported last. Successive commits of a pull
+  // request edit the same comment, which is why the commit is not part of the key.
+  const withReportLock = async (projectId: string, report: () => Promise<void>) => {
     const lock = await keyStore
-      .acquireLock([`iac-repository-report:${projectId}:${commitSha}`], REPORT_LOCK_MS, {
+      .acquireLock([`iac-repository-report:${projectId}`], REPORT_LOCK_MS, {
         retryCount: REPORT_LOCK_RETRIES,
         retryDelay: REPORT_LOCK_RETRY_DELAY_MS
       })
@@ -204,7 +205,7 @@ export const iacIntegrationsServiceFactory = ({
     const { SITE_URL: siteUrl } = getConfig();
     const projectUrl = siteUrl ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}` : undefined;
 
-    await withReportLock(projectId, commitSha, async () => {
+    await withReportLock(projectId, async () => {
       const tracked = (await iacRunService.listRunsForReport({ projectId, commitSha })).filter((run) => {
         const { repository } = run.toJSON();
         return repository !== null && connection.tracks(repository);
@@ -256,7 +257,9 @@ export const iacIntegrationsServiceFactory = ({
                   },
             runUrl: projectUrl && `${projectUrl}/stacks/${record.stackId}/runs/${record.id}`,
             plannedResources:
-              record.status === IacRunStatus.PlannedAndFinished && record.pullRequestNumber !== null
+              connection.postsPlanComments &&
+              record.status === IacRunStatus.PlannedAndFinished &&
+              record.pullRequestNumber !== null
                 ? await iacRunService.listPlannedResourcesForReport(run)
                 : null,
             pullRequestNumber: record.kind === IacRunKind.Speculative ? record.pullRequestNumber : null
@@ -271,21 +274,23 @@ export const iacIntegrationsServiceFactory = ({
       });
 
       if (!connection.postsPlanComments) return;
-      const plans = reported.filter((run) => run.pullRequestNumber !== null);
-      if (plans.length === 0) return;
-      const pullRequestNumber = plans[0].pullRequestNumber as number;
-      // The comment describes the pull request as it stands, so a run of a commit that was pushed over leaves it be.
-      if ((await client.getPullRequestHead(connection.repository, pullRequestNumber)) !== commitSha) return;
-      await client.upsertPullRequestComment(
-        connection.repository,
-        pullRequestNumber,
-        planCommentMarker(projectId),
-        renderPlanComment({
-          projectId,
-          commitSha,
-          runs: plans.filter((run) => run.pullRequestNumber === pullRequestNumber)
-        })
+      const plansByPullRequest = Map.groupBy(
+        reported.filter((run) => run.pullRequestNumber !== null),
+        (run) => run.pullRequestNumber as number
       );
+      for (const [pullRequestNumber, plans] of plansByPullRequest) {
+        // The comment describes the pull request as it stands, so a run of a commit that was pushed over leaves it be.
+        // eslint-disable-next-line no-await-in-loop -- a commit is the head of one pull request, rarely of two
+        if ((await client.getPullRequestHead(connection.repository, pullRequestNumber)) === commitSha) {
+          // eslint-disable-next-line no-await-in-loop
+          await client.upsertPullRequestComment(
+            connection.repository,
+            pullRequestNumber,
+            planCommentMarker(projectId),
+            renderPlanComment({ projectId, commitSha, runs: plans })
+          );
+        }
+      }
     });
   };
 
