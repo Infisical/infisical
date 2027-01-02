@@ -281,3 +281,13 @@ func init() {
    prefix as the TS router. Do not edit shared server files.
 4. `make test-unit lint`, then the store contract with `-tags integration`.
 5. Run the matching `tests/suites/<area>` blackbox tests against the Go image when they exist.
+6. **Prove parity with shadowdiff** (required before reporting a unit complete). Start both backends and
+   the differential proxy with `PG_ADMIN_URI=... REDIS_URL=... port/shadowdiff/run.sh`, then send
+   every route your unit owns through `http://127.0.0.1:8080`: the happy path, each rejection (missing
+   token, wrong actor, invalid body, not found), and the reads that show the write took effect. The proxy
+   returns the TS response and diffs Go against it (status, content type, cookies, every JSON field;
+   generated IDs, tokens and timestamps are matched, not ignored). Drive it with a script committed
+   under your capability's `testing/` dir or `backend-go/port/parity/<unit>.sh`, so it can be re-run.
+   Done means `.shadow/diffs.jsonl` has no entry for your routes, or each remaining one is a deliberate
+   difference listed in your summary with the reason. `python3 port/routediff.py` against both
+   `/api/docs/json` documents (`OPENAPI_FULL_SPEC=true`) must also show none of your TS routes missing.
