@@ -235,6 +235,7 @@ var searchNamePattern = regexp.MustCompile(`^[a-zA-Z0-9 -]*$`)
 func (h *Handler) Register(r *route.Router) {
 	h.registerWrites(r)
 	h.registerProjectUsers(r)
+	h.registerUpgrade(r)
 	tags := []string{"Projects"}
 
 	route.Register(r, route.Route[route.Empty, accessibleRes]{
