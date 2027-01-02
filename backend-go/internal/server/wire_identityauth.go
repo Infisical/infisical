@@ -47,18 +47,19 @@ func init() {
 			maxTokenAge := int64(w.Infra.Config.MaxMachineIdentityTokenAgeSeconds)
 			buildStores := func(conn pgtx.Conn) identityauthservice.Stores {
 				return identityauthservice.Stores{
-					AWS:        identityauthstore.NewAWS(conn),
-					GCP:        identityauthstore.NewGCP(conn),
-					Azure:      identityauthstore.NewAzure(conn),
-					AliCloud:   identityauthstore.NewAliCloud(conn),
-					OCI:        identityauthstore.NewOCI(conn),
-					JWT:        identityauthstore.NewJWT(conn),
-					OIDC:       identityauthstore.NewOIDC(conn),
-					Kubernetes: identityauthstore.NewKubernetes(conn),
-					LDAP:       identityauthstore.NewLDAP(conn),
-					TLSCert:    identityauthstore.NewTLSCert(conn),
-					SPIFFE:     identityauthstore.NewSPIFFE(conn),
-					Tokens:     identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
+					AWS:           identityauthstore.NewAWS(conn),
+					GCP:           identityauthstore.NewGCP(conn),
+					Azure:         identityauthstore.NewAzure(conn),
+					AliCloud:      identityauthstore.NewAliCloud(conn),
+					OCI:           identityauthstore.NewOCI(conn),
+					JWT:           identityauthstore.NewJWT(conn),
+					OIDC:          identityauthstore.NewOIDC(conn),
+					Kubernetes:    identityauthstore.NewKubernetes(conn),
+					LDAP:          identityauthstore.NewLDAP(conn),
+					TLSCert:       identityauthstore.NewTLSCert(conn),
+					SPIFFE:        identityauthstore.NewSPIFFE(conn),
+					Tokens:        identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
+					TemplateLocks: identityauthstore.NewTemplateLocks(conn),
 				}
 			}
 			providerHTTP := URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthProviderTimeout)
@@ -86,7 +87,10 @@ func init() {
 				Kubernetes: &identityauthclients.KubernetesAPI{
 					Transport: resourcek8s.New(w.Logger, URLEgressPolicy(w.Infra.Config, false)), Logger: w.Logger,
 				},
-				KubernetesGateways:  identityAuthGateways{},
+				KubernetesGateways: identityAuthGateways{
+					w: w, directory: identityAuthGatewayDirectory{db: db},
+					permissions: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission},
+				},
 				KubernetesTemplates: identityAuthKubernetesTemplates{w},
 				LDAP: &identityauthclients.LDAPDirectory{
 					Egress: HostEgressPolicy(w.Infra.Config, false), Logger: w.Logger, SelfHosted: !w.Infra.Config.IsCloud,
@@ -468,30 +472,3 @@ func (t identityAuthTelemetry) Record(ctx context.Context, event, organizationID
 // TODO(port): machine-identities-core - the login telemetry (debounced "Machine Identity Login"
 // event) is owned by the core login pipeline.
 func (identityAuthTelemetry) RecordLogin(context.Context, string, string, auth.IdentityAuthMethod) {}
-
-const identityAuthGatewayUnavailable = "Routing Kubernetes auth through a gateway is not available on this server yet"
-
-// identityAuthGateways refuses gateway-routed Kubernetes auth until the gateway domain is ported.
-// TODO(port): gateway
-type identityAuthGateways struct{}
-
-func (identityAuthGateways) AssertGatewayAttachable(context.Context, *auth.Identity, uuid.UUID, identityauthservice.KubernetesGatewayAttach) error {
-	return errutil.NotImplemented(identityAuthGatewayUnavailable)
-}
-
-func (identityAuthGateways) AssertPoolAttachable(context.Context, *auth.Identity, uuid.UUID, identityauthservice.KubernetesGatewayAttach) error {
-	return errutil.NotImplemented(identityAuthGatewayUnavailable)
-}
-
-func (identityAuthGateways) PickHealthyGateway(context.Context, uuid.UUID) (uuid.UUID, error) {
-	return uuid.Nil, errutil.NotImplemented(identityAuthGatewayUnavailable)
-}
-
-func (identityAuthGateways) Target(identityauthservice.KubernetesGatewayRoute) resourcek8s.Target {
-	return resourcek8s.Target{
-		Name: "gateway",
-		Executor: func(context.Context, string, string, any, map[string]string) (*resourcek8s.Response, error) {
-			return nil, errutil.NotImplemented(identityAuthGatewayUnavailable)
-		},
-	}
-}

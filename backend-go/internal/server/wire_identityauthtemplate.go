@@ -57,7 +57,7 @@ func init() {
 				URLGuard: identityAuthTemplateURLGuard{
 					policy: URLEgressPolicy(w.Infra.Config, false), skip: w.Infra.Config.IsDevelopmentMode,
 				},
-				Gateways: identityAuthTemplateGateways{},
+				Gateways: identityAuthTemplateGateways{directory: identityAuthGatewayDirectory{db: db}},
 			})
 			Provide(w, identityAuthTemplateServiceName, svc)
 			handler = templatehandler.New(&templatehandler.Deps{Service: svc, Recorder: w.Services.Platform.AuditLog})
@@ -271,24 +271,6 @@ func urlForLog(rawURL string) string {
 	return parsed.String()
 }
 
-const identityAuthTemplateGatewayUnavailable = "Attaching a gateway or gateway pool to an auth template is not available on this server yet"
-
-// TODO(port): gateway - the individual-gateway rule and the gateway and pool lookups are the gateway
-// domain's.
-type identityAuthTemplateGateways struct{}
-
-func (identityAuthTemplateGateways) AssertIndividualGatewayAllowed(context.Context, string, *string, *string) error {
-	return errutil.NotImplemented(identityAuthTemplateGatewayUnavailable)
-}
-
-func (identityAuthTemplateGateways) GatewayExists(context.Context, string, string) (bool, error) {
-	return false, errutil.NotImplemented(identityAuthTemplateGatewayUnavailable)
-}
-
-func (identityAuthTemplateGateways) PoolExists(context.Context, string, string) (bool, error) {
-	return false, errutil.NotImplemented(identityAuthTemplateGatewayUnavailable)
-}
-
 // The identity auth services link templates through these, resolved per request: Build order is
 // undefined.
 
@@ -324,7 +306,7 @@ func (t identityAuthTemplates) ResolveForLink(ctx context.Context, actor *auth.I
 		return nil, err
 	}
 	return &identityauthservice.OIDCTemplateFields{
-		ID: templateID, Name: linked.Name, DiscoveryURL: templateString(linked.Fields, "oidcDiscoveryUrl"),
+		ID: templateID, Name: linked.Name, UpdatedAt: linked.UpdatedAt, DiscoveryURL: templateString(linked.Fields, "oidcDiscoveryUrl"),
 		BoundIssuer: templateString(linked.Fields, "boundIssuer"), BoundAudiences: templateString(linked.Fields, "boundAudiences"),
 		CACert: templateString(linked.Fields, "caCert"),
 	}, nil
@@ -344,7 +326,7 @@ func (t identityAuthKubernetesTemplates) ResolveForLink(ctx context.Context, act
 		return nil, err
 	}
 	template := &identityauthservice.KubernetesTemplate{
-		ID: templateID, Name: linked.Name, TokenReviewMode: templateString(linked.Fields, "tokenReviewMode"),
+		ID: templateID, Name: linked.Name, UpdatedAt: linked.UpdatedAt, TokenReviewMode: templateString(linked.Fields, "tokenReviewMode"),
 		KubernetesHost: templateString(linked.Fields, "kubernetesHost"), CACert: templateString(linked.Fields, "caCert"),
 		TokenReviewerJWT: templateString(linked.Fields, "tokenReviewerJwt"), AllowedAudience: templateString(linked.Fields, "allowedAudience"),
 		RetiredGatewayID: templateUUID(linked.Gateway.GatewayID), GatewayID: templateUUID(linked.Gateway.GatewayV2ID),
@@ -371,7 +353,7 @@ func (t identityAuthLDAPTemplates) ResolveForLink(ctx context.Context, actor *au
 		return nil, err
 	}
 	return &identityauthservice.LDAPTemplate{
-		ID: link.TemplateID, Name: linked.Name, URL: templateString(linked.Fields, "url"), BindDN: templateString(linked.Fields, "bindDN"),
+		ID: link.TemplateID, Name: linked.Name, UpdatedAt: linked.UpdatedAt, URL: templateString(linked.Fields, "url"), BindDN: templateString(linked.Fields, "bindDN"),
 		BindPass: templateString(linked.Fields, "bindPass"), SearchBase: templateString(linked.Fields, "searchBase"),
 		CACert: templateString(linked.Fields, "ldapCaCertificate"),
 	}, nil
