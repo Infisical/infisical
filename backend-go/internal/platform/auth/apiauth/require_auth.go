@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infisical/api/internal/platform/audit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 )

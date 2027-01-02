@@ -60,7 +60,7 @@ func newClient(doer *fakeDoer) *Client {
 
 func wantRefusal(t *testing.T, err error, reason models.LoginFailureReason, message string) {
 	t.Helper()
-	var refusal *models.LoginRefusal
+	var refusal *models.LoginRefusalError
 	if !errors.As(err, &refusal) || refusal.Reason != reason || refusal.Message != message {
 		t.Fatalf("want %s %q, got %v", reason, message, err)
 	}
@@ -122,7 +122,7 @@ func TestGetCallerIdentity_MalformedRequests(t *testing.T) {
 			"Signed STS request headers must be base64-encoded JSON"},
 		{"a foreign host", signed(t, "POST", getCallerIdentity, map[string]any{"Authorization": authorization("us-east-1"), "Host": "evil.example.com"}),
 			"Signed STS request has an invalid host header"},
-		{"a second host spelling", signed(t, "POST", getCallerIdentity, map[string]any{"Authorization": authorization("us-east-1"), "Host": "sts.us-east-1.amazonaws.com", "host ": "evil.example.com"}),
+		{"a second host spelling", signed(t, "POST", getCallerIdentity, map[string]any{"Authorization": authorization("us-east-1"), "Host": "sts.us-east-1.amazonaws.com", "host ": "evil.example.com"}), //nolint:gocritic // the stray space is the case under test
 			"Signed STS request has an invalid host header"},
 		{"a region that is another service", signed(t, "POST", getCallerIdentity, map[string]any{"Authorization": authorization("s3")}), "Invalid AWS region"},
 		{"no authorization", signed(t, "POST", getCallerIdentity, map[string]any{}), "Invalid AWS region"},

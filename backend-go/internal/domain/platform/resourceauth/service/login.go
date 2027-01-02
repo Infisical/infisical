@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
@@ -28,7 +29,7 @@ type AwsLogin struct {
 }
 
 // VerifyAws checks a signed STS GetCallerIdentity request against the
-// resource's AWS auth config. A refusal is a *models.LoginRefusal.
+// resource's AWS auth config. A refusal is a *models.LoginRefusalError.
 func (s *Service) VerifyAws(ctx context.Context, target LoginTarget, request awssts.SignedRequest) (*AwsLogin, error) {
 	lc := target.context()
 	binding, err := s.loginBinding(ctx, target.Resource, lc, models.MethodAws, "AWS")
@@ -119,7 +120,7 @@ func (s *Service) VerifyKubernetes(ctx context.Context, target LoginTarget, jwt 
 	}
 
 	isGatewayReviewer := config.IsGatewayReviewer()
-	executor, err := s.kubernetesTarget(ctx, kubernetesRoute{
+	executor, err := s.kubernetesTarget(ctx, &kubernetesRoute{
 		orgID: target.OrgID, isProxied: config.IsProxied(), isGatewayReviewer: isGatewayReviewer,
 		kubernetesHost: rec.KubernetesHost, gatewayV2ID: rec.GatewayV2ID, gatewayPoolID: rec.GatewayPoolID,
 		caCertificate: caCertificate, verifyTLSCertificate: rec.VerifyTLSCertificate,
@@ -127,7 +128,7 @@ func (s *Service) VerifyKubernetes(ctx context.Context, target LoginTarget, jwt 
 	if err != nil {
 		return nil, err
 	}
-	reviewed, err := s.deps.Kubernetes.ReviewServiceAccountToken(ctx, kubernetes.TokenReview{
+	reviewed, err := s.deps.Kubernetes.ReviewServiceAccountToken(ctx, &kubernetes.TokenReview{
 		Jwt: jwt, Target: executor, TokenReviewerJwt: tokenReviewerJwt, IsGatewayReviewer: isGatewayReviewer,
 		AllowedAudience: rec.AllowedAudience, Login: lc,
 	})
@@ -159,7 +160,7 @@ func (s *Service) VerifyEnrollmentToken(ctx context.Context, token string, expec
 	}
 	if enrollmentToken.IsExpired(s.now()) {
 		if _, err := s.deps.EnrollmentTokens.DeleteByID(ctx, enrollmentToken.ID()); err != nil {
-			s.logger.WarnContext(ctx, "failed to delete expired enrollment token", "error", err)
+			s.logger.WarnContext(ctx, "failed to delete expired enrollment token", slog.Any("error", err))
 		}
 		return nil, errutil.BadRequest("Enrollment token has expired")
 	}

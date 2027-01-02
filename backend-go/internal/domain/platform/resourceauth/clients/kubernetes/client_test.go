@@ -61,7 +61,7 @@ func wantError(t *testing.T, err error, status int, name, message string) {
 
 func wantRefusal(t *testing.T, err error, reason models.LoginFailureReason, message string) {
 	t.Helper()
-	var refusal *models.LoginRefusal
+	var refusal *models.LoginRefusalError
 	if !errors.As(err, &refusal) || refusal.Reason != reason || refusal.Message != message {
 		t.Fatalf("want %s %q, got %v", reason, message, err)
 	}
@@ -137,7 +137,7 @@ func TestValidateReachable_ReviewAnsweredByThrowing(t *testing.T) {
 	wantError(t, err, 401, "KubernetesTokenReviewerForbidden", default403Message)
 }
 
-func reviewOf(t *testing.T, s *scripted, in TokenReview) (models.ReviewedServiceAccount, error) {
+func reviewOf(t *testing.T, s *scripted, in *TokenReview) (models.ReviewedServiceAccount, error) {
 	t.Helper()
 	in.Target, in.Login = s.target(), testLogin
 	if in.Jwt == "" {
@@ -148,7 +148,7 @@ func reviewOf(t *testing.T, s *scripted, in TokenReview) (models.ReviewedService
 
 func TestReviewServiceAccountToken_ReturnsTheServiceAccount(t *testing.T) {
 	s := &scripted{answers: []any{respond(201, `{"status":{"authenticated":true,"user":{"username":"system:serviceaccount:infisical:gateway"},"audiences":["infisical"]}}`)}}
-	reviewed, err := reviewOf(t, s, TokenReview{TokenReviewerJwt: "rvw-jwt", AllowedAudience: "infisical"})
+	reviewed, err := reviewOf(t, s, &TokenReview{TokenReviewerJwt: "rvw-jwt", AllowedAudience: "infisical"})
 	if err != nil {
 		t.Fatalf("ReviewServiceAccountToken: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestReviewServiceAccountToken_ReturnsTheServiceAccount(t *testing.T) {
 func TestReviewServiceAccountToken_Credential(t *testing.T) {
 	ok := `{"status":{"authenticated":true,"user":{"username":"system:serviceaccount:ns:sa"}}}`
 	s := &scripted{answers: []any{respond(201, ok)}}
-	reviewed, err := reviewOf(t, s, TokenReview{})
+	reviewed, err := reviewOf(t, s, &TokenReview{})
 	if err != nil || s.calls[0].headers["Authorization"] != "Bearer sa-jwt" {
 		t.Fatalf("with no reviewer the incoming token reviews itself, got %v %+v", err, s.calls[0].headers)
 	}
@@ -175,7 +175,7 @@ func TestReviewServiceAccountToken_Credential(t *testing.T) {
 	}
 
 	s = &scripted{answers: []any{respond(201, ok)}}
-	if _, err := reviewOf(t, s, TokenReview{TokenReviewerJwt: "rvw-jwt", IsGatewayReviewer: true}); err != nil {
+	if _, err := reviewOf(t, s, &TokenReview{TokenReviewerJwt: "rvw-jwt", IsGatewayReviewer: true}); err != nil {
 		t.Fatalf("ReviewServiceAccountToken: %v", err)
 	}
 	if _, sent := s.calls[0].headers["Authorization"]; sent {
@@ -208,7 +208,7 @@ func TestReviewServiceAccountToken_Refusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := reviewOf(t, &scripted{answers: []any{tc.answer}}, TokenReview{TokenReviewerJwt: "reviewer-jwt"})
+			_, err := reviewOf(t, &scripted{answers: []any{tc.answer}}, &TokenReview{TokenReviewerJwt: "reviewer-jwt"})
 			wantRefusal(t, err, tc.reason, tc.message)
 		})
 	}

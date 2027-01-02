@@ -73,7 +73,7 @@ func RestoreKubernetesConfig(rec *KubernetesConfigRecord) *KubernetesConfig {
 func (c *KubernetesConfig) Record() KubernetesConfigRecord { return c.rec }
 func (c *KubernetesConfig) ID() string                     { return c.rec.ID }
 
-// IsProxied reports whether the review is tunnelled through a gateway or pool.
+// IsProxied reports whether the review is tunneled through a gateway or pool.
 func (c *KubernetesConfig) IsProxied() bool {
 	return c.rec.GatewayV2ID != "" || c.rec.GatewayPoolID != ""
 }
@@ -129,7 +129,7 @@ func (c *KubernetesConfig) AssertServiceAccountAllowed(reviewed ReviewedServiceA
 // token somewhere it was never validated against. The host alone is not
 // enough: the review mode, the proxying gateway, the trusted CA and TLS
 // verification all move it. storedCa is this config's decrypted CA.
-func (c *KubernetesConfig) DestinationChangedFrom(next KubernetesDestination, storedCa string) bool {
+func (c *KubernetesConfig) DestinationChangedFrom(next *KubernetesDestination, storedCa string) bool {
 	nextMode := next.TokenReviewMode
 	if nextMode == "" {
 		nextMode = TokenReviewModeAPI

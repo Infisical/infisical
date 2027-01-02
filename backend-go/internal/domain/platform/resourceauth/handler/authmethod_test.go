@@ -125,7 +125,7 @@ func TestValidateGcpAndKubernetesAllowlists(t *testing.T) {
 func TestNormalizeKubernetesHost(t *testing.T) {
 	for in, want := range map[string]string{
 		"k8s.example.com:6443":       "https://k8s.example.com:6443",
-		" HTTPS://K8s.Example.com/ ": "https://k8s.example.com",
+		" HTTPS://K8s.Example.com/ ": "https://k8s.example.com", //nolint:gocritic // the padding is the case under test
 		"https://10.0.0.1:443":       "https://10.0.0.1",
 	} {
 		if got, err := NormalizeKubernetesHost(in, "f"); err != nil || got != want {

@@ -171,7 +171,10 @@ func RunStoreContract(t *testing.T, stores Stores, fx Fixtures) {
 	t.Run("switching method replaces the config", func(t *testing.T) {
 		binding, _ := bind(t, models.MethodAws, models.MethodConfig{Aws: models.NewAwsConfig("", "111111111111")})
 		stored := find(t, binding.Resource())
-		gcp, _ := models.NewGcpConfig(models.GcpAuthGce, "sa@p.iam.gserviceaccount.com", "", "")
+		gcp, err := models.NewGcpConfig(models.GcpAuthGce, "sa@p.iam.gserviceaccount.com", "", "")
+		if err != nil {
+			t.Fatalf("NewGcpConfig: %v", err)
+		}
 		if err := stored.ChangeMethod(models.MethodGcp, models.MethodConfig{Gcp: gcp}, now); err != nil {
 			t.Fatalf("ChangeMethod: %v", err)
 		}

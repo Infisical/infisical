@@ -41,7 +41,7 @@ type fakeAwsSts struct {
 	calls        int
 }
 
-func (f *fakeAwsSts) GetCallerIdentity(context.Context, awssts.SignedRequest, models.LoginContext) (string, string, error) {
+func (f *fakeAwsSts) GetCallerIdentity(context.Context, awssts.SignedRequest, models.LoginContext) (account, arn string, err error) {
 	f.calls++
 	return f.account, f.arn, f.err
 }
@@ -80,8 +80,8 @@ func (f *fakeKubernetes) ValidateReachable(_ context.Context, check kubernetes.R
 	return f.reachableErr
 }
 
-func (f *fakeKubernetes) ReviewServiceAccountToken(_ context.Context, review kubernetes.TokenReview) (models.ReviewedServiceAccount, error) {
-	f.reviews = append(f.reviews, review)
+func (f *fakeKubernetes) ReviewServiceAccountToken(_ context.Context, review *kubernetes.TokenReview) (models.ReviewedServiceAccount, error) {
+	f.reviews = append(f.reviews, *review)
 	return f.reviewed, f.reviewErr
 }
 
@@ -134,7 +134,7 @@ func kubernetesInput(host string, ca, reviewer *string) SetMethodInput {
 
 func (h *harness) set(t *testing.T, resource models.ResourceRef, in SetMethodInput) *AuthMethodView {
 	t.Helper()
-	view, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: resource, OrgID: testOrgID, AuthMethod: in})
+	view, err := h.svc.SetMethod(t.Context(), &SetMethodParams{Resource: resource, OrgID: testOrgID, AuthMethod: in})
 	if err != nil {
 		t.Fatalf("SetMethod: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestSetMethod_LeavingTokenDropsPendingEnrollmentTokens(t *testing.T) {
 func TestSetMethod_RefusesALegacyIdentityResource(t *testing.T) {
 	h := newHarness()
 	resource := models.ResourceRef{Type: models.ResourceKmip, ID: newResource().ID}
-	_, err := h.svc.SetMethod(t.Context(), SetMethodParams{
+	_, err := h.svc.SetMethod(t.Context(), &SetMethodParams{
 		Resource: resource, OrgID: testOrgID, LegacyIdentityID: "5a0f5c1e-0d1b-4c55-9d6f-0d4f3a1d2c21", AuthMethod: SetMethodInput{Method: models.MethodToken},
 	})
 	assertBadRequest(t, err, "This kmip server is using legacy machine identity auth. Create a new kmip server with the desired auth method instead of migrating this one.")
@@ -292,7 +292,7 @@ func TestSetMethod_KubernetesFailedProbeLeavesTheBindingUnchanged(t *testing.T) 
 	h.set(t, resource, SetMethodInput{Method: models.MethodAws, Aws: &AwsInput{AllowedAccountIDs: "123456789012"}})
 	h.k8s.reachableErr = errutil.BadRequest("Kubernetes API server at https://k8s.example.com returned 503. Verify the host is correct and healthy.")
 
-	_, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: resource, OrgID: testOrgID, AuthMethod: kubernetesInput("https://k8s.example.com", nil, nil)})
+	_, err := h.svc.SetMethod(t.Context(), &SetMethodParams{Resource: resource, OrgID: testOrgID, AuthMethod: kubernetesInput("https://k8s.example.com", nil, nil)})
 	assertBadRequest(t, err, "Kubernetes API server at https://k8s.example.com returned 503. Verify the host is correct and healthy.")
 	if method, _ := h.svc.FindMethod(t.Context(), resource); method != models.MethodAws {
 		t.Fatalf("method changed to %q despite the failed probe", method)
@@ -305,7 +305,7 @@ func TestSetMethod_KubernetesProxiedNeedsAResolver(t *testing.T) {
 	in.Kubernetes.TokenReviewMode = models.TokenReviewModeGateway
 	in.Kubernetes.GatewayV2ID = testGatewayID
 
-	_, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: in})
+	_, err := h.svc.SetMethod(t.Context(), &SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: in})
 	assertBadRequest(t, err, unreachableProxyMessage)
 
 	var got KubernetesProxyRequest
@@ -313,7 +313,7 @@ func TestSetMethod_KubernetesProxiedNeedsAResolver(t *testing.T) {
 		got = request
 		return kubernetes.Target{Name: "the gateway"}, nil
 	}
-	view, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: in, ProxyResolver: resolver})
+	view, err := h.svc.SetMethod(t.Context(), &SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: in, ProxyResolver: resolver})
 	if err != nil {
 		t.Fatalf("SetMethod: %v", err)
 	}
@@ -339,7 +339,7 @@ func TestSetMethod_KubernetesProxiedNeedsAResolver(t *testing.T) {
 
 func TestSetMethod_KubernetesDirectNeedsAHost(t *testing.T) {
 	h := newHarness()
-	_, err := h.svc.SetMethod(t.Context(), SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: kubernetesInput("", nil, nil)})
+	_, err := h.svc.SetMethod(t.Context(), &SetMethodParams{Resource: newResource(), OrgID: testOrgID, AuthMethod: kubernetesInput("", nil, nil)})
 	assertBadRequest(t, err, "A Kubernetes host is required unless the review runs via a gateway.")
 }
 

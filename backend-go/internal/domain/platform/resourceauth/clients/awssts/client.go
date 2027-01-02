@@ -80,7 +80,11 @@ func (c *Client) send(ctx context.Context, parsed *parsedRequest) (*callerIdenti
 	if err != nil {
 		return nil, fmt.Errorf("send STS request: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if closeErr := res.Body.Close(); closeErr != nil {
+			c.logger.WarnContext(ctx, "failed to close STS response body", slog.Any("error", closeErr))
+		}
+	}()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes))
 	if err != nil {
 		return nil, fmt.Errorf("read STS response: %w", err)

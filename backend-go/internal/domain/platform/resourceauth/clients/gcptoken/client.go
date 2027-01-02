@@ -80,7 +80,7 @@ func (c *Client) Verify(ctx context.Context, authType models.GcpAuthType, token,
 	}
 	// A metadata token requested with format=standard carries no email, so there is no service account to match.
 	// Reading an unverified claim only decides which refusal to report; the signature is still checked below.
-	if email, _ := claims["email"].(string); authType == models.GcpAuthGce && email == "" {
+	if email, ok := claims["email"].(string); authType == models.GcpAuthGce && (!ok || email == "") {
 		return models.GcpCaller{}, models.RefuseLogin(models.ReasonGcpMissingEmailClaim, missingEmailMessage, lc, nil)
 	}
 	// Checked here so a wrong audience is told apart from a bad signature or an expired token. An attacker gains
@@ -128,7 +128,10 @@ func audienceMatches(claim any, audience string) bool {
 // iamTokenLifetimeProblem guards against a signJwt payload with no `exp`,
 // which would make the proof replayable forever.
 func iamTokenLifetimeProblem(claims jwt.MapClaims, now time.Time) string {
-	exp, _ := claims["exp"].(float64)
+	exp, hasExp := claims["exp"].(float64)
+	if !hasExp {
+		exp = 0
+	}
 	nowSeconds := float64(now.Unix())
 	switch {
 	case exp == 0:
@@ -179,8 +182,8 @@ func (c *Client) verifyIamToken(ctx context.Context, token, audience string) (mo
 	if err != nil {
 		return models.GcpCaller{}, errTokenRejected
 	}
-	kid, _ := parsed.Header["kid"].(string)
-	sub, _ := unverified["sub"].(string)
+	kid := stringField(parsed.Header, "kid")
+	sub := stringField(unverified, "sub")
 	if kid == "" || !serviceAccountEmailPattern.MatchString(sub) {
 		return models.GcpCaller{}, errTokenRejected
 	}
@@ -198,7 +201,7 @@ func (c *Client) verifyIamToken(ctx context.Context, token, audience string) (mo
 	if err != nil {
 		return models.GcpCaller{}, errTokenRejected
 	}
-	if aud, _ := unverified["aud"].(string); aud != audience {
+	if stringField(unverified, "aud") != audience {
 		return models.GcpCaller{}, errTokenRejected
 	}
 	return models.GcpCaller{Email: sub}, nil
@@ -206,7 +209,7 @@ func (c *Client) verifyIamToken(ctx context.Context, token, audience string) (mo
 
 func keyFromCerts(certs map[string]string) jwt.Keyfunc {
 	return func(token *jwt.Token) (any, error) {
-		kid, _ := token.Header["kid"].(string)
+		kid := stringField(token.Header, "kid")
 		certPEM, ok := certs[kid]
 		if !ok {
 			return nil, errors.New("no certificate for the token's key id")
@@ -258,7 +261,11 @@ func (c *Client) fetchCerts(ctx context.Context, certsURL string) (certs map[str
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetch signing certificates: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if closeErr := res.Body.Close(); closeErr != nil {
+			c.logger.WarnContext(ctx, "failed to close signing certificates response body", slog.Any("error", closeErr))
+		}
+	}()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxCertsResponseBytes))
 	if err != nil {
 		return nil, 0, fmt.Errorf("read signing certificates: %w", err)
@@ -281,4 +288,12 @@ func cacheMaxAge(cacheControl string) time.Duration {
 		}
 	}
 	return 0
+}
+
+// stringField reads a string out of a decoded JWT header or payload; anything else reads as "".
+func stringField(fields map[string]any, key string) string {
+	if value, ok := fields[key].(string); ok {
+		return value
+	}
+	return ""
 }

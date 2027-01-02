@@ -64,26 +64,26 @@ type LoginContext struct {
 	ResourceName string
 }
 
-// LoginRefusal is a refused login. The client sees a 401 with Message; the
+// LoginRefusalError is a refused login. The client sees a 401 with Message; the
 // owner's router reads Details (reasonCode, resourceId, orgId, resourceName
 // and what the caller presented) for the login-failed audit log.
-type LoginRefusal struct {
+type LoginRefusalError struct {
 	Reason  LoginFailureReason
 	Message string
 	Details map[string]any
 }
 
 // RefuseLogin builds a refusal. extra holds what the caller presented (account id, namespace, ...).
-func RefuseLogin(reason LoginFailureReason, message string, lc LoginContext, extra map[string]any) *LoginRefusal {
+func RefuseLogin(reason LoginFailureReason, message string, lc LoginContext, extra map[string]any) *LoginRefusalError {
 	details := map[string]any{"reasonCode": string(reason)}
 	maps.Copy(details, extra)
 	details["resourceId"] = lc.ResourceID
 	details["orgId"] = lc.OrgID
 	details["resourceName"] = lc.ResourceName
-	return &LoginRefusal{Reason: reason, Message: message, Details: details}
+	return &LoginRefusalError{Reason: reason, Message: message, Details: details}
 }
 
-func (e *LoginRefusal) Error() string { return e.Message }
+func (e *LoginRefusalError) Error() string { return e.Message }
 
 // Unwrap makes the HTTP layer answer 401 without the details, as the TS boundary does.
-func (e *LoginRefusal) Unwrap() error { return errutil.Unauthorized("%s", e.Message) }
+func (e *LoginRefusalError) Unwrap() error { return errutil.Unauthorized("%s", e.Message) }

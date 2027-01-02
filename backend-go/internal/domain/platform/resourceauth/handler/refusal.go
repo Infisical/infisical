@@ -6,8 +6,8 @@ import (
 	"github.com/infisical/api/internal/domain/platform/resourceauth/models"
 )
 
-func asRefusal(err error) (*models.LoginRefusal, bool) {
-	var refusal *models.LoginRefusal
+func asRefusal(err error) (*models.LoginRefusalError, bool) {
+	var refusal *models.LoginRefusalError
 	ok := errors.As(err, &refusal)
 	return refusal, ok
 }

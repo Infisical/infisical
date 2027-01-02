@@ -14,9 +14,9 @@ func target(resource models.ResourceRef) LoginTarget {
 	return LoginTarget{Resource: resource, OrgID: testOrgID, ResourceName: "edge-gateway"}
 }
 
-func assertRefused(t *testing.T, err error, reason models.LoginFailureReason, message string) *models.LoginRefusal {
+func assertRefused(t *testing.T, err error, reason models.LoginFailureReason, message string) *models.LoginRefusalError {
 	t.Helper()
-	var refusal *models.LoginRefusal
+	var refusal *models.LoginRefusalError
 	if !errors.As(err, &refusal) {
 		t.Fatalf("want a login refusal, got %v", err)
 	}

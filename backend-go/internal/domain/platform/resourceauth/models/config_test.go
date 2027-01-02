@@ -8,9 +8,9 @@ import (
 
 var testLogin = LoginContext{ResourceID: "res-1", OrgID: "org-1", ResourceName: "edge"}
 
-func wantRefusal(t *testing.T, err error, reason LoginFailureReason) *LoginRefusal {
+func wantRefusal(t *testing.T, err error, reason LoginFailureReason) *LoginRefusalError {
 	t.Helper()
-	var refusal *LoginRefusal
+	var refusal *LoginRefusalError
 	if !errors.As(err, &refusal) || refusal.Reason != reason {
 		t.Fatalf("want refusal %s, got %v", reason, err)
 	}
@@ -138,12 +138,12 @@ func TestNewGcpConfig_UnknownType(t *testing.T) {
 	}
 }
 
-func kubernetesConfig(t *testing.T, rec KubernetesConfigRecord) *KubernetesConfig {
+func kubernetesConfig(t *testing.T, rec *KubernetesConfigRecord) *KubernetesConfig {
 	t.Helper()
 	if rec.TokenReviewMode == "" {
 		rec.TokenReviewMode = TokenReviewModeAPI
 	}
-	config, err := NewKubernetesConfig(&rec)
+	config, err := NewKubernetesConfig(rec)
 	if err != nil {
 		t.Fatalf("NewKubernetesConfig: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestKubernetesConfig_AssertServiceAccountAllowed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			config := kubernetesConfig(t, KubernetesConfigRecord{AllowedNamespaces: tc.namespaces, AllowedNames: tc.names, AllowedAudience: tc.audience})
+			config := kubernetesConfig(t, &KubernetesConfigRecord{AllowedNamespaces: tc.namespaces, AllowedNames: tc.names, AllowedAudience: tc.audience})
 			err := config.AssertServiceAccountAllowed(reviewed, testLogin)
 			if tc.want == "" {
 				if err != nil {
@@ -183,16 +183,16 @@ func TestKubernetesConfig_AssertServiceAccountAllowed(t *testing.T) {
 }
 
 func TestKubernetesConfig_DestinationChangedFrom(t *testing.T) {
-	config := kubernetesConfig(t, KubernetesConfigRecord{KubernetesHost: "https://k8s.example.com", VerifyTLSCertificate: true})
+	config := kubernetesConfig(t, &KubernetesConfigRecord{KubernetesHost: "https://k8s.example.com", VerifyTLSCertificate: true})
 	same := KubernetesDestination{KubernetesHost: "https://k8s.example.com", VerifyTLSCertificate: true}
 	ca, otherCa := "CA", "OTHER"
 
-	if config.DestinationChangedFrom(same, "CA") {
+	if config.DestinationChangedFrom(&same, "CA") {
 		t.Fatal("an identical destination with an omitted CA is unchanged")
 	}
 	sameCa := same
 	sameCa.CaCertificate = &ca
-	if config.DestinationChangedFrom(sameCa, "CA") {
+	if config.DestinationChangedFrom(&sameCa, "CA") {
 		t.Fatal("resending the stored CA is unchanged")
 	}
 	changed := map[string]KubernetesDestination{
@@ -204,7 +204,7 @@ func TestKubernetesConfig_DestinationChangedFrom(t *testing.T) {
 		"other ca": {KubernetesHost: "https://k8s.example.com", VerifyTLSCertificate: true, CaCertificate: &otherCa},
 	}
 	for name, next := range changed {
-		if !config.DestinationChangedFrom(next, "CA") {
+		if !config.DestinationChangedFrom(&next, "CA") {
 			t.Errorf("changing the %s should count as a new destination", name)
 		}
 	}

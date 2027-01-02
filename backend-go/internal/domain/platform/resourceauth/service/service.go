@@ -56,7 +56,7 @@ type GcpTokens interface {
 type Kubernetes interface {
 	DirectExecutor(kubernetesHost, caCertificate string, verifyTLSCertificate bool) kubernetes.Target
 	ValidateReachable(ctx context.Context, check kubernetes.ReachabilityCheck) error
-	ReviewServiceAccountToken(ctx context.Context, review kubernetes.TokenReview) (models.ReviewedServiceAccount, error)
+	ReviewServiceAccountToken(ctx context.Context, review *kubernetes.TokenReview) (models.ReviewedServiceAccount, error)
 }
 
 type Deps struct {

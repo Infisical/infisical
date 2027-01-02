@@ -45,7 +45,10 @@ func (f *FakeStores) AddBinding(resourceType models.ResourceType, method models.
 	if err := f.Bindings().Insert(context.Background(), binding); err != nil {
 		panic(err)
 	}
-	stored, _ := f.Bindings().FindByID(context.Background(), binding.ID(), pgtx.Primary)
+	stored, err := f.Bindings().FindByID(context.Background(), binding.ID(), pgtx.Primary)
+	if err != nil {
+		panic(err)
+	}
 	return stored
 }
 

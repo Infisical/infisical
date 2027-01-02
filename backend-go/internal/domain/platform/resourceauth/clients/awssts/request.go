@@ -34,7 +34,7 @@ const (
 
 // Shaped like a real region so sts.<region>.amazonaws.com can only be an STS
 // endpoint, never e.g. sts.s3.amazonaws.com.
-var validRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+var validRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-\d+$`)
 
 func isValidAwsRegion(region string) bool {
 	return region != "" && len(region) <= 20 && validRegionPattern.MatchString(region)
@@ -69,8 +69,8 @@ func parseSignedRequest(in SignedRequest) (*parsedRequest, error) {
 	rawHeaders, err := decodeBase64(in.RequestHeaders)
 	var headerValues map[string]any
 	if err != nil || json.Unmarshal(rawHeaders, &headerValues) != nil {
-		var any any
-		if err == nil && json.Unmarshal(rawHeaders, &any) == nil {
+		var notAnObject any
+		if err == nil && json.Unmarshal(rawHeaders, &notAnObject) == nil {
 			return nil, errutil.BadRequest("Signed STS request headers must be a JSON object")
 		}
 		return nil, errutil.BadRequest("Signed STS request headers must be base64-encoded JSON")
@@ -84,7 +84,11 @@ func parseSignedRequest(in SignedRequest) (*parsedRequest, error) {
 		rawBody = nil
 	}
 	body := string(rawBody)
-	form, _ := url.ParseQuery(body)
+	// A body that does not parse as a form has no Action and is refused just below.
+	form, err := url.ParseQuery(body)
+	if err != nil {
+		form = url.Values{}
+	}
 	actions := form["Action"]
 	if !strings.EqualFold(in.HTTPRequestMethod, "POST") || len(actions) != 1 || actions[0] != "GetCallerIdentity" {
 		return nil, errutil.BadRequest("Signed STS request must be a POST of Action=GetCallerIdentity")

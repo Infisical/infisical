@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -152,15 +153,14 @@ var (
 	nameEntry      = regexp.MustCompile(`^[a-z0-9*]([a-z0-9*.-]{0,251}[a-z0-9*])?$`)
 )
 
-func tooLong(max int, field string) error {
+func tooLong(limit int, field string) error {
 	return &errutil.ValidationError{Issues: []errutil.Issue{{
-		Code: "too_big", Message: "String must contain at most " + itoa(max) + " character(s)", Path: []any{field},
+		Code: "too_big", Message: "String must contain at most " + itoa(limit) + " character(s)", Path: []any{field},
 	}}}
 }
 
 func itoa(n int) string {
-	raw, _ := json.Marshal(n)
-	return string(raw)
+	return strconv.Itoa(n)
 }
 
 // NormalizeAccountIDs trims the list and rewrites it as "id, id"; every entry must be a 12-digit account id.

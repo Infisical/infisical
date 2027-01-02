@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -38,7 +39,7 @@ type Response struct {
 }
 
 // Executor sends one request to a Kubernetes API server. It is the one shape
-// for both routes there: straight out from Infisical, or tunnelled through a
+// for both routes there: straight out from Infisical, or tunneled through a
 // gateway (the gateway domain builds that one). Any status is a Response; a
 // request that got no answer is a *RequestError.
 type Executor func(ctx context.Context, method, path string, body any, headers map[string]string) (*Response, error)
@@ -170,7 +171,11 @@ func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSC
 		if err != nil {
 			return nil, transportFailure(err)
 		}
-		defer func() { _ = res.Body.Close() }()
+		defer func() {
+			if closeErr := res.Body.Close(); closeErr != nil {
+				c.logger.WarnContext(ctx, "failed to close token review response body", slog.Any("error", closeErr))
+			}
+		}()
 		raw, err := io.ReadAll(io.LimitReader(res.Body, tokenReviewMaxResponseBytes+1))
 		if err != nil {
 			return nil, transportFailure(err)

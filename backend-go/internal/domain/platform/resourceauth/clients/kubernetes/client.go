@@ -159,7 +159,7 @@ type TokenReview struct {
 
 // ReviewServiceAccountToken asks the API server who the token belongs to.
 // Every failure is a login refusal with its reason code.
-func (c *Client) ReviewServiceAccountToken(ctx context.Context, in TokenReview) (models.ReviewedServiceAccount, error) {
+func (c *Client) ReviewServiceAccountToken(ctx context.Context, in *TokenReview) (models.ReviewedServiceAccount, error) {
 	none := models.ReviewedServiceAccount{}
 	host := in.Target.Name
 	headers := map[string]string{"Content-Type": "application/json"}

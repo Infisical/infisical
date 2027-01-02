@@ -101,7 +101,7 @@ func newTestClient(google *fakeGoogle) *Client {
 
 func wantRefusal(t *testing.T, err error, reason models.LoginFailureReason, message string) {
 	t.Helper()
-	var refusal *models.LoginRefusal
+	var refusal *models.LoginRefusalError
 	if !errors.As(err, &refusal) {
 		t.Fatalf("got %v, want a login refusal", err)
 	}

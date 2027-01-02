@@ -189,7 +189,7 @@ type SetMethodParams struct {
 
 // SetMethod switches the resource's auth method. It does not bump the
 // resource's tokenVersion: running resources keep their JWT until they next enroll.
-func (s *Service) SetMethod(ctx context.Context, in SetMethodParams) (*AuthMethodView, error) {
+func (s *Service) SetMethod(ctx context.Context, in *SetMethodParams) (*AuthMethodView, error) {
 	resource, authMethod := in.Resource, in.AuthMethod
 	if in.LegacyIdentityID != "" {
 		label := strings.ToLower(resource.Type.Label())
@@ -266,7 +266,7 @@ func (s *Service) SetMethod(ctx context.Context, in SetMethodParams) (*AuthMetho
 // omitted secret keeps the stored one, so validating with only what this
 // request carried would check a different config than the one a resource
 // later logs in with.
-func (s *Service) validateAndEncryptKubernetes(ctx context.Context, in SetMethodParams) (EncryptedKubernetesSecrets, error) {
+func (s *Service) validateAndEncryptKubernetes(ctx context.Context, in *SetMethodParams) (EncryptedKubernetesSecrets, error) {
 	none := EncryptedKubernetesSecrets{}
 	input := in.AuthMethod.Kubernetes
 	// Primary: a replica that has not seen a just-created binding would read as a method change and drop the
@@ -297,7 +297,7 @@ func (s *Service) validateAndEncryptKubernetes(ctx context.Context, in SetMethod
 		}
 		destinationChanged = true
 		if stored != nil {
-			destinationChanged = stored.DestinationChangedFrom(models.KubernetesDestination{
+			destinationChanged = stored.DestinationChangedFrom(&models.KubernetesDestination{
 				TokenReviewMode: input.TokenReviewMode, KubernetesHost: input.KubernetesHost, GatewayV2ID: input.GatewayV2ID,
 				GatewayPoolID: input.GatewayPoolID, VerifyTLSCertificate: input.VerifyTLSCertificate, CaCertificate: input.CaCertificate,
 			}, deref(storedCa))
@@ -313,7 +313,7 @@ func (s *Service) validateAndEncryptKubernetes(ctx context.Context, in SetMethod
 			}
 		}
 	}
-	if err := s.validateKubernetes(ctx, in.OrgID, effective, in.ProxyResolver); err != nil {
+	if err := s.validateKubernetes(ctx, in.OrgID, &effective, in.ProxyResolver); err != nil {
 		return none, err
 	}
 
@@ -323,7 +323,7 @@ func (s *Service) validateAndEncryptKubernetes(ctx context.Context, in SetMethod
 		ca = &empty
 	}
 	// Dropped rather than carried over when the destination moves. Keeping it would have the next login send a
-	// credential the operator never authorised for that address, and refusing the save instead just walls off an
+	// credential the operator never authorized for that address, and refusing the save instead just walls off an
 	// ordinary host edit. The view reports it as no longer configured, so the change is visible.
 	if reviewer == nil && (isMethodChange || destinationChanged) {
 		reviewer = &empty
@@ -352,7 +352,7 @@ func decryptOptional(cipher Cipher, ciphertext []byte) (*string, error) {
 
 // PreflightKubernetes is the config-time check of a Kubernetes destination.
 // It makes network calls: call it before opening a transaction.
-func (s *Service) PreflightKubernetes(ctx context.Context, orgID string, config KubernetesDestinationInput, proxyResolver KubernetesProxyResolver) error {
+func (s *Service) PreflightKubernetes(ctx context.Context, orgID string, config *KubernetesDestinationInput, proxyResolver KubernetesProxyResolver) error {
 	return s.validateKubernetes(ctx, orgID, config, proxyResolver)
 }
 
@@ -536,10 +536,10 @@ func buildConfig(in *BindInput, previous models.MethodConfig) (models.MethodConf
 
 // validateKubernetes resolves the route to the API server, then probes it.
 // A host Infisical dials directly is refused by the egress policy on that probe.
-func (s *Service) validateKubernetes(ctx context.Context, orgID string, config KubernetesDestinationInput, proxyResolver KubernetesProxyResolver) error {
+func (s *Service) validateKubernetes(ctx context.Context, orgID string, config *KubernetesDestinationInput, proxyResolver KubernetesProxyResolver) error {
 	isProxied := config.GatewayV2ID != "" || config.GatewayPoolID != ""
 	isGatewayReviewer := isProxied && config.TokenReviewMode == models.TokenReviewModeGateway
-	target, err := s.kubernetesTarget(ctx, kubernetesRoute{
+	target, err := s.kubernetesTarget(ctx, &kubernetesRoute{
 		orgID: orgID, isProxied: isProxied, isGatewayReviewer: config.TokenReviewMode == models.TokenReviewModeGateway,
 		kubernetesHost: config.KubernetesHost, gatewayV2ID: config.GatewayV2ID, gatewayPoolID: config.GatewayPoolID,
 		caCertificate: deref(config.CaCertificate), verifyTLSCertificate: config.VerifyTLSCertificate,
@@ -565,7 +565,7 @@ type kubernetesRoute struct {
 
 // kubernetesTarget picks how to reach the API server: straight from
 // Infisical, or through the caller's proxy resolver for a proxied config.
-func (s *Service) kubernetesTarget(ctx context.Context, route kubernetesRoute, proxyResolver KubernetesProxyResolver) (kubernetes.Target, error) {
+func (s *Service) kubernetesTarget(ctx context.Context, route *kubernetesRoute, proxyResolver KubernetesProxyResolver) (kubernetes.Target, error) {
 	if !route.isProxied {
 		if route.kubernetesHost == "" {
 			return kubernetes.Target{}, errutil.BadRequest("A Kubernetes host is required unless the review runs via a gateway.")
