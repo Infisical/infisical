@@ -173,7 +173,6 @@ type StateVersionStore interface {
 	// List orders by version, newest first.
 	List(ctx context.Context, ref StackRef, limit, offset int) (versions []models.StateVersionRecord, totalCount int, err error)
 	FindEncryptedState(ctx context.Context, id string) ([]byte, error)
-	// FindEncryptedSummary is nil for a version written before summaries were stored.
 	FindEncryptedSummary(ctx context.Context, id string) ([]byte, error)
 	Insert(ctx context.Context, version models.StateVersionRecord, encryptedState, encryptedSummary []byte) error
 }
