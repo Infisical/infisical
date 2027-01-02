@@ -33,7 +33,7 @@ type ImportEnv struct {
 	Name      string    `json:"name"`
 	Slug      string    `json:"slug"`
 	ID        uuid.UUID `json:"id"`
-	ProjectID string    `json:"projectId"`
+	ProjectID string    `json:"projectId,omitempty"`
 }
 
 // SecretImport is SecretImportsSchema with importEnv replaced by the source environment.
@@ -68,6 +68,19 @@ func toWire(imp *models.Import, source ImportEnv) SecretImport {
 
 func fromEnv(env service.Environment) ImportEnv {
 	return ImportEnv{Name: env.Name, Slug: env.Slug, ID: env.ID, ProjectID: env.ProjectID}
+}
+
+// legacy is the v1 shape, whose importEnv has no projectId.
+func (s SecretImport) legacy() SecretImport {
+	s.ImportEnv.ProjectID = ""
+	return s
+}
+
+func (m *Message) legacy() *Message {
+	if m != nil {
+		m.SecretImport = m.SecretImport.legacy()
+	}
+	return m
 }
 
 func fromSource(src store.SourceEnv) ImportEnv {
@@ -238,7 +251,7 @@ type ListResponse struct {
 	SecretImports []ListedImport `json:"secretImports"`
 }
 
-func (h *Handler) list(ctx context.Context, projectID, environment string, path *string) (*ListResponse, error) {
+func (h *Handler) list(ctx context.Context, projectID, environment string, path *string, legacy bool) (*ListResponse, error) {
 	actor, err := auth.IdentityFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -250,9 +263,9 @@ func (h *Handler) list(ctx context.Context, projectID, environment string, path 
 	}
 	out := make([]ListedImport, 0, len(listed))
 	for _, l := range listed {
-		item := ListedImport{SecretImport: toWire(l.Import, fromSource(l.Source))}
-		if l.Source.ProjectID != projectID {
-			item.SourceProjectName = l.Source.ProjectName
+		item := ListedImport{SecretImport: toWire(l.Import, fromSource(l.Source)), SourceProjectName: l.Source.ProjectName}
+		if legacy {
+			item = ListedImport{SecretImport: item.SecretImport.legacy()}
 		}
 		out = append(out, item)
 	}

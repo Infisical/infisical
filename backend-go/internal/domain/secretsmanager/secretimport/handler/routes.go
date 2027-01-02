@@ -168,7 +168,7 @@ func (h *Handler) RegisterV2(r *route.Router) {
 		Method: http.MethodGet, Path: "/", OperationID: "listSecretImports", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: everyAuth,
 		Handler: func(ctx context.Context, req *listReq) (*ListResponse, error) {
-			return h.list(ctx, req.ProjectID, req.Environment, req.Path)
+			return h.list(ctx, req.ProjectID, req.Environment, req.Path, false)
 		},
 	})
 	route.Register(r, route.Route[importedReq, ImportedResponse]{
@@ -192,20 +192,23 @@ func (h *Handler) RegisterV1(r *route.Router) {
 		Method: http.MethodPost, Path: "/", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
 		Validate: func(_ context.Context, req *legacyCreateReq) error { return req.Body.validate() },
 		Handler: func(ctx context.Context, req *legacyCreateReq) (*Message, error) {
-			return h.create(ctx, req.Body.input(req.Body.WorkspaceID))
+			res, err := h.create(ctx, req.Body.input(req.Body.WorkspaceID))
+			return res.legacy(), err
 		},
 	})
 	route.Register(r, route.Route[legacyUpdateReq, Message]{
 		Method: http.MethodPatch, Path: "/{secretImportId}", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
 		Validate: func(_ context.Context, req *legacyUpdateReq) error { return req.Body.validate() },
 		Handler: func(ctx context.Context, req *legacyUpdateReq) (*Message, error) {
-			return h.update(ctx, req.Body.input(req.ID, req.Body.WorkspaceID))
+			res, err := h.update(ctx, req.Body.input(req.ID, req.Body.WorkspaceID))
+			return res.legacy(), err
 		},
 	})
 	route.Register(r, route.Route[legacyDeleteReq, Message]{
 		Method: http.MethodDelete, Path: "/{secretImportId}", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
 		Handler: func(ctx context.Context, req *legacyDeleteReq) (*Message, error) {
-			return h.delete(ctx, req.Body.input(req.ID, req.Body.WorkspaceID))
+			res, err := h.delete(ctx, req.Body.input(req.ID, req.Body.WorkspaceID))
+			return res.legacy(), err
 		},
 	})
 	route.Register(r, route.Route[getReq, MessageOnly]{
@@ -216,7 +219,7 @@ func (h *Handler) RegisterV1(r *route.Router) {
 	route.Register(r, route.Route[legacyListReq, ListResponse]{
 		Method: http.MethodGet, Path: "/", Tags: tags, RateLimit: route.ReadLimit, Auth: everyAuth,
 		Handler: func(ctx context.Context, req *legacyListReq) (*ListResponse, error) {
-			return h.list(ctx, req.WorkspaceID, req.Environment, req.Path)
+			return h.list(ctx, req.WorkspaceID, req.Environment, req.Path, true)
 		},
 	})
 	route.Register(r, route.Route[route.Empty, route.Empty]{
@@ -231,6 +234,12 @@ func (h *Handler) RegisterV1(r *route.Router) {
 	})
 	route.Register(r, route.Route[getReq, GetResponse]{
 		Method: http.MethodGet, Path: "/{secretImportId}", Tags: tags, RateLimit: route.ReadLimit, Auth: everyAuth,
-		Handler: func(ctx context.Context, req *getReq) (*GetResponse, error) { return h.get(ctx, req.ID) },
+		Handler: func(ctx context.Context, req *getReq) (*GetResponse, error) {
+			res, err := h.get(ctx, req.ID)
+			if res != nil {
+				res.SecretImport.SecretImport = res.SecretImport.SecretImport.legacy()
+			}
+			return res, err
+		},
 	})
 }
