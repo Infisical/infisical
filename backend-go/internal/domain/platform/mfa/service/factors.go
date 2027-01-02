@@ -296,11 +296,11 @@ func (s *Service) DeleteTotp(ctx context.Context, userID string) error {
 		return errutil.NotFound("TOTP configuration not found")
 	}
 	return s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
-		if err := st.Factors.DeleteTotp(ctx, userID); err != nil {
+		changed, err := s.reselectAfterRemoving(ctx, st.Factors, user, models.MethodTOTP)
+		if err != nil {
 			return err
 		}
-		changed, err := s.reselectAfterRemoving(ctx, st.Factors, user, models.MethodTOTP)
-		if err != nil || !changed {
+		if err := st.Factors.DeleteTotp(ctx, userID); err != nil || !changed {
 			return err
 		}
 		_, err = st.Users.SaveMfaSettings(ctx, user)
