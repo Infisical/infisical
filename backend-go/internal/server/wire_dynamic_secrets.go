@@ -40,6 +40,7 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
 			httpClient := URLEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).HTTPClient(dynamicSecretProviderTimeout)
+			instanceEnv := dsInstanceEnv{&appConnectionInstanceEnv{db: w.Infra.DB, rootKey: lazyRootKeyCipher{w}, logger: w.Logger}}
 			dial := dsproviders.DialFunc(HostEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).DialContext)
 			registry := dsproviders.NewRegistry(map[dsmodels.ProviderType]dsproviders.Provider{
 				dsmodels.ProviderTotp:          dsproviders.Totp{},
@@ -50,6 +51,11 @@ func init() {
 				dsmodels.ProviderMongoDB:       dsproviders.MongoDB{Dial: dial},
 				dsmodels.ProviderElasticSearch: dsproviders.ElasticSearch{Dial: dial},
 				dsmodels.ProviderLdap:          dsproviders.LDAP{Dial: dial},
+				dsmodels.ProviderGcpIam: dsproviders.GcpIam{
+					HTTP:             httpClient,
+					SourceCredential: instanceEnv.gcpSourceCredential,
+					ProjectOrgID:     dsProjects{w.Infra.DB}.OrgID,
+				},
 			})
 			svc = dsservice.New(ctx, w.Logger, &dsservice.Deps{
 				Store: dsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
@@ -100,6 +106,30 @@ func (p dsProjects) FindBySlug(ctx context.Context, orgID, slug string) (*dsserv
 		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("dsProjects.FindBySlug: %w", err)
 	}
 	return &found, nil
+}
+
+// OrgID returns the org a project belongs to, empty when the project does not exist.
+func (p dsProjects) OrgID(ctx context.Context, projectID string) (string, error) {
+	var orgID string
+	err := p.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = @id`, pgx.NamedArgs{"id": projectID}).Scan(&orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to find project").WithErrf("dsProjects.OrgID: %w", err)
+	}
+	return orgID, nil
+}
+
+// dsInstanceEnv reads the instance credentials cloud providers authenticate with.
+type dsInstanceEnv struct{ env *appConnectionInstanceEnv }
+
+func (e dsInstanceEnv) gcpSourceCredential(ctx context.Context) (string, error) {
+	values, err := e.env.AppConnectionEnv(ctx)
+	if err != nil {
+		return "", err
+	}
+	return values["INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL"], nil
 }
 
 // TODO(port): secret-folder — use the folder service once it is on the new layout.
