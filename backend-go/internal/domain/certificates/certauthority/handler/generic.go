@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -155,21 +156,6 @@ func notPorted(what string) error {
 func (h *Handler) RegisterGeneric(r *route.Router) {
 	authed := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 	tags := []string{"PKI Certificate Authorities"}
-
-	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodGet, Path: "/quota", OperationID: "getCertificateAuthorityQuotaV1", Tags: tags,
-		RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, notPorted("The certificate authority quota")
-		},
-	})
-	route.Register(r, route.Route[genericListReq, route.Empty]{
-		Method: http.MethodGet, Path: "/", OperationID: "listCertificateAuthoritiesV1General", Tags: tags,
-		RateLimit: route.ReadLimit, Auth: authed,
-		Handler: func(context.Context, *genericListReq) (*route.Empty, error) {
-			return nil, notPorted("Listing certificate authorities of every type")
-		},
-	})
 
 	r.Route("/internal", func(r *route.Router) { h.registerGenericInternal(r, authed, tags) })
 }
@@ -344,11 +330,32 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 		"sign": "signIntermediateCa", "import": "importCaCertificate", "crls": "getCaCrls", "der": "getCaCertificateDer",
 	})
 
-	route.Register(r, route.Route[genericCertByIDReq, route.Empty]{
+	route.Register(r, route.Route[genericCertByIDReq, caCertByIDRes]{
 		Method: http.MethodGet, Path: "/{caId}/certificate/{certId}", OperationID: "getCaCertificateById", Tags: tags,
-		RateLimit: route.ReadLimit, Auth: authed,
-		Handler: func(context.Context, *genericCertByIDReq) (*route.Empty, error) {
-			return nil, notPorted("Reading a CA certificate by ID")
+		Description: "Get a specific CA certificate by ID", RateLimit: route.ReadLimit,
+		Handler: func(ctx context.Context, req *genericCertByIDReq) (*caCertByIDRes, error) {
+			_, c, err := h.svc.CertByIDPublic(ctx, req.CaID, req.CertID)
+			if err != nil {
+				return nil, err
+			}
+			res := toCaCertByIDRes(c)
+			return &res, nil
+		},
+	})
+
+	route.Register(r, route.Route[genericCaIDReq, regenerateCrlRes]{
+		Method: http.MethodPost, Path: "/{caId}/crls/regenerate", OperationID: "regenerateCaCrl", Tags: tags,
+		Description: "Regenerate the CRL of an internal CA and return it", RateLimit: route.WriteLimit, Auth: authed,
+		Handler: func(ctx context.Context, req *genericCaIDReq) (*regenerateCrlRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rebuilt, err := h.svc.RegenerateCrl(ctx, actor, req.CaID)
+			if err != nil {
+				return nil, err
+			}
+			return &regenerateCrlRes{Crl: toRegeneratedCrl(rebuilt)}, nil
 		},
 	})
 
@@ -357,7 +364,6 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 		{http.MethodPut, "/{caId}/cross-signed-certificate", "importCaCrossSignedCertificate", "Importing a cross-signed CA certificate"},
 		{http.MethodGet, "/{caId}/cross-signed-certificate", "getCaCrossSignedCertificate", "Reading a cross-signed CA certificate"},
 		{http.MethodDelete, "/{caId}/cross-signed-certificate", "deleteCaCrossSignedCertificate", "Deleting a cross-signed CA certificate"},
-		{http.MethodPost, "/{caId}/crls/regenerate", "regenerateCaCrl", "Regenerating a CRL"},
 		{http.MethodPost, "/{caId}/install-certificate-venafi", "installCaCertificateVenafi", "Installing a Venafi-signed CA certificate"},
 		{http.MethodPost, "/{caId}/install-certificate-adcs", "installCaCertificateAdcs", "Installing an ADCS-signed CA certificate"},
 		{http.MethodPost, "/{caId}/install-certificate-microsoft-adcs", "installCaCertificateAdcsNative", "Installing a Microsoft ADCS-signed CA certificate"},
@@ -377,4 +383,40 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 			Handler: func(context.Context, *genericCaIDReq) (*route.Empty, error) { return nil, notPorted(what) },
 		})
 	}
+}
+
+type caCertByIDRes struct {
+	Certificate      string     `json:"certificate"`
+	CertificateChain string     `json:"certificateChain"`
+	SerialNumber     string     `json:"serialNumber"`
+	CertID           string     `json:"certId"`
+	NotBefore        string     `json:"notBefore"`
+	NotAfter         string     `json:"notAfter"`
+	MaxPathLength    *int       `json:"maxPathLength,omitempty"`
+	ParentCaID       *uuid.UUID `json:"parentCaId,omitempty"`
+}
+
+func toCaCertByIDRes(c *service.CertDetail) caCertByIDRes {
+	return caCertByIDRes{
+		Certificate: c.Certificate, CertificateChain: c.CertificateChain, SerialNumber: c.SerialNumber, CertID: c.CertID.String(),
+		NotBefore: c.NotBefore.UTC().Format(time.RFC3339), NotAfter: c.NotAfter.UTC().Format(time.RFC3339),
+		MaxPathLength: c.MaxPathLength, ParentCaID: c.ParentCaID,
+	}
+}
+
+type regeneratedCrl struct {
+	ID         uuid.UUID `json:"id"`
+	Crl        string    `json:"crl"`
+	ThisUpdate string    `json:"thisUpdate"`
+	NextUpdate string    `json:"nextUpdate"`
+	CrlNumber  int64     `json:"crlNumber"`
+}
+
+type regenerateCrlRes struct {
+	Crl regeneratedCrl `json:"crl"`
+}
+
+func toRegeneratedCrl(r *service.RebuiltCrl) regeneratedCrl {
+	out := regeneratedCrl{ID: r.Crl.ID, Crl: r.PEM, ThisUpdate: jsDate(r.Crl.ThisUpdate), NextUpdate: jsDate(r.Crl.NextUpdate), CrlNumber: r.Crl.CrlNumber}
+	return out
 }

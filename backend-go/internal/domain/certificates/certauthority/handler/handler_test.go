@@ -67,10 +67,7 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	id := uuid.NewString()
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/pki/ca/"},
-		{http.MethodGet, "/api/v1/cert-manager/ca/quota"},
-		{http.MethodGet, "/api/v1/cert-manager/ca/"},
 		{http.MethodPut, "/api/v1/cert-manager/ca/internal/" + id + "/cross-signed-certificate"},
-		{http.MethodPost, "/api/v1/cert-manager/ca/internal/" + id + "/crls/regenerate"},
 		{http.MethodPost, "/api/v1/pki/ca/" + id + "/issue-certificate"},
 		{http.MethodGet, "/api/v1/pki/ca/internal/my-ca"},
 	} {

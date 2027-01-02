@@ -131,5 +131,5 @@ func (s *Service) crlRegenerated(ctx context.Context, ca *models.CA, rebuilt *Re
 	if s.deps.CrlEvents == nil {
 		return
 	}
-	s.deps.CrlEvents.CrlRegenerated(ctx, ca, rebuilt.Crl, trigger)
+	s.deps.CrlEvents.CrlRegenerated(ctx, nil, ca, rebuilt.Crl, trigger)
 }

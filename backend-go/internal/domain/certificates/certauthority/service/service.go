@@ -113,9 +113,9 @@ type CrlLock interface {
 	TryLock(ctx context.Context, caID uuid.UUID) (unlock func(), ok bool, err error)
 }
 
-// CrlEvents records the REGENERATE_CA_CRL audit event, attributed to the platform.
+// CrlEvents records the REGENERATE_CA_CRL audit event, attributed to actor or, when nil, to the platform.
 type CrlEvents interface {
-	CrlRegenerated(ctx context.Context, ca *models.CA, crl *models.Crl, trigger models.CrlTrigger)
+	CrlRegenerated(ctx context.Context, actor *auth.Identity, ca *models.CA, crl *models.Crl, trigger models.CrlTrigger)
 }
 
 type Deps struct {

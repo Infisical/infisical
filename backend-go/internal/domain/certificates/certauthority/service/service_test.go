@@ -135,7 +135,7 @@ func (f *fakeDeps) TryLock(context.Context, uuid.UUID) (func(), bool, error) {
 	return func() {}, true, nil
 }
 
-func (f *fakeDeps) CrlRegenerated(_ context.Context, _ *models.CA, _ *models.Crl, trigger models.CrlTrigger) {
+func (f *fakeDeps) CrlRegenerated(_ context.Context, _ *auth.Identity, _ *models.CA, _ *models.Crl, trigger models.CrlTrigger) {
 	f.crlEvents = append(f.crlEvents, trigger)
 }
 
@@ -613,5 +613,36 @@ func TestRenew_RootExtendsValidityAndRejectsShorterNotAfter(t *testing.T) {
 	_, all, _ := svc.ListCerts(t.Context(), actor, root.ID())
 	if len(all) != 2 || all[1].Version != 2 {
 		t.Fatalf("versions: %d", len(all))
+	}
+}
+
+func TestRegenerateCrl(t *testing.T) {
+	svc, st, deps := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := st.FindCrl(t.Context(), pgtx.Primary, ca.ID())
+
+	if _, err := svc.RegenerateCrl(t.Context(), actor, ca.ID()); status(err) != 400 {
+		t.Fatalf("without the CA CRL plan: %v", err)
+	}
+	if got, _ := st.FindCrl(t.Context(), pgtx.Primary, ca.ID()); got.CrlNumber != before.CrlNumber {
+		t.Fatal("rejected regeneration changed the CRL")
+	}
+
+	deps.plan.features[licensemodels.FeatureCaCrl] = true
+	out, err := svc.RegenerateCrl(t.Context(), actor, ca.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Crl.CrlNumber != before.CrlNumber+1 || !strings.HasPrefix(out.PEM, "-----BEGIN X509 CRL-----") {
+		t.Fatalf("crl %+v", out.Crl)
+	}
+	if len(deps.crlEvents) != 1 || deps.crlEvents[0] != models.CrlTriggerManual {
+		t.Fatalf("crl events %v", deps.crlEvents)
+	}
+	if _, err := svc.RegenerateCrl(t.Context(), actor, uuid.New()); status(err) != 404 {
+		t.Fatalf("unknown CA: %v", err)
 	}
 }

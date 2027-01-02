@@ -268,7 +268,7 @@ type caCrlEvents struct {
 	projects caProjects
 }
 
-func (e caCrlEvents) CrlRegenerated(ctx context.Context, ca *camodels.CA, crl *camodels.Crl, trigger camodels.CrlTrigger) {
+func (e caCrlEvents) CrlRegenerated(ctx context.Context, actor *auth.Identity, ca *camodels.CA, crl *camodels.Crl, trigger camodels.CrlTrigger) {
 	orgID, err := e.projects.OrgOf(ctx, ca.ProjectID())
 	if err != nil || orgID == nil {
 		return
@@ -283,9 +283,14 @@ func (e caCrlEvents) CrlRegenerated(ctx context.Context, ca *camodels.CA, crl *c
 	if crl.NextUpdate != nil {
 		metadata.NextUpdate = crl.NextUpdate.UTC().Format("2006-01-02T15:04:05.000Z")
 	}
+	event := auditlog.Event{Type: auditlog.EventTypeRegenerateCaCrl, Metadata: metadata}
+	if actor != nil {
+		e.audit.Record(ctx, actor, &auditlog.RecordInput{ProjectID: projectID, Event: event})
+		return
+	}
 	_ = e.audit.CreateAuditLog(ctx, &auditlog.CreateAuditLogDTO{
 		OrgID: orgID, ProjectID: &projectID, Actor: auditlog.PlatformActor(),
-		Event: auditlog.Event{Type: auditlog.EventTypeRegenerateCaCrl, Metadata: metadata},
+		Event: event,
 	})
 }
 
