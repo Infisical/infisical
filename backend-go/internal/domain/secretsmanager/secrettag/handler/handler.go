@@ -39,7 +39,8 @@ type NamedTag struct {
 	Name string `json:"name"`
 }
 
-func toTag(t *models.Tag) Tag {
+func toTag(tag *models.Tag) Tag {
+	t := tag.Record()
 	return Tag{
 		ID: t.ID, Slug: t.Slug, Color: t.Color, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 		CreatedBy: t.CreatedBy, ProjectID: t.ProjectID, CreatedByActorType: t.CreatedByActorType,
@@ -127,7 +128,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return &namedTagRes{Tag: NamedTag{Tag: toTag(t), Name: t.Slug}}, nil
+			return &namedTagRes{Tag: NamedTag{Tag: toTag(t), Name: t.Slug()}}, nil
 		},
 	})
 
@@ -143,7 +144,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return &namedTagRes{Tag: NamedTag{Tag: toTag(t), Name: t.Slug}}, nil
+			return &namedTagRes{Tag: NamedTag{Tag: toTag(t), Name: t.Slug()}}, nil
 		},
 	})
 
