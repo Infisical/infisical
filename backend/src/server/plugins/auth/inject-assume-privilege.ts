@@ -2,7 +2,9 @@ import { requestContext } from "@fastify/request-context";
 import fp from "fastify-plugin";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { getConfig } from "@app/lib/config/env";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { clearAssumedPrivilegesCookie } from "@app/server/lib/cookie";
 
 export const injectAssumePrivilege = fp(async (server: FastifyZodProvider) => {
   server.addHook("onRequest", async (req, res) => {
@@ -20,7 +22,7 @@ export const injectAssumePrivilege = fp(async (server: FastifyZodProvider) => {
       }
     } catch (error) {
       req.log.error({ error }, "Failed to verify assume privilege token");
-      void res.clearCookie("infisical-project-assume-privileges");
+      clearAssumedPrivilegesCookie(res, getConfig().HTTPS_ENABLED);
     }
   });
 });
