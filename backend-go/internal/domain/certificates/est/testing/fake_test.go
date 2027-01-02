@@ -36,7 +36,7 @@ func (f fakeFixtures) Binding(_ *testing.T, profileID uuid.UUID, hash string) uu
 
 func (f fakeFixtures) Template(_ *testing.T, hash string, enabled bool) (uuid.UUID, string) {
 	id, project := uuid.New(), uuid.NewString()
-	f.s.PutTemplate(models.Template{ID: id, ProjectID: project, Config: config(hash, enabled)})
+	f.s.PutTemplate(models.Template{ID: id, ProjectID: project, CaID: uuid.New(), Config: config(hash, enabled)})
 	return id, project
 }
 

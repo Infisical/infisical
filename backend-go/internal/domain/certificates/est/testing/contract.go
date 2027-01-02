@@ -69,7 +69,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Run("templates carry their EST configuration and enabled flag", func(t *testing.T) {
 		id, projectID := fx.Template(t, hash, false)
 		tp, err := s.FindTemplate(ctx, id)
-		if err != nil || tp == nil || tp.ProjectID != projectID || tp.Config == nil || tp.Config.Enabled() {
+		if err != nil || tp == nil || tp.ProjectID != projectID || tp.CaID == uuid.Nil || tp.Config == nil || tp.Config.Enabled() {
 			t.Fatalf("FindTemplate: %+v %v", tp, err)
 		}
 		bare, _ := fx.Template(t, "", true)

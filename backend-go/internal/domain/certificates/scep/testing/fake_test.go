@@ -15,7 +15,7 @@ func (f fakeFixtures) config(withConfig, allowRenewal bool) *uuid.UUID {
 		return nil
 	}
 	id := uuid.New()
-	f.s.PutConfig(models.Config{ID: id, AllowCertBasedRenewal: allowRenewal})
+	f.s.PutConfig(models.Config{ID: id, AllowCertBasedRenewal: allowRenewal, IncludeCACertInResponse: true, RACertificate: "ra certificate"})
 	return &id
 }
 

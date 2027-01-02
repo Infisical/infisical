@@ -90,7 +90,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("FindProfile: %+v %v", p, err)
 		}
 		c, err := s.FindConfig(ctx, *p.ConfigID)
-		if err != nil || c == nil || c.ID != *p.ConfigID || !c.AllowCertBasedRenewal {
+		if err != nil || c == nil || c.ID != *p.ConfigID || !c.AllowCertBasedRenewal || !c.IncludeCACertInResponse || c.RACertificate == "" {
 			t.Fatalf("FindConfig: %+v %v", c, err)
 		}
 	})
