@@ -91,14 +91,16 @@ func orgRolesCan(roles []orgRole, action, subject string) bool {
 
 func (o orgAuditLogRules) assert(ctx context.Context, actor *auth.Identity, action, subject string) error {
 	if actor.Actor != auth.ActorTypeUser && actor.Actor != auth.ActorTypeIdentity {
-		return errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied")
+		return errutil.BadRequest("Invalid actor provided").WithName("Get permission")
 	}
 	roles, err := o.roles(ctx, actor)
 	if err != nil {
 		return err
 	}
 	if len(roles) == 0 {
-		return errutil.Forbidden("You are not a member of this organization").WithName("ForbiddenRequestError")
+		return errutil.Forbidden(
+			"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
+			actor.OrgID, actor.Actor)
 	}
 	if !orgRolesCan(roles, action, subject) {
 		refusal := errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied")

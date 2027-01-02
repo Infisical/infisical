@@ -334,11 +334,11 @@ func (s *Service) assertPlanIncludesStreams(ctx context.Context, orgID uuid.UUID
 	return plan, nil
 }
 
-// assertAccess checks the actor's permission in the stream's organization: a stream of another
-// organization is refused, as the TS org permission lookup refuses an actor outside the org.
+// assertAccess checks the actor's permission in the stream's organization.
 func (s *Service) assertAccess(ctx context.Context, actor *auth.Identity, stream *models.Stream, action Action) error {
 	if stream.OrgID() != actor.OrgID {
-		return errutil.Forbidden("You are not a member of this organization").WithName("ForbiddenRequestError")
+		return errutil.Forbidden(
+			"Your token is scoped to organization with ID %s, but this resource belongs to a different organization.", actor.OrgID)
 	}
 	return s.deps.Access.AssertStreams(ctx, actor, action)
 }
