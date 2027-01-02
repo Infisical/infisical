@@ -174,7 +174,7 @@ func (p *Service) resolveProjectPermission(ctx context.Context, args *GetProject
 		return nil, errutil.Forbidden(
 			"You are not a member of this project with ID %s. Please assign this %s to the project with the appropriate permissions, then try again.",
 			args.ProjectID, string(args.Actor),
-		).WithErrf("GetProjectPermission(projectId=%s, actorId=%s): no membership found", args.ProjectID, args.ActorID)
+		).WithName("ProjectMembershipNotFound").WithErrf("GetProjectPermission(projectId=%s, actorId=%s): no membership found", args.ProjectID, args.ActorID)
 	}
 
 	// 9. Active roles and privileges; expired temporary ones grant nothing

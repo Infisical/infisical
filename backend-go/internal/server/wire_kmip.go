@@ -45,7 +45,7 @@ func init() {
 					return kmipservice.Stores{Kmip: kmipstore.NewPostgres(conn)}
 				}),
 				ProjectPermission: kmipProjectPermission{w.Services.Platform.Permission},
-				OrgPermission:     kmipOrgPermission{orgAuditLogRules{w.Services.Platform.Permission}},
+				OrgPermission:     kmipOrgPermission{kmipOrgRules{orgAuditLogRules{w.Services.Platform.Permission}}},
 				License:           kmipLicense{w},
 				OrgCiphers:        kmipOrgCiphers{w},
 				Keys:              kmipKeys{w},
@@ -93,7 +93,7 @@ func (p kmipProjectPermission) AssertKmip(ctx context.Context, actor *auth.Ident
 // kmipOrgPermission checks the deprecated organization "proxy" action on "kmip" that legacy
 // machine-identity KMIP servers need.
 // TODO(port): org-permission. Replace with the organization permission service once it is ported.
-type kmipOrgPermission struct{ rules orgAuditLogRules }
+type kmipOrgPermission struct{ rules kmipOrgRules }
 
 func (p kmipOrgPermission) AssertKmipProxy(ctx context.Context, actor *auth.Identity) error {
 	return p.rules.assert(ctx, actor, "proxy", "kmip")
