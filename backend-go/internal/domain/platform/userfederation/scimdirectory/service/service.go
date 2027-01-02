@@ -1,5 +1,5 @@
 // Package service answers the SCIM 2.0 reads an org's identity provider makes with its SCIM token:
-// the org's users and the groups it owns. Provisioning writes are not ported yet and answer 501.
+// the org's users and the groups it owns, and the provisioning writes that keep them in step with it.
 package service
 
 import (
@@ -40,6 +40,8 @@ type Org struct {
 	ScimEnabled bool
 	// UsesOIDC says the org's active SSO method is OIDC, so its SCIM aliases are OIDC aliases.
 	UsesOIDC bool
+	// RootOrgID is the org itself for a root org.
+	RootOrgID uuid.UUID
 }
 
 type Organizations interface {
@@ -55,6 +57,8 @@ type Deps struct {
 	Store         store.Store
 	Organizations Organizations
 	Events        Events
+	License       License
+	Groups        GroupWriter
 }
 
 type Service struct {
