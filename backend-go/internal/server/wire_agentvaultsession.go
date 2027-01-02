@@ -12,6 +12,7 @@ import (
 	sessionservice "github.com/infisical/api/internal/domain/agentvault/session/service"
 	sessionstore "github.com/infisical/api/internal/domain/agentvault/session/store"
 	"github.com/infisical/api/internal/domain/agentvault/unported"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	usersessionmodels "github.com/infisical/api/internal/domain/platform/usersession/models"
 	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
 	"github.com/infisical/api/internal/platform/auth"
@@ -42,7 +43,7 @@ func init() {
 					keys: w.Infra.KeyStore, sessions: Resolve[*usersessionservice.Service](w, UserSessionServiceName),
 				},
 			})
-			handler := sessionhandler.New(w.Logger, svc, w.Services.Platform.AuditLog)
+			handler := sessionhandler.New(w.Logger, svc, w.Services.Platform.AuditLog, Resolve[*telemetryservice.Service](w, telemetryServiceName))
 			w.Router.Route("/api/v1/agent-vault/sessions", func(r *route.Router) {
 				handler.RegisterSessions(r)
 				unported.RegisterSessions(r)

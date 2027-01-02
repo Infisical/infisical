@@ -16,6 +16,8 @@ import (
 
 	"github.com/infisical/api/internal/domain/agentvault/session/models"
 	"github.com/infisical/api/internal/domain/agentvault/session/service"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -27,14 +29,33 @@ type Audit interface {
 	RecordOrFail(context.Context, *auth.Identity, *audit.RecordInput) error
 }
 
-type Handler struct {
-	logger *slog.Logger
-	svc    *service.Service
-	audit  Audit
+type Telemetry interface {
+	Record(context.Context, telemetryservice.Event)
 }
 
-func New(logger *slog.Logger, svc *service.Service, audits Audit) *Handler {
-	return &Handler{logger: logger, svc: svc, audit: audits}
+type Handler struct {
+	logger    *slog.Logger
+	svc       *service.Service
+	audit     Audit
+	telemetry Telemetry
+}
+
+func New(logger *slog.Logger, svc *service.Service, audits Audit, telemetry Telemetry) *Handler {
+	return &Handler{logger: logger, svc: svc, audit: audits, telemetry: telemetry}
+}
+
+// recordTelemetry adds the properties every Agent Vault event carries, as emitAgentVaultTelemetry does.
+func (h *Handler) recordTelemetry(ctx context.Context, actor *auth.Identity, name telemetrymodels.Event, properties map[string]any) {
+	channel := actor.UserAgentType
+	if channel == "" {
+		channel = "other"
+	}
+	properties["orgId"] = actor.OrgID.String()
+	properties["channel"] = channel
+	properties["actorType"] = string(actor.Actor)
+	h.telemetry.Record(ctx, telemetryservice.Event{
+		Name: name, DistinctID: telemetryservice.DistinctID(actor), OrganizationID: actor.OrgID.String(), Properties: properties,
+	})
 }
 
 var (
@@ -94,6 +115,7 @@ func (h *Handler) revoke(ctx context.Context, req *sessionReq) (*sessionRes, err
 			Event: audit.Event{Type: audit.EventTypeAgentVaultSessionRevoke, Metadata: metadata}}); err != nil {
 			return nil, err
 		}
+		h.recordTelemetry(ctx, actor, telemetrymodels.EventAgentVaultSessionRevoked, map[string]any{"sessionId": s.ID().String()})
 	}
 	return &sessionRes{Session: toSessionView(revoked.Listing, revoked.Metadata, time.Now())}, nil
 }
