@@ -109,7 +109,7 @@ type (
 
 	registerServerReq struct {
 		Body struct {
-			HostnamesOrIPs string  `json:"hostnamesOrIps" validate:"required"`
+			HostnamesOrIPs string  `json:"hostnamesOrIps"`
 			CommonName     *string `json:"commonName"`
 			KeyAlgorithm   *string `json:"keyAlgorithm"`
 			TTL            string  `json:"ttl" validate:"required"`

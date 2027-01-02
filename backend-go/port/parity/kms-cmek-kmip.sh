@@ -346,6 +346,11 @@ kmip_clients() {
 kmip_servers() {
   echo "--- kmip servers"
   local missing=00000000-0000-4000-8000-000000000000
+  # The list has no ORDER BY on either side and the proxy pairs ids by position, so it is only
+  # compared while the seeded server is the single row.
+  call GET /api/v1/kmip/servers
+  call GET /api/v1/kmip/servers "" "$OUTSIDER_TOKEN"
+  call GET /api/v1/kmip/servers "" ""
   call POST /api/v1/kmip/servers "{\"name\":\"srv-$RUN\",\"hostnamesOrIps\":\"kmip.example.com, 10.0.0.5\",\"authMethod\":{\"method\":\"token\"}}"
   local server; server=$(field .id)
   call POST /api/v1/kmip/servers "{\"name\":\"srv-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"token\"}}"
@@ -363,11 +368,6 @@ kmip_servers() {
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"token\"}}" ""
   call POST /api/v1/kmip/servers "{\"name\":\"aws-$RUN\",\"hostnamesOrIps\":\"localhost\",\"ttl\":\"30d\",\"keyAlgorithm\":\"EC_prime256v1\",\"authMethod\":{\"method\":\"aws\",\"stsEndpoint\":\"https://sts.amazonaws.com/\",\"allowedPrincipalArns\":\"arn:aws:iam::123456789012:role/kmip\",\"allowedAccountIds\":\"123456789012\"}}"
   local aws_server; aws_server=$(field .id)
-  # The list has no ORDER BY on either side, so it is only compared here, while both heaps are
-  # still in insertion order; after an update the proxy would pair ids of different servers.
-  call GET /api/v1/kmip/servers
-  call GET /api/v1/kmip/servers "" "$OUTSIDER_TOKEN"
-  call GET /api/v1/kmip/servers "" ""
   call GET "/api/v1/kmip/servers/$server"
   call GET "/api/v1/kmip/servers/$aws_server"
   call GET "/api/v1/kmip/servers/$server" "" "$OUTSIDER_TOKEN"
