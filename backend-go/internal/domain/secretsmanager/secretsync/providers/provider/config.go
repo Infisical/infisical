@@ -11,18 +11,22 @@ import (
 // ConfigReader reads a destinationConfig object field by field, collecting the Zod-shaped issues
 // the TS schema would report. Call Err once every field is read.
 type ConfigReader struct {
+	root   string
 	fields map[string]json.RawMessage
 	issues []errutil.Issue
 	bad    bool
 }
 
-const configRoot = "destinationConfig"
+func NewConfigReader(raw json.RawMessage) *ConfigReader { return newReader("destinationConfig", raw) }
 
-func NewConfigReader(raw json.RawMessage) *ConfigReader {
-	r := &ConfigReader{}
+// NewOptionsReader reads a destination's own syncOptions fields.
+func NewOptionsReader(raw json.RawMessage) *ConfigReader { return newReader("syncOptions", raw) }
+
+func newReader(root string, raw json.RawMessage) *ConfigReader {
+	r := &ConfigReader{root: root}
 	if err := json.Unmarshal(raw, &r.fields); err != nil || r.fields == nil {
 		r.bad = true
-		r.issues = append(r.issues, errutil.Required("object", configRoot))
+		r.issues = append(r.issues, errutil.Required("object", root))
 	}
 	return r
 }
@@ -64,7 +68,7 @@ func (r *ConfigReader) str(name string) (string, bool, bool) {
 	}
 	var s string
 	if err := json.Unmarshal(v, &s); err != nil {
-		r.add(errutil.InvalidType("string", jsonType(v), configRoot, name))
+		r.add(errutil.InvalidType("string", jsonType(v), r.root, name))
 		return "", true, false
 	}
 	return s, true, true
@@ -76,9 +80,9 @@ func (r *ConfigReader) String(name, minMessage string) string {
 	switch {
 	case !ok || r.bad:
 	case !present:
-		r.add(errutil.Required("string", configRoot, name))
+		r.add(errutil.Required("string", r.root, name))
 	case minMessage != "" && s == "":
-		r.add(errutil.TooSmall(errutil.SizeString, 1, minMessage, configRoot, name))
+		r.add(errutil.TooSmall(errutil.SizeString, 1, minMessage, r.root, name))
 	}
 	return s
 }
@@ -100,7 +104,7 @@ func (r *ConfigReader) Bool(name string, def bool) bool {
 	}
 	var b bool
 	if err := json.Unmarshal(v, &b); err != nil {
-		r.add(errutil.InvalidType("boolean", jsonType(v), configRoot, name))
+		r.add(errutil.InvalidType("boolean", jsonType(v), r.root, name))
 	}
 	return b
 }
@@ -113,7 +117,7 @@ func (r *ConfigReader) Enum(name string, options []string, def string) string {
 	}
 	if !present {
 		if def == "" && !r.bad {
-			r.add(errutil.Required("string", configRoot, name))
+			r.add(errutil.Required("string", r.root, name))
 		}
 		return def
 	}
@@ -122,7 +126,7 @@ func (r *ConfigReader) Enum(name string, options []string, def string) string {
 			return s
 		}
 	}
-	r.add(errutil.InvalidEnum(options, s, configRoot, name))
+	r.add(errutil.InvalidEnum(options, s, r.root, name))
 	return s
 }
 
@@ -135,14 +139,14 @@ func (r *ConfigReader) Discriminator(name string, options []string) (string, boo
 		}
 	}
 	if !r.bad {
-		r.issues = []errutil.Issue{errutil.InvalidDiscriminator(options, configRoot, name)}
+		r.issues = []errutil.Issue{errutil.InvalidDiscriminator(options, r.root, name)}
 	}
 	return "", false
 }
 
 // Custom adds a refinement issue at the field.
 func (r *ConfigReader) Custom(message string, path ...any) {
-	r.add(errutil.Custom(message, append([]any{configRoot}, path...)...))
+	r.add(errutil.Custom(message, append([]any{r.root}, path...)...))
 }
 
 // Decode unmarshals a field into out, reporting a type issue when it does not fit.
@@ -152,7 +156,7 @@ func (r *ConfigReader) Decode(name, expected string, out any) bool {
 		return false
 	}
 	if err := json.Unmarshal(v, out); err != nil {
-		r.add(errutil.InvalidType(expected, jsonType(v), configRoot, name))
+		r.add(errutil.InvalidType(expected, jsonType(v), r.root, name))
 		return false
 	}
 	return true
@@ -187,18 +191,18 @@ func (r *ConfigReader) EnumList(name string, options []string) (list []string, p
 	}
 	var items []json.RawMessage
 	if err := json.Unmarshal(v, &items); err != nil {
-		r.add(errutil.InvalidType("array", jsonType(v), configRoot, name))
+		r.add(errutil.InvalidType("array", jsonType(v), r.root, name))
 		return nil, true
 	}
 	list = make([]string, 0, len(items))
 	for i, item := range items {
 		var s string
 		if err := json.Unmarshal(item, &s); err != nil {
-			r.add(errutil.InvalidType("string", jsonType(item), configRoot, name, i))
+			r.add(errutil.InvalidType("string", jsonType(item), r.root, name, i))
 			continue
 		}
 		if !slices.Contains(options, s) {
-			r.add(errutil.InvalidEnum(options, s, configRoot, name, i))
+			r.add(errutil.InvalidEnum(options, s, r.root, name, i))
 		}
 		list = append(list, s)
 	}

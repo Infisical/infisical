@@ -49,7 +49,7 @@ func (l *Lookups) ListHerokuApps(ctx context.Context, actor *auth.Identity, conn
 func (l *Lookups) herokuApps(ctx context.Context, connection *models.Revealed, credentials herokuCredentials) ([]HerokuApp, error) {
 	token := credentials.AuthToken
 	if connection.Method == herokuOAuth && credentials.RefreshToken != "" && credentials.ExpiresAt != nil && credentials.ExpiresAt.Before(time.Now()) {
-		refreshed, err := l.refreshHerokuToken(ctx, connection, credentials.RefreshToken)
+		refreshed, err := l.RefreshHerokuToken(ctx, connection.ID, credentials.RefreshToken)
 		if err != nil {
 			return nil, err
 		}
@@ -67,7 +67,8 @@ func (l *Lookups) herokuApps(ctx context.Context, connection *models.Revealed, c
 	return apps, nil
 }
 
-func (l *Lookups) refreshHerokuToken(ctx context.Context, connection *models.Revealed, refreshToken string) (string, error) {
+// RefreshHerokuToken exchanges a Heroku OAuth refresh token for an access token and saves it on the connection.
+func (l *Lookups) RefreshHerokuToken(ctx context.Context, connectionID uuid.UUID, refreshToken string) (string, error) {
 	form := url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {refreshToken},
@@ -87,7 +88,7 @@ func (l *Lookups) refreshHerokuToken(ctx context.Context, connection *models.Rev
 	}
 	// Saved without a compare-and-set, as the TS client does.
 	expiresAt := time.Now().Add(time.Duration(granted.ExpiresIn)*time.Second - time.Minute)
-	err = l.deps.Connector.SaveRefreshedCredentials(ctx, connection.ID, herokuCredentials{
+	err = l.deps.Connector.SaveRefreshedCredentials(ctx, connectionID, herokuCredentials{
 		RefreshToken: refreshToken,
 		AuthToken:    granted.AccessToken,
 		ExpiresAt:    &expiresAt,

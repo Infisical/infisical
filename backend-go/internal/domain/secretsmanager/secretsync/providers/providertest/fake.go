@@ -4,6 +4,7 @@ package providertest
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -110,5 +111,8 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 // Deps returns provider deps whose HTTP client sends every request to the fake.
 func (a *API) Deps() *provider.Deps {
 	target, _ := url.Parse(a.srv.URL)
-	return &provider.Deps{HTTPClient: &http.Client{Transport: redirect{target: target}}}
+	return &provider.Deps{
+		HTTPClient: &http.Client{Transport: redirect{target: target}},
+		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
 }

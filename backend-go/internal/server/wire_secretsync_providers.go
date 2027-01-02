@@ -2,9 +2,16 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"time"
 
-	"github.com/google/uuid"
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	appconngithub "github.com/infisical/api/internal/domain/platform/appconnection/providers/github"
+	appconngitlab "github.com/infisical/api/internal/domain/platform/appconnection/providers/gitlab"
+	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
+	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
@@ -18,6 +25,7 @@ import (
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/terraformcloud"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/vercel"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // SecretSyncProviderDeps is the name under which the destination providers' dependencies are provided.
@@ -61,21 +69,54 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
 			Provide(w, SecretSyncProviderDeps, &provider.Deps{
-				HTTPClient: URLEgressPolicy(cfg, false).HTTPClient(secretSyncHTTPTimeout),
-				// TODO(port): app-connections-core: persist refreshed credentials, mint GitHub App
-				// installation tokens and refresh OAuth tokens through the app connection service.
-				SaveCredentials: func(context.Context, uuid.UUID, any, string) error {
-					return errutil.NotImplemented("Saving app connection credentials is not implemented yet")
-				},
-				GitHubAppToken: func(context.Context, provider.Connection) (string, string, error) {
-					return "", "", errutil.NotImplemented("GitHub App connections are not implemented yet")
-				},
-				RefreshOAuthToken: func(context.Context, provider.Connection) (string, error) {
-					return "", errutil.NotImplemented("OAuth app connection token refresh is not implemented yet")
-				},
+				HTTPClient:        URLEgressPolicy(cfg, false).HTTPClient(secretSyncHTTPTimeout),
+				Logger:            w.Logger,
+				GitHubAppToken:    secretSyncConnections{w}.GitHubAppToken,
+				RefreshOAuthToken: secretSyncConnections{w}.RefreshOAuthToken,
 			})
 			return nil
 		},
 		Mount: func(*Wiring) {},
 	})
+}
+
+// secretSyncConnections mints destination credentials through the app connection domain. Its
+// services are resolved per call because syncs run after every domain is built.
+type secretSyncConnections struct{ w *Wiring }
+
+func (c secretSyncConnections) GitHubAppToken(ctx context.Context, conn provider.Connection) (string, string, error) {
+	revealed, err := Resolve[*appconnservice.Service](c.w, AppConnections).Reveal(ctx, conn.ID, pgtx.Replica)
+	if err != nil {
+		return "", "", err
+	}
+	if revealed == nil {
+		return "", "", errutil.NotFound("App connection with ID '%s' not found", conn.ID)
+	}
+	deps := Resolve[*appconnregistry.Deps](c.w, AppConnectionProviderDeps)
+	return appconngithub.AppSession(ctx, deps, appconnmodels.ProviderGitHub, revealed)
+}
+
+func (c secretSyncConnections) RefreshOAuthToken(ctx context.Context, conn provider.Connection) (string, error) {
+	var credentials appconnmodels.Credentials
+	if err := json.Unmarshal(conn.Credentials, &credentials); err != nil {
+		return "", fmt.Errorf("decode %s connection credentials: %w", conn.App, err)
+	}
+	switch appconnmodels.Provider(conn.App) {
+	case appconnmodels.ProviderGitLab:
+		deps := Resolve[*appconnregistry.Deps](c.w, AppConnectionProviderDeps)
+		updated, err := appconngitlab.RefreshCredentials(ctx, deps, credentials)
+		if err != nil {
+			return "", err
+		}
+		err = Resolve[*appconnservice.Service](c.w, AppConnections).SaveRefreshedCredentials(ctx, conn.ID, updated, conn.CredentialsHash)
+		if err != nil {
+			return "", errutil.BadRequest("Unable to refresh GitLab token").WithErr(err)
+		}
+		return updated.String("accessToken"), nil
+	case appconnmodels.ProviderHeroku:
+		lookups := Resolve[*providersservice.Lookups](c.w, AppConnectionLookups)
+		return lookups.RefreshHerokuToken(ctx, conn.ID, credentials.String("refreshToken"))
+	default:
+		return "", errutil.NotImplemented("OAuth token refresh is not supported for %s connections", conn.App)
+	}
 }

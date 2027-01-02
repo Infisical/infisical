@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -478,5 +479,41 @@ func TestParseConfig(t *testing.T) {
 	cfg, err := parseConfig(json.RawMessage(`{"scope":"team","teamId":"t","applyToAllCustomEnvironments":true}`))
 	if err != nil || string(cfg) != `{"scope":"team","teamId":"t","targetEnvironments":[],"applyToAllCustomEnvironments":true,"sensitive":false}` {
 		t.Fatalf("%s %v", cfg, err)
+	}
+}
+
+func TestRefusesAnUnknownScopeWithoutRetrying(t *testing.T) {
+	a := providertest.New(t, func(c providertest.Call) providertest.Reply {
+		t.Errorf("unexpected %s", c.URL)
+		return providertest.Reply{}
+	})
+	s := &provider.Sync{Environment: "dev", DestinationConfig: json.RawMessage(`{"scope":"organization","teamId":"team_1"}`),
+		Connection: provider.Connection{Method: "api-token", Credentials: json.RawMessage(`{"apiToken":"tok"}`)}}
+	err := destination{}.Sync(context.Background(), a.Deps(), s, payloadOf("A"))
+	if e := syncErr(t, err); !e.Permanent || e.Message != "Invalid scope for Vercel secret sync" {
+		t.Fatalf("got %+v", e)
+	}
+}
+
+func TestTeamListWarnsWhenItStopsAtThePageLimit(t *testing.T) {
+	page := 0
+	a := providertest.New(t, func(c providertest.Call) providertest.Reply {
+		page++
+		at := 10*sharedMaxPages - page
+		return providertest.Reply{Body: map[string]any{
+			"data":       []any{shared(fmt.Sprintf("id-%d", page), fmt.Sprintf("K%d", page), map[string]any{"createdAt": at})},
+			"pagination": map[string]any{"next": at},
+		}}
+	})
+	var logged strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logged, nil))
+	tm := &team{c: &client{http: a.Deps().HTTPClient, logger: logger}, cfg: teamConfig{TeamID: "team_1"}}
+	vars, err := tm.list(context.Background())
+	if err != nil || len(vars) != sharedMaxPages {
+		t.Fatalf("got %d %v", len(vars), err)
+	}
+	want := fmt.Sprintf("Vercel shared environment variable listing stopped after %d pages", sharedMaxPages)
+	if out := logged.String(); !strings.Contains(out, want) || !strings.Contains(out, "teamId=team_1") || !strings.Contains(out, fmt.Sprintf("count=%d", sharedMaxPages)) {
+		t.Fatalf("log %q", out)
 	}
 }

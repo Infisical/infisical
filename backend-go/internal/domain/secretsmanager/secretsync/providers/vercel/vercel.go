@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"regexp"
@@ -138,6 +139,7 @@ func parseConfig(raw json.RawMessage) (json.RawMessage, error) {
 type client struct {
 	http   *http.Client
 	header http.Header
+	logger *slog.Logger
 }
 
 func (c *client) do(ctx context.Context, method, url string, body, out any) error {
@@ -166,12 +168,15 @@ func open(deps *provider.Deps, s *provider.Sync) (*client, config, error) {
 	if err != nil {
 		return nil, cfg, &provider.Error{Permanent: true, Message: "Invalid Vercel sync destination config", Err: err}
 	}
+	if scope.Scope != scopeProject && scope.Scope != scopeTeam {
+		return nil, cfg, &provider.Error{Permanent: true, Message: "Invalid scope for Vercel secret sync"}
+	}
 	cfg.scope = scope.Scope
 	var creds struct {
 		APIToken string `json:"apiToken"`
 	}
 	_ = json.Unmarshal(s.Connection.Credentials, &creds)
-	return &client{http: deps.HTTPClient, header: http.Header{
+	return &client{http: deps.HTTPClient, logger: deps.Logger, header: http.Header{
 		"Authorization":   {"Bearer " + creds.APIToken},
 		"Accept-Encoding": {"application/json"},
 	}}, cfg, nil

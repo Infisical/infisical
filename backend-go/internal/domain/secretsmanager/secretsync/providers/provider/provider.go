@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"sync"
@@ -78,9 +79,7 @@ type Sync struct {
 type Deps struct {
 	// HTTPClient goes through the egress policy; every destination request uses it.
 	HTTPClient *http.Client
-	// SaveCredentials stores credentials a destination refreshed (an OAuth access token), unless the
-	// connection's credentials changed since they were revealed.
-	SaveCredentials func(ctx context.Context, connectionID uuid.UUID, credentials any, ifCurrentHash string) error
+	Logger     *slog.Logger
 	// GitHubAppToken returns the API base URL and an installation access token for a GitHub App connection.
 	GitHubAppToken func(ctx context.Context, connection Connection) (apiBase, token string, err error)
 	// RefreshOAuthToken exchanges an OAuth connection's refresh token, stores the new credentials

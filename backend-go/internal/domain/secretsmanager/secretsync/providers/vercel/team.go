@@ -2,6 +2,7 @@ package vercel
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -128,6 +129,8 @@ func (t *team) list(ctx context.Context) ([]sharedVar, error) {
 		}
 		boundaryAt, boundaryIDs = last, atLast
 	}
+	t.c.logger.WarnContext(ctx, fmt.Sprintf("Vercel shared environment variable listing stopped after %d pages", sharedMaxPages),
+		"teamId", t.cfg.TeamID, "count", len(out))
 	return out, nil
 }
 

@@ -99,3 +99,14 @@ func TestParseConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSyncOptions(t *testing.T) {
+	for _, raw := range []string{`{}`, `{"autoRedeployServices":true}`, `{"autoRedeployServices":false,"keySchema":"X"}`} {
+		if err := parseSyncOptions(json.RawMessage(raw)); err != nil {
+			t.Errorf("refused %s: %v", raw, err)
+		}
+	}
+	if err := parseSyncOptions(json.RawMessage(`{"autoRedeployServices":"yes"}`)); err == nil {
+		t.Fatalf("accepted a string autoRedeployServices: %v", err)
+	}
+}

@@ -145,13 +145,19 @@ func (c client) get(ctx context.Context, deps *registry.Deps, path string, q url
 	return registry.REST(ctx, deps, http.MethodGet, endpoint, c.headers, nil, result)
 }
 
+// RefreshCredentials exchanges an OAuth connection's refresh token for new credentials.
+func RefreshCredentials(ctx context.Context, deps *registry.Deps, credentials models.Credentials) (models.Credentials, error) {
+	refresh, _ := credentials["refreshToken"].(string)
+	return exchange(ctx, deps, credentials, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}, 10*time.Minute, "Failed to refresh GitLab token", "Unable to refresh GitLab token")
+}
+
 func authenticatedClient(ctx context.Context, deps *registry.RouteDeps, connection *models.Revealed) (client, error) {
 	credentials := connection.Credentials
 	if connection.Method == oauth {
 		refresh, _ := credentials["refreshToken"].(string)
 		expiry, _ := credentials["expiresAt"].(string)
 		if expires, err := time.Parse(time.RFC3339Nano, expiry); refresh != "" && err == nil && expires.Before(time.Now()) {
-			updated, err := exchange(ctx, deps.Deps, credentials, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}, 10*time.Minute, "Failed to refresh GitLab token", "Unable to refresh GitLab token")
+			updated, err := RefreshCredentials(ctx, deps.Deps, credentials)
 			if err != nil {
 				return client{}, err
 			}

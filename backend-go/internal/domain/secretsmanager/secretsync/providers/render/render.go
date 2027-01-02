@@ -20,6 +20,7 @@ func init() {
 		CanImportSecrets:           true,
 		CanRemoveSecretsOnDeletion: true,
 		ParseConfig:                parseConfig,
+		ParseSyncOptions:           parseSyncOptions,
 		Impl:                       destination{},
 	})
 }
@@ -52,6 +53,12 @@ func parseConfig(raw json.RawMessage) (json.RawMessage, error) {
 	}
 	c.Type = r.Enum("type", []string{"env", "file"}, "")
 	return r.Result(c)
+}
+
+func parseSyncOptions(raw json.RawMessage) error {
+	r := provider.NewOptionsReader(raw)
+	r.Bool("autoRedeployServices", false)
+	return r.Err()
 }
 
 type envVar struct {

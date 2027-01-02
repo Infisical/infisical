@@ -46,6 +46,9 @@ const AppConnections = "platform/appconnection"
 
 const GitHubAppCredentials = "platform/githubappcredentials"
 
+// AppConnectionProviderDeps resolves the *appconnregistry.Deps that app connection providers call out with.
+const AppConnectionProviderDeps = "platform/appconnection/providerdeps"
+
 func init() {
 	var handler *appconnhandler.Handler
 	var gitHubHandler *appconnhandler.GitHubAppsHandler
@@ -83,6 +86,7 @@ func init() {
 				}
 				return gitHubCreds.ResolveCredentials(ctx, appconnservice.ResolveGitHubApp{ID: id, OrgID: orgID, ProjectID: &projectID})
 			}
+			Provide(w, AppConnectionProviderDeps, providers)
 			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
 				Store:     connectionStore,
 				Rotations: appconnstore.NewRotationPostgres(pgtx.PoolConn(w.Infra.DB)),
