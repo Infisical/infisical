@@ -3,9 +3,12 @@ package grouptest
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/group/models"
 	"github.com/infisical/api/internal/domain/platform/group/store"
 )
@@ -40,6 +43,91 @@ func equal[T comparable](t *testing.T, what string, got, want []T) {
 func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
+
+	t.Run("writes project groups and replaces their membership roles", func(t *testing.T) {
+		orgID := fx.NewOrg()
+		groupID := fx.NewGroup(orgID, "write-contract")
+		projectID := fx.NewProject(orgID, "write-contract")
+		scope, err := s.FindProjectScope(ctx, projectID)
+		require.NoError(t, err)
+		require.Equal(t, orgID, scope.OrgID)
+		groups, err := s.FindGroupNamesakes(ctx, orgID, "write-contract")
+		require.NoError(t, err)
+		require.Equal(t, []uuid.UUID{groupID}, groups)
+		group, err := s.FindGroupDetails(ctx, groupID)
+		require.NoError(t, err)
+		require.Equal(t, groupID, group.ID)
+		count, err := s.CountProjectGroups(ctx, projectID)
+		require.NoError(t, err)
+		require.Zero(t, count)
+		now := time.Now().UTC().Truncate(time.Second)
+		member, err := access.NewMembership(access.NewMembershipInput{
+			Scope: scope.Scope(), Actor: access.Actor{Kind: access.ActorGroup, ID: groupID},
+			Roles: []access.RoleInput{{Role: "member"}},
+		}, now)
+		require.NoError(t, err)
+		require.NoError(t, s.InsertGroupProjectMember(ctx, member))
+		found, err := s.FindGroupProjectMember(ctx, scope.Scope(), groupID)
+		require.NoError(t, err)
+		require.Equal(t, member.ID(), found.ID())
+		count, err = s.CountProjectGroups(ctx, projectID)
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+		require.NoError(t, found.ChangeRoles([]access.RoleInput{
+			{Role: "viewer"}, {Role: "admin", IsTemporary: true, TemporaryRange: "1h", TemporaryAccessStartTime: &now},
+		}, nil, now))
+		updated, err := s.UpdateGroupProjectMember(ctx, found)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"viewer", "admin"}, updated.BoundedRoleSlugs(now))
+		admins, err := s.CountOtherProjectAdmins(ctx, scope.Scope(), uuid.Nil, now)
+		require.NoError(t, err)
+		require.Equal(t, 1, admins)
+		deleted, err := s.RemoveGroupProjectMember(ctx, updated)
+		require.NoError(t, err)
+		require.True(t, deleted)
+		found, err = s.FindGroupProjectMember(ctx, scope.Scope(), groupID)
+		require.NoError(t, err)
+		require.Nil(t, found)
+	})
+
+	t.Run("deleting an org link leaves the owner and snapshots access", func(t *testing.T) {
+		root, sub := fx.NewOrg(), fx.NewOrg()
+		groupID := fx.NewGroup(root, "unlink-contract")
+		identity := fx.NewIdentity(root, "unlink-contract")
+		fx.AddIdentityToGroup(groupID, identity)
+		fx.LinkGroupToOrg(groupID, sub)
+		links, err := s.ListOrgLinks(ctx, groupID, root)
+		if err != nil || len(links) != 1 {
+			t.Fatalf("linked organizations: %v, %v", links, err)
+		}
+		members, err := s.ListGroupActors(ctx, groupID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, "group actors", members, []models.GroupActor{{ID: identity, Identity: true}})
+		lost, err := s.FilterIdentitiesWithoutOrgAccess(ctx, sub, []uuid.UUID{identity})
+		if err != nil || len(lost) != 0 {
+			t.Fatalf("access before unlink: %v, %v", lost, err)
+		}
+		if err := s.DeleteOrgGroupMemberships(ctx, groupID, sub); err != nil {
+			t.Fatal(err)
+		}
+		lost, err = s.FilterIdentitiesWithoutOrgAccess(ctx, sub, []uuid.UUID{identity})
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, "identities losing access", lost, []uuid.UUID{identity})
+		if deleted, err := s.DeleteOwnedGroup(ctx, groupID, sub); err != nil || deleted {
+			t.Fatalf("delete in linked org: %t, %v", deleted, err)
+		}
+		if deleted, err := s.DeleteOwnedGroup(ctx, groupID, root); err != nil || !deleted {
+			t.Fatalf("delete in owner org: %t, %v", deleted, err)
+		}
+		members, err = s.ListGroupActors(ctx, groupID)
+		if err != nil || len(members) != 0 {
+			t.Fatalf("group actors after delete: %v, %v", members, err)
+		}
+	})
 
 	t.Run("identity write lookups use direct membership and linked orgs", func(t *testing.T) {
 		root, sub, other := fx.NewOrg(), fx.NewOrg(), fx.NewOrg()

@@ -40,6 +40,8 @@ type Deps struct {
 	OrgPermission     OrgPermission
 	ProjectPermission ProjectPermission
 	IdentityWrite     IdentityWriteDeps
+	GroupDelete       GroupDeleteDeps
+	ProjectWrite      ProjectWriteDeps
 }
 
 type Service struct {

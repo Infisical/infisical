@@ -25,7 +25,7 @@ const projectMembershipsSQL = `
 	  AND m."scopeOrgId" = @orgId AND m."scopeProjectId" = @projectId`
 
 func (s *postgres) ListProjectMemberships(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.ProjectMembership, error) {
-	memberships, err := s.queryProjectMemberships(ctx, projectMembershipsSQL, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
+	memberships, err := s.queryProjectMemberships(ctx, pgtx.Replica, projectMembershipsSQL, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
 	if err != nil {
 		return nil, listErr("ListProjectMemberships", err)
 	}
@@ -33,7 +33,8 @@ func (s *postgres) ListProjectMemberships(ctx context.Context, orgID uuid.UUID, 
 }
 
 func (s *postgres) FindProjectMembership(ctx context.Context, orgID uuid.UUID, projectID string, groupID uuid.UUID) (*models.ProjectMembership, error) {
-	memberships, err := s.queryProjectMemberships(ctx, projectMembershipsSQL+` AND m."actorGroupId" = @groupId`,
+	// Canonical creation reads the membership it has just written.
+	memberships, err := s.queryProjectMemberships(ctx, pgtx.Primary, projectMembershipsSQL+` AND m."actorGroupId" = @groupId`,
 		pgx.NamedArgs{"orgId": orgID, "projectId": projectID, "groupId": groupID})
 	if err != nil {
 		return nil, listErr("FindProjectMembership", err)
@@ -45,8 +46,8 @@ func (s *postgres) FindProjectMembership(ctx context.Context, orgID uuid.UUID, p
 }
 
 // queryProjectMemberships folds the role rows of each membership into one ProjectMembership.
-func (s *postgres) queryProjectMemberships(ctx context.Context, sql string, args pgx.NamedArgs) ([]models.ProjectMembership, error) {
-	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, sql+` ORDER BY LOWER(g.name), m.id, mr."createdAt", mr.id`, args)
+func (s *postgres) queryProjectMemberships(ctx context.Context, from pgtx.ReadFrom, sql string, args pgx.NamedArgs) ([]models.ProjectMembership, error) {
+	rows, err := s.conn.Reader(from).Query(ctx, sql+` ORDER BY LOWER(g.name), m.id, mr."createdAt", mr.id`, args)
 	if err != nil {
 		return nil, err
 	}

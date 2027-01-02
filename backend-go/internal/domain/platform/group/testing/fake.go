@@ -11,19 +11,22 @@ import (
 
 	"github.com/google/uuid"
 
+	access "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/group/models"
 	"github.com/infisical/api/internal/domain/platform/group/store"
 )
 
 type fakeGroup struct {
-	id       uuid.UUID
-	ownerOrg uuid.UUID
-	name     string
-	orgs     map[uuid.UUID]bool
-	users    map[uuid.UUID]time.Time
-	idents   map[uuid.UUID]time.Time
-	projects map[string]time.Time
-	roles    map[string][]models.MembershipRole
+	id          uuid.UUID
+	ownerOrg    uuid.UUID
+	name        string
+	created     time.Time
+	orgs        map[uuid.UUID]bool
+	users       map[uuid.UUID]time.Time
+	idents      map[uuid.UUID]time.Time
+	projects    map[string]time.Time
+	roles       map[string][]models.MembershipRole
+	memberships map[string]*access.Membership
 }
 
 type fakeUser struct {
@@ -75,8 +78,9 @@ func (f *FakeStore) NewGroup(orgID uuid.UUID, name string) uuid.UUID {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	g := &fakeGroup{
-		id: uuid.New(), ownerOrg: orgID, name: name, orgs: map[uuid.UUID]bool{orgID: true},
+		id: uuid.New(), ownerOrg: orgID, name: name, created: f.tick(), orgs: map[uuid.UUID]bool{orgID: true},
 		users: map[uuid.UUID]time.Time{}, idents: map[uuid.UUID]time.Time{}, projects: map[string]time.Time{}, roles: map[string][]models.MembershipRole{},
+		memberships: map[string]*access.Membership{},
 	}
 	f.groups[g.id] = g
 	return g.id
@@ -137,7 +141,95 @@ func (f *FakeStore) FindInOrg(_ context.Context, orgID, groupID uuid.UUID) (*mod
 	if !ok || !g.orgs[orgID] {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
-	return &models.OrgGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg}, nil
+	return &models.OrgGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg, CreatedAt: g.created, UpdatedAt: g.created}, nil
+}
+
+func (f *FakeStore) ListOrgLinks(_ context.Context, groupID, ownerOrgID uuid.UUID) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var names []string
+	if g := f.groups[groupID]; g != nil {
+		for orgID := range g.orgs {
+			if orgID != ownerOrgID {
+				names = append(names, orgID.String())
+			}
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (f *FakeStore) ListGroupActors(_ context.Context, groupID uuid.UUID) ([]models.GroupActor, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []models.GroupActor{}
+	if g := f.groups[groupID]; g != nil {
+		for id := range g.users {
+			out = append(out, models.GroupActor{ID: id})
+		}
+		for id := range g.idents {
+			out = append(out, models.GroupActor{ID: id, Identity: true})
+		}
+	}
+	slices.SortFunc(out, func(a, b models.GroupActor) int {
+		if a.Identity != b.Identity {
+			if a.Identity {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.ID.String(), b.ID.String())
+	})
+	return out, nil
+}
+
+func (f *FakeStore) DeleteOwnedGroup(_ context.Context, groupID, orgID uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if g := f.groups[groupID]; g != nil && g.ownerOrg == orgID {
+		delete(f.groups, groupID)
+		return true, nil
+	}
+	return false, nil
+}
+
+func (f *FakeStore) DeleteOrgGroupMemberships(_ context.Context, groupID, orgID uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if g := f.groups[groupID]; g != nil {
+		delete(g.orgs, orgID)
+		for _, project := range f.projects {
+			if project.orgID == orgID {
+				delete(g.projects, project.id)
+				delete(g.roles, project.id)
+				delete(g.memberships, project.id)
+			}
+		}
+	}
+	return nil
+}
+
+func (f *FakeStore) FilterIdentitiesWithoutOrgAccess(_ context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var lost []uuid.UUID
+	for _, id := range ids {
+		if f.hasDirectOrgIdentity(orgID, id) {
+			continue
+		}
+		viaGroup := false
+		for _, g := range f.groups {
+			if _, assigned := g.idents[id]; assigned && g.orgs[orgID] {
+				viaGroup = true
+				break
+			}
+		}
+		if !viaGroup {
+			lost = append(lost, id)
+		}
+	}
+	slices.SortFunc(lost, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	return lost, nil
 }
 
 func (f *FakeStore) FindOrgGroupWithRoles(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, []string, error) {
@@ -188,6 +280,18 @@ func (f *FakeStore) InsertIdentityMember(groupID, identityID uuid.UUID) bool {
 	}
 	group.idents[identityID] = f.tick()
 	return true
+}
+
+func (f *FakeStore) DeleteIdentityMember(groupID, identityID uuid.UUID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if group := f.groups[groupID]; group != nil {
+		if _, exists := group.idents[identityID]; exists {
+			delete(group.idents, identityID)
+			return true
+		}
+	}
+	return false
 }
 
 func (f *FakeStore) ListAvailableGroups(_ context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error) {
@@ -389,8 +493,12 @@ func (f *FakeStore) projectMembership(g *fakeGroup, projectID string) *models.Pr
 	if !ok || len(g.roles[projectID]) == 0 {
 		return nil
 	}
+	id := membershipID(g.id, projectID)
+	if m := g.memberships[projectID]; m != nil {
+		id = m.ID()
+	}
 	return &models.ProjectMembership{
-		ID: membershipID(g.id, projectID), ProjectID: projectID, CreatedAt: joinedAt, UpdatedAt: joinedAt,
+		ID: id, ProjectID: projectID, CreatedAt: joinedAt, UpdatedAt: joinedAt,
 		Group: models.MembershipGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg},
 		Roles: slices.Clone(g.roles[projectID]),
 	}

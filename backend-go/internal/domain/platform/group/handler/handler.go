@@ -313,8 +313,19 @@ func (h *Handler) registerWrites(r *route.Router, tags []string) {
 	route.Register(r, route.Route[groupIDReq, deletedGroupRes]{
 		Method: http.MethodDelete, Path: "/{id}", OperationID: "deleteGroup", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: writeAuth,
-		Handler: func(context.Context, *groupIDReq) (*deletedGroupRes, error) {
-			return nil, errutil.NotImplemented("Deleting a group is not available on this server yet")
+		Handler: func(ctx context.Context, req *groupIDReq) (*deletedGroupRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			group, err := h.svc.DeleteGroup(ctx, actor, req.ID)
+			if err != nil {
+				return nil, err
+			}
+			return &deletedGroupRes{
+				ID: group.ID, OrgID: group.OwnerOrgID, Name: group.Name, Slug: group.Slug,
+				CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
+			}, nil
 		},
 	})
 	route.Register(r, route.Route[machineIdentityReq, machineIdentityWriteRes]{
@@ -334,8 +345,15 @@ func (h *Handler) registerWrites(r *route.Router, tags []string) {
 	route.Register(r, route.Route[machineIdentityReq, machineIdentityWriteRes]{
 		Method: http.MethodDelete, Path: "/{id}/machine-identities/{machineIdentityId}", OperationID: "removeMachineIdentityFromGroup", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: writeAuth,
-		Handler: func(context.Context, *machineIdentityReq) (*machineIdentityWriteRes, error) {
-			return nil, errutil.NotImplemented("Removing a machine identity from a group is not available on this server yet")
+		Handler: func(ctx context.Context, req *machineIdentityReq) (*machineIdentityWriteRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.svc.RemoveMachineIdentity(ctx, actor, req.ID, req.MachineIdentityID); err != nil {
+				return nil, err
+			}
+			return &machineIdentityWriteRes{ID: req.MachineIdentityID.String()}, nil
 		},
 	})
 }

@@ -56,9 +56,16 @@ type OrgGroup struct {
 	Name       string
 	Slug       string
 	OwnerOrgID uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 func (g OrgGroup) IsOwnedBy(orgID uuid.UUID) bool { return g.OwnerOrgID == orgID }
+
+type GroupActor struct {
+	ID       uuid.UUID
+	Identity bool
+}
 
 // MemberType tells a user member from a machine identity member in a mixed listing.
 type MemberType string

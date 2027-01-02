@@ -57,11 +57,17 @@ type ProjectsQuery struct {
 // Store is the read side of groups. Lookups return (nil, nil) when absent; every listing also
 // returns the total number of rows matching the query before paging.
 type Store interface {
+	ProjectWrites
 	// FindInOrg returns the group when the organization has a membership row for it.
 	FindInOrg(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, error)
 	FindOrgGroupWithRoles(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, []string, error)
 	HasDirectOrgIdentity(ctx context.Context, orgID, identityID uuid.UUID) (bool, error)
 	ChangesIdentityOrgAccess(ctx context.Context, groupID, identityID uuid.UUID) (bool, error)
+	ListOrgLinks(ctx context.Context, groupID, ownerOrgID uuid.UUID) ([]string, error)
+	ListGroupActors(ctx context.Context, groupID uuid.UUID) ([]models.GroupActor, error)
+	DeleteOwnedGroup(ctx context.Context, groupID, orgID uuid.UUID) (bool, error)
+	DeleteOrgGroupMemberships(ctx context.Context, groupID, orgID uuid.UUID) error
+	FilterIdentitiesWithoutOrgAccess(ctx context.Context, orgID uuid.UUID, identityIDs []uuid.UUID) ([]uuid.UUID, error)
 	ListAvailableGroups(ctx context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error)
 	ListPossibleUsers(ctx context.Context, q *UsersQuery) ([]models.PossibleUser, int, error)
 	ListPossibleMachineIdentities(ctx context.Context, q *MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error)

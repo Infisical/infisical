@@ -28,8 +28,12 @@ func (p *identityPermission) AssertGroupEdit(context.Context, *auth.Identity) er
 	return p.edit
 }
 
-func (p *identityPermission) AssertCanAddIdentity(context.Context, *auth.Identity, []string) error {
-	p.actions = append(p.actions, "add-identities")
+func (p *identityPermission) AssertIdentityBoundary(_ context.Context, _ *auth.Identity, _ []string, removing bool) error {
+	action := "add-identities"
+	if removing {
+		action = "remove-identities"
+	}
+	p.actions = append(p.actions, action)
 	return p.boundary
 }
 
@@ -37,6 +41,10 @@ type identityMembers struct{ store *grouptest.FakeStore }
 
 func (m identityMembers) AddIdentity(_ context.Context, group *models.OrgGroup, _, identityID uuid.UUID) (bool, error) {
 	return m.store.InsertIdentityMember(group.ID, identityID), nil
+}
+
+func (m identityMembers) RemoveIdentity(_ context.Context, groupID, identityID uuid.UUID) (bool, error) {
+	return m.store.DeleteIdentityMember(groupID, identityID), nil
 }
 
 type identityEffects struct {
@@ -49,7 +57,7 @@ func (e *identityEffects) BumpRevocationVersion(context.Context, uuid.UUID) erro
 	return nil
 }
 
-func (e *identityEffects) RecordIdentityAdded(context.Context, *auth.Identity, *models.OrgGroup, uuid.UUID) {
+func (e *identityEffects) RecordIdentityChange(context.Context, *auth.Identity, *models.OrgGroup, uuid.UUID, bool) {
 	e.recorded++
 }
 
@@ -58,6 +66,7 @@ func TestAddMachineIdentity(t *testing.T) {
 	denied := errutil.Forbidden("denied")
 	for _, tc := range []struct {
 		name                                    string
+		removing                                bool
 		initiallyMember, linked                 bool
 		foreignGroup, foreignIdentity, subActor bool
 		edit, boundary                          error
@@ -73,6 +82,14 @@ func TestAddMachineIdentity(t *testing.T) {
 		{name: "add rejects a linked group", linked: true, subActor: true, wantName: "ForbiddenError"},
 		{name: "add denies boundary before identity lookup", foreignIdentity: true, boundary: denied, wantName: "ForbiddenError", wantBoundary: true},
 		{name: "add missing identity", foreignIdentity: true, wantName: "NotFound", wantBoundary: true},
+		{name: "remove", removing: true, initiallyMember: true, wantBoundary: true},
+		{name: "remove with sub-org access", removing: true, initiallyMember: true, linked: true, wantBoundary: true, wantBump: 1},
+		{name: "remove non-member", removing: true, wantName: "ForbiddenError", wantBoundary: true},
+		{name: "remove denies edit before lookup", removing: true, foreignGroup: true, edit: denied, wantName: "ForbiddenError"},
+		{name: "remove missing group", removing: true, foreignGroup: true, wantName: "NotFound"},
+		{name: "remove rejects linked group", removing: true, initiallyMember: true, linked: true, subActor: true, wantName: "ForbiddenError"},
+		{name: "remove denies boundary before identity lookup", removing: true, foreignIdentity: true, boundary: denied, wantName: "ForbiddenError", wantBoundary: true},
+		{name: "remove missing identity", removing: true, foreignIdentity: true, wantName: "NotFound", wantBoundary: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := grouptest.NewFakeStore()
@@ -106,8 +123,14 @@ func TestAddMachineIdentity(t *testing.T) {
 				},
 			})
 
-			err := svc.AddMachineIdentity(ctx, actor, target, identityID)
-			wantMember := true
+			change := svc.AddMachineIdentity
+			boundaryAction := "add-identities"
+			if tc.removing {
+				change = svc.RemoveMachineIdentity
+				boundaryAction = "remove-identities"
+			}
+			err := change(ctx, actor, target, identityID)
+			wantMember := !tc.removing
 			if tc.wantName == "" {
 				if err != nil || effects.usage != 1 || effects.bump != tc.wantBump || effects.recorded != 1 {
 					t.Fatalf("identity change: err=%v, effects=%+v", err, effects)
@@ -124,7 +147,7 @@ func TestAddMachineIdentity(t *testing.T) {
 			}
 			wantActions := []string{"edit"}
 			if tc.wantBoundary {
-				wantActions = append(wantActions, "add-identities")
+				wantActions = append(wantActions, boundaryAction)
 			}
 			if !slices.Equal(permission.actions, wantActions) {
 				t.Fatalf("permission checks = %v, want %v", permission.actions, wantActions)

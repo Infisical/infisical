@@ -16,10 +16,10 @@ import (
 func (s *postgres) FindOrgGroupWithRoles(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, []string, error) {
 	// This lookup bounds a write; use the primary so a just-changed role is visible.
 	rows, err := s.conn.Reader(pgtx.Primary).Query(ctx, `
-		SELECT g.name, g.slug, g."orgId", COALESCE(r.slug, mr.role),
+		SELECT g.name, g.slug, g."orgId", g."createdAt", g."updatedAt", COALESCE(r.slug, mr.role),
 		       mr."isTemporary", mr."temporaryAccessEndTime"
 		FROM groups g JOIN memberships m ON m."actorGroupId" = g.id
-		JOIN membership_roles mr ON mr."membershipId" = m.id
+		LEFT JOIN membership_roles mr ON mr."membershipId" = m.id
 		LEFT JOIN roles r ON r.id = mr."customRoleId"
 		WHERE g.id = @groupId AND m."scopeOrgId" = @orgId AND m.scope = 'organization'
 		ORDER BY mr."createdAt", mr.id`, pgx.NamedArgs{"orgId": orgID, "groupId": groupID})
@@ -33,16 +33,16 @@ func (s *postgres) FindOrgGroupWithRoles(ctx context.Context, orgID, groupID uui
 	now := time.Now()
 	for rows.Next() {
 		var g models.OrgGroup
-		var role string
-		var temporary bool
+		var role *string
+		var temporary *bool
 		var end *time.Time
 		g.ID = groupID
-		if err := rows.Scan(&g.Name, &g.Slug, &g.OwnerOrgID, &role, &temporary, &end); err != nil {
+		if err := rows.Scan(&g.Name, &g.Slug, &g.OwnerOrgID, &g.CreatedAt, &g.UpdatedAt, &role, &temporary, &end); err != nil {
 			return nil, nil, listErr("FindOrgGroupWithRoles", err)
 		}
 		group = &g
-		if role != "no-access" && access.RestoreTemporaryAccess(temporary, end).IsActive(now) && !slices.Contains(roles, role) {
-			roles = append(roles, role)
+		if role != nil && *role != "no-access" && access.RestoreTemporaryAccess(temporary != nil && *temporary, end).IsActive(now) && !slices.Contains(roles, *role) {
+			roles = append(roles, *role)
 		}
 	}
 	if err := rows.Err(); err != nil {
