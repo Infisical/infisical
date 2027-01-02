@@ -7,7 +7,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
+	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 func must[Model any](t *testing.T) func(*Model, error) *Model {
@@ -174,6 +176,55 @@ var TLSCertFixture = Fixture[models.TLSCertAuth]{
 	},
 	Settings: func(a *models.TLSCertAuth) any { return a.Record().TLSCertSettings },
 	Base:     func(a *models.TLSCertAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
+
+// SPIFFEFixture starts as a static bundle and changes to a remote one, so both profiles' columns are covered.
+var SPIFFEFixture = Fixture[models.SPIFFEAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.SPIFFEAuth {
+		return models.NewSPIFFEAuth(identityID, NewPolicy(t), models.SPIFFESettings{
+			TrustDomain: "example.org", AllowedSPIFFEIDs: "spiffe://example.org/**", AllowedAudiences: "infisical",
+			ConfigurationType: models.SPIFFEProfileStatic, EncryptedCABundleJWKS: []byte("bundle"),
+			BundleRefreshHintSeconds: models.DefaultSPIFFEBundleRefreshHintSeconds,
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.SPIFFEAuth) {
+		domain, endpoint, hint := "prod.example.org", "https://spire.example.org/bundle", 60
+		a.Update(models.SPIFFEChanges{TrustDomain: &domain, TrustBundle: &models.SPIFFETrustBundleChange{
+			ConfigurationType: models.SPIFFEProfileHTTPSWebBundle, BundleEndpointURL: &endpoint,
+			EncryptedBundleEndpointCACert: []byte("ca"), BundleRefreshHintSeconds: &hint,
+		}}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.SPIFFEAuth) any { return a.Record().SPIFFESettings },
+	Base:     func(a *models.SPIFFEAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
+
+// RunSPIFFECachedBundleContract is the one write only the SPIFFE store has.
+func RunSPIFFECachedBundleContract(t *testing.T, s store.SPIFFEStore, newIdentity func(t *testing.T) uuid.UUID) {
+	ctx := t.Context()
+	read, err := s.Insert(ctx, SPIFFEFixture.New(t, newIdentity(t)))
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	refreshedAt := time.Now().UTC().Truncate(time.Millisecond)
+	if err := s.UpdateCachedBundle(ctx, read.ID(), []byte("fetched"), refreshedAt); err != nil {
+		t.Fatalf("UpdateCachedBundle: %v", err)
+	}
+	stored, err := s.FindByIdentityID(ctx, read.IdentityID().String(), pgtx.Primary)
+	if err != nil || stored == nil {
+		t.Fatalf("FindByIdentityID: %v, %v", stored, err)
+	}
+	rec := stored.Record()
+	if string(rec.EncryptedCachedBundleJWKS) != "fetched" || rec.CachedBundleLastRefreshedAt == nil || !rec.CachedBundleLastRefreshedAt.Equal(refreshedAt) {
+		t.Fatalf("cached bundle = %q at %v", rec.EncryptedCachedBundleJWKS, rec.CachedBundleLastRefreshedAt)
+	}
+	if string(rec.EncryptedCABundleJWKS) != "bundle" || rec.TrustDomain != "example.org" {
+		t.Fatalf("the config changed: %+v", rec.SPIFFESettings)
+	}
+	// An edit that read the config before the bundle was cached is refused rather than undoing it.
+	SPIFFEFixture.Change(t, read)
+	if _, err := s.Update(ctx, read); err == nil {
+		t.Fatal("an edit over the version before the cached bundle was saved")
+	}
 }
 
 // LDAPFixture starts without a CA certificate or allowed fields, so the nullable columns are covered.

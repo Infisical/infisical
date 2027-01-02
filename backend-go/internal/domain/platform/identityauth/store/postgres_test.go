@@ -53,6 +53,10 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("tls-cert", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewTLSCert(conn), identityauthtest.TLSCertFixture, identity)
 	})
+	t.Run("spiffe", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewSPIFFE(conn), identityauthtest.SPIFFEFixture, identity)
+		identityauthtest.RunSPIFFECachedBundleContract(t, store.NewSPIFFE(conn), identity)
+	})
 	t.Run("ldap", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewLDAP(conn), identityauthtest.LDAPFixture, identity)
 	})

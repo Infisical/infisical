@@ -241,6 +241,38 @@ func NewFakeTLSCertStore() *FakeStore[models.TLSCertAuth] {
 		})
 }
 
+var _ store.SPIFFEStore = (*FakeSPIFFEStore)(nil)
+
+// FakeSPIFFEStore adds the cached bundle write to the shared fake.
+type FakeSPIFFEStore struct {
+	*FakeStore[models.SPIFFEAuth]
+}
+
+func NewFakeSPIFFEStore() *FakeSPIFFEStore {
+	return &FakeSPIFFEStore{newFakeStore(
+		func(a *models.SPIFFEAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.SPIFFEAuth, base mi.AuthMethodRecord) *models.SPIFFEAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreSPIFFEAuth(rec)
+		})}
+}
+
+func (f *FakeSPIFFEStore) UpdateCachedBundle(_ context.Context, id uuid.UUID, encryptedBundle []byte, refreshedAt time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for identityID, stored := range f.rows {
+		rec := stored.Record()
+		if rec.ID != id {
+			continue
+		}
+		rec.EncryptedCachedBundleJWKS, rec.CachedBundleLastRefreshedAt = encryptedBundle, &refreshedAt
+		f.stamp(&rec.AuthMethodRecord, false)
+		f.rows[identityID] = models.RestoreSPIFFEAuth(rec)
+	}
+	return nil
+}
+
 var _ store.LDAPStore = (*FakeStore[models.LDAPAuth])(nil)
 
 func NewFakeLDAPStore() *FakeStore[models.LDAPAuth] {
