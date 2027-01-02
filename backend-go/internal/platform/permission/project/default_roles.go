@@ -154,6 +154,9 @@ var AdminPermissions = []gocasl.JSONRule{
 
 	// SecretApprovalRequest
 	{Action: ss(SecretApprovalRequestActionRead.Name()), Subject: ss(SubSecretApprovalRequest)},
+
+	// HsmConnectors
+	{Action: ss(HsmConnectorActionRead.Name(), HsmConnectorActionCreate.Name(), HsmConnectorActionEdit.Name(), HsmConnectorActionDelete.Name(), HsmConnectorActionTest.Name(), HsmConnectorActionAttach.Name()), Subject: ss(SubHsmConnectors)},
 }
 
 // MemberPermissions defines the permission set for the member role.
@@ -287,6 +290,9 @@ var MemberPermissions = []gocasl.JSONRule{
 
 	// ApprovalRequests
 	{Action: ss(ApprovalRequestActionCreate.Name()), Subject: ss(SubApprovalRequests)},
+
+	// HsmConnectors
+	{Action: ss(HsmConnectorActionRead.Name(), HsmConnectorActionTest.Name()), Subject: ss(SubHsmConnectors)},
 }
 
 // ViewerPermissions defines the permission set for the viewer role.

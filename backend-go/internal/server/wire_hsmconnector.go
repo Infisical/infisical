@@ -50,14 +50,6 @@ func init() {
 	})
 }
 
-// hsmConnectorSubject is the project permission subject "hsm-connectors".
-// TODO(port): permission. Move the subject and its actions into internal/platform/permission/project and add
-// the TS default role rules (admin: every action, member: read and test); until then only custom roles grant it.
-type hsmConnectorSubject struct{}
-
-func (hsmConnectorSubject) SubjectType() string { return "hsm-connectors" }
-func (hsmConnectorSubject) GetField(string) any { return nil }
-
 type hsmPermission struct{ permission *permission.Service }
 
 func (p hsmPermission) ability(ctx context.Context, actor *auth.Identity, projectID string) (*gocasl.Ability, error) {
@@ -77,8 +69,8 @@ func (p hsmPermission) AssertConnectors(ctx context.Context, actor *auth.Identit
 	if err != nil {
 		return err
 	}
-	if !gocasl.Can(ability, gocasl.DefineAction[hsmConnectorSubject](string(action)), hsmConnectorSubject{}) {
-		return errutil.Forbidden("You are not allowed to %s on hsm-connectors", action).WithName("PermissionDenied")
+	if !gocasl.Can(ability, gocasl.DefineAction[project.HsmConnectorSubject](string(action)), project.HsmConnectorSubject{}) {
+		return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubHsmConnectors).WithName("PermissionDenied")
 	}
 	return nil
 }
