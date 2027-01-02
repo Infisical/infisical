@@ -26,7 +26,9 @@ import (
 
 type readOnly struct{}
 
-func (readOnly) Can(action service.Action, _ *service.Subject) bool { return action == service.ActionRead }
+func (readOnly) Can(action service.Action, _ *service.Subject) bool {
+	return action == service.ActionRead
+}
 
 type perms struct{}
 

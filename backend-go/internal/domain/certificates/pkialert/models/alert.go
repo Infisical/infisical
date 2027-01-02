@@ -113,19 +113,21 @@ func Restore(rec Record) *Alert { return &Alert{rec: rec} }
 
 func (a *Alert) Record() Record { return a.rec }
 
-func (a *Alert) ID() uuid.UUID               { return a.rec.ID }
-func (a *Alert) ProjectID() string           { return a.rec.ProjectID }
-func (a *Alert) ApplicationID() *uuid.UUID   { return a.rec.ApplicationID }
-func (a *Alert) ApplicationName() *string    { return a.rec.ApplicationName }
-func (a *Alert) Name() string                { return a.rec.Name }
-func (a *Alert) EventType() EventType        { return a.rec.EventType }
-func (a *Alert) Filters() []FilterRule       { return a.rec.Filters }
-func (a *Alert) Channels() []Channel         { return a.rec.Channels }
-func (a *Alert) LastRun() *LastRun           { return a.rec.LastRun }
-func (a *Alert) AlertBefore() *string        { return a.rec.AlertBefore }
-func (a *Alert) Enabled() bool               { return a.rec.Enabled == nil || *a.rec.Enabled }
-func (a *Alert) HasApplication() bool        { return a.rec.ApplicationID != nil }
-func (a *Alert) BelongsTo(app uuid.UUID) bool { return a.rec.ApplicationID != nil && *a.rec.ApplicationID == app }
+func (a *Alert) ID() uuid.UUID             { return a.rec.ID }
+func (a *Alert) ProjectID() string         { return a.rec.ProjectID }
+func (a *Alert) ApplicationID() *uuid.UUID { return a.rec.ApplicationID }
+func (a *Alert) ApplicationName() *string  { return a.rec.ApplicationName }
+func (a *Alert) Name() string              { return a.rec.Name }
+func (a *Alert) EventType() EventType      { return a.rec.EventType }
+func (a *Alert) Filters() []FilterRule     { return a.rec.Filters }
+func (a *Alert) Channels() []Channel       { return a.rec.Channels }
+func (a *Alert) LastRun() *LastRun         { return a.rec.LastRun }
+func (a *Alert) AlertBefore() *string      { return a.rec.AlertBefore }
+func (a *Alert) Enabled() bool             { return a.rec.Enabled == nil || *a.rec.Enabled }
+func (a *Alert) HasApplication() bool      { return a.rec.ApplicationID != nil }
+func (a *Alert) BelongsTo(app uuid.UUID) bool {
+	return a.rec.ApplicationID != nil && *a.rec.ApplicationID == app
+}
 
 // ExcludesAlertedCertificates reports whether certificates already notified for this alert stop matching it:
 // an expiration alert fires once per certificate.
@@ -149,7 +151,9 @@ const (
 func ValidName(s string) bool { return nameRe.MatchString(s) }
 
 // ValidAlertBefore reports whether s has the "<number><d|w|m|y>" shape the API accepts.
-func ValidAlertBefore(s string) bool { return len(s) <= MaxAlertBeforeLength && alertBeforeRe.MatchString(s) }
+func ValidAlertBefore(s string) bool {
+	return len(s) <= MaxAlertBeforeLength && alertBeforeRe.MatchString(s)
+}
 
 var ErrInvalidDuration = errors.New("invalid duration")
 

@@ -354,7 +354,9 @@ func (h *Handler) register(r *route.Router, v version) {
 	route.Register(r, route.Route[testWebhookReq, testWebhookRes]{
 		Method: http.MethodPost, Path: "/test-webhook", OperationID: "testPkiAlertWebhook", Tags: tags,
 		Description: "Test a webhook configuration by sending a test payload", RateLimit: route.WriteLimit, Auth: authModes,
-		Validate: func(_ context.Context, req *testWebhookReq) error { return validateHTTPSURL(req.Body.URL, "Webhook URL must use HTTPS", "url") },
+		Validate: func(_ context.Context, req *testWebhookReq) error {
+			return validateHTTPSURL(req.Body.URL, "Webhook URL must use HTTPS", "url")
+		},
 		Handler: func(ctx context.Context, req *testWebhookReq) (*testWebhookRes, error) {
 			actor, projectID, err := h.activeProject(ctx, req.Body.ProjectID)
 			if err != nil {

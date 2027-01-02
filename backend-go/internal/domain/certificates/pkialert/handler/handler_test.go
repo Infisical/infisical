@@ -27,14 +27,18 @@ import (
 
 type allowAll struct{}
 
-func (allowAll) AssertProject(context.Context, *auth.Identity, string, service.Action) error { return nil }
+func (allowAll) AssertProject(context.Context, *auth.Identity, string, service.Action) error {
+	return nil
+}
 func (allowAll) AssertApplication(context.Context, *auth.Identity, string, uuid.UUID, service.Action) error {
 	return nil
 }
 
 type plainVault struct{}
 
-func (plainVault) Open(_ context.Context, _ string, sealed []byte) ([]byte, error) { return sealed, nil }
+func (plainVault) Open(_ context.Context, _ string, sealed []byte) ([]byte, error) {
+	return sealed, nil
+}
 
 type projects struct{}
 

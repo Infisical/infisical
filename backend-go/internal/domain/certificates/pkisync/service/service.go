@@ -65,7 +65,9 @@ func errProjectDenied(action Action) error {
 	return errutil.Forbidden("You are not allowed to %s on %s", action, permissionSubject).WithName("PermissionDenied")
 }
 
-func subjectOf(s *models.Sync) *Subject { return &Subject{Name: s.Name, SubscriberName: s.SubscriberName} }
+func subjectOf(s *models.Sync) *Subject {
+	return &Subject{Name: s.Name, SubscriberName: s.SubscriberName}
+}
 
 func (s *Service) assertApplication(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action Action) error {
 	allowed, err := s.deps.Permission.AllowedOnApplication(ctx, actor, projectID, applicationID, action)

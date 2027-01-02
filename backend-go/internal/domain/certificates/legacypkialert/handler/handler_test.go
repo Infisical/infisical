@@ -25,7 +25,9 @@ import (
 
 type allowAll struct{}
 
-func (allowAll) AssertProject(context.Context, *auth.Identity, string, service.Action) error { return nil }
+func (allowAll) AssertProject(context.Context, *auth.Identity, string, service.Action) error {
+	return nil
+}
 
 type oneCollection struct {
 	id      uuid.UUID
