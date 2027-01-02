@@ -3,13 +3,23 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
+	"net/http"
+	"time"
 
+	"github.com/google/uuid"
+
+	iacgithub "github.com/infisical/api/internal/domain/iac/iacmanagement/github"
 	iachandler "github.com/infisical/api/internal/domain/iac/iacmanagement/handler"
 	iacmodels "github.com/infisical/api/internal/domain/iac/iacmanagement/models"
 	iacservice "github.com/infisical/api/internal/domain/iac/iacmanagement/service"
 	iacstore "github.com/infisical/api/internal/domain/iac/iacmanagement/store"
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	githubprovider "github.com/infisical/api/internal/domain/platform/appconnection/providers/github"
+	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
+	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
+	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	pmservice "github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
@@ -27,14 +37,19 @@ func init() {
 	RegisterDomain(Domain{
 		Name: ProvidedIacManagement,
 		Build: func(ctx context.Context, w *Wiring) error {
+			githubClient := HostEgressPolicy(w.Infra.Config, false).HTTPClient(30 * time.Second)
+			githubClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			apps := iacGitHubApps{w: w, http: githubClient}
 			svc := iacservice.New(ctx, w.Logger, &iacservice.Deps{
 				Stores:       iacstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Tx:           pgtx.NewRunner(w.Infra.DB, iacstore.NewPostgres),
 				Permission:   iacPermission{w},
 				Gateways:     iacGateways{w: w, org: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission}},
-				Reporter:     iacRunReporter{w},
 				Ciphers:      iacCiphers{w},
-				Repositories: iacRepositoryAccess{},
+				Repositories: iacRepositoryAccess{w: w, apps: apps},
+				GitHub:       apps,
+				Executors:    iacExecutorGateways{w: w, org: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission}},
+				SiteURL:      w.Infra.Config.SiteURL,
 			})
 			Provide(w, ProvidedIacManagement, svc)
 			handler = iachandler.New(svc, w.Services.Platform.AuditLog)
@@ -46,13 +61,6 @@ func init() {
 			w.Router.Route("/api/v1/iac/webhooks", iachandler.RegisterWebhooks)
 		},
 	})
-}
-
-// TODO(port): app-connections: needs the GitHub IaC app connection client (installation token for a repository).
-type iacRepositoryAccess struct{}
-
-func (iacRepositoryAccess) AssertBranchReadable(context.Context, *auth.Identity, string, iacmodels.VcsSettings) error {
-	return errutil.NotImplemented("Connecting a repository is not available on this server yet")
 }
 
 type iacCiphers struct{ w *Wiring }
@@ -136,14 +144,112 @@ func (g iacGateways) AssertPoolAttachable(ctx context.Context, actor *auth.Ident
 	return Resolve[*gatewayservice.AttachService](g.w, GatewayAttachServiceName).ResolveAttachableGatewayFromPool(ctx, actor, poolID, orgID)
 }
 
-// TODO(port): iac - commit statuses and pull request comments on GitHub (reportRun in iac-integrations-service.ts)
-// are not ported. TS logs and swallows a failed report, so a run that is not reported ends the same way for the caller.
-type iacRunReporter struct{ w *Wiring }
+type iacGitHubApps struct {
+	w    *Wiring
+	http *http.Client
+}
 
-func (r iacRunReporter) ReportRun(ctx context.Context, run *iacmodels.Run) {
-	record := run.Record()
-	if record.Trigger == iacmodels.RunTriggerManual {
-		return
+func (a iacGitHubApps) reveal(ctx context.Context, appConnectionID string, from pgtx.ReadFrom) (*appconnmodels.Revealed, error) {
+	id, err := uuid.Parse(appConnectionID)
+	if err != nil {
+		return nil, nil //nolint:nilnil // a malformed id names no connection
 	}
-	r.w.Logger.WarnContext(ctx, "iac: could not report the run to the repository: GitHub reporting is not ported", slog.String("runId", record.ID))
+	revealed, err := Resolve[*appconnservice.Service](a.w, AppConnections).Reveal(ctx, id, from)
+	if err != nil || revealed == nil || revealed.App != appconnmodels.ProviderGitHubIac {
+		return nil, err
+	}
+	return revealed, nil
+}
+
+func (a iacGitHubApps) Client(ctx context.Context, appConnectionID string) (iacservice.RepositoryClient, string, error) {
+	revealed, err := a.reveal(ctx, appConnectionID, pgtx.Replica)
+	if err != nil || revealed == nil {
+		return nil, "", err
+	}
+	return a.clientFor(revealed), revealed.OrgID.String(), nil
+}
+
+func (a iacGitHubApps) clientFor(revealed *appconnmodels.Revealed) *iacgithub.Client {
+	return iacgithub.New(a.http, &iacInstallationTokens{w: a.w, revealed: revealed})
+}
+
+func (a iacGitHubApps) InstallationID(ctx context.Context, appConnectionID string, fromPrimary bool) (string, error) {
+	from := pgtx.Replica
+	if fromPrimary {
+		from = pgtx.Primary
+	}
+	revealed, err := a.reveal(ctx, appConnectionID, from)
+	if err != nil || revealed == nil {
+		return "", err
+	}
+	return revealed.Credentials.String("installationId"), nil
+}
+
+func (a iacGitHubApps) WebhookSecret(ctx context.Context) (string, error) {
+	env, err := Resolve[*instanceconfigservice.Service](a.w, InstanceConfigServiceName).GetOverridableEnv(ctx)
+	if err != nil {
+		return "", err
+	}
+	return env.Get("INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET"), nil
+}
+
+// iacInstallationTokens issues the connection's installation token through the app connection's GitHub session.
+type iacInstallationTokens struct {
+	w        *Wiring
+	revealed *appconnmodels.Revealed
+}
+
+func (t *iacInstallationTokens) RepositoryToken(ctx context.Context, _ string) (string, error) {
+	providers := Resolve[*appconnregistry.Deps](t.w, AppConnectionProviders)
+	_, token, err := githubprovider.AppSession(ctx, providers, appconnmodels.ProviderGitHubIac, t.revealed)
+	return token, err
+}
+
+// iacRepositoryAccess checks, before the settings are saved, that the app connection may be used in the project and
+// that its installation can read the branch.
+type iacRepositoryAccess struct {
+	w    *Wiring
+	apps iacGitHubApps
+}
+
+func (r iacRepositoryAccess) AssertBranchReadable(ctx context.Context, actor *auth.Identity, projectID string, settings iacmodels.VcsSettings) error {
+	id, err := uuid.Parse(settings.AppConnectionID)
+	if err != nil {
+		return errutil.NotFound("App Connection with ID %s not found", settings.AppConnectionID)
+	}
+	revealed, err := Resolve[*appconnservice.Service](r.w, AppConnections).ConnectForProject(ctx, actor, id, projectID, appconnmodels.ProviderGitHubIac)
+	if err != nil {
+		return err
+	}
+	_, err = r.apps.clientFor(revealed).BranchHead(ctx, settings.Repository, settings.Branch)
+	return err
+}
+
+type iacExecutorGateways struct {
+	w   *Wiring
+	org identityAuthTemplatePermissions
+}
+
+func (g iacExecutorGateways) AssertCanRunGateways(ctx context.Context, actor *auth.Identity) error {
+	return g.org.assert(ctx, actor, actor.OrgID.String(), orgSubjectGateway, "create-gateways")
+}
+
+func (g iacExecutorGateways) GatewayIDOf(ctx context.Context, actor *auth.Identity) (string, error) {
+	gateways := Resolve[*gatewayservice.ReadService](g.w, gatewayReadServiceName)
+	var gateway *gatewaymodels.Gateway
+	var err error
+	switch actor.Actor {
+	case auth.ActorTypeGateway:
+		gateway, err = gateways.FindGateway(ctx, actor.ActorID.String(), actor.OrgID.String())
+	case auth.ActorTypeIdentity:
+		gateway, err = gateways.FindGatewayByIdentity(ctx, actor.ActorID.String(), actor.OrgID.String())
+	}
+	if err != nil || gateway == nil {
+		return "", err
+	}
+	return gateway.Record().ID, nil
+}
+
+func (g iacExecutorGateways) PoolIDsForGateway(ctx context.Context, gatewayID string) ([]string, error) {
+	return Resolve[*gatewayservice.ReadService](g.w, gatewayReadServiceName).ListPoolIDsForGateway(ctx, gatewayID)
 }

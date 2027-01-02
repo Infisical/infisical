@@ -46,6 +46,10 @@ const AppConnections = "platform/appconnection"
 
 const GitHubAppCredentials = "platform/githubappcredentials"
 
+// AppConnectionProviders is the name other domains resolve the provider dependencies by, to open a provider session
+// with a revealed connection: Resolve[*appconnregistry.Deps](w, AppConnectionProviders).
+const AppConnectionProviders = "platform/appconnectionproviders"
+
 func init() {
 	var handler *appconnhandler.Handler
 	var gitHubHandler *appconnhandler.GitHubAppsHandler
@@ -114,6 +118,7 @@ func init() {
 			})
 			Provide(w, AppConnections, svc)
 			Provide(w, GitHubAppCredentials, gitHubCreds)
+			Provide(w, AppConnectionProviders, providers)
 			gitHubApps := appconnservice.NewGitHubAppsService(w.Logger, &appconnservice.GitHubAppsDeps{
 				Permission: appPermission, Plan: plan, Cipher: cipher, Gateways: appConnectionGateways{w},
 				Stores: appconnservice.GitHubAppStores{Apps: appStore, Counts: connectionStore},
