@@ -8,6 +8,7 @@ import (
 	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
+	mistore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	orgmodels "github.com/infisical/api/internal/domain/platform/organizations/models"
 	organizationsservice "github.com/infisical/api/internal/domain/platform/organizations/service"
 	serveradminhandler "github.com/infisical/api/internal/domain/platform/serveradmin/handler"
@@ -55,9 +56,14 @@ func init() {
 				Teams:    Resolve[*workflowintegrationservice.MicrosoftTeams](w, MicrosoftTeamsIntegrationServiceName),
 			})
 			configHandler := serveradminhandler.NewConfigUpdate(config)
+			identitiesHandler := serveradminhandler.NewIdentities(serveradminservice.NewIdentities(
+				miservice.NewDirectory(mistore.NewIdentityPostgres(pgtx.PoolConn(w.Infra.DB))),
+				Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
+			))
 			w.Router.Route("/api/v1/admin", func(r *route.Router) {
 				handler.Register(r)
 				configHandler.Register(r)
+				identitiesHandler.Register(r)
 			})
 		},
 	})
