@@ -149,6 +149,12 @@ func (s *Service) Import(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	}
 	var saved *models.CA
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		if parentCaID != nil {
+			id := ca.ID()
+			if err := assertCrossSignedAllowSubCa(ctx, st, *parentCaID, &id, s.deps.Now()); err != nil {
+				return err
+			}
+		}
 		row, err := st.CAs.CreateCert(ctx, &models.Cert{
 			CaID: ca.ID(), EncryptedCertificate: sealed.EncryptedCertificate, EncryptedCertificateChain: sealed.EncryptedChain,
 			Version: version, CaSecretID: secret.ID,

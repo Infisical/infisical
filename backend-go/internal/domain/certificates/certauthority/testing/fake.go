@@ -3,6 +3,7 @@ package certauthoritytest
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -337,10 +338,85 @@ func (f *FakeStore) SaveCrossSigned(_ context.Context, c *models.CrossSignedCert
 	return &out, nil
 }
 
-func (f *FakeStore) DeleteCrossSigned(_ context.Context, caID uuid.UUID) (bool, error) {
+func (f *FakeStore) DeleteCrossSigned(_ context.Context, caID uuid.UUID) (*models.CrossSignedCert, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	_, ok := f.crossSigned[caID]
+	c, ok := f.crossSigned[caID]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row, see store.Store
+	}
 	delete(f.crossSigned, caID)
-	return ok, nil
+	return &c, nil
+}
+
+// hierarchy is the CA and its ancestors with their depth above caID; the caller holds f.mu.
+func (f *FakeStore) hierarchy(caID uuid.UUID) map[uuid.UUID]int {
+	out := map[uuid.UUID]int{}
+	id := caID
+	for depth := 0; depth <= store.MaxCaHierarchyDepth; depth++ {
+		r, ok := f.cas[id]
+		if !ok || r.Internal == nil {
+			break
+		}
+		out[id] = depth
+		if r.Internal.ParentCaID == nil {
+			break
+		}
+		id = *r.Internal.ParentCaID
+	}
+	return out
+}
+
+func (f *FakeStore) FindValidCrossSignedInHierarchy(_ context.Context, caID uuid.UUID, fingerprints []string, now time.Time) ([]*models.CrossSignedCert, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*models.CrossSignedCert
+	for id := range f.hierarchy(caID) {
+		c, ok := f.crossSigned[id]
+		if !ok || !c.NotAfter.After(now) || c.NotBefore.After(now) || !slices.Contains(fingerprints, c.PublicKeyFingerprint) {
+			continue
+		}
+		out = append(out, &c)
+	}
+	return out, nil
+}
+
+func (f *FakeStore) LockHierarchyAndFindUnexpiredCrossSigned(_ context.Context, caID uuid.UUID, now time.Time) ([]models.CrossSignedInHierarchy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.CrossSignedInHierarchy
+	for id, depth := range f.hierarchy(caID) {
+		c, ok := f.crossSigned[id]
+		if !ok || !c.NotAfter.After(now) {
+			continue
+		}
+		out = append(out, models.CrossSignedInHierarchy{Cert: c, Depth: depth, CaName: f.cas[id].Name})
+	}
+	return out, nil
+}
+
+func (f *FakeStore) LockCA(context.Context, uuid.UUID) error { return nil }
+
+func (f *FakeStore) FindMaxSubCaDepth(_ context.Context, _ pgtx.ReadFrom, caID uuid.UUID) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	maxDepth := 0
+	for id, r := range f.cas {
+		if r.Internal == nil || id == caID {
+			continue
+		}
+		depth := 0
+		for cur := r.Internal.ParentCaID; cur != nil && depth < store.MaxCaHierarchyDepth; depth++ {
+			if *cur == caID {
+				maxDepth = max(maxDepth, depth+1)
+				break
+			}
+			parent, ok := f.cas[*cur]
+			if !ok || parent.Internal == nil {
+				break
+			}
+			cur = parent.Internal.ParentCaID
+		}
+	}
+	return maxDepth, nil
 }

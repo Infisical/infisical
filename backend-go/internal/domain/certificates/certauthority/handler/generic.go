@@ -359,11 +359,10 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 		},
 	})
 
+	h.registerCrossSigned(r, authed, tags)
+
 	for _, u := range []struct{ method, path, op, what string }{
 		{http.MethodPost, "/{caId}/certificate", "generateCaCertificate", "Generating a CA certificate"},
-		{http.MethodPut, "/{caId}/cross-signed-certificate", "importCaCrossSignedCertificate", "Importing a cross-signed CA certificate"},
-		{http.MethodGet, "/{caId}/cross-signed-certificate", "getCaCrossSignedCertificate", "Reading a cross-signed CA certificate"},
-		{http.MethodDelete, "/{caId}/cross-signed-certificate", "deleteCaCrossSignedCertificate", "Deleting a cross-signed CA certificate"},
 		{http.MethodPost, "/{caId}/install-certificate-venafi", "installCaCertificateVenafi", "Installing a Venafi-signed CA certificate"},
 		{http.MethodPost, "/{caId}/install-certificate-adcs", "installCaCertificateAdcs", "Installing an ADCS-signed CA certificate"},
 		{http.MethodPost, "/{caId}/install-certificate-microsoft-adcs", "installCaCertificateAdcsNative", "Installing a Microsoft ADCS-signed CA certificate"},

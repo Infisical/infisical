@@ -35,6 +35,21 @@ func NewInternalCA(t *testing.T, projectID, name string) *models.CA {
 	return ca
 }
 
+func newChildCA(t *testing.T, projectID, name string, parentID uuid.UUID) *models.CA {
+	t.Helper()
+	ca, err := models.NewInternal(models.NewInternalInput{
+		ProjectID: projectID, Name: name,
+		Internal: models.Internal{
+			Type: models.InternalIntermediate, ParentCaID: &parentID, FriendlyName: "CN=" + name, CommonName: name, DN: "CN=" + name,
+			KeyAlgorithm: "EC_prime256v1", CrlValidityDays: models.DefaultCrlValidityDays,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ca
+}
+
 // RunStoreContract checks behavior every store.Store implementation must share.
 func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T) Fixture) {
 	ctx := context.Background()
@@ -187,11 +202,63 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		if err != nil || second.ID != first.ID || second.Issuer != "CN=y" {
 			t.Fatalf("SaveCrossSigned replace = %+v, %v", second, err)
 		}
-		if ok, err := s.DeleteCrossSigned(ctx, ca.ID()); err != nil || !ok {
-			t.Fatalf("DeleteCrossSigned = %v, %v", ok, err)
+		if deleted, err := s.DeleteCrossSigned(ctx, ca.ID()); err != nil || deleted == nil || deleted.SerialNumber != "02" {
+			t.Fatalf("DeleteCrossSigned = %+v, %v", deleted, err)
 		}
-		if ok, _ := s.DeleteCrossSigned(ctx, ca.ID()); ok {
+		if deleted, _ := s.DeleteCrossSigned(ctx, ca.ID()); deleted != nil {
 			t.Fatal("second delete should report nothing deleted")
+		}
+	})
+
+	t.Run("cross-signed certificates up the CA hierarchy", func(t *testing.T) {
+		fx := newFixture(t)
+		root, _ := s.Create(ctx, NewInternalCA(t, fx.ProjectID, "h-root"))
+		mid, _ := s.Create(ctx, newChildCA(t, fx.ProjectID, "h-mid", root.ID()))
+		leaf, _ := s.Create(ctx, newChildCA(t, fx.ProjectID, "h-leaf", mid.ID()))
+		other, _ := s.Create(ctx, NewInternalCA(t, fx.ProjectID, "h-other"))
+		now := time.Now().UTC().Truncate(time.Second)
+		pathLen := 1
+		save := func(caID uuid.UUID, fp string, nb, na time.Time, pl *int) {
+			if _, err := s.SaveCrossSigned(ctx, &models.CrossSignedCert{CaID: caID, EncryptedCertificate: []byte("c"), EncryptedCertificateChain: []byte{}, Issuer: "CN=old", SerialNumber: "0a", PublicKeyFingerprint: fp, NotBefore: nb, NotAfter: na, MaxPathLength: pl}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save(root.ID(), "fp-root", now.Add(-time.Hour), now.Add(time.Hour), &pathLen)
+		save(mid.ID(), "fp-mid", now.Add(time.Hour), now.Add(2*time.Hour), nil)
+		save(other.ID(), "fp-other", now.Add(-time.Hour), now.Add(time.Hour), nil)
+
+		valid, err := s.FindValidCrossSignedInHierarchy(ctx, leaf.ID(), []string{"fp-root", "fp-mid", "fp-other"}, now)
+		if err != nil || len(valid) != 1 || valid[0].CaID != root.ID() {
+			t.Fatalf("FindValidCrossSignedInHierarchy = %+v, %v", valid, err)
+		}
+		if none, _ := s.FindValidCrossSignedInHierarchy(ctx, leaf.ID(), []string{"fp-unknown"}, now); len(none) != 0 {
+			t.Fatalf("unmatched fingerprints found %+v", none)
+		}
+		unexpired, err := s.LockHierarchyAndFindUnexpiredCrossSigned(ctx, leaf.ID(), now)
+		if err != nil || len(unexpired) != 2 {
+			t.Fatalf("LockHierarchyAndFindUnexpiredCrossSigned = %+v, %v", unexpired, err)
+		}
+		for _, u := range unexpired {
+			switch u.Cert.CaID {
+			case root.ID():
+				if u.Depth != 2 || u.CaName != "h-root" || u.Cert.MaxPathLength == nil || *u.Cert.MaxPathLength != 1 {
+					t.Fatalf("root entry %+v", u)
+				}
+			case mid.ID():
+				if u.Depth != 1 || u.CaName != "h-mid" {
+					t.Fatalf("mid entry %+v", u)
+				}
+			default:
+				t.Fatalf("unexpected entry %+v", u)
+			}
+		}
+		for caID, want := range map[uuid.UUID]int{root.ID(): 2, mid.ID(): 1, leaf.ID(): 0} {
+			if got, err := s.FindMaxSubCaDepth(ctx, pgtx.Primary, caID); err != nil || got != want {
+				t.Fatalf("FindMaxSubCaDepth(%s) = %d, %v; want %d", caID, got, err, want)
+			}
+		}
+		if err := s.LockCA(ctx, leaf.ID()); err != nil {
+			t.Fatal(err)
 		}
 	})
 

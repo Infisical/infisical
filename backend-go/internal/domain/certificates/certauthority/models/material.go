@@ -61,3 +61,11 @@ type CrossSignedCert struct {
 	CreatedAt                 time.Time
 	UpdatedAt                 time.Time
 }
+
+// CrossSignedInHierarchy is a cross-signed certificate of a CA at Depth levels above the CA a query
+// started from (0 for that CA itself).
+type CrossSignedInHierarchy struct {
+	Cert   CrossSignedCert
+	Depth  int
+	CaName string
+}

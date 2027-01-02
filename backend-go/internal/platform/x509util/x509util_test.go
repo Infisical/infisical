@@ -1,6 +1,9 @@
 package x509util
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -191,5 +194,29 @@ func TestReadClientCertificateHeader(t *testing.T) {
 	h.Set("X-Client-Cert", ":not base64!:")
 	if got, _ := ReadClientCertificateHeader(h, "X-Client-Cert", ""); got != ":not base64!:" {
 		t.Fatalf("malformed value should be returned unchanged, got %q", got)
+	}
+}
+
+func TestParseCertificatePEMCheckedNamesSignatureAlgorithmMismatch(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "tampered"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseCertificatePEMChecked(CertificatePEM(der)); err != nil {
+		t.Fatalf("untouched certificate: %v", err)
+	}
+	sha256OID := []byte{0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02}
+	sha384OID := []byte{0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03}
+	last := bytes.LastIndex(der, sha256OID)
+	tampered := append(append(append([]byte{}, der[:last]...), sha384OID...), der[last+len(sha256OID):]...)
+	_, err = ParseCertificatePEMChecked(CertificatePEM(tampered))
+	var mismatch *SignatureAlgorithmMismatchError
+	if !errors.As(err, &mismatch) || mismatch.Subject != "CN=tampered" {
+		t.Fatalf("tampered certificate: %v", err)
 	}
 }

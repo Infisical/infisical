@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -55,5 +56,19 @@ type Store interface {
 	FindCrossSigned(ctx context.Context, caID uuid.UUID) (*models.CrossSignedCert, error)
 	// SaveCrossSigned creates or replaces the CA's one cross-signed certificate.
 	SaveCrossSigned(ctx context.Context, cert *models.CrossSignedCert) (*models.CrossSignedCert, error)
-	DeleteCrossSigned(ctx context.Context, caID uuid.UUID) (bool, error)
+	// DeleteCrossSigned deletes the CA's cross-signed certificate and returns it, nil when there was none.
+	DeleteCrossSigned(ctx context.Context, caID uuid.UUID) (*models.CrossSignedCert, error)
+	// FindValidCrossSignedInHierarchy lists the cross-signed certificates of the CA and its ancestors
+	// that are valid at now and whose key has one of fingerprints.
+	FindValidCrossSignedInHierarchy(ctx context.Context, caID uuid.UUID, fingerprints []string, now time.Time) ([]*models.CrossSignedCert, error)
+	// LockHierarchyAndFindUnexpiredCrossSigned locks the CA and its ancestors until the transaction ends
+	// and lists their cross-signed certificates that have not expired at now.
+	LockHierarchyAndFindUnexpiredCrossSigned(ctx context.Context, caID uuid.UUID, now time.Time) ([]models.CrossSignedInHierarchy, error)
+	// LockCA locks the CA row until the transaction ends.
+	LockCA(ctx context.Context, caID uuid.UUID) error
+	// FindMaxSubCaDepth is how many CA levels sit below the CA, 0 when it has no sub-CA.
+	FindMaxSubCaDepth(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (int, error)
 }
+
+// MaxCaHierarchyDepth bounds the recursive walks over the CA tree.
+const MaxCaHierarchyDepth = 32

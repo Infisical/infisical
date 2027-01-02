@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -147,11 +148,92 @@ func (s *postgres) SaveCrossSigned(ctx context.Context, c *models.CrossSignedCer
 	return collectOne[models.CrossSignedCert](rows, err, "certauthority.SaveCrossSigned")
 }
 
-func (s *postgres) DeleteCrossSigned(ctx context.Context, caID uuid.UUID) (bool, error) {
-	tag, err := s.conn.Writer().Exec(ctx, `DELETE FROM certificate_authority_cross_signed_certs WHERE "caId" = @caId`,
+func (s *postgres) DeleteCrossSigned(ctx context.Context, caID uuid.UUID) (*models.CrossSignedCert, error) {
+	rows, err := s.conn.Writer().Query(ctx,
+		`DELETE FROM certificate_authority_cross_signed_certs WHERE "caId" = @caId RETURNING `+crossSignedColumns,
 		pgx.NamedArgs{"caId": caID})
+	return collectOne[models.CrossSignedCert](rows, err, "certauthority.DeleteCrossSigned")
+}
+
+const caHierarchyCTE = `WITH RECURSIVE ca_hierarchy AS (
+		SELECT "caId", "parentCaId", 0 AS depth FROM internal_certificate_authorities WHERE "caId" = @caId
+		UNION
+		SELECT ica."caId", ica."parentCaId", ca_hierarchy.depth + 1
+		FROM internal_certificate_authorities ica JOIN ca_hierarchy ON ca_hierarchy."parentCaId" = ica."caId"
+		WHERE ca_hierarchy.depth < @maxDepth
+	)`
+
+const crossSignedColumnsQualified = `c.id, c."caId", c."encryptedCertificate", c."encryptedCertificateChain", c.issuer,
+	c."serialNumber", c."publicKeyFingerprint", c."notBefore", c."notAfter", c."maxPathLength", c."createdAt", c."updatedAt"`
+
+func (s *postgres) FindValidCrossSignedInHierarchy(ctx context.Context, caID uuid.UUID, fingerprints []string, now time.Time) ([]*models.CrossSignedCert, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, caHierarchyCTE+`
+		SELECT `+crossSignedColumnsQualified+`
+		FROM certificate_authority_cross_signed_certs c JOIN ca_hierarchy ON ca_hierarchy."caId" = c."caId"
+		WHERE c."notAfter" > @now AND c."notBefore" <= @now AND c."publicKeyFingerprint" = ANY(@fingerprints)`,
+		pgx.NamedArgs{"caId": caID, "maxDepth": MaxCaHierarchyDepth, "now": now, "fingerprints": fingerprints})
 	if err != nil {
-		return false, dbErr("certauthority.DeleteCrossSigned", err)
+		return nil, dbErr("certauthority.FindValidCrossSignedInHierarchy", err)
 	}
-	return tag.RowsAffected() > 0, nil
+	out, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByNameLax[models.CrossSignedCert])
+	if err != nil {
+		return nil, dbErr("certauthority.FindValidCrossSignedInHierarchy", err)
+	}
+	return out, nil
+}
+
+func (s *postgres) LockHierarchyAndFindUnexpiredCrossSigned(ctx context.Context, caID uuid.UUID, now time.Time) ([]models.CrossSignedInHierarchy, error) {
+	w := s.conn.Writer()
+	args := pgx.NamedArgs{"caId": caID, "maxDepth": MaxCaHierarchyDepth, "now": now}
+	if _, err := w.Exec(ctx, caHierarchyCTE+`
+		SELECT id FROM certificate_authorities WHERE id IN (SELECT "caId" FROM ca_hierarchy) ORDER BY id FOR UPDATE`, args); err != nil {
+		return nil, dbErr("certauthority.LockHierarchyAndFindUnexpiredCrossSigned", err)
+	}
+	rows, err := w.Query(ctx, caHierarchyCTE+`
+		SELECT `+crossSignedColumnsQualified+`, ca_hierarchy.depth, ca.name AS "caName"
+		FROM certificate_authority_cross_signed_certs c
+		JOIN ca_hierarchy ON ca_hierarchy."caId" = c."caId"
+		JOIN certificate_authorities ca ON ca.id = c."caId"
+		WHERE c."notAfter" > @now`, args)
+	if err != nil {
+		return nil, dbErr("certauthority.LockHierarchyAndFindUnexpiredCrossSigned", err)
+	}
+	type row struct {
+		models.CrossSignedCert
+		Depth  int    `db:"depth"`
+		CaName string `db:"caName"`
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByNameLax[row])
+	if err != nil {
+		return nil, dbErr("certauthority.LockHierarchyAndFindUnexpiredCrossSigned", err)
+	}
+	out := make([]models.CrossSignedInHierarchy, len(found))
+	for i, r := range found {
+		out[i] = models.CrossSignedInHierarchy{Cert: r.CrossSignedCert, Depth: r.Depth, CaName: r.CaName}
+	}
+	return out, nil
+}
+
+func (s *postgres) LockCA(ctx context.Context, caID uuid.UUID) error {
+	if _, err := s.conn.Writer().Exec(ctx, `SELECT id FROM certificate_authorities WHERE id = @id FOR UPDATE`, pgx.NamedArgs{"id": caID}); err != nil {
+		return dbErr("certauthority.LockCA", err)
+	}
+	return nil
+}
+
+func (s *postgres) FindMaxSubCaDepth(ctx context.Context, from pgtx.ReadFrom, caID uuid.UUID) (int, error) {
+	var depth int
+	err := s.conn.Reader(from).QueryRow(ctx, `
+		WITH RECURSIVE sub_cas AS (
+			SELECT "caId", 1 AS depth FROM internal_certificate_authorities WHERE "parentCaId" = @caId
+			UNION
+			SELECT ica."caId", sub_cas.depth + 1
+			FROM internal_certificate_authorities ica JOIN sub_cas ON sub_cas."caId" = ica."parentCaId"
+			WHERE sub_cas.depth < @maxDepth
+		)
+		SELECT COALESCE(MAX(depth), 0) FROM sub_cas`, pgx.NamedArgs{"caId": caID, "maxDepth": MaxCaHierarchyDepth}).Scan(&depth)
+	if err != nil {
+		return 0, dbErr("certauthority.FindMaxSubCaDepth", err)
+	}
+	return depth, nil
 }
