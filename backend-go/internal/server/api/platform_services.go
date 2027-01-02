@@ -11,7 +11,6 @@ import (
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/server/api/shared"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/services/project"
 )
@@ -24,7 +23,6 @@ type PlatformServices struct {
 	License          *license.Service
 	Project          *project.Service
 	AuditLog         *auditlog.Service
-	AssumePrivilege  *assumeprivilege.Service
 	RateLimit        *ratelimit.Service
 }
 
@@ -53,12 +51,7 @@ func newPlatformServices(ctx context.Context, infra *Infra) (*PlatformServices, 
 
 	projectSvc := project.NewService(ctx, infra.Logger, &project.Deps{DB: infra.DB})
 
-	assumePrivilegeSvc := assumeprivilege.NewService(ctx, infra.Logger, &assumeprivilege.Deps{
-		AuthSecret:        infra.Config.AuthSecret,
-		PermissionService: permissionSvc,
-	})
-
-	apiAuthenticator := apiauth.NewApiAuthenticator(infra.Logger, infra.DB, infra.Config.AuthSecret, infra.KeyStore, assumePrivilegeSvc, shared.NewErrorHandler(infra.Logger))
+	apiAuthenticator := apiauth.NewApiAuthenticator(infra.Logger, infra.DB, infra.Config.AuthSecret, infra.KeyStore, nil, shared.NewErrorHandler(infra.Logger))
 
 	auditLogSvc := auditlog.NewService(ctx, infra.Logger, &auditlog.Deps{
 		Queue:  infra.Queue,
@@ -88,7 +81,6 @@ func newPlatformServices(ctx context.Context, infra *Infra) (*PlatformServices, 
 		License:          infra.License,
 		Project:          projectSvc,
 		AuditLog:         auditLogSvc,
-		AssumePrivilege:  assumePrivilegeSvc,
 		RateLimit:        rateLimitSvc,
 	}
 

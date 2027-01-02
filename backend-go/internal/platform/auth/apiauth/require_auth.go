@@ -9,7 +9,6 @@ import (
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 )
 
 // AuthMode identifies which authentication mechanisms are allowed for a route.
@@ -182,12 +181,7 @@ func injectAssumePrivilege(ctx context.Context, w http.ResponseWriter, r *http.R
 		return ctx
 	}
 
-	details, err := verifier.VerifyAssumePrivilegeToken(ctx, &assumeprivilege.VerifyTokenOpts{
-		Token:          cookie.Value,
-		TokenVersionID: identity.TokenVersionID,
-		AuthMethod:     identity.AuthMethod,
-		OrgID:          identity.OrgID,
-	})
+	details, err := verifier.VerifyAssumePrivilegeToken(ctx, cookie.Value, identity.TokenVersionID, identity.AuthMethod, identity.OrgID)
 	if err != nil {
 		clearAssumePrivilegeCookie(w)
 		return ctx

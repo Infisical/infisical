@@ -19,7 +19,6 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/api/internal/services/assumeprivilege"
 )
 
 // maxMachineIdentityTokenAge is the maximum TTL in seconds for identity access tokens.
@@ -29,7 +28,7 @@ const maxMachineIdentityTokenAge = 86400 * 30 // 30 days
 // AssumePrivilegeVerifier is the interface for verifying assume privilege tokens.
 // Implemented by assumeprivilege.Service.
 type AssumePrivilegeVerifier interface {
-	VerifyAssumePrivilegeToken(ctx context.Context, opts *assumeprivilege.VerifyTokenOpts) (*auth.AssumedPrivilegeDetails, error)
+	VerifyAssumePrivilegeToken(ctx context.Context, token string, tokenVersionID uuid.UUID, authMethod auth.ActorAuthMethod, orgID uuid.UUID) (*auth.AssumedPrivilegeDetails, error)
 }
 
 // ErrorHandler handles HTTP error responses with proper logging.
@@ -62,6 +61,12 @@ func NewApiAuthenticator(logger *slog.Logger, db pg.DB, authSecret string, keySt
 		resourceTokens:      NewPostgresResourceTokenStore(db),
 		invalidSignatureMsg: InvalidSignatureMessage(false, ""),
 	}
+}
+
+// SetAssumePrivilegeVerifier installs the verifier once its domain is built;
+// until then assume-privilege cookies are ignored.
+func (a *ApiAuthenticator) SetAssumePrivilegeVerifier(verifier AssumePrivilegeVerifier) {
+	a.assumePrivilege = verifier
 }
 
 // AssumePrivilege returns the assume privilege verifier.

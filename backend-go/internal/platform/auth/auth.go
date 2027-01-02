@@ -225,6 +225,8 @@ type AssumedPrivilegeDetails struct {
 	RequesterID    uuid.UUID
 	ActorType      ActorType
 	ActorID        uuid.UUID
+	// ActorName is the assumed user's username or the assumed identity's name.
+	ActorName string
 }
 
 type assumedPrivilegeKey struct{}

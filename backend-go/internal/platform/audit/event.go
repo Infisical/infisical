@@ -102,6 +102,18 @@ func (e *Event) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		e.Metadata = m
+	case EventTypeProjectAssumePrivilegeSessionStart:
+		var m ProjectAssumePrivilegeSessionStartEventMetadata
+		if err := json.Unmarshal(raw.Metadata, &m); err != nil {
+			return err
+		}
+		e.Metadata = m
+	case EventTypeProjectAssumePrivilegeSessionEnd:
+		var m ProjectAssumePrivilegeSessionEndEventMetadata
+		if err := json.Unmarshal(raw.Metadata, &m); err != nil {
+			return err
+		}
+		e.Metadata = m
 	default:
 		return fmt.Errorf("unknown event type: %s", raw.Type)
 	}
