@@ -47,6 +47,11 @@ type eventPayload struct {
 	TargetIDs    []string `json:"targetIds"`
 }
 
+func ValidateEventData(data json.RawMessage) error {
+	_, err := parseEvent(data)
+	return err
+}
+
 func parseEvent(data json.RawMessage) (eventPayload, error) {
 	var p eventPayload
 	if err := json.Unmarshal(data, &p); err != nil {

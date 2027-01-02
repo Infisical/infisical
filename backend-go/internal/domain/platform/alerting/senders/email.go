@@ -13,7 +13,13 @@ import (
 type Mailer interface {
 	SendAlertMail(context.Context, []string, string, string) ([]string, error)
 }
-type emailSender struct{ mailer Mailer }
+type NotificationMailer interface {
+	SendAlertNotification(context.Context, []string, string, service.Payload) ([]string, error)
+}
+type emailSender struct {
+	mailer        Mailer
+	notifications NotificationMailer
+}
 
 var emailTemplate = template.Must(template.New("alert").Parse(`<!doctype html><html><body>
 <h1>Infisical {{.ResourceKind}} {{.EventLabel}} Alert</h1><p>{{.Summary}}</p>
@@ -43,22 +49,29 @@ func (s emailSender) Send(ctx context.Context, in service.SendInput) (service.Se
 	if len(in.Recipients) == 0 {
 		return service.SendResult{Error: "No recipient for email channel"}, nil
 	}
-	if s.mailer == nil {
+	if s.mailer == nil && s.notifications == nil {
 		return service.SendResult{}, errutil.NotImplemented("Alert email delivery is not available")
 	}
 	p := in.Payload
-	if len(p.Items) > 50 {
-		p.Items = p.Items[:50]
-	}
-	var html bytes.Buffer
-	if err := emailTemplate.Execute(&html, p); err != nil {
-		return service.SendResult{}, err
-	}
 	addresses := make([]string, 0, len(in.Recipients))
 	for _, recipient := range in.Recipients {
 		addresses = append(addresses, recipient.Email)
 	}
-	rejected, err := s.mailer.SendAlertMail(ctx, addresses, "Infisical "+p.ResourceKind+" "+p.EventLabel+" Alert", html.String())
+	subject := "Infisical " + p.ResourceKind + " " + p.EventLabel + " Alert"
+	var rejected []string
+	var err error
+	if s.notifications != nil {
+		rejected, err = s.notifications.SendAlertNotification(ctx, addresses, subject, p)
+	} else {
+		if len(p.Items) > 50 {
+			p.Items = p.Items[:50]
+		}
+		var html bytes.Buffer
+		if err := emailTemplate.Execute(&html, p); err != nil {
+			return service.SendResult{}, err
+		}
+		rejected, err = s.mailer.SendAlertMail(ctx, addresses, subject, html.String())
+	}
 	if err != nil {
 		return service.SendResult{Error: fallback(err.Error(), "Delivery failed")}, nil
 	}

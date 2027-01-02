@@ -23,6 +23,7 @@ type Options struct {
 	Logger           *slog.Logger
 	Policy           egress.Policy
 	Mailer           Mailer
+	Notifications    NotificationMailer
 	Chat             ChatDelivery
 	Slack            SlackIntegration
 	Messages         MessageRecorder
@@ -40,7 +41,7 @@ func New(in Options) map[models.ChannelType]service.Sender {
 	httpClient := in.Policy.HTTPClient(models.ChannelHTTPTimeout)
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return map[models.ChannelType]service.Sender{
-		models.ChannelEmail:          emailSender{in.Mailer},
+		models.ChannelEmail:          emailSender{mailer: in.Mailer, notifications: in.Notifications},
 		models.ChannelSlack:          incomingSender{client: httpClient, label: "Slack", host: "hooks.slack.com", payload: func(p service.Payload) any { return SlackPayload(p) }},
 		models.ChannelSlackApp:       slackApp{logger: in.Logger, chat: in.Chat, access: in.Slack, messages: in.Messages},
 		models.ChannelMicrosoftTeams: teamsSender{client: httpClient, chat: in.Chat},

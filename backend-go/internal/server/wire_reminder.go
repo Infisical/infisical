@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -9,6 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	alertmodels "github.com/infisical/api/internal/domain/platform/alerting/models"
+	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
+	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
 	eventservice "github.com/infisical/api/internal/domain/platform/events/service"
 	reminderhandler "github.com/infisical/api/internal/domain/platform/reminder/handler"
@@ -32,33 +36,39 @@ const reminderAlertLifecycleName = "platform/alerting/reminder-lifecycle"
 const reminderSecretsPermissionName = "secretsmanager/secrets/reminder-permission"
 
 func init() {
-	var h *reminderhandler.Handler
 	var svc *reminderservice.Service
+	var providerErr error
 	RegisterDomain(Domain{
 		Name: reminderServiceName,
-		Build: func(ctx context.Context, w *Wiring) error {
+		Mount: func(w *Wiring) {
 			db := w.Infra.DB
 			conn := pgtx.PoolConn(db)
 			secrets := reminderSecrets{conn}
 			permissions := reminderPermission{w, conn}
-			svc = reminderservice.New(ctx, w.Logger, &reminderservice.Deps{
+			lifecycle := Resolve[reminderLifecycle](w, reminderAlertLifecycleName)
+			lifecycle.secrets = pgtx.NewRunner(db, func(c pgtx.Conn) reminderSecrets { return reminderSecrets{c} })
+			provider := reminderservice.NewAlertProvider(secrets, permissions, w.Infra.Config.SiteURL)
+			registry := Resolve[*alertservice.Registry](w, AlertingRegistryName)
+			providerErr = registry.Register(secretReminderProvider(provider))
+			if providerErr == nil && !Resolve[eventservice.Consumer](w, AlertingOutboxConsumerName).SubscribesTo(remindermodels.DueEvent) {
+				providerErr = errors.New("Alerting consumer is not subscribed to secret reminder events")
+			}
+			svc = reminderservice.New(context.Background(), w.Logger, &reminderservice.Deps{
 				Store: reminderstore.NewPostgres(conn), Tx: pgtx.NewRunner(db, reminderstore.NewPostgres),
-				Secrets: secrets, Permission: permissions, Alerts: reminderAlerts{w, conn}, Resources: reminderAlerts{w, conn},
+				Secrets: secrets, Permission: permissions, Alerts: lifecycle, Resources: lifecycle,
 				Events: reminderEvents{w}, Cache: secretCache{db: db, keyStore: w.Infra.KeyStore},
 			})
 			Provide(w, reminderServiceName, svc)
-			Provide(w, reminderProviderName, reminderservice.NewAlertProvider(secrets, permissions, w.Infra.Config.SiteURL))
-			h = reminderhandler.New(svc, reminderRecorder{w})
-			return nil
+			Provide(w, reminderProviderName, provider)
+			w.Router.Route("/api/v1/reminders/secrets", reminderhandler.New(svc, reminderRecorder{w}).Register)
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v1/reminders/secrets", h.Register) },
 		Start: func(_ context.Context, w *Wiring) error {
+			if providerErr != nil {
+				return providerErr
+			}
 			return Resolve[*cron.Manager](w, ProvidedCron).Register(cron.Job{
 				Name: cron.JobDailyReminders, Pattern: "0 0 * * *", RunHashTTL: 3 * 24 * time.Hour,
 				Handler: func(ctx context.Context) error {
-					if _, ok := provided[reminderservice.Alerts](w, reminderAlertLifecycleName); !ok {
-						return errutil.NotImplemented("Secret reminder delivery requires Alerting")
-					}
 					if err := svc.Dispatch(ctx, time.Now()); err != nil {
 						return err
 					}
@@ -167,72 +177,202 @@ func (p reminderPermission) AssertSecret(ctx context.Context, actor *auth.Identi
 	return result.Permission.Rules.Assert(action.Name(), project.SubSecrets, fields)
 }
 
-// TODO(port): alerting. Alert writes must use the lifecycle service to keep channel config and dispatch state coherent.
-type reminderAlerts struct {
-	w    *Wiring
-	conn pgtx.Conn
+type reminderLifecycle struct {
+	alerts    *alertservice.Service
+	directory alertDirectory
+	secrets   pgtx.Runner[reminderSecrets]
 }
 
-func (a reminderAlerts) ResourceIDs(ctx context.Context, after string, limit int) ([]string, error) {
-	if alerts, ok := provided[reminderservice.AlertResources](a.w, reminderAlertLifecycleName); ok {
-		return alerts.ResourceIDs(ctx, after, limit)
+func (a reminderLifecycle) ResourceIDs(ctx context.Context, after string, limit int) ([]string, error) {
+	var cursor *string
+	if after != "" {
+		cursor = &after
 	}
-	return nil, errutil.NotImplemented("Reaping secret reminder alerts requires Alerting")
+	return a.alerts.ListResourceIDs(ctx, remindermodels.ResourceType, cursor, limit)
 }
-func (a reminderAlerts) Transfer(ctx context.Context, tx *pgtx.Tx, move reminderservice.Move, copyAlert bool) error {
-	if alerts, ok := provided[reminderservice.AlertResources](a.w, reminderAlertLifecycleName); ok {
-		return alerts.Transfer(ctx, tx, move, copyAlert)
+func (a reminderLifecycle) Transfer(ctx context.Context, tx *pgtx.Tx, move reminderservice.Move, copyAlert bool) error {
+	if !copyAlert {
+		return a.alerts.MoveToResource(ctx, tx, remindermodels.ResourceType, move.FromSecretID, move.ToSecretID)
 	}
-	return errutil.NotImplemented("Transferring secret reminder alerts requires Alerting")
+	return a.secrets.Within(tx).Run(ctx, func(ctx context.Context, reader reminderSecrets, tx *pgtx.Tx) error {
+		dest, err := reader.FindSecret(ctx, move.ToSecretID, pgtx.Primary)
+		if err != nil {
+			return err
+		}
+		if dest == nil {
+			return errutil.NotFound("Secret with ID '%s' not found", move.ToSecretID)
+		}
+		return a.alerts.CopyToResource(ctx, tx, remindermodels.ResourceType, dest.ProjectID, move.FromSecretID, move.ToSecretID)
+	})
 }
-func (a reminderAlerts) FilterUsers(ctx context.Context, org, project string, ids []string) ([]string, error) {
-	if alerts, ok := provided[reminderservice.AlertResources](a.w, reminderAlertLifecycleName); ok {
-		return alerts.FilterUsers(ctx, org, project, ids)
+func (a reminderLifecycle) FilterUsers(ctx context.Context, org, project string, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return []string{}, nil
 	}
-	return nil, errutil.NotImplemented("Resolving secret reminder recipients requires Alerting")
+	matches, err := a.directory.FindPrincipalsInScope(ctx, alertmodels.Scope{OrgID: org, ProjectID: &project}, ids, nil, pgtx.Primary)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if matches.Users[id] {
+			result = append(result, id)
+		}
+	}
+	return result, nil
 }
-func (a reminderAlerts) Prepare(ctx context.Context, actor *auth.Identity, in reminderservice.AlertInput) (reminderservice.PreparedAlert, error) {
-	if alerts, ok := provided[reminderservice.Alerts](a.w, reminderAlertLifecycleName); ok {
-		return alerts.Prepare(ctx, actor, in)
-	}
-	return nil, errutil.NotImplemented("Creating secret reminders requires Alerting")
+
+type preparedReminderAlert struct {
+	svc   *alertservice.Service
+	alert *alertservice.PreparedAlert
 }
-func (a reminderAlerts) Delete(ctx context.Context, tx *pgtx.Tx, ids []string) error {
-	if alerts, ok := provided[reminderservice.Alerts](a.w, reminderAlertLifecycleName); ok {
-		return alerts.Delete(ctx, tx, ids)
-	}
-	return errutil.NotImplemented("Deleting secret reminder alerts requires Alerting")
+
+func (p preparedReminderAlert) Apply(ctx context.Context, tx *pgtx.Tx) error {
+	return p.svc.ApplyPrepared(ctx, tx, p.alert)
 }
-func (a reminderAlerts) Recipients(ctx context.Context, ids []string) (map[string][]string, error) {
-	if alerts, ok := provided[reminderservice.Alerts](a.w, reminderAlertLifecycleName); ok {
-		return alerts.Recipients(ctx, ids)
+
+type reminderAlertChannel struct {
+	ID         string                  `json:"id"`
+	Name       string                  `json:"name"`
+	Type       alertmodels.ChannelType `json:"channelType"`
+	Enabled    *bool                   `json:"enabled"`
+	Config     alertservice.Config     `json:"config"`
+	Recipients []struct {
+		ID   string                    `json:"principalId"`
+		Type alertmodels.PrincipalType `json:"principalType"`
+	} `json:"recipients"`
+}
+
+func (a reminderLifecycle) Prepare(ctx context.Context, actor *auth.Identity, in reminderservice.AlertInput) (reminderservice.PreparedAlert, error) {
+	input := alertservice.CreateInput{Name: "Secret reminder", ResourceType: remindermodels.ResourceType, EventType: remindermodels.DueEvent, ResourceID: &in.Secret.ID, ProjectID: &in.Secret.ProjectID}
+	var replacement *alertservice.RecipientReplacement
+	if in.Channels == nil {
+		rows := make([]alertmodels.Recipient, 0, max(1, len(in.Recipients)))
+		for _, id := range in.Recipients {
+			rows = append(rows, alertmodels.Recipient{ID: id, Type: alertmodels.PrincipalUser})
+		}
+		if in.ProjectMembers {
+			rows = append(rows, alertmodels.Recipient{ID: in.Secret.ProjectID, Type: alertmodels.PrincipalProjectMembers})
+		}
+		replacement = &alertservice.RecipientReplacement{Type: alertmodels.ChannelEmail, Recipients: rows}
+	} else {
+		input.Channels = make([]alertservice.ChannelInput, 0, len(in.Channels))
+		for i, raw := range in.Channels {
+			var c reminderAlertChannel
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return nil, errutil.Invalid("Invalid channel", "channels", i)
+			}
+			channel := alertservice.ChannelInput{ID: c.ID, Name: &c.Name, Type: c.Type, Config: c.Config, Enabled: c.Enabled}
+			if c.Recipients != nil {
+				channel.Recipients = make([]alertmodels.Recipient, 0, len(c.Recipients))
+				for _, r := range c.Recipients {
+					channel.Recipients = append(channel.Recipients, alertmodels.Recipient{ID: r.ID, Type: r.Type})
+				}
+			}
+			input.Channels = append(input.Channels, channel)
+		}
 	}
+	prepared, err := a.alerts.PrepareForResource(ctx, actor, input, replacement)
+	if err != nil {
+		return nil, err
+	}
+	return preparedReminderAlert{a.alerts, prepared}, nil
+}
+func (a reminderLifecycle) Delete(ctx context.Context, tx *pgtx.Tx, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := a.alerts.DeleteForResources(ctx, tx, alertstore.Selector{ResourceType: remindermodels.ResourceType, ResourceIDs: ids})
+	return err
+}
+func (a reminderLifecycle) Recipients(ctx context.Context, ids []string) (map[string][]string, error) {
 	result := map[string][]string{}
 	if len(ids) == 0 {
 		return result, nil
 	}
-	rows, err := a.conn.Reader(pgtx.Replica).Query(ctx, `
- SELECT a."resourceId",r."principalId" FROM alerts a
- JOIN alert_channel_memberships m ON m."alertId"=a.id
- JOIN alert_channels c ON c.id=m."channelId"
- JOIN alert_channel_recipients r ON r."channelId"=c.id
- WHERE a."resourceType"=@kind AND a."resourceId"=ANY(@ids::varchar[])
- AND c."channelType"='email' AND r."principalType"='user'`, pgx.NamedArgs{"kind": remindermodels.ResourceType, "ids": ids})
+	rows, err := a.alerts.ListRecipientsForResources(ctx, alertstore.ResourceRecipients{
+		ResourceType: remindermodels.ResourceType, ResourceIDs: ids, ChannelType: alertmodels.ChannelEmail, PrincipalType: alertmodels.PrincipalUser,
+	})
 	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to load reminder recipients").WithErr(err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var resource, principal string
-		if err := rows.Scan(&resource, &principal); err != nil {
-			return nil, errutil.DatabaseErr("Failed to load reminder recipients").WithErr(err)
-		}
-		result[resource] = append(result[resource], principal)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, errutil.DatabaseErr("Failed to load reminder recipients").WithErr(err)
+	for _, r := range rows {
+		result[r.ResourceID] = append(result[r.ResourceID], r.PrincipalID)
 	}
 	return result, nil
+}
+
+func secretReminderProvider(p *reminderservice.AlertProvider) *alertservice.Provider {
+	return &alertservice.Provider{
+		ResourceType: remindermodels.ResourceType,
+		Events: []alertservice.Event{{Key: remindermodels.DueEvent, Trigger: alertmodels.TriggerEvent, ParseCondition: func(raw json.RawMessage) (json.RawMessage, error) {
+			if len(raw) == 0 || string(raw) == "null" {
+				return json.RawMessage("null"), nil
+			}
+			var object map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &object); err != nil {
+				return nil, err
+			}
+			if object == nil {
+				return json.RawMessage("null"), nil
+			}
+			return json.RawMessage("{}"), nil
+		}}},
+		AssertPermission: func(ctx context.Context, actor *auth.Identity, action alertmodels.PermissionAction, scope alertservice.ResourceScope) error {
+			return p.AssertPermission(ctx, actor, scope.OrgID, reminderScopeID(scope.ProjectID), reminderScopeID(scope.ResourceID), action != alertmodels.PermissionRead)
+		},
+		AssertResourceInScope: func(ctx context.Context, scope alertservice.ResourceScope) error {
+			return p.AssertResourceInScope(ctx, scope.OrgID, reminderScopeID(scope.ProjectID), reminderScopeID(scope.ResourceID))
+		},
+		ResourceNames:   p.ResourceNames,
+		RecipientPolicy: alertservice.RecipientPolicy{AllowProjectAdmins: true}, ExemptFromScopeAlertLimit: true,
+		FindEventTargets: func(ctx context.Context, q alertservice.TargetQuery) ([]alertservice.Target, error) {
+			targets, err := p.FindTargets(ctx, q.Alert.EventType, q.Alert.OrgID, reminderScopeID(q.Alert.ProjectID), q.TargetIDs, q.Data)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]alertservice.Target, 0, len(targets))
+			for _, t := range targets {
+				item := p.BuildPayload([]reminderservice.Target{t})
+				fields := make([]alertservice.TargetField, 0, len(item.Items[0].Fields))
+				for _, f := range item.Items[0].Fields {
+					fields = append(fields, alertservice.TargetField{Label: f.Label, Value: f.Value})
+				}
+				out = append(out, alertservice.Target{ID: t.ID(), Title: t.Secret.Key, Fields: fields, Summary: item.Summary})
+			}
+			return out, nil
+		},
+		BuildPayload: func(ctx context.Context, r alertmodels.AlertRecord, targets []alertservice.Target) (alertservice.Payload, error) {
+			data := p.BuildPayload(nil)
+			alert := alertservice.PayloadAlert{ID: r.ID, Name: r.Name, OrgID: r.OrgID, ProjectID: r.ProjectID, ResourceType: r.ResourceType}
+			if len(targets) > 0 {
+				data.Summary = targets[0].Summary
+				for _, field := range targets[0].Fields {
+					if field.Label == "Schedule" {
+						alert.Condition = field.Value
+						break
+					}
+				}
+			}
+			items := make([]alertservice.Target, 0, len(targets))
+			for _, t := range targets {
+				t.Summary = ""
+				items = append(items, t)
+			}
+			url, err := p.ViewURL(ctx, r.OrgID, reminderScopeID(r.ProjectID), reminderScopeID(r.ResourceID))
+			if err != nil {
+				return alertservice.Payload{}, err
+			}
+			alert.ViewURL = url
+			return alertservice.Payload{Alert: alert, EventKey: data.EventKey, EventLabel: data.EventLabel, WebhookType: data.WebhookType, ResourceKind: data.ResourceKind, ResourceOwnerKind: data.ResourceOwnerKind, Severity: data.Severity, Summary: data.Summary, Items: items}, nil
+		},
+	}
+}
+func reminderScopeID(id *string) string {
+	if id == nil {
+		return ""
+	}
+	return *id
 }
 
 type reminderEvents struct{ w *Wiring }
