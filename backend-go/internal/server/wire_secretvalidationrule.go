@@ -122,4 +122,3 @@ type ruleTelemetry struct{ w *Wiring }
 func (t ruleTelemetry) Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any) {
 	webhookTelemetry(t).Record(ctx, actor, event, properties)
 }
-
