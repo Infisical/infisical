@@ -25,8 +25,8 @@ const uploadTokenHeader = "x-gateway-upload-token"
 
 type (
 	presignPutReq struct {
-		SessionID   uuid.UUID `path:"sessionId" doc:"The ID of the session"`
-		UploadToken *string   `header:"x-gateway-upload-token"`
+		SessionID   string  `path:"sessionId" validate:"uuid" doc:"The ID of the session"`
+		UploadToken *string `header:"x-gateway-upload-token"`
 		Body        struct {
 			ChunkIndex      int   `json:"chunkIndex" validate:"min=0,max=999999" doc:"Sequential chunk index"`
 			CiphertextBytes int64 `json:"ciphertextBytes" validate:"required,min=1" doc:"Size of the encrypted chunk in bytes"`
@@ -41,8 +41,8 @@ type (
 		ExpiresInSeconds int               `json:"expiresInSeconds"`
 	}
 	recordChunkReq struct {
-		SessionID   uuid.UUID `path:"sessionId" doc:"The ID of the session"`
-		UploadToken *string   `header:"x-gateway-upload-token"`
+		SessionID   string  `path:"sessionId" validate:"uuid" doc:"The ID of the session"`
+		UploadToken *string `header:"x-gateway-upload-token"`
 		Body        struct {
 			ChunkIndex        int      `json:"chunkIndex" validate:"min=0,max=999999" doc:"Sequential chunk index"`
 			StartElapsedMs    *float64 `json:"startElapsedMs" validate:"required,min=0,max=9007199254740991" doc:"Start time offset in milliseconds"`
@@ -79,8 +79,8 @@ type (
 		Chunks            []playbackChunk `json:"chunks"`
 	}
 	ciphertextReq struct {
-		SessionID  uuid.UUID `path:"sessionId" doc:"The ID of the session"`
-		ChunkIndex int       `path:"chunkIndex" validate:"min=0,max=999999" doc:"The chunk index to retrieve"`
+		SessionID  string `path:"sessionId" validate:"uuid" doc:"The ID of the session"`
+		ChunkIndex int    `path:"chunkIndex" validate:"min=0,max=999999" doc:"The chunk index to retrieve"`
 	}
 	backendsRes struct {
 		Backends []string `json:"backends"`
@@ -136,16 +136,17 @@ func (h *Handler) registerRecording(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			token, err := h.uploadToken(ctx, actor, req.UploadToken, req.SessionID, req.Body.ChunkIndex)
+			sessionID := uuid.MustParse(req.SessionID)
+			token, err := h.uploadToken(ctx, actor, req.UploadToken, sessionID, req.Body.ChunkIndex)
 			if err != nil {
 				return nil, err
 			}
 			put, err := h.svc.PresignChunkPut(ctx, actor, service.PresignPutInput{
-				SessionID: req.SessionID, ChunkIndex: req.Body.ChunkIndex, CiphertextBytes: req.Body.CiphertextBytes,
+				SessionID: sessionID, ChunkIndex: req.Body.ChunkIndex, CiphertextBytes: req.Body.CiphertextBytes,
 				IsKeyframe: req.Body.IsKeyframe != nil && *req.Body.IsKeyframe, UploadToken: token,
 			})
 			if err != nil {
-				h.auditIfTokenRefused(ctx, actor, err, req.SessionID, req.Body.ChunkIndex)
+				h.auditIfTokenRefused(ctx, actor, err, sessionID, req.Body.ChunkIndex)
 				return nil, err
 			}
 			return &presignPutRes{URL: put.URL, ObjectKey: put.ObjectKey, Method: http.MethodPut, Headers: put.Headers,
@@ -163,7 +164,8 @@ func (h *Handler) registerRecording(r *route.Router) {
 				return nil, err
 			}
 			body := req.Body
-			token, err := h.uploadToken(ctx, actor, req.UploadToken, req.SessionID, body.ChunkIndex)
+			sessionID := uuid.MustParse(req.SessionID)
+			token, err := h.uploadToken(ctx, actor, req.UploadToken, sessionID, body.ChunkIndex)
 			if err != nil {
 				return nil, err
 			}
@@ -175,14 +177,14 @@ func (h *Handler) registerRecording(r *route.Router) {
 				ciphertext = models.DecodeLenientBase64(*body.Ciphertext)
 			}
 			recorded, err := h.svc.RecordChunk(ctx, actor, service.RecordChunkInput{
-				SessionID: req.SessionID, ChunkIndex: body.ChunkIndex,
+				SessionID: sessionID, ChunkIndex: body.ChunkIndex,
 				StartElapsedMs: int64(*body.StartElapsedMs), EndElapsedMs: int64(*body.EndElapsedMs),
 				CiphertextSHA256: body.CiphertextSHA256, CiphertextBytes: body.CiphertextBytes, IV: body.IV,
 				KeyframeObjectKey: body.KeyframeObjectKey, KeyframeSizeBytes: body.KeyframeSizeBytes,
 				Ciphertext: ciphertext, UploadToken: token,
 			})
 			if err != nil {
-				h.auditIfTokenRefused(ctx, actor, err, req.SessionID, body.ChunkIndex)
+				h.auditIfTokenRefused(ctx, actor, err, sessionID, body.ChunkIndex)
 				return nil, err
 			}
 			var accountID *string
@@ -193,11 +195,11 @@ func (h *Handler) registerRecording(r *route.Router) {
 			h.audit.Record(ctx, actor, &audit.RecordInput{
 				ProjectID: recorded.ProjectID,
 				Event: audit.Event{Type: audit.EventTypePamSessionChunkUpload, Metadata: audit.PamSessionChunkUploadEventMetadata{
-					SessionID: req.SessionID.String(), AccountID: accountID, ChunkIndex: body.ChunkIndex,
+					SessionID: req.SessionID, AccountID: accountID, ChunkIndex: body.ChunkIndex,
 					StorageBackend: string(recorded.StorageBackend), CiphertextBytes: int(body.CiphertextBytes),
 				}},
 			})
-			if err := h.activity.QueueChunkExport(ctx, actor.OrgID, req.SessionID, body.ChunkIndex); err != nil {
+			if err := h.activity.QueueChunkExport(ctx, actor.OrgID, sessionID, body.ChunkIndex); err != nil {
 				return nil, err
 			}
 			return &recordChunkRes{OK: true, StorageBackend: string(recorded.StorageBackend)}, nil
@@ -214,7 +216,7 @@ func (h *Handler) registerRecording(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			p, err := h.svc.Playback(ctx, actor, req.SessionID)
+			p, err := h.svc.Playback(ctx, actor, uuid.MustParse(req.SessionID))
 			if err != nil {
 				return nil, err
 			}
@@ -242,7 +244,7 @@ func (h *Handler) registerRecording(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			body, err := h.svc.ChunkCiphertext(ctx, actor, req.SessionID, req.ChunkIndex)
+			body, err := h.svc.ChunkCiphertext(ctx, actor, uuid.MustParse(req.SessionID), req.ChunkIndex)
 			if err != nil {
 				return nil, err
 			}

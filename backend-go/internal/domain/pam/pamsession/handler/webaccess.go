@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -45,7 +44,7 @@ type (
 			Duration             *string `json:"duration" doc:"Session duration (e.g. '1h', '30m'). Capped at the account's max session duration."`
 			MFASessionID         *string `json:"mfaSessionId" validate:"omitempty,max=64" doc:"MFA session ID from a completed MFA verification"`
 			DeviceVerificationID *string `json:"deviceVerificationId" validate:"omitempty,uuid" doc:"A passed device check from POST /api/v1/pam/device-verifications."`
-			AccessMethod         string  `json:"accessMethod" default:"cli" enum:"cli,web" doc:"Access method (cli or web)"`
+			AccessMethod         string  `json:"accessMethod" validate:"omitempty,oneof=web cli" enum:"web,cli" doc:"Access method (cli or web)"`
 			TargetHost           *string `json:"targetHost" doc:"Target host to connect to, for accounts that allow multiple hosts"`
 		}
 	}
@@ -65,7 +64,7 @@ type (
 		SessionDurationMs             int64             `json:"sessionDurationMs"`
 	}
 	ticketReq struct {
-		AccountID uuid.UUID `path:"accountId" doc:"The ID of the account"`
+		AccountID string `path:"accountId" validate:"uuid" doc:"The ID of the account"`
 		Body      struct {
 			Reason               *string `json:"reason" doc:"Optional reason for the session"`
 			MFASessionID         *string `json:"mfaSessionId" validate:"omitempty,max=64" doc:"MFA session ID from a completed MFA verification"`
@@ -77,8 +76,8 @@ type (
 		Ticket string `json:"ticket"`
 	}
 	webAccessReq struct {
-		AccountID uuid.UUID `path:"accountId" doc:"The ID of the account"`
-		Ticket    *string   `query:"ticket" validate:"required" doc:"WebSocket authentication ticket"`
+		AccountID string  `path:"accountId" validate:"uuid" doc:"The ID of the account"`
+		Ticket    *string `query:"ticket" validate:"required" doc:"WebSocket authentication ticket"`
 	}
 )
 
@@ -89,7 +88,7 @@ func trimmedMax(value *string, field string, maxLen int) error {
 	}
 	*value = strings.TrimSpace(*value)
 	if utf8.RuneCountInString(*value) > maxLen {
-		return errutil.Invalid("String must contain at most "+strconv.Itoa(maxLen)+" character(s)", field)
+		return errutil.Issues(errutil.TooBig(errutil.SizeString, maxLen, "", field))
 	}
 	return nil
 }
@@ -109,7 +108,9 @@ func validateHost(host *string, field string) error {
 		return err
 	}
 	if host != nil && !hostPattern.MatchString(*host) {
-		return errutil.Invalid("Must be a valid hostname or IP address", field)
+		issue := errutil.InvalidString("regex", field)
+		issue.Message = "Must be a valid hostname or IP address"
+		return errutil.Issues(issue)
 	}
 	return nil
 }
@@ -131,9 +132,9 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			b := &req.Body
 			b.Path = strings.TrimSpace(b.Path)
 			if n := utf8.RuneCountInString(b.Path); n < 3 {
-				return errutil.Invalid("String must contain at least 3 character(s)", "path")
+				return errutil.Issues(errutil.TooSmall(errutil.SizeString, 3, "", "path"))
 			} else if n > 1024 {
-				return errutil.Invalid("String must contain at most 1024 character(s)", "path")
+				return errutil.Issues(errutil.TooBig(errutil.SizeString, 1024, "", "path"))
 			}
 			if err := validateReason(b.Reason); err != nil {
 				return err
@@ -202,7 +203,7 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			}
 			b := req.Body
 			ticket, err := h.svc.IssueWebAccessTicket(ctx, actor, service.WebAccessTicketInput{
-				AccountID: req.AccountID, Reason: b.Reason, MFASessionID: b.MFASessionID,
+				AccountID: uuid.MustParse(req.AccountID), Reason: b.Reason, MFASessionID: b.MFASessionID,
 				DeviceVerificationID: b.DeviceVerificationID, SelectedHost: b.SelectedHost,
 			})
 			if err != nil {
@@ -211,7 +212,7 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			h.audit.Record(ctx, actor, &audit.RecordInput{
 				ProjectID: ticket.PamProjectID,
 				Event: audit.Event{Type: audit.EventTypePamWebAccessSessionTicketCreated, Metadata: audit.PamWebAccessSessionTicketCreatedEventMetadata{
-					AccountID: req.AccountID.String(), ResourceName: ticket.AccountName, AccountName: ticket.AccountName,
+					AccountID: req.AccountID, ResourceName: ticket.AccountName, AccountName: ticket.AccountName,
 				}},
 			})
 			return &ticketRes{Ticket: ticket.Ticket}, nil
@@ -223,7 +224,7 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 		Description: "WebSocket endpoint for web-based access to a PAM account",
 		Tags:        tags, RateLimit: route.ReadLimit,
 		Handler: func(_ context.Context, req *webAccessReq) (*webAccessRes, error) {
-			return &webAccessRes{tickets: h.tickets, accountID: req.AccountID, ticket: *req.Ticket}, nil
+			return &webAccessRes{tickets: h.tickets, accountID: uuid.MustParse(req.AccountID), ticket: *req.Ticket}, nil
 		},
 	})
 }

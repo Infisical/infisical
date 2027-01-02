@@ -109,7 +109,7 @@ type (
 		TotalCount int             `json:"totalCount"`
 	}
 	sessionReq struct {
-		SessionID uuid.UUID `path:"sessionId" doc:"The ID of the session"`
+		SessionID string `path:"sessionId" validate:"uuid" doc:"The ID of the session"`
 	}
 	getRes struct {
 		Session ListedSession `json:"session"`
@@ -176,7 +176,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			found, err := h.svc.Get(ctx, actor, req.SessionID)
+			found, err := h.svc.Get(ctx, actor, uuid.MustParse(req.SessionID))
 			if err != nil {
 				return nil, err
 			}
@@ -193,7 +193,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			fetched, err := h.svc.CredentialsForGateway(ctx, actor.ActorID, actor.OrgID, req.SessionID)
+			fetched, err := h.svc.CredentialsForGateway(ctx, actor.ActorID, actor.OrgID, uuid.MustParse(req.SessionID))
 			if err != nil {
 				return nil, err
 			}
@@ -222,9 +222,9 @@ func (h *Handler) Register(r *route.Router) {
 			}
 			var ended *service.Ended
 			if actor.AuthMode == auth.AuthModeGatewayAccessToken {
-				ended, err = h.svc.EndFromGateway(ctx, actor.ActorID, req.SessionID)
+				ended, err = h.svc.EndFromGateway(ctx, actor.ActorID, uuid.MustParse(req.SessionID))
 			} else {
-				ended, err = h.svc.EndOwn(ctx, actor, req.SessionID)
+				ended, err = h.svc.EndOwn(ctx, actor, uuid.MustParse(req.SessionID))
 			}
 			if err != nil {
 				return nil, err
@@ -244,7 +244,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			terminated, err := h.svc.Terminate(ctx, actor, req.SessionID)
+			terminated, err := h.svc.Terminate(ctx, actor, uuid.MustParse(req.SessionID))
 			if err != nil {
 				return nil, err
 			}
