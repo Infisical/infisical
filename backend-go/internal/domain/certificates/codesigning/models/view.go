@@ -1,6 +1,8 @@
 package models
 
 import (
+	"encoding/json"
+
 	"time"
 
 	"github.com/google/uuid"
@@ -73,4 +75,75 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// IssuanceRequest is the signer's latest certificate request.
+type IssuanceRequest struct {
+	Status           string
+	FailureReason    *string
+	KeySource        string
+	KeyAlgorithm     string
+	HsmConnectorID   *uuid.UUID
+	HsmKeyLabel      *string
+	ExternalOrderRef []byte
+}
+
+// ExternalOrder is a CA order behind a signer's certificate.
+type ExternalOrder struct {
+	Provider string
+	OrderID  int64
+	Status   *string
+}
+
+const providerDigiCert = "digicert"
+
+// ClientStatus is the request status clients see: a request being cancelled already shows as cancelled.
+func (r *IssuanceRequest) ClientStatus() string {
+	if r.Status == "cancelling" {
+		return "cancelled"
+	}
+	return r.Status
+}
+
+// ExternalOrder is the DigiCert order the request placed, if any.
+func (r *IssuanceRequest) ExternalOrder() *ExternalOrder {
+	var ref struct {
+		DigiCert *struct {
+			OrderID    *int64  `json:"orderId"`
+			LastStatus *string `json:"lastStatus"`
+		} `json:"digicert"`
+	}
+	if len(r.ExternalOrderRef) == 0 || json.Unmarshal(r.ExternalOrderRef, &ref) != nil {
+		return nil
+	}
+	if ref.DigiCert == nil || ref.DigiCert.OrderID == nil {
+		return nil
+	}
+	return &ExternalOrder{Provider: providerDigiCert, OrderID: *ref.DigiCert.OrderID, Status: ref.DigiCert.LastStatus}
+}
+
+// DigiCertOrder is the DigiCert order the certificate was issued from, if any.
+func (c CertificateDetail) DigiCertOrder() *ExternalOrder {
+	var meta struct {
+		Type    string `json:"type"`
+		OrderID *int64 `json:"orderId"`
+	}
+	if len(c.ExternalMetadata) == 0 || json.Unmarshal(c.ExternalMetadata, &meta) != nil {
+		return nil
+	}
+	if meta.Type != providerDigiCert || meta.OrderID == nil || *meta.OrderID <= 0 {
+		return nil
+	}
+	status := "issued"
+	if deref(c.Status) == CertificateStatusRevoked {
+		status = "revoked"
+	}
+	return &ExternalOrder{Provider: providerDigiCert, OrderID: *meta.OrderID, Status: &status}
+}
+
+// Revocation is a certificate revocation of the signer that has not settled yet.
+type Revocation struct {
+	Status        string
+	CaRequestID   *int
+	FailureReason *string
 }

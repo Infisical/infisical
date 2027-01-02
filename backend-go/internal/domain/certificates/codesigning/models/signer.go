@@ -49,6 +49,8 @@ type Record struct {
 	KeyAlgorithm               string
 	ExternalCaConfig           []byte
 	NextAutoRenewalAt          *time.Time
+	// OwnerOrgID is the organization of the signer's project.
+	OwnerOrgID uuid.UUID
 }
 
 // Signer is a code signing signer: a named key and certificate in a Certificate Manager project.
@@ -66,6 +68,10 @@ func (s *Signer) Name() string              { return s.record.Name }
 func (s *Signer) Status() Status            { return s.record.Status }
 func (s *Signer) HasCertificate() bool      { return s.record.CertificateID != nil }
 func (s *Signer) CertificateID() *uuid.UUID { return s.record.CertificateID }
+
+// InOrg reports whether the signer belongs to the organization. Signers of other organizations are reported as
+// not found.
+func (s *Signer) InOrg(orgID uuid.UUID) bool { return s.record.OwnerOrgID == orgID }
 
 // Nullable is an optional request field that can also be set to null.
 type Nullable[T any] struct {
