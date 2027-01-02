@@ -142,14 +142,22 @@ func (h *Handler) Register(r *route.Router) {
 		{http.MethodGet, "/{accountId}/ssh-ca-public-key", "getPamSshCaPublicKey", "Get the SSH CA public key of a PAM account", route.ReadLimit, auth3},
 		{http.MethodGet, "/{accountId}/ssh-ca-setup", "getPamSshCaSetupScript", "Get the SSH CA setup script of a PAM account", route.ReadLimit, auth3},
 	}
-	for _, u := range unported {
+	notPortedRoute := func(method, path, operationID, description string, limit route.RateLimit, authSpec route.AuthSpec) {
 		route.Register(r, route.Route[route.Empty, notPorted]{
-			Method: u.method, Path: u.path, OperationID: u.operationID, Tags: tags, Description: u.description,
-			RateLimit: u.limit, Auth: u.auth,
+			Method: method, Path: path, OperationID: operationID, Tags: tags, Description: description,
+			RateLimit: limit, Auth: authSpec,
 			Handler: func(context.Context, *route.Empty) (*notPorted, error) {
 				return nil, errutil.NotImplemented("This PAM account operation is not supported in this version")
 			},
 		})
+	}
+	for _, u := range unported {
+		notPortedRoute(u.method, u.path, u.operationID, u.description, u.limit, u.auth)
+	}
+	for _, t := range accounttype.All {
+		typ, name := string(t), pascal(string(t))
+		notPortedRoute(http.MethodPost, "/"+typ, "create"+name+"PamAccount", "Create a new "+typ+" PAM account", route.WriteLimit, auth3)
+		notPortedRoute(http.MethodPatch, "/"+typ+"/{accountId}", "update"+name+"PamAccount", "Update a "+typ+" PAM account", route.WriteLimit, auth3)
 	}
 }
 
@@ -265,4 +273,25 @@ func (h *Handler) delete(ctx context.Context, typ accounttype.Type, req *idReq) 
 
 type typesRes struct {
 	AccountTypes []json.RawMessage `json:"accountTypes"`
+}
+
+// RegisterDeviceVerification declares the /api/v1/pam/device-verifications routes, which are not in this version.
+func RegisterDeviceVerification(r *route.Router) {
+	authJWT := route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
+	for _, u := range []struct {
+		method, path, operationID string
+		limit                     route.RateLimit
+	}{
+		{http.MethodPost, "/", "createPamDeviceVerification", route.WriteLimit},
+		{http.MethodPost, "/check", "checkPamDevice", route.WriteLimit},
+		{http.MethodPost, "/complete", "completePamDeviceVerification", route.WriteLimit},
+		{http.MethodGet, "/{verificationId}", "getPamDeviceVerification", route.ReadLimit},
+	} {
+		route.Register(r, route.Route[route.Empty, notPorted]{
+			Method: u.method, Path: u.path, OperationID: u.operationID, RateLimit: u.limit, Auth: authJWT,
+			Handler: func(context.Context, *route.Empty) (*notPorted, error) {
+				return nil, errutil.NotImplemented("PAM device verification is not supported in this version")
+			},
+		})
+	}
 }
