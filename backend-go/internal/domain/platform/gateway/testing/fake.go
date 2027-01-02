@@ -285,6 +285,9 @@ func (f *fakeGateways) WriteTransports(_ context.Context, id string, tokenVersio
 }
 
 func (f *fakeGateways) SaveAgentReport(_ context.Context, id string, report store.AgentReport) error {
+	if len(report.Capabilities) == 0 {
+		report.Capabilities = []byte("{}")
+	}
 	f.update(id, func(g *models.GatewayRecord) {
 		g.Capabilities, g.CLIVersion, g.CLIVersionReportedAt = report.Capabilities, report.CLIVersion, report.CLIVersionReportedAt
 	})

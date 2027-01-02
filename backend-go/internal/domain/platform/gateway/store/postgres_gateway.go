@@ -311,9 +311,13 @@ func (s *postgresGateways) SaveAgentReport(ctx context.Context, id string, repor
 	if !isUUID(id) {
 		return nil
 	}
+	capabilities := report.Capabilities
+	if len(capabilities) == 0 {
+		capabilities = []byte("{}")
+	}
 	return s.exec(ctx, "SaveAgentReport", `UPDATE gateways_v2 SET capabilities = @capabilities::jsonb, "cliVersion" = @cliVersion,
 		"cliVersionReportedAt" = @cliVersionReportedAt WHERE id = @id`, pgx.NamedArgs{
-		"id": id, "capabilities": string(report.Capabilities), "cliVersion": report.CLIVersion,
+		"id": id, "capabilities": string(capabilities), "cliVersion": report.CLIVersion,
 		"cliVersionReportedAt": report.CLIVersionReportedAt,
 	})
 }

@@ -47,6 +47,7 @@ type TransportWrite struct {
 
 // AgentReport is what a gateway reports about itself on a heartbeat.
 type AgentReport struct {
+	// Capabilities is a JSON object; empty is stored as {}.
 	Capabilities         []byte
 	CLIVersion           *string
 	CLIVersionReportedAt *time.Time
