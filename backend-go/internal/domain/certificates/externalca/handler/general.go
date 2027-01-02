@@ -61,7 +61,7 @@ func (h *Handler) RegisterGeneral(internal InternalCAs) func(r *route.Router) {
 				for _, ca := range internalCAs {
 					all = append(all, listed{ca.ID, ca.JSON})
 				}
-				for _, typ := range models.Types {
+				for _, typ := range models.GeneralListingOrder {
 					cas, err := h.svc.List(ctx, actor, projectID, typ)
 					if err != nil {
 						return nil, err

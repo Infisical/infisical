@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
@@ -56,7 +58,7 @@ func init() {
 				w.Router.Route("/api/v1/pki/ca/"+string(typ), handler.RegisterDeprecatedType(typ))
 			}
 			w.Router.Route("/api/v1/cert-manager/ca/quota", handler.RegisterQuota)
-			w.Router.Route("/api/v1/cert-manager/ca", handler.RegisterGeneral(internalCAsNotPorted{}))
+			w.Router.Route("/api/v1/cert-manager/ca", handler.RegisterGeneral(internalCALister{w.Infra.DB, externalCAPermission{w.Services.Platform.Permission}}))
 		},
 	})
 }
@@ -233,10 +235,110 @@ func (a externalCAAudit) Record(ctx context.Context, actor *auth.Identity, event
 	return a.audit.RecordOrFail(ctx, actor, &auditlog.RecordInput{Event: ev, ProjectID: event.ProjectID})
 }
 
-// internalCAsNotPorted stands in for the internal CA listing until ca-internal provides it.
-// TODO(port): ca-internal. Render internal CAs from the certauthority service.
-type internalCAsNotPorted struct{}
+// internalCALister renders the project's internal CAs for the combined listing, as
+// listCertificateAuthoritiesByProjectId does for the internal type.
+// TODO(port): ca-internal. List internal CAs through the certauthority service once it is on the base branch.
+type internalCALister struct {
+	db         pg.DB
+	permission externalCAPermission
+}
 
-func (internalCAsNotPorted) ListInternal(context.Context, *auth.Identity, string) ([]extcahandler.InternalCA, error) {
-	return nil, errutil.NotImplemented("Listing certificate authorities of every type is not supported yet. List them per type under /api/v1/cert-manager/ca/<type>.")
+type internalCAConfiguration struct {
+	Type                                  string   `json:"type"`
+	FriendlyName                          string   `json:"friendlyName"`
+	CommonName                            string   `json:"commonName"`
+	Organization                          string   `json:"organization"`
+	OU                                    string   `json:"ou"`
+	Country                               string   `json:"country"`
+	Province                              string   `json:"province"`
+	Locality                              string   `json:"locality"`
+	NotBefore                             *string  `json:"notBefore,omitempty"`
+	NotAfter                              *string  `json:"notAfter,omitempty"`
+	MaxPathLength                         *int32   `json:"maxPathLength"`
+	KeyAlgorithm                          string   `json:"keyAlgorithm"`
+	KeySource                             *string  `json:"keySource,omitempty"`
+	ExternalKeyID                         *string  `json:"externalKeyId,omitempty"`
+	PostQuantumExternalKeyID              *string  `json:"postQuantumExternalKeyId,omitempty"`
+	DN                                    string   `json:"dn"`
+	ParentCAID                            *string  `json:"parentCaId"`
+	SerialNumber                          *string  `json:"serialNumber"`
+	ActiveCACertID                        *string  `json:"activeCaCertId"`
+	CRLDistributionPointURLs              []string `json:"crlDistributionPointUrls"`
+	DisableManagedCRLDistributionPointURL bool     `json:"disableManagedCrlDistributionPointUrl"`
+	IsOCSPEnabled                         bool     `json:"isOcspEnabled"`
+	CRLValidityDays                       int32    `json:"crlValidityDays"`
+}
+
+type internalCA struct {
+	ID                   uuid.UUID               `json:"id"`
+	ProjectID            string                  `json:"projectId"`
+	EnableDirectIssuance bool                    `json:"enableDirectIssuance"`
+	Name                 string                  `json:"name"`
+	HasDeleteProtection  bool                    `json:"hasDeleteProtection"`
+	Status               string                  `json:"status"`
+	Type                 string                  `json:"type"`
+	Configuration        internalCAConfiguration `json:"configuration"`
+}
+
+func (l internalCALister) ListInternal(ctx context.Context, actor *auth.Identity, projectID string) ([]extcahandler.InternalCA, error) {
+	readable, err := l.permission.ReadableCAs(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := l.db.Replica().Query(ctx, `
+		SELECT ca.id, ca."projectId", ca."enableDirectIssuance", ca.name, ca."hasDeleteProtection", ca.status,
+			ica.type, ica."friendlyName", ica."commonName", ica.organization, ica.ou, ica.country, ica.province,
+			ica.locality, ica."notBefore", ica."notAfter", ica."maxPathLength", ica."keyAlgorithm",
+			sec."keySource", sec."externalKeyId", sec."postQuantumExternalKeyId", ica.dn, ica."parentCaId"::text,
+			ica."serialNumber", ica."activeCaCertId"::text, ica."crlDistributionPointUrls",
+			ica."disableManagedCrlDistributionPointUrl", ica."isOcspEnabled", ica."crlValidityDays"
+		FROM certificate_authorities ca
+		JOIN internal_certificate_authorities ica ON ica."caId" = ca.id
+		LEFT JOIN certificate_authority_secret sec ON sec."caId" = ca.id
+		WHERE ca."projectId" = @projectId
+		ORDER BY ca."createdAt" ASC, ca.id ASC`, pgx.NamedArgs{"projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list certificate authorities").WithErrf("internalCALister.ListInternal(%s): %w", projectID, err)
+	}
+	defer rows.Close()
+	var out []extcahandler.InternalCA
+	for rows.Next() {
+		var ca internalCA
+		var notBefore, notAfter *time.Time
+		cfg := &ca.Configuration
+		if err := rows.Scan(&ca.ID, &ca.ProjectID, &ca.EnableDirectIssuance, &ca.Name, &ca.HasDeleteProtection, &ca.Status,
+			&cfg.Type, &cfg.FriendlyName, &cfg.CommonName, &cfg.Organization, &cfg.OU, &cfg.Country, &cfg.Province,
+			&cfg.Locality, &notBefore, &notAfter, &cfg.MaxPathLength, &cfg.KeyAlgorithm,
+			&cfg.KeySource, &cfg.ExternalKeyID, &cfg.PostQuantumExternalKeyID, &cfg.DN, &cfg.ParentCAID,
+			&cfg.SerialNumber, &cfg.ActiveCACertID, &cfg.CRLDistributionPointURLs,
+			&cfg.DisableManagedCRLDistributionPointURL, &cfg.IsOCSPEnabled, &cfg.CRLValidityDays); err != nil {
+			return nil, errutil.DatabaseErr("Failed to list certificate authorities").WithErrf("internalCALister.ListInternal: %w", err)
+		}
+		if !readable(ca.Name) {
+			continue
+		}
+		ca.Type = "internal"
+		cfg.NotBefore, cfg.NotAfter = isoTime(notBefore), isoTime(notAfter)
+		if cfg.CRLDistributionPointURLs == nil {
+			cfg.CRLDistributionPointURLs = []string{}
+		}
+		body, err := json.Marshal(ca)
+		if err != nil {
+			return nil, errutil.InternalServer("Failed to list certificate authorities").WithErrf("internalCALister.ListInternal: %w", err)
+		}
+		out = append(out, extcahandler.InternalCA{ID: ca.ID, JSON: body})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Failed to list certificate authorities").WithErrf("internalCALister.ListInternal: %w", err)
+	}
+	return out, nil
+}
+
+// isoTime formats like JavaScript's Date.toISOString.
+func isoTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format("2006-01-02T15:04:05.000Z")
+	return &s
 }

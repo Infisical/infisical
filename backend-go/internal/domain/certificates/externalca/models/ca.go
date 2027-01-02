@@ -32,6 +32,10 @@ const (
 var Types = []Type{TypeACME, TypeAzureADCS, TypeADCS, TypeAWSPCA, TypeDigiCert, TypeGoDaddy, TypeZeroSSL,
 	TypeAWSACMPublicCA, TypeVenafiTPP, TypeGCPCAS}
 
+// GeneralListingOrder is the order in which GET /api/v1/cert-manager/ca lists external types.
+var GeneralListingOrder = []Type{TypeACME, TypeAzureADCS, TypeADCS, TypeAWSPCA, TypeDigiCert, TypeAWSACMPublicCA,
+	TypeVenafiTPP, TypeGoDaddy, TypeGCPCAS, TypeZeroSSL}
+
 // DisplayName is CERTIFICATE_AUTHORITIES_TYPE_MAP.
 func (t Type) DisplayName() string {
 	switch t {
