@@ -305,6 +305,10 @@ func init() {
 	oidAnyPolicy = oid
 }
 
+// leafBasicConstraints marks a leaf as not a CA in a non-critical extension, as the TS backend
+// issues it; the standard library only emits basic constraints as critical.
+var leafBasicConstraints = pkix.Extension{Id: asn1.ObjectIdentifier{2, 5, 29, 19}, Critical: false, Value: []byte{0x30, 0x00}}
+
 // criticalExtKeyUsage encodes the extended key usage as a critical extension, which the standard
 // library only emits as non-critical.
 func criticalExtKeyUsage(usage asn1.ObjectIdentifier) (pkix.Extension, error) {
@@ -341,9 +345,8 @@ func (a *Authority) issue(template *x509.Certificate, pub crypto.PublicKey, extK
 	}
 	template.SerialNumber = serialInt(serial)
 	template.NotBefore, template.NotAfter = notBefore, notAfter
-	template.BasicConstraintsValid = true
 	template.Policies = []x509.OID{oidAnyPolicy}
-	template.ExtraExtensions = append(template.ExtraExtensions, eku)
+	template.ExtraExtensions = append(template.ExtraExtensions, leafBasicConstraints, eku)
 	if template.SubjectKeyId, err = subjectKeyID(pub); err != nil {
 		return nil, err
 	}
@@ -411,7 +414,7 @@ func ParseCSR(csrPEM string) (*x509.CertificateRequest, error) {
 // country of the requested subject are kept; the common name and organizational unit are always
 // the client and its project.
 func (a *Authority) SignClientCSR(clientID uuid.UUID, projectID string, csr *x509.CertificateRequest, now time.Time, ttl time.Duration) (*IssuedCertificate, error) {
-	algorithm, err := keyAlgorithmOf(csr.PublicKey)
+	algorithm, err := csrKeyAlgorithm(csr)
 	if err != nil {
 		return nil, err
 	}

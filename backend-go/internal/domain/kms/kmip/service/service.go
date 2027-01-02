@@ -194,12 +194,15 @@ func (s *Service) FindClientForSession(ctx context.Context, projectID string, cl
 // issuanceError maps the model's refusals to the API errors of the TS service.
 func issuanceError(err error) error {
 	var unissuable *models.UnissuableAltNameError
+	var refusedCSR *models.CSRRefusedError
 	switch {
 	case errors.Is(err, models.ErrNotBeforeBeforeCA), errors.Is(err, models.ErrNotBeforeAfterEnd),
 		errors.Is(err, models.ErrNotAfterAfterCA), errors.Is(err, models.ErrInvalidCSR):
 		return errutil.BadRequest("%s", err.Error())
 	case errors.As(err, &unissuable):
 		return errutil.BadRequest("%s", unissuable.Error())
+	case errors.As(err, &refusedCSR):
+		return errutil.BadRequest("%s", refusedCSR.Message)
 	case errors.Is(err, models.ErrUnsupportedKeyAlgorithm):
 		return errutil.NotImplemented("KMIP certificates with ML-DSA or SLH-DSA keys are not supported yet. Use an RSA or ECDSA key.").WithShownMessage()
 	default:
