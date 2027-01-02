@@ -227,6 +227,9 @@ func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event csh
 	case cshandler.AuditGetOperation:
 		ev.Type = auditlog.EventTypeGetPkiSigningOperation
 		ev.Metadata = auditlog.GetPkiSigningOperationEventMetadata{SignerID: id, SignerName: event.Name, OperationID: event.OperationID.String()}
+	case cshandler.AuditSign:
+		ev.Type = auditlog.EventTypePkiSignerSign
+		ev.Metadata = auditlog.PkiSignerSignEventMetadata{SignerID: id, Name: event.Name, SigningAlgorithm: event.SigningAlgorithm}
 	case cshandler.AuditGetPublicKey:
 		ev.Type = auditlog.EventTypeGetPkiSignerPublicKey
 		ev.Metadata = auditlog.GetPkiSignerPublicKeyEventMetadata{SignerID: id, Name: event.Name}

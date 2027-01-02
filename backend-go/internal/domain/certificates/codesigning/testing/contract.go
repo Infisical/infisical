@@ -196,6 +196,32 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("FindOperation: %+v %v", got, err)
 		}
 	})
+	t.Run("create operation and mark signed", func(t *testing.T) {
+		project, _ := fx.NewProject(t)
+		signer := newSigner(t, project, "signing", models.StatusActive, base)
+		op := models.Operation{
+			SignerID: signer.ID, ProjectID: project, Status: models.OperationSuccess, SigningAlgorithm: "ECDSA_SHA_256",
+			DataHash: "def", ActorType: "user", ActorID: uuid.New(), ClientMetadata: []byte(`{"sourceIp":"10.0.0.1"}`),
+		}
+		if err := s.CreateOperation(ctx, &op); err != nil || op.ID == uuid.Nil {
+			t.Fatalf("CreateOperation: %+v %v", op, err)
+		}
+		got, err := s.FindOperation(ctx, op.ID)
+		if err != nil || got == nil || got.Status != models.OperationSuccess || got.DataHash != "def" || got.ActorName != nil {
+			t.Fatalf("FindOperation after create: %+v %v", got, err)
+		}
+		at := base.Add(time.Hour)
+		if err := s.MarkSigned(ctx, signer.ID, at); err != nil {
+			t.Fatalf("MarkSigned: %v", err)
+		}
+		found, err := s.FindByID(ctx, signer.ID)
+		if err != nil || found == nil || found.Record().LastSignedAt == nil || !found.Record().LastSignedAt.Equal(at) {
+			t.Fatalf("lastSignedAt after MarkSigned: %+v %v", found, err)
+		}
+		if n, err := s.CountApprovalPolicySteps(ctx, uuid.New()); err != nil || n != 0 {
+			t.Fatalf("CountApprovalPolicySteps(unknown): %d %v", n, err)
+		}
+	})
 }
 
 func equal(a, b []string) bool {
@@ -207,4 +233,6 @@ func equal(a, b []string) bool {
 	return true
 }
 
-func ptr[T any](v T) *T { return &v }
+func ptr[T any](v T) *T {
+	return &v
+}

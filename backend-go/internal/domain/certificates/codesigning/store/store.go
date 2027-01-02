@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -55,4 +56,8 @@ type Store interface {
 	FindOperation(ctx context.Context, id uuid.UUID) (*models.Operation, error)
 	// FindCertificateMaterial reads a certificate's key location with its encrypted private key and body.
 	FindCertificateMaterial(ctx context.Context, certificateID uuid.UUID) (*models.CertificateMaterial, error)
+	// CountApprovalPolicySteps counts the steps of an approval policy; a policy with none approves nothing.
+	CountApprovalPolicySteps(ctx context.Context, policyID uuid.UUID) (int, error)
+	CreateOperation(ctx context.Context, op *models.Operation) error
+	MarkSigned(ctx context.Context, signerID uuid.UUID, at time.Time) error
 }

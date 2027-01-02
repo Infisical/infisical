@@ -27,7 +27,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/", "createSigner", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/issuance/check", "checkSignerIssuance", route.WriteLimit, readModes, false},
 	{http.MethodDelete, "/{signerId}", "deleteSigner", route.WriteLimit, readModes, false},
-	{http.MethodPost, "/{signerId}/sign", "signData", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/certificate/reissue", "reissueSignerCertificate", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/certificate/renew", "renewSignerCertificate", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/{signerId}/certificate/revoke", "revokeSignerCertificate", route.WriteLimit, readModes, false},

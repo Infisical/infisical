@@ -39,6 +39,7 @@ const (
 	AuditDisableSigner  AuditEventType = "disable-pki-signer"
 	AuditListOperations AuditEventType = "get-pki-signing-operations"
 	AuditGetOperation   AuditEventType = "get-pki-signing-operation"
+	AuditSign           AuditEventType = "pki-signer-sign"
 	AuditGetPublicKey   AuditEventType = "get-pki-signer-public-key"
 	AuditExportCert     AuditEventType = "export-pki-signer-certificate"
 	AuditAddMember      AuditEventType = "add-pki-signer-member"
@@ -57,6 +58,8 @@ type AuditEvent struct {
 	Limit       int
 	OperationID uuid.UUID
 	Member      MemberAudit
+	// SigningAlgorithm is the algorithm of a signature.
+	SigningAlgorithm string
 	// SerialNumber is the exported certificate's serial.
 	SerialNumber string
 }
@@ -78,6 +81,7 @@ type AuditLog interface {
 type TelemetryEvent string
 
 const (
+	TelemetrySigned        TelemetryEvent = "Code Signing Operation"
 	TelemetryMemberAdded   TelemetryEvent = "Signer Member Added"
 	TelemetryMemberUpdated TelemetryEvent = "Signer Member Updated"
 	TelemetryMemberRemoved TelemetryEvent = "Signer Member Removed"
@@ -203,6 +207,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerOperations(r)
 	h.registerMembers(r)
 	h.registerKeys(r)
+	h.registerSign(r)
 	h.registerNotImplemented(r)
 }
 

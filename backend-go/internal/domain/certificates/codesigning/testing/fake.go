@@ -25,6 +25,7 @@ type FakeStore struct {
 	operations   []models.Operation
 	dir          fakeDirectory
 	material     map[uuid.UUID]models.CertificateMaterial
+	policySteps  map[uuid.UUID]int
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -321,4 +322,40 @@ func (f *FakeStore) FindCertificateMaterial(_ context.Context, id uuid.UUID) (*m
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
 	return &m, nil
+}
+
+// SeedApprovalPolicySteps sets how many steps an approval policy has.
+func (f *FakeStore) SeedApprovalPolicySteps(policyID uuid.UUID, steps int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.policySteps == nil {
+		f.policySteps = map[uuid.UUID]int{}
+	}
+	f.policySteps[policyID] = steps
+}
+
+func (f *FakeStore) CountApprovalPolicySteps(_ context.Context, policyID uuid.UUID) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.policySteps[policyID], nil
+}
+
+func (f *FakeStore) CreateOperation(_ context.Context, op *models.Operation) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op.ID = uuid.New()
+	f.operations = append(f.operations, *op)
+	return nil
+}
+
+func (f *FakeStore) MarkSigned(_ context.Context, signerID uuid.UUID, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.signers[signerID]
+	if !ok {
+		return nil
+	}
+	rec.LastSignedAt = &at
+	f.signers[signerID] = rec
+	return nil
 }

@@ -216,9 +216,22 @@ func TestSigningOperations(t *testing.T) {
 
 func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	h := newHarness(t)
-	code, body := h.do(t, http.MethodPost, "/"+h.signer.ID.String()+"/sign", `{}`)
+	code, body := h.do(t, http.MethodPost, "/"+h.signer.ID.String()+"/certificate/renew", `{}`)
 	require.Equal(t, http.StatusNotImplemented, code)
 	require.Equal(t, errutil.NotImplemented("x").Name, body["error"])
 	code, _ = h.do(t, http.MethodGet, "/activity-trend", "")
 	require.Equal(t, http.StatusNotImplemented, code)
+}
+
+func TestSignValidatesBody(t *testing.T) {
+	h := newHarness(t)
+	path := "/" + h.signer.ID.String() + "/sign"
+	for _, body := range []string{
+		`{"data":"aGVsbG8=","signingAlgorithm":"SHA1"}`,
+		`{"data":"","signingAlgorithm":"ECDSA_SHA_256"}`,
+		`{"data":"aGVsbG8=","signingAlgorithm":"ECDSA_SHA_256","clientMetadata":{"hostname":"` + strings.Repeat("h", 257) + `"}}`,
+	} {
+		code, _ := h.do(t, http.MethodPost, path, body)
+		require.Equal(t, http.StatusUnprocessableEntity, code, body)
+	}
 }

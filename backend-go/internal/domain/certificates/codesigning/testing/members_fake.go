@@ -2,6 +2,8 @@ package codesigningtest
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -348,15 +350,19 @@ func (f *FakeStore) DeleteMember(_ context.Context, membershipID uuid.UUID) erro
 	return nil
 }
 
-// Snapshot captures the memberships and directory rows and returns a function that puts them back, for
-// pgtx.NewInMemoryRunner.
+// Snapshot captures the signers, operations, memberships and directory rows and returns a function that puts
+// them back, for pgtx.NewInMemoryRunner.
 func (f *FakeStore) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	saved := f.dir.clone()
+	signers := maps.Clone(f.signers)
+	operations := slices.Clone(f.operations)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.dir = saved
+		f.signers = signers
+		f.operations = operations
 	}
 }
