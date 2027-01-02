@@ -14,11 +14,17 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/fn"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type Action string
 
-const ActionRead Action = "read"
+const (
+	ActionRead   Action = "read"
+	ActionCreate Action = "create"
+	ActionEdit   Action = "edit"
+	ActionDelete Action = "delete"
+)
 
 type Checker interface {
 	// Assert checks an action on the secret-approval subject.
@@ -38,8 +44,23 @@ type AutoApprovals interface {
 	FindByPolicyIDs(ctx context.Context, policyIDs []string) (map[string]*approvalmodels.AutoApprovalConfig, error)
 }
 
+// Lifecycle is the approvals domain's side of removing a policy, run in the caller's transaction.
+type Lifecycle interface {
+	// LockPolicy locks the policy row and reports whether it still exists.
+	LockPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) (bool, error)
+	// DeletePolicy cancels the policy's pending requests, revokes its grants and deletes it.
+	DeletePolicy(ctx context.Context, tx *pgtx.Tx, policyID string, revokedByUserID *string) error
+}
+
+type Alerts interface {
+	DeleteForPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) error
+}
+
 type Deps struct {
 	Policies      store.Store
+	Tx            pgtx.Runner[store.Store]
+	Lifecycle     Lifecycle
+	Alerts        Alerts
 	Permissions   Permissions
 	Environments  Environments
 	AutoApprovals AutoApprovals
@@ -95,8 +116,8 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, projectID stri
 	return s.withAutoApproval(ctx, policies)
 }
 
-// Get scopes the lookup to the actor's organization, so another tenant's policy reads as not found.
-func (s *Service) Get(ctx context.Context, actor *auth.Identity, policyID string) (*WithAutoApproval, error) {
+// findInOrg scopes the lookup to the actor's organization, so another tenant's policy reads as not found.
+func (s *Service) findInOrg(ctx context.Context, actor *auth.Identity, policyID string) (*models.Policy, error) {
 	policies, err := s.deps.Policies.Find(ctx, store.Filter{PolicyID: &policyID, OrganizationID: &actor.OrgID})
 	if err != nil {
 		return nil, err
@@ -104,14 +125,61 @@ func (s *Service) Get(ctx context.Context, actor *auth.Identity, policyID string
 	if len(policies) == 0 {
 		return nil, errutil.NotFound("Secret approval policy with ID '%s' not found", policyID)
 	}
-	checker, err := s.deps.Permissions.Resolve(ctx, actor, policies[0].ProjectID())
+	return policies[0], nil
+}
+
+func (s *Service) authorize(ctx context.Context, actor *auth.Identity, projectID string, action Action) error {
+	checker, err := s.deps.Permissions.Resolve(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	return checker.Assert(action)
+}
+
+// Delete removes a policy with its requests, grants and alerts, and returns it as it was.
+func (s *Service) Delete(ctx context.Context, actor *auth.Identity, policyID string) (*models.Policy, error) {
+	policy, err := s.findInOrg(ctx, actor, policyID)
 	if err != nil {
 		return nil, err
 	}
-	if err := checker.Assert(ActionRead); err != nil {
+	if err := s.authorize(ctx, actor, policy.ProjectID(), ActionDelete); err != nil {
 		return nil, err
 	}
-	out, err := s.withAutoApproval(ctx, policies[:1])
+	var revokedBy *string
+	if actor.Actor == auth.ActorTypeUser {
+		id := actor.ActorID.String()
+		revokedBy = &id
+	}
+	id := policy.ID().String()
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, _ store.Store, tx *pgtx.Tx) error {
+		found, err := s.deps.Lifecycle.LockPolicy(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errutil.NotFound("Secret approval policy with ID '%s' not found", id)
+		}
+		if err := s.deps.Lifecycle.DeletePolicy(ctx, tx, id, revokedBy); err != nil {
+			return err
+		}
+		return s.deps.Alerts.DeleteForPolicy(ctx, tx, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return policy, nil
+}
+
+// Get scopes the lookup to the actor's organization, so another tenant's policy reads as not found.
+func (s *Service) Get(ctx context.Context, actor *auth.Identity, policyID string) (*WithAutoApproval, error) {
+	policy, err := s.findInOrg(ctx, actor, policyID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.authorize(ctx, actor, policy.ProjectID(), ActionRead); err != nil {
+		return nil, err
+	}
+	out, err := s.withAutoApproval(ctx, []*models.Policy{policy})
 	if err != nil {
 		return nil, err
 	}

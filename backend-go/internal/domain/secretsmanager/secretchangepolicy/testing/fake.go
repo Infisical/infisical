@@ -48,3 +48,22 @@ func (f *FakeStore) Find(_ context.Context, filter store.Filter) ([]*models.Poli
 	slices.SortStableFunc(out, func(a, b *models.Policy) int { return a.CreatedAt().Compare(b.CreatedAt()) })
 	return out, nil
 }
+
+// Snapshot lets an in-memory runner roll the fake back when a transaction fails.
+func (f *FakeStore) Snapshot() func() {
+	f.mu.Lock()
+	saved := slices.Clone(f.policies)
+	f.mu.Unlock()
+	return func() {
+		f.mu.Lock()
+		f.policies = saved
+		f.mu.Unlock()
+	}
+}
+
+// Remove stands in for the approvals domain deleting a policy.
+func (f *FakeStore) Remove(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.policies = slices.DeleteFunc(f.policies, func(r models.PolicyRecord) bool { return r.ID.String() == id })
+}

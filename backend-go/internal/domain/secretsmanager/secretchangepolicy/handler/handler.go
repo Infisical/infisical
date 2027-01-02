@@ -9,15 +9,25 @@ import (
 	"github.com/google/uuid"
 
 	approvalmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type Handler struct{ svc *service.Service }
+type Telemetry interface {
+	Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any)
+}
 
-func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+type Handler struct {
+	svc       *service.Service
+	telemetry Telemetry
+}
+
+func New(svc *service.Service, telemetry Telemetry) *Handler {
+	return &Handler{svc: svc, telemetry: telemetry}
+}
 
 type Environment struct {
 	ID   uuid.UUID `json:"id"`
@@ -190,6 +200,16 @@ type getReq struct {
 	SapID string `path:"sapId"`
 }
 
+type changedRes struct {
+	Approval ChangedPolicy `json:"approval"`
+}
+
+// ChangedPolicy is what a write returns; a deleted policy carries no auto-approval key.
+type ChangedPolicy struct {
+	Policy
+	AutoApproval *AutoApproval `json:"autoApproval,omitempty"`
+}
+
 type getRes struct {
 	Approval DetailedPolicy `json:"approval"`
 }
@@ -217,7 +237,26 @@ type boardV1Res struct {
 var (
 	jwtOAuth         = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 	jwtIdentityOAuth = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+	jwtIdentity      = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 )
+
+func (h *Handler) delete(ctx context.Context, sapID string, event telemetrymodels.Event) (*changedRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.svc.Delete(ctx, actor, sapID)
+	if err != nil {
+		return nil, err
+	}
+	wire := toPolicy(p)
+	now := time.Now().UTC()
+	wire.DeletedAt = &now
+	if event != "" {
+		h.telemetry.Record(ctx, actor, event, map[string]any{"policyId": wire.ID.String(), "projectId": wire.ProjectID})
+	}
+	return &changedRes{Approval: ChangedPolicy{Policy: wire}}, nil
+}
 
 func (h *Handler) list(ctx context.Context, projectID string) (*listRes, error) {
 	actor, err := auth.IdentityFromContext(ctx)
@@ -275,6 +314,13 @@ func (h *Handler) RegisterV2(r *route.Router) {
 			return &boardRes{Policy: &BoardPolicy{FolderPolicy: toFolderPolicy(p), HasAutoApproval: hasRules}}, nil
 		},
 	})
+	route.Register(r, route.Route[getReq, changedRes]{
+		Method: "DELETE", Path: "/{sapId}", OperationID: "deleteSecretApprovalPolicy", Description: "Delete secret approval policy",
+		RateLimit: route.WriteLimit, Auth: jwtIdentity,
+		Handler: func(ctx context.Context, req *getReq) (*changedRes, error) {
+			return h.delete(ctx, req.SapID, telemetrymodels.EventSecretApprovalPolicyDeleted)
+		},
+	})
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: "GET", Path: "/{sapId}", OperationID: "getSecretApprovalPolicy", Description: "Get secret approval policy",
 		RateLimit: route.ReadLimit, Auth: jwtIdentityOAuth, Handler: h.get,
@@ -301,6 +347,10 @@ func (h *Handler) RegisterV1(r *route.Router) {
 			folder := toFolderPolicy(p)
 			return &boardV1Res{Policy: &folder}, nil
 		},
+	})
+	route.Register(r, route.Route[getReq, changedRes]{
+		Method: "DELETE", Path: "/{sapId}", Description: "Delete secret approval policy", RateLimit: route.WriteLimit, Auth: jwtIdentity,
+		Handler: func(ctx context.Context, req *getReq) (*changedRes, error) { return h.delete(ctx, req.SapID, "") },
 	})
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: "GET", Path: "/{sapId}", Description: "Get secret approval policy", RateLimit: route.ReadLimit,

@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 
+	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
+	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
+	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
 	approvalstore "github.com/infisical/api/internal/domain/platform/approvals/store"
 	envstore "github.com/infisical/api/internal/domain/platform/projectenv/store"
 	secretapprovals "github.com/infisical/api/internal/domain/secretsmanager/secretapprovals/handler"
@@ -27,11 +30,15 @@ func init() {
 			conn := pgtx.PoolConn(w.Infra.DB)
 			svc := policyservice.New(ctx, w.Logger, &policyservice.Deps{
 				Policies:      policystore.NewPostgres(conn),
+				Tx:            pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) policystore.Store { return policystore.NewPostgres(c) }),
+				Lifecycle:     secretChangePolicyLifecycle{w: w, policies: pgtx.NewRunner(w.Infra.DB, approvalstore.NewPolicyStore)},
+				Alerts:        secretChangePolicyAlerts{w},
 				Permissions:   secretApprovalPermissions{w.Services.Platform.Permission},
 				Environments:  ruleEnvironments{envstore.NewPostgres(conn)},
 				AutoApprovals: approvalstore.NewAutoApprovalStore(conn),
 			})
-			policies = policyhandler.New(svc)
+			Provide(w, "secretsmanager/secretchangepolicy", svc)
+			policies = policyhandler.New(svc, webhookTelemetry{w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -67,8 +74,43 @@ func (p secretApprovalPermissions) Resolve(ctx context.Context, actor *auth.Iden
 type secretApprovalChecker struct{ ability *gocasl.Ability }
 
 func (c secretApprovalChecker) Assert(action policyservice.Action) error {
-	if !gocasl.Can(c.ability, project.SecretApprovalActionRead, project.SecretApprovalSubject{}) {
+	actions := map[policyservice.Action]gocasl.ActionFor[project.SecretApprovalSubject]{
+		policyservice.ActionRead: project.SecretApprovalActionRead, policyservice.ActionCreate: project.SecretApprovalActionCreate,
+		policyservice.ActionEdit: project.SecretApprovalActionEdit, policyservice.ActionDelete: project.SecretApprovalActionDelete,
+	}
+	if !gocasl.Can(c.ability, actions[action], project.SecretApprovalSubject{}) {
 		return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubSecretApproval).WithName("PermissionDenied")
 	}
 	return nil
+}
+
+type secretChangePolicyLifecycle struct {
+	w        *Wiring
+	policies pgtx.Runner[approvalstore.PolicyStore]
+}
+
+func (l secretChangePolicyLifecycle) LockPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) (bool, error) {
+	found := false
+	err := l.policies.Within(tx).Run(ctx, func(ctx context.Context, st approvalstore.PolicyStore, _ *pgtx.Tx) error {
+		policy, err := st.FindByIDForUpdate(ctx, policyID)
+		found = policy != nil
+		return err
+	})
+	return found, err
+}
+
+func (l secretChangePolicyLifecycle) DeletePolicy(ctx context.Context, tx *pgtx.Tx, policyID string, revokedByUserID *string) error {
+	_, err := Resolve[*approvalsservice.Service](l.w, "platform/approvals").DeletePolicyInTx(ctx, tx, policyID, revokedByUserID)
+	return err
+}
+
+// secretChangePolicyResourceType is the alert resource type TS files secret change policy alerts under.
+const secretChangePolicyResourceType = "secret.change-policy"
+
+type secretChangePolicyAlerts struct{ w *Wiring }
+
+func (a secretChangePolicyAlerts) DeleteForPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) error {
+	_, err := Resolve[*alertservice.Service](a.w, AlertingServiceName).DeleteForResources(ctx, tx,
+		alertstore.Selector{ResourceType: secretChangePolicyResourceType, ResourceIDs: []string{policyID}})
+	return err
 }

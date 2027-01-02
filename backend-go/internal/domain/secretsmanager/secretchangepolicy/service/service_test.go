@@ -12,22 +12,28 @@ import (
 	approvalmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/service"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/store"
 	secretchangepolicytest "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/testing"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-type checker struct{ canRead bool }
+type checker struct {
+	canRead bool
+	denied  service.Action
+}
 
-func (c checker) Assert(service.Action) error {
-	if !c.canRead {
-		return errutil.Forbidden("You are not allowed to read on secret-approval").WithName("PermissionDenied")
+func (c checker) Assert(action service.Action) error {
+	if (action == service.ActionRead && !c.canRead) || action == c.denied {
+		return errutil.Forbidden("You are not allowed to %s on secret-approval", action).WithName("PermissionDenied")
 	}
 	return nil
 }
 
 type permissions struct {
 	member, canRead bool
+	denied          service.Action
 	calls           []string
 }
 
@@ -36,7 +42,7 @@ func (p *permissions) Resolve(_ context.Context, _ *auth.Identity, projectID str
 	if !p.member {
 		return nil, errutil.Forbidden("You are not a member of this project")
 	}
-	return checker{p.canRead}, nil
+	return checker{canRead: p.canRead, denied: p.denied}, nil
 }
 
 type environments map[string]uuid.UUID
@@ -60,7 +66,28 @@ func (a autoApprovals) FindByPolicyIDs(_ context.Context, ids []string) (map[str
 	return out, nil
 }
 
+type lifecycle struct {
+	fake    *secretchangepolicytest.FakeStore
+	revoked []*string
+	fail    error
+}
+
+func (l *lifecycle) LockPolicy(ctx context.Context, _ *pgtx.Tx, id string) (bool, error) {
+	got, _ := l.fake.Find(ctx, store.Filter{PolicyID: &id})
+	return len(got) > 0, nil
+}
+
+func (l *lifecycle) DeletePolicy(_ context.Context, _ *pgtx.Tx, id string, revokedBy *string) error {
+	l.fake.Remove(id)
+	l.revoked = append(l.revoked, revokedBy)
+	return nil
+}
+
+func (l *lifecycle) DeleteForPolicy(context.Context, *pgtx.Tx, string) error { return l.fail }
+
 type fixture struct {
+	fake       *secretchangepolicytest.FakeStore
+	life       *lifecycle
 	svc        *service.Service
 	perms      *permissions
 	actor      *auth.Identity
@@ -71,7 +98,7 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	fake := secretchangepolicytest.NewFakeStore()
-	fx := &fixture{perms: &permissions{member: true, canRead: true}, actor: &auth.Identity{OrgID: uuid.New()},
+	fx := &fixture{fake: fake, life: &lifecycle{fake: fake}, perms: &permissions{member: true, canRead: true}, actor: &auth.Identity{OrgID: uuid.New()},
 		projectID: uuid.NewString(), dev: uuid.New()}
 	env := models.Environment{ID: fx.dev, Name: "Development", Slug: "dev"}
 	t0 := time.Unix(1700000000, 0)
@@ -83,6 +110,7 @@ func setup(t *testing.T) *fixture {
 	_ = fake.Seed(t.Context(), fx.root)
 	rules := &approvalmodels.AutoApprovalConfig{Rules: []approvalmodels.AutoApprovalRule{{ID: uuid.NewString(), Name: "r"}}}
 	fx.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Policies: fake, Permissions: fx.perms,
+		Tx: pgtx.NewInMemoryRunner[store.Store](fake, fake.Snapshot), Lifecycle: fx.life, Alerts: fx.life,
 		Environments: environments{"dev": fx.dev}, AutoApprovals: autoApprovals{fx.glob.ID.String(): rules}})
 	return fx
 }
@@ -157,3 +185,36 @@ func asErr(err error) *errutil.Error {
 
 func nameOf(err error) string { return asErr(err).Name }
 func statusOf(err error) int  { return asErr(err).Status }
+
+func count(t *testing.T, fx *fixture) int {
+	got, err := fx.fake.Find(t.Context(), store.Filter{ProjectID: &fx.projectID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(got)
+}
+
+func TestDelete(t *testing.T) {
+	fx := setup(t)
+	fx.perms.denied = service.ActionDelete
+	if _, err := fx.svc.Delete(t.Context(), fx.actor, fx.glob.ID.String()); nameOf(err) != "PermissionDenied" || count(t, fx) != 2 {
+		t.Fatalf("forbidden delete must leave the policy: %v", err)
+	}
+	fx.perms.denied = ""
+	if _, err := fx.svc.Delete(t.Context(), &auth.Identity{OrgID: uuid.New()}, fx.glob.ID.String()); statusOf(err) != 404 || count(t, fx) != 2 {
+		t.Fatalf("another org must read not found: %v", err)
+	}
+	fx.life.fail = errutil.DatabaseErr("boom")
+	if _, err := fx.svc.Delete(t.Context(), fx.actor, fx.glob.ID.String()); err == nil || count(t, fx) != 2 {
+		t.Fatalf("a failed alert cleanup rolls the delete back: %v", err)
+	}
+	fx.life.fail = nil
+	fx.actor.Actor, fx.actor.ActorID = auth.ActorTypeUser, uuid.New()
+	deleted, err := fx.svc.Delete(t.Context(), fx.actor, fx.glob.ID.String())
+	if err != nil || deleted.ID() != fx.glob.ID || count(t, fx) != 1 {
+		t.Fatalf("delete %v %v", deleted, err)
+	}
+	if last := fx.life.revoked[len(fx.life.revoked)-1]; last == nil || *last != fx.actor.ActorID.String() {
+		t.Fatal("a user deleting the policy is recorded as revoking its grants")
+	}
+}
