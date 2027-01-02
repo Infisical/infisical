@@ -81,6 +81,7 @@ func init() {
 				Runner:          runner,
 				Backend:         auditlogmodels.BackendPostgres,
 				StorageDisabled: storageDisabled,
+				Consumers:       auditLogStreamConsumers(w),
 			})
 			go runEvery(ctx, auditLogDrainInterval, func(ctx context.Context) {
 				if err := ingestion.Drain(ctx); err != nil {

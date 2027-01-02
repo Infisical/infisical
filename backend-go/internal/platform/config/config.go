@@ -221,6 +221,7 @@ type Config struct {
 	GithubAPIToken            string
 	PylonAPIKey               string
 	DisableAuditLogGeneration bool
+	AuditLogStreamsEnabled    bool
 	DisableAuditLogStorage    bool
 	GenerateSanitizedSchema   bool
 	SanitizedSchemaRole       string
@@ -589,6 +590,7 @@ func LoadConfig() (*Config, error) {
 		Optional(&cfg.GithubAPIToken, "GITHUB_API_TOKEN", "").
 		Optional(&cfg.PylonAPIKey, "PYLON_API_KEY", "").
 		OptionalBool(&cfg.DisableAuditLogGeneration, "DISABLE_AUDIT_LOG_GENERATION", false).
+		OptionalBool(&cfg.AuditLogStreamsEnabled, "AUDIT_LOG_STREAMS_ENABLED", true).
 		OptionalBool(&cfg.DisableAuditLogStorage, "DISABLE_AUDIT_LOG_STORAGE", false).
 		OptionalBool(&cfg.GenerateSanitizedSchema, "GENERATE_SANITIZED_SCHEMA", false).
 		Optional(&cfg.SanitizedSchemaRole, "SANITIZED_SCHEMA_ROLE", "").

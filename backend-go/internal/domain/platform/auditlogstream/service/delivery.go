@@ -21,8 +21,6 @@ import (
 // Spec: backend/src/domains/platform/audit-log-storage/ee/services/stream-delivery/service.ts.
 
 const (
-	// FlushWorkerConcurrency is how many flush jobs one pod runs at once.
-	FlushWorkerConcurrency = 5
 	// The sweeper runs well inside the stale claim threshold, so a stuck worker is recovered within
 	// about fifteen minutes.
 	StaleClaimSweepInterval = 5 * time.Minute
