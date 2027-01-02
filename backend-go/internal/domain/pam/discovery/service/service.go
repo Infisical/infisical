@@ -79,6 +79,7 @@ type Deps struct {
 	Access     AccountAccess
 	Gateways   Gateways
 	Limits     Limits
+	Scan       ScanDeps
 }
 
 // CreateInput is a new source; Configuration is the raw request value, validated for DiscoveryType.
@@ -379,7 +380,10 @@ func (s *Service) TriggerScan(ctx context.Context, actor *auth.Identity, project
 	if running {
 		return errutil.BadRequest("A scan is already in progress for this source")
 	}
-	return errutil.NotImplemented("PAM discovery scans are not supported yet")
+	if err := s.canScan(discoveryType); err != nil {
+		return err
+	}
+	return s.deps.Scan.Jobs.EnqueueScan(ctx, id, models.TriggerManual)
 }
 
 func (s *Service) ListRuns(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID, offset, limit int) ([]models.Run, error) {
