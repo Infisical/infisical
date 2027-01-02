@@ -113,6 +113,31 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		require.Empty(t, users)
 	})
 
+	t.Run("creates the first server admin and finds it by username", func(t *testing.T) {
+		lastName := "Admin"
+		email := "  First-" + uuid.NewString()[:8] + "@Example.com "
+		created, err := s.Create(ctx, models.NewFirstServerAdmin(email, "Ada", &lastName, "hash"))
+		require.NoError(t, err)
+		require.NotEmpty(t, created.ID())
+		rec := created.Record()
+		require.Equal(t, models.NormalizeEmail(email), rec.Username)
+		require.Equal(t, rec.Username, *rec.Email)
+		require.True(t, created.IsServerAdmin())
+		require.True(t, *rec.IsAccepted)
+		require.True(t, created.IsEmailVerified())
+		require.False(t, rec.IsGhost)
+		require.Equal(t, []models.AuthMethod{models.AuthMethodEmail}, rec.AuthMethods)
+		require.Equal(t, "hash", *rec.HashedPassword)
+
+		found, err := s.FindByUsername(ctx, rec.Username)
+		require.NoError(t, err)
+		require.Equal(t, created.ID(), found.ID())
+		require.NoError(t, s.CreatePasswordKeys(ctx, created))
+		profile, err := s.FindProfile(ctx, created.ID())
+		require.NoError(t, err)
+		require.Nil(t, profile.Keys.PublicKey)
+	})
+
 	t.Run("finds a user by exact username and handshake keys by any case", func(t *testing.T) {
 		contractUser, _ := ContractUser(userID)
 		user, err := s.FindByUsername(ctx, contractUser.Username)

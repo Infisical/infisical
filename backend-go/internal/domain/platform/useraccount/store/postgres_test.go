@@ -28,3 +28,23 @@ func TestPostgresStore_Contract(t *testing.T) {
 
 	useraccounttest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), user.ID)
 }
+
+func TestPostgresStore_HasAlias(t *testing.T) {
+	db := pgtest.New(t)
+	ctx := context.Background()
+	user, _ := useraccounttest.ContractUser(uuid.NewString())
+	_, err := db.Primary().Exec(ctx,
+		`INSERT INTO users (id, email, username, "authMethods") VALUES ($1, $2, $3, $4)`,
+		user.ID, user.Email, user.Username, user.AuthMethods)
+	require.NoError(t, err)
+	_, err = db.Primary().Exec(ctx, `INSERT INTO user_aliases ("userId", "aliasType", "externalId") VALUES ($1, 'oidc', 'sub-1')`, user.ID)
+	require.NoError(t, err)
+	s := store.NewPostgres(pgtx.PoolConn(db))
+
+	hasOIDC, err := s.HasAlias(ctx, user.ID, "oidc")
+	require.NoError(t, err)
+	require.True(t, hasOIDC)
+	hasSAML, err := s.HasAlias(ctx, user.ID, "saml")
+	require.NoError(t, err)
+	require.False(t, hasSAML)
+}

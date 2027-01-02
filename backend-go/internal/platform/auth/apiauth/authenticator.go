@@ -31,6 +31,11 @@ type AssumePrivilegeVerifier interface {
 	VerifyAssumePrivilegeToken(ctx context.Context, token string, tokenVersionID uuid.UUID, authMethod auth.ActorAuthMethod, orgID uuid.UUID) (*auth.AssumedPrivilegeDetails, error)
 }
 
+// InstanceAdmins tells whether a machine identity administers the instance (instance configuration).
+type InstanceAdmins interface {
+	IsInstanceAdminIdentity(ctx context.Context, identityID string) (bool, error)
+}
+
 // ErrorHandler handles HTTP error responses with proper logging.
 // This interface matches shared.ErrorHandler to avoid import cycles.
 type ErrorHandler interface {
@@ -45,6 +50,7 @@ type ApiAuthenticator struct {
 	keyStore        keystore.KeyStore
 	authSecret      []byte
 	assumePrivilege AssumePrivilegeVerifier
+	instanceAdmins  InstanceAdmins
 	errorHandler    ErrorHandler
 
 	resourceTokens      ResourceTokenStore
@@ -70,6 +76,12 @@ func NewApiAuthenticator(logger *slog.Logger, db pg.DB, authSecret string, keySt
 // until then assume-privilege cookies are ignored.
 func (a *ApiAuthenticator) SetAssumePrivilegeVerifier(verifier AssumePrivilegeVerifier) {
 	a.assumePrivilege = verifier
+}
+
+// SetInstanceAdmins installs the instance admin lookup once the instance configuration is built;
+// until then no machine identity is an instance admin.
+func (a *ApiAuthenticator) SetInstanceAdmins(admins InstanceAdmins) {
+	a.instanceAdmins = admins
 }
 
 // AssumePrivilege returns the assume privilege verifier.
@@ -396,9 +408,17 @@ func (a *ApiAuthenticator) validateIdentityTokenClaims(ctx context.Context, clai
 		}
 	}
 
+	isInstanceAdmin := false
+	if a.instanceAdmins != nil {
+		if isInstanceAdmin, err = a.instanceAdmins.IsInstanceAdminIdentity(ctx, identityID.String()); err != nil {
+			return nil, err
+		}
+	}
+
 	// 7. Build identity.
 	return &auth.Identity{
 		AuthMode:         auth.AuthModeIdentityAccessToken,
+		IsSuperAdmin:     isInstanceAdmin,
 		Actor:            auth.ActorTypeIdentity,
 		ActorID:          identityID,
 		OrgID:            orgID,

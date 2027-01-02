@@ -4,6 +4,9 @@ package useraccounttest
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 	"github.com/infisical/api/internal/domain/platform/useraccount/store"
 	"slices"
 	"strings"
@@ -18,6 +21,9 @@ type FakeStore struct {
 	users map[string]models.Record
 	keys  map[string]models.KeyMaterial
 	srp   map[string]SrpState
+
+	passwordKeys map[string]string
+	aliases      map[string][]string
 }
 
 // SrpState is the part of a user's key material only the SRP handshake touches.
@@ -28,7 +34,7 @@ type SrpState struct {
 }
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}}
+	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}, passwordKeys: map[string]string{}, aliases: map[string][]string{}}
 }
 
 // Seed stores a user as another writer (signup) would have.
@@ -106,6 +112,34 @@ func (f *FakeStore) SaveAuthMethods(_ context.Context, user *models.User) (*mode
 			stored.HashedPassword = nil
 		}
 	})
+}
+
+func (f *FakeStore) Create(_ context.Context, user *models.User) (*models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := user.Record()
+	rec.ID = uuid.NewString()
+	rec.CreatedAt = time.Now().UTC()
+	rec.UpdatedAt = rec.CreatedAt
+	rec.AuthMethods = slices.Clone(rec.AuthMethods)
+	f.users[rec.ID] = rec
+	f.keys[rec.ID] = models.KeyMaterial{}
+	f.srp[rec.ID] = SrpState{}
+	return models.Restore(rec), nil
+}
+
+func (f *FakeStore) CreatePasswordKeys(_ context.Context, user *models.User) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.passwordKeys[user.ID()] = *user.Record().HashedPassword
+	return nil
+}
+
+// PasswordKeys is the hash CreatePasswordKeys stored for the user, "" when none.
+func (f *FakeStore) PasswordKeys(userID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.passwordKeys[userID]
 }
 
 func (f *FakeStore) FindByUsername(_ context.Context, username string) (*models.User, error) {
@@ -292,4 +326,17 @@ func (f *FakeStore) ListServerAdminIDs(_ context.Context, _ pgtx.ReadFrom) ([]st
 func (f *FakeStore) SaveServerAdmin(_ context.Context, user *models.User) (*models.User, error) {
 	superAdmin := user.Record().SuperAdmin
 	return f.update(user.ID(), func(rec *models.Record) { rec.SuperAdmin = superAdmin }), nil
+}
+
+// SeedAlias records that the user signed in through an identity provider of aliasType.
+func (f *FakeStore) SeedAlias(userID, aliasType string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.aliases[userID] = append(f.aliases[userID], aliasType)
+}
+
+func (f *FakeStore) HasAlias(_ context.Context, userID, aliasType string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.aliases[userID], aliasType), nil
 }

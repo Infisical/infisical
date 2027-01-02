@@ -60,6 +60,17 @@ func (s *postgres) FindByID(ctx context.Context, userID string, from pgtx.ReadFr
 	return oneUser(rows, err, "Find user by id")
 }
 
+func (s *postgres) HasAlias(ctx context.Context, userID, aliasType string) (bool, error) {
+	var found bool
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM user_aliases WHERE "userId" = @userId AND "aliasType" = @aliasType)`,
+		pgx.NamedArgs{"userId": userID, "aliasType": aliasType}).Scan(&found)
+	if err != nil {
+		return false, dbErr("Find user alias", err)
+	}
+	return found, nil
+}
+
 func (s *postgres) FindProfile(ctx context.Context, userID string) (*models.Profile, error) {
 	const operation = "Find user profile"
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
@@ -118,6 +129,32 @@ func (s *postgres) FindByUsername(ctx context.Context, username string) (*models
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+userColumns+` FROM users u WHERE u.username = @username LIMIT 1`,
 		pgx.NamedArgs{"username": username})
 	return oneUser(rows, err, "Find user by username")
+}
+
+func (s *postgres) Create(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		INSERT INTO users AS u (email, username, "firstName", "lastName", "superAdmin", "isGhost", "isAccepted",
+			"authMethods", "isEmailVerified", "hashedPassword")
+		VALUES (@email, @username, @firstName, @lastName, @superAdmin, @isGhost, @isAccepted, @authMethods,
+			@isEmailVerified, @hashedPassword)
+		RETURNING `+userColumns, pgx.NamedArgs{
+		"email": rec.Email, "username": rec.Username, "firstName": rec.FirstName, "lastName": rec.LastName,
+		"superAdmin": rec.SuperAdmin, "isGhost": rec.IsGhost, "isAccepted": rec.IsAccepted, "authMethods": rec.AuthMethods,
+		"isEmailVerified": rec.IsEmailVerified, "hashedPassword": rec.HashedPassword,
+	})
+	return oneUser(rows, err, "Create user")
+}
+
+func (s *postgres) CreatePasswordKeys(ctx context.Context, user *models.User) error {
+	rec := user.Record()
+	_, err := s.conn.Writer().Exec(ctx, `
+		INSERT INTO user_encryption_keys ("userId", "encryptionVersion", "hashedPassword") VALUES (@userId, 2, @hashedPassword)`,
+		pgx.NamedArgs{"userId": rec.ID, "hashedPassword": rec.HashedPassword})
+	if err != nil {
+		return dbErr("Create user encryption keys", err)
+	}
+	return nil
 }
 
 func (s *postgres) ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error) {
