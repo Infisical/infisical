@@ -72,4 +72,30 @@ func RunStoreContract(t *testing.T, s store.Store, newTemplate func(t *testing.T
 			t.Fatalf("got %v %v", d, err)
 		}
 	})
+
+	t.Run("delete removes the account", func(t *testing.T) {
+		tpl := newTemplate(t, accounttype.SSH)
+		created, err := s.Create(ctx, NewAccount(t, tpl, "to-delete"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		live, err := s.HasLiveAccess(ctx, created.ID())
+		if err != nil || live {
+			t.Fatalf("HasLiveAccess = %v %v", live, err)
+		}
+		deps, err := s.ListRotationDependents(ctx, created.ID())
+		if err != nil || len(deps) != 0 {
+			t.Fatalf("ListRotationDependents = %v %v", deps, err)
+		}
+		names, err := s.ListDiscoverySourceNames(ctx, created.ID())
+		if err != nil || len(names) != 0 {
+			t.Fatalf("ListDiscoverySourceNames = %v %v", names, err)
+		}
+		if err := s.Delete(ctx, created.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if d, err := s.FindDetail(ctx, created.ID()); err != nil || d != nil {
+			t.Fatalf("after delete got %v %v", d, err)
+		}
+	})
 }

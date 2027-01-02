@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -14,4 +15,14 @@ type Store interface {
 	Create(ctx context.Context, a *models.Account) (*models.Account, error)
 	// FindDetail is the account joined with its template and folder.
 	FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail, error)
+	// HasLiveAccess reports whether the account has a live session or an open access request or grant.
+	HasLiveAccess(ctx context.Context, id uuid.UUID) (bool, error)
+	// Delete removes the account with its resource memberships and its own rotation-account link. It returns
+	// ErrStillReferenced when another row still references the account.
+	Delete(ctx context.Context, id uuid.UUID) error
+	ListRotationDependents(ctx context.Context, id uuid.UUID) ([]*models.Account, error)
+	ListDiscoverySourceNames(ctx context.Context, id uuid.UUID) ([]string, error)
 }
+
+// ErrStillReferenced is a delete refused by a foreign key.
+var ErrStillReferenced = errors.New("pam account is still referenced")

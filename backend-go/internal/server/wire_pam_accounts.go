@@ -15,13 +15,18 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "pam/account",
 		Build: func(ctx context.Context, w *Wiring) error {
+			db := w.Infra.DB
 			svc := accountservice.New(ctx, w.Logger, &accountservice.Deps{
-				Store:       accountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Projects:    pamAccountProjects{db: w.Infra.DB},
-				Permissions: pamAccountPermissions{db: w.Infra.DB},
+				Store: accountstore.NewPostgres(pgtx.PoolConn(db)),
+				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) accountservice.Stores {
+					return accountservice.Stores{Accounts: accountstore.NewPostgres(c)}
+				}),
+				Projects:    pamAccountProjects{db: db},
+				Permissions: pamAccountPermissions{db: db},
+				Membership:  pamAccountMembership{permission: w.Services.Platform.Permission},
 				Secrets:     pamAccountSecrets{w: w},
 			})
-			handler = accounthandler.New(svc)
+			handler = accounthandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {

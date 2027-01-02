@@ -80,6 +80,7 @@ func (a *Account) Record() Record                     { return a.r }
 func (a *Account) ID() uuid.UUID                      { return a.r.ID }
 func (a *Account) ProjectID() string                  { return a.r.ProjectID }
 func (a *Account) FolderID() *uuid.UUID               { return a.r.FolderID }
+func (a *Account) Name() string                       { return a.r.Name }
 func (a *Account) BelongsTo(projectID string) bool    { return a.r.ProjectID == projectID }
 func (a *Account) EncryptedConnectionDetails() []byte { return a.r.EncryptedConnectionDetails }
 func (a *Account) EncryptedCredentials() []byte       { return a.r.EncryptedCredentials }

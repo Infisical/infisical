@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"net/http"
 	"testing"
 
@@ -51,6 +52,12 @@ func (p *fakePermissions) AccountPermission(_ context.Context, _ *auth.Identity,
 	return perm, nil
 }
 
+type fakeMembership struct{ admin bool }
+
+func (m fakeMembership) IsProductAdmin(context.Context, *auth.Identity, string) (bool, error) {
+	return m.admin, nil
+}
+
 // plainSecrets stores secrets unencrypted so tests can write readable blobs.
 type plainSecrets struct{}
 
@@ -69,7 +76,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{store: accounttest.NewFakeStore(), perms: &fakePermissions{allowed: map[service.Action]bool{service.ActionReadAccounts: true}},
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}}
-	e.svc = service.New(t.Context(), nil, &service.Deps{Store: e.store, Projects: fakeProjects{}, Permissions: e.perms, Secrets: plainSecrets{}})
+	e.svc = service.New(t.Context(), nil, &service.Deps{Store: e.store, Projects: fakeProjects{}, Permissions: e.perms,
+		Tx:         pgtx.NewInMemoryRunner(service.Stores{Accounts: e.store}, e.store.Snapshot),
+		Membership: fakeMembership{}, Secrets: plainSecrets{}})
 	return e
 }
 
@@ -188,4 +197,53 @@ func TestPermissions_RejectsWithoutReadAccountsAndOtherProject(t *testing.T) {
 	other := e.add(t, "other-project", accounttype.SSH, `{}`, `{}`, true)
 	_, err = e.svc.Permissions(t.Context(), e.actor, other.ID())
 	assertStatus(t, err, http.StatusNotFound, "Account with ID '"+other.ID().String()+"' not found")
+}
+
+func TestDelete_RemovesAccount(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.Snowflake, `{}`, `{}`, true)
+	e.perms.allowed[service.ActionDeleteAccounts] = true
+	d, err := e.svc.Delete(t.Context(), e.actor, a.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Account.ID() != a.ID() || d.Type != accounttype.Snowflake || e.store.Count() != 0 {
+		t.Fatalf("deleted %+v, %d left", d, e.store.Count())
+	}
+}
+
+func TestDelete_Rejections(t *testing.T) {
+	e := newEnv(t)
+	a := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	_, err := e.svc.Delete(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusForbidden, "")
+	other := e.add(t, "other-project", accounttype.SSH, `{}`, `{}`, true)
+	_, err = e.svc.Delete(t.Context(), e.actor, other.ID())
+	assertStatus(t, err, http.StatusNotFound, "Account with ID '"+other.ID().String()+"' not found")
+
+	e.perms.allowed[service.ActionDeleteAccounts] = true
+	dep := e.add(t, projectID, accounttype.Postgres, `{}`, `{}`, true)
+	e.store.SetRotationAccount(dep.ID(), a.ID())
+	_, err = e.svc.Delete(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusBadRequest,
+		"This account is the rotation account for: acct. Reassign or clear their rotation account before deleting this one.")
+	e.perms.allowed[service.ActionReadAccounts] = false
+	_, err = e.svc.Delete(t.Context(), e.actor, a.ID())
+	assertStatus(t, err, http.StatusBadRequest,
+		"This account is the rotation account for: 1 other account. Reassign or clear their rotation account before deleting this one.")
+
+	e.perms.allowed[service.ActionReadAccounts] = true
+	src := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	e.store.AddDiscoverySource(src.ID(), "ldap")
+	_, err = e.svc.Delete(t.Context(), e.actor, src.ID())
+	assertStatus(t, err, http.StatusBadRequest,
+		"This account is the credential for 1 discovery source. Point it at another account, or delete it, before deleting this account.")
+
+	liveAcct := e.add(t, projectID, accounttype.SSH, `{}`, `{}`, true)
+	e.store.MarkLive(liveAcct.ID())
+	_, err = e.svc.Delete(t.Context(), e.actor, liveAcct.ID())
+	assertStatus(t, err, http.StatusNotImplemented, "")
+	if e.store.Count() != 5 {
+		t.Fatalf("rejected deletes changed state: %d accounts", e.store.Count())
+	}
 }

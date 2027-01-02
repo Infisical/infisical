@@ -20,13 +20,16 @@ type FakeStore struct {
 	templates map[uuid.UUID]models.Template
 	folders   map[uuid.UUID]string
 	stale     map[uuid.UUID]bool
+	live      map[uuid.UUID]bool
+	sources   map[uuid.UUID][]string
 }
 
 var _ store.Store = (*FakeStore)(nil)
 
 func NewFakeStore() *FakeStore {
 	return &FakeStore{accounts: map[uuid.UUID]models.Record{}, templates: map[uuid.UUID]models.Template{},
-		folders: map[uuid.UUID]string{}, stale: map[uuid.UUID]bool{}}
+		folders: map[uuid.UUID]string{}, stale: map[uuid.UUID]bool{},
+		live: map[uuid.UUID]bool{}, sources: map[uuid.UUID][]string{}}
 }
 
 func (f *FakeStore) AddTemplate(id uuid.UUID, t models.Template) {
@@ -78,4 +81,81 @@ func (f *FakeStore) Count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.accounts)
+}
+
+// MarkLive gives the account a live session or open access request.
+func (f *FakeStore) MarkLive(id uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.live[id] = true
+}
+
+// AddDiscoverySource registers a discovery source that uses the account as its credential.
+func (f *FakeStore) AddDiscoverySource(accountID uuid.UUID, name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sources[accountID] = append(f.sources[accountID], name)
+}
+
+// SetRotationAccount points an account's rotation at another account.
+func (f *FakeStore) SetRotationAccount(id, rotationAccountID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.accounts[id]
+	r.RotationAccountID = &rotationAccountID
+	f.accounts[id] = r
+}
+
+// Snapshot returns a function that restores the current accounts, for pgtx.NewInMemoryRunner.
+func (f *FakeStore) Snapshot() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	saved := make(map[uuid.UUID]models.Record, len(f.accounts))
+	for k, v := range f.accounts {
+		saved[k] = v
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.accounts = saved
+	}
+}
+
+func (f *FakeStore) HasLiveAccess(_ context.Context, id uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.live[id], nil
+}
+
+func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.sources[id]) > 0 {
+		return store.ErrStillReferenced
+	}
+	for other, r := range f.accounts {
+		if other != id && r.RotationAccountID != nil && *r.RotationAccountID == id {
+			return store.ErrStillReferenced
+		}
+	}
+	delete(f.accounts, id)
+	return nil
+}
+
+func (f *FakeStore) ListRotationDependents(_ context.Context, id uuid.UUID) ([]*models.Account, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*models.Account
+	for other, r := range f.accounts {
+		if other != id && r.RotationAccountID != nil && *r.RotationAccountID == id {
+			out = append(out, models.Restore(r))
+		}
+	}
+	return out, nil
+}
+
+func (f *FakeStore) ListDiscoverySourceNames(_ context.Context, id uuid.UUID) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.sources[id]...), nil
 }

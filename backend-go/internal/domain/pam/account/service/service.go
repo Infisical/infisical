@@ -5,6 +5,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -12,8 +14,10 @@ import (
 
 	"github.com/infisical/api/internal/domain/pam/account/models"
 	"github.com/infisical/api/internal/domain/pam/account/store"
+	"github.com/infisical/api/internal/domain/pam/accounttype"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // Action is a PAM resource permission action (PamResourcePermissionActions).
@@ -48,10 +52,22 @@ type Secrets interface {
 	Decrypt(ctx context.Context, projectID string, blob []byte) ([]byte, error)
 }
 
+// Membership reports the caller's PAM product role.
+type Membership interface {
+	IsProductAdmin(ctx context.Context, actor *auth.Identity, projectID string) (bool, error)
+}
+
+// Stores are the stores a write runs against inside one transaction.
+type Stores struct {
+	Accounts store.Store
+}
+
 type Deps struct {
 	Store       store.Store
+	Tx          pgtx.Runner[Stores]
 	Projects    Projects
 	Permissions Permissions
+	Membership  Membership
 	Secrets     Secrets
 }
 
@@ -61,6 +77,9 @@ type Service struct {
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
+	if logger == nil {
+		logger = slog.Default()
+	}
 	return &Service{logger: logger, deps: deps}
 }
 
@@ -195,4 +214,108 @@ func (s *Service) Permissions(ctx context.Context, actor *auth.Identity, id uuid
 		out.Memberships = perm.Memberships
 	}
 	return out, nil
+}
+
+// Deleted is a removed account with the type its audit event names.
+type Deleted struct {
+	Account *models.Account
+	Type    accounttype.Type
+}
+
+// Delete removes an account with its resource memberships. An account another row still references (a rotation
+// dependent, a discovery source) is refused with the reference named.
+func (s *Service) Delete(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*Deleted, error) {
+	projectID, err := s.deps.Projects.PamProjectID(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.deps.Store.FindDetail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if d == nil || !d.Account.BelongsTo(projectID) {
+		return nil, errutil.NotFound("%s", models.NotFoundMessage(id))
+	}
+	if err := s.deps.Permissions.AssertAccountAccess(ctx, actor, projectID, id, d.Account.FolderID(), ActionDeleteAccounts); err != nil {
+		return nil, err
+	}
+	live, err := s.deps.Store.HasLiveAccess(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if live {
+		// TODO(port): pam-access-discovery and pam-sessions own reaping access requests/grants and terminating
+		// live sessions when their account is deleted.
+		return nil, errutil.NotImplemented("Deleting a PAM account with live sessions or open access requests is not supported in this version")
+	}
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+		return st.Accounts.Delete(ctx, id)
+	})
+	if errors.Is(err, store.ErrStillReferenced) {
+		return nil, s.stillReferenced(ctx, actor, projectID, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Deleted{Account: d.Account, Type: d.Template.Type}, nil
+}
+
+func (s *Service) stillReferenced(ctx context.Context, actor *auth.Identity, projectID string, id uuid.UUID) error {
+	dependents, err := s.deps.Store.ListRotationDependents(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(dependents) > 0 {
+		var readable []string
+		hidden := 0
+		for _, dep := range dependents {
+			if s.deps.Permissions.AssertAccountAccess(ctx, actor, projectID, dep.ID(), dep.FolderID(), ActionReadAccounts) == nil {
+				readable = append(readable, dep.Name())
+			} else {
+				hidden++
+			}
+		}
+		var parts []string
+		if len(readable) > 0 {
+			parts = append(parts, strings.Join(readable, ", "))
+		}
+		if hidden > 0 {
+			parts = append(parts, fmt.Sprintf("%d other account%s", hidden, plural(hidden)))
+		}
+		return errutil.BadRequest("This account is the rotation account for: %s. Reassign or clear their rotation account before deleting this one.",
+			strings.Join(parts, ", and "))
+	}
+	sources, err := s.deps.Store.ListDiscoverySourceNames(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(sources) > 0 {
+		admin, err := s.deps.Membership.IsProductAdmin(ctx, actor, projectID)
+		if err != nil {
+			return err
+		}
+		subject := fmt.Sprintf("%d discovery source%s", len(sources), plural(len(sources)))
+		if admin {
+			quoted := make([]string, len(sources))
+			for i, n := range sources {
+				quoted[i] = "'" + n + "'"
+			}
+			subject = fmt.Sprintf("discovery source%s %s", plural(len(sources)), strings.Join(quoted, ", "))
+		}
+		pronoun := "it"
+		if len(sources) > 1 {
+			pronoun = "them"
+		}
+		return errutil.BadRequest("This account is the credential for %s. Point %s at another account, or delete %s, before deleting this account.",
+			subject, pronoun, pronoun)
+	}
+	s.logger.ErrorContext(ctx, "Unhandled FK violation deleting PAM account", "accountId", id)
+	return errutil.BadRequest("This account is still referenced by another resource. Remove that reference before deleting it.")
+}
+
+func plural(n int) string {
+	if n > 1 {
+		return "s"
+	}
+	return ""
 }

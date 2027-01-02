@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/infisical/api/internal/domain/pam/account/models"
 	"github.com/infisical/api/internal/domain/pam/accounttype"
@@ -85,4 +86,73 @@ func (p *Postgres) FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail
 	t.Type = accounttype.Type(typ)
 	t.Policies, t.Settings = json.RawMessage(policies), json.RawMessage(settings)
 	return &models.Detail{Account: models.Restore(r), Template: t, FolderName: folder, IsStale: isStale}, nil
+}
+
+func (p *Postgres) HasLiveAccess(ctx context.Context, id uuid.UUID) (bool, error) {
+	var live bool
+	// Read on the primary: it guards the delete that follows.
+	err := p.conn.Reader(pgtx.Primary).QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM pam_sessions WHERE "accountId" = @id AND status IN ('active', 'starting'))
+		OR EXISTS (SELECT 1 FROM approval_requests WHERE type = 'pam-access' AND status = 'pending'
+			AND jsonb_path_exists("requestData", '$.** ? (@ == $id)', jsonb_build_object('id', @id::text)))
+		OR EXISTS (SELECT 1 FROM approval_request_grants WHERE type = 'pam-access' AND status = 'active'
+			AND jsonb_path_exists(attributes, '$.** ? (@ == $id)', jsonb_build_object('id', @id::text)))`,
+		pgx.NamedArgs{"id": id}).Scan(&live)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to check PAM account access").WithErrf("account.Postgres.HasLiveAccess(%s): %w", id, err)
+	}
+	return live, nil
+}
+
+func (p *Postgres) Delete(ctx context.Context, id uuid.UUID) error {
+	args := pgx.NamedArgs{"id": id.String()}
+	stmts := []string{
+		`DELETE FROM membership_roles WHERE "membershipId" IN (SELECT id FROM memberships
+			WHERE scope = 'resource' AND "scopeResourceType" = 'pam-account' AND "scopeResourceId" = @id)`,
+		`DELETE FROM memberships WHERE scope = 'resource' AND "scopeResourceType" = 'pam-account' AND "scopeResourceId" = @id`,
+		`UPDATE pam_accounts SET "rotationAccountId" = NULL WHERE id = @id::uuid`,
+		`DELETE FROM pam_accounts WHERE id = @id::uuid`,
+	}
+	for _, q := range stmts {
+		if _, err := p.conn.Writer().Exec(ctx, q, args); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return ErrStillReferenced
+			}
+			return errutil.DatabaseErr("Failed to delete PAM account").WithErrf("account.Postgres.Delete(%s): %w", id, err)
+		}
+	}
+	return nil
+}
+
+func (p *Postgres) ListRotationDependents(ctx context.Context, id uuid.UUID) ([]*models.Account, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+accountColumns+` FROM pam_accounts a
+		WHERE a."rotationAccountId" = @id AND a.id <> @id`, pgx.NamedArgs{"id": id})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM account dependents").WithErrf("account.Postgres.ListRotationDependents(%s): %w", id, err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.Account, error) {
+		var r models.Record
+		if err := row.Scan(scanTargets(&r)...); err != nil {
+			return nil, err
+		}
+		return models.Restore(r), nil
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM account dependents").WithErrf("account.Postgres.ListRotationDependents(%s): %w", id, err)
+	}
+	return out, nil
+}
+
+func (p *Postgres) ListDiscoverySourceNames(ctx context.Context, id uuid.UUID) ([]string, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT name FROM pam_discovery_sources WHERE "credentialAccountId" = @id`,
+		pgx.NamedArgs{"id": id})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM discovery sources").WithErrf("account.Postgres.ListDiscoverySourceNames(%s): %w", id, err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM discovery sources").WithErrf("account.Postgres.ListDiscoverySourceNames(%s): %w", id, err)
+	}
+	return names, nil
 }

@@ -5,20 +5,31 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/pam/account/models"
 	"github.com/infisical/api/internal/domain/pam/account/service"
+	"github.com/infisical/api/internal/domain/pam/accounttype"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type Handler struct{ svc *service.Service }
+// Auditor records audit events.
+type Auditor interface {
+	Record(ctx context.Context, actor *auth.Identity, in *audit.RecordInput)
+}
 
-func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+type Handler struct {
+	svc   *service.Service
+	audit Auditor
+}
+
+func New(svc *service.Service, auditor Auditor) *Handler { return &Handler{svc: svc, audit: auditor} }
 
 type accountDetail struct {
 	ID                         uuid.UUID                   `json:"id"`
@@ -94,6 +105,15 @@ func (h *Handler) Register(r *route.Router) {
 		RateLimit:   route.ReadLimit, Auth: auth3,
 		Handler: h.permissions,
 	})
+
+	for _, t := range accounttype.All {
+		typ := t
+		route.Register(r, route.Route[idReq, deleteRes]{
+			Method: http.MethodDelete, Path: "/" + string(typ) + "/{accountId}", OperationID: "delete" + pascal(string(typ)) + "PamAccount",
+			Tags: tags, Description: "Delete a " + string(typ) + " PAM account", RateLimit: route.WriteLimit, Auth: auth3,
+			Handler: func(ctx context.Context, req *idReq) (*deleteRes, error) { return h.delete(ctx, typ, req) },
+		})
+	}
 
 	unported := []struct {
 		method, path, operationID, description string
@@ -180,4 +200,58 @@ func (h *Handler) permissions(ctx context.Context, req *idReq) (*permissionsRes,
 			ActorGroupID: m.ActorGroupID, Roles: roles}
 	}
 	return res, nil
+}
+
+func pascal(s string) string {
+	parts := strings.Split(s, "-")
+	for i, p := range parts {
+		if p != "" {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return strings.Join(parts, "")
+}
+
+type baseAccount struct {
+	ID                    uuid.UUID       `json:"id"`
+	Name                  string          `json:"name"`
+	Description           *string         `json:"description"`
+	FolderID              *uuid.UUID      `json:"folderId"`
+	TemplateID            uuid.UUID       `json:"templateId"`
+	GatewayID             *uuid.UUID      `json:"gatewayId"`
+	GatewayPoolID         *uuid.UUID      `json:"gatewayPoolId"`
+	RecordingConnectionID *uuid.UUID      `json:"recordingConnectionId"`
+	SettingsOverrides     json.RawMessage `json:"settingsOverrides"`
+	CreatedAt             time.Time       `json:"createdAt"`
+	UpdatedAt             time.Time       `json:"updatedAt"`
+}
+
+func toBase(a *models.Account) baseAccount {
+	r := a.Record()
+	return baseAccount{ID: r.ID, Name: r.Name, Description: r.Description, FolderID: r.FolderID, TemplateID: r.TemplateID,
+		GatewayID: r.GatewayID, GatewayPoolID: r.GatewayPoolID, RecordingConnectionID: r.RecordingConnectionID,
+		SettingsOverrides: nullJSON(r.SettingsOverrides), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+}
+
+type deleteRes struct {
+	Account baseAccount `json:"account"`
+}
+
+// delete is the per-type DELETE route. Like the TS route, the path's type only names the audit event; the
+// account is deleted whatever its type.
+func (h *Handler) delete(ctx context.Context, typ accounttype.Type, req *idReq) (*deleteRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.svc.Delete(ctx, actor, req.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	h.audit.Record(ctx, actor, &audit.RecordInput{ProjectID: d.Account.ProjectID(), Event: audit.Event{
+		Type: audit.EventTypePamAccountDelete,
+		Metadata: audit.PamAccountDeleteEventMetadata{AccountID: d.Account.ID().String(), AccountType: string(typ),
+			AccountName: d.Account.Name()},
+	}})
+	return &deleteRes{Account: toBase(d.Account)}, nil
 }
