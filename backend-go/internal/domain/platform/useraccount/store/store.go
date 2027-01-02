@@ -21,6 +21,7 @@ type ServerAdminUserFilter struct {
 type Store interface {
 	ListForServerAdmin(ctx context.Context, filter ServerAdminUserFilter) ([]*models.User, int, error)
 	CountServerAdmins(ctx context.Context, from pgtx.ReadFrom) (int, error)
+	ListServerAdminIDs(ctx context.Context, from pgtx.ReadFrom) ([]string, error)
 	SaveServerAdmin(ctx context.Context, user *models.User) (*models.User, error)
 	FindByID(ctx context.Context, userID string, from pgtx.ReadFrom) (*models.User, error)
 	FindProfile(ctx context.Context, userID string) (*models.Profile, error)

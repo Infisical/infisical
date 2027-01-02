@@ -274,6 +274,7 @@ func (h *Handler) registerV1Accounts(r *route.Router) {
 
 // RegisterV2 mounts the account's v2 routes; the caller supplies the /api/v2/users prefix.
 func (h *Handler) RegisterV2(r *route.Router) {
+	h.registerV2AccountDeletion(r)
 	route.Register(r, route.Route[route.Empty, currentUserRes]{
 		Method: http.MethodGet, Path: "/me",
 		OperationID: "getCurrentUser", Description: "Retrieve the current user on the request",
@@ -357,6 +358,52 @@ func (h *Handler) RegisterEngagement(r *route.Router) {
 				return nil, err
 			}
 			return &route.Empty{}, nil
+		},
+	})
+}
+
+type deletionOrg struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type deletionEligibilityRes struct {
+	DeletionEligibility struct {
+		CanDelete               bool          `json:"canDelete"`
+		IsOnlyServerAdmin       bool          `json:"isOnlyServerAdmin"`
+		LastMemberOrganizations []deletionOrg `json:"lastMemberOrganizations"`
+		LastAdminOrganizations  []deletionOrg `json:"lastAdminOrganizations"`
+	} `json:"deletionEligibility"`
+}
+
+func toDeletionOrgs(orgs []models.DeletionOrg) []deletionOrg {
+	out := make([]deletionOrg, 0, len(orgs))
+	for _, org := range orgs {
+		out = append(out, deletionOrg{ID: org.ID, Name: org.Name})
+	}
+	return out
+}
+
+func (h *Handler) registerV2AccountDeletion(r *route.Router) {
+	route.Register(r, route.Route[route.Empty, deletionEligibilityRes]{
+		Method: http.MethodGet, Path: "/me/deletion-eligibility",
+		OperationID: "getMyDeletionEligibility", RateLimit: route.ReadLimit,
+		Auth: route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, _ *route.Empty) (*deletionEligibilityRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			eligibility, err := h.svc.GetDeletionEligibility(ctx, actor.ActorID.String())
+			if err != nil {
+				return nil, err
+			}
+			var res deletionEligibilityRes
+			res.DeletionEligibility.CanDelete = eligibility.CanDelete()
+			res.DeletionEligibility.IsOnlyServerAdmin = eligibility.IsOnlyServerAdmin()
+			res.DeletionEligibility.LastMemberOrganizations = toDeletionOrgs(eligibility.LastMemberOrgs())
+			res.DeletionEligibility.LastAdminOrganizations = toDeletionOrgs(eligibility.LastAdminOrgs())
+			return &res, nil
 		},
 	})
 }

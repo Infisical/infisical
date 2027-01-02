@@ -277,6 +277,18 @@ func (f *FakeStore) CountServerAdmins(_ context.Context, _ pgtx.ReadFrom) (int, 
 	return count, nil
 }
 
+func (f *FakeStore) ListServerAdminIDs(_ context.Context, _ pgtx.ReadFrom) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := []string{}
+	for _, rec := range f.users {
+		if rec.SuperAdmin != nil && *rec.SuperAdmin {
+			ids = append(ids, rec.ID)
+		}
+	}
+	return ids, nil
+}
+
 func (f *FakeStore) SaveServerAdmin(_ context.Context, user *models.User) (*models.User, error) {
 	superAdmin := user.Record().SuperAdmin
 	return f.update(user.ID(), func(rec *models.Record) { rec.SuperAdmin = superAdmin }), nil

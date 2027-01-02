@@ -157,6 +157,10 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		after, err := s.CountServerAdmins(ctx, pgtx.Primary)
 		require.NoError(t, err)
 		require.Equal(t, before+1, after)
+		adminIDs, err := s.ListServerAdminIDs(ctx, pgtx.Primary)
+		require.NoError(t, err)
+		require.Contains(t, adminIDs, userID)
+		require.Len(t, adminIDs, after)
 
 		term := "contract-" + userID
 		users, total, err := s.ListForServerAdmin(ctx, store.ServerAdminUserFilter{Limit: 20, SearchTerm: term, AdminsOnly: true})

@@ -286,6 +286,18 @@ func (s *postgres) CountServerAdmins(ctx context.Context, from pgtx.ReadFrom) (i
 	return count, nil
 }
 
+func (s *postgres) ListServerAdminIDs(ctx context.Context, from pgtx.ReadFrom) ([]string, error) {
+	rows, err := s.conn.Reader(from).Query(ctx, `SELECT id::text FROM users WHERE "superAdmin" = true`)
+	if err != nil {
+		return nil, dbErr("List server admin ids", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, dbErr("List server admin ids", err)
+	}
+	return ids, nil
+}
+
 func (s *postgres) SaveServerAdmin(ctx context.Context, user *models.User) (*models.User, error) {
 	rec := user.Record()
 	rows, err := s.conn.Writer().Query(ctx,

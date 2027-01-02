@@ -17,6 +17,7 @@ type Deps struct {
 	MemberRead  MemberReadAccess
 	Orgs        OrgNames
 	SupportDesk SupportDesk
+	Deletion    DeletionFacts
 }
 
 type Service struct {

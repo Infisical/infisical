@@ -27,6 +27,7 @@ func init() {
 				Memberships: userAccountMemberships{conn: pgtx.PoolConn(w.Infra.DB)},
 				MemberRead:  newUserAccountMemberRead(w.Services.Platform.Permission),
 				Orgs:        userAccountOrgNames{conn: pgtx.PoolConn(w.Infra.DB)},
+				Deletion:    userAccountDeletionFacts{conn: pgtx.PoolConn(w.Infra.DB)},
 				SupportDesk: pylon.New(w.Infra.Config.PylonAPIKey, egress.Policy{}.HTTPClient(pylonRequestTimeout)),
 			})
 			Provide(w, UserAccountServiceName, svc)
