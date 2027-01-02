@@ -32,6 +32,7 @@ func init() {
 				return err
 			}
 			Provide(w, InstanceConfigServiceName, svc)
+			w.Services.Platform.ApiAuthenticator.SetInstanceAdmins(svc)
 			return nil
 		},
 	})

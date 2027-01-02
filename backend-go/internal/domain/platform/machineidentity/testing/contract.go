@@ -2,6 +2,7 @@ package machineidentitytest
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,14 @@ func newIdentity(t *testing.T, s store.IdentityStore, orgID, name string) *model
 		t.Fatalf("FindByIDOnPrimary after Insert: %+v %v", stored, err)
 	}
 	return stored
+}
+
+func names(identities []*models.Identity) []string {
+	out := make([]string, len(identities))
+	for i, identity := range identities {
+		out[i] = identity.Name()
+	}
+	return out
 }
 
 func hasStatus(err error, status int) bool {
@@ -72,6 +81,20 @@ func RunStoreContract(t *testing.T, s Stores, newOrg func(t *testing.T) string) 
 		project := "not-a-project-of-these"
 		if _, total, _ := s.Identities.ListOwned(ctx, store.OwnedFilter{OrgID: orgID, ProjectID: &project}); total != 0 {
 			t.Errorf("project filter matched %d org identities, want 0", total)
+		}
+	})
+	t.Run("search by name spans every org, orders by name, and pages", func(t *testing.T) {
+		marker := uuid.NewString()[:8]
+		for _, name := range []string{"b-" + marker, "a-" + marker, "c-" + marker + "%_"} {
+			newIdentity(t, s.Identities, newOrg(t), name)
+		}
+
+		page, total, err := s.Identities.SearchByName(ctx, strings.ToUpper(marker), 1, 1)
+		if err != nil || total != 3 || len(page) != 1 || page[0].Name() != "b-"+marker {
+			t.Fatalf("SearchByName page = %v of %d, %v, want [b-%s] of 3", names(page), total, err, marker)
+		}
+		if _, total, _ := s.Identities.SearchByName(ctx, marker+"%_", 0, 10); total != 1 {
+			t.Errorf("literal wildcard search matched %d, want 1", total)
 		}
 	})
 	t.Run("identity: insert, find, update, delete", func(t *testing.T) {

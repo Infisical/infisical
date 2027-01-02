@@ -42,6 +42,8 @@ type Store interface {
 	ListOrgTreeNames(ctx context.Context, id uuid.UUID) ([]models.OrganizationName, error)
 	ListAllOrgNames(ctx context.Context) ([]models.OrganizationName, error)
 	ListRootOrganizations(ctx context.Context, query models.RootOrganizationsQuery) (models.OrganizationPage, error)
+	// ListForInstanceAdmin pages root organizations that have at least one non-ghost user member, by name.
+	ListForInstanceAdmin(ctx context.Context, query models.InstanceAdminOrganizationsQuery) (models.InstanceAdminOrganizationPage, error)
 	FindSubOrganization(ctx context.Context, rootID, id uuid.UUID) (*models.Organization, error)
 	FindSubOrganizationBySlug(ctx context.Context, parentID uuid.UUID, slug string) (*models.Organization, error)
 	FindSubOrganizationInRootBySlug(ctx context.Context, rootID uuid.UUID, slug string) (*models.Organization, error)
