@@ -187,3 +187,7 @@ func (c *Client) DirectExecutor(kubernetesHost, caCertificate string, verifyTLSC
 	}
 	return Target{Executor: executor, Name: kubernetesHost}
 }
+
+// TransportFailure classifies an error from a request that got no answer, for executors built
+// outside this package (the gateway tunnel).
+func TransportFailure(err error) *RequestError { return transportFailure(err) }
