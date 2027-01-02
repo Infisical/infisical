@@ -53,6 +53,15 @@ func DenyMessage(reason RevocationDenyReason, prefix DenyMessagePrefix) string {
 	return string(prefix) + ": " + suffix
 }
 
+// IsKnownDenyReason reports a reason this release can explain.
+func IsKnownDenyReason(reason RevocationDenyReason) bool {
+	switch reason {
+	case DenyToken, DenyIdentity, DenyClientSecret, DenyAuthMethod, DenyOrgMembership, DenyOrgMembershipInactive, DenyIdentityDisabled:
+		return true
+	}
+	return false
+}
+
 // IsMembershipReason reports a deny that re-adding or reactivating a membership undoes.
 func IsMembershipReason(reason RevocationDenyReason) bool {
 	return reason == DenyOrgMembership || reason == DenyOrgMembershipInactive

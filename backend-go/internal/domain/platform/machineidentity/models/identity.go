@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,6 +80,11 @@ func (i *Identity) IsProjectManaged() bool    { return i.r.ProjectID != nil }
 
 // IsOwnedBy reports an identity owned by the org, as opposed to one reaching it
 // through a membership from its parent org.
+// IsManagedBy reports whether the project owns the identity.
+func (i *Identity) IsManagedBy(projectID string) bool {
+	return i.r.ProjectID != nil && *i.r.ProjectID == projectID
+}
+
 func (i *Identity) IsOwnedBy(orgID string) bool { return i.r.OrgID == orgID }
 
 // AssertNotProjectManaged refuses org-level changes to a project-managed identity.
@@ -147,18 +153,36 @@ func (i *Identity) Enable(now time.Time) {
 }
 
 // LoginRefusalDetails is what the auth failure metric and the failed login
-// audit read about the identity a login was refused for.
+// audit read about a refused login. It travels as the cause of the 401, which
+// is never sent to the client. The identity fields are empty when the
+// credential named no identity.
 type LoginRefusalDetails struct {
-	ReasonCode   string `json:"reasonCode"`
-	IdentityID   string `json:"identityId"`
-	OrgID        string `json:"orgId"`
-	IdentityName string `json:"identityName"`
+	ReasonCode   string
+	IdentityID   string
+	OrgID        string
+	IdentityName string
+}
+
+func (d *LoginRefusalDetails) Error() string { return "login refused: " + d.ReasonCode }
+
+// LoginRefusalOf returns the details of a refused login, or nil for any other error.
+func LoginRefusalOf(err error) *LoginRefusalDetails {
+	var details *LoginRefusalDetails
+	if errors.As(err, &details) {
+		return details
+	}
+	return nil
+}
+
+// UnidentifiedLoginRefusal is a refused login (401) whose credential named no identity.
+func UnidentifiedLoginRefusal(message, reasonCode string) *errutil.Error {
+	return errutil.Unauthorized("%s", message).WithErr(&LoginRefusalDetails{ReasonCode: reasonCode})
 }
 
 // LoginRefusal is a refused login (401) carrying LoginRefusalDetails. name
 // overrides the error name when not empty.
 func (i *Identity) LoginRefusal(message, reasonCode, name string) *errutil.Error {
-	e := errutil.Unauthorized("%s", message).WithDetails(LoginRefusalDetails{
+	e := errutil.Unauthorized("%s", message).WithErr(&LoginRefusalDetails{
 		ReasonCode: reasonCode, IdentityID: i.r.ID, OrgID: i.r.OrgID, IdentityName: i.r.Name,
 	})
 	if name != "" {
