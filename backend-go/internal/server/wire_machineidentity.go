@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/crypto/fips"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,7 +33,7 @@ func init() {
 	var tokenAuth *mihandler.TokenAuthHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
-		Build: func(_ context.Context, w *Wiring) error {
+		Build: func(ctx context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
 			pool := pgtx.PoolConn(w.Infra.DB)
 			memberships := identityMemberships{db: w.Infra.DB}
@@ -61,6 +62,11 @@ func init() {
 				LastLogin:     mistore.NewLastLoginDebounceCache(w.Infra.KeyStore),
 				AccessTokens:  tokens,
 			})
+			// Client secrets are hashed and compared in the mode this decides.
+			// TODO(port): crypto — the server should decide the FIPS mode once at boot.
+			if _, err := fips.Initialize(ctx, cfg.FipsEnabled, storedFipsSetting(w.Infra.DB)); err != nil {
+				return err
+			}
 			admin := newAuthMethodAdmin(w, tokens)
 			universalAuthService := miservice.NewUniversalAuth(w.Logger, miservice.UniversalAuthDeps{
 				UniversalAuths:    mistore.NewUniversalAuthPostgres(pool),
@@ -93,6 +99,20 @@ func init() {
 			})
 		},
 	})
+}
+
+func storedFipsSetting(db pg.DB) fips.SettingReader {
+	return func(ctx context.Context) (*bool, error) {
+		var enabled *bool
+		err := db.Primary().QueryRow(ctx, `SELECT "fipsEnabled" FROM super_admin LIMIT 1`).Scan(&enabled)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil //nolint:nilnil // fresh deployment
+		}
+		if err != nil {
+			return nil, errutil.DatabaseErr("Read FIPS setting").WithErr(err)
+		}
+		return enabled, nil
+	}
 }
 
 // identityMemberships reads and stamps identity memberships.

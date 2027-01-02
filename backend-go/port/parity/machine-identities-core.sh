@@ -103,4 +103,48 @@ step GET "$base/identities/$IDENTITY_ID"
 step GET "$base/identities/$IDENTITY_ID/tokens"
 step DELETE "$base/identities/$BARE_ID"
 
+# Universal Auth configuration
+ua=/api/v1/auth/universal-auth
+step GET "$ua/identities/$IDENTITY_ID"
+step PATCH "$ua/identities/$IDENTITY_ID" '{"accessTokenTTL":60}'
+step DELETE "$ua/identities/$IDENTITY_ID"
+step POST "$ua/identities/$IDENTITY_ID/client-secrets" '{}'
+step GET "$ua/identities/$IDENTITY_ID/client-secrets"
+step POST "$ua/identities/$IDENTITY_ID/clear-lockouts"
+step POST "$ua/identities/$IDENTITY_ID" '{"accessTokenTTL":7200,"accessTokenMaxTTL":3600}'
+step POST "$ua/identities/$IDENTITY_ID" '{"lockoutThreshold":0}'
+step POST "$ua/identities/$IDENTITY_ID" '{"clientSecretTrustedIps":[{"ipAddress":"not-an-ip"}]}'
+step POST "$ua/identities/$MISSING" '{}'
+step POST "$ua/identities/$IDENTITY_ID" '{"accessTokenTTL":600,"accessTokenMaxTTL":3600,"accessTokenNumUsesLimit":5,"lockoutThreshold":2}'
+step POST "$ua/identities/$IDENTITY_ID" '{}'
+step GET "$ua/identities/$IDENTITY_ID"
+step PATCH "$ua/identities/$IDENTITY_ID" '{"accessTokenTTL":7200}'
+step PATCH "$ua/identities/$IDENTITY_ID" '{"accessTokenTTL":120,"lockoutEnabled":false,"clientSecretTrustedIps":[{"ipAddress":"10.0.0.0/8"}]}'
+step PATCH "$ua/identities/$IDENTITY_ID" '{"clientSecretTrustedIps":[{"ipAddress":"0.0.0.0/0"},{"ipAddress":"::/0"}],"lockoutEnabled":true}'
+step GET "$ua/identities/$IDENTITY_ID"
+step GET "$ua/identities/$BARE_ID"
+
+# Client secrets
+created=$(step POST "$ua/identities/$IDENTITY_ID/client-secrets" '{"description":"parity","numUsesLimit":2,"ttl":3600}')
+SECRET_ID=$(echo "$created" | field clientSecretData.id)
+step POST "$ua/identities/$IDENTITY_ID/client-secrets" '{"ttl":-1}'
+step POST "$ua/identities/$IDENTITY_ID/client-secrets" '{"description":"second"}'
+step POST "$ua/identities/$BARE_ID/client-secrets" '{}'
+step GET "$ua/identities/$IDENTITY_ID/client-secrets"
+step GET "$ua/identities/$IDENTITY_ID/client-secrets/$SECRET_ID"
+step GET "$ua/identities/$IDENTITY_ID/client-secrets/$MISSING"
+step GET "$ua/identities/$BARE_ID/client-secrets/$SECRET_ID"
+step POST "$ua/identities/$IDENTITY_ID/clear-lockouts"
+step POST "$ua/identities/$IDENTITY_ID/client-secrets/$SECRET_ID/revoke"
+step POST "$ua/identities/$IDENTITY_ID/client-secrets/$MISSING/revoke"
+step GET "$ua/identities/$IDENTITY_ID/client-secrets/$SECRET_ID"
+step GET "$ua/identities/$IDENTITY_ID/client-secrets"
+TOKEN=
+step GET "$ua/identities/$IDENTITY_ID/client-secrets"
+step POST "$ua/login" '{"clientId":"'$MISSING'","clientSecret":"nope"}'
+TOKEN=$ADMIN_TOKEN
+step DELETE "$ua/identities/$IDENTITY_ID"
+step DELETE "$ua/identities/$IDENTITY_ID"
+step GET "$ua/identities/$IDENTITY_ID"
+
 curl -s "$PROXY/__shadow/summary"
