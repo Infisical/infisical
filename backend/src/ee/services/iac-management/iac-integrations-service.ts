@@ -62,6 +62,7 @@ const commitStatusContext = (projectId: string) => `infisical/iac/${projectId}`;
 const REPORT_LOCK_MS = 60_000;
 const REPORT_LOCK_RETRIES = 150;
 const REPORT_LOCK_RETRY_DELAY_MS = 200;
+const MAX_REPORT_PASSES = 3;
 
 const CLAIM_REPORT_WAIT_MS = 10_000;
 
@@ -205,7 +206,7 @@ export const iacIntegrationsServiceFactory = ({
     const { SITE_URL: siteUrl } = getConfig();
     const projectUrl = siteUrl ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}` : undefined;
 
-    await withReportLock(projectId, async () => {
+    const listRunsToReport = async () => {
       const tracked = (await iacRunService.listRunsForReport({ projectId, commitSha })).filter((run) => {
         const { repository } = run.toJSON();
         return repository !== null && connection.tracks(repository);
@@ -215,10 +216,12 @@ export const iacIntegrationsServiceFactory = ({
       const stacksPlannedForPullRequest = new Set(
         tracked.filter((run) => run.toJSON().trigger === IacRunTrigger.PullRequest).map((run) => run.toJSON().stackId)
       );
-      const runs = tracked.filter((run) => {
+      return tracked.filter((run) => {
         const { trigger, stackId } = run.toJSON();
         return trigger === IacRunTrigger.PullRequest || !stacksPlannedForPullRequest.has(stackId);
       });
+    };
+    const writeReport = async (runs: Awaited<ReturnType<typeof listRunsToReport>>) => {
       if (runs.length === 0) {
         // A pull request no stack watches plans nothing. It still reports success, so a branch protection rule that
         // requires the status does not wait forever.
@@ -290,6 +293,25 @@ export const iacIntegrationsServiceFactory = ({
             renderPlanComment({ projectId, commitSha, runs: plans })
           );
         }
+      }
+    };
+    const stateOf = (runs: Awaited<ReturnType<typeof listRunsToReport>>) =>
+      runs
+        .map((run) => `${run.toJSON().id}:${run.toJSON().status}`)
+        .sort()
+        .join();
+
+    await withReportLock(projectId, async () => {
+      // A report whose requests to GitHub were slow may land after a newer one, when the lock has expired or was
+      // never held. Each report therefore writes again until the runs it wrote are still the runs there are, so the
+      // last write to land is never older than the database.
+      for (let pass = 0; pass < MAX_REPORT_PASSES; pass += 1) {
+        // eslint-disable-next-line no-await-in-loop -- each pass depends on what the one before it wrote
+        const runs = await listRunsToReport();
+        // eslint-disable-next-line no-await-in-loop
+        await writeReport(runs);
+        // eslint-disable-next-line no-await-in-loop
+        if (stateOf(await listRunsToReport()) === stateOf(runs)) return;
       }
     });
   };
