@@ -130,7 +130,8 @@ func (a auditLogAccess) AssertProject(ctx context.Context, actor *auth.Identity,
 		casl = auditLogsActionEdit
 	}
 	if !gocasl.Can(result.Permission.Ability, casl, project.AuditLogsSubject{}) {
-		return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubAuditLogs).WithName("PermissionDenied")
+		refusal := errutil.Forbidden("You are not allowed to %s on %s", action, project.SubAuditLogs).WithName("PermissionDenied")
+		return auditlog.Denied(refusal, auditlog.Denial{Action: string(action), Subject: string(project.SubAuditLogs)})
 	}
 	return nil
 }

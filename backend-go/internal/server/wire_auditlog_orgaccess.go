@@ -8,6 +8,7 @@ import (
 	"github.com/infisical/gocasl"
 	"github.com/jackc/pgx/v5"
 
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -100,7 +101,8 @@ func (o orgAuditLogRules) assert(ctx context.Context, actor *auth.Identity, acti
 		return errutil.Forbidden("You are not a member of this organization").WithName("ForbiddenRequestError")
 	}
 	if !orgRolesCan(roles, action, subject) {
-		return errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied")
+		refusal := errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied")
+		return auditlog.Denied(refusal, auditlog.Denial{Action: action, Subject: subject})
 	}
 	return nil
 }
