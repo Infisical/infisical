@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityUaClientSecretsSchema, IdentityUniversalAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, UNIVERSAL_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -213,7 +213,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityUniversalAuth.orgId,
         properties: {
           identityId: identityUniversalAuth.identityId,
@@ -330,7 +330,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityUniversalAuth.orgId,
         properties: {
           identityId: identityUniversalAuth.identityId,
@@ -430,7 +430,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityUniversalAuth.orgId,
         properties: {
           identityId: identityUniversalAuth.identityId,
@@ -498,7 +498,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityClientSecretCreated,
+        event: TelemetryEventType.MachineIdentityClientSecretCreated,
         organizationId: orgId,
         properties: {
           identityId: req.params.identityId,
@@ -647,7 +647,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityClientSecretRevoked,
+        event: TelemetryEventType.MachineIdentityClientSecretRevoked,
         organizationId: clientSecretData.orgId,
         properties: {
           identityId: clientSecretData.identityId,

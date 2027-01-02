@@ -43,7 +43,7 @@ export type TGithubOrgSyncConfigRouterDeps = TUserFederationEeRouterDeps & {
   githubOrgSyncService: TGithubOrgSyncService;
 };
 
-// Sign-up analytics for an account an SSO sign-in or SCIM created, over the legacy telemetry service. Fire and forget.
+// Sign-up analytics for an account an SSO sign-in or SCIM created. Fire and forget.
 export type TSsoSignUpTelemetry = {
   recordSignUp(input: {
     distinctId: string;

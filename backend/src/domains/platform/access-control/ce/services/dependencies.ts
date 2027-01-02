@@ -610,3 +610,14 @@ export type TAccessControlStores = {
   accessControlLocks: TAccessControlLocks;
   locks: TStoreLocks;
 };
+
+export type TAccessControlInstanceCounts = {
+  groups: number;
+  customProjectRoles: number;
+  customOrgRoles: number;
+  acceptedUsersByOrg: { orgId: string; users: number }[];
+};
+
+export type TAccessControlInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TAccessControlInstanceCounts>;
+};

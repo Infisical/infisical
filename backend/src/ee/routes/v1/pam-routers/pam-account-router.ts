@@ -24,13 +24,13 @@ import { PasswordRequirementsSchema } from "@app/ee/services/secret-rotation-v2/
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 type TSupportedConfigs = typeof ACCOUNT_TYPE_CONFIGS;
 type TSupportedAccountType = keyof TSupportedConfigs;
@@ -212,8 +212,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountCreated,
+        .record({
+          event: TelemetryEventType.PamAccountCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -294,8 +294,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountUpdated,
+        .record({
+          event: TelemetryEventType.PamAccountUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -345,8 +345,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountDeleted,
+        .record({
+          event: TelemetryEventType.PamAccountDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -656,8 +656,8 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountRotationConfigured,
+        .record({
+          event: TelemetryEventType.PamAccountRotationConfigured,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -795,8 +795,8 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
       }
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountRotated,
+        .record({
+          event: TelemetryEventType.PamAccountRotated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

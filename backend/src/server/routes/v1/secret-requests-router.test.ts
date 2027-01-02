@@ -10,7 +10,7 @@ const URL = "/api/v1/shared-secrets/requests";
 const REQUEST_ID = "6f1c2c1e-6c55-4b39-9a39-2f3c8a1d9b7e";
 
 const buildServer = async () => {
-  const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
+  const record = vi.fn().mockResolvedValue(undefined);
 
   const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
@@ -29,7 +29,7 @@ const buildServer = async () => {
       })
     },
     auditLog: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
-    telemetry: { sendPostHogEvents }
+    telemetry: { record }
   } as never);
   app.addHook("onRequest", async (req) => {
     Object.assign(req, {
@@ -42,7 +42,7 @@ const buildServer = async () => {
   await app.register(registerSecretRequestsRouter as never, { prefix: URL });
   await app.ready();
 
-  return { app, sendPostHogEvents };
+  return { app, record };
 };
 
 describe("secret request routes", () => {
@@ -63,7 +63,7 @@ describe("secret request routes", () => {
     const res = await app.inject(request);
 
     expect(res.statusCode).toBe(200);
-    expect(server.sendPostHogEvents).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(server.sendPostHogEvents.mock.calls)).not.toContain(REQUEST_ID);
+    expect(server.record).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(server.record.mock.calls)).not.toContain(REQUEST_ID);
   });
 });

@@ -4,13 +4,13 @@ import { PkiApplicationsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PKI_APPLICATIONS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PkiApplicationOrderBy } from "@app/services/pki-application/pki-application-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
 import { registerPkiApplicationAlertRoutes } from "./pki-application-alert-router";
@@ -72,8 +72,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -303,8 +303,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -348,8 +348,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

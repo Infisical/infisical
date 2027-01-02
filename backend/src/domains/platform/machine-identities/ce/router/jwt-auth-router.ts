@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityJwtAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, JWT_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -222,7 +222,7 @@ export const registerJwtAuthRouter = async (server: FastifyZodProvider, deps: TM
         event: { type: EventType.ADD_IDENTITY_JWT_AUTH, metadata: configMetadata(identityJwtAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityJwtAuth.orgId,
         properties: { identityId: identityJwtAuth.identityId, orgId: identityJwtAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -272,7 +272,7 @@ export const registerJwtAuthRouter = async (server: FastifyZodProvider, deps: TM
         event: { type: EventType.UPDATE_IDENTITY_JWT_AUTH, metadata: configMetadata(identityJwtAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityJwtAuth.orgId,
         properties: { identityId: identityJwtAuth.identityId, orgId: identityJwtAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -370,7 +370,7 @@ export const registerJwtAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityJwtAuth.orgId,
         properties: { identityId: identityJwtAuth.identityId, orgId: identityJwtAuth.orgId, authMethod: AUTH_METHOD }
       });

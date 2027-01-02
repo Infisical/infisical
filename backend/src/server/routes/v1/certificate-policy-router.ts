@@ -4,6 +4,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, CERTIFICATE_POLICIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -25,7 +26,6 @@ import {
   policySubjectSchema,
   refineRequestReference
 } from "@app/services/certificate-policy/certificate-policy-schemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const sanTypeSchema = z.nativeEnum(CertSubjectAlternativeNameType);
 
@@ -302,8 +302,8 @@ export const registerCertificatePolicyRouter = async (server: FastifyZodProvider
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificatePolicyCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificatePolicyCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -459,8 +459,8 @@ export const registerCertificatePolicyRouter = async (server: FastifyZodProvider
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificatePolicyUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificatePolicyUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -511,8 +511,8 @@ export const registerCertificatePolicyRouter = async (server: FastifyZodProvider
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificatePolicyDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificatePolicyDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

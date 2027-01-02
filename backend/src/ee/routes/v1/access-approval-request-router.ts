@@ -6,11 +6,11 @@ import { ApprovalStatus } from "@app/ee/services/access-approval-request/access-
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const approvalRequestUser = z.object({ userId: z.string() }).merge(
   SanitizedUserSchema.pick({
@@ -90,8 +90,8 @@ export const registerAccessApprovalRequestRouter = async (server: FastifyZodProv
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AccessApprovalRequestCreated,
+        .record({
+          event: TelemetryEventType.AccessApprovalRequestCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -262,8 +262,8 @@ export const registerAccessApprovalRequestRouter = async (server: FastifyZodProv
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AccessApprovalRequestReviewed,
+        .record({
+          event: TelemetryEventType.AccessApprovalRequestReviewed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

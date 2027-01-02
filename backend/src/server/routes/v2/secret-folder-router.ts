@@ -5,11 +5,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, FOLDERS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
 
@@ -91,8 +91,8 @@ export const registerSecretFolderRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretFolderCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretFolderCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -189,8 +189,8 @@ export const registerSecretFolderRouter = async (server: FastifyZodProvider) => 
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretFolderUpdated,
+        .record({
+          event: TelemetryEventType.SecretFolderUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -361,8 +361,8 @@ export const registerSecretFolderRouter = async (server: FastifyZodProvider) => 
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretFolderDeleted,
+        .record({
+          event: TelemetryEventType.SecretFolderDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

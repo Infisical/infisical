@@ -10,6 +10,7 @@ import {
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { toIdSet } from "@app/lib/fn";
@@ -29,7 +30,6 @@ import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
   CertificateApplicationAlertEvent
 } from "@app/services/certificate/certificate-alert-events";
-import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import { TCertManagerPkiSyncAlertDALFactory } from "./cert-manager-pki-sync-alert-dal";
 import {

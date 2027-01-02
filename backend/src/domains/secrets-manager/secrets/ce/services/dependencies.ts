@@ -98,3 +98,22 @@ export type TSecretsStores = {
   microsoftTeamsProjectChatConfigStore: TMicrosoftTeamsProjectChatConfigStore;
   locks: TStoreLocks;
 };
+
+export type TSecretsInstanceCounts = {
+  secrets: number;
+  environments: number;
+  secretSyncs: number;
+  secretSyncBreakdown: Record<string, number>;
+  integrations: number;
+  integrationBreakdown: Record<string, number>;
+  dynamicSecrets: number;
+  secretRotations: number;
+  webhooks: number;
+  honeyTokens: number;
+  proxiedServices: number;
+  proxiedServicesUsedLast7Days: number;
+};
+
+export type TSecretsInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TSecretsInstanceCounts>;
+};

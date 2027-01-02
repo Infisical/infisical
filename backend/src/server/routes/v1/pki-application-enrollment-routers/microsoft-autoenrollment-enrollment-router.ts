@@ -5,13 +5,13 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { MAX_KEYTAB_BYTES } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-fns";
 import { ApiDocsTags, MICROSOFT_AUTOENROLLMENT } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isValidSid } from "@app/lib/windows-sid/windows-sid-fns";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { MicrosoftAutoenrollmentStateSchema } from "@app/server/routes/v1/pki-application-schemas";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MAX_ALLOWED_GROUPS = 50;
 const MAX_SID_LENGTH = 184;
@@ -117,8 +117,8 @@ export const registerPkiApplicationMicrosoftAutoenrollmentEnrollmentRouter = asy
           }
         }
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.EnrollmentMethodConfigured,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.EnrollmentMethodConfigured,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -165,8 +165,8 @@ export const registerPkiApplicationMicrosoftAutoenrollmentEnrollmentRouter = asy
           }
         }
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.EnrollmentMethodRemoved,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.EnrollmentMethodRemoved,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

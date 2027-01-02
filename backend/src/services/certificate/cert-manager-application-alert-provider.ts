@@ -20,6 +20,7 @@ import {
   TScheduledAlertProvider
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import {
@@ -34,7 +35,6 @@ import {
   toPkiSyncAlertTargets,
   TPkiSyncAlertTarget
 } from "@app/services/pki-sync/cert-manager-pki-sync-alert-fns";
-import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import {
   assertAddedFilterIdsExist,

@@ -80,7 +80,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
-  (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,
+  (`domains/lib/telemetry`); routes send `TelemetryEventType` directly. The template store also reads `users`,
   `groups` and `identities` to resolve the members a template names and join their names into its member listing, so
   it keeps its own existence check on `identities` rather than a second round trip to Machine Identities.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or

@@ -4,6 +4,7 @@ import { PkiSignersSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PKI_SIGNERS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText, openApiHidden, slugSchema } from "@app/server/lib/schemas";
@@ -11,7 +12,6 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertKeySource, SIGNER_CERTIFICATE_REQUEST_STATUSES, SignerOrderBy } from "@app/services/signer/signer-enums";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   ApprovalPolicyBodySchema,
@@ -134,8 +134,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -348,8 +348,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -396,8 +396,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -446,8 +446,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

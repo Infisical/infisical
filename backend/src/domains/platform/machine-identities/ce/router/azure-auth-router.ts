@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityAzureAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AZURE_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -171,7 +171,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityAzureAuth.orgId,
         properties: {
           identityId: identityAzureAuth.identityId,
@@ -256,7 +256,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityAzureAuth.orgId,
         properties: {
           identityId: identityAzureAuth.identityId,
@@ -355,7 +355,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityAzureAuth.orgId,
         properties: {
           identityId: identityAzureAuth.identityId,

@@ -40,9 +40,9 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { UnauthorizedError } from "@app/lib/errors";
 import { initLogger, logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { userDALFactory } from "@app/services/user/user-dal";
 
 import { fakeDefaultStorage } from "e2e-test/fakes/object-storage-default-fns";
@@ -10920,7 +10920,7 @@ describe("Agent Vault V1 Router", async () => {
     test("the Skills Delivered event is sent only when a session gets at least one skill", async () => {
       const { telemetry } = (
         globalThis as unknown as {
-          testServices: { telemetry: { sendPostHogEvents: (event: unknown) => Promise<void> } };
+          testServices: { telemetry: { record: (event: unknown) => Promise<void> } };
         }
       ).testServices;
       const emptyBundle = await createAccessBundle("skills-event-empty-bundle");
@@ -10931,8 +10931,8 @@ describe("Agent Vault V1 Router", async () => {
       const session = await mintFor([bundle]);
 
       const isSkillsDelivered = (call: unknown[]) =>
-        (call[0] as { event: string }).event === PostHogEventTypes.AgentVaultSkillsDelivered;
-      const sent = vi.spyOn(telemetry, "sendPostHogEvents").mockResolvedValue(undefined);
+        (call[0] as { event: string }).event === TelemetryEventType.AgentVaultSkillsDelivered;
+      const sent = vi.spyOn(telemetry, "record").mockResolvedValue(undefined);
       try {
         const empty = await fetchSessionSkills(`Bearer ${emptySession.token}`);
         expect(empty.statusCode).toBe(200);

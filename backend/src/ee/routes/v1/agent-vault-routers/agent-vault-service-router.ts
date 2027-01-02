@@ -13,10 +13,10 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { registerAgentVaultGrantEndpoints } from "./agent-vault-grant-endpoints";
 import {
@@ -248,7 +248,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultServiceCreated,
+        event: TelemetryEventType.AgentVaultServiceCreated,
         properties: {
           serviceId: service.id,
           accessBundleCount: service.accessBundles.length,
@@ -369,7 +369,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultServiceUpdated,
+        event: TelemetryEventType.AgentVaultServiceUpdated,
         properties: {
           serviceId: service.id,
           serviceType: service.type,
@@ -536,7 +536,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultServiceDeleted,
+        event: TelemetryEventType.AgentVaultServiceDeleted,
         properties: { serviceId: service.id }
       });
 

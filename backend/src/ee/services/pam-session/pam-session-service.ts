@@ -13,6 +13,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { TMfaFactorService, TMfaSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -25,7 +26,6 @@ import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
@@ -145,7 +145,7 @@ type TPamSessionServiceFactoryDep = {
     TPamAccessRequestServiceFactory,
     "checkGrant" | "getAccessStatusBatch" | "getFolderPolicyConfigured"
   >;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   licenseService: Pick<TLicenseService, "getPlan">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;

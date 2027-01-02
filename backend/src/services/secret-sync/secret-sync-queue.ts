@@ -12,6 +12,7 @@ import { TInAppNotificationService, NotificationType } from "@app/domains/platfo
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   SecretsChatNotificationType,
   TSecretsChatNotificationService
@@ -29,6 +30,7 @@ import {
   recordSecretSyncOutcomeMetric,
   recordSecretSyncStatusChangeMetric
 } from "@app/lib/telemetry/metrics";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { SecretNameSchema } from "@app/server/lib/schemas";
@@ -87,8 +89,6 @@ import { TSecretDALFactory } from "@app/services/secret/secret-dal";
 import { createManySecretsRawFnFactory, updateManySecretsRawFnFactory } from "@app/services/secret/secret-fns";
 import { TSecretVersionDALFactory } from "@app/services/secret/secret-version-dal";
 import { TSecretVersionTagDALFactory } from "@app/services/secret/secret-version-tag-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
@@ -162,7 +162,7 @@ type TSecretSyncQueueFactoryDep = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   secretsChatNotificationService: TSecretsChatNotificationService;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById" | "findMembership" | "findActorsWithActiveOrgAccess">;
   userDAL: Pick<TUserDALFactory, "find">;
@@ -785,8 +785,8 @@ export const secretSyncQueueFactory = ({
 
         if (!isSynced) {
           void telemetryService
-            .sendPostHogEvents({
-              event: PostHogEventTypes.SecretSyncFailed,
+            .record({
+              event: TelemetryEventType.SecretSyncFailed,
               distinctId: `platform/${secretSync.projectId}`,
               organizationId: secretSync.connection.orgId,
               properties: {

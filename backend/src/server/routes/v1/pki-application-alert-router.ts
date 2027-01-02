@@ -1,8 +1,10 @@
 import { z } from "zod";
 
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -12,7 +14,6 @@ import {
   PkiAlertV2ResponseSchema,
   UpdatePkiAlertV2Schema
 } from "@app/services/pki-alert-v2/pki-alert-v2-types";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { ApplicationIdParamsSchema } from "./pki-application-schemas";
 
@@ -100,8 +101,8 @@ export const registerPkiApplicationAlertRoutes = async (server: FastifyZodProvid
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiAlertCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiAlertCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -160,8 +161,8 @@ export const registerPkiApplicationAlertRoutes = async (server: FastifyZodProvid
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiAlertUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiAlertUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -214,8 +215,8 @@ export const registerPkiApplicationAlertRoutes = async (server: FastifyZodProvid
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiAlertDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiAlertDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

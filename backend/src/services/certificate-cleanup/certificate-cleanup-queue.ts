@@ -3,11 +3,13 @@
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs } from "@app/queue";
 
 import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
@@ -20,8 +22,6 @@ import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-
 import { TPkiCollectionItemDALFactory } from "../pki-collection/pki-collection-item-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
 import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
-import { TTelemetryServiceFactory } from "../telemetry/telemetry-service";
-import { PostHogEventTypes } from "../telemetry/telemetry-types";
 import { TCertificateCleanupConfigDALFactory } from "./certificate-cleanup-dal";
 import { CLEANUP_BATCH_SIZE, CleanupRunStatus } from "./certificate-cleanup-types";
 
@@ -39,7 +39,7 @@ type TCertificateCleanupQueueFactoryDep = {
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
   usageMeteringService: TUsageMeteringService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export type TCertificateCleanupQueueFactory = ReturnType<typeof certificateCleanupQueueFactory>;
@@ -282,8 +282,8 @@ export const certificateCleanupQueueFactory = ({
         );
 
         if (totalDeleted > 0) {
-          await telemetryService.sendPostHogEvents({
-            event: PostHogEventTypes.CertificateCleanupCompleted,
+          await telemetryService.record({
+            event: TelemetryEventType.CertificateCleanupCompleted,
             distinctId: "platform/certificate-cleanup",
             properties: {
               deletedCount: totalDeleted,

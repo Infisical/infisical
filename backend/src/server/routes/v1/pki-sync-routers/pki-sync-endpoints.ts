@@ -4,6 +4,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -12,7 +13,6 @@ import { PkiSync, PkiSyncStatus } from "@app/services/pki-sync/pki-sync-enums";
 import { PKI_SYNC_NAME_MAP } from "@app/services/pki-sync/pki-sync-maps";
 import { getPkiSyncTargetHost } from "@app/services/pki-sync/pki-sync-target-host-fns";
 import { TPkiSyncFilters } from "@app/services/pki-sync/pki-sync-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSyncPkiEndpoints = ({
   server,
@@ -208,8 +208,8 @@ export const registerSyncPkiEndpoints = ({
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiSyncCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiSyncCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -275,8 +275,8 @@ export const registerSyncPkiEndpoints = ({
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiSyncUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiSyncUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -330,8 +330,8 @@ export const registerSyncPkiEndpoints = ({
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiSyncDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiSyncDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

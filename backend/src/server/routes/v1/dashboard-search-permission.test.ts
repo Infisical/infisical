@@ -61,7 +61,7 @@ test.each(["/team", "/team/team"])("deep search checks the actual path for a gra
       dynamicSecret: { listDynamicSecretsByFolderIds },
       secretRotationV2: { getQuickSearchSecretRotations },
       auditLog: { createAuditLog: vi.fn() },
-      telemetry: { sendPostHogEvents: vi.fn() }
+      telemetry: { record: vi.fn() }
     }
   } as unknown as Parameters<typeof registerDashboardRouter>[0];
   await registerDashboardRouter(server);

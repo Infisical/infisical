@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityKubernetesAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, KUBERNETES_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -253,7 +253,7 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
         event: { type: EventType.ADD_IDENTITY_KUBERNETES_AUTH, metadata: configMetadata(identityKubernetesAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityKubernetesAuth.orgId,
         properties: {
           identityId: identityKubernetesAuth.identityId,
@@ -381,7 +381,7 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
         event: { type: EventType.UPDATE_IDENTITY_KUBENETES_AUTH, metadata: configMetadata(identityKubernetesAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityKubernetesAuth.orgId,
         properties: {
           identityId: identityKubernetesAuth.identityId,
@@ -483,7 +483,7 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityKubernetesAuth.orgId,
         properties: {
           identityId: identityKubernetesAuth.identityId,

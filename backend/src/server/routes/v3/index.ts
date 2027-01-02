@@ -1,12 +1,13 @@
 import { githubOrgSyncSignInHook, TDomains } from "@app/domains/domains";
+import { SignupAttributionType } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   registerSignInRouter,
   registerSignupRouter as registerDomainSignupRouter
 } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
-import { PostHogEventTypes, SignupAttributionType } from "@app/services/telemetry/telemetry-types";
 
 import { registerCertificatesRouter } from "./deprecated-certificates-router";
 import { registerDeprecatedSecretRouter } from "./deprecated-secret-router";
@@ -29,8 +30,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
         const scope = organizationId ? { organizationId } : {};
 
         if (selectedProduct) {
-          void server.services.telemetry.sendPostHogEvents({
-            event: PostHogEventTypes.SignupProductSelected,
+          void server.services.telemetry.record({
+            event: TelemetryEventType.SignupProductSelected,
             distinctId,
             ...scope,
             properties: {
@@ -41,8 +42,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
 
         if (selectedProducts) {
           const isExploring = selectedProducts.length === 0;
-          void server.services.telemetry.sendPostHogEvents({
-            event: PostHogEventTypes.SignupProductsSubmitted,
+          void server.services.telemetry.record({
+            event: TelemetryEventType.SignupProductsSubmitted,
             distinctId,
             ...scope,
             properties: {
@@ -59,8 +60,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
         }
 
         if (launchDestination) {
-          void server.services.telemetry.sendPostHogEvents({
-            event: PostHogEventTypes.SignupLaunchDestinationSelected,
+          void server.services.telemetry.record({
+            event: TelemetryEventType.SignupLaunchDestinationSelected,
             distinctId,
             ...scope,
             properties: {
@@ -70,8 +71,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
         }
 
         if (attributionSource) {
-          void server.services.telemetry.sendPostHogEvents({
-            event: PostHogEventTypes.SignupAttributionProvided,
+          void server.services.telemetry.record({
+            event: TelemetryEventType.SignupAttributionProvided,
             distinctId,
             ...scope,
             properties: {
@@ -106,8 +107,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
       recordPasswordLogin: (user, { email, userAgent }) => {
         const distinctId = user.username ?? user.email ?? "";
         if (!distinctId) return;
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.UserLoginV2,
+        void server.services.telemetry.record({
+          event: TelemetryEventType.UserLoginV2,
           distinctId,
           properties: { email, channel: getUserAgentType(userAgent) }
         });

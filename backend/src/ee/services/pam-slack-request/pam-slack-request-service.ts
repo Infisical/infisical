@@ -20,6 +20,7 @@ import {
 } from "@app/domains/platform/approvals/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   ChatMessage,
   ChatPostFailure,
@@ -45,12 +46,11 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { formatDurationSeconds, ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 import { getApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-request-fns";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccessRequestSlackMessageDALFactory } from "./pam-access-request-slack-message-dal";
@@ -229,7 +229,7 @@ export type TPamSlackRequestServiceDep = {
   approvalRequestService: Pick<TApprovalRequestService, "cancelRequest">;
   approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   siteUrl: string | undefined;
 };
 
@@ -799,8 +799,8 @@ export const pamSlackRequestServiceFactory = ({
         }
       );
       void telemetryService
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccessRequestCreated,
+        .record({
+          event: TelemetryEventType.PamAccessRequestCreated,
           distinctId: username,
           organizationId: state.orgId,
           properties: { accountType: result.accountType, orgId: state.orgId, source: "slack" }

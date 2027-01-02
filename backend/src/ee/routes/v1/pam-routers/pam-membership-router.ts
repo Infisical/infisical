@@ -6,10 +6,10 @@ import { EventType, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-
 import { PamProductRole, PamResourceRole } from "@app/ee/services/pam/pam-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MemberSchema = z.object({
   membershipId: z.string().uuid(),
@@ -67,15 +67,15 @@ const emitAuditLog = async (
 const emitTelemetry = (
   server: FastifyZodProvider,
   req: FastifyRequest & { actor: { orgId: string } },
-  event: PostHogEventTypes,
+  event: TelemetryEventType,
   properties: Record<string, unknown> = {}
 ) => {
-  void server.services.telemetry.sendPostHogEvents({
+  void server.services.telemetry.record({
     event,
     distinctId: getTelemetryDistinctId(req),
     organizationId: req.actor.orgId,
     properties: { orgId: req.actor.orgId, ...properties }
-  } as Parameters<typeof server.services.telemetry.sendPostHogEvents>[0]);
+  } as Parameters<typeof server.services.telemetry.record>[0]);
 };
 
 export const registerPamProductMembershipRouter = async (server: FastifyZodProvider) => {
@@ -182,7 +182,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
           userId: m.userId,
           role: m.role
         });
-        emitTelemetry(server, req, PostHogEventTypes.PamProductMemberAdded);
+        emitTelemetry(server, req, TelemetryEventType.PamProductMemberAdded);
       }
 
       return result;
@@ -213,7 +213,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
         userId: req.params.userId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberUpdated);
 
       return membership;
     }
@@ -238,7 +238,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
       });
 
       await emitAuditLog(server, req, EventType.PAM_PRODUCT_MEMBER_REMOVE, { userId: req.params.userId });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberRemoved);
 
       return membership;
     }
@@ -268,7 +268,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
         groupId: req.params.groupId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberAdded);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberAdded);
 
       return membership;
     }
@@ -298,7 +298,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
         groupId: req.params.groupId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberUpdated);
 
       return membership;
     }
@@ -323,7 +323,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
       });
 
       await emitAuditLog(server, req, EventType.PAM_PRODUCT_MEMBER_REMOVE, { groupId: req.params.groupId });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberRemoved);
 
       return membership;
     }
@@ -380,7 +380,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
         identityId: req.params.identityId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberAdded);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberAdded);
 
       return membership;
     }
@@ -410,7 +410,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
         identityId: req.params.identityId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberUpdated);
 
       return membership;
     }
@@ -435,7 +435,7 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
       });
 
       await emitAuditLog(server, req, EventType.PAM_PRODUCT_MEMBER_REMOVE, { identityId: req.params.identityId });
-      emitTelemetry(server, req, PostHogEventTypes.PamProductMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamProductMemberRemoved);
 
       return membership;
     }
@@ -522,7 +522,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberAdded, { expiry: req.body.expiry });
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -552,7 +552,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         userId: req.params.userId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberUpdated);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -579,7 +579,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         folderId: req.params.folderId,
         userId: req.params.userId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberRemoved);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -619,7 +619,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberAdded, { expiry: req.body.expiry });
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -649,7 +649,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         groupId: req.params.groupId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberUpdated);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -676,7 +676,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         folderId: req.params.folderId,
         groupId: req.params.groupId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberRemoved);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -737,7 +737,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberAdded, { expiry: req.body.expiry });
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -767,7 +767,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         identityId: req.params.identityId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberUpdated);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -794,7 +794,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         folderId: req.params.folderId,
         identityId: req.params.identityId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamFolderMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamFolderMemberRemoved);
       return { ...membership, folderId: req.params.folderId };
     }
   });
@@ -881,7 +881,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberAdded, { expiry: req.body.expiry });
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -911,7 +911,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         userId: req.params.userId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberUpdated);
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -938,7 +938,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         accountId: req.params.accountId,
         userId: req.params.userId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberRemoved);
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -978,7 +978,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberAdded, { expiry: req.body.expiry });
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -1008,7 +1008,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         groupId: req.params.groupId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberUpdated);
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -1035,7 +1035,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         accountId: req.params.accountId,
         groupId: req.params.groupId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberRemoved);
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -1096,7 +1096,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: req.body.role,
         expiry: req.body.expiry
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberAdded, { expiry: req.body.expiry });
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberAdded, { expiry: req.body.expiry });
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -1126,7 +1126,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         identityId: req.params.identityId,
         role: req.body.role
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberUpdated);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberUpdated);
       return { ...membership, accountId: req.params.accountId };
     }
   });
@@ -1153,7 +1153,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         accountId: req.params.accountId,
         identityId: req.params.identityId
       });
-      emitTelemetry(server, req, PostHogEventTypes.PamAccountMemberRemoved);
+      emitTelemetry(server, req, TelemetryEventType.PamAccountMemberRemoved);
       return { ...membership, accountId: req.params.accountId };
     }
   });

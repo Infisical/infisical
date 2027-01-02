@@ -9,8 +9,8 @@ const identityRequest = { auth: { actorType: ActorType.IDENTITY, identityId: "id
 describe("domainTelemetryRecorder", () => {
   test("should key a deduplicated event by the request's distinct id", async () => {
     // Setup
-    const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
-    const recorder = domainTelemetryRecorder(() => ({ sendPostHogEvents }));
+    const record = vi.fn().mockResolvedValue(undefined);
+    const recorder = domainTelemetryRecorder(() => ({ record }));
 
     // Action
     recorder.record(identityRequest, {
@@ -21,20 +21,20 @@ describe("domainTelemetryRecorder", () => {
     });
 
     // Assert
-    expect(sendPostHogEvents).toHaveBeenCalledWith(
+    expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ distinctId: "identity-id-1", dedup: { key: "seen:identity-id-1", ttlSeconds: 60 } })
     );
   });
 
   test("should send no dedup for an event without one", async () => {
     // Setup
-    const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
-    const recorder = domainTelemetryRecorder(() => ({ sendPostHogEvents }));
+    const record = vi.fn().mockResolvedValue(undefined);
+    const recorder = domainTelemetryRecorder(() => ({ record }));
 
     // Action
     recorder.record(identityRequest, { event: "event" as never, organizationId: "org", properties: {} });
 
     // Assert
-    expect(sendPostHogEvents.mock.calls[0][0]).not.toHaveProperty("dedup");
+    expect(record.mock.calls[0][0]).not.toHaveProperty("dedup");
   });
 });

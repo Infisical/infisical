@@ -23,13 +23,14 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { toIdSet } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
 import { getRevocationReasonLabel } from "@app/services/pki-alert-v2/pki-alert-v2-types";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertCertificate } from "./cert-manager-certificate-alert-dal";
 
@@ -217,11 +218,11 @@ export const buildPkiAlertTelemetryEvent = (
 ): TAlertTelemetryEvent => {
   switch (action) {
     case AlertTelemetryAction.Create:
-      return { event: PostHogEventTypes.PkiAlertCreated, properties: { ...properties, alertType } };
+      return { event: TelemetryEventType.PkiAlertCreated, properties: { ...properties, alertType } };
     case AlertTelemetryAction.Update:
-      return { event: PostHogEventTypes.PkiAlertUpdated, properties };
+      return { event: TelemetryEventType.PkiAlertUpdated, properties };
     default:
-      return { event: PostHogEventTypes.PkiAlertDeleted, properties };
+      return { event: TelemetryEventType.PkiAlertDeleted, properties };
   }
 };
 

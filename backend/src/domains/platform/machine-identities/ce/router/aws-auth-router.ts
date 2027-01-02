@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityAwsAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -180,7 +180,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityAwsAuth.orgId,
         properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -254,7 +254,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityAwsAuth.orgId,
         properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -348,7 +348,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityAwsAuth.orgId,
         properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
       });

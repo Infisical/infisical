@@ -332,3 +332,11 @@ export type TRelayProbeInput = {
 export type TRelayProbeClient = {
   probe(input: TRelayProbeInput): Promise<void>;
 };
+
+export type TGatewayInstanceCounts = {
+  activeGateways: number;
+};
+
+export type TGatewayInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TGatewayInstanceCounts>;
+};

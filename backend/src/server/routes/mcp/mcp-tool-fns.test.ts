@@ -2,11 +2,12 @@ import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { TTelemetryEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { createMcpToolContext } from "./mcp-tool-fns";
 
@@ -259,19 +260,19 @@ describe("MCP connection last used", () => {
 
 describe("MCP analytics", () => {
   test("every event a tool sends is tagged with the remote MCP channel", async () => {
-    const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
-    const server = { services: { telemetry: { sendPostHogEvents } } };
+    const record = vi.fn().mockResolvedValue(undefined);
+    const server = { services: { telemetry: { record } } };
     const req = { auditLogInfo: {}, actor: { type: "user", id: "user-id", orgId: "org-id" } };
     const { sendEvent } = createMcpToolContext(server as never, req as never, {} as never, [], {} as never);
-    const event: TPostHogEvent = {
+    const event: TTelemetryEvent = {
       distinctId: "user-id",
       organizationId: "org-id",
-      event: PostHogEventTypes.EnvironmentCreated,
+      event: TelemetryEventType.EnvironmentCreated,
       properties: { projectId: "project-id", environmentName: "Staging", environmentSlug: "staging" }
     };
 
     await sendEvent(event);
 
-    expect(sendPostHogEvents).toHaveBeenCalledWith({ ...event, channel: UserAgentType.REMOTE_MCP });
+    expect(record).toHaveBeenCalledWith({ ...event, channel: UserAgentType.REMOTE_MCP });
   });
 });

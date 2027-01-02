@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import type { TPermissionCheck } from "@app/domains/platform/access-control/ce/module";
 import type { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
@@ -468,7 +468,7 @@ export type TAlertTelemetryInput = {
   eventType: string;
 };
 
-export type TAlertTelemetryEvent = { event: PostHogEventTypes; properties: Record<string, unknown> };
+export type TAlertTelemetryEvent = { event: TelemetryEventType; properties: Record<string, unknown> };
 
 export type TAlertMessageResolution = {
   outcome: AlertMessageOutcome;

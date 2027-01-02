@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { GithubOrgSyncConfigsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -54,7 +54,7 @@ export const registerGithubOrgSyncConfigRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GitHubOrgSyncConfigured,
+        event: TelemetryEventType.GitHubOrgSyncConfigured,
         organizationId: req.actor.orgId,
         properties: { githubOrgName: req.body.githubOrgName, isActive: req.body.isActive }
       });
@@ -94,7 +94,7 @@ export const registerGithubOrgSyncConfigRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GitHubOrgSyncUpdated,
+        event: TelemetryEventType.GitHubOrgSyncUpdated,
         organizationId: req.actor.orgId,
         properties: {
           githubOrgName: githubOrgSyncConfig.githubOrgName,
@@ -125,7 +125,7 @@ export const registerGithubOrgSyncConfigRouter = async (
       const githubOrgSyncConfig = await githubOrgSyncService.deleteConfig(req.actor);
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GitHubOrgSyncDeleted,
+        event: TelemetryEventType.GitHubOrgSyncDeleted,
         organizationId: req.actor.orgId,
         properties: {
           githubOrgName: githubOrgSyncConfig.githubOrgName
@@ -192,7 +192,7 @@ export const registerGithubOrgSyncConfigRouter = async (
       await recordGithubOrgSyncAudits(auditLogRecorderService, req.actor, { report: result, syncTrigger: "manual" });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GitHubOrgSyncExecuted,
+        event: TelemetryEventType.GitHubOrgSyncExecuted,
         organizationId: req.actor.orgId,
         properties: {
           totalUsers: result.totalUsers,

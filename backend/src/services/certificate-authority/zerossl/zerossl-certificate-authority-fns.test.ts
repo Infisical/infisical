@@ -1302,7 +1302,7 @@ describe("processZeroSslPendingValidationRequest", () => {
       approvedRenewalAuditDeps: {},
       zerosslFns: { persistAndAttachIssuedCertificate, cancelOrderBestEffort, cleanupDcvRecords, ensureDcvRecords },
       projectDAL: { findById: vi.fn() },
-      telemetryService: { sendPostHogEvents: vi.fn() },
+      telemetryService: { record: vi.fn() },
       pkiAlertV2Queue: { queueCertificateEvent },
       certificateAlertEventEmitter: { notify },
       asyncIssuedCertificateDeps: {} as never

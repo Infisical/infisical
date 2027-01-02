@@ -5,6 +5,7 @@ import {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -12,7 +13,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-ser
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
@@ -49,7 +49,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 

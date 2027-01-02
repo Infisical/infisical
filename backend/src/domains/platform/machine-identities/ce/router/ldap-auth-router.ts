@@ -12,7 +12,7 @@ import { z } from "zod";
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { IdentityLdapAuthsSchema } from "@app/db/schemas/identity-ldap-auths";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, LDAP_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -286,7 +286,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityLdapAuth.orgId,
         properties: { identityId: identityLdapAuth.identityId, orgId: identityLdapAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -402,7 +402,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityLdapAuth.orgId,
         properties: { identityId: identityLdapAuth.identityId, orgId: identityLdapAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -501,7 +501,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityLdapAuth.orgId,
         properties: { identityId: identityLdapAuth.identityId, orgId: identityLdapAuth.orgId, authMethod: AUTH_METHOD }
       });

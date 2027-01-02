@@ -9,7 +9,7 @@ import fastifyFormBody from "@fastify/formbody";
 import helmet from "@fastify/helmet";
 import type { FastifyRateLimitOptions } from "@fastify/rate-limit";
 import ratelimiter from "@fastify/rate-limit";
-import { fastifyRequestContext } from "@fastify/request-context";
+import { fastifyRequestContext, requestContext } from "@fastify/request-context";
 import websocket from "@fastify/websocket";
 import fastify from "fastify";
 import { Cluster, Redis } from "ioredis";
@@ -195,7 +195,8 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       queueService: queue,
       cronJob,
       envConfig,
-      onProjectAccess: recordProjectAccess
+      onProjectAccess: recordProjectAccess,
+      currentOrgName: () => requestContext.get(RequestContextKey.OrgName)
     });
     domains.license.start();
     domains.userAccounts.start();

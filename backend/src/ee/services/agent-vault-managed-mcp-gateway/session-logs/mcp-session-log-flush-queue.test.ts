@@ -43,7 +43,7 @@ const build = () => {
     licenseService: {} as never,
     kmsDataKeyService: {} as never,
     objectStorage: {} as never,
-    telemetryService: { sendPostHogEvents: vi.fn() }
+    telemetryService: { record: vi.fn() }
   });
   return { flushQueue, start, register, findOne, findByIdOnPrimary };
 };

@@ -10,10 +10,10 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { registerAgentVaultGrantEndpoints } from "./agent-vault-grant-endpoints";
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
@@ -71,7 +71,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultSkillCreated,
+        event: TelemetryEventType.AgentVaultSkillCreated,
         properties: {
           skillId: skill.id,
           fileCount: version.fileCount,
@@ -285,7 +285,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
         }
 
         emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultSkillVersionPublished,
+          event: TelemetryEventType.AgentVaultSkillVersionPublished,
           properties: {
             skillId: skill.id,
             version: version.version,
@@ -340,7 +340,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultSkillDeleted,
+        event: TelemetryEventType.AgentVaultSkillDeleted,
         properties: { skillId: skill.id, removedBundleCount: removedFromBundles.length }
       });
 
@@ -465,7 +465,7 @@ export const registerAgentVaultSkillRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultSkillVersionPublished,
+        event: TelemetryEventType.AgentVaultSkillVersionPublished,
         properties: {
           skillId: skill.id,
           version: version.version,

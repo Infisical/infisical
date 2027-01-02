@@ -1,5 +1,6 @@
+import { TTelemetryEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
-import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { AgentVaultProxyType, AgentVaultSessionSource } from "../agent-vault/agent-vault-enums";
 
@@ -29,8 +30,8 @@ export const mcpSessionActiveEvent = ({
   member: { id: string; email: string | null };
   hosting: TMcpGatewayHosting;
   clientKey: string | null | undefined;
-}): TPostHogEvent => ({
-  event: PostHogEventTypes.AgentVaultMcpSessionActive,
+}): TTelemetryEvent => ({
+  event: TelemetryEventType.AgentVaultMcpSessionActive,
   distinctId: mcpMemberDistinctId(member),
   organizationId: orgId,
   dedup: {
@@ -52,7 +53,7 @@ export const resolvedMcpSessionActiveEvent = (
     };
   },
   orgId: string
-): TPostHogEvent | null =>
+): TTelemetryEvent | null =>
   resolved.session.source === AgentVaultSessionSource.App
     ? mcpSessionActiveEvent({
         sessionId: resolved.sessionId,
@@ -77,7 +78,7 @@ export const proxyUsageEvent = ({
   orgId: string;
   reportId: string;
   brokered: number;
-}): TPostHogEvent | null => {
+}): TTelemetryEvent | null => {
   if (brokered <= 0) return null;
   // A proxy that missed the answer resends the report under the same reportId, which billing counts once
   // (claimReport); so does this, for the same window, also where billing is off.
@@ -92,12 +93,12 @@ export const proxyUsageEvent = ({
   return proxyType === AgentVaultProxyType.McpGateway
     ? {
         ...reporter,
-        event: PostHogEventTypes.AgentVaultMcpToolCalled,
+        event: TelemetryEventType.AgentVaultMcpToolCalled,
         properties: { orgId, hosting: "self-hosted", clientKey: "unknown", calls: brokered }
       }
     : {
         ...reporter,
-        event: PostHogEventTypes.AgentVaultProxyRequestsBrokered,
+        event: TelemetryEventType.AgentVaultProxyRequestsBrokered,
         properties: { orgId, requests: brokered }
       };
 };

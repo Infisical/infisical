@@ -27,6 +27,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
@@ -66,7 +67,6 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import { TRenewedCertificateSyncDAL } from "../pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
-import { TTelemetryServiceFactory } from "../telemetry/telemetry-service";
 import {
   AcmeCertificateAuthorityFns,
   castDbEntryToAcmeCertificateAuthority
@@ -213,7 +213,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   >;
   internalCertificateAuthorityService: TInternalCertificateAuthorityServiceFactory;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   projectPermissionService: TProjectPermissionService;
   pkiResourcePermissionService: TPkiResourcePermissionService;
   pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;

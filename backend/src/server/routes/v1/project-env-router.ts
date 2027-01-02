@@ -4,11 +4,11 @@ import { ProjectEnvironmentsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, ENVIRONMENTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const booleanParam = () => z.enum(["true", "false"]).transform((value) => value === "true");
 
@@ -162,8 +162,8 @@ export const registerProjectEnvRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.EnvironmentCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.EnvironmentCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -240,8 +240,8 @@ export const registerProjectEnvRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.EnvironmentUpdated,
+        .record({
+          event: TelemetryEventType.EnvironmentUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { environmentId: environment.id, projectId: environment.projectId }
@@ -310,8 +310,8 @@ export const registerProjectEnvRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.EnvironmentDeleted,
+        .record({
+          event: TelemetryEventType.EnvironmentDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { environmentId: environment.id, projectId: environment.projectId }

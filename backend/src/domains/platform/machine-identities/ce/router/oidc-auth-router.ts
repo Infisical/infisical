@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityOidcAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, OIDC_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -270,7 +270,7 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
         event: { type: EventType.ADD_IDENTITY_OIDC_AUTH, metadata: configMetadata(identityOidcAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityOidcAuth.orgId,
         properties: { identityId: identityOidcAuth.identityId, orgId: identityOidcAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -366,7 +366,7 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
         event: { type: EventType.UPDATE_IDENTITY_OIDC_AUTH, metadata: configMetadata(identityOidcAuth) }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityOidcAuth.orgId,
         properties: { identityId: identityOidcAuth.identityId, orgId: identityOidcAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -463,7 +463,7 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityOidcAuth.orgId,
         properties: { identityId: identityOidcAuth.identityId, orgId: identityOidcAuth.orgId, authMethod: AUTH_METHOD }
       });

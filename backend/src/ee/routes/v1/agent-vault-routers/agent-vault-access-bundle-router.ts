@@ -7,11 +7,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
 import {
@@ -174,7 +174,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultAccessBundleCreated,
+        event: TelemetryEventType.AgentVaultAccessBundleCreated,
         properties: { accessBundleId: accessBundle.id }
       });
 
@@ -279,7 +279,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultAccessBundleUpdated,
+        event: TelemetryEventType.AgentVaultAccessBundleUpdated,
         properties: { accessBundleId: accessBundle.id }
       });
 
@@ -324,7 +324,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultAccessBundleDeleted,
+        event: TelemetryEventType.AgentVaultAccessBundleDeleted,
         properties: { accessBundleId: accessBundle.id }
       });
 
@@ -395,7 +395,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
 
       services.forEach((service) =>
         emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultAccessBundleServiceAdded,
+          event: TelemetryEventType.AgentVaultAccessBundleServiceAdded,
           properties: { serviceId: service.id, accessBundleId: accessBundle.id, serviceType: service.type }
         })
       );
@@ -449,7 +449,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultAccessBundleServiceRemoved,
+        event: TelemetryEventType.AgentVaultAccessBundleServiceRemoved,
         properties: { serviceId: service.id, accessBundleId: accessBundle.id, serviceType: service.type }
       });
 
@@ -548,7 +548,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
 
       skills.forEach((skill) =>
         emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultAccessBundleSkillAdded,
+          event: TelemetryEventType.AgentVaultAccessBundleSkillAdded,
           properties: { skillId: skill.id, accessBundleId: accessBundle.id }
         })
       );
@@ -601,7 +601,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultAccessBundleSkillRemoved,
+        event: TelemetryEventType.AgentVaultAccessBundleSkillRemoved,
         properties: { skillId: skill.id, accessBundleId: accessBundle.id }
       });
 
@@ -733,7 +733,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
 
       members.forEach((member) =>
         emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultAccessBundleMemberAdded,
+          event: TelemetryEventType.AgentVaultAccessBundleMemberAdded,
           properties: { accessBundleId: req.params.accessBundleId, memberType: member.type }
         })
       );
@@ -795,7 +795,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
 
       members.forEach((member) =>
         emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultAccessBundleMemberRemoved,
+          event: TelemetryEventType.AgentVaultAccessBundleMemberRemoved,
           properties: { accessBundleId: req.params.accessBundleId, memberType: member.type }
         })
       );

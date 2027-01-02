@@ -16,8 +16,8 @@ import { TAgentVaultServiceTypeFields } from "@app/ee/services/agent-vault/agent
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { pick } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const actorContext = (req: FastifyRequest): TActorContext => req.actor;
 
@@ -165,7 +165,7 @@ export const recordOauthVariableConnected = async (
     }
   });
   emitAgentVaultTelemetry(req.server.services.telemetry, req, {
-    event: PostHogEventTypes.AgentVaultOauthVariableConnected,
+    event: TelemetryEventType.AgentVaultOauthVariableConnected,
     properties: { variableId: connected.variableId, method: connected.method }
   });
 };

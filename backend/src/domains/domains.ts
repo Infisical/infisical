@@ -58,6 +58,8 @@ import {
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
+import { TCurrentOrgName, TelemetryCoreModule } from "./platform/telemetry-core/ce/module";
+import { TelemetryReportingModule } from "./platform/telemetry-reporting/ce/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
@@ -131,10 +133,21 @@ export type TDomainDeps = {
     | "AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP"
     | "NODE_ENV"
     | "isDailyResourceCleanUpDevelopmentMode"
+    | "INFISICAL_CLOUD"
+    | "INFISICAL_DEDICATED"
+    | "INFISICAL_PLATFORM_VERSION"
+    | "TELEMETRY_ENABLED"
+    | "POSTHOG_HOST"
+    | "POSTHOG_PROJECT_API_KEY"
+    | "LOOPS_API_KEY"
+    | "HUBSPOT_PORTAL_ID"
+    | "HUBSPOT_SIGNUP_FORM_ID"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
   onProjectAccess?: TProjectAccessListener;
+  // The name of the org the current request is for. Domains can't read the request context themselves.
+  currentOrgName?: TCurrentOrgName;
 };
 
 const kmsCoreEnv = (envConfig: TKmsCoreEnvConfig) => ({
@@ -437,6 +450,26 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     membershipService: accessControl.membershipService
   });
+  const telemetryCore = new TelemetryCoreModule({
+    keyStore: deps.keyStore,
+    cronJob: deps.cronJob,
+    licenseService: license.licenseService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    organizationsService,
+    emailDomainService: organizationsEe.emailDomainService,
+    currentOrgName: deps.currentOrgName ?? (() => undefined),
+    config: {
+      isTelemetryEnabled: deps.envConfig.TELEMETRY_ENABLED,
+      isProductionMode: deps.envConfig.isProductionMode,
+      isInfisicalCloud: deps.envConfig.INFISICAL_CLOUD,
+      isDedicated: deps.envConfig.INFISICAL_DEDICATED,
+      region: deps.envConfig.INTERNAL_REGION,
+      siteUrl: deps.envConfig.SITE_URL,
+      postHog: { apiKey: deps.envConfig.POSTHOG_PROJECT_API_KEY, host: deps.envConfig.POSTHOG_HOST },
+      loopsApiKey: deps.envConfig.LOOPS_API_KEY,
+      hubSpot: { portalId: deps.envConfig.HUBSPOT_PORTAL_ID, signupFormId: deps.envConfig.HUBSPOT_SIGNUP_FORM_ID }
+    }
+  });
   const userAccounts = new UserAccountsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -714,9 +747,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService
   });
   const certManagerEe = new CertManagerEeModule({ db: deps.db });
-  const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
-  const kms = new KmsModule({ projectPermissionService });
+  const codeSigning = new CodeSigningModule({ db: deps.db, projectResourcePermissionService });
+  const kms = new KmsModule({ db: deps.db, projectPermissionService });
   const agentVault = new AgentVaultEeModule({
+    db: deps.db,
     keyStore: deps.keyStore,
     licenseService: license.licenseService,
     usageMeteringService: license.usageMeteringService,
@@ -972,12 +1006,51 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   alerting.registerProvider(auditLogStorageEe.alertProvider);
 
+  // Last: it reads every product, and nothing takes it.
+  const telemetryReporting = new TelemetryReportingModule({
+    keyStore: deps.keyStore,
+    cronJob: deps.cronJob,
+    telemetryService: telemetryCore.telemetryService,
+    groupPropertiesService: telemetryCore.groupPropertiesService,
+    secretActivityService: telemetryCore.secretActivityService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    organizationsService,
+    instanceCounts: {
+      userAccounts: userAccounts.userAccountsInstanceCountService,
+      machineIdentities: machineIdentities.machineIdentitiesInstanceCountService,
+      accessControl: accessControl.accessControlInstanceCountService,
+      projects: projects.projectsInstanceCountService,
+      userFederation: userFederationEe.userFederationInstanceCountService,
+      auditLogStorage: auditLogStorageEe.auditLogStorageInstanceCountService,
+      appConnections: appConnections.appConnectionsInstanceCountService,
+      approvals: approvals.approvalsInstanceCountService,
+      gateway: gatewayEe.gatewayInstanceCountService,
+      secrets: secrets.secretsInstanceCountService,
+      certManager: certManager.certManagerInstanceCountService,
+      codeSigning: codeSigning.codeSigningInstanceCountService,
+      kms: kms.kmsInstanceCountService,
+      pam: pamEe.pamInstanceCountService,
+      agentVault: agentVault.agentVaultInstanceCountService
+    },
+    certManagerService: certManager.certManagerService,
+    pamOrgUsageService: pamEe.pamOrgUsageService,
+    gatewayReadService: gatewayEe.gatewayReadService,
+    config: {
+      isTelemetryEnabled: deps.envConfig.TELEMETRY_ENABLED,
+      isProductionMode: deps.envConfig.isProductionMode,
+      isInfisicalCloud: deps.envConfig.INFISICAL_CLOUD,
+      infisicalVersion: deps.envConfig.INFISICAL_PLATFORM_VERSION
+    }
+  });
+
   return {
     accessControl,
     appConnections,
     ai,
     auditLogCore,
     auditLogStorageEe,
+    telemetryCore,
+    telemetryReporting,
     accessControlEe,
     events,
     inAppNotifications,

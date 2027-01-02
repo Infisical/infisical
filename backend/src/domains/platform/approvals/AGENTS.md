@@ -3,6 +3,8 @@
 "Someone has to approve this first", for every product: policies, requests, steps and decisions, grants and
 break-glass. Read `src/domains/AGENTS.md` first; this file only covers what's special about Approvals.
 
+`approvalsInstanceCountService` gives instance-wide secret approval policy totals.
+
 ## Plugging in a product
 
 - Implement `TApprovalType` (`ce/services/dependencies.ts`) next to the product's code and register it with

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { GroupsSchema, OrgMembershipRole } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, GROUPS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -62,7 +62,7 @@ export const registerOrgGroupRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GroupCreated,
+        event: TelemetryEventType.GroupCreated,
         organizationId: req.actor.orgId,
         properties: {
           groupId: group.id,
@@ -165,7 +165,7 @@ export const registerOrgGroupRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.GroupUpdated,
+        event: TelemetryEventType.GroupUpdated,
         organizationId: req.actor.orgId,
         properties: {
           groupId: group.id,

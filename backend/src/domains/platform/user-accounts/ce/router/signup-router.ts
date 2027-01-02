@@ -28,7 +28,7 @@ const OnboardingBodySchema = z.object({
 
 export type TSignupOnboardingAnswers = z.infer<typeof OnboardingBodySchema>;
 
-// The product analytics a signup's onboarding answers feed. The telemetry service lives outside the domains.
+// The product analytics a signup's onboarding answers feed.
 export type TSignupTelemetry = {
   recordOnboarding(req: FastifyRequest, input: TSignupOnboardingAnswers & { organizationId?: string }): void;
 };

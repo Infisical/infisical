@@ -7,6 +7,7 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { ApiDocsTags, CERTIFICATES, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isUuidV4 } from "@app/lib/validator";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -57,7 +58,6 @@ import {
 } from "@app/services/certificate/certificate-types";
 import { ProjectFilterType } from "@app/services/project/project-types";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
 import { DeleteCertResponseSchemas, sendDeletionPendingApproval } from "./certificate-delete-response";
@@ -270,8 +270,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         projectId: data.projectId,
         event: auditEvent
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateRequestCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateRequestCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1298,8 +1298,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       });
 
       if (data.status !== CertificateRequestStatus.PENDING_APPROVAL) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateRenewed,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.CertificateRenewed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1372,8 +1372,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           }
         });
 
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateUpdated,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1410,8 +1410,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           }
         });
 
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateUpdated,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1603,8 +1603,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           }
         });
 
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateUpdated,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.CertificateUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1659,8 +1659,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificatePrivateKeyDownloaded,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificatePrivateKeyDownloaded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1721,8 +1721,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateExported,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateExported,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1816,8 +1816,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateImported,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateImported,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1887,8 +1887,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateRevoked,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateRevoked,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1957,8 +1957,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -2129,8 +2129,8 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateExported,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateExported,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

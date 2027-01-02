@@ -45,6 +45,7 @@ describe("SignerPermissionService.getSignerPermission", () => {
       });
     const projects = buildProjectsModule(h.db);
     const { signerPermissionService } = new CodeSigningModule({
+      db: h.db,
       projectResourcePermissionService: projects.projectResourcePermissionService
     });
     const actor: TActorContext = {

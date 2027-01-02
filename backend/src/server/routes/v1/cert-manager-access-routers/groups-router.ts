@@ -10,10 +10,10 @@ import {
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { RolesUpdateBodySchema } from "./schemas";
 
@@ -156,8 +156,8 @@ export const registerCertManagerAccessGroupsRouter = async (server: FastifyZodPr
           }
         }
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertManagerMemberAdded,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertManagerMemberAdded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -208,8 +208,8 @@ export const registerCertManagerAccessGroupsRouter = async (server: FastifyZodPr
           }
         }
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertManagerMemberUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertManagerMemberUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -255,8 +255,8 @@ export const registerCertManagerAccessGroupsRouter = async (server: FastifyZodPr
           metadata: { groupId: req.params.groupId, membershipId: groupMembership.id }
         }
       });
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertManagerMemberRemoved,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertManagerMemberRemoved,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

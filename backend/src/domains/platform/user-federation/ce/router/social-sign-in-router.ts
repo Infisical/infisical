@@ -16,7 +16,9 @@ import { Strategy as OAuth2Strategy } from "passport-oauth2";
 import { z } from "zod";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
+import { SignupAttributionType, SignupSource } from "@app/domains/platform/telemetry-core/ce/module";
 import { recordSignInAudits, ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
@@ -28,7 +30,6 @@ import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt }
 import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { TSocialSignInRouterDeps } from "./types";
 
@@ -555,17 +556,16 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         // parity with the complete-account route that this provider-verified flow bypasses.
         const signupMethod = passportResult.wasInvited ? "invite" : passportResult.authMethod;
         if (user.email) {
-          void deps.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
-          void deps.telemetry.sendHubSpotSignupEvent(
-            user.email,
+          const signUp = { email: user.email, firstName: user.firstName || "", lastName: user.lastName || "" };
+          void deps.signUpMarketingService.recordLoopsSignUp(signUp);
+          void deps.signUpMarketingService.recordHubSpotSignUp({
+            ...signUp,
             signupMethod,
-            user.firstName || "",
-            user.lastName || "",
-            typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined
-          );
+            hubspotUtk: typeof req.cookies?.hubspotutk === "string" ? req.cookies.hubspotutk.slice(0, 512) : undefined
+          });
         }
-        void deps.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.UserSignedUp,
+        void deps.telemetry.record({
+          event: TelemetryEventType.UserSignedUp,
           distinctId: user.username ?? "",
           ...(passportResult.orgId ? { organizationId: passportResult.orgId } : {}),
           properties: {

@@ -21,6 +21,7 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
+import { TSignUpMarketingService, TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import type { TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
@@ -175,7 +176,6 @@ import { TSignerMembershipServiceFactory } from "@app/services/signer-membership
 import { TSignerPolicyServiceFactory } from "@app/services/signer/signer-policy-service";
 import { TSignerServiceFactory } from "@app/services/signer/signer-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
@@ -406,7 +406,8 @@ declare module "fastify" {
     orgPermissionService: TOrgPermissionService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
-    telemetry: TTelemetryServiceFactory;
+    telemetry: TTelemetryService;
+    signUpMarketing: TSignUpMarketingService;
     updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;

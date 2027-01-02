@@ -11,6 +11,7 @@ import { DASHBOARD } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
@@ -38,7 +39,6 @@ import {
   SecretsOrderBy,
   SecretSortField
 } from "@app/services/secret/secret-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SecretMetadataQuerySchema, SecretMetadataResponseSchema } from "./dashboard-secret-metadata-schemas";
 import { isInSecretSearchScope, resolveSecretDeepSearch } from "./dashboard-secret-search-fns";
@@ -775,8 +775,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
             });
 
             if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-              await server.services.telemetry.sendPostHogEvents({
-                event: PostHogEventTypes.SecretPulled,
+              await server.services.telemetry.record({
+                event: TelemetryEventType.SecretPulled,
                 distinctId: getTelemetryDistinctId(req),
                 organizationId: req.actor.orgId,
                 properties: {
@@ -1443,8 +1443,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         });
 
         if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-          await server.services.telemetry.sendPostHogEvents({
-            event: PostHogEventTypes.SecretPulled,
+          await server.services.telemetry.record({
+            event: TelemetryEventType.SecretPulled,
             distinctId: getTelemetryDistinctId(req),
             organizationId: req.actor.orgId,
             properties: {
@@ -1647,8 +1647,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
           });
 
           if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-            await server.services.telemetry.sendPostHogEvents({
-              event: PostHogEventTypes.SecretPulled,
+            await server.services.telemetry.record({
+              event: TelemetryEventType.SecretPulled,
               distinctId: getTelemetryDistinctId(req),
               organizationId: req.actor.orgId,
               properties: {
@@ -1885,8 +1885,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
       }
 
       if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SecretPulled,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.SecretPulled,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

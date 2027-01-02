@@ -6,6 +6,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, CERTIFICATE_AUTHORITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -21,7 +22,6 @@ import {
 } from "@app/services/certificate-authority/certificate-authority-validators";
 import { subjectAttributeSchema } from "@app/services/certificate-common/certificate-constants";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { InternalCertificateAuthorityResponseSchema } from "../sanitizedSchemas";
 
@@ -683,8 +683,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IssueCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IssueCert,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {
@@ -777,8 +777,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignCert,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {

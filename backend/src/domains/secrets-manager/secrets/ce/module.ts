@@ -16,11 +16,13 @@ import { FolderGrantCache } from "./data-access/folder-grant-cache";
 import { FolderLocationStore } from "./data-access/folder-location-store";
 import { MemberNameStore } from "./data-access/member-name-store";
 import { MicrosoftTeamsProjectChatConfigStore } from "./data-access/microsoft-teams-project-chat-config-store";
+import { SecretsInstanceCountStore } from "./data-access/secrets-instance-count-store";
 import { ServiceTokenStore } from "./data-access/service-token-store";
 import { SlackProjectChatConfigStore } from "./data-access/slack-project-chat-config-store";
 import { SecretsChatNotificationService, TSecretsChatNotificationService } from "./services/chat-notification/service";
 import { TSecretsStores } from "./services/dependencies";
 import { SecretsEnvironmentService, TSecretsEnvironmentService } from "./services/environments/service";
+import { SecretsInstanceCountService, TSecretsInstanceCountService } from "./services/instance-count/service";
 import { ProjectChatConfigService, TProjectChatConfigService } from "./services/project-chat-config/service";
 import { SecretsPermissionService, TSecretsPermissionService } from "./services/secrets-permission/service";
 
@@ -42,6 +44,7 @@ export type {
 export type { TSecretsPermissionTransaction } from "./services/secrets-permission/secrets-permission-transaction";
 export { assertUnrestrictedAccess } from "./services/secrets-permission/unrestricted-access";
 export type { TDeletedEnvironment, TEnvironmentDeletedBy } from "./services/dependencies";
+export type { TSecretsInstanceCounts, TSecretsInstanceCountService } from "./services/instance-count/service";
 export type { TEnvironmentSummary, TSecretsEnvironmentService } from "./services/environments/service";
 export type { TSecretsChatNotification } from "./services/chat-notification/notification";
 export type { TSecretsChatNotificationService } from "./services/chat-notification/service";
@@ -88,6 +91,8 @@ export class SecretsModule {
 
   readonly secretsChatNotificationService: TSecretsChatNotificationService;
 
+  readonly secretsInstanceCountService: TSecretsInstanceCountService;
+
   constructor({
     db,
     keyStore,
@@ -112,6 +117,7 @@ export class SecretsModule {
       new FolderGrantCache(keyStore, cacheMarkerTtlSeconds)
     );
     this.secretsEnvironmentService = new SecretsEnvironmentService(new EnvironmentStore(connection));
+    this.secretsInstanceCountService = new SecretsInstanceCountService(new SecretsInstanceCountStore(connection));
     this.usageCounters = {
       secret_identities: {
         meter: Meter.SecretIdentities,

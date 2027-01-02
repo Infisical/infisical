@@ -203,17 +203,12 @@ export const KeyStorePrefixes = {
   ProjectDeleteLock: (projectId: string) => `project-delete-lock-${projectId}` as const,
   HoneyTokenCreateLock: (orgId: string) => `honey-token-create-lock-${orgId}` as const,
 
-  TelemetryIdentifyIdentity: (dedupKey: string) => `telemetry-identify-identity:${dedupKey}` as const,
-  TelemetryGroupIdentify: (orgId: string) => `telemetry-group-identify:${orgId}` as const,
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
-  TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
   TelemetryAgentVaultMcpSessionActive: (sessionId: string, day: string) =>
     `telemetry-agent-vault-mcp-session-active:${sessionId}:${day}` as const,
   TelemetryAgentVaultProxyUsageReport: (reportId: string) =>
     `telemetry-agent-vault-proxy-usage-report:${reportId}` as const,
-  TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
-  TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${projectId}:secrets_v2-dal-version` as const,
   SecretsServiceLayerCache: (arg: {
@@ -296,13 +291,6 @@ export const KeyStorePrefixes = {
   IdentityLockoutIndex: (identityId: string) => `lockout:identity:{${identityId}}` as const,
   IdentityLockoutMember: (authMethod: string, slug: string) => `${authMethod}:${slug}` as const,
 
-  TelemetryAggregatedEventStream: (event: string, bucketId: string) =>
-    `telemetry-agg-stream:${event}:${bucketId}` as const,
-  TelemetryAggregatedEventStreamPublishing: (event: string, bucketId: string) =>
-    `telemetry-agg-publishing:${event}:${bucketId}` as const,
-  TelemetryAggregatedEventStreamPublishAttempts: (event: string, bucketId: string) =>
-    `telemetry-agg-publish-attempts:${event}:${bucketId}` as const,
-
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
     `secret-read-activity:${day}:${actorId}:${scope}` as const,
   SecretReadActivityStream: "secret-read-activity-stream" as const,
@@ -366,7 +354,6 @@ export const KeyStoreTtls = {
   WebAuthnChallengeInSeconds: 300, // 5 minutes
   UsedTotpCodeInSeconds: 120, // covers the full ±30s acceptance window (window:1 → 90s) with margin
   ProjectSSEConnectionTtlSeconds: 180, // Must be > heartbeat interval (60s) * 2
-  TelemetryIdentifyIdentityInSeconds: 86400, // 24 hours
   RefreshTokenGraceInSeconds: 10,
   // Outlives the slowest rotation: knex's default 60s wait for a pool connection plus the update's 5s bound
   // (REFRESH_ROTATION_DB_TIMEOUT_MS, User Accounts' session store), so the entry is there when the new version commits.
@@ -395,7 +382,6 @@ export const KeyStoreTtls = {
   UserMfaUnlockEmailSentInSeconds: 300, // 5 minutes
   StepUpMfaAttemptWindowInSeconds: 300, // 5 minutes - rolling window for counting failed step-up attempts
   StepUpMfaLockoutInSeconds: 300, // 5 minutes - temporary lockout after too many failed step-up attempts
-  TelemetryGroupIdentifyInSeconds: 3600, // 1 hour
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
   // Longer than the UTC day the key names, so it outlives every check that day.
   TelemetryAgentVaultMcpSessionActiveInSeconds: 25 * 60 * 60,

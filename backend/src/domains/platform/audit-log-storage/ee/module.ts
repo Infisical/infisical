@@ -33,6 +33,7 @@ import { TempFilesClient } from "./clients/temp-files/client";
 import { AuditLogSettingsCache } from "./data-access/audit-log-settings-cache";
 import { PostgresAuditLogSettingsLocks } from "./data-access/audit-log-settings-locks";
 import { AuditLogSettingsStore } from "./data-access/audit-log-settings-store";
+import { AuditLogStorageInstanceCountStore } from "./data-access/audit-log-storage-instance-count-store";
 import { AuditLogStore } from "./data-access/audit-log-store";
 import { AuditLogStreamStore } from "./data-access/audit-log-stream-store";
 import { AuditLogVolumeAlertCache } from "./data-access/audit-log-volume-alert-cache";
@@ -66,6 +67,11 @@ import type {
 } from "./services/dependencies";
 import { StreamCredentialCipher } from "./services/helpers/stream-credential-cipher";
 import { StreamDeliveryQueues, StreamFlushQueue } from "./services/helpers/stream-flush-queue";
+import {
+  AuditLogStorageInstanceCountService,
+  TAuditLogStorageInstanceCounts,
+  TAuditLogStorageInstanceCountService
+} from "./services/instance-count/service";
 import { PostgresAuditLogStorageService } from "./services/postgres-audit-log-storage/service";
 import { StandardProjectAuditLogScopeService } from "./services/standard-project-audit-log-scope/service";
 import {
@@ -107,6 +113,8 @@ const IngestionQueue = {
   schedulerId: "jsv1:audit-log-clickhouse-batch",
   everyMs: 5000
 };
+
+export type { TAuditLogStorageInstanceCounts, TAuditLogStorageInstanceCountService };
 
 export type TAuditLogStorageEeConfig = {
   // AUDIT_LOG_STREAMS_ENABLED: whether stored audit logs are fanned out to log streams.
@@ -165,6 +173,8 @@ export type TAuditLogStorageEeDeps = {
 // Organization-facing audit logs: ingestion into Postgres or ClickHouse, reads, settings, storage upkeep and log
 // streams. Audit logs live on their own database; nothing here runs one transaction across both.
 export class AuditLogStorageEeModule {
+  readonly auditLogStorageInstanceCountService: TAuditLogStorageInstanceCountService;
+
   readonly auditLogIngestionService: TAuditLogIngestionService;
 
   readonly auditLogQueryService: TAuditLogQueryService;
@@ -209,6 +219,9 @@ export class AuditLogStorageEeModule {
 
     const connection = poolStoreConnection(deps.db);
     const auditLogStreamStore = new AuditLogStreamStore(connection);
+    this.auditLogStorageInstanceCountService = new AuditLogStorageInstanceCountService(
+      new AuditLogStorageInstanceCountStore(connection)
+    );
     const streamsTransactionRunner = new TransactionRunner<TAuditLogStreamsStores>(deps.db, (trx, locks) => {
       const trxConnection = singleStoreConnection(trx);
       return {

@@ -3,11 +3,11 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { ApplicationMemberKind } from "@app/services/pki-application/pki-application-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { ApplicationIdParamsSchema } from "../pki-application-schemas";
 import { ApplicationMemberSchema, RemoveResponseSchema, RoleBodySchema } from "./schemas";
@@ -91,8 +91,8 @@ export const registerPkiApplicationIdentityMembershipRouter = async (server: Fas
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationMemberAdded,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationMemberAdded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -148,8 +148,8 @@ export const registerPkiApplicationIdentityMembershipRouter = async (server: Fas
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationMemberUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationMemberUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -202,8 +202,8 @@ export const registerPkiApplicationIdentityMembershipRouter = async (server: Fas
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiApplicationMemberRemoved,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiApplicationMemberRemoved,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

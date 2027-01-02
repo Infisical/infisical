@@ -1,9 +1,9 @@
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { PamSessionEndReason } from "../pam/pam-enums";
@@ -15,7 +15,7 @@ type TPamSessionExpirationServiceFactoryDep = {
   queueService: TQueueServiceFactory;
   pamSessionDAL: Pick<TPamSessionDALFactory, "endSessionById">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
 };

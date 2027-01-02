@@ -7,6 +7,8 @@ failure alert. It owns `audit_logs`, the ClickHouse table, `audit_log_settings`,
 `audit_log_stream_outbox`, and the routes over them. Enterprise only (`ee/`); `ce/` holds only the contracts
 other domains implement or call.
 
+`auditLogStorageInstanceCountService` gives instance-wide log stream totals.
+
 ## Reads and settings
 
 - **Read only through `auditLogQueryService` or `auditLogAnalyticsService`;** see "Audit Log Storage" in

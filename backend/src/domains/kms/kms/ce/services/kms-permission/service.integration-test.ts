@@ -22,7 +22,7 @@ describe("KmsPermissionService.getKmsPermission", () => {
     const { project } = await h.factories.project({ orgId: org.id, type: projectType, environments: [] });
     await h.factories.projectMembership({ orgId: org.id, projectId: project.id, userId: user.id, role });
     const projects = buildProjectsModule(h.db, { projectRoles: [kmsProjectRoles] });
-    const kms = new KmsModule({ projectPermissionService: projects.projectPermissionService });
+    const kms = new KmsModule({ db: h.db, projectPermissionService: projects.projectPermissionService });
     const actor: TActorContext = {
       audit: new FakeActorAuditConfig(),
       principal: {

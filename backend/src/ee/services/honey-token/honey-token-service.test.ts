@@ -98,7 +98,7 @@ const buildService = () => {
       }
     },
     telemetryService: {
-      sendPostHogEvents: async (event: unknown) => {
+      record: async (event: unknown) => {
         telemetry.push(event);
       }
     },

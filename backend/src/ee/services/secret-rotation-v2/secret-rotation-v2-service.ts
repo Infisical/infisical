@@ -17,6 +17,7 @@ import {
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { auth0ClientSecretRotationFactory } from "@app/ee/services/secret-rotation-v2/auth0-client-secret/auth0-client-secret-rotation-fns";
@@ -86,6 +87,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
@@ -121,8 +123,6 @@ import { convertSecretRotationToValidationRuleProvider } from "@app/services/sec
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretsOrderBy } from "@app/services/secret/secret-types";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { WebhookEvents } from "@app/services/webhook/webhook-types";
 
 import { awsIamUserSecretRotationFactory } from "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns";
@@ -201,7 +201,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
   alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
@@ -1676,8 +1676,8 @@ export const secretRotationV2ServiceFactory = ({
         }
 
         void telemetryService
-          .sendPostHogEvents({
-            event: PostHogEventTypes.SecretRotationV2Failed,
+          .record({
+            event: TelemetryEventType.SecretRotationV2Failed,
             distinctId: `platform/${projectId}`,
             organizationId: connection.orgId,
             properties: {

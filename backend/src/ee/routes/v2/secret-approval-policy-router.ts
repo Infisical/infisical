@@ -10,11 +10,11 @@ import { ApproverType } from "@app/ee/services/access-approval-policy/access-app
 import { SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPathPattern, hasDotPathSegment, removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { secretChangePolicyPubSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SECRET_PATH_DOT_SEGMENT_ERR_MSG = "Secret path cannot contain '.' or '..' as a folder name";
 
@@ -90,8 +90,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretApprovalPolicyCreated,
+        .record({
+          event: TelemetryEventType.SecretApprovalPolicyCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -174,8 +174,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretApprovalPolicyUpdated,
+        .record({
+          event: TelemetryEventType.SecretApprovalPolicyUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { policyId: req.params.sapId, enforceOnSecretImports: approval.enforceOnSecretImports }
@@ -211,8 +211,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretApprovalPolicyDeleted,
+        .record({
+          event: TelemetryEventType.SecretApprovalPolicyDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

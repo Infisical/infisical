@@ -217,3 +217,4 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
   through `orgService.createOrganization` in the same transaction. Each `user-dal.ts` method goes with its last
   caller.
+- **`userAccountsInstanceCountService`** reads the instance-wide count of users, ghosts left out, for instance-level reporting. No permission check.

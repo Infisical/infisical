@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import {
   EventType,
   type TAuditLogApprovalRequestSubject,
@@ -213,7 +213,7 @@ const registerApprovalPolicyEndpoints = (
     requestAuthModes = [AuthMode.JWT]
   }: TApprovalPolicyEndpointsConfig
 ) => {
-  const recordPkiTelemetry = (req: FastifyRequest, event: PostHogEventTypes, projectId: string) => {
+  const recordPkiTelemetry = (req: FastifyRequest, event: TelemetryEventType, projectId: string) => {
     if (!PKI_APPROVAL_POLICY_TYPES.includes(policyType)) return;
     services.telemetry.record(req, {
       event,
@@ -275,7 +275,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyCreated, policy.projectId);
+      recordPkiTelemetry(req, TelemetryEventType.PkiApprovalPolicyCreated, policy.projectId);
 
       return { policy };
     }
@@ -402,7 +402,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyUpdated, policy.projectId);
+      recordPkiTelemetry(req, TelemetryEventType.PkiApprovalPolicyUpdated, policy.projectId);
 
       return { policy };
     }
@@ -445,7 +445,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyDeleted, projectId);
+      recordPkiTelemetry(req, TelemetryEventType.PkiApprovalPolicyDeleted, projectId);
 
       return { policyId };
     }
@@ -581,7 +581,7 @@ const registerApprovalPolicyEndpoints = (
           });
         }
 
-        recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalRequestCreated, request.projectId);
+        recordPkiTelemetry(req, TelemetryEventType.PkiApprovalRequestCreated, request.projectId);
 
         return { request };
       }

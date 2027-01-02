@@ -18,6 +18,7 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { AllowedEmailDomainsSchema } from "@app/lib/validator";
 import {
   PASSWORD_POLICY,
@@ -33,7 +34,6 @@ import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { CacheType, SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
 
@@ -937,8 +937,8 @@ export const registerAdminRouter = async (
         userAgent: req.headers["user-agent"] || ""
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.AdminInit,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.AdminInit,
         distinctId: user.user.username ?? "",
         properties: {
           username: user.user.username,
@@ -948,8 +948,8 @@ export const registerAdminRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.UserSignedUp,
         distinctId: user.user.username ?? "",
         properties: {
           username: user.user.username,
@@ -958,8 +958,8 @@ export const registerAdminRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrganizationCreated,
         distinctId: user.user.username ?? "",
         organizationId: organization.id,
         properties: {
@@ -1080,8 +1080,8 @@ export const registerAdminRouter = async (
         organizationName: req.body.organization
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.AdminInit,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.AdminInit,
         distinctId: user.user.username ?? "",
         properties: {
           username: user.user.username,
@@ -1091,8 +1091,8 @@ export const registerAdminRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.UserSignedUp,
         distinctId: user.user.username ?? "",
         properties: {
           username: user.user.username,
@@ -1101,8 +1101,8 @@ export const registerAdminRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrganizationCreated,
         distinctId: user.user.username ?? "",
         organizationId: organization.id,
         properties: {
@@ -1159,8 +1159,8 @@ export const registerAdminRouter = async (
     handler: async (req) => {
       await server.services.superAdmin.invalidateCache(req.body.type);
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.InvalidateCache,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.InvalidateCache,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {
@@ -1227,8 +1227,8 @@ export const registerAdminRouter = async (
     handler: async (req) => {
       const organization = await server.services.superAdmin.createOrganization(req.body, req.actor);
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrganizationCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: organization.id,
         properties: {

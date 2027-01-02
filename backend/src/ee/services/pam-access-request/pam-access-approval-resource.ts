@@ -50,6 +50,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { escapeMarkdown } from "@app/lib/fn";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import {
   ApproverAccessFallback,
   approverAccessFilterFactory,
@@ -68,7 +69,6 @@ import {
   TPamAccessPolicyInputs
 } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
@@ -1008,13 +1008,13 @@ export const pamAccessApprovalResourceFactory = ({
     if (action === ApprovalAuditAction.RequestReviewed) {
       return {
         ...base,
-        event: PostHogEventTypes.PamAccessRequestReviewed,
+        event: TelemetryEventType.PamAccessRequestReviewed,
         properties: { orgId, status: decision ?? "" }
       };
     }
 
     if (action === ApprovalAuditAction.GrantRevoked) {
-      return { ...base, event: PostHogEventTypes.PamAccessGrantRevoked, properties: { orgId } };
+      return { ...base, event: TelemetryEventType.PamAccessGrantRevoked, properties: { orgId } };
     }
 
     if (action !== ApprovalAuditAction.RequestBypassed) return null;
@@ -1023,7 +1023,7 @@ export const pamAccessApprovalResourceFactory = ({
     const account = accountId ? await pamAccountDAL.findByIdWithDetails(accountId) : null;
     return {
       ...base,
-      event: PostHogEventTypes.PamAccessRequestBrokeGlass,
+      event: TelemetryEventType.PamAccessRequestBrokeGlass,
       properties: { orgId, accountType: account?.accountType ?? "" }
     };
   };

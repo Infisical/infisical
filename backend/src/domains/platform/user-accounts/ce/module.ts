@@ -34,6 +34,7 @@ import { RefreshGraceCache } from "./data-access/refresh-grace-cache";
 import { SecretsActivationStore } from "./data-access/secrets-activation-store";
 import { SessionStore } from "./data-access/session-store";
 import { TotpFactorStore } from "./data-access/totp-factor-store";
+import { UserAccountsInstanceCountStore } from "./data-access/user-accounts-instance-count-store";
 import { UserActionStore } from "./data-access/user-action-store";
 import { UserAliasStore } from "./data-access/user-alias-store";
 import { UserStore } from "./data-access/user-store";
@@ -60,6 +61,7 @@ import {
 import { EmailChangeService, TEmailChangeService } from "./services/email-change/service";
 import { EmailDispatchService, TEmailDispatchConfig, TEmailDispatchService } from "./services/email-dispatch/service";
 import { FederatedAccountService, TFederatedAccountService } from "./services/federated-accounts/service";
+import { UserAccountsInstanceCountService, TUserAccountsInstanceCountService } from "./services/instance-count/service";
 import { InviteeAccountService, TInviteeAccountService } from "./services/invitee-accounts/service";
 import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./services/mfa-factors/service";
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
@@ -162,6 +164,8 @@ export { UserDeletedEventV1 } from "./services/helpers/user-events";
 
 export type TSignInConfig = TSessionIssuanceConfig & TPasswordSignInConfig & TSignInMfaConfig & TSignInNoticeConfig;
 
+export type { TUserAccountsInstanceCounts, TUserAccountsInstanceCountService } from "./services/instance-count/service";
+
 export type TUserAccountsDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
@@ -243,6 +247,7 @@ export class UserAccountsModule {
   readonly serverAdminService: TServerAdminService;
 
   private dependents: TUserAccountsDependents | null = null;
+  readonly userAccountsInstanceCountService: TUserAccountsInstanceCountService;
 
   constructor({
     db,
@@ -274,6 +279,9 @@ export class UserAccountsModule {
     pylonApiKey
   }: TUserAccountsDeps) {
     const connection = poolStoreConnection(db);
+    this.userAccountsInstanceCountService = new UserAccountsInstanceCountService(
+      new UserAccountsInstanceCountStore(connection)
+    );
     const userStore = new UserStore(connection);
     this.userService = new UserService(
       userStore,

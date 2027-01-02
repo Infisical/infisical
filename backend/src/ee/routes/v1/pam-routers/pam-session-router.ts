@@ -13,12 +13,12 @@ import { PamPolicyRulesSchema } from "@app/ee/services/pam/pam-policies";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SanitizedSessionSchema = PamSessionsSchema.pick({
   id: true,
@@ -169,8 +169,8 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
         });
 
         void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.PamSessionStarted,
+          .record({
+            event: TelemetryEventType.PamSessionStarted,
             distinctId: result.actorDistinctId || getTelemetryDistinctId(req),
             organizationId: req.actor.orgId,
             properties: {
@@ -269,8 +269,8 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamSessionTerminated,
+        .record({
+          event: TelemetryEventType.PamSessionTerminated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -403,8 +403,8 @@ export const registerPamWebAccessRouter = async (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountAccessed,
+        .record({
+          event: TelemetryEventType.PamAccountAccessed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

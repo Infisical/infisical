@@ -76,6 +76,9 @@ export const buildApprovals = ({
   const module = new ApprovalsModule({
     transactionRunner: memory.transactionRunner,
     stores: memory.stores,
+    instanceCountStore: {
+      getInstanceCounts: async () => ({ secretApprovalPolicies: 0, accessApprovalPolicies: 0 })
+    },
     eventEmitterService: events,
     orgPermissionService,
     projectPermissionService: {

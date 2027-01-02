@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { AppConnectionProvider, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { THoneyTokenTriggeredEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import type { TQueueServiceFactory } from "@app/queue";
-import { THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
 
 import type {
   THoneyTokenConfigProvider,

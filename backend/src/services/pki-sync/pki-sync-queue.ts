@@ -13,6 +13,7 @@ import {
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -20,13 +21,12 @@ import { getConfig } from "@app/lib/config/env";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { highCardinalityMeter } from "@app/lib/telemetry/metrics";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { hydratePkiSyncCredentials } from "@app/services/pki-sync/pki-sync-credentials-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
@@ -121,7 +121,7 @@ type TPkiSyncQueueFactoryDep = {
   >;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
 };
@@ -609,8 +609,8 @@ export const pkiSyncQueueFactory = ({
         }
 
         try {
-          await telemetryService.sendPostHogEvents({
-            event: PostHogEventTypes.PkiSyncExecuted,
+          await telemetryService.record({
+            event: TelemetryEventType.PkiSyncExecuted,
             distinctId: `platform/${pkiSync.projectId}`,
             organizationId: pkiSync.connection.orgId,
             properties: {

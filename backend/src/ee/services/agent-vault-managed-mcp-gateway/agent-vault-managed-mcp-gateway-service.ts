@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { AgentVaultAccessState, TAgentVaultAccessService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { TBlocklistService } from "@app/domains/domains";
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
@@ -13,7 +14,6 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import {
   AGENT_VAULT_MANAGED_MCP_PATH_PREFIX,
@@ -103,7 +103,7 @@ type TAgentVaultManagedMcpGatewayServiceFactoryDep = {
   blocklistService: Pick<TBlocklistService, "findBlock">;
   managedMcpSessionLogBuffer: Pick<TManagedSessionLogBuffer, "record">;
   managedMcpUsage: Pick<TManagedMcpUsage, "recordToolCall">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   // Whether the limits that keep tenants on shared pods from crowding each other apply: the rate windows, an org's
   // calls across pods and its masking budget. True where the rate limiter is registered, which is Infisical Cloud.
   // Sizes, timeouts and the per-pod and per-sign-in caps hold everywhere.
@@ -244,7 +244,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
         };
         void authCache.put(token, auth);
         void telemetryService
-          .sendPostHogEvents(
+          .record(
             mcpSessionActiveEvent({
               sessionId: resolved.sessionId,
               orgId: gateway.orgId,

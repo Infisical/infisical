@@ -16,11 +16,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
 import { AgentVaultProjectIdSchema } from "./agent-vault-schemas";
@@ -112,7 +112,7 @@ export const registerAgentVaultSettingsRouter = async (server: FastifyZodProvide
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultSessionLogSettingsUpdated,
+        event: TelemetryEventType.AgentVaultSessionLogSettingsUpdated,
         properties: { enabled: metadata.enabled, storageType: metadata.storageType }
       });
 

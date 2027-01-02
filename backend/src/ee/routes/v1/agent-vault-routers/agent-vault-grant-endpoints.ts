@@ -7,10 +7,10 @@ import { Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext } from "./agent-vault-router-fns";
 import {
@@ -76,14 +76,16 @@ const telemetryEventOf = (
     return {
       event:
         change === "add"
-          ? PostHogEventTypes.AgentVaultServiceMemberAdded
-          : PostHogEventTypes.AgentVaultServiceMemberRemoved,
+          ? TelemetryEventType.AgentVaultServiceMemberAdded
+          : TelemetryEventType.AgentVaultServiceMemberRemoved,
       properties: { serviceId: granted.id, memberType: member.type }
     };
   }
   return {
     event:
-      change === "add" ? PostHogEventTypes.AgentVaultSkillMemberAdded : PostHogEventTypes.AgentVaultSkillMemberRemoved,
+      change === "add"
+        ? TelemetryEventType.AgentVaultSkillMemberAdded
+        : TelemetryEventType.AgentVaultSkillMemberRemoved,
     properties: { skillId: granted.id, memberType: member.type }
   };
 };

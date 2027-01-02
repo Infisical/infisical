@@ -13,11 +13,11 @@ import { ApiDocsTags, FOLDER_ACCESS, PROJECT_USERS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { temporaryPermissionTypeSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedFolderAccessSchema, SanitizedFolderAccessUserSchema } from "../sanitizedSchema/folder-access";
 import { booleanSchema, SanitizedUserSchema } from "../sanitizedSchemas";
@@ -476,8 +476,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectMembershipCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.ProjectMembershipCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -571,8 +571,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectMembershipRoleUpdated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.ProjectMembershipRoleUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -654,8 +654,8 @@ export const registerProjectMembershipRouter = async (
         });
       }
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectMembershipDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.ProjectMembershipDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -730,8 +730,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectMembershipDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.ProjectMembershipDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -775,8 +775,8 @@ export const registerProjectMembershipRouter = async (
         projectId: req.params.projectId
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectMembershipDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.ProjectMembershipDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -846,8 +846,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.FolderAccessGrantCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.FolderAccessGrantCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -920,8 +920,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.FolderAccessGrantUpdated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.FolderAccessGrantUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -982,8 +982,8 @@ export const registerProjectMembershipRouter = async (
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.FolderAccessGrantDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.FolderAccessGrantDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

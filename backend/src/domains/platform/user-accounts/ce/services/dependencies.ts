@@ -514,3 +514,11 @@ export type TIdpMfaSignal = {
   evidence: string[];
   received: string[];
 };
+
+export type TUserAccountsInstanceCounts = {
+  users: number;
+};
+
+export type TUserAccountsInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TUserAccountsInstanceCounts>;
+};

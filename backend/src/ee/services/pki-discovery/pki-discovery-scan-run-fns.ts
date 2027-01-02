@@ -1,6 +1,6 @@
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { logger } from "@app/lib/logger";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
@@ -134,7 +134,7 @@ export const failScanRun = async (
 };
 
 export const sendScanCompletedTelemetry = async (
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents"> | undefined,
+  telemetryService: Pick<TTelemetryService, "record"> | undefined,
   {
     discoveryId,
     discoveryType,
@@ -157,8 +157,8 @@ export const sendScanCompletedTelemetry = async (
 ) => {
   if (!telemetryService) return;
   try {
-    await telemetryService.sendPostHogEvents({
-      event: PostHogEventTypes.PkiDiscoveryScanCompleted,
+    await telemetryService.record({
+      event: TelemetryEventType.PkiDiscoveryScanCompleted,
       distinctId: `platform/${projectId}`,
       organizationId: orgId,
       properties: { orgId, projectId, discoveryType, status, certificatesFound, installationsFound, durationMs }

@@ -331,3 +331,14 @@ export type TUserGroupMemberships = {
 };
 
 export type { TSmtpHealth } from "../../ce/services/dependencies";
+
+export type TUserFederationInstanceCounts = {
+  samlConfigs: number;
+  oidcConfigs: number;
+  ldapConfigs: number;
+  scimTokens: number;
+};
+
+export type TUserFederationInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TUserFederationInstanceCounts>;
+};

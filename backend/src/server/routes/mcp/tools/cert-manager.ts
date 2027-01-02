@@ -11,6 +11,7 @@ import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { pick } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -82,7 +83,6 @@ import { TCreatePkiSyncDTO } from "@app/services/pki-sync/pki-sync-types";
 import { CreateWindowsCertificateStorePkiSyncSchema } from "@app/services/pki-sync/windows-certificate-store";
 import { CreateWindowsServerPkiSyncSchema } from "@app/services/pki-sync/windows-server";
 import { ProjectFilterType } from "@app/services/project/project-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { createCertificatePolicySchema } from "../../v1/certificate-policy-router";
 import { buildCertificateProfileSlugSchema } from "../../v1/certificate-profiles-router";
@@ -477,7 +477,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.PkiApplicationCreated,
+        event: TelemetryEventType.PkiApplicationCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId, applicationId: application.id }
@@ -526,7 +526,7 @@ export const registerCertManagerTools = ({
 
         // eslint-disable-next-line no-await-in-loop
         await sendEvent({
-          event: PostHogEventTypes.EnrollmentMethodConfigured,
+          event: TelemetryEventType.EnrollmentMethodConfigured,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { orgId: req.actor.orgId, projectId, enrollmentMethod: EnrollmentType.API }
@@ -579,7 +579,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.PkiApplicationUpdated,
+        event: TelemetryEventType.PkiApplicationUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId, applicationId: application.id }
@@ -617,7 +617,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.PkiApplicationDeleted,
+        event: TelemetryEventType.PkiApplicationDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId, applicationId: application.id }
@@ -779,7 +779,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificatePrivateKeyDownloaded,
+        event: TelemetryEventType.CertificatePrivateKeyDownloaded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: cert.projectId }
@@ -1096,7 +1096,7 @@ export const registerCertManagerTools = ({
       await server.services.auditLog.createAuditLog({ ...auditLogInfo, projectId: data.projectId, event: auditEvent });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificateRequestCreated,
+        event: TelemetryEventType.CertificateRequestCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: data.projectId, applicationId, profileId }
@@ -1157,7 +1157,7 @@ export const registerCertManagerTools = ({
 
       if (data.status !== CertificateRequestStatus.PENDING_APPROVAL) {
         await sendEvent({
-          event: PostHogEventTypes.CertificateRenewed,
+          event: TelemetryEventType.CertificateRenewed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { orgId: req.actor.orgId, projectId: data.projectId }
@@ -1237,7 +1237,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificateRevoked,
+        event: TelemetryEventType.CertificateRevoked,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: ca.projectId, revocationReason }
@@ -1321,7 +1321,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificateDeleted,
+        event: TelemetryEventType.CertificateDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: deletedCert.projectId }
@@ -1425,7 +1425,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CaCreated,
+        event: TelemetryEventType.CaCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { caType: type, orgId: req.actor.orgId, projectId: createdCa.projectId }
@@ -1562,7 +1562,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CaDeleted,
+        event: TelemetryEventType.CaDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { caType: type, orgId: req.actor.orgId, projectId: certificateAuthority.projectId }
@@ -1602,7 +1602,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificatePolicyCreated,
+        event: TelemetryEventType.CertificatePolicyCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: certificatePolicy.projectId }
@@ -1637,7 +1637,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificatePolicyDeleted,
+        event: TelemetryEventType.CertificatePolicyDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: certificatePolicy.projectId }
@@ -1698,7 +1698,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificateProfileCreated,
+        event: TelemetryEventType.CertificateProfileCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1744,7 +1744,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.CertificateProfileDeleted,
+        event: TelemetryEventType.CertificateProfileDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: certificateProfile.projectId }
@@ -1864,7 +1864,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.PkiSyncCreated,
+        event: TelemetryEventType.PkiSyncCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1916,7 +1916,7 @@ export const registerCertManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.PkiSyncDeleted,
+        event: TelemetryEventType.PkiSyncDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { orgId: req.actor.orgId, projectId: pkiSync.projectId, destination: pkiSync.destination }

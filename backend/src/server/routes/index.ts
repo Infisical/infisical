@@ -477,9 +477,6 @@ import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
 import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
-import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
-import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
-import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { updateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { userAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
@@ -621,7 +618,6 @@ export const registerRoutes = async (
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
 
   const trustedIpDAL = trustedIpDALFactory(db);
-  const telemetryDAL = telemetryDALFactory(db);
   const { connectionAccessService } = domains.appConnections;
   const hsmConnectorDAL = hsmConnectorDALFactory(db);
   const secretSyncDAL = secretSyncDALFactory(db, folderDAL);
@@ -1046,24 +1042,7 @@ export const registerRoutes = async (
     licenseService
   });
 
-  const telemetryService = telemetryServiceFactory({
-    instanceConfigService,
-    keyStore,
-    licenseService,
-    orgDAL,
-    emailDomainDAL
-  });
-  const telemetryQueue = telemetryQueueServiceFactory({
-    instanceConfigService,
-    keyStore,
-    telemetryDAL,
-    certManagerService,
-    pamAccountDAL,
-    gatewayReadService,
-    projectsService,
-    cronJob,
-    telemetryService
-  });
+  const { telemetryService } = domains.telemetryCore;
   const updateCheckService = updateCheckServiceFactory({
     cronJob,
     keyStore,
@@ -4307,11 +4286,8 @@ export const registerRoutes = async (
   await server.register<FastifyCookieOptions>(cookie, { secret: server.cookieSigningKey });
 
   // Register all cron jobs (synchronous registrations) before starting the scheduler
-  telemetryQueue.startTelemetryCheck();
-  telemetryQueue.startAggregatedEventsJob();
-  telemetryQueue.startPkiOrgUsageJob();
-  telemetryQueue.startPamOrgUsageJob();
-  telemetryQueue.startGatewayOrgUsageJob();
+  domains.telemetryCore.start();
+  domains.telemetryReporting.start();
   updateCheckService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
@@ -4485,6 +4461,7 @@ export const registerRoutes = async (
     trustedIp: trustedIpService,
     scimUserChange: scimUserChangeService,
     telemetry: telemetryService,
+    signUpMarketing: domains.telemetryCore.signUpMarketingService,
     updateCheck: updateCheckService,
     secretSharing: secretSharingService,
     externalKms: externalKmsService,
@@ -4604,7 +4581,7 @@ export const registerRoutes = async (
     await cronJob.stop();
     await workerHeartbeat.stop();
     await domains.events.stop();
-    await telemetryService.flushAll();
+    await domains.telemetryCore.stop();
     await eventBusService.close();
     await projectEventsSSEService.close();
   });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -13,7 +14,6 @@ import {
   ExternalMigrationImportStatus,
   VaultMappingType
 } from "@app/services/external-migration/external-migration-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MB25_IN_BYTES = 26214400;
 
@@ -62,8 +62,8 @@ export const registerExternalMigrationRouter = async (server: FastifyZodProvider
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ExternalMigrationCreated,
+        .record({
+          event: TelemetryEventType.ExternalMigrationCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { sourcePlatform: "env-key" }
@@ -97,8 +97,8 @@ export const registerExternalMigrationRouter = async (server: FastifyZodProvider
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ExternalMigrationCreated,
+        .record({
+          event: TelemetryEventType.ExternalMigrationCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { sourcePlatform: "hashicorp-vault" }
@@ -709,8 +709,8 @@ export const registerExternalMigrationRouter = async (server: FastifyZodProvider
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ExternalMigrationCreated,
+        .record({
+          event: TelemetryEventType.ExternalMigrationCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { sourcePlatform: "doppler" }

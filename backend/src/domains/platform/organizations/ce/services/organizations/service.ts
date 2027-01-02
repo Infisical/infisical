@@ -74,7 +74,7 @@ export type TOrganizationsService = {
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
-  listAllOrgNames(): Promise<TOrganizationName[]>;
+  listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]>;
   listRootOrganizations(query: TListRootOrganizationsQuery): Promise<TOrganizationPage>;
   // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
@@ -203,8 +203,8 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.listOrgTreeNames(orgId);
   }
 
-  listAllOrgNames() {
-    return this.organizationStore.listAllOrgNames();
+  listAllOrgNames(options?: TReadOptions) {
+    return this.organizationStore.listAllOrgNames(options);
   }
 
   listRootOrganizations(query: TListRootOrganizationsQuery) {

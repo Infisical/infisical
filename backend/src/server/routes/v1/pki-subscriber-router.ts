@@ -5,6 +5,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PKI_SUBSCRIBERS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -16,7 +17,6 @@ import { SanitizedCertificateSchema } from "@app/services/certificate/certificat
 import { CertExtendedKeyUsage, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import { sanitizedPkiSubscriber } from "@app/services/pki-subscriber/pki-subscriber-schema";
 import { PkiSubscriberStatus } from "@app/services/pki-subscriber/pki-subscriber-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerPkiSubscriberRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -492,8 +492,8 @@ export const registerPkiSubscriberRouter = async (server: FastifyZodProvider) =>
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IssueCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IssueCert,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {
@@ -560,8 +560,8 @@ export const registerPkiSubscriberRouter = async (server: FastifyZodProvider) =>
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IssueCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IssueCert,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -633,8 +633,8 @@ export const registerPkiSubscriberRouter = async (server: FastifyZodProvider) =>
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignCert,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

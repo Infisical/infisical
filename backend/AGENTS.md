@@ -1499,7 +1499,7 @@ The gate has to sit at the call site because **a `DROP` aggregation does not bou
 
 ### PostHog Product Analytics
 
-`src/services/telemetry/telemetry-service.ts` captures product events, separate from the OpenTelemetry metrics above. **Before changing `POSTHOG_AGGREGATED_EVENTS` or the Redis stream aggregation, read [`src/services/telemetry/AGENTS.md`](src/services/telemetry/AGENTS.md)**: removing an event type from that list orphans its buffered shards, and the drain must never discover events by key pattern.
+Product events go through the Telemetry Core domain (`telemetryService.record`), separate from the OpenTelemetry metrics above. **Before adding an event type or changing what is aggregated, read [`src/domains/platform/telemetry-core/AGENTS.md`](src/domains/platform/telemetry-core/AGENTS.md)**: removing an aggregated event type orphans its buffered events, and the drain must never discover events by key pattern. Scheduled usage reports are [`src/domains/platform/telemetry-reporting/AGENTS.md`](src/domains/platform/telemetry-reporting/AGENTS.md).
 
 ### Instance Root Encryption Key (rotation)
 

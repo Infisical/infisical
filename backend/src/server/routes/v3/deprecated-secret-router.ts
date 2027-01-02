@@ -8,6 +8,7 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { secretsLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getClientDisconnectSignal } from "@app/server/lib/client-disconnect";
 import {
@@ -28,7 +29,6 @@ import {
   SecretImportReferencesBehavior,
   SecretProtectionType
 } from "@app/services/secret/secret-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedTagSchema, secretRawSchema } from "../sanitizedSchemas";
 
@@ -398,8 +398,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       });
 
       if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SecretPulled,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.SecretPulled,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -583,8 +583,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       });
 
       if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SecretPulled,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.SecretPulled,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
@@ -739,8 +739,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -908,8 +908,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1028,8 +1028,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1147,8 +1147,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         req.query.workspaceId !== "650e71fbae3e6c8572f436d4" &&
         getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR;
       if (shouldCapture) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SecretPulled,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.SecretPulled,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1234,8 +1234,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       });
 
       if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
-        await server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SecretPulled,
+        await server.services.telemetry.record({
+          event: TelemetryEventType.SecretPulled,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -1366,8 +1366,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1515,8 +1515,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1610,8 +1610,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1770,8 +1770,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1874,8 +1874,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1969,8 +1969,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -2114,8 +2114,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -2328,8 +2328,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         });
       }
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -2451,8 +2451,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

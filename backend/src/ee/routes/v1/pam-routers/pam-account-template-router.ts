@@ -6,11 +6,11 @@ import { PamTemplateSettingsInputSchema } from "@app/ee/services/pam-account-tem
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SanitizedTemplateSchema = PamAccountTemplatesSchema.pick({
   id: true,
@@ -136,8 +136,8 @@ export const registerPamAccountTemplateRouter = async (server: FastifyZodProvide
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountTemplateCreated,
+        .record({
+          event: TelemetryEventType.PamAccountTemplateCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -201,8 +201,8 @@ export const registerPamAccountTemplateRouter = async (server: FastifyZodProvide
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountTemplateUpdated,
+        .record({
+          event: TelemetryEventType.PamAccountTemplateUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -253,8 +253,8 @@ export const registerPamAccountTemplateRouter = async (server: FastifyZodProvide
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccountTemplateDeleted,
+        .record({
+          event: TelemetryEventType.PamAccountTemplateDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

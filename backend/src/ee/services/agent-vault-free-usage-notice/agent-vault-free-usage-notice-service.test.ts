@@ -1,7 +1,7 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { AgentVaultFreeUsageThreshold } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { SmtpTemplates, TSmtpSendMail } from "@app/services/smtp/smtp-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { agentVaultFreeUsageNoticeServiceFactory } from "./agent-vault-free-usage-notice-service";
 
@@ -34,7 +34,7 @@ const build = (admins = [admin("a@acme.com"), admin("b@acme.com")]) => {
   const smtpService = {
     sendMail: vi.fn<(mail: TSmtpSendMail) => Promise<{ rejected: string[] }>>(async () => ({ rejected: [] }))
   };
-  const telemetryService = { sendPostHogEvents: vi.fn(async () => {}) };
+  const telemetryService = { record: vi.fn(async () => {}) };
   const agentVaultUsageService = { completeNotice: vi.fn(async () => {}), releaseNotice: vi.fn(async () => {}) };
   const service = agentVaultFreeUsageNoticeServiceFactory({
     agentVaultUsageService,
@@ -67,9 +67,9 @@ describe("agentVaultFreeUsageNoticeService.notify", () => {
       percent: 75,
       url: `https://app.infisical.com/organizations/${ROOT_ORG_ID}/billing?upgradeProduct=agent_vault`
     });
-    expect(telemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+    expect(telemetryService.record).toHaveBeenCalledWith(
       expect.objectContaining({
-        event: PostHogEventTypes.AgentVaultFreeUsageWarningReached,
+        event: TelemetryEventType.AgentVaultFreeUsageWarningReached,
         organizationId: ROOT_ORG_ID,
         properties: { orgId: ROOT_ORG_ID, month: "2026-11", limit: 5_000, threshold: "warning" }
       })
@@ -89,7 +89,7 @@ describe("agentVaultFreeUsageNoticeService.notify", () => {
     ]);
 
     // Assert
-    expect(telemetryService.sendPostHogEvents).toHaveBeenCalledTimes(2);
+    expect(telemetryService.record).toHaveBeenCalledTimes(2);
     expect(smtpService.sendMail).toHaveBeenCalledTimes(1);
     expect(smtpService.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ template: SmtpTemplates.AgentVaultFreeUsageLimit })
@@ -106,7 +106,7 @@ describe("agentVaultFreeUsageNoticeService.notify", () => {
 
     // Assert
     expect(smtpService.sendMail).not.toHaveBeenCalled();
-    expect(telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
+    expect(telemetryService.record).not.toHaveBeenCalled();
   });
 
   test("should release the notice and send no event when the email fails, so a later report retries", async () => {
@@ -120,13 +120,13 @@ describe("agentVaultFreeUsageNoticeService.notify", () => {
     // Assert
     expect(agentVaultUsageService.releaseNotice).toHaveBeenCalledWith(crossing(AgentVaultFreeUsageThreshold.Limit));
     expect(agentVaultUsageService.completeNotice).not.toHaveBeenCalled();
-    expect(telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
+    expect(telemetryService.record).not.toHaveBeenCalled();
   });
 
   test("should not throw when the event fails after the notice was marked sent", async () => {
     // Setup
     const { service, telemetryService, agentVaultUsageService } = build();
-    telemetryService.sendPostHogEvents.mockRejectedValue(new Error("posthog down"));
+    telemetryService.record.mockRejectedValue(new Error("posthog down"));
 
     // Action, Assert
     await expect(service.notify([crossing(AgentVaultFreeUsageThreshold.Limit)])).resolves.toBeUndefined();

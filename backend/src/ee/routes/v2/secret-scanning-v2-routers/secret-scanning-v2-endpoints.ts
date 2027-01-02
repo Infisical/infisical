@@ -1,6 +1,7 @@
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { TSecretScanningResourcesAddedEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   SecretScanningDataSource,
@@ -21,11 +22,11 @@ import { ApiDocsTags, SecretScanningDataSources } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { startsWithVowel } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes, TSecretScanningResourcesAddedEvent } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretScanningEndpoints = <
   T extends TSecretScanningDataSource,
@@ -73,8 +74,8 @@ export const registerSecretScanningEndpoints = <
     if (!resourceCount) return;
 
     void server.services.telemetry
-      .sendPostHogEvents({
-        event: PostHogEventTypes.SecretScanningResourcesAdded,
+      .record({
+        event: TelemetryEventType.SecretScanningResourcesAdded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { type, resourceCount, source }
@@ -315,8 +316,8 @@ export const registerSecretScanningEndpoints = <
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretScanningDataSourceCreated,
+        .record({
+          event: TelemetryEventType.SecretScanningDataSourceCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

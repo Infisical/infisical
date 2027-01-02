@@ -24,6 +24,7 @@ import {
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, FOLDERS, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { re2Validator } from "@app/lib/zod";
 import { JobState } from "@app/queue/queue-service";
 import { projectCreationLimit, readLimit, requestAccessLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -38,7 +39,6 @@ import {
 } from "@app/services/certificate/certificate-schemas";
 import { sanitizedPkiSubscriber } from "@app/services/pki-subscriber/pki-subscriber-schema";
 import { ProjectFilterType } from "@app/services/project/project-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   integrationAuthPubSchema,
@@ -212,8 +212,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         hasDeleteProtection: req.body.hasDeleteProtection
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.ProjectCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.ProjectCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

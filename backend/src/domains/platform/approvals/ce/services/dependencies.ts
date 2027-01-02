@@ -721,3 +721,12 @@ export type TApprovalsLegacyPorts = {
 export type TApprovalsBlocklist = {
   findBlock(subject: { orgIds: string[]; userId?: string; email?: string | null }): unknown;
 };
+
+export type TApprovalsInstanceCounts = {
+  secretApprovalPolicies: number;
+  accessApprovalPolicies: number;
+};
+
+export type TApprovalsInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TApprovalsInstanceCounts>;
+};

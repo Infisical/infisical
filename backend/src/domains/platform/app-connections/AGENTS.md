@@ -5,6 +5,8 @@ Owns stored creds for external services: `app_connections`, their rotation sched
 `/api/v1/github-apps`) and their link rows (`github_app_connections`), the provider catalog, and the code that talks
 to each provider. The instance's default GitHub App is env config (Instance Config Core), not a row.
 
+`appConnectionsInstanceCountService` gives instance-wide connection totals.
+
 ## Rules for code outside this domain
 
 - Import from `@app/domains/platform/app-connections/ce/module` only (Chef, OCI and OracleDB come from
@@ -154,9 +156,8 @@ exception is gone.
   every provider regardless of license and the license check runs per request (`enterpriseAppCheck` in `services/helpers/`).
 - **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and scanning data sources join
   it and pass the row (ciphertext included) to their services, which decrypt via
-  `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, and telemetry
-  counts rows. Move each to `findById` + `reveal` (or a count here) once its owner
-  stops joining.
+  `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider. Move each to
+  `findById` + `reveal` once its owner stops joining.
 - **`AppConnectionStore` joins Projects** (`listWithDetails`, `listByGateway`) for the project name/type and to skip
   projects pending deletion. Move to Projects Core once it has a batch lookup.
 - **`updateAppConnection` calls `transitionCredentialsToPlatform` inside its tx**, so the password the provider sets

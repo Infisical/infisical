@@ -8,7 +8,8 @@ import {
   TAlertContext
 } from "@app/domains/platform/alerting/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { TSignerAlertCertificate } from "./cert-manager-signer-alert-dal";
 import {
@@ -306,7 +307,7 @@ describe("cert manager signer alert provider", () => {
         eventType: EXPIRY_EVENT
       })
     ).toEqual({
-      event: PostHogEventTypes.PkiAlertCreated,
+      event: TelemetryEventType.PkiAlertCreated,
       properties: {
         orgId: "org-1",
         projectId: "proj-1",

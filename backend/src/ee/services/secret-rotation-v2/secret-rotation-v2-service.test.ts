@@ -185,7 +185,7 @@ const createService = ({
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) },
     secretQueueService: { syncSecrets: vi.fn(async () => undefined) },
-    telemetryService: { sendPostHogEvents: vi.fn(async () => undefined) },
+    telemetryService: { record: vi.fn(async () => undefined) },
     queueService: { queue: vi.fn(async () => undefined) }
   };
 
@@ -362,7 +362,7 @@ describe("rotation lock contention", () => {
     expect(stored.rotationStatus).toBe(SecretRotationStatus.Success);
     expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
     expect(deps.queueService.queue).not.toHaveBeenCalled();
-    expect(deps.telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
+    expect(deps.telemetryService.record).not.toHaveBeenCalled();
     expect(deps.auditLogService.createAuditLog).not.toHaveBeenCalled();
   });
 

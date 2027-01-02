@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAccessTokensSchema, IdentityAuthMethod, IdentityTokenAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, TOKEN_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -105,7 +105,7 @@ export const registerTokenAuthRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityTokenAuth.orgId,
         properties: {
           identityId: identityTokenAuth.identityId,
@@ -188,7 +188,7 @@ export const registerTokenAuthRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityTokenAuth.orgId,
         properties: {
           identityId: identityTokenAuth.identityId,
@@ -290,7 +290,7 @@ export const registerTokenAuthRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityTokenAuth.orgId,
         properties: {
           identityId: identityTokenAuth.identityId,
@@ -354,7 +354,7 @@ export const registerTokenAuthRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityTokenCreated,
+        event: TelemetryEventType.MachineIdentityTokenCreated,
         organizationId: identity.orgId,
         properties: {
           identityId: identityTokenAuth.identityId,
@@ -603,7 +603,7 @@ export const registerTokenAuthRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityTokenRevoked,
+        event: TelemetryEventType.MachineIdentityTokenRevoked,
         organizationId: req.actor.org.id,
         properties: {
           identityId: revokedToken.identityId,

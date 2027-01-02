@@ -11,6 +11,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, ORGANIZATIONS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
@@ -18,7 +19,6 @@ import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { sanitizedOrganizationSchema } from "@app/services/org/org-schema";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
 
@@ -222,8 +222,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       });
 
       if (req.body.role) {
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.OrgMembershipRoleUpdated,
+        void server.services.telemetry.record({
+          event: TelemetryEventType.OrgMembershipRoleUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.params.organizationId,
           properties: {
@@ -290,8 +290,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrgMembershipDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrgMembershipDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.params.organizationId,
         properties: {
@@ -361,8 +361,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
         });
       }
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrgMembershipDeleted,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrgMembershipDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.params.organizationId,
         properties: {
@@ -488,8 +488,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
         blockIfUserHasCreatedOrg: appCfg.isCloud
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.OrganizationCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.OrganizationCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: organization.id,
         properties: {

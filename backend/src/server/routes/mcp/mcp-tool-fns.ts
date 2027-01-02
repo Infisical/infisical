@@ -8,6 +8,7 @@ import { OrganizationActionScope } from "@app/db/schemas";
 import type { TActorAuditConfig } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import type { TMcpAccessService } from "@app/domains/platform/oauth-server/ce/module";
+import { TTelemetryEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -25,7 +26,6 @@ import { logger } from "@app/lib/logger";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 import { toHttpError } from "@app/server/lib/domain-errors";
 import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permission-denied";
-import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 export type TMcpToolServices = {
   mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
@@ -110,9 +110,9 @@ export const createMcpToolContext = (
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
 
   // Analytics must never turn a tool call that already succeeded into an error.
-  const sendEvent = async (event: TPostHogEvent) => {
+  const sendEvent = async (event: TTelemetryEvent) => {
     try {
-      await server.services.telemetry.sendPostHogEvents({ ...event, channel: UserAgentType.REMOTE_MCP });
+      await server.services.telemetry.record({ ...event, channel: UserAgentType.REMOTE_MCP });
     } catch (error) {
       logger.error(error, `Failed to send MCP analytics event [event=${event.event}] [actorId=${req.actor.id}]`);
     }

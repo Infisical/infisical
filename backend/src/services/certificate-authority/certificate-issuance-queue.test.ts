@@ -188,7 +188,7 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
     pkiSyncQueue,
     certificateAlertEventEmitter: { notify: vi.fn() },
     projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
-    telemetryService: { sendPostHogEvents: vi.fn() },
+    telemetryService: { record: vi.fn() },
     ...extraDeps
   } as unknown as Parameters<typeof certificateIssuanceQueueFactory>[0]);
 

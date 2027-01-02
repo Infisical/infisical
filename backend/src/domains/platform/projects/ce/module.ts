@@ -9,8 +9,10 @@ import type { TOrgPermissionService } from "@app/domains/platform/organizations/
 import { ProjectCache } from "./data-access/project-cache";
 import { ProjectIdentityStore } from "./data-access/project-identity-store";
 import { ProjectStore } from "./data-access/project-store";
+import { ProjectsInstanceCountStore } from "./data-access/projects-instance-count-store";
 import { TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
+import { ProjectsInstanceCountService, TProjectsInstanceCountService } from "./services/instance-count/service";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
   ProjectResourcePermissionService,
@@ -50,6 +52,8 @@ export type {
   TProjectSearchSort
 } from "./services/dependencies";
 
+export type { TProjectsInstanceCounts, TProjectsInstanceCountService } from "./services/instance-count/service";
+
 export type TProjectsDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
@@ -70,6 +74,7 @@ export class ProjectsModule {
   readonly projectPermissionService: TProjectPermissionService;
 
   readonly projectResourcePermissionService: TProjectResourcePermissionService;
+  readonly projectsInstanceCountService: TProjectsInstanceCountService;
 
   constructor({
     db,
@@ -83,6 +88,7 @@ export class ProjectsModule {
     onProjectAccess
   }: TProjectsDeps) {
     const connection = poolStoreConnection(db);
+    this.projectsInstanceCountService = new ProjectsInstanceCountService(new ProjectsInstanceCountStore(connection));
     const projectStore = new ProjectStore(connection);
     this.projectPermissionService = new ProjectPermissionService(
       projectStore,

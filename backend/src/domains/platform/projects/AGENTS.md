@@ -46,3 +46,4 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
   move behind the owning domain's service once it exists.
 - Tests: model and service tests on in-memory stores (`testing/build-projects.ts`); `testing/projects-module.ts`
   builds the module on Postgres.
+- **`projectsInstanceCountService`** reads the instance-wide counts of projects, by type and by org, soft-deleted included, for instance-level reporting. No permission check.

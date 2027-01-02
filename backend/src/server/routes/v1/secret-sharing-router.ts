@@ -9,6 +9,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { SecretSharingAccessType } from "@app/lib/types";
 import { sanitizeEmail } from "@app/lib/validator";
 import {
@@ -20,7 +21,6 @@ import {
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SecretSharingType } from "@app/services/secret-sharing/secret-sharing-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedSecretSharingSchema } from "../sanitizedSchemas";
 
@@ -115,8 +115,8 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
       );
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SharedSecretLinkOpened,
+        .record({
+          event: TelemetryEventType.SharedSecretLinkOpened,
           distinctId: req.actor?.id ? getTelemetryDistinctId(req) : getAnonymousShareDistinctId(sharedSecret.id),
           anonymous: !req.actor?.id,
           organizationId: sharedSecret.orgId ?? undefined,
@@ -182,8 +182,8 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
         });
       }
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SharedSecretViewed,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SharedSecretViewed,
         distinctId: req.actor?.id ? getTelemetryDistinctId(req) : getAnonymousShareDistinctId(sharedSecret.id),
         // Suppress person-record creation for unauthenticated viewers — the
         // `anonymous-<share hash>` distinctId is synthesised per share and has
@@ -261,8 +261,8 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
         accessType: SecretSharingAccessType.Anyone
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretShared,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretShared,
         distinctId: getAnonymousShareDistinctId(sharedSecret.id),
         // The public share endpoint is unauthenticated and the distinctId
         // is unique per share, so creating a PostHog person for each share
@@ -389,8 +389,8 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretShared,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretShared,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

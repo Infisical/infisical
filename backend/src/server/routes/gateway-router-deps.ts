@@ -1,9 +1,9 @@
 import { TCliReleaseReader, TDomains, TResourceLoginTelemetry } from "@app/domains/domains";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// What every Gateway router takes, over Audit Log Core and the legacy telemetry and update check services.
+// What every Gateway router takes, over Audit Log Core, Telemetry Core and the legacy update check service.
 export const buildGatewayRouterDeps = (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLogCore;
   // Read per call: routes register before the services exist when the OpenAPI spec is generated.
@@ -15,8 +15,8 @@ export const buildGatewayRouterDeps = (server: FastifyZodProvider, domains: TDom
   const loginTelemetry: TResourceLoginTelemetry = {
     recordLogin: ({ resourceType, resourceId, orgId, method }) => {
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ResourceAuthMethodLogin,
+        .record({
+          event: TelemetryEventType.ResourceAuthMethodLogin,
           distinctId: `${resourceType}-${resourceId}`,
           organizationId: orgId,
           properties: { resourceType, resourceId, orgId, method }

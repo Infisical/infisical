@@ -128,3 +128,13 @@ export type TProjectsStores = {
   projectIdentityStore: TProjectIdentityStore;
   locks: TStoreLocks;
 };
+
+export type TProjectsInstanceCounts = {
+  projects: number;
+  projectTypeBreakdown: Record<string, number>;
+  projectsByOrg: { orgId: string; projects: number }[];
+};
+
+export type TProjectsInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TProjectsInstanceCounts>;
+};

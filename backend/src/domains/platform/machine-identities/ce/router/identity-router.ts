@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentitiesSchema, OrgMembershipRole } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, IDENTITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -71,7 +71,7 @@ export const registerIdentityRouter = async (
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityCreated,
+        event: TelemetryEventType.MachineIdentityCreated,
         organizationId: req.actor.org.id,
         properties: {
           orgId: req.body.organizationId,
@@ -133,7 +133,7 @@ export const registerIdentityRouter = async (
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityUpdated,
+        event: TelemetryEventType.MachineIdentityUpdated,
         organizationId: identity.orgId,
         properties: {
           identityId: identity.id,

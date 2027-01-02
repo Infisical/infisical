@@ -18,6 +18,7 @@ import {
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
@@ -35,7 +36,6 @@ import {
   resolveCertManagerProjectId,
   withFilterNames
 } from "@app/services/certificate/cert-manager-alert-fns";
-import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import { CaAlertEvent, CERT_MANAGER_CA_RESOURCE_TYPE } from "./ca-alert-events";
 import { TCaAlertCertificate, TCertManagerCaAlertDALFactory } from "./cert-manager-ca-alert-dal";

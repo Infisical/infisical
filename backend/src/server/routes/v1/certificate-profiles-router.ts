@@ -6,6 +6,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import { ApiDocsTags, CERTIFICATE_PROFILES, CERTIFICATES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -32,7 +33,6 @@ import {
   PROFILE_ENROLLMENT_TYPES
 } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SubjectAltNameDefaultSchema = z.object({
   type: z.nativeEnum(CertSubjectAlternativeNameType).describe(CERTIFICATES.ATTRIBUTES.altNameType),
@@ -328,8 +328,8 @@ export const registerCertificateProfilesRouter = async (
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateProfileCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateProfileCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -717,8 +717,8 @@ export const registerCertificateProfilesRouter = async (
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateProfileUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateProfileUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -773,8 +773,8 @@ export const registerCertificateProfilesRouter = async (
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CertificateProfileDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CertificateProfileDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

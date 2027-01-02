@@ -1,13 +1,14 @@
 import { z } from "zod";
 
+import { SignupAttributionType, SignupSource } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { CompleteAccountType } from "@app/services/auth/auth-signup-type";
-import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
 
@@ -59,14 +60,13 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
         });
 
       if (user.email) {
-        void server.services.telemetry.sendLoopsEvent(user.email, user.firstName || "", user.lastName || "");
-        void server.services.telemetry.sendHubSpotSignupEvent(
-          user.email,
-          isInvitedUser ? "invite" : authMethod,
-          user.firstName || "",
-          user.lastName || "",
-          req.body.hubspotUtk
-        );
+        const signUp = { email: user.email, firstName: user.firstName || "", lastName: user.lastName || "" };
+        void server.services.signUpMarketing.recordLoopsSignUp(signUp);
+        void server.services.signUpMarketing.recordHubSpotSignUp({
+          ...signUp,
+          signupMethod: isInvitedUser ? "invite" : authMethod,
+          hubspotUtk: req.body.hubspotUtk
+        });
       }
 
       const bodyAttributionSource = "attributionSource" in req.body ? req.body.attributionSource : undefined;
@@ -79,8 +79,8 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
       // Invited signups create no org of their own, so fall back to the inviting org. The
       // OrganizationCreated event below stays on `organizationId`, which is only set when one was created.
       const signupOrganizationId = organizationId ?? invitingOrgId;
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.UserSignedUp,
         distinctId: user.username ?? "",
         ...(signupOrganizationId ? { organizationId: signupOrganizationId } : {}),
         properties: {
@@ -94,8 +94,8 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
       });
 
       if (organizationId) {
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.OrganizationCreated,
+        void server.services.telemetry.record({
+          event: TelemetryEventType.OrganizationCreated,
           distinctId: user.username ?? "",
           organizationId,
           properties: {

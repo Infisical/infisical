@@ -11,11 +11,11 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, secretsLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   actorContext,
@@ -47,7 +47,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     const { operationId } = (req.routeOptions.schema ?? {}) as { operationId?: string };
     if (!operationId) return;
     emitAgentVaultTelemetry(server.services.telemetry, req, {
-      event: PostHogEventTypes.AgentVaultVariableApiCalled,
+      event: TelemetryEventType.AgentVaultVariableApiCalled,
       properties: { operation: operationId }
     });
   });
@@ -131,7 +131,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
         .catch((error: unknown) => {
           if (error instanceof BadRequestError && error.message === AGENT_VAULT_VARIABLES_RETIRED_MESSAGE) {
             emitAgentVaultTelemetry(server.services.telemetry, req, {
-              event: PostHogEventTypes.AgentVaultVariableCreateRefused,
+              event: TelemetryEventType.AgentVaultVariableCreateRefused,
               properties: { scope: body.scope }
             });
           }
@@ -154,7 +154,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultVariableCreated,
+        event: TelemetryEventType.AgentVaultVariableCreated,
         properties: { variableId: variable.id, scope: variable.scope, type: variable.type }
       });
 
@@ -212,7 +212,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultVariableUpdated,
+        event: TelemetryEventType.AgentVaultVariableUpdated,
         properties: {
           variableId: variable.id,
           scope: variable.scope,
@@ -345,7 +345,7 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultVariableDeleted,
+        event: TelemetryEventType.AgentVaultVariableDeleted,
         properties: { variableId: variable.id, scope: variable.scope }
       });
 

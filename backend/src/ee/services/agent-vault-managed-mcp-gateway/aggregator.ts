@@ -1,6 +1,6 @@
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { logger } from "@app/lib/logger";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { mcpClientKey, mcpMemberDistinctId } from "../agent-vault-proxy/agent-vault-mcp-usage-telemetry";
 import { TResolvedService } from "../agent-vault-proxy/agent-vault-proxy-types";
@@ -59,7 +59,7 @@ export type TAggregatorDeps = {
   callSlots: TMcpCallSlots;
   rateWindows: TMcpRateWindows;
   usage: { recordToolCall: (orgId: string) => void };
-  telemetry: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetry: Pick<TTelemetryService, "record">;
 };
 
 const byName = (a: { name: string }, b: { name: string }) => {
@@ -623,8 +623,8 @@ const callTool = async (
     if (x.method === MCP_METHOD_TOOLS_CALL && countsAsBrokered(x)) {
       deps.usage.recordToolCall(call.gateway.rootOrgId);
       void deps.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AgentVaultMcpToolCalled,
+        .record({
+          event: TelemetryEventType.AgentVaultMcpToolCalled,
           distinctId: mcpMemberDistinctId({ id: call.auth.signIn.userId, email: call.auth.signIn.userEmail }),
           organizationId: call.gateway.orgId,
           properties: {

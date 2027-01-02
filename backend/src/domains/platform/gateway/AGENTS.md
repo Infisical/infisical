@@ -34,8 +34,7 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 - **Declared cross-domain reads** in `GatewayStore`, until their owners expose them: `findWithOrgName` inner-joins
   `organizations` for the org name (connection details and `getGatewayById`), and `listByOrg` left-joins `identities`
   for the name of a legacy identity-bound gateway. Add no others; read another domain through its service.
-- **Declared readers** outside the domain, until their owners migrate: `services/telemetry/telemetry-dal.ts` counts
-  reachable gateways with `buildGatewayReachableSql`, and `ee/services/pam-session/pam-session-dal.ts` joins
+- **Declared readers** outside the domain, until their owners migrate: `ee/services/pam-session/pam-session-dal.ts` joins
   `gateways_v2` for the gateway name on session lists. Add no others; new code reads through `TGatewayReadService`.
 - **Token checks** in `inject-identity.ts` go through `gatewayRead` (`findGatewayForToken` and `findRelayForToken` on
   `TGatewayReadService`), on the replica.
@@ -46,6 +45,10 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
   because the tunnel counts channels and marks failures that pool selection and failover read; `stop()` clears its
   timers at shutdown. Tests pass `FakeGatewayConnectionService`, whose `withProxy` runs the callback on a fixed port
   and whose `agent` answers from `responses`.
+
+## Instance counts
+
+`gatewayInstanceCountService` gives the instance-wide total of reachable gateways.
 
 ## Offline alerts
 

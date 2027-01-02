@@ -189,3 +189,4 @@ permission from what Access Control returns.
   membership and privilege store contracts (`testing/*-store-contract.ts`) run in memory and on Postgres. Domains that
   write memberships use `FakeMembershipService`. Other domains' tests use `FakeActorGrantsService` or
   `testing/access-control-services.ts` (Postgres).
+- **`accessControlInstanceCountService`** reads the instance-wide counts of groups and custom roles, and accepted users per org, for instance-level reporting. No permission check.

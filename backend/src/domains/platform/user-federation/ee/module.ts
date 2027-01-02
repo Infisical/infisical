@@ -38,6 +38,7 @@ import { ScimDirectoryStore } from "./data-access/scim-directory-store";
 import { ScimEventStore } from "./data-access/scim-event-store";
 import { PostgresScimGroupLocks } from "./data-access/scim-group-locks";
 import { ScimTokenStore } from "./data-access/scim-token-store";
+import { UserFederationInstanceCountStore } from "./data-access/user-federation-instance-count-store";
 import type {
   TLdapClient,
   TSmtpHealth,
@@ -50,6 +51,11 @@ import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
 import { SsoConfigLifecycle } from "./services/helpers/sso-config-lifecycle";
 import { SsoConfigWrites } from "./services/helpers/sso-config-writes";
 import { SsoSignInFlow } from "./services/helpers/sso-sign-in";
+import {
+  UserFederationInstanceCountService,
+  TUserFederationInstanceCounts,
+  TUserFederationInstanceCountService
+} from "./services/instance-count/service";
 import { LdapSignInService, TLdapSignInService } from "./services/ldap-sign-in/service";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
@@ -80,6 +86,8 @@ export type { TLdapClient } from "./services/dependencies";
 export type { TLdapLoginConfig } from "./services/ldap-sign-in/service";
 export type { TScimService } from "./services/scim/service";
 
+export type { TUserFederationInstanceCounts, TUserFederationInstanceCountService };
+
 export type TUserFederationEeDeps = {
   db: TDbClient;
   envConfig: Pick<
@@ -108,6 +116,8 @@ export type TUserFederationEeDeps = {
 };
 
 export class UserFederationEeModule {
+  readonly userFederationInstanceCountService: TUserFederationInstanceCountService;
+
   readonly samlService: TSamlService;
 
   readonly samlSignInService: TSamlSignInService;
@@ -158,6 +168,9 @@ export class UserFederationEeModule {
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
     const samlConfigStore = new SamlConfigStore(connection);
+    this.userFederationInstanceCountService = new UserFederationInstanceCountService(
+      new UserFederationInstanceCountStore(connection)
+    );
     const oidcConfigStore = new OidcConfigStore(connection);
     const ldapConfigStore = new LdapConfigStore(connection);
     const ldapGroupMapStore = new LdapGroupMapStore(connection);

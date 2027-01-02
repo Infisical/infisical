@@ -7,6 +7,9 @@ roles and permission.
 - **Declared exception:** it reads tables no domain owns yet (`certificate_authorities`,
   `internal_certificate_authorities`, `certificates`, `certificate_requests`, `pki_signers`, `projects`,
   `organizations`). Those move behind the owning domain's service once it exists.
+- `certManagerInstanceCountService` gives instance-wide PKI totals. It also reads `pki_certificate_policies`,
+  `pki_certificate_profiles`, `pki_applications`, `pki_syncs`, `pki_discovery_configs`, `pki_alerts_v2` and the
+  `pki_*_enrollment_configs` tables, which no domain owns yet.
 - **No in-memory twin for the counters:** they're pure SQL, so they're only tested against Postgres
   (`*.integration-test.ts`). License tests its side with `FakeUsageCounter`.
 - **Certificate audit log filter (`CertManagerEeModule`):** `CertificateAuditLogFilterService` turns the audit log search's

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityGcpAuthsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, GCP_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -169,7 +169,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        event: TelemetryEventType.MachineIdentityAuthMethodAttached,
         organizationId: identityGcpAuth.orgId,
         properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -244,7 +244,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        event: TelemetryEventType.MachineIdentityAuthMethodUpdated,
         organizationId: identityGcpAuth.orgId,
         properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
       });
@@ -339,7 +339,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
         }
       });
       telemetry.record(req, {
-        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        event: TelemetryEventType.MachineIdentityAuthMethodRevoked,
         organizationId: identityGcpAuth.orgId,
         properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
       });

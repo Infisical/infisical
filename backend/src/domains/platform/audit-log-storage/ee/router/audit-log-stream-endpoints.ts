@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -108,7 +108,7 @@ export const registerAuditLogStreamEndpoints =
         });
 
         telemetry.record(req, {
-          event: PostHogEventTypes.AuditLogStreamCreated,
+          event: TelemetryEventType.AuditLogStreamCreated,
           organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });
@@ -161,7 +161,7 @@ export const registerAuditLogStreamEndpoints =
         });
 
         telemetry.record(req, {
-          event: PostHogEventTypes.AuditLogStreamUpdated,
+          event: TelemetryEventType.AuditLogStreamUpdated,
           organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });
@@ -203,7 +203,7 @@ export const registerAuditLogStreamEndpoints =
         });
 
         telemetry.record(req, {
-          event: PostHogEventTypes.AuditLogStreamDeleted,
+          event: TelemetryEventType.AuditLogStreamDeleted,
           organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });

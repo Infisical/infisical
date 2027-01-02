@@ -5,11 +5,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, SUB_ORGANIZATIONS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { GenericResourceNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const sanitizedSubOrganizationSchema = OrganizationsSchema.pick({
   id: true,
@@ -67,8 +67,8 @@ export const registerSubOrgRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SubOrganizationCreated,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.SubOrganizationCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: organization.id,
         properties: {

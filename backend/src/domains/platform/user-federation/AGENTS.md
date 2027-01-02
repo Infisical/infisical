@@ -89,6 +89,7 @@ import it directly.
   admits again. Social sign-in calls it inside
   its race fallback, so a concurrent sign-in it carries on with is not admitted twice.
 
+- **Instance counts:** `userFederationInstanceCountService` gives instance-wide SSO config and SCIM token totals.
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,
   `github_org_sync_configs` (ee), `external_group_org_role_mappings` (ce). Stores write only the columns a change
   touches (`saveConfiguration`, `saveLastUsed`): a sign-in writes `lastUsed` while an admin edits the config, so never

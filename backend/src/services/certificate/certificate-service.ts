@@ -34,6 +34,11 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import {
+  TCertificateDeletedEvent,
+  TCertificateRevokedEvent,
+  TTelemetryService
+} from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
@@ -52,6 +57,7 @@ import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { getResourceLimits } from "@app/lib/resource-limits";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import {
@@ -137,12 +143,6 @@ import {
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSignerDALFactory } from "@app/services/signer/signer-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import {
-  PostHogEventTypes,
-  TCertificateDeletedEvent,
-  TCertificateRevokedEvent
-} from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -297,7 +297,7 @@ type TCertificateServiceFactoryDep = {
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   approvalReads: Pick<TApprovalReads, "findPolicy">;
   certificateActionRequestChecks: TCertificateActionRequestChecks;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 const CERTIFICATE_REQUEST_ACTIONS: Record<TCertificateActionPolicyType, ApplicationCertificatePermissionActions> = {
@@ -1799,7 +1799,7 @@ export const certificateServiceFactory = ({
           ? `identity-${approvalRequest.machineIdentityId}`
           : approvalRequest.requesterId && approvalRequest.requesterEmail;
         if (!distinctId) return;
-        await telemetryService.sendPostHogEvents({
+        await telemetryService.record({
           ...payload,
           distinctId,
           organizationId: approvalRequest.organizationId
@@ -2157,7 +2157,7 @@ export const certificateServiceFactory = ({
       }
     });
     await recorder.sendRequesterTelemetry({
-      event: PostHogEventTypes.CertificateRevoked,
+      event: TelemetryEventType.CertificateRevoked,
       properties: { orgId: approvalRequest.organizationId, projectId: approvalRequest.projectId, revocationReason }
     });
   };
@@ -2306,7 +2306,7 @@ export const certificateServiceFactory = ({
       }
     });
     await recorder.sendRequesterTelemetry({
-      event: PostHogEventTypes.CertificateDeleted,
+      event: TelemetryEventType.CertificateDeleted,
       properties: { orgId: approvalRequest.organizationId, projectId: approvalRequest.projectId }
     });
   };

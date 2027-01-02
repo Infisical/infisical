@@ -5,6 +5,9 @@ metering events) and the Agent Vault roles and permission. The rules and service
 types other code imports (and `ce/testing/` the fakes for them). Built after License in `domains.ts`. The rest of
 Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/services/agent-vault/AGENTS.md`).
 
+- **Instance counts** (`AgentVaultInstanceCountService` in `ee/`) gives the instance-wide Agent Vault totals.
+  **Declared exception:** its store reads `agent_vault_proxies`, `agent_vault_access_bundles` and
+  `agent_vault_services`, which legacy Agent Vault code writes.
 - **Project roles** (`AgentVaultProjectRoles` in `ee/models/`, which `domains.ts` passes to Projects in
   `projectRoles`): the built-in `admin` gets the written-out admin set (never the generic project admin: no CMEKs,
   service tokens or secret syncs); every other slug, a custom role included, is a member. The admin-only actions
@@ -18,7 +21,7 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
   bundles granted to it directly or through a group that holds a live role in the project. The same read returns the
   services and skills granted on their own (`grantedServiceIds`, `grantedSkillIds`, null with `accessBundleIds` for an
   admin; the granted read's `heldServiceIds` and `heldSkillIds` are what the actor holds whatever its role). All three
-  come from one Access Control `listResourceMemberships` call, so this domain reads no tables and resolve pays for one
+  come from one Access Control `listResourceMemberships` call, so reach reads no tables here and resolve pays for one
   query per poll. `intersectReach` intersects two actors' reach kind by kind, for sessions on a user's behalf.
 - **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules, on a bundle, service or skill grant alike;
   any other slug is `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
@@ -43,8 +46,8 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
   month's notice wasn't delivered, `recordProxyUsage` returns it under a short lock (`lockNotice`), on any report,
   not only the one that crossed, so a notice missed during a trial, an outage or a failed send still goes out. The
   usage route hands it to `agentVaultFreeUsageNoticeService` (`src/ee/services/agent-vault-free-usage-notice/`),
-  which emails the root org's admins and sends the PostHog events, because a domain can't take the SMTP or
-  telemetry service; it must call `completeNotice` after delivery or `releaseNotice` on failure. Never send a notice
+  which emails the root org's admins and sends the PostHog events, because it is legacy code that owns the
+  delivery; it must call `completeNotice` after delivery or `releaseNotice` on failure. Never send a notice
   from anywhere else, or it goes out twice.
 - **Two entry points.** `assertCanBroker` is `getAccess(orgId)` followed by `assertAllowed()`, and reads the count
   only when the plan says no. `getAccess` is for the UI and only reads.

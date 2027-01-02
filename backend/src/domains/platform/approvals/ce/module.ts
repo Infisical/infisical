@@ -29,6 +29,7 @@ import { ApprovalGrantStore } from "./data-access/approval-grant-store";
 import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
 import { ApprovalRequestStore } from "./data-access/approval-request-store";
 import { ApprovalSlackMessageStore } from "./data-access/approval-slack-message-store";
+import { ApprovalsInstanceCountStore } from "./data-access/approvals-instance-count-store";
 import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
 import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-policy-store";
@@ -52,6 +53,7 @@ import { DelegatedApprovalDispatchService } from "./services/delegated-dispatch/
 import {
   TApprovalReads,
   TApprovalsBlocklist,
+  TApprovalsInstanceCountStore,
   TApprovalsLegacyPorts,
   TApprovalsStores,
   TApprovalType,
@@ -61,6 +63,11 @@ import { ApprovalGrantService, TApprovalGrantService } from "./services/grants/s
 import { ApprovalContext, TApprovalsPoolStores } from "./services/helpers/approval-context";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
 import { RequestDecorator } from "./services/helpers/request-decorator";
+import {
+  ApprovalsInstanceCountService,
+  TApprovalsInstanceCounts,
+  TApprovalsInstanceCountService
+} from "./services/instance-count/service";
 import { ApprovalLifecycleService, TApprovalLifecycleService } from "./services/lifecycle/service";
 import { ApprovalNotificationService, TApprovalNotificationService } from "./services/notifications/service";
 import { ApprovalPolicyService, TApprovalPolicyService } from "./services/policies/service";
@@ -182,10 +189,16 @@ export type {
 } from "./models/auto-approval-types";
 export type { TAutoApprovalService } from "./services/auto-approval/service";
 
+export type { TApprovalsInstanceCounts, TApprovalsInstanceCountService };
+
 export type TApprovalsDeps = (
   | { db: TDbClient }
   // Tests pass in-memory stores instead.
-  | { transactionRunner: TTransactionRunner<TApprovalsStores>; stores: TApprovalsPoolStores }
+  | {
+      transactionRunner: TTransactionRunner<TApprovalsStores>;
+      stores: TApprovalsPoolStores;
+      instanceCountStore: TApprovalsInstanceCountStore;
+    }
 ) & {
   eventEmitterService: TEventEmitterService;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
@@ -280,6 +293,8 @@ const buildStoreAccess = (db: TDbClient) => ({
 // Approvals for every product: policies, requests, steps, decisions, grants and break-glass. Products plug in with a
 // TApprovalType, registered before start().
 export class ApprovalsModule {
+  readonly approvalsInstanceCountService: TApprovalsInstanceCountService;
+
   readonly approvalPolicyService: TApprovalPolicyService;
 
   readonly approvalRequestService: TApprovalRequestService;
@@ -323,6 +338,9 @@ export class ApprovalsModule {
 
   constructor(deps: TApprovalsDeps) {
     const { transactionRunner, stores } = "db" in deps ? buildStoreAccess(deps.db) : deps;
+    this.approvalsInstanceCountService = new ApprovalsInstanceCountService(
+      "db" in deps ? new ApprovalsInstanceCountStore(poolStoreConnection(deps.db)) : deps.instanceCountStore
+    );
     this.autoApprovalService =
       deps.autoApprovalService ??
       new AutoApprovalService(

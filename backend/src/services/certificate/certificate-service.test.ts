@@ -752,7 +752,7 @@ describe("certificate deletion behind an approval policy", () => {
     const certificateProfileDAL = { findById: vi.fn().mockResolvedValue({ id: "profile-1", slug: "web-servers" }) };
     const pkiApplicationDAL = { findById: vi.fn().mockResolvedValue({ id: "app-1", name: "web" }) };
     const usageMeteringService = { emit: vi.fn() };
-    const telemetryService = { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) };
+    const telemetryService = { record: vi.fn().mockResolvedValue(undefined) };
     const certificateSyncDAL = { find: vi.fn().mockResolvedValue([]) };
     const pkiSyncDAL = { find: vi.fn().mockResolvedValue([]) };
     const pkiSyncQueue = { queuePkiSyncSyncCertificatesById: vi.fn().mockResolvedValue(undefined) };
@@ -1186,7 +1186,7 @@ describe("certificate deletion behind an approval policy", () => {
         expect.objectContaining({ actor: { type: ActorType.PLATFORM, metadata: {} } })
       );
       expect(ctx.usageMeteringService.emit).toHaveBeenCalledWith("org-1", expect.anything());
-      expect(ctx.telemetryService.sendPostHogEvents).toHaveBeenCalledTimes(1);
+      expect(ctx.telemetryService.record).toHaveBeenCalledTimes(1);
       expect(ctx.reportFailure).not.toHaveBeenCalled();
     });
 
@@ -2188,7 +2188,7 @@ describe("certificate revocation behind an approval policy", () => {
       usageMeteringService: { emit: vi.fn() },
       projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
       licenseService,
-      telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) },
+      telemetryService: { record: vi.fn().mockResolvedValue(undefined) },
       applicationPermissionService
     } as unknown as TDeps;
 

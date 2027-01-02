@@ -8,13 +8,13 @@ import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
 import { KmipClientOrderBy } from "@app/ee/services/kmip/kmip-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { csrSchema } from "@app/services/certificate-common/certificate-constants";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const KmipClientResponseSchema = KmipClientsSchema.pick({
   projectId: true,
@@ -65,8 +65,8 @@ export const registerKmipRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.KmipClientCreated,
+        .record({
+          event: TelemetryEventType.KmipClientCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { clientId: kmipClient.id, projectId: kmipClient.projectId }
@@ -120,8 +120,8 @@ export const registerKmipRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.KmipClientUpdated,
+        .record({
+          event: TelemetryEventType.KmipClientUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -170,8 +170,8 @@ export const registerKmipRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.KmipClientDeleted,
+        .record({
+          event: TelemetryEventType.KmipClientDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

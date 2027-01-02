@@ -4,10 +4,12 @@ import { TActorGrantsService } from "@app/domains/platform/access-control/ce/mod
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
 
+import { CertManagerInstanceCountStore } from "./data-access/cert-manager-instance-count-store";
 import { CertificateUsageStore } from "./data-access/certificate-usage-store";
 import { ApplicationPermissionService, TApplicationPermissionService } from "./services/application-permission/service";
 import { CertManagerService, TCertManagerService } from "./services/cert-manager/service";
 import { certificateUsageCounters } from "./services/helpers/usage-counters";
+import { CertManagerInstanceCountService, TCertManagerInstanceCountService } from "./services/instance-count/service";
 import {
   PkiResourcePermissionService,
   TPkiResourcePermissionService
@@ -26,6 +28,7 @@ export type {
 } from "./services/application-permission/service";
 export type { TCertManagerService } from "./services/cert-manager/service";
 export type { TCertificateOrgUnitCount, TOrgUnitCount, TPkiRootOrgUsage } from "./services/dependencies";
+export type { TCertManagerInstanceCounts, TCertManagerInstanceCountService } from "./services/instance-count/service";
 export type {
   TGetEditableResourceIdsInput,
   TGetPkiResourcePermissionInput,
@@ -46,6 +49,8 @@ export class CertManagerModule {
 
   readonly pkiResourcePermissionService: TPkiResourcePermissionService;
 
+  readonly certManagerInstanceCountService: TCertManagerInstanceCountService;
+
   // These count the whole org tree, so report once at the root.
   readonly usageCounters: ReturnType<typeof certificateUsageCounters>;
 
@@ -56,6 +61,9 @@ export class CertManagerModule {
     this.pkiResourcePermissionService = new PkiResourcePermissionService(
       projectResourcePermissionService,
       actorGrantsService
+    );
+    this.certManagerInstanceCountService = new CertManagerInstanceCountService(
+      new CertManagerInstanceCountStore(poolStoreConnection(db))
     );
 
     this.usageCounters = certificateUsageCounters(certificateUsageStore);

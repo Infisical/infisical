@@ -5,12 +5,12 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { SecretSharingAccessType } from "@app/lib/types";
 import { publicEndpointLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SecretSharingType } from "@app/services/secret-sharing/secret-sharing-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretRequestsRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -218,8 +218,8 @@ export const registerSecretRequestsRouter = async (server: FastifyZodProvider) =
         type: SecretSharingType.Request
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretRequestDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretRequestDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -333,8 +333,8 @@ export const registerSecretRequestsRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretRequestCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretRequestCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

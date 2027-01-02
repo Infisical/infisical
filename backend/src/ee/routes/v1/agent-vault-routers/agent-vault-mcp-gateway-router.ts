@@ -7,11 +7,11 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
 import { AgentVaultDescriptionSchema, agentVaultListQuery, AgentVaultProjectIdSchema } from "./agent-vault-schemas";
@@ -150,7 +150,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       }
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultMcpGatewayCreated,
+        event: TelemetryEventType.AgentVaultMcpGatewayCreated,
         properties: { mcpGatewayId: mcpGateway.id }
       });
 
@@ -220,7 +220,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultMcpGatewayUpdated,
+        event: TelemetryEventType.AgentVaultMcpGatewayUpdated,
         properties: {
           mcpGatewayId: mcpGateway.id,
           publicUrlChanged: req.body.publicUrl !== undefined,
@@ -268,7 +268,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultMcpGatewayDeleted,
+        event: TelemetryEventType.AgentVaultMcpGatewayDeleted,
         properties: { mcpGatewayId: mcpGateway.id }
       });
 
@@ -320,7 +320,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       }
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultMcpGatewayTokenRotated,
+        event: TelemetryEventType.AgentVaultMcpGatewayTokenRotated,
         properties: { mcpGatewayId: mcpGateway.id }
       });
 
@@ -364,7 +364,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultMcpGatewayAccessRevoked,
+        event: TelemetryEventType.AgentVaultMcpGatewayAccessRevoked,
         properties: { mcpGatewayId: mcpGateway.id }
       });
 

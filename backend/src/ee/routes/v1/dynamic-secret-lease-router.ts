@@ -5,11 +5,11 @@ import { ApiDocsTags, DYNAMIC_SECRET_LEASES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedDynamicSecretLeaseSchema, SanitizedDynamicSecretSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerDynamicSecretLeaseRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -59,8 +59,8 @@ export const registerDynamicSecretLeaseRouter = async (server: FastifyZodProvide
         });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretLeaseCreated,
+        .record({
+          event: TelemetryEventType.DynamicSecretLeaseCreated,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
@@ -158,8 +158,8 @@ export const registerDynamicSecretLeaseRouter = async (server: FastifyZodProvide
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretLeaseRevoked,
+        .record({
+          event: TelemetryEventType.DynamicSecretLeaseRevoked,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -228,8 +228,8 @@ export const registerDynamicSecretLeaseRouter = async (server: FastifyZodProvide
         });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretLeaseRenewed,
+        .record({
+          event: TelemetryEventType.DynamicSecretLeaseRenewed,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {

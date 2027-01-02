@@ -24,6 +24,7 @@ import {
   PolicyViolationError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { bulkWriteLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { toHttpError } from "@app/server/lib/domain-errors";
@@ -32,7 +33,6 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedTagSchema, SanitizedUserSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
 import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const approvalRequestUser = z.object({ userId: z.string().nullable().optional() }).merge(
   SanitizedUserSchema.pick({
@@ -117,8 +117,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
 
     const timeToMergeSeconds = Math.round((Date.now() - new Date(approval.createdAt).getTime()) / 1000);
     void server.services.telemetry
-      .sendPostHogEvents({
-        event: PostHogEventTypes.SecretApprovalRequestMerged,
+      .record({
+        event: TelemetryEventType.SecretApprovalRequestMerged,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -161,8 +161,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     });
 
     void server.services.telemetry
-      .sendPostHogEvents({
-        event: PostHogEventTypes.SecretApprovalRequestReviewed,
+      .record({
+        event: TelemetryEventType.SecretApprovalRequestReviewed,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -481,8 +481,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted,
+        .record({
+          event: TelemetryEventType.SecretApprovalRequestAutoApprovalSubmitted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -545,8 +545,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretApprovalRequestStatusChanged,
+        .record({
+          event: TelemetryEventType.SecretApprovalRequestStatusChanged,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

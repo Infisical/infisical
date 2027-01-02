@@ -1,7 +1,9 @@
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
@@ -10,8 +12,6 @@ import { TCertificateAuthorityQueueFactory } from "../certificate-authority/cert
 import { InternalCertificateAuthorityFns } from "../certificate-authority/internal/internal-certificate-authority-fns";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TProjectDALFactory } from "../project/project-dal";
-import { TTelemetryServiceFactory } from "../telemetry/telemetry-service";
-import { PostHogEventTypes } from "../telemetry/telemetry-types";
 import { TPkiSubscriberDALFactory } from "./pki-subscriber-dal";
 import { PkiSubscriberStatus, SubscriberOperationStatus } from "./pki-subscriber-types";
 
@@ -25,7 +25,7 @@ type TPkiSubscriberQueueServiceFactoryDep = {
   internalCaFns: ReturnType<typeof InternalCertificateAuthorityFns>;
   certificateDAL: TCertificateDALFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export const pkiSubscriberQueueServiceFactory = ({
@@ -97,8 +97,8 @@ export const pkiSubscriberQueueServiceFactory = ({
                     const project = await projectDAL.findById(subscriber.projectId);
                     if (project) {
                       // eslint-disable-next-line no-await-in-loop
-                      await telemetryService.sendPostHogEvents({
-                        event: PostHogEventTypes.CertificateAutoRenewalFailed,
+                      await telemetryService.record({
+                        event: TelemetryEventType.CertificateAutoRenewalFailed,
                         distinctId: `platform/${subscriber.projectId}`,
                         organizationId: project.orgId,
                         properties: {
@@ -125,8 +125,8 @@ export const pkiSubscriberQueueServiceFactory = ({
                     const project = await projectDAL.findById(subscriber.projectId);
                     if (project) {
                       // eslint-disable-next-line no-await-in-loop
-                      await telemetryService.sendPostHogEvents({
-                        event: PostHogEventTypes.CertificateAutoRenewalFailed,
+                      await telemetryService.record({
+                        event: TelemetryEventType.CertificateAutoRenewalFailed,
                         distinctId: `platform/${subscriber.projectId}`,
                         organizationId: project.orgId,
                         properties: {
@@ -153,8 +153,8 @@ export const pkiSubscriberQueueServiceFactory = ({
                     const project = await projectDAL.findById(subscriber.projectId);
                     if (project) {
                       // eslint-disable-next-line no-await-in-loop
-                      await telemetryService.sendPostHogEvents({
-                        event: PostHogEventTypes.CertificateAutoRenewalFailed,
+                      await telemetryService.record({
+                        event: TelemetryEventType.CertificateAutoRenewalFailed,
                         distinctId: `platform/${subscriber.projectId}`,
                         organizationId: project.orgId,
                         properties: {
@@ -214,8 +214,8 @@ export const pkiSubscriberQueueServiceFactory = ({
               try {
                 const project = await projectDAL.findById(subscriber.projectId);
                 if (project) {
-                  await telemetryService.sendPostHogEvents({
-                    event: PostHogEventTypes.CertificateAutoRenewalFailed,
+                  await telemetryService.record({
+                    event: TelemetryEventType.CertificateAutoRenewalFailed,
                     distinctId: `platform/${subscriber.projectId}`,
                     organizationId: project.orgId,
                     properties: {

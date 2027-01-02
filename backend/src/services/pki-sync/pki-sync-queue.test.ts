@@ -71,7 +71,7 @@ const createHarness = (opts?: { lockFails?: boolean; updateReturnsRow?: boolean;
   const eventEmitter = { emit: vi.fn(async () => undefined) };
   const projectDAL = { findById: vi.fn(async () => ({ id: "proj-1", orgId: "org-1" })) };
   const telemetryService = {
-    sendPostHogEvents: vi.fn(async () => {
+    record: vi.fn(async () => {
       if (opts?.telemetryThrows) throw new Error("redis stream unavailable");
     })
   };
@@ -200,7 +200,7 @@ describe("pkiSyncQueueFactory failure alerts", () => {
     ).resolves.toBeUndefined();
 
     expect(h.eventEmitter.emit).toHaveBeenCalledTimes(1);
-    expect(h.telemetryService.sendPostHogEvents).toHaveBeenCalledTimes(1);
+    expect(h.telemetryService.record).toHaveBeenCalledTimes(1);
   });
 
   test.each([

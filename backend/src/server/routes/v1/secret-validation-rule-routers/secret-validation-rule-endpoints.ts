@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, SecretValidationRules } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -13,7 +14,6 @@ import {
   TSecretValidationRule,
   TUpdateSecretValidationRuleDTO
 } from "@app/services/secret-validation-rule/secret-validation-rule-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const toPascalCase = (type: SecretValidationRuleType) =>
   type
@@ -125,8 +125,8 @@ export const registerSecretValidationRuleEndpoints = <T extends TSecretValidatio
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretValidationRuleCreated,
+        .record({
+          event: TelemetryEventType.SecretValidationRuleCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { ruleId: secretValidationRule.id, projectId: secretValidationRule.projectId, type }
@@ -176,8 +176,8 @@ export const registerSecretValidationRuleEndpoints = <T extends TSecretValidatio
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretValidationRuleUpdated,
+        .record({
+          event: TelemetryEventType.SecretValidationRuleUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { ruleId: secretValidationRule.id, projectId: secretValidationRule.projectId, type }
@@ -219,8 +219,8 @@ export const registerSecretValidationRuleEndpoints = <T extends TSecretValidatio
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretValidationRuleDeleted,
+        .record({
+          event: TelemetryEventType.SecretValidationRuleDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { ruleId: secretValidationRule.id, projectId: secretValidationRule.projectId, type }

@@ -7,13 +7,13 @@ import { ApiDocsTags, DYNAMIC_SECRETS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedDynamicSecretLeaseSchema, SanitizedDynamicSecretSchema } from "@app/server/routes/sanitizedSchemas";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerDynamicSecretRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -74,8 +74,8 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretCreated,
+        .record({
+          event: TelemetryEventType.DynamicSecretCreated,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
@@ -201,8 +201,8 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretUpdated,
+        .record({
+          event: TelemetryEventType.DynamicSecretUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { provider: dynamicSecret.type, projectId, environment, secretPath }
@@ -247,8 +247,8 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.DynamicSecretDeleted,
+        .record({
+          event: TelemetryEventType.DynamicSecretDeleted,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {

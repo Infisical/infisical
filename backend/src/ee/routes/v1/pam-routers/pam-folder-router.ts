@@ -6,11 +6,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamFolderCallerAccess, PamResourceRole } from "@app/ee/services/pam/pam-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { FolderMemberResultSchema } from "./pam-membership-router";
 
@@ -238,8 +238,8 @@ export const registerPamFolderRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamFolderCreated,
+        .record({
+          event: TelemetryEventType.PamFolderCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -295,8 +295,8 @@ export const registerPamFolderRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamFolderUpdated,
+        .record({
+          event: TelemetryEventType.PamFolderUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -346,8 +346,8 @@ export const registerPamFolderRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamFolderDeleted,
+        .record({
+          event: TelemetryEventType.PamFolderDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

@@ -5,6 +5,7 @@ import { SecretApprovalRequestsSchema, SecretFoldersSchema } from "@app/db/schem
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG, SecretNameSchema } from "@app/server/lib/schemas";
@@ -15,7 +16,6 @@ import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSche
 import { commitChangesResponseSchema, resourceChangeSchema } from "@app/services/folder-commit/folder-commit-schemas";
 import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { limitSecretBatchSize } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const commitChangeSummarySchema = z.object({
   secretCount: z.number(),
@@ -420,8 +420,8 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretRollbackPerformed,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretRollbackPerformed,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -484,8 +484,8 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretRevertPerformed,
+        .record({
+          event: TelemetryEventType.SecretRevertPerformed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -720,15 +720,15 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       }
 
       const secretChangeCounts = [
-        [PostHogEventTypes.SecretCreated, result.secrets.created.length],
-        [PostHogEventTypes.SecretUpdated, result.secrets.updated.length],
-        [PostHogEventTypes.SecretDeleted, result.secrets.deleted.length]
+        [TelemetryEventType.SecretCreated, result.secrets.created.length],
+        [TelemetryEventType.SecretUpdated, result.secrets.updated.length],
+        [TelemetryEventType.SecretDeleted, result.secrets.deleted.length]
       ] as const;
       await Promise.all(
         secretChangeCounts
           .filter(([, numberOfSecrets]) => numberOfSecrets > 0)
           .map(([event, numberOfSecrets]) =>
-            server.services.telemetry.sendPostHogEvents({
+            server.services.telemetry.record({
               event,
               distinctId: getTelemetryDistinctId(req),
               organizationId: req.actor.orgId,
@@ -749,8 +749,8 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       if (foldersToCreate && foldersToCreate.length > 0) {
         await Promise.all(
           foldersToCreate.map((folder) =>
-            server.services.telemetry.sendPostHogEvents({
-              event: PostHogEventTypes.SecretFolderCreated,
+            server.services.telemetry.record({
+              event: TelemetryEventType.SecretFolderCreated,
               distinctId: getTelemetryDistinctId(req),
               organizationId: req.actor.orgId,
               properties: {

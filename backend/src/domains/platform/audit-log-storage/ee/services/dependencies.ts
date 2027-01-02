@@ -297,3 +297,11 @@ export type TAuditLogEventCountQuery = {
 };
 
 export type TProjectAuditLogEventCountQuery = TAuditLogEventCountQuery & { projectId: string };
+
+export type TAuditLogStorageInstanceCounts = {
+  auditLogStreams: number;
+};
+
+export type TAuditLogStorageInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TAuditLogStorageInstanceCounts>;
+};

@@ -356,3 +356,11 @@ export type TRefreshedCredentialsWriter = {
     condition?: TRefreshedCredentialsCondition
   ): Promise<void>;
 };
+
+export type TAppConnectionsInstanceCounts = {
+  appConnections: number;
+};
+
+export type TAppConnectionsInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TAppConnectionsInstanceCounts>;
+};

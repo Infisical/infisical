@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectTemplatesSchema, ProjectType } from "@app/db/schemas";
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, ProjectTemplates } from "@app/lib/api-docs";
@@ -344,7 +344,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.ProjectTemplateCreated,
+        event: TelemetryEventType.ProjectTemplateCreated,
         organizationId: req.actor.orgId,
         properties: { templateId: projectTemplate.id, name: projectTemplate.name }
       });
@@ -414,7 +414,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.ProjectTemplateUpdated,
+        event: TelemetryEventType.ProjectTemplateUpdated,
         organizationId: req.actor.orgId,
         properties: {
           templateId: projectTemplate.id,
@@ -461,7 +461,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.ProjectTemplateDeleted,
+        event: TelemetryEventType.ProjectTemplateDeleted,
         organizationId: req.actor.orgId,
         properties: {
           templateId: projectTemplate.id,

@@ -12,13 +12,13 @@ import {
 } from "@app/ee/services/group/group-types";
 import { ApiDocsTags, GROUPS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const GroupIdentityResponseSchema = IdentitiesSchema.pick({
   id: true,
@@ -91,8 +91,8 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
 
         if (!isUnlinked) {
           void server.services.telemetry
-            .sendPostHogEvents({
-              event: PostHogEventTypes.GroupDeleted,
+            .record({
+              event: TelemetryEventType.GroupDeleted,
               distinctId: getTelemetryDistinctId(req),
               organizationId: req.actor.orgId,
               properties: {
@@ -409,8 +409,8 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupMemberAdded,
+        .record({
+          event: TelemetryEventType.GroupMemberAdded,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { groupId: group.id, memberType: "identity" }
@@ -463,8 +463,8 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupMemberRemoved,
+        .record({
+          event: TelemetryEventType.GroupMemberRemoved,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

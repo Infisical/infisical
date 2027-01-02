@@ -9,6 +9,7 @@ import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-sec
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, ServerBusyError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateChangeVia, getRequestVia } from "@app/services/certificate-common/certificate-change-attribution";
@@ -23,7 +24,6 @@ import {
 } from "@app/services/certificate/certificate-types";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import { PkiSyncExportFormat } from "@app/services/pki-sync/pki-sync-export-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { createMcpServer } from "./mcp-server";
 
@@ -62,7 +62,7 @@ const callMcp = async <T>(
         recordPermissionDenied: vi.fn().mockResolvedValue(undefined),
         createAuditLog: vi.fn().mockResolvedValue(undefined)
       },
-      telemetry: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) },
+      telemetry: { record: vi.fn().mockResolvedValue(undefined) },
       orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({}) },
       ...services
     }
@@ -1159,15 +1159,15 @@ describe("certificate tools", () => {
   ) =>
     callMcp<TToolResult>(scopes, "tools/call", { name, arguments: args }, { certManagerProjectResolver, ...services });
   const output = (result: TToolResult) => JSON.parse(result.content[0].text) as Record<string, unknown>;
-  const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
-  const telemetry = { sendPostHogEvents };
+  const record = vi.fn().mockResolvedValue(undefined);
+  const telemetry = { record };
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
   const auditLog = { recordPermissionDenied: vi.fn(), createAuditLog };
   const loggedEventTypes = () => createAuditLog.mock.calls.map(([{ event }]) => (event as { type: EventType }).type);
-  const sentEvents = () => sendPostHogEvents.mock.calls.map(([{ event }]) => event as PostHogEventTypes);
+  const sentEvents = () => record.mock.calls.map(([{ event }]) => event as TelemetryEventType);
 
   beforeEach(() => {
-    sendPostHogEvents.mockClear();
+    record.mockClear();
     createAuditLog.mockClear();
   });
 
@@ -1598,14 +1598,14 @@ describe("certificate tools", () => {
         status: CertificateRequestStatus.PENDING_APPROVAL,
         certificateRequestId: "request-id"
       });
-      expect(sentEvents()).not.toContain(PostHogEventTypes.CertificateRenewed);
+      expect(sentEvents()).not.toContain(TelemetryEventType.CertificateRenewed);
     });
 
     test("never returns the private key of a renewed certificate and counts the renewal", async () => {
       const result = await renew(CertificateRequestStatus.ISSUED);
 
       expect(result.content[0].text).not.toContain("PRIVATE KEY");
-      expect(sentEvents()).toContain(PostHogEventTypes.CertificateRenewed);
+      expect(sentEvents()).toContain(TelemetryEventType.CertificateRenewed);
     });
   });
 
@@ -1637,7 +1637,7 @@ describe("certificate tools", () => {
           "The request waits for approval in Certificate Manager: https://app.example.com/organizations/org-id/cert-manager/approvals/approval-id?policyType=cert-revocation&from=root-requests"
       });
       expect(loggedEventTypes()).toContain(EventType.REQUEST_CERT_REVOCATION);
-      expect(sentEvents()).not.toContain(PostHogEventTypes.CertificateRevoked);
+      expect(sentEvents()).not.toContain(TelemetryEventType.CertificateRevoked);
     });
 
     test("attributes the revocation to MCP rather than the session's client", async () => {
@@ -1664,7 +1664,7 @@ describe("certificate tools", () => {
 
       expect(output(result).status).toBe(CertificateRevocationStatus.Revoked);
       expect(loggedEventTypes()).toContain(EventType.REVOKE_CERT);
-      expect(sentEvents()).toContain(PostHogEventTypes.CertificateRevoked);
+      expect(sentEvents()).toContain(TelemetryEventType.CertificateRevoked);
     });
   });
 
@@ -1686,7 +1686,7 @@ describe("certificate tools", () => {
 
       expect(output(result)).toEqual({ certificateId, privateKey: TEST_PRIVATE_KEY_PEM });
       expect(loggedEventTypes()).toContain(EventType.GET_CERT_PRIVATE_KEY);
-      expect(sentEvents()).toContain(PostHogEventTypes.CertificatePrivateKeyDownloaded);
+      expect(sentEvents()).toContain(TelemetryEventType.CertificatePrivateKeyDownloaded);
     });
 
     test("is refused on a Read Only connection, with the denial recorded and no key returned", async () => {
@@ -1939,7 +1939,7 @@ describe("certificate tools", () => {
           "The request waits for approval in Certificate Manager: https://app.example.com/organizations/org-id/cert-manager/approvals/approval-id?policyType=cert-deletion&from=root-requests"
       });
       expect(loggedEventTypes()).toEqual([EventType.REQUEST_CERT_DELETION]);
-      expect(sentEvents()).not.toContain(PostHogEventTypes.CertificateDeleted);
+      expect(sentEvents()).not.toContain(TelemetryEventType.CertificateDeleted);
     });
 
     test("records the deletion when no approval is required", async () => {
@@ -1952,7 +1952,7 @@ describe("certificate tools", () => {
 
       expect(output(result).status).toBe(CertificateDeletionStatus.Deleted);
       expect(loggedEventTypes()).toEqual([EventType.DELETE_CERT]);
-      expect(sentEvents()).toContain(PostHogEventTypes.CertificateDeleted);
+      expect(sentEvents()).toContain(TelemetryEventType.CertificateDeleted);
     });
   });
 
@@ -2060,7 +2060,7 @@ describe("certificate tools", () => {
         );
         expect(output(result)).toEqual({ id: "ca-id", name: "issuing-ca" });
         expect(loggedEventTypes()).toEqual([EventType.DELETE_CA]);
-        expect(sentEvents()).toContain(PostHogEventTypes.CaDeleted);
+        expect(sentEvents()).toContain(TelemetryEventType.CaDeleted);
       }
     );
   });

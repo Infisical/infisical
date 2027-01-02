@@ -2,6 +2,8 @@
 
 Holds the signer roles and the signer permission for now. More moves in as code signing moves into domains.
 
+- `codeSigningInstanceCountService` gives the instance-wide signer total. Declared read-only exception: `pki_signers`,
+  which no store owns yet.
 - **Every signer check** calls `signerPermissionService.getSignerPermission`. Projects builds it
   (`getResourcePermission`) from the actor's signer memberships, checked as a Certificate Manager project, with
   `SignerRoles` saying what each role grants.

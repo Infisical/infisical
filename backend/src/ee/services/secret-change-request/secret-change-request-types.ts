@@ -21,6 +21,7 @@ import { TInAppNotificationService } from "@app/domains/platform/in-app-notifica
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   TSecretsChatNotificationService,
   TSecretsPermissionService
@@ -45,7 +46,6 @@ import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/se
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretOperations } from "@app/services/secret/secret-types";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
@@ -399,5 +399,5 @@ export type TSecretChangeRequestServiceFactoryDep = {
   secretsChatNotificationService: TSecretsChatNotificationService;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };

@@ -13,8 +13,8 @@ import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/
 import { FakeSecretsChatNotificationService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-chat-notification-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs, QueueName } from "@app/queue";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ChangeRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
 
 import {
@@ -206,7 +206,7 @@ const buildFns = ({
     secretsChatNotificationService: new FakeSecretsChatNotificationService(),
     inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
-    telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) }
+    telemetryService: { record: vi.fn().mockResolvedValue(undefined) }
   };
   const fns = secretChangeRequestFnsFactory(deps as unknown as Parameters<typeof secretChangeRequestFnsFactory>[0]);
   return { fns, deps };
@@ -375,9 +375,9 @@ describe("runSecretChangeRequestSideEffects", () => {
       expect.objectContaining({ attempts: 5, delay: 1000 })
     );
 
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+    expect(deps.telemetryService.record).toHaveBeenCalledWith(
       expect.objectContaining({
-        event: PostHogEventTypes.SecretApprovalRequestSubmitted,
+        event: TelemetryEventType.SecretApprovalRequestSubmitted,
         distinctId: "alice",
         organizationId: "org-1",
         properties: expect.objectContaining({
@@ -431,7 +431,7 @@ describe("runSecretChangeRequestSideEffects", () => {
     deps.queueService.queue.mockRejectedValueOnce(new Error("redis down"));
 
     await expect(fns.runSecretChangeRequestSideEffects(input)).resolves.toBeUndefined();
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
+    expect(deps.telemetryService.record).toHaveBeenCalled();
   });
 
   test("skips the user lookup for a machine identity requester", async () => {
@@ -457,7 +457,7 @@ describe("runSecretChangeRequestSideEffects", () => {
       }),
       expect.anything()
     );
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+    expect(deps.telemetryService.record).toHaveBeenCalledWith(
       expect.objectContaining({
         distinctId: "identity-1",
         properties: expect.objectContaining({ actorType: "identity" }) as object

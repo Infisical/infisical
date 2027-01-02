@@ -3,11 +3,11 @@ import { z } from "zod";
 import { SecretTagsSchema } from "@app/db/schemas";
 import { ApiDocsTags, SECRET_TAGS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretTagRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -134,8 +134,8 @@ export const registerSecretTagRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretTagCreated,
+        .record({
+          event: TelemetryEventType.SecretTagCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { projectId: req.params.projectId, tagId: tag.id }
@@ -179,8 +179,8 @@ export const registerSecretTagRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretTagUpdated,
+        .record({
+          event: TelemetryEventType.SecretTagUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -222,8 +222,8 @@ export const registerSecretTagRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretTagDeleted,
+        .record({
+          event: TelemetryEventType.SecretTagDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

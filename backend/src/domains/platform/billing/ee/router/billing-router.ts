@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
@@ -620,8 +620,8 @@ export const registerBillingRouter = async (server: FastifyZodProvider, services
       services.telemetry.record(req, {
         event:
           result.outcome === "checkout_created"
-            ? PostHogEventTypes.BillingCheckoutSessionCreated
-            : PostHogEventTypes.BillingProductActivated,
+            ? TelemetryEventType.BillingCheckoutSessionCreated
+            : TelemetryEventType.BillingProductActivated,
         organizationId: req.params.organizationId,
         properties: {
           productId: req.body.productId,
@@ -679,7 +679,7 @@ export const registerBillingRouter = async (server: FastifyZodProvider, services
       }
 
       services.telemetry.record(req, {
-        event: PostHogEventTypes.BillingPlanUpgraded,
+        event: TelemetryEventType.BillingPlanUpgraded,
         organizationId: req.params.organizationId,
         properties: {
           productId: req.body.productId,
@@ -792,7 +792,7 @@ export const registerBillingRouter = async (server: FastifyZodProvider, services
       // checkout completes, which this service never observes, so neither event tracks conversion.
       services.telemetry.record(req, {
         event:
-          result.outcome === "trial_started" ? PostHogEventTypes.TrialStarted : PostHogEventTypes.TrialCardRequired,
+          result.outcome === "trial_started" ? TelemetryEventType.TrialStarted : TelemetryEventType.TrialCardRequired,
         organizationId: req.params.organizationId,
         properties: {
           productId: req.body.productId,

@@ -7,6 +7,7 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { ApiDocsTags, CERTIFICATE_AUTHORITIES, CERTIFICATES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addNoCacheHeaders } from "@app/server/lib/caching";
@@ -24,7 +25,6 @@ import {
   CertKeyUsage,
   CrlReason
 } from "@app/services/certificate/certificate-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { DeleteCertResponseSchemas, sendDeletionPendingApproval } from "./certificate-delete-response";
 import { RevokeCertResponseSchemas, sendRevocationPendingApproval } from "./certificate-revoke-response";
@@ -270,8 +270,8 @@ export const registerDeprecatedCertRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IssueCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IssueCert,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -444,8 +444,8 @@ export const registerDeprecatedCertRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignCert,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignCert,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

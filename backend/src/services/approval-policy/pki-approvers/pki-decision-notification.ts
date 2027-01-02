@@ -8,8 +8,8 @@ import {
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { escapeMarkdown } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 
@@ -143,7 +143,7 @@ export const buildPkiReviewTelemetryEvent: NonNullable<TApprovalMessages["teleme
 }) =>
   action === ApprovalAuditAction.RequestReviewed
     ? {
-        event: PostHogEventTypes.PkiApprovalRequestReviewed,
+        event: TelemetryEventType.PkiApprovalRequestReviewed,
         organizationId: request.organizationId,
         properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
       }

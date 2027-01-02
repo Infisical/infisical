@@ -8,10 +8,10 @@ import {
 } from "@app/domains/platform/alerting/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretReminderRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -79,8 +79,8 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretReminderCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretReminderCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

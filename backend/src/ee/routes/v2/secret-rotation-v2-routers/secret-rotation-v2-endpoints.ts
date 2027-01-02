@@ -13,10 +13,10 @@ import { ApiDocsTags, SecretRotations } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { startsWithVowel } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretRotationEndpoints = <
   T extends TSecretRotationV2,
@@ -260,8 +260,8 @@ export const registerSecretRotationEndpoints = <
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretRotationV2Created,
+        .record({
+          event: TelemetryEventType.SecretRotationV2Created,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -307,8 +307,8 @@ export const registerSecretRotationEndpoints = <
       )) as T;
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretRotationV2Updated,
+        .record({
+          event: TelemetryEventType.SecretRotationV2Updated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -381,8 +381,8 @@ export const registerSecretRotationEndpoints = <
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretRotationV2Deleted,
+        .record({
+          event: TelemetryEventType.SecretRotationV2Deleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -544,8 +544,8 @@ export const registerSecretRotationEndpoints = <
       )) as T;
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretRotationV2Executed,
+        .record({
+          event: TelemetryEventType.SecretRotationV2Executed,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

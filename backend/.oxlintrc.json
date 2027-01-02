@@ -673,9 +673,7 @@
         // Signer read model.
         "src/services/signer/signer-dal.ts",
         // Signer request list.
-        "src/services/signer/signer-request-dal.ts",
-        // Counts approval policies for telemetry.
-        "src/services/telemetry/telemetry-dal.ts"
+        "src/services/signer/signer-request-dal.ts"
       ],
       "rules": {
         "eslint/no-restricted-properties": [
@@ -748,6 +746,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -777,6 +781,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -851,6 +859,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -880,6 +894,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -975,6 +993,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1004,6 +1028,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1097,6 +1125,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1126,6 +1160,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1220,6 +1258,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1242,6 +1286,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1337,6 +1385,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1366,6 +1420,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1457,6 +1515,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1486,6 +1550,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1573,6 +1641,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1590,6 +1664,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1690,6 +1768,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1719,6 +1803,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1802,6 +1890,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1831,6 +1925,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -1920,6 +2018,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1949,6 +2053,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2090,6 +2198,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2119,6 +2233,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2292,6 +2410,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2321,6 +2445,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2421,6 +2549,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2450,6 +2584,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2548,6 +2686,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2577,6 +2721,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2676,6 +2824,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2698,6 +2852,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",
@@ -2779,6 +2937,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/telemetry-reporting/**"
+                ],
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -2808,6 +2972,10 @@
               {
                 "name": "@app/domains/platform/user-federation/ce/module",
                 "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/telemetry-reporting/ce/module",
+                "message": "Telemetry Reporting reads every product, so no domain imports it: record through Telemetry Core (platform/telemetry-core). Only domains.ts and code outside src/domains reach it. See src/domains/platform/telemetry-reporting/AGENTS.md."
               },
               {
                 "name": "@app/domains/platform/oauth-server/ce/module",

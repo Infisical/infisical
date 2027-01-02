@@ -4,6 +4,7 @@ import { CaSigningConfigsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, CERTIFICATE_AUTHORITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -22,7 +23,6 @@ import {
   UpdateInternalCertificateAuthorityResponseSchema,
   UpdateInternalCertificateAuthoritySchema
 } from "@app/services/certificate-authority/internal/internal-certificate-authority-schemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { registerCertificateAuthorityEndpoints } from "./certificate-authority-endpoints";
 
@@ -161,8 +161,8 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CaRenewed,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CaRenewed,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

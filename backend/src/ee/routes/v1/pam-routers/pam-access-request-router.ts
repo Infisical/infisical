@@ -13,12 +13,12 @@ import { auditPamAccessRequestCreated } from "@app/ee/services/pam-access-reques
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { MaxAccessDurationSecondsResponseSchema } from "@app/ee/services/pam/pam-policies";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 // The evidence holds data fetched from other services, so only its outcome is returned
 const RequestSchema = ApprovalRequestsSchema.omit({ autoApprovalEvidence: true }).extend({
@@ -149,8 +149,8 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       }
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamAccessRequestCreated,
+        .record({
+          event: TelemetryEventType.PamAccessRequestCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

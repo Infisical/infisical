@@ -24,11 +24,11 @@ import {
   SecretScanningProjects
 } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SecretScanningDataSourceOptionsSchema = z.discriminatedUnion("type", [
   GitHubDataSourceListItemSchema,
@@ -55,8 +55,8 @@ export const registerSecretScanningV2Router = async (server: FastifyZodProvider)
       return;
 
     void server.services.telemetry
-      .sendPostHogEvents({
-        event: PostHogEventTypes.SecretScanningFindingClosed,
+      .record({
+        event: TelemetryEventType.SecretScanningFindingClosed,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

@@ -2,7 +2,7 @@ import { packRules } from "@casl/ability/extra";
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, PROJECT_ROLE } from "@app/lib/api-docs";
@@ -97,7 +97,7 @@ const registerProjectRoleRoutes = (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.CustomRoleCreated,
+        event: TelemetryEventType.CustomRoleCreated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -183,7 +183,7 @@ const registerProjectRoleRoutes = (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.CustomRoleUpdated,
+        event: TelemetryEventType.CustomRoleUpdated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -245,7 +245,7 @@ const registerProjectRoleRoutes = (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.CustomRoleDeleted,
+        event: TelemetryEventType.CustomRoleDeleted,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,

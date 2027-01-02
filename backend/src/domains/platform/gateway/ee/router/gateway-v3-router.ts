@@ -2,7 +2,7 @@ import z from "zod";
 
 import { GatewaysV2Schema } from "@app/db/schemas";
 import { AuthenticationRefusedError, EntityNotFoundError } from "@app/domains/lib/errors";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   AuthMethodViewSchema,
@@ -404,7 +404,7 @@ export const registerGatewayV3Router = async (
         });
 
         telemetry.record(req, {
-          event: PostHogEventTypes.ResourceAuthMethodUpdated,
+          event: TelemetryEventType.ResourceAuthMethodUpdated,
           organizationId: req.actor.orgId,
           properties: {
             resourceType: "gateway",

@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 
-import { PostHogEventTypes, type TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, type TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 
 export const recordAuditLogsViewed = (
@@ -10,7 +10,7 @@ export const recordAuditLogsViewed = (
 ) => {
   const orgId = req.actor.org.id;
   telemetry.record(req, {
-    event: PostHogEventTypes.AuditLogsViewed,
+    event: TelemetryEventType.AuditLogsViewed,
     organizationId: orgId,
     // The MCP tool and pods of the previous release share this key, so a viewer's event is sent once an hour.
     dedup: {

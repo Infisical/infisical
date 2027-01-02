@@ -8,7 +8,8 @@ import {
   TAlertContext
 } from "@app/domains/platform/alerting/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import {
   certManagerApplicationAlertProviderFactory,
@@ -457,7 +458,7 @@ describe("cert manager application alert provider", () => {
         eventType: EXPIRY_EVENT
       })
     ).toEqual({
-      event: PostHogEventTypes.PkiAlertCreated,
+      event: TelemetryEventType.PkiAlertCreated,
       properties: {
         orgId: "org-1",
         projectId: "proj-1",
@@ -474,7 +475,7 @@ describe("cert manager application alert provider", () => {
         resourceId: "7b0a6b54-3c1e-4f3a-9d5e-2f1b8c4d6e90",
         eventType: ISSUANCE_EVENT
       })?.event
-    ).toBe(PostHogEventTypes.PkiAlertDeleted);
+    ).toBe(TelemetryEventType.PkiAlertDeleted);
   });
 
   test("only takes alerts bound to an application, with no filters", async () => {

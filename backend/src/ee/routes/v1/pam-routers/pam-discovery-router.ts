@@ -17,12 +17,12 @@ import { MAX_ROTATIONS_PER_IMPORT } from "@app/ee/services/pam-discovery/pam-dis
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 type TSupportedConfigs = typeof DISCOVERY_TYPE_CONFIGS;
 type TSupportedDiscoveryType = keyof TSupportedConfigs;
@@ -105,8 +105,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamDiscoverySourceCreated,
+        .record({
+          event: TelemetryEventType.PamDiscoverySourceCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { discoveryType, orgId: req.actor.orgId }
@@ -157,8 +157,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamDiscoverySourceUpdated,
+        .record({
+          event: TelemetryEventType.PamDiscoverySourceUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { discoveryType, orgId: req.actor.orgId }
@@ -223,8 +223,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamDiscoverySourceDeleted,
+        .record({
+          event: TelemetryEventType.PamDiscoverySourceDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { discoveryType, orgId: req.actor.orgId }
@@ -266,8 +266,8 @@ const registerPerTypeEndpoints = (
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamDiscoveryScanTriggered,
+        .record({
+          event: TelemetryEventType.PamDiscoveryScanTriggered,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { discoveryType, orgId: req.actor.orgId }
@@ -505,8 +505,8 @@ export const registerPamDiscoveryRouter = async (server: FastifyZodProvider) => 
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.PamDiscoveredAccountsImported,
+        .record({
+          event: TelemetryEventType.PamDiscoveredAccountsImported,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { orgId: req.actor.orgId, importedCount: importedAccounts.length }
@@ -516,8 +516,8 @@ export const registerPamDiscoveryRouter = async (server: FastifyZodProvider) => 
       results.forEach((r) => {
         if (!r.rotationAccountId || !r.accountType) return;
         void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.PamAccountRotationConfigured,
+          .record({
+            event: TelemetryEventType.PamAccountRotationConfigured,
             distinctId: getTelemetryDistinctId(req),
             organizationId: req.actor.orgId,
             properties: {
@@ -530,8 +530,8 @@ export const registerPamDiscoveryRouter = async (server: FastifyZodProvider) => 
           .catch(() => {});
         if (r.rotationStatus !== ROTATION_STATUS.Success) return;
         void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.PamAccountRotated,
+          .record({
+            event: TelemetryEventType.PamAccountRotated,
             distinctId: getTelemetryDistinctId(req),
             organizationId: req.actor.orgId,
             properties: { accountType: r.accountType, orgId: req.actor.orgId }

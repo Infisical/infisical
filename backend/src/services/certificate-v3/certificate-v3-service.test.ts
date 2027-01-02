@@ -26,6 +26,7 @@ import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-ac
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
@@ -44,7 +45,6 @@ import { EnrollmentType, IssuerType } from "@app/services/certificate-profile/ce
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import {
@@ -122,7 +122,7 @@ describe("CertificateV3Service", () => {
   let licenseService: FakeLicenseService;
 
   const mockTelemetryService = {
-    sendPostHogEvents: vi.fn().mockResolvedValue(undefined)
+    record: vi.fn().mockResolvedValue(undefined)
   };
 
   const mockAuditLogService = {
@@ -656,9 +656,9 @@ describe("CertificateV3Service", () => {
       expect(result).toHaveProperty("serialNumber", "123456");
       expect(result).toHaveProperty("certificateId", "cert-123");
 
-      expect(mockTelemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+      expect(mockTelemetryService.record).toHaveBeenCalledWith(
         expect.objectContaining({
-          event: PostHogEventTypes.IssueCert,
+          event: TelemetryEventType.IssueCert,
           properties: expect.objectContaining({
             profileId,
             projectId: "project-123",
@@ -1820,9 +1820,9 @@ describe("CertificateV3Service", () => {
       expect(result).toHaveProperty("certificateId", "cert-456");
       expect(result).not.toHaveProperty("privateKey");
 
-      expect(mockTelemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+      expect(mockTelemetryService.record).toHaveBeenCalledWith(
         expect.objectContaining({
-          event: PostHogEventTypes.IssueCert,
+          event: TelemetryEventType.IssueCert,
           properties: expect.objectContaining({
             enrollmentType: EnrollmentType.API,
             operation: CertificateIssuanceOperation.SIGN

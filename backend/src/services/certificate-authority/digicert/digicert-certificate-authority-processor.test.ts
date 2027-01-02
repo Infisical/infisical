@@ -101,7 +101,7 @@ const buildDeps = () => {
     },
     digicertFns: { fetchAndAttachIssuedCertificate, cancelReissue },
     projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
-    telemetryService: { sendPostHogEvents: vi.fn() },
+    telemetryService: { record: vi.fn() },
     certificateAlertEventEmitter: { notify: vi.fn() },
     certificateSyncDAL,
     pkiSyncDAL,
@@ -362,7 +362,7 @@ describe("processDigiCertPendingValidationRequest PKI sync carryover", () => {
     expect(pkiSyncQueue.queuePkiSyncSyncCertificatesById).not.toHaveBeenCalled();
     expect(pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).not.toHaveBeenCalled();
     expect(deps.certificateRequestService.recordApprovedRenewalIssued).not.toHaveBeenCalled();
-    expect(deps.telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
+    expect(deps.telemetryService.record).not.toHaveBeenCalled();
     expect(deps.certificateAlertEventEmitter.notify).not.toHaveBeenCalled();
   });
 });

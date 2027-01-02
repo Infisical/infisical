@@ -4,8 +4,8 @@ import {
   TMachineIdentitiesRouterDeps
 } from "@app/domains/platform/machine-identities/ce/module";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const buildMachineIdentitiesRouterDeps = (
   server: FastifyZodProvider,
@@ -20,8 +20,8 @@ export const buildMachineIdentitiesRouterDeps = (
   const loginTelemetry: TIdentityLoginTelemetry = {
     recordLogin: ({ identityId, orgId, authMethod }) => {
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityLogin,
+        .record({
+          event: TelemetryEventType.MachineIdentityLogin,
           distinctId: `identity-${identityId}`,
           organizationId: orgId,
           properties: { identityId, orgId, authMethod }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { AgentVaultProxyType, AgentVaultSessionSource } from "../agent-vault/agent-vault-enums";
 import {
@@ -23,7 +23,7 @@ describe("an app's session in use through an MCP gateway", () => {
       clientKey: "claude"
     });
     expect(event).toMatchObject({
-      event: PostHogEventTypes.AgentVaultMcpSessionActive,
+      event: TelemetryEventType.AgentVaultMcpSessionActive,
       distinctId: "ana@acme.com",
       organizationId: ORG_ID,
       properties: { orgId: ORG_ID, hosting: "managed", clientKey: "claude" }
@@ -52,7 +52,7 @@ describe("an app's session in use through an MCP gateway", () => {
       session: { source, client: { key: "codex" }, actor: { ...member, type: "user", name: "Ana" } }
     });
     expect(resolvedMcpSessionActiveEvent(resolved(AgentVaultSessionSource.App), ORG_ID)).toMatchObject({
-      event: PostHogEventTypes.AgentVaultMcpSessionActive,
+      event: TelemetryEventType.AgentVaultMcpSessionActive,
       distinctId: "ana@acme.com",
       properties: { hosting: "self-hosted", clientKey: "codex" }
     });
@@ -71,7 +71,7 @@ describe("a proxy's usage report", () => {
     expect(
       proxyUsageEvent({ ...report, proxyId: "gw-1", proxyType: AgentVaultProxyType.McpGateway, brokered: 12 })
     ).toEqual({
-      event: PostHogEventTypes.AgentVaultMcpToolCalled,
+      event: TelemetryEventType.AgentVaultMcpToolCalled,
       distinctId: "agent-vault-proxy-gw-1",
       organizationId: ORG_ID,
       dedup,
@@ -83,7 +83,7 @@ describe("a proxy's usage report", () => {
     expect(
       proxyUsageEvent({ ...report, proxyId: "px-1", proxyType: AgentVaultProxyType.Proxy, brokered: 340 })
     ).toEqual({
-      event: PostHogEventTypes.AgentVaultProxyRequestsBrokered,
+      event: TelemetryEventType.AgentVaultProxyRequestsBrokered,
       distinctId: "agent-vault-proxy-px-1",
       organizationId: ORG_ID,
       dedup,

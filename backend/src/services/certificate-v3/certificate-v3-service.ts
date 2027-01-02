@@ -22,6 +22,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   AuditLogInfo,
   EventType,
@@ -104,7 +105,6 @@ import {
   TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -279,7 +279,7 @@ type TCertificateV3ServiceFactoryDep = {
   licenseService: TLicenseService;
   certManagerService: TCertManagerService;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog">;
 };
 

@@ -775,3 +775,13 @@ export type TProjectIdentityService = {
     input: TPage & { actor: TActorContext; projectId: string; search?: string }
   ): Promise<{ docs: TIdentityWithMetadata[]; count: number }>;
 };
+
+export type TMachineIdentitiesInstanceCounts = {
+  identities: number;
+  authMethods: number;
+  authMethodBreakdown: Record<string, number>;
+};
+
+export type TMachineIdentitiesInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TMachineIdentitiesInstanceCounts>;
+};

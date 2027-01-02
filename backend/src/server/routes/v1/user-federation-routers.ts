@@ -16,10 +16,9 @@ import {
   registerOrgSsoSettingsRouter,
   registerSocialSignInRouter
 } from "@app/domains/platform/user-federation/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// Audit logs go through Audit Log Core, telemetry through the legacy telemetry service.
 export const registerUserFederationRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLogRecorderService } = domains.auditLogCore;
   const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
@@ -34,8 +33,8 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
 
   const signUpTelemetry: TSsoSignUpTelemetry = {
     recordSignUp: ({ distinctId, orgId, username, email, signupMethod }) => {
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserSignedUp,
+      void server.services.telemetry.record({
+        event: TelemetryEventType.UserSignedUp,
         distinctId,
         organizationId: orgId,
         properties: { username, email, signupMethod }
@@ -58,10 +57,9 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
     actorContextService,
     telemetry: {
       identifyUser: (...args) => server.services.telemetry.identifyUser(...args),
-      sendLoopsEvent: (...args) => server.services.telemetry.sendLoopsEvent(...args),
-      sendHubSpotSignupEvent: (...args) => server.services.telemetry.sendHubSpotSignupEvent(...args),
-      sendPostHogEvents: (...args) => server.services.telemetry.sendPostHogEvents(...args)
-    }
+      record: (...args) => server.services.telemetry.record(...args)
+    },
+    signUpMarketingService: domains.telemetryCore.signUpMarketingService
   });
 
   await server.register(registerOrgSsoSettingsRouter, {

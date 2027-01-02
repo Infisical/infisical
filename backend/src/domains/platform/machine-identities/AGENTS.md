@@ -192,3 +192,4 @@ template event, so a new write path must return one too. `AUTH_TEMPLATE_FIELD_KE
 method's request schema (`auth-template-schemas.test.ts` enforces it), or the service refuses a field the route
 accepted. URL checks go through `TTemplateUrlGuard` (`ee/clients/template-url-guard`), never through the URL validator
 directly.
+- **`machineIdentitiesInstanceCountService`** reads the instance-wide counts of identities and of auth methods per kind, for instance-level reporting. No permission check.

@@ -4,6 +4,7 @@ import {
   ZEROSSL_ERROR_CODES,
   ZeroSslApiError
 } from "@app/domains/platform/app-connections/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { logger } from "@app/lib/logger";
 import {
   CertificateIssuanceOperation,
@@ -25,7 +26,6 @@ import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-a
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import {
   applyAsyncIssuedCertificateSettings,
@@ -65,7 +65,7 @@ export type TProcessZeroSslRequestDeps = {
     "persistAndAttachIssuedCertificate" | "cancelOrderBestEffort" | "cleanupDcvRecords" | "ensureDcvRecords"
   >;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
   asyncIssuedCertificateDeps: TAsyncIssuedCertificateSettingsDeps;

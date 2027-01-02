@@ -4,12 +4,12 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { MAX_SIGNING_COMMAND_LENGTH } from "@app/services/approval-policy/code-signing/code-signing-policy-schemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SignerIdParamsSchema } from "./schemas";
 
@@ -100,8 +100,8 @@ export const registerSignerSigningRouter = async (server: FastifyZodProvider) =>
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CodeSigningOperation,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CodeSigningOperation,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

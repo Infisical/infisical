@@ -10,9 +10,9 @@ import { actionOutcomeOf } from "@app/domains/platform/approvals/ce/testing/outc
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { certRequestApprovalResourceFactory } from "./cert-request-policy-factory";
 
@@ -137,7 +137,7 @@ describe("certRequestApprovalResourceFactory runAfterCommit", () => {
         renewApprovedCertificate: vi.fn().mockResolvedValue(undefined),
         recordRejectedRenewal: vi.fn().mockResolvedValue(undefined)
       },
-      telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) }
+      telemetryService: { record: vi.fn().mockResolvedValue(undefined) }
     };
     return { deps, failedRequest, resource: certRequestApprovalResourceFactory(deps as never) };
   };
@@ -201,9 +201,9 @@ describe("certRequestApprovalResourceFactory runAfterCommit", () => {
       reportFailure
     );
 
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalledWith(
+    expect(deps.telemetryService.record).toHaveBeenCalledWith(
       expect.objectContaining({
-        event: PostHogEventTypes.CertificateRenewed,
+        event: TelemetryEventType.CertificateRenewed,
         distinctId: "john.smith@example.com",
         properties: { orgId: "org-1", projectId: "project-1" }
       })
@@ -227,7 +227,7 @@ describe("certRequestApprovalResourceFactory runAfterCommit", () => {
       reportFailure
     );
 
-    expect(deps.telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
+    expect(deps.telemetryService.record).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -670,7 +670,7 @@ describe("certRequestApprovalResourceFactory runAfterCommit", () => {
       await expect(
         actionOutcomeOf(resource).runAfterCommit(approvedRenewal, undefined, reads as never, reportFailure)
       ).resolves.toBeUndefined();
-      expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
+      expect(deps.telemetryService.record).toHaveBeenCalled();
     });
 
     it("records no renewal when the approved renewal fails", async () => {

@@ -5,12 +5,12 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, SECRET_IMPORTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPath, removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
 import { countReturnedSecrets } from "@app/server/plugins/secrets-org-budget";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { secretRawSchema } from "../sanitizedSchemas";
 
@@ -102,8 +102,8 @@ export const registerSecretImportRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SecretImportCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SecretImportCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -203,8 +203,8 @@ export const registerSecretImportRouter = async (server: FastifyZodProvider) => 
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretImportUpdated,
+        .record({
+          event: TelemetryEventType.SecretImportUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { importId: secretImport.id, projectId: req.body.projectId }
@@ -282,8 +282,8 @@ export const registerSecretImportRouter = async (server: FastifyZodProvider) => 
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretImportDeleted,
+        .record({
+          event: TelemetryEventType.SecretImportDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { importId: secretImport.id, projectId: req.body.projectId }

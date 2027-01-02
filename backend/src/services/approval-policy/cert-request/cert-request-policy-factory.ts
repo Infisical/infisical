@@ -13,10 +13,12 @@ import {
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { attributeChangeToApprovalRequester } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CaOperationFailureStage,
@@ -29,8 +31,6 @@ import { CertificateRequestStatus } from "@app/services/certificate-request/cert
 import { TCertificateApprovalService } from "@app/services/certificate-v3/certificate-approval-fns";
 import { TCertificateRenewalServiceFactory } from "@app/services/certificate-v3/certificate-renewal-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import {
@@ -69,7 +69,7 @@ type TCertRequestApprovalResourceDep = TApproverAccessFilterDep & {
     TCertificateRenewalServiceFactory,
     "renewApprovedCertificate" | "recordRejectedRenewal"
   >;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   applicationScope: TApprovalScope;
   orgDAL: Pick<TOrgDALFactory, "primaryNode">;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -296,8 +296,8 @@ export const certRequestApprovalResourceFactory = ({
         ? `identity-${request.machineIdentityId}`
         : request.requesterId && request.requesterEmail;
       if (renewal && requesterDistinctId) {
-        await telemetryService.sendPostHogEvents({
-          event: PostHogEventTypes.CertificateRenewed,
+        await telemetryService.record({
+          event: TelemetryEventType.CertificateRenewed,
           distinctId: requesterDistinctId,
           organizationId: request.organizationId,
           properties: { orgId: request.organizationId, projectId: request.projectId }

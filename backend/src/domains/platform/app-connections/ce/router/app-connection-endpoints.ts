@@ -1,7 +1,7 @@
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags } from "@app/lib/api-docs/tags";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -382,7 +382,7 @@ const buildCreateAppConnectionRoute = <I extends TAppConnectionInput>(
       });
 
       services.telemetry.record(req, {
-        event: PostHogEventTypes.AppConnectionCreated,
+        event: TelemetryEventType.AppConnectionCreated,
         organizationId: req.actor.orgId,
         properties: {
           appConnectionId: appConnection.id,
@@ -472,7 +472,7 @@ const buildUpdateAppConnectionRoute = <I extends TAppConnectionInput>(
       });
 
       services.telemetry.record(req, {
-        event: PostHogEventTypes.AppConnectionUpdated,
+        event: TelemetryEventType.AppConnectionUpdated,
         organizationId: req.actor.orgId,
         properties: { appConnectionId: connectionId, app }
       });
@@ -530,7 +530,7 @@ const buildDeleteAppConnectionRoute = (
       });
 
       services.telemetry.record(req, {
-        event: PostHogEventTypes.AppConnectionDeleted,
+        event: TelemetryEventType.AppConnectionDeleted,
         organizationId: req.actor.orgId,
         properties: {
           appConnectionId: connectionId,

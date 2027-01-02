@@ -2,7 +2,7 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { UserNotificationsSchema } from "@app/db/schemas/user-notifications";
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import { TelemetryEventType, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -119,7 +119,7 @@ export const registerInAppNotificationsRouter = async (
       });
 
       services.telemetry.record(req, {
-        event: PostHogEventTypes.NotificationUpdated,
+        event: TelemetryEventType.NotificationUpdated,
         organizationId: req.actor.orgId,
         properties: {
           notificationId: req.params.notificationId,

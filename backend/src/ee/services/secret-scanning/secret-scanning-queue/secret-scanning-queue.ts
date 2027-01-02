@@ -1,8 +1,8 @@
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { InternalServerError } from "@app/lib/errors";
 import { TQueueServiceFactory } from "@app/queue";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
 import { TSecretScanningDALFactory } from "../secret-scanning-dal";
 import { TScanFullRepoEventPayload, TScanPushEventPayload } from "./secret-scanning-queue-types";
@@ -12,7 +12,7 @@ type TSecretScanningQueueFactoryDep = {
   secretScanningDAL: TSecretScanningDALFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgMembershipDAL: Pick<TOrgDALFactory, "findMembership">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export type TSecretScanningQueueFactory = ReturnType<typeof secretScanningQueueFactory>;

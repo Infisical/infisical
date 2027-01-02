@@ -8,7 +8,8 @@ import {
   TAlertContext
 } from "@app/domains/platform/alerting/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 import { certManagerAlertProviderFactory, TCertManagerAlertProviderDep } from "./cert-manager-alert-provider";
 import { TAlertCertificate } from "./cert-manager-certificate-alert-dal";
@@ -493,7 +494,7 @@ describe("cert manager alert provider", () => {
         eventType: ISSUANCE_EVENT
       })
     ).toEqual({
-      event: PostHogEventTypes.PkiAlertCreated,
+      event: TelemetryEventType.PkiAlertCreated,
       properties: {
         orgId: "org-1",
         projectId: "proj-1",

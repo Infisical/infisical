@@ -9,11 +9,12 @@ import {
   TAlertContext
 } from "@app/domains/platform/alerting/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
   CertificateApplicationAlertEvent
 } from "@app/services/certificate/certificate-alert-events";
-import { PkiAlertScope, PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertPkiSync } from "./cert-manager-pki-sync-alert-dal";
 import { buildPkiSyncAlertPayload, TPkiSyncAlertTarget } from "./cert-manager-pki-sync-alert-fns";
@@ -337,7 +338,7 @@ describe("cert manager certificate sync alert provider", () => {
         eventType: PkiSyncAlertEvent.Failed
       })
     ).toEqual({
-      event: PostHogEventTypes.PkiAlertCreated,
+      event: TelemetryEventType.PkiAlertCreated,
       properties: {
         orgId: "org-1",
         projectId: "proj-1",

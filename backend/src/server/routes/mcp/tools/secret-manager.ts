@@ -8,6 +8,7 @@ import {
   TSecretApprovalRequests
 } from "@app/db/schemas";
 import { AuditLogFilter } from "@app/domains/domains";
+import { TSecretModifiedEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
 import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
@@ -23,6 +24,7 @@ import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -34,7 +36,6 @@ import {
   SecretImportReferencesBehavior,
   SecretProtectionType
 } from "@app/services/secret/secret-types";
-import { PostHogEventTypes, TSecretModifiedEvent } from "@app/services/telemetry/telemetry-types";
 
 import { ProjectIdSchema, TMcpToolContext } from "../mcp-tool-fns";
 
@@ -405,7 +406,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.ProjectCreated,
+        event: TelemetryEventType.ProjectCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -463,7 +464,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.EnvironmentCreated,
+        event: TelemetryEventType.EnvironmentCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, environmentName: environment.name, environmentSlug: environment.slug }
@@ -518,7 +519,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.EnvironmentUpdated,
+        event: TelemetryEventType.EnvironmentUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, environmentId: environment.id }
@@ -557,7 +558,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.EnvironmentDeleted,
+        event: TelemetryEventType.EnvironmentDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, environmentId: environment.id }
@@ -643,7 +644,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.SecretFolderCreated,
+        event: TelemetryEventType.SecretFolderCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, environment: environmentSlug, folderPath: secretPath, folderId: folder.id }
@@ -734,7 +735,7 @@ export const registerSecretManagerTools = ({
       });
 
       await $sendSecretsEvent(
-        PostHogEventTypes.SecretPulled,
+        TelemetryEventType.SecretPulled,
         { projectId, environmentSlug, secretPath },
         secrets.length
       );
@@ -814,7 +815,7 @@ export const registerSecretManagerTools = ({
         }
       });
 
-      await $sendSecretsEvent(PostHogEventTypes.SecretPulled, { projectId, environmentSlug, secretPath });
+      await $sendSecretsEvent(TelemetryEventType.SecretPulled, { projectId, environmentSlug, secretPath });
 
       return $toSecretOutput(secret);
     }
@@ -850,7 +851,7 @@ export const registerSecretManagerTools = ({
         return $submittedForApproval(secretOperation.approval, args, SecretApprovalEvent.Create);
       }
 
-      await $sendSecretsEvent(PostHogEventTypes.SecretCreated, args);
+      await $sendSecretsEvent(TelemetryEventType.SecretCreated, args);
       return $appliedSecretWrite(EventType.CREATE_SECRET, args, secretOperation.secret);
     }
   );
@@ -888,7 +889,7 @@ export const registerSecretManagerTools = ({
         return $submittedForApproval(secretOperation.approval, args, SecretApprovalEvent.Update);
       }
 
-      await $sendSecretsEvent(PostHogEventTypes.SecretUpdated, args);
+      await $sendSecretsEvent(TelemetryEventType.SecretUpdated, args);
       return $appliedSecretWrite(EventType.UPDATE_SECRET, args, secretOperation.secret);
     }
   );
@@ -935,7 +936,7 @@ export const registerSecretManagerTools = ({
         }
       });
 
-      await $sendSecretsEvent(PostHogEventTypes.SecretDeleted, args);
+      await $sendSecretsEvent(TelemetryEventType.SecretDeleted, args);
 
       return { id: secret.id, secretKey: secret.secretKey, deleted: true };
     }
@@ -1028,7 +1029,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.SecretImportCreated,
+        event: TelemetryEventType.SecretImportCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1093,7 +1094,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.SecretImportUpdated,
+        event: TelemetryEventType.SecretImportUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, importId: secretImport.id }
@@ -1141,7 +1142,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.SecretImportDeleted,
+        event: TelemetryEventType.SecretImportDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { projectId, importId: secretImport.id }
@@ -1248,7 +1249,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretCreated,
+        event: TelemetryEventType.DynamicSecretCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1345,7 +1346,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretUpdated,
+        event: TelemetryEventType.DynamicSecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath }
@@ -1398,7 +1399,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretDeleted,
+        event: TelemetryEventType.DynamicSecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath, isForced }
@@ -1473,7 +1474,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretLeaseCreated,
+        event: TelemetryEventType.DynamicSecretLeaseCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1572,7 +1573,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretLeaseRenewed,
+        event: TelemetryEventType.DynamicSecretLeaseRenewed,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1636,7 +1637,7 @@ export const registerSecretManagerTools = ({
       });
 
       await sendEvent({
-        event: PostHogEventTypes.DynamicSecretLeaseRevoked,
+        event: TelemetryEventType.DynamicSecretLeaseRevoked,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -1810,7 +1811,7 @@ export const registerSecretManagerTools = ({
 
       const distinctId = getTelemetryDistinctId(req);
       await sendEvent({
-        event: PostHogEventTypes.AuditLogsViewed,
+        event: TelemetryEventType.AuditLogsViewed,
         distinctId,
         organizationId: req.actor.orgId,
         dedup: {

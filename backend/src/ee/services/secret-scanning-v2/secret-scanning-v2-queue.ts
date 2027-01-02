@@ -11,6 +11,7 @@ import { TConnectionAccessService, TAppConnection } from "@app/domains/platform/
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TSecretScanningScanCompletedEvent, TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import {
   assertClonedRepositoryWithinSizeLimit,
@@ -36,13 +37,12 @@ import { isBadRequestError } from "@app/lib/errors/guards";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { createOrgSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes, TSecretScanningScanCompletedEvent } from "@app/services/telemetry/telemetry-types";
 
 import { TSecretScanningV2DALFactory } from "./secret-scanning-v2-dal";
 import {
@@ -82,7 +82,7 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   eventEmitter: TEventEmitter;
 };
 
@@ -238,7 +238,7 @@ export const secretScanningV2QueueServiceFactory = ({
     event: TSecretScanningScanCompletedEvent
   ) => {
     void telemetryService
-      .sendPostHogEvents({
+      .record({
         ...event,
         distinctId: `platform/${dataSource.projectId}`,
         organizationId: dataSource.connection?.orgId
@@ -587,7 +587,7 @@ export const secretScanningV2QueueServiceFactory = ({
       const { locations: locationsCount, findings: findingsCount } = counts;
 
       sendScanTelemetry(dataSource, {
-        event: PostHogEventTypes.SecretScanningScanCompleted,
+        event: TelemetryEventType.SecretScanningScanCompleted,
         properties: {
           type: dataSource.type as SecretScanningDataSource,
           scanType: SecretScanningScanType.Historical,
@@ -890,7 +890,7 @@ export const secretScanningV2QueueServiceFactory = ({
       await report?.complete({ findings: scannedLocations, details });
 
       sendScanTelemetry(dataSource, {
-        event: PostHogEventTypes.SecretScanningScanCompleted,
+        event: TelemetryEventType.SecretScanningScanCompleted,
         properties: {
           type: dataSource.type as SecretScanningDataSource,
           scanType: SecretScanningScanType.Realtime,

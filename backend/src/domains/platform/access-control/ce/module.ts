@@ -4,6 +4,7 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { AccessControlInstanceCountStore } from "./data-access/access-control-instance-count-store";
 import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
@@ -17,6 +18,10 @@ import { TAccessControlStores } from "./services/dependencies";
 import { GroupMemberService, TGroupMemberService } from "./services/group-members/service";
 import { GroupService, TGroupService } from "./services/groups/service";
 import { DeletedPrivilegeGrants, TPrivilegeGrantsDeletedHandler } from "./services/helpers/deleted-privilege-grants";
+import {
+  AccessControlInstanceCountService,
+  TAccessControlInstanceCountService
+} from "./services/instance-count/service";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
 import { RoleService, TRoleService } from "./services/roles/service";
@@ -111,6 +116,11 @@ export type {
   TUpdateRoleInput
 } from "./services/roles/service";
 
+export type {
+  TAccessControlInstanceCounts,
+  TAccessControlInstanceCountService
+} from "./services/instance-count/service";
+
 export type TAccessControlDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
@@ -134,9 +144,13 @@ export class AccessControlModule {
   readonly privilegeService: TPrivilegeService;
 
   private readonly deletedPrivilegeGrants = new DeletedPrivilegeGrants();
+  readonly accessControlInstanceCountService: TAccessControlInstanceCountService;
 
   constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
     const connection = poolStoreConnection(db);
+    this.accessControlInstanceCountService = new AccessControlInstanceCountService(
+      new AccessControlInstanceCountStore(connection)
+    );
     const grantStore = new GrantStore(connection);
     const membershipStore = new MembershipStore(connection);
     const transactionRunner = new TransactionRunner<TAccessControlStores>(db, (trx, locks) => {

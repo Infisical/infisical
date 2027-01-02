@@ -20,6 +20,7 @@ import { CREDENTIAL_ROTATION_PROVIDERS } from "./clients/credential-rotation/cre
 import { GitHubManifestStateSigner } from "./clients/github-manifest-state/signer";
 import { buildProviderLookups, TProviderLookups } from "./clients/provider-lookups";
 import { AppConnectionStore } from "./data-access/app-connection-store";
+import { AppConnectionsInstanceCountStore } from "./data-access/app-connections-instance-count-store";
 import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache";
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
@@ -39,6 +40,10 @@ import { GitHubAppsService, TGitHubAppsService } from "./services/github-apps/se
 import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "./services/helpers/connection-permissions";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
+import {
+  AppConnectionsInstanceCountService,
+  TAppConnectionsInstanceCountService
+} from "./services/instance-count/service";
 import {
   ScheduledRotationService,
   TAppConnectionCredentialRotationSendNotificationJobPayload
@@ -617,6 +622,8 @@ export * from "./router/app-connection-router";
 export * from "./router/github-app-router";
 export * from "./router/index";
 
+export type { TAppConnectionsInstanceCountService };
+
 export type TAppConnectionsDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
@@ -649,6 +656,8 @@ export type TAppConnectionsConfig = {
 const QUEUE_ROTATIONS_CRON = CronJobName.AppConnectionCredentialRotationQueueRotations;
 
 export class AppConnectionsModule {
+  readonly appConnectionsInstanceCountService: TAppConnectionsInstanceCountService;
+
   readonly appConnectionsService: TAppConnectionsService;
 
   readonly connectionAccessService: TConnectionAccessService;
@@ -680,6 +689,9 @@ export class AppConnectionsModule {
       stores.gitHubAppStore,
       deps.kmsDataKeyService,
       deps.instanceConfigService
+    );
+    this.appConnectionsInstanceCountService = new AppConnectionsInstanceCountService(
+      new AppConnectionsInstanceCountStore(poolStoreConnection(db))
     );
     const transactionRunner = new TransactionRunner<TAppConnectionsStores>(db, (trx, locks) => ({
       appConnectionStore: new AppConnectionStore(singleStoreConnection(trx)),

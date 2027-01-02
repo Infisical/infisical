@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, CertificateAuthorities } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -13,7 +14,6 @@ import {
   TCertificateAuthority,
   TCertificateAuthorityInput
 } from "@app/services/certificate-authority/certificate-authority-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerCertificateAuthorityEndpoints = <
   T extends TCertificateAuthority,
@@ -173,8 +173,8 @@ export const registerCertificateAuthorityEndpoints = <
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CaCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CaCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -241,8 +241,8 @@ export const registerCertificateAuthorityEndpoints = <
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CaUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CaUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -296,8 +296,8 @@ export const registerCertificateAuthorityEndpoints = <
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CaDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.CaDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

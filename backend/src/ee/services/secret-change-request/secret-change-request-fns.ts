@@ -19,6 +19,7 @@ import {
 } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import {
   SecretsChatNotificationType,
   TSecretsChatNotificationService
@@ -31,11 +32,10 @@ import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { ChangeRequestWebhookAction, TWebhookActor, WebhookEvents } from "@app/services/webhook/webhook-types";
 
@@ -89,7 +89,7 @@ type TSecretChangeRequestFnsFactoryDep = {
   secretsChatNotificationService: TSecretsChatNotificationService;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export type TSecretChangeRequester = {
@@ -378,8 +378,8 @@ export const secretChangeRequestFnsFactory = ({
     }
 
     void telemetryService
-      .sendPostHogEvents({
-        event: PostHogEventTypes.SecretApprovalRequestSubmitted,
+      .record({
+        event: TelemetryEventType.SecretApprovalRequestSubmitted,
         distinctId: user?.username ?? user?.email ?? actorId,
         organizationId: actorOrgId,
         properties: {

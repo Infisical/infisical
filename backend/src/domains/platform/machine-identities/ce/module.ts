@@ -47,6 +47,7 @@ import { IdentityListingStore } from "./data-access/identity-listing-store";
 import { KubernetesGatewayUsageStore } from "./data-access/kubernetes-gateway-usage-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
 import { LockoutCache } from "./data-access/lockout-cache";
+import { MachineIdentitiesInstanceCountStore } from "./data-access/machine-identities-instance-count-store";
 import { RevocationCache } from "./data-access/revocation-cache";
 import { SpiffeKidMissCache } from "./data-access/spiffe-kid-miss-cache";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
@@ -95,6 +96,10 @@ import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
+import {
+  MachineIdentitiesInstanceCountService,
+  TMachineIdentitiesInstanceCountService
+} from "./services/instance-count/service";
 import { JwtAuthService } from "./services/jwt-auth/service";
 import { KubernetesAuthService } from "./services/kubernetes-auth/service";
 import { LdapAuthService } from "./services/ldap-auth/service";
@@ -190,6 +195,11 @@ export type {
   TValidatedAccessToken,
   TVerifiedLogin
 } from "./services/dependencies";
+
+export type {
+  TMachineIdentitiesInstanceCounts,
+  TMachineIdentitiesInstanceCountService
+} from "./services/instance-count/service";
 
 export type TMachineIdentitiesConfig = {
   // AUTH_SECRET: signs identity access tokens.
@@ -322,10 +332,14 @@ export class MachineIdentitiesModule {
   readonly accessTokenService: TAccessTokenService;
 
   readonly clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
+  readonly machineIdentitiesInstanceCountService: TMachineIdentitiesInstanceCountService;
 
   constructor(private readonly deps: TMachineIdentitiesDeps) {
     this.clientCertificateHeaderKeys = deps.config.clientCertificateHeaderKeys;
     const connection = poolStoreConnection(deps.db);
+    this.machineIdentitiesInstanceCountService = new MachineIdentitiesInstanceCountService(
+      new MachineIdentitiesInstanceCountStore(connection)
+    );
     this.stores = buildStores(connection);
     this.transactionRunner = new TransactionRunner<TMachineIdentitiesStores>(deps.db, (trx, locks) => ({
       ...buildStores(singleStoreConnection(trx)),

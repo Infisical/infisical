@@ -6,11 +6,11 @@ import { ApproverType } from "@app/ee/services/access-approval-policy/access-app
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { sapPubSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const maxTimePeriodSchema = z
   .string()
@@ -183,8 +183,8 @@ export const registerAccessApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AccessApprovalPolicyCreated,
+        .record({
+          event: TelemetryEventType.AccessApprovalPolicyCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -374,8 +374,8 @@ export const registerAccessApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AccessApprovalPolicyUpdated,
+        .record({
+          event: TelemetryEventType.AccessApprovalPolicyUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { policyId: req.params.policyId }
@@ -411,8 +411,8 @@ export const registerAccessApprovalPolicyRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AccessApprovalPolicyDeleted,
+        .record({
+          event: TelemetryEventType.AccessApprovalPolicyDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

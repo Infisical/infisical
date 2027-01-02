@@ -6,9 +6,9 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { DailyQuotaExceededError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import { ObjectStorageErrorReason, ObjectStorageType } from "@app/services/object-storage/object-storage-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { buildSessionLogAad, serializeManagedSessionLogRow, TManagedSessionLogRow } from "./mcp-session-log-chunk-fns";
 import {
@@ -362,7 +362,7 @@ describe("managed MCP session log uploads", () => {
     const addChunkCounts = vi.fn(async () => {});
     const claimChunk = vi.fn(async () => true);
     const queue = vi.fn(async () => {});
-    const sendPostHogEvents = vi.fn(async () => {});
+    const record = vi.fn(async () => {});
     const plan = { ...testFeatures(), agentVaultByoS3: true, agentVaultManagedStorage: true } as TPlanFeatures;
 
     const flushQueue = managedMcpSessionLogFlushQueueFactory({
@@ -423,7 +423,7 @@ describe("managed MCP session log uploads", () => {
           })
         })
       } as never,
-      telemetryService: { sendPostHogEvents }
+      telemetryService: { record }
     });
     const store = mcpSessionLogStore(keyStore);
     return {
@@ -435,12 +435,12 @@ describe("managed MCP session log uploads", () => {
       addChunkCounts,
       claimChunk,
       queue,
-      sendPostHogEvents
+      record
     };
   };
 
   test("seals, uploads and commits the session's rows, then feeds and counts the chunk", async () => {
-    const { keyStore, store, flushQueue, uploads, addChunkCounts, sendPostHogEvents } = await build();
+    const { keyStore, store, flushQueue, uploads, addChunkCounts, record } = await build();
     await store.admit(TARGET, serialize());
     await store.admit(TARGET, serialize({ decision: "blocked" }));
 
@@ -465,9 +465,9 @@ describe("managed MCP session log uploads", () => {
     expect(await keyStore.streamLength(KEYS.rows)).toBe(0);
     expect(await keyStore.streamLength(KeyStorePrefixes.AgentVaultSessionLogFeed(SESSION_ID))).toBe(1);
     expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 2, brokered: 1 }, expect.anything());
-    expect(sendPostHogEvents).toHaveBeenCalledTimes(1);
-    expect(sendPostHogEvents).toHaveBeenCalledWith({
-      event: PostHogEventTypes.AgentVaultSessionLogChunkAccepted,
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({
+      event: TelemetryEventType.AgentVaultSessionLogChunkAccepted,
       distinctId: `agent-vault-proxy-${PROXY_ID}`,
       organizationId: ORG_ID,
       properties: {
@@ -532,7 +532,7 @@ describe("managed MCP session log uploads", () => {
   });
 
   test("drops the batch over the org's daily storage limit", async () => {
-    const { keyStore, store, flushQueue, sendPostHogEvents } = await build({
+    const { keyStore, store, flushQueue, record } = await build({
       put: async () => {
         throw new DailyQuotaExceededError({});
       }
@@ -541,7 +541,7 @@ describe("managed MCP session log uploads", () => {
 
     await flushQueue.flushSession(TARGET);
     expect(await keyStore.streamLength(KEYS.rows)).toBe(0);
-    expect(sendPostHogEvents).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 
   test("drops the session's rows when its logs are off", async () => {

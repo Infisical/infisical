@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, SamlSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -112,7 +112,7 @@ export const registerSamlConfigRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.SSOConfigured,
+        event: TelemetryEventType.SSOConfigured,
         organizationId: req.actor.orgId,
         properties: {
           provider: settings.authProvider,
@@ -178,7 +178,7 @@ export const registerSamlConfigRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.SSOConfigured,
+        event: TelemetryEventType.SSOConfigured,
         organizationId: req.actor.orgId,
         properties: {
           provider: settings.authProvider ?? "saml",

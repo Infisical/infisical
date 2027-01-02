@@ -12,11 +12,11 @@ import { HoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-to
 import { OpenAIHoneyTokenCreateConfigSchema } from "@app/ee/services/honey-token/openai/honey-token-openai-types";
 import { HONEY_TOKENS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { SECRET_NAME_MAX_LENGTH, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const CreateHoneyTokenBaseSchema = z.object({
   projectId: z.string().trim().max(36),
@@ -172,8 +172,8 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.HoneyTokenCreated,
+        .record({
+          event: TelemetryEventType.HoneyTokenCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -269,8 +269,8 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.HoneyTokenUpdated,
+        .record({
+          event: TelemetryEventType.HoneyTokenUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -309,8 +309,8 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
         req.actor
       );
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.HoneyTokenReset,
+        .record({
+          event: TelemetryEventType.HoneyTokenReset,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -371,8 +371,8 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.HoneyTokenRevoked,
+        .record({
+          event: TelemetryEventType.HoneyTokenRevoked,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
@@ -427,8 +427,8 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       });
 
       await server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.HoneyTokenDeleted,
+        .record({
+          event: TelemetryEventType.HoneyTokenDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {

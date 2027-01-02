@@ -36,6 +36,9 @@ settings for now; it grows as Secret Manager moves into domains.
   (`ServiceTokenStore`), `users` and `identities` names (`MemberNameStore`, and `EnvironmentStore` for who deleted an
   environment). A project read for a caller that need not be a member (a
   service token's project, member listings, audits) goes through `projectsService.findProject`.
+- `secretsInstanceCountService` gives instance-wide Secret Manager totals. Declared read-only exception: `secrets`,
+  `secrets_v2`, `project_environments`, `secret_syncs`, `integrations`, `dynamic_secrets`, `secret_rotations_v2`,
+  `webhooks`, `honey_tokens` and `proxied_services`, which no domain owns yet.
 - The usage counter counts through Projects (`countProjectIdentities`), which owns the membership queries.
 - Tests build the service with `testing/build-secrets-permission.ts`; other code's tests use
   `FakeSecretsPermissionService`.

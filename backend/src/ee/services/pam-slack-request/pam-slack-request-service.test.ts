@@ -156,7 +156,7 @@ const build = ({
     approvalRequestService: { cancelRequest: vi.fn() },
     approvalAccessService: { buildAuditEvent: vi.fn() },
     auditLogService: { createAuditLog: vi.fn() },
-    telemetryService: { sendPostHogEvents: vi.fn(async () => {}) },
+    telemetryService: { record: vi.fn(async () => {}) },
     siteUrl: "https://app.example.com"
   };
 

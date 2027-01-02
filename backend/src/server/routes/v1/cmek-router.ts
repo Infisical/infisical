@@ -16,6 +16,7 @@ import {
   MAX_KEM_WRAPPED_KEY_BYTES
 } from "@app/lib/crypto/kem";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { publicJwksLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden, slugSchema } from "@app/server/lib/schemas";
@@ -23,7 +24,6 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { canPublishCmekPublicKey, getCmekJwkKid, getCmekJwksUrl } from "@app/services/cmek/cmek-fns";
 import { CmekOrderBy, TCmekKeyEncryptionAlgorithm } from "@app/services/cmek/cmek-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const keyNameSchema = slugSchema({ min: 1, max: 32, field: "Name" });
 const keyDescriptionSchema = z.string().trim().max(255).optional();
@@ -230,8 +230,8 @@ export const registerCmekRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.CmekCreated,
+        .record({
+          event: TelemetryEventType.CmekCreated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: actor.orgId,
           properties: {
@@ -589,8 +589,8 @@ export const registerCmekRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.CmekEncrypt,
+        .record({
+          event: TelemetryEventType.CmekEncrypt,
           distinctId: getTelemetryDistinctId(req),
           organizationId: actor.orgId,
           properties: { keyId, projectId }
@@ -1449,8 +1449,8 @@ export const registerCmekRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.CmekDecrypt,
+        .record({
+          event: TelemetryEventType.CmekDecrypt,
           distinctId: getTelemetryDistinctId(req),
           organizationId: actor.orgId,
           properties: { keyId, projectId }

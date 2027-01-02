@@ -3,11 +3,11 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SignerMemberKind } from "@app/services/signer-membership";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   RemoveSignerMemberResponseSchema,
@@ -79,8 +79,8 @@ export const registerSignerGroupMembershipRouter = async (server: FastifyZodProv
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerMemberAdded,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerMemberAdded,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -134,8 +134,8 @@ export const registerSignerGroupMembershipRouter = async (server: FastifyZodProv
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerMemberUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerMemberUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -182,8 +182,8 @@ export const registerSignerGroupMembershipRouter = async (server: FastifyZodProv
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.SignerMemberRemoved,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.SignerMemberRemoved,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

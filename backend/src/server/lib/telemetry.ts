@@ -1,10 +1,13 @@
 import { FastifyRequest } from "fastify";
 
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import {
+  TAgentVaultActorTelemetryEvent,
+  TTelemetryEvent,
+  TTelemetryService
+} from "@app/domains/platform/telemetry-core/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { TAgentVaultActorPostHogEvent, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 // this is a unique id for sending posthog event
 export const getTelemetryDistinctId = (req: FastifyRequest) => {
@@ -20,7 +23,7 @@ export const getTelemetryDistinctId = (req: FastifyRequest) => {
   return "unknown-auth-data";
 };
 
-type TAgentVaultEventInput<T extends TAgentVaultActorPostHogEvent = TAgentVaultActorPostHogEvent> = T extends {
+type TAgentVaultEventInput<T extends TAgentVaultActorTelemetryEvent = TAgentVaultActorTelemetryEvent> = T extends {
   event: infer E;
   properties: infer P;
 }
@@ -28,7 +31,7 @@ type TAgentVaultEventInput<T extends TAgentVaultActorPostHogEvent = TAgentVaultA
   : never;
 
 export const emitAgentVaultTelemetry = (
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">,
+  telemetryService: Pick<TTelemetryService, "record">,
   req: FastifyRequest & { actor: { orgId: string; type: ActorType } },
   event: TAgentVaultEventInput
 ) => {
@@ -42,25 +45,25 @@ export const emitAgentVaultTelemetry = (
       channel: req.auditLogInfo.userAgentType ?? UserAgentType.OTHER,
       actorType: req.actor.type
     }
-  } as TPostHogEvent;
+  } as TTelemetryEvent;
 
-  void telemetryService.sendPostHogEvents(payload).catch(() => {});
+  void telemetryService.record(payload).catch(() => {});
 };
 
 // Takes a getter: services aren't readable while routes register, only once a request runs.
 export const domainTelemetryRecorder = (
-  getTelemetryService: () => Pick<TTelemetryServiceFactory, "sendPostHogEvents">
+  getTelemetryService: () => Pick<TTelemetryService, "record">
 ): TTelemetryRecorder => ({
   record: (req, { event, organizationId, properties, dedup }) => {
     const distinctId = getTelemetryDistinctId(req);
     void getTelemetryService()
-      .sendPostHogEvents({
+      .record({
         event,
         distinctId,
         organizationId,
         properties,
         ...(dedup ? { dedup: { key: dedup.key(distinctId), ttlSeconds: dedup.ttlSeconds } } : {})
-      } as TPostHogEvent)
+      } as TTelemetryEvent)
       .catch(() => {});
   }
 });

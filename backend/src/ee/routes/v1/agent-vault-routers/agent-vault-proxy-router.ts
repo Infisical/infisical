@@ -7,11 +7,11 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext, resolveRequestedProjectId } from "./agent-vault-router-fns";
 import { AgentVaultDescriptionSchema, agentVaultListQuery, AgentVaultProjectIdSchema } from "./agent-vault-schemas";
@@ -169,7 +169,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
       }
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultProxyRegistered,
+        event: TelemetryEventType.AgentVaultProxyRegistered,
         properties: {
           proxyId: proxy.id,
           trafficPolicy: proxy.trafficPolicy,
@@ -243,7 +243,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultProxyUpdated,
+        event: TelemetryEventType.AgentVaultProxyUpdated,
         properties: {
           proxyId: proxy.id,
           trafficPolicy: proxy.trafficPolicy,
@@ -289,7 +289,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultProxyDeleted,
+        event: TelemetryEventType.AgentVaultProxyDeleted,
         properties: { proxyId: proxy.id }
       });
 
@@ -339,7 +339,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
       }
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultProxyTokenRotated,
+        event: TelemetryEventType.AgentVaultProxyTokenRotated,
         properties: { proxyId: proxy.id }
       });
 
@@ -382,7 +382,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
       });
 
       emitAgentVaultTelemetry(server.services.telemetry, req, {
-        event: PostHogEventTypes.AgentVaultProxyAccessRevoked,
+        event: TelemetryEventType.AgentVaultProxyAccessRevoked,
         properties: { proxyId: proxy.id }
       });
 

@@ -113,7 +113,7 @@ built after this domain; something another domain needs stays here.
     the UI. The SSO and SCIM ownership checks stay on the exact org.
 - **EE router** (`ee/router/email-domain-router.ts`), mounted from `server/routes/v1/organizations-ee-routers.ts`,
   which passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`); routes send
-  `PostHogEventTypes` directly.
+  `TelemetryEventType` directly.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
   License counts the seat meters from it. Its billable actor reads of `users` and `identities` stay here until Machine
   Identities owns identities, so seats keep one count under one lock.

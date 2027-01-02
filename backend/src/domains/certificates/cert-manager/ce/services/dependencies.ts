@@ -27,3 +27,21 @@ export type TCertificateUsageStore = {
   getActiveCertificateOrgBreakdown(orgId?: string, options?: TReadOptions): Promise<TCertificateOrgUnitCount[]>;
   getPkiUsageByRootOrg(options?: TReadOptions): Promise<TPkiRootOrgUsage[]>;
 };
+
+export type TCertManagerInstanceCounts = {
+  certificateAuthorities: number;
+  certificates: number;
+  certificatePolicies: number;
+  certificateProfiles: number;
+  pkiApplications: number;
+  pkiSyncs: number;
+  pkiSyncBreakdown: Record<string, number>;
+  pkiDiscoveryConfigs: number;
+  pkiAlerts: number;
+  pkiEnrollmentMethods: number;
+  pkiEnrollmentMethodBreakdown: Record<string, number>;
+};
+
+export type TCertManagerInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TCertManagerInstanceCounts>;
+};

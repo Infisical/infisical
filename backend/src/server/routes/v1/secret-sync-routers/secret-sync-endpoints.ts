@@ -4,6 +4,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, SecretSyncs } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash, startsWithVowel } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -12,7 +13,6 @@ import { SecretSync, SecretSyncImportBehavior } from "@app/services/secret-sync/
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import { KeySchemaSchema } from "@app/services/secret-sync/secret-sync-schemas";
 import { TSecretSync, TSecretSyncInput } from "@app/services/secret-sync/secret-sync-types";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerSyncSecretsEndpoints = <T extends TSecretSync, I extends TSecretSyncInput>({
   server,
@@ -225,8 +225,8 @@ export const registerSyncSecretsEndpoints = <T extends TSecretSync, I extends TS
       )) as T;
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretSyncCreated,
+        .record({
+          event: TelemetryEventType.SecretSyncCreated,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
@@ -287,8 +287,8 @@ export const registerSyncSecretsEndpoints = <T extends TSecretSync, I extends TS
       )) as T;
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretSyncUpdated,
+        .record({
+          event: TelemetryEventType.SecretSyncUpdated,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
@@ -356,8 +356,8 @@ export const registerSyncSecretsEndpoints = <T extends TSecretSync, I extends TS
       )) as T;
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.SecretSyncDeleted,
+        .record({
+          event: TelemetryEventType.SecretSyncDeleted,
           organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {

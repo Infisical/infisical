@@ -4,10 +4,10 @@ import { WebhooksSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import {
   SUBSCRIBABLE_WEBHOOK_EVENTS,
   TSubscribableWebhookEvent,
@@ -107,8 +107,8 @@ export const registerWebhookRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.WebhookCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.WebhookCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -184,8 +184,8 @@ export const registerWebhookRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.WebhookUpdated,
+        .record({
+          event: TelemetryEventType.WebhookUpdated,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { webhookId: webhook.id, projectId: webhook.projectId }
@@ -236,8 +236,8 @@ export const registerWebhookRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.WebhookDeleted,
+        .record({
+          event: TelemetryEventType.WebhookDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: { webhookId: webhook.id, projectId: webhook.projectId }

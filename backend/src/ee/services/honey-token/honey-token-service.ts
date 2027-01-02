@@ -10,6 +10,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { THoneyTokenTriggeredEvent, TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -17,6 +18,7 @@ import { BadRequestError, NotFoundError, UnauthorizedError } from "@app/lib/erro
 import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { OrderByDirection } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
@@ -35,8 +37,6 @@ import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secre
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes, THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TWebhookDALFactory } from "@app/services/webhook/webhook-dal";
 import { fnTriggerWebhook } from "@app/services/webhook/webhook-fns";
@@ -137,7 +137,7 @@ export type THoneyTokenServiceFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue">;
   webhookDAL: Pick<TWebhookDALFactory, "findAllWebhooks" | "transaction" | "update" | "bulkUpdate">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
@@ -1159,8 +1159,8 @@ export const honeyTokenServiceFactory = ({
     });
 
     void telemetryService
-      .sendPostHogEvents({
-        event: PostHogEventTypes.HoneyTokenTriggered,
+      .record({
+        event: TelemetryEventType.HoneyTokenTriggered,
         distinctId: "anonymous-honey-token-trigger",
         anonymous: true,
         properties: {

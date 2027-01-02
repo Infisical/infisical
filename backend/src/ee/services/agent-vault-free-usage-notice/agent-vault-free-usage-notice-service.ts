@@ -4,18 +4,18 @@ import {
   TAgentVaultFreeUsageCrossing,
   TAgentVaultUsageService
 } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 type TAgentVaultFreeUsageNoticeServiceFactoryDep = {
   agentVaultUsageService: Pick<TAgentVaultUsageService, "completeNotice" | "releaseNotice">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById" | "findOrgMembersByRole">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export type TAgentVaultFreeUsageNoticeServiceFactory = ReturnType<typeof agentVaultFreeUsageNoticeServiceFactory>;
@@ -32,8 +32,8 @@ const NOTICE_EMAIL = {
 } as const;
 
 const NOTICE_EVENT = {
-  [AgentVaultFreeUsageThreshold.Warning]: PostHogEventTypes.AgentVaultFreeUsageWarningReached,
-  [AgentVaultFreeUsageThreshold.Limit]: PostHogEventTypes.AgentVaultFreeLimitReached
+  [AgentVaultFreeUsageThreshold.Warning]: TelemetryEventType.AgentVaultFreeUsageWarningReached,
+  [AgentVaultFreeUsageThreshold.Limit]: TelemetryEventType.AgentVaultFreeLimitReached
 } as const;
 
 // Tells a free-tier org's admins, and PostHog, when its Agent Vault count passes 75% or the limit. Best effort: a
@@ -105,7 +105,7 @@ export const agentVaultFreeUsageNoticeServiceFactory = ({
       crossings.map(async (crossing) => {
         try {
           await agentVaultUsageService.completeNotice(crossing);
-          await telemetryService.sendPostHogEvents({
+          await telemetryService.record({
             event: NOTICE_EVENT[crossing.threshold],
             distinctId: `agent-vault-org-${crossing.rootOrgId}`,
             organizationId: crossing.rootOrgId,

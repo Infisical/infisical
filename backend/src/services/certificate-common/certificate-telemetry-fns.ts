@@ -1,11 +1,11 @@
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export type TReportCertificateIssuedDTO = {
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   projectId: string;
   enrollmentType: string;
   operation: CertificateIssuanceOperation;
@@ -37,8 +37,8 @@ export const reportCertificateIssued = async ({
       return;
     }
 
-    await telemetryService.sendPostHogEvents({
-      event: PostHogEventTypes.IssueCert,
+    await telemetryService.record({
+      event: TelemetryEventType.IssueCert,
       distinctId: distinctId || `platform/${projectId}`,
       organizationId: resolvedOrgId,
       properties: {

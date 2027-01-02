@@ -137,7 +137,7 @@ const createHarness = (
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => ({ decryptor: () => Buffer.from("") })) },
     connectionAccessService: { revealStored: vi.fn(async (stored: object) => ({ ...stored, credentials: {} })) },
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
-    telemetryService: { sendPostHogEvents: vi.fn(async () => undefined) },
+    telemetryService: { record: vi.fn(async () => undefined) },
     licenseService: new FakeLicenseService(),
     eventEmitter,
     alertLifecycleService

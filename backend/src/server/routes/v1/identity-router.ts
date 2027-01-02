@@ -5,11 +5,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, IDENTITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 // The rest of /api/v1/identities is served by the Machine Identities domain (registerIdentityRouter there).
 export const registerIdentityRouter = async (server: FastifyZodProvider) => {
@@ -58,8 +58,8 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityDeleted,
+        .record({
+          event: TelemetryEventType.MachineIdentityDeleted,
           distinctId: getTelemetryDistinctId(req),
           organizationId: identity.orgId,
           properties: {

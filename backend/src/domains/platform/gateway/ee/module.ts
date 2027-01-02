@@ -32,6 +32,7 @@ import { GatewayTunnelClient } from "./clients/gateway-tunnel/client";
 import { HostValidationClient } from "./clients/host-validation/client";
 import { KubernetesTunnelClient } from "./clients/kubernetes-tunnel/client";
 import { RelayProbeClient } from "./clients/relay-probe/client";
+import { GatewayInstanceCountStore } from "./data-access/gateway-instance-count-store";
 import { GatewayLoadCache } from "./data-access/gateway-load-cache";
 import { PostgresGatewayLocks } from "./data-access/gateway-locks";
 import { GatewayPoolStore } from "./data-access/gateway-pool-store";
@@ -52,10 +53,17 @@ import { GatewayReadService } from "./services/gateway-read/service";
 import { GatewayRoutingService } from "./services/gateway-routing/service";
 import { GatewayService, TGatewayService } from "./services/gateways/service";
 import { GatewayUsageRegistry } from "./services/helpers/gateway-usage-registry";
+import {
+  GatewayInstanceCountService,
+  TGatewayInstanceCounts,
+  TGatewayInstanceCountService
+} from "./services/instance-count/service";
 import { KubernetesGatewayReviewService } from "./services/kubernetes-gateway-review/service";
 import { OrgGatewayCaService } from "./services/org-gateway-ca/service";
 import { RelayCaService } from "./services/relay-ca/service";
 import { RelayService, TRelayService } from "./services/relays/service";
+
+export type { TGatewayInstanceCounts, TGatewayInstanceCountService };
 
 export type TGatewayEeDeps = {
   db: TDbClient;
@@ -81,6 +89,8 @@ export type TGatewayEeDeps = {
 };
 
 export class GatewayEeModule {
+  readonly gatewayInstanceCountService: TGatewayInstanceCountService;
+
   readonly gatewayService: TGatewayService;
 
   readonly gatewayPoolService: TGatewayPoolService;
@@ -111,6 +121,7 @@ export class GatewayEeModule {
   constructor(private readonly deps: TGatewayEeDeps) {
     const connection = poolStoreConnection(deps.db);
     const gatewayStore = new GatewayStore(connection);
+    this.gatewayInstanceCountService = new GatewayInstanceCountService(new GatewayInstanceCountStore(connection));
     const gatewayPoolStore = new GatewayPoolStore(connection);
     const orgGatewayCaStore = new OrgGatewayCaStore(connection);
     const relayStore = new RelayStore(connection);

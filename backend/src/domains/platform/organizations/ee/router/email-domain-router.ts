@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EmailDomainsSchema } from "@app/db/schemas";
-import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { TelemetryEventType } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, EMAIL_DOMAINS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -64,7 +64,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.EmailDomainCreated,
+        event: TelemetryEventType.EmailDomainCreated,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
@@ -113,7 +113,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.EmailDomainVerified,
+        event: TelemetryEventType.EmailDomainVerified,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
@@ -192,7 +192,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: PostHogEventTypes.EmailDomainDeleted,
+        event: TelemetryEventType.EmailDomainDeleted,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });

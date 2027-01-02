@@ -1,11 +1,11 @@
 import type { FastifyRequest } from "fastify";
 
-import type { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
+import type { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
-export { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
+export { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 
 export type TTelemetryEntry = {
-  event: PostHogEventTypes;
+  event: TelemetryEventType;
   organizationId: string;
   properties: Record<string, unknown>;
   // Sends at most one event per key within the window, for events a page fires on every poll.

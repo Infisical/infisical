@@ -3,12 +3,12 @@ import net from "net";
 import { z } from "zod";
 
 import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { EventBusServiceEvents } from "@app/ee/services/event-bus/event-bus-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -61,7 +61,7 @@ export const reportPamSessionEnded = async ({
   };
   orgId: string;
   endReason: PamSessionEndReason;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
   userDAL: Pick<TUserDALFactory, "findById">;
 }) => {
   // Callers fire this without awaiting, so it must never reject: the actor lookup hits the DB and an
@@ -72,8 +72,8 @@ export const reportPamSessionEnded = async ({
       ? Math.max(0, (session.endedAt ?? new Date()).getTime() - session.startedAt.getTime())
       : undefined;
 
-    await telemetryService.sendPostHogEvents({
-      event: PostHogEventTypes.PamSessionEnded,
+    await telemetryService.record({
+      event: TelemetryEventType.PamSessionEnded,
       distinctId: await resolvePamSessionDistinctId({ session, userDAL }),
       organizationId: orgId,
       properties: {

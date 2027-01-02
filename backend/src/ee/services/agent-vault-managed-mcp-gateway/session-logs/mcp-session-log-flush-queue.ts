@@ -1,16 +1,16 @@
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TTelemetryService } from "@app/domains/platform/telemetry-core/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { DailyQuotaExceededError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { QueueName, TQueueServiceFactory } from "@app/queue";
 import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { ObjectStorageErrorReason } from "@app/services/object-storage/object-storage-types";
-import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { TAgentVaultLlmUsageDALFactory } from "../../agent-vault-llm-usage/agent-vault-llm-usage-dal";
 import {
@@ -95,7 +95,7 @@ type TManagedMcpSessionLogFlushQueueFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   objectStorage: Pick<TObjectStorageServiceFactory, "at">;
-  telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  telemetryService: Pick<TTelemetryService, "record">;
 };
 
 export const managedMcpSessionLogFlushQueueFactory = ({
@@ -266,8 +266,8 @@ export const managedMcpSessionLogFlushQueueFactory = ({
       if (await store.commit(target, batch.chunkId)) {
         // The event a proxy's upload link sends, so traffic dashboards count managed chunks with the rest.
         void telemetryService
-          .sendPostHogEvents({
-            event: PostHogEventTypes.AgentVaultSessionLogChunkAccepted,
+          .record({
+            event: TelemetryEventType.AgentVaultSessionLogChunkAccepted,
             distinctId: `agent-vault-proxy-${proxyId}`,
             organizationId: proxy.orgId,
             properties: {

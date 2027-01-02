@@ -13,11 +13,11 @@ import { PamProductRole } from "@app/ee/services/pam/pam-enums";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { sanitizeEmail } from "@app/lib/validator";
 import { inviteUserRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry, getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerInviteOrgRouter = async (
   server: FastifyZodProvider,
@@ -141,7 +141,7 @@ export const registerInviteOrgRouter = async (
                   }
                 });
                 emitAgentVaultTelemetry(server.services.telemetry, req, {
-                  event: PostHogEventTypes.AgentVaultProductMemberAdded,
+                  event: TelemetryEventType.AgentVaultProductMemberAdded,
                   properties: { memberType: AgentVaultMemberType.User, role: member.role }
                 });
               }
@@ -210,8 +210,8 @@ export const registerInviteOrgRouter = async (
                 metadata: { userId: membership.userId, role: membership.role }
               }
             });
-            void server.services.telemetry.sendPostHogEvents({
-              event: PostHogEventTypes.PamProductMemberAdded,
+            void server.services.telemetry.record({
+              event: TelemetryEventType.PamProductMemberAdded,
               distinctId: getTelemetryDistinctId(req),
               organizationId: req.actor.orgId,
               properties: { orgId: req.actor.orgId }
@@ -223,8 +223,8 @@ export const registerInviteOrgRouter = async (
         }
       }
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.UserOrgInvitation,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.UserOrgInvitation,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

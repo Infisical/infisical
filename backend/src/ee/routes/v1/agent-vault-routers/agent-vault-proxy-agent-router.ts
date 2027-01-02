@@ -33,6 +33,7 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import {
   AGENT_VAULT_ACCESS_TOKEN_HEADER,
   agentVaultBootstrapLimit,
@@ -43,7 +44,6 @@ import {
   agentVaultUsageLimit
 } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { AgentVaultHostPatternSchema } from "./agent-vault-schemas";
 
@@ -213,7 +213,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               reportId: req.body.reportId,
               brokered: req.body.brokered
             });
-          if (event) await server.services.telemetry.sendPostHogEvents(event);
+          if (event) await server.services.telemetry.record(event);
         })().catch(() => {});
       return res.status(204).send("");
     }
@@ -384,7 +384,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
         supportsResponseMasking: Boolean(req.body?.capabilities.includes(AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING))
       });
       const active = resolvedMcpSessionActiveEvent(resolved, req.actor.orgId);
-      if (active) void server.services.telemetry.sendPostHogEvents(active).catch(() => {});
+      if (active) void server.services.telemetry.record(active).catch(() => {});
       return resolved;
     }
   });
@@ -495,8 +495,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       });
 
       void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.AgentVaultSessionLogChunkAccepted,
+        .record({
+          event: TelemetryEventType.AgentVaultSessionLogChunkAccepted,
           distinctId: `agent-vault-proxy-${req.actor.id}`,
           organizationId: orgId,
           properties: {

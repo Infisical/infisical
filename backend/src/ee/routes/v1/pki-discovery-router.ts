@@ -14,12 +14,12 @@ import { DiscoveryTargetConfigInputSchema } from "@app/ee/services/pki-discovery
 import { PkiDiscoveryType, TPkiDiscoveryTargetConfig } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { openApiHidden, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const DiscoveryConnectionsSchema = z
   .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
@@ -127,8 +127,8 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiDiscoveryCreated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiDiscoveryCreated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -323,8 +323,8 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiDiscoveryUpdated,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiDiscoveryUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -374,8 +374,8 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiDiscoveryDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiDiscoveryDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {
@@ -427,8 +427,8 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.PkiDiscoveryScanTriggered,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.PkiDiscoveryScanTriggered,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
         properties: {

@@ -9,8 +9,8 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { AgentVaultSkillFilesResponseSchema } from "./agent-vault-schemas";
 
@@ -169,8 +169,8 @@ export const registerAgentVaultSessionTokenRouter = async (server: FastifyZodPro
         });
 
         void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.AgentVaultSkillsDelivered,
+          .record({
+            event: TelemetryEventType.AgentVaultSkillsDelivered,
             distinctId: `agent-vault-session-${session.id}`,
             organizationId: orgId,
             anonymous: true,
@@ -334,8 +334,8 @@ export const registerAgentVaultSessionTokenRouter = async (server: FastifyZodPro
         });
 
         void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.AgentVaultSessionRevoked,
+          .record({
+            event: TelemetryEventType.AgentVaultSessionRevoked,
             distinctId: `agent-vault-session-${session.id}`,
             organizationId: orgId,
             anonymous: true,

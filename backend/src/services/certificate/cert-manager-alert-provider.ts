@@ -17,6 +17,7 @@ import {
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { PkiAlertScope } from "@app/domains/platform/telemetry-core/ce/module";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
@@ -27,7 +28,6 @@ import {
   CertificateApplicationAlertEvent,
   CertificateManagerAlertEvent
 } from "@app/services/certificate/certificate-alert-events";
-import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import {
   assertCertManagerAdminAlertPermission,

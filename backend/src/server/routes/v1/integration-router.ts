@@ -1,22 +1,19 @@
 import { z } from "zod";
 
 import { IntegrationsSchema } from "@app/db/schemas";
+import { TIntegrationDeletedEvent, TIntegrationSyncedEvent } from "@app/domains/platform/telemetry-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, INTEGRATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash, shake } from "@app/lib/fn";
+import { TelemetryEventType } from "@app/lib/telemetry/telemetry-event-type";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { Integrations } from "@app/services/integration-auth/integration-list";
 import { NATIVE_INTEGRATION_DEPRECATION_MESSAGE } from "@app/services/integration/integration-deprecation-fns";
 import { IntegrationMetadataSchema } from "@app/services/integration/integration-schema";
-import {
-  PostHogEventTypes,
-  TIntegrationDeletedEvent,
-  TIntegrationSyncedEvent
-} from "@app/services/telemetry/telemetry-types";
 
 export const registerIntegrationRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -274,8 +271,8 @@ export const registerIntegrationRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IntegrationDeleted,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IntegrationDeleted,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {
@@ -347,8 +344,8 @@ export const registerIntegrationRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.IntegrationSynced,
+      await server.services.telemetry.record({
+        event: TelemetryEventType.IntegrationSynced,
         organizationId: req.actor.orgId,
         distinctId: getTelemetryDistinctId(req),
         properties: {

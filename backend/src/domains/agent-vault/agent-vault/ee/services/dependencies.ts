@@ -1,3 +1,5 @@
+import type { TReadOptions } from "@app/domains/lib/data-access";
+
 import { AgentVaultFreeUsageThreshold } from "../../ce/models/agent-vault-access-state";
 import { UsageMonth } from "../models/usage-month";
 
@@ -13,4 +15,18 @@ export type TAgentVaultFreeUsageCache = {
   markNoticeSent(rootOrgId: string, month: UsageMonth, threshold: AgentVaultFreeUsageThreshold): Promise<void>;
   releaseNotice(rootOrgId: string, month: UsageMonth, threshold: AgentVaultFreeUsageThreshold): Promise<void>;
   read(rootOrgId: string, at: Date): Promise<number>;
+};
+
+export type TAgentVaultInstanceCounts = {
+  agentVaultProxies: number;
+  activeAgentVaultProxies: number;
+  agentVaultMcpGateways: number;
+  activeAgentVaultMcpGateways: number;
+  enabledManagedAgentVaultMcpGateways: number;
+  agentVaultAccessBundles: number;
+  agentVaultServices: number;
+};
+
+export type TAgentVaultInstanceCountStore = {
+  getInstanceCounts(options?: TReadOptions): Promise<TAgentVaultInstanceCounts>;
 };
