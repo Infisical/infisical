@@ -59,7 +59,7 @@ func (h *IdentitiesHandler) Register(r *route.Router) {
 		Handler: h.list,
 	})
 	route.Register(r, route.Route[revokeSuperAdminReq, revokeSuperAdminRes]{
-		Method: http.MethodGet, Path: "/identity-management/identities/{identityId}/super-admin-access",
+		Method: http.MethodDelete, Path: "/identity-management/identities/{identityId}/super-admin-access",
 		OperationID: "revokeIdentitySuperAdminAccess", RateLimit: route.WriteLimit, Auth: adminConsoleAuth,
 		Handler: h.revokeSuperAdmin,
 	})

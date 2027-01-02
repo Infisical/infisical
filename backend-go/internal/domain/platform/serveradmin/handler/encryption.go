@@ -212,7 +212,7 @@ func (h *EncryptionHandler) Register(r *route.Router) {
 				return err
 			}
 			if !req.Body.Name.Set {
-				return errutil.Invalid("Required", "name")
+				return &errutil.ValidationError{Issues: []errutil.Issue{errutil.Required("string", "name")}}
 			}
 			return validateRotationName(req.Body.Name.Value, "name")
 		},
