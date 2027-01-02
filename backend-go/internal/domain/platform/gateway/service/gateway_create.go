@@ -25,11 +25,27 @@ func (s *GatewayService) Create(ctx context.Context, actor *auth.Identity, name 
 	if err := s.deps.Permission.Assert(ctx, actor, ActionCreateGateways, SubjectGateway); err != nil {
 		return nil, err
 	}
-	if authMethod.Method == resourceauthmodels.MethodKubernetes {
-		// Needs the cluster preflight and the attach service, which are not ported.
-		return nil, errutil.NotImplemented("Kubernetes auth for gateways and relays is not available on this server yet")
-	}
 	orgID := actor.OrgID.String()
+	bind := &resourceauth.BindInput{SetMethodInput: authMethod}
+	if authMethod.Method == resourceauthmodels.MethodKubernetes && authMethod.Kubernetes != nil {
+		config := authMethod.Kubernetes
+		// A gateway being created cannot be its own reviewer or sit in a review chain yet, so only
+		// the attach check runs.
+		if config.GatewayV2ID != "" || config.GatewayPoolID != "" {
+			attach := KubernetesProxy{GatewayID: config.GatewayV2ID, GatewayPoolID: config.GatewayPoolID, TokenReviewMode: string(config.TokenReviewMode)}
+			if err := s.deps.Attach.AssertKubernetesProxyAttachable(ctx, actor, attach, ""); err != nil {
+				return nil, err
+			}
+		}
+		if err := s.deps.Kubernetes.PreflightKubernetes(ctx, orgID, &config.KubernetesDestinationInput, s.deps.Review.ProxyResolver()); err != nil {
+			return nil, err
+		}
+		secrets, err := s.deps.Kubernetes.EncryptKubernetesSecrets(ctx, orgID, config.CaCertificate, config.TokenReviewerJwt)
+		if err != nil {
+			return nil, err
+		}
+		bind.KubernetesSecrets = secrets
+	}
 	limits := s.deps.License.ResourceLimits(ctx, orgID)
 	gateway, err := models.NewGateway(models.NewGatewayInput{OrgID: orgID, Name: name}, time.Now())
 	if err != nil {
@@ -57,7 +73,7 @@ func (s *GatewayService) Create(ctx context.Context, actor *auth.Identity, name 
 			return err
 		}
 		gateway = inserted
-		return s.deps.AuthBinder(tx).Bind(ctx, resource, &resourceauth.BindInput{SetMethodInput: authMethod})
+		return s.deps.AuthBinder(tx).Bind(ctx, resource, bind)
 	})
 	if err != nil {
 		return nil, err

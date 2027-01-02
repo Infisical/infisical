@@ -95,14 +95,20 @@ func init() {
 				IsCloud:         cfg.IsCloud,
 			})
 			Provide(w, GatewayConnectionServiceName, connections)
-			Provide(w, GatewayRoutingServiceName, gatewayservice.NewRoutingService(ctx, w.Logger, &gatewayservice.RoutingDeps{
+			routing := gatewayservice.NewRoutingService(ctx, w.Logger, &gatewayservice.RoutingDeps{
 				Pools: gatewaystore.NewPostgresPools(conn), Load: loadCache,
-			}))
-			Provide(w, GatewayAttachServiceName, gatewayservice.NewAttachService(ctx, w.Logger, &gatewayservice.AttachDeps{
+			})
+			attach := gatewayservice.NewAttachService(ctx, w.Logger, &gatewayservice.AttachDeps{
 				Gateways: gatewaystore.NewPostgresGateways(conn), Pools: gatewaystore.NewPostgresPools(conn),
 				Permission: gatewayPermission{w.Services.Platform.Permission}, License: gatewayLicense{w},
 				Settings: gatewayOrgSettings{db: w.Infra.DB},
-			}))
+			})
+			review := gatewayservice.NewKubernetesReviewService(ctx, w.Logger, &gatewayservice.KubernetesReviewDeps{
+				Gateways: gatewaystore.NewPostgresGateways(conn), Pools: gatewaystore.NewPostgresPools(conn),
+				Routing: routing, Connections: connections, Tunnels: tunnels, Proxies: gatewayResourceAuth{w},
+			})
+			Provide(w, GatewayRoutingServiceName, routing)
+			Provide(w, GatewayAttachServiceName, attach)
 			Provide(w, GatewayTunnelClientName, tunnels)
 
 			gatewayService := gatewayservice.NewGatewayService(ctx, w.Logger, &gatewayservice.GatewayDeps{
@@ -127,6 +133,9 @@ func init() {
 				Probe:       tunnels,
 				OrgCiphers:  gatewayOrgCiphers{w},
 				IsCloud:     cfg.IsCloud,
+				Kubernetes:  gatewayResourceAuth{w},
+				Review:      review,
+				Attach:      attach,
 			})
 			gatewaysV2 = gatewayhandler.NewGatewayV2Handler(gatewayService, gatewayCLIReleases{w}, w.Services.Platform.AuditLog)
 
@@ -142,6 +151,8 @@ func init() {
 				Tokens:        resourceAuth,
 				AuthMethods:   resourceAuth,
 				AuthMethodsTx: func(tx *pgtx.Tx) gatewayservice.AuthMethodsTx { return resourceAuth.service().Within(tx) },
+				Review:        review,
+				Attach:        attach,
 			})
 			gatewaysV3 = gatewayhandler.NewGatewayV3Handler(gatewayService, loginService, gatewayCLIReleases{w},
 				w.Services.Platform.AuditLog, gatewayLoginAudit{w})
@@ -293,6 +304,22 @@ func (a gatewayResourceAuth) VerifyAws(ctx context.Context, target resourceauths
 
 func (a gatewayResourceAuth) VerifyGcp(ctx context.Context, target resourceauthservice.LoginTarget, jwt string) (*resourceauthservice.GcpLogin, error) {
 	return a.service().VerifyGcp(ctx, target, jwt)
+}
+
+func (a gatewayResourceAuth) VerifyKubernetes(ctx context.Context, target resourceauthservice.LoginTarget, jwt string, proxyResolver resourceauthservice.KubernetesProxyResolver) (*resourceauthservice.KubernetesLogin, error) {
+	return a.service().VerifyKubernetes(ctx, target, jwt, proxyResolver)
+}
+
+func (a gatewayResourceAuth) FindKubernetesProxyOf(ctx context.Context, resource resourceauthmodels.ResourceRef) (*resourceauthservice.KubernetesProxy, error) {
+	return a.service().FindKubernetesProxyOf(ctx, resource)
+}
+
+func (a gatewayResourceAuth) PreflightKubernetes(ctx context.Context, orgID string, config *resourceauthservice.KubernetesDestinationInput, proxyResolver resourceauthservice.KubernetesProxyResolver) error {
+	return a.service().PreflightKubernetes(ctx, orgID, config, proxyResolver)
+}
+
+func (a gatewayResourceAuth) EncryptKubernetesSecrets(ctx context.Context, orgID string, caCertificate, tokenReviewerJwt *string) (resourceauthservice.EncryptedKubernetesSecrets, error) {
+	return a.service().EncryptKubernetesSecrets(ctx, orgID, caCertificate, tokenReviewerJwt)
 }
 
 func (a gatewayResourceAuth) VerifyEnrollmentToken(ctx context.Context, token string, expected resourceauthmodels.ResourceType) (*resourceauthservice.VerifiedEnrollmentToken, error) {

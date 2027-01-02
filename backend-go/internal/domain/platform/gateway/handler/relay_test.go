@@ -111,6 +111,7 @@ func buildRelays(t *testing.T) *relayHarness {
 		Gateways: loginStores.Gateways, Relays: loginStores.Relays, Permission: permission,
 		Verifier: resourceAuth, Tokens: resourceAuth, AuthMethods: resourceAuth,
 		AuthMethodsTx: func(*pgtx.Tx) service.AuthMethodsTx { return resourceAuth },
+		Review:        openReview{}, Attach: openReview{},
 	})
 	relays := handler.NewRelayHandler(svc, login, h.audit, h.logins, relayAuthSecret)
 	router := h.router(logger)

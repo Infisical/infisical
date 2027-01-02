@@ -35,6 +35,13 @@ type GatewayAuthMethods interface {
 	Find(ctx context.Context, gateway *models.Gateway, from pgtx.ReadFrom) (*AuthMethod, error)
 }
 
+// KubernetesAuthSetup is the part of Resource Auth a new gateway's Kubernetes auth goes through
+// before the insert transaction: KMS and the cluster are never called inside it.
+type KubernetesAuthSetup interface {
+	PreflightKubernetes(ctx context.Context, orgID string, config *resourceauth.KubernetesDestinationInput, proxyResolver resourceauth.KubernetesProxyResolver) error
+	EncryptKubernetesSecrets(ctx context.Context, orgID string, caCertificate, tokenReviewerJwt *string) (resourceauth.EncryptedKubernetesSecrets, error)
+}
+
 // GatewayAuthBinder binds a new gateway's auth method in the transaction that inserts the gateway.
 type GatewayAuthBinder interface {
 	Bind(ctx context.Context, resource resourceauthmodels.ResourceRef, authMethod *resourceauth.BindInput) error
@@ -69,6 +76,9 @@ type GatewayDeps struct {
 	Probe       GatewayProbe
 	OrgCiphers  OrgCiphers
 	IsCloud     bool
+	Kubernetes  KubernetesAuthSetup
+	Review      KubernetesGatewayReview
+	Attach      KubernetesProxyAttach
 }
 
 // GatewayService manages an org's gateways. Spec: ee/services/gateways/service.ts.

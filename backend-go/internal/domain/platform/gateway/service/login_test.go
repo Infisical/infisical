@@ -11,8 +11,11 @@ import (
 	"github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewaytest "github.com/infisical/api/internal/domain/platform/gateway/testing"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
+	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -28,6 +31,53 @@ type fakeResourceAuth struct {
 	setTo        *resourceauth.SetMethodParams
 	issuedFor    int
 	verifiedWith resourceauth.LoginTarget
+	kubeProxy    *resourceauth.KubernetesProxy
+	resolver     resourceauth.KubernetesProxyResolver
+}
+
+func (f *fakeResourceAuth) VerifyKubernetes(_ context.Context, target resourceauth.LoginTarget, _ string, resolver resourceauth.KubernetesProxyResolver) (*resourceauth.KubernetesLogin, error) {
+	f.verifiedWith, f.resolver = target, resolver
+	if f.refusal != nil {
+		return nil, f.refusal
+	}
+	return &resourceauth.KubernetesLogin{ConfigID: "config", Namespace: "infisical", ServiceAccountName: "gateway"}, nil
+}
+
+func (f *fakeResourceAuth) FindKubernetesProxyOf(context.Context, resourceauthmodels.ResourceRef) (*resourceauth.KubernetesProxy, error) {
+	return f.kubeProxy, nil
+}
+
+// fakeReview refuses cycleErr and records each proxy it was asked about.
+type fakeReview struct {
+	cycleErr error
+	checked  []KubernetesProxyChoice
+}
+
+func (r *fakeReview) ProxyResolver() resourceauth.KubernetesProxyResolver {
+	return func(context.Context, resourceauth.KubernetesProxyRequest) (kubernetes.Target, error) {
+		return kubernetes.Target{Name: "reviewer"}, nil
+	}
+}
+
+func (r *fakeReview) AssertNoProxyCycle(_ context.Context, _ string, proxy KubernetesProxyChoice) error {
+	r.checked = append(r.checked, proxy)
+	return r.cycleErr
+}
+
+type attachCall struct {
+	proxy    KubernetesProxy
+	previous string
+}
+
+// fakeAttach refuses err and records each attach check.
+type fakeAttach struct {
+	err   error
+	calls []attachCall
+}
+
+func (a *fakeAttach) AssertKubernetesProxyAttachable(_ context.Context, _ *auth.Identity, proxy KubernetesProxy, previous string) error {
+	a.calls = append(a.calls, attachCall{proxy: proxy, previous: previous})
+	return a.err
 }
 
 func (f *fakeResourceAuth) VerifyAws(_ context.Context, target resourceauth.LoginTarget, _ awssts.SignedRequest) (*resourceauth.AwsLogin, error) {
@@ -85,17 +135,22 @@ func (f *fakeResourceAuth) DropPendingTokens(_ context.Context, resource resourc
 }
 
 type loginHarness struct {
-	fake  *gatewaytest.Fake
-	orgID string
-	auth  *fakeResourceAuth
-	deps  *LoginDeps
-	svc   *LoginService
+	fake   *gatewaytest.Fake
+	orgID  string
+	auth   *fakeResourceAuth
+	review *fakeReview
+	attach *fakeAttach
+	deps   *LoginDeps
+	svc    *LoginService
 }
 
 func newLoginHarness(t *testing.T) *loginHarness {
 	t.Helper()
 	fake := gatewaytest.NewFake()
-	h := &loginHarness{fake: fake, orgID: fake.AddOrg("acme", ""), auth: &fakeResourceAuth{method: resourceauthmodels.MethodToken}}
+	h := &loginHarness{
+		fake: fake, orgID: fake.AddOrg("acme", ""), auth: &fakeResourceAuth{method: resourceauthmodels.MethodToken},
+		review: &fakeReview{}, attach: &fakeAttach{},
+	}
 	stores := LoginStores{Gateways: fake.Gateways(), Relays: fake.Relays()}
 	h.deps = &LoginDeps{
 		Tx:            pgtx.NewInMemoryRunner(stores, fake.Snapshot),
@@ -106,6 +161,8 @@ func newLoginHarness(t *testing.T) *loginHarness {
 		Tokens:        h.auth,
 		AuthMethods:   h.auth,
 		AuthMethodsTx: func(*pgtx.Tx) AuthMethodsTx { return h.auth },
+		Review:        h.review,
+		Attach:        h.attach,
 	}
 	h.svc = NewLoginService(t.Context(), testLogger(), h.deps)
 	return h
@@ -340,5 +397,119 @@ func TestLogin_SetAuthMethodRefusesALegacyIdentityGateway(t *testing.T) {
 	assertRefused(t, err, 400, "BadRequest", "This gateway is using legacy machine identity auth. Create a new gateway with the desired auth method instead of migrating this one.")
 	if h.auth.setTo != nil {
 		t.Fatal("the auth method was changed")
+	}
+}
+
+func TestLogin_KubernetesVerifiesThroughTheGatewayResolver(t *testing.T) {
+	h := newLoginHarness(t)
+	gateway := h.connectedGateway(t, nil)
+
+	result, err := h.svc.LoginWithKubernetes(t.Context(), gatewayRef(gateway.ID()), "jwt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AccessToken != "access-token" || result.Namespace != "infisical" || result.ServiceAccountName != "gateway" {
+		t.Fatalf("result = %+v", result)
+	}
+	if h.auth.resolver == nil {
+		t.Fatal("Kubernetes login must be given the gateway proxy resolver")
+	}
+	if after := h.reload(t, gateway.ID()); after.TokenVersion != gateway.TokenVersion()+1 {
+		t.Fatalf("token version = %d", after.TokenVersion)
+	}
+}
+
+func TestLogin_KubernetesRefusalLeavesTheVersion(t *testing.T) {
+	h := newLoginHarness(t)
+	gateway := h.connectedGateway(t, nil)
+	h.auth.refusal = errutil.Unauthorized("refused")
+
+	if _, err := h.svc.LoginWithKubernetes(t.Context(), gatewayRef(gateway.ID()), "jwt"); err == nil {
+		t.Fatal("login succeeded")
+	}
+	if after := h.reload(t, gateway.ID()); after.TokenVersion != gateway.TokenVersion() {
+		t.Fatal("a refused login bumped the token version")
+	}
+}
+
+func kubernetesMethod(gatewayID, poolID string, mode resourceauthmodels.KubernetesTokenReviewMode) resourceauth.SetMethodInput {
+	return resourceauth.SetMethodInput{Method: resourceauthmodels.MethodKubernetes, Kubernetes: &resourceauth.KubernetesInput{
+		KubernetesDestinationInput: resourceauth.KubernetesDestinationInput{GatewayV2ID: gatewayID, GatewayPoolID: poolID, TokenReviewMode: mode},
+	}}
+}
+
+func TestLogin_SetKubernetesAuthMethod(t *testing.T) {
+	h := newLoginHarness(t)
+	gateway := h.connectedGateway(t, nil)
+	h.auth.kubeProxy = &resourceauth.KubernetesProxy{GatewayV2ID: "old-reviewer", TokenReviewMode: resourceauthmodels.TokenReviewModeAPI}
+
+	_, err := h.svc.SetAuthMethod(t.Context(), actorIn(h.orgID), gatewayRef(gateway.ID()), kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeAPI))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.review.checked) != 1 || h.review.checked[0].GatewayV2ID != "reviewer" {
+		t.Fatalf("cycle checks = %+v", h.review.checked)
+	}
+	if len(h.attach.calls) != 1 || h.attach.calls[0].previous != "old-reviewer" || h.attach.calls[0].proxy.GatewayID != "reviewer" {
+		t.Fatalf("attach checks = %+v", h.attach.calls)
+	}
+	if h.auth.setTo == nil || h.auth.setTo.ProxyResolver == nil {
+		t.Fatalf("set with %+v", h.auth.setTo)
+	}
+}
+
+func TestLogin_SetKubernetesAuthMethodDropsAGatewayReviewerAsPreviousBinding(t *testing.T) {
+	h := newLoginHarness(t)
+	gateway := h.connectedGateway(t, nil)
+	h.auth.kubeProxy = &resourceauth.KubernetesProxy{GatewayV2ID: "old-reviewer", TokenReviewMode: resourceauthmodels.TokenReviewModeGateway}
+
+	if _, err := h.svc.SetAuthMethod(t.Context(), actorIn(h.orgID), gatewayRef(gateway.ID()), kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeAPI)); err != nil {
+		t.Fatal(err)
+	}
+	if h.attach.calls[0].previous != "" {
+		t.Fatalf("a gateway-review reviewer was kept as a previous binding: %+v", h.attach.calls)
+	}
+}
+
+func TestLogin_SetKubernetesAuthMethodRefusals(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(h *loginHarness)
+		message string
+	}{
+		{"review cycle", func(h *loginHarness) { h.review.cycleErr = errutil.BadRequest("cycle") }, "cycle"},
+		{"attach refused", func(h *loginHarness) { h.attach.err = errutil.Forbidden("attach denied") }, "attach denied"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newLoginHarness(t)
+			gateway := h.connectedGateway(t, nil)
+			tc.arrange(h)
+			_, err := h.svc.SetAuthMethod(t.Context(), actorIn(h.orgID), gatewayRef(gateway.ID()), kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeAPI))
+			if err == nil || err.Error() != tc.message {
+				t.Fatalf("err = %v, want %q", err, tc.message)
+			}
+			if h.auth.setTo != nil {
+				t.Fatal("the auth method was changed")
+			}
+		})
+	}
+}
+
+func TestLogin_SetKubernetesAuthMethodOnARelaySkipsTheCycleCheck(t *testing.T) {
+	h := newLoginHarness(t)
+	relay, err := models.NewRelay(models.NewRelayInput{OrgID: &h.orgID, Name: "relay", Host: "relay.example.com"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.fake.Relays().Insert(t.Context(), relay); err != nil {
+		t.Fatal(err)
+	}
+	ref := resourceauthmodels.ResourceRef{Type: resourceauthmodels.ResourceRelay, ID: relay.ID()}
+	if _, err := h.svc.SetAuthMethod(t.Context(), actorIn(h.orgID), ref, kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeAPI)); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.review.checked) != 0 || len(h.attach.calls) != 1 {
+		t.Fatalf("checked %+v, attached %+v", h.review.checked, h.attach.calls)
 	}
 }

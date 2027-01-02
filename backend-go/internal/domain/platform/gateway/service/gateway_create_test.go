@@ -7,6 +7,7 @@ import (
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
+	"github.com/infisical/api/internal/platform/errutil"
 )
 
 var tokenMethod = resourceauth.SetMethodInput{Method: resourceauthmodels.MethodToken}
@@ -63,9 +64,16 @@ func TestGatewayCreate_Rejections(t *testing.T) {
 			method:  tokenMethod, gwName: "gw-new", message: "bind refused",
 		},
 		{
-			name: "kubernetes auth is not ported", arrange: func(*gatewayHarness) {},
-			method: resourceauth.SetMethodInput{Method: resourceauthmodels.MethodKubernetes}, gwName: "gw-new",
-			message: "Kubernetes auth for gateways and relays is not available on this server yet",
+			name:    "kubernetes reviewer not attachable",
+			arrange: func(h *gatewayHarness) { h.deps.Attach = &fakeAttach{err: errutil.Forbidden("attach denied")} },
+			method:  kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeAPI), gwName: "gw-new", message: "attach denied",
+		},
+		{
+			name: "kubernetes cluster preflight fails",
+			arrange: func(h *gatewayHarness) {
+				h.deps.Kubernetes = &fakeKubernetesSetup{preflightErr: errutil.BadRequest("cluster unreachable")}
+			},
+			method: kubernetesMethod("", "", resourceauthmodels.TokenReviewModeAPI), gwName: "gw-new", message: "cluster unreachable",
 		},
 	}
 	for _, tc := range cases {
@@ -89,5 +97,26 @@ func TestGatewayCreate_Rejections(t *testing.T) {
 				t.Fatalf("bound %+v for a refused create", h.binder.bound)
 			}
 		})
+	}
+}
+
+func TestGatewayCreate_KubernetesPreflightsBeforeTheInsert(t *testing.T) {
+	h := newGatewayHarness(t)
+	actor := actorIn(h.orgID)
+	actor.RootOrgID = actor.OrgID
+	setup := h.deps.Kubernetes.(*fakeKubernetesSetup)
+	attach := h.deps.Attach.(*fakeAttach)
+
+	if _, err := h.svc.Create(t.Context(), actor, "gw-direct", kubernetesMethod("", "", resourceauthmodels.TokenReviewModeAPI)); err != nil {
+		t.Fatal(err)
+	}
+	if len(attach.calls) != 0 || len(setup.preflighted) != 1 {
+		t.Fatalf("a direct cluster ran attach %+v, preflight %d", attach.calls, len(setup.preflighted))
+	}
+	if _, err := h.svc.Create(t.Context(), actor, "gw-reviewed", kubernetesMethod("reviewer", "", resourceauthmodels.TokenReviewModeGateway)); err != nil {
+		t.Fatal(err)
+	}
+	if len(attach.calls) != 1 || attach.calls[0].proxy.TokenReviewMode != "gateway" || len(h.binder.bound) != 2 {
+		t.Fatalf("attach %+v, bound %+v", attach.calls, h.binder.bound)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaytest "github.com/infisical/api/internal/domain/platform/gateway/testing"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
+	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	audit "github.com/infisical/api/internal/platform/audit"
@@ -45,6 +46,42 @@ func (s *stubResourceAuth) VerifyGcp(context.Context, resourceauth.LoginTarget, 
 		return nil, s.refusal
 	}
 	return &resourceauth.GcpLogin{ConfigID: "gcp-config", ServiceAccountEmail: "gw@p.iam.gserviceaccount.com"}, nil
+}
+
+func (s *stubResourceAuth) VerifyKubernetes(context.Context, resourceauth.LoginTarget, string, resourceauth.KubernetesProxyResolver) (*resourceauth.KubernetesLogin, error) {
+	if s.refusal != nil {
+		return nil, s.refusal
+	}
+	return &resourceauth.KubernetesLogin{ConfigID: "config", Namespace: "infisical", ServiceAccountName: "gateway"}, nil
+}
+
+func (s *stubResourceAuth) FindKubernetesProxyOf(context.Context, resourceauthmodels.ResourceRef) (*resourceauth.KubernetesProxy, error) {
+	return nil, nil
+}
+
+// openReview finds no review cycle and lets every reviewer attach.
+type openReview struct{}
+
+func (openReview) ProxyResolver() resourceauth.KubernetesProxyResolver {
+	return func(context.Context, resourceauth.KubernetesProxyRequest) (kubernetes.Target, error) {
+		return kubernetes.Target{}, nil
+	}
+}
+
+func (openReview) AssertNoProxyCycle(context.Context, string, service.KubernetesProxyChoice) error {
+	return nil
+}
+
+func (openReview) AssertKubernetesProxyAttachable(context.Context, *auth.Identity, service.KubernetesProxy, string) error {
+	return nil
+}
+
+func (openReview) PreflightKubernetes(context.Context, string, *resourceauth.KubernetesDestinationInput, resourceauth.KubernetesProxyResolver) error {
+	return nil
+}
+
+func (openReview) EncryptKubernetesSecrets(context.Context, string, *string, *string) (resourceauth.EncryptedKubernetesSecrets, error) {
+	return resourceauth.EncryptedKubernetesSecrets{}, nil
 }
 
 func (s *stubResourceAuth) VerifyEnrollmentToken(context.Context, string, resourceauthmodels.ResourceType) (*resourceauth.VerifiedEnrollmentToken, error) {
@@ -114,6 +151,7 @@ func buildGatewaysV3(t *testing.T) *gatewayV3Harness {
 		AuthBinder: func(*pgtx.Tx) service.GatewayAuthBinder { return boundAuthMethod{} },
 		Gateways:   h.fake.Gateways(), Usage: &gatewayUsage{}, Permission: permission,
 		Reviewers: noReviewers{}, AuthMethods: tokenAuthMethod{}, Load: recordedLoad{},
+		Kubernetes: openReview{}, Review: openReview{}, Attach: openReview{},
 	})
 	stores := service.LoginStores{Gateways: h.fake.Gateways(), Relays: h.fake.Relays()}
 	login := service.NewLoginService(t.Context(), logger, &service.LoginDeps{
@@ -121,6 +159,7 @@ func buildGatewaysV3(t *testing.T) *gatewayV3Harness {
 		Gateways: stores.Gateways, Relays: stores.Relays, Permission: permission,
 		Verifier: h.resourceAuth, Tokens: h.resourceAuth, AuthMethods: h.resourceAuth,
 		AuthMethodsTx: func(*pgtx.Tx) service.AuthMethodsTx { return h.resourceAuth },
+		Review:        openReview{}, Attach: openReview{},
 	})
 	releases := fixedReleases{{Version: "9.0.0", PublishedAt: time.Now()}}
 	h.router(logger).Route("/api/v3/gateways", handler.NewGatewayV3Handler(svc, login, releases, h.audit, h.logins).Register)
@@ -373,7 +412,7 @@ func TestGatewayV3_LoginRefusals(t *testing.T) {
 		{"aws with a GET", `{"method":"aws","gatewayId":"` + id + `","iamHttpRequestMethod":"GET","iamRequestBody":"","iamRequestHeaders":""}`, 422},
 		{"gcp without a jwt", `{"method":"gcp","gatewayId":"` + id + `"}`, 422},
 		{"token without a token", `{"method":"token"}`, 422},
-		{"kubernetes is not ported", `{"method":"kubernetes","gatewayId":"` + id + `","jwt":"j"}`, 501},
+		{"kubernetes without a jwt", `{"method":"kubernetes","gatewayId":"` + id + `"}`, 422},
 		{"unknown gateway", `{"method":"gcp","gatewayId":"7c9e6679-7425-40de-944b-e07fc1f90ae7","jwt":"j"}`, 401},
 	}
 	for _, tc := range cases {
@@ -420,5 +459,53 @@ func TestGatewayV3Create_AuditsTheGatewayAndItsAuthMethod(t *testing.T) {
 	}
 	if status, _, _ := h.do(t, http.MethodPost, "/api/v3/gateways", `{"name":"gw-new","authMethod":{"method":"token"}}`); status != 400 {
 		t.Fatalf("duplicate name = %d", status)
+	}
+}
+
+func TestGatewayV3Create_KubernetesAuthMethodSchema(t *testing.T) {
+	h := buildGatewaysV3(t)
+	gatewayID := "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	cases := []struct {
+		name, authMethod string
+		messages         []string
+	}{
+		{"no namespaces or names", `{"method":"kubernetes","kubernetesHost":"https://k8s.example.com"}`,
+			[]string{"At least one of allowedNamespaces or allowedNames must be set"}},
+		{"api mode without a host", `{"method":"kubernetes","allowedNamespaces":"default"}`,
+			[]string{"A Kubernetes host is required unless the review mode is Gateway as Reviewer"}},
+		{"gateway mode with a pool and a host", `{"method":"kubernetes","tokenReviewMode":"gateway","gatewayPoolId":"` + gatewayID + `","kubernetesHost":"https://k8s.example.com","allowedNames":"gw"}`,
+			[]string{
+				"Gateway review mode requires a specific gateway to perform the review",
+				"A gateway pool cannot perform the review, because its membership can change after this is saved. Select a specific gateway.",
+				"A Kubernetes host does not apply when the gateway performs the review. Remove it.",
+			}},
+		{"both a gateway and a pool", `{"method":"kubernetes","gatewayId":"` + gatewayID + `","gatewayPoolId":"` + gatewayID + `","kubernetesHost":"https://k8s.example.com","allowedNames":"gw"}`,
+			[]string{"Select either a gateway or a gateway pool to review tokens, not both"}},
+		{"a host over http", `{"method":"kubernetes","kubernetesHost":"http://k8s.example.com","allowedNames":"gw"}`,
+			[]string{"Kubernetes host must use https"}},
+		{"a bad gateway id", `{"method":"kubernetes","gatewayId":"nope","kubernetesHost":"https://k8s.example.com","allowedNames":"gw"}`,
+			[]string{"Invalid uuid"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body, _ := h.do(t, http.MethodPost, "/api/v3/gateways", `{"name":"gw-k8s","authMethod":`+tc.authMethod+`}`)
+			if status != 422 {
+				t.Fatalf("status = %d %v", status, body)
+			}
+			issues, _ := body["message"].([]any)
+			if len(issues) != len(tc.messages) {
+				t.Fatalf("issues = %v, want %v", issues, tc.messages)
+			}
+			for i, issue := range issues {
+				if got := issue.(map[string]any)["message"]; got != tc.messages[i] {
+					t.Fatalf("issue %d = %v, want %q", i, got, tc.messages[i])
+				}
+			}
+		})
+	}
+
+	status, body, _ := h.do(t, http.MethodPost, "/api/v3/gateways", `{"name":"gw-k8s","authMethod":{"method":"kubernetes","kubernetesHost":"k8s.example.com:6443","allowedNamespaces":"default"}}`)
+	if status != 200 {
+		t.Fatalf("a valid Kubernetes create = %d %v", status, body)
 	}
 }

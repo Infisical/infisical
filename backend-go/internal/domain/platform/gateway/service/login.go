@@ -19,6 +19,7 @@ import (
 type CredentialVerifier interface {
 	VerifyAws(ctx context.Context, target resourceauth.LoginTarget, request awssts.SignedRequest) (*resourceauth.AwsLogin, error)
 	VerifyGcp(ctx context.Context, target resourceauth.LoginTarget, jwt string) (*resourceauth.GcpLogin, error)
+	VerifyKubernetes(ctx context.Context, target resourceauth.LoginTarget, jwt string, proxyResolver resourceauth.KubernetesProxyResolver) (*resourceauth.KubernetesLogin, error)
 	VerifyEnrollmentToken(ctx context.Context, token string, expected resourceauthmodels.ResourceType) (*resourceauth.VerifiedEnrollmentToken, error)
 }
 
@@ -33,6 +34,18 @@ type AuthMethods interface {
 	// FindMethod returns "" when nothing is configured.
 	FindMethod(ctx context.Context, resource resourceauthmodels.ResourceRef) (resourceauthmodels.MethodType, error)
 	SetMethod(ctx context.Context, in *resourceauth.SetMethodParams) (*resourceauth.AuthMethodView, error)
+	FindKubernetesProxyOf(ctx context.Context, resource resourceauthmodels.ResourceRef) (*resourceauth.KubernetesProxy, error)
+}
+
+// KubernetesGatewayReview routes Kubernetes TokenReviews through a gateway and refuses review cycles.
+type KubernetesGatewayReview interface {
+	ProxyResolver() resourceauth.KubernetesProxyResolver
+	AssertNoProxyCycle(ctx context.Context, gatewayID string, proxy KubernetesProxyChoice) error
+}
+
+// KubernetesProxyAttach checks the caller may attach the gateway or pool a review goes through.
+type KubernetesProxyAttach interface {
+	AssertKubernetesProxyAttachable(ctx context.Context, actor *auth.Identity, proxy KubernetesProxy, previousGatewayID string) error
 }
 
 // AuthMethodsTx is Resource Auth joined to the owner's transaction.
@@ -56,6 +69,8 @@ type LoginDeps struct {
 	Tokens        TokenIssuer
 	AuthMethods   AuthMethods
 	AuthMethodsTx func(tx *pgtx.Tx) AuthMethodsTx
+	Review        KubernetesGatewayReview
+	Attach        KubernetesProxyAttach
 }
 
 // LoginService signs gateways and relays in and manages how they do so (gateway-login/service.ts).
@@ -233,9 +248,25 @@ func (s *LoginService) LoginWithGcp(ctx context.Context, resource resourceauthmo
 	return &GcpLoginResult{LoginResult: *issued, GcpLogin: *verified}, nil
 }
 
-// LoginWithKubernetes needs the gateway attach service to reach a cluster through a gateway.
-func (s *LoginService) LoginWithKubernetes(context.Context, resourceauthmodels.ResourceRef, string) (*LoginResult, error) {
-	return nil, errutil.NotImplemented("Kubernetes login for gateways and relays is not available on this server yet")
+type KubernetesLoginResult struct {
+	LoginResult
+	resourceauth.KubernetesLogin
+}
+
+func (s *LoginService) LoginWithKubernetes(ctx context.Context, resource resourceauthmodels.ResourceRef, jwt string) (*KubernetesLoginResult, error) {
+	target, err := s.loadForLogin(ctx, resource)
+	if err != nil {
+		return nil, err
+	}
+	verified, err := s.deps.Verifier.VerifyKubernetes(ctx, target, jwt, s.deps.Review.ProxyResolver())
+	if err != nil {
+		return nil, err
+	}
+	issued, err := s.issue(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	return &KubernetesLoginResult{LoginResult: *issued, KubernetesLogin: *verified}, nil
 }
 
 // LoginWithToken consumes the enrollment token in the same transaction as the version bump, so
@@ -376,12 +407,32 @@ func (s *LoginService) SetAuthMethod(ctx context.Context, actor *auth.Identity, 
 		label := strings.ToLower(resource.Type.Label())
 		return nil, errutil.BadRequest("This %s is using legacy machine identity auth. Create a new %s with the desired auth method instead of migrating this one.", label, label)
 	}
-	if authMethod.Method == resourceauthmodels.MethodKubernetes {
-		// Needs the proxy cycle check and the attach service, which are not ported.
-		return nil, errutil.NotImplemented("Kubernetes auth for gateways and relays is not available on this server yet")
+	if authMethod.Method == resourceauthmodels.MethodKubernetes && authMethod.Kubernetes != nil {
+		config := authMethod.Kubernetes
+		proxy := KubernetesProxyChoice{GatewayV2ID: config.GatewayV2ID, GatewayPoolID: config.GatewayPoolID}
+		if resource.Type == resourceauthmodels.ResourceGateway {
+			if err := s.deps.Review.AssertNoProxyCycle(ctx, resource.ID, proxy); err != nil {
+				return nil, err
+			}
+		}
+		// A reviewer gateway was only allowed through the gateway review exemption, so it is not
+		// carried into another review mode as a kept attachment.
+		previous, err := s.deps.AuthMethods.FindKubernetesProxyOf(ctx, resource)
+		if err != nil {
+			return nil, err
+		}
+		previousGatewayID := ""
+		if previous != nil && previous.TokenReviewMode != resourceauthmodels.TokenReviewModeGateway {
+			previousGatewayID = previous.GatewayV2ID
+		}
+		attach := KubernetesProxy{GatewayID: config.GatewayV2ID, GatewayPoolID: config.GatewayPoolID, TokenReviewMode: string(config.TokenReviewMode)}
+		if err := s.deps.Attach.AssertKubernetesProxyAttachable(ctx, actor, attach, previousGatewayID); err != nil {
+			return nil, err
+		}
 	}
 	view, err := s.deps.AuthMethods.SetMethod(ctx, &resourceauth.SetMethodParams{
 		Resource: resource, OrgID: actor.OrgID.String(), LegacyIdentityID: owner.identityID, AuthMethod: authMethod,
+		ProxyResolver: s.deps.Review.ProxyResolver(),
 	})
 	if err != nil {
 		return nil, err

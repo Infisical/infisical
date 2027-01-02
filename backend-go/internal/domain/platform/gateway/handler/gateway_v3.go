@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -109,8 +110,7 @@ func requiredString(value *string, field string) (string, error) {
 	return *value, nil
 }
 
-// toSetMethodInput applies the Aws, Gcp and Token input schemas. Kubernetes is passed through by
-// method only: the login service refuses it until the gateway attach service is ported.
+// toSetMethodInput applies the settable auth method input schemas.
 func (in *authMethodInput) toSetMethodInput() (resourceauth.SetMethodInput, error) {
 	var out resourceauth.SetMethodInput
 	switch resourceauthmodels.MethodType(in.Method) {
@@ -181,7 +181,7 @@ func (in *authMethodInput) toSetMethodInput() (resourceauth.SetMethodInput, erro
 		}, nil
 
 	case resourceauthmodels.MethodKubernetes:
-		return resourceauth.SetMethodInput{Method: resourceauthmodels.MethodKubernetes}, nil
+		return in.toKubernetesInput()
 
 	case resourceauthmodels.MethodToken:
 		return resourceauth.SetMethodInput{Method: resourceauthmodels.MethodToken}, nil
@@ -574,7 +574,11 @@ func (h *GatewayV3Handler) loginRoute(ctx context.Context, req *loginGatewayReq)
 			h.recordRefusal(ctx, err, resourceauthmodels.MethodKubernetes)
 			return nil, err
 		}
-		return bearer(result), nil
+		h.recordLogin(ctx, &result.LoginResult, audit.UserAgentTypeOther, map[string]any{
+			"method": "kubernetes", "methodConfigId": result.ConfigID,
+			"kubernetesNamespace": result.Namespace, "kubernetesServiceAccountName": result.ServiceAccountName,
+		})
+		return bearer(&result.LoginResult), nil
 
 	case resourceauthmodels.MethodToken:
 		if body.Token == nil {
@@ -710,4 +714,122 @@ func (h *GatewayV3Handler) recordRefusal(ctx context.Context, err error, method 
 		Type:     audit.EventTypeResourceAuthMethodLoginFailed,
 		Metadata: refusalAuditMetadata(resourceauthmodels.ResourceGateway, refusal, method),
 	}, audit.UserAgentTypeOther)
+}
+
+func trimmedWithin(value *string, limit int, field string) (*string, error) {
+	if value == nil {
+		return nil, nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if utf8.RuneCountInString(trimmed) > limit {
+		return nil, &errutil.ValidationError{Issues: []errutil.Issue{{
+			Code: "too_big", Message: fmt.Sprintf("String must contain at most %d character(s)", limit), Path: []any{"authMethod", field},
+		}}}
+	}
+	return &trimmed, nil
+}
+
+func optionalUUID(value *string, field string) (string, error) {
+	if value == nil {
+		return "", nil
+	}
+	if _, err := uuid.Parse(*value); err != nil || len(*value) != 36 {
+		return "", &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_string", Message: "Invalid uuid", Path: []any{"authMethod", field}}}}
+	}
+	return *value, nil
+}
+
+// toKubernetesInput applies the Kubernetes input schema: field checks first, then every refinement,
+// reported together as Zod does.
+func (in *authMethodInput) toKubernetesInput() (resourceauth.SetMethodInput, error) {
+	var out resourceauth.SetMethodInput
+	var host string
+	if in.KubernetesHost != nil {
+		normalized, err := resourceauthhandler.NormalizeKubernetesHost(*in.KubernetesHost, "kubernetesHost")
+		if err != nil {
+			return out, err
+		}
+		host = normalized
+	}
+	caCertificate, err := trimmedWithin(in.CaCertificate, 10240, "caCertificate")
+	if err != nil {
+		return out, err
+	}
+	tokenReviewerJwt, err := trimmedWithin(in.TokenReviewerJwt, 8192, "tokenReviewerJwt")
+	if err != nil {
+		return out, err
+	}
+	mode := resourceauthmodels.TokenReviewModeAPI
+	if in.TokenReviewMode != nil {
+		mode = resourceauthmodels.KubernetesTokenReviewMode(*in.TokenReviewMode)
+		if mode != resourceauthmodels.TokenReviewModeAPI && mode != resourceauthmodels.TokenReviewModeGateway {
+			return out, errutil.Invalid("Invalid enum value. Expected 'api' | 'gateway', received '"+*in.TokenReviewMode+"'", "authMethod", "tokenReviewMode")
+		}
+	}
+	gatewayID, err := optionalUUID(in.GatewayID, "gatewayId")
+	if err != nil {
+		return out, err
+	}
+	gatewayPoolID, err := optionalUUID(in.GatewayPoolID, "gatewayPoolId")
+	if err != nil {
+		return out, err
+	}
+	var namespaces, names string
+	if in.AllowedNamespaces != nil {
+		if namespaces, err = resourceauthhandler.ValidateAllowedNamespaces(*in.AllowedNamespaces, "allowedNamespaces"); err != nil {
+			return out, err
+		}
+	}
+	if in.AllowedNames != nil {
+		if names, err = resourceauthhandler.ValidateAllowedNames(*in.AllowedNames, "allowedNames"); err != nil {
+			return out, err
+		}
+	}
+	audience := ""
+	if trimmed, err := trimmedWithin(in.AllowedAudience, 255, "allowedAudience"); err != nil {
+		return out, err
+	} else if trimmed != nil {
+		audience = *trimmed
+	}
+	verifyTLS := true
+	if in.VerifyTLSCertificate != nil {
+		verifyTLS = *in.VerifyTLSCertificate
+	}
+
+	var issues []errutil.Issue
+	refine := func(ok bool, field, message string) {
+		if !ok {
+			issues = append(issues, errutil.Issue{Code: "custom", Message: message, Path: []any{"authMethod", field}})
+		}
+	}
+	gatewayMode := mode == resourceauthmodels.TokenReviewModeGateway
+	refine(strings.TrimSpace(namespaces) != "" || strings.TrimSpace(names) != "", "allowedNamespaces", "At least one of allowedNamespaces or allowedNames must be set")
+	refine(gatewayID == "" || gatewayPoolID == "", "gatewayPoolId", "Select either a gateway or a gateway pool to review tokens, not both")
+	refine(!gatewayMode || gatewayID != "", "gatewayId", "Gateway review mode requires a specific gateway to perform the review")
+	// The selected gateway attests every login in this mode, and pool membership can change later
+	// under a different permission.
+	refine(!gatewayMode || gatewayPoolID == "", "gatewayPoolId", "A gateway pool cannot perform the review, because its membership can change after this is saved. Select a specific gateway.")
+	refine(!gatewayMode || host == "", "kubernetesHost", "A Kubernetes host does not apply when the gateway performs the review. Remove it.")
+	refine(gatewayMode || host != "", "kubernetesHost", "A Kubernetes host is required unless the review mode is Gateway as Reviewer")
+	if len(issues) > 0 {
+		return out, &errutil.ValidationError{Issues: issues}
+	}
+
+	return resourceauth.SetMethodInput{
+		Method: resourceauthmodels.MethodKubernetes,
+		Kubernetes: &resourceauth.KubernetesInput{
+			KubernetesDestinationInput: resourceauth.KubernetesDestinationInput{
+				KubernetesHost:       host,
+				CaCertificate:        caCertificate,
+				TokenReviewerJwt:     tokenReviewerJwt,
+				VerifyTLSCertificate: verifyTLS,
+				TokenReviewMode:      mode,
+				GatewayV2ID:          gatewayID,
+				GatewayPoolID:        gatewayPoolID,
+			},
+			AllowedNamespaces: namespaces,
+			AllowedNames:      names,
+			AllowedAudience:   audience,
+		},
+	}, nil
 }

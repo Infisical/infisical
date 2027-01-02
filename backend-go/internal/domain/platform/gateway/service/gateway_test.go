@@ -101,6 +101,9 @@ func newGatewayHarness(t *testing.T) *gatewayHarness {
 		Reviewers:   fakeReviewers{},
 		AuthMethods: fakeAuthMethods{method: &AuthMethod{View: "token", CanRevoke: true}},
 		Load:        h.load,
+		Kubernetes:  &fakeKubernetesSetup{},
+		Review:      &fakeReview{},
+		Attach:      &fakeAttach{},
 	}
 	h.svc = NewGatewayService(t.Context(), testLogger(), h.deps)
 	return h
@@ -442,4 +445,19 @@ func TestGatewayReportMetrics(t *testing.T) {
 		_, err := h.svc.ReportMetrics(t.Context(), actor, 2)
 		assertRefused(t, err, 404, "NotFound", "Gateway with ID '"+actor.ActorID.String()+"' not found")
 	})
+}
+
+// fakeKubernetesSetup refuses the preflight with preflightErr and encrypts to fixed bytes.
+type fakeKubernetesSetup struct {
+	preflightErr error
+	preflighted  []*resourceauth.KubernetesDestinationInput
+}
+
+func (f *fakeKubernetesSetup) PreflightKubernetes(_ context.Context, _ string, config *resourceauth.KubernetesDestinationInput, _ resourceauth.KubernetesProxyResolver) error {
+	f.preflighted = append(f.preflighted, config)
+	return f.preflightErr
+}
+
+func (f *fakeKubernetesSetup) EncryptKubernetesSecrets(context.Context, string, *string, *string) (resourceauth.EncryptedKubernetesSecrets, error) {
+	return resourceauth.EncryptedKubernetesSecrets{}, nil
 }
