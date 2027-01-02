@@ -1,0 +1,31 @@
+{
+  "name": "infisical",
+  "description": "Agent skills marketplace for Infisical (CLI, SDKs, self-hosting, and the official MCP server)",
+  "owner": {
+    "name": "Infisical",
+    "url": "https://github.com/Infisical"
+  },
+  "plugins": [
+    {
+      "name": "infisical",
+      "source": "./plugins/infisical",
+      "description": "Skills for using Infisical: CLI secret injection, SDKs, self-hosting, and MCP.",
+      "category": "security",
+      "keywords": [
+        "infisical",
+        "secrets",
+        "secret-management",
+        "cli",
+        "sdk",
+        "mcp",
+        "self-hosting"
+      ],
+      "author": {
+        "name": "Infisical"
+      },
+      "homepage": "https://infisical.com",
+      "repository": "https://github.com/Infisical/infisical",
+      "license": "MIT"
+    }
+  ]
+}
