@@ -54,6 +54,9 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 			if err != nil {
 				return nil, err
 			}
+			if review == nil {
+				return nil, errutil.BadRequest("Failed to review token")
+			}
 			if !review.HasStatus {
 				return nil, errors.New("Cannot use 'in' operator to search for 'error' in undefined") //nolint:staticcheck // the message clients already receive for an answer without a status
 			}

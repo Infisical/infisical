@@ -287,6 +287,9 @@ func (c *KubernetesAPI) Review(ctx context.Context, in service.KubernetesReviewR
 		return nil, describeKubernetesStatus(res, hop, credentials...)
 	}
 
+	if body := strings.TrimSpace(string(res.Body)); body == "" || body == "null" {
+		return nil, nil
+	}
 	var answer struct {
 		Status *struct {
 			Error         *string `json:"error"`
