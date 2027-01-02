@@ -71,7 +71,9 @@ func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) {
 // reversingCiphers stands in for the project data key: its cipher text is the plain text reversed.
 type reversingCiphers struct{}
 
-func (reversingCiphers) ProjectCipher(context.Context, string) (service.Cipher, error) { return reversingCiphers{}, nil }
+func (reversingCiphers) ProjectCipher(context.Context, string) (service.Cipher, error) {
+	return reversingCiphers{}, nil
+}
 
 func (reversingCiphers) Encrypt(plain []byte) ([]byte, error) { return reversed(plain), nil }
 

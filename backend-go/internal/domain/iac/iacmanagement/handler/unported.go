@@ -18,11 +18,6 @@ type (
 		StackID   string `path:"stackId" validate:"uuid"`
 		RunID     string `path:"runId" validate:"uuid"`
 	}
-	stateVersionReq struct {
-		ProjectID      string `path:"projectId" validate:"max=64"`
-		StackID        string `path:"stackId" validate:"uuid"`
-		StateVersionID string `path:"stateVersionId" validate:"uuid"`
-	}
 	notPorted struct{}
 )
 
@@ -49,11 +44,7 @@ func registerUnportedProjectRoutes(r *route.Router) {
 	unported[runReq](r, http.MethodGet, runs+"/{runId}/plan", "getIacRunPlan", route.ReadLimit, iacAuth)
 
 	stack := "/{projectId}/stacks/{stackId}"
-	unported[stackReq](r, http.MethodGet, stack+"/state", "getIacState", route.ReadLimit, iacAuth)
-	unported[stackReq](r, http.MethodGet, stack+"/state-versions", "listIacStateVersions", route.ReadLimit, iacAuth)
 	unported[stackReq](r, http.MethodPost, stack+"/state-versions", "importIacState", route.WriteLimit, iacAuth)
-	unported[stateVersionReq](r, http.MethodGet, stack+"/state-versions/{stateVersionId}", "getIacStateVersion", route.ReadLimit, iacAuth)
-	unported[stateVersionReq](r, http.MethodGet, stack+"/state-versions/{stateVersionId}/raw", "downloadIacStateVersion", route.ReadLimit, iacAuth)
 
 	unported[projectReq](r, http.MethodGet, "/{projectId}/vcs-connection", "getIacVcsConnection", route.ReadLimit, iacAuth)
 	unported[projectReq](r, http.MethodPut, "/{projectId}/vcs-connection", "saveIacVcsConnection", route.WriteLimit, iacAuth)
