@@ -121,6 +121,16 @@ func (p caProjectPermission) ReadableCAs(ctx context.Context, actor *auth.Identi
 	}, nil
 }
 
+func (p caProjectPermission) ReadableTemplates(ctx context.Context, actor *auth.Identity, projectID string) (func(string) bool, error) {
+	result, err := p.ability(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return func(name string) bool {
+		return gocasl.Can(result.Permission.Ability, project.CertTemplateActionRead, project.CertificateTemplateSubject{Name: name})
+	}, nil
+}
+
 // caResourceAccess checks CA access with the project role until per-resource grants are ported.
 // TODO(port): pki-applications owns pki-resource-access (per-CA Viewer/Operator/Admin grants).
 type caResourceAccess struct{ perms caProjectPermission }
@@ -219,6 +229,29 @@ func (p caProfiles) NamesUsingCA(ctx context.Context, caID uuid.UUID) ([]string,
 		return nil, errutil.DatabaseErr("Failed to find certificate profiles").WithErrf("caProfiles.NamesUsingCA: %w", err)
 	}
 	return names, nil
+}
+
+// TODO(port): certificate-policies-profiles owns certificate_templates.
+type caTemplates struct{ db pg.DB }
+
+func (t caTemplates) ListByCA(ctx context.Context, caID uuid.UUID) ([]caservice.CertificateTemplate, error) {
+	rows, err := t.db.Replica().Query(ctx, `
+		SELECT id, "caId", "pkiCollectionId", name, "commonName", "subjectAlternativeName", ttl, "createdAt", "updatedAt",
+			"keyUsages", "extendedKeyUsages"
+		FROM certificate_templates WHERE "caId" = @caId`, pgx.NamedArgs{"caId": caID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list certificate templates").WithErrf("caTemplates.ListByCA: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (caservice.CertificateTemplate, error) {
+		var c caservice.CertificateTemplate
+		err := row.Scan(&c.ID, &c.CaID, &c.PkiCollectionID, &c.Name, &c.CommonName, &c.SubjectAlternativeName, &c.TTL,
+			&c.CreatedAt, &c.UpdatedAt, &c.KeyUsages, &c.ExtendedKeyUsages)
+		return c, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list certificate templates").WithErrf("caTemplates.ListByCA: %w", err)
+	}
+	return out, nil
 }
 
 // TODO(port): certificates owns the certificates table.

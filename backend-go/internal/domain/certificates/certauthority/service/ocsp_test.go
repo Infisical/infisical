@@ -40,7 +40,7 @@ func TestOcsp_SignsGoodRevokedUnknownAndRefusesDisabled(t *testing.T) {
 	}
 	svc := service.New(t.Context(), nil, &service.Deps{
 		Store: st, Tx: pgtx.NewInMemoryRunner(service.Stores{CAs: st}, st.Snapshot), Access: deps, Permission: projectPermission{deps},
-		Projects: deps, Licenses: deps, Keys: deps, Profiles: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
+		Projects: deps, Licenses: deps, Keys: deps, Profiles: deps, Templates: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
 		OcspCertificates: certs, Now: func() time.Time { return now },
 	})
 	deps.plan.features[licensemodels.FeaturePkiOcsp] = true

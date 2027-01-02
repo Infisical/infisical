@@ -60,6 +60,8 @@ type ProjectPermission interface {
 	AssertCA(ctx context.Context, actor *auth.Identity, projectID string, action ProjectAction, caName string) error
 	// ReadableCAs asserts Read and returns whether the actor's rules allow reading the CA named name.
 	ReadableCAs(ctx context.Context, actor *auth.Identity, projectID string) (func(name string) bool, error)
+	// ReadableTemplates returns whether the actor's rules allow reading the certificate template named name.
+	ReadableTemplates(ctx context.Context, actor *auth.Identity, projectID string) (func(name string) bool, error)
 }
 
 // Projects reads the project facts CA rules need.
@@ -127,6 +129,7 @@ type Deps struct {
 	Licenses    Licenses
 	Keys        Keys
 	Profiles    Profiles
+	Templates   Templates
 	Revocations Revocations
 	CrlLock     CrlLock
 	CrlEvents   CrlEvents

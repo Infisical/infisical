@@ -251,11 +251,24 @@ func (h *Handler) RegisterLegacy(r *route.Router) {
 			return nil, errutil.NotImplemented("Signing certificates directly from a CA is not available in this server yet")
 		},
 	})
-	route.Register(r, route.Route[caIDReq, route.Empty]{
+	route.Register(r, route.Route[caIDReq, caTemplatesRes]{
 		Method: http.MethodGet, Path: "/{caId}/certificate-templates", OperationID: "listCertificateAuthorityTemplates",
 		Summary: "Get list of certificate templates for the CA", Tags: tags, RateLimit: route.ReadLimit, Auth: authed,
-		Handler: func(context.Context, *caIDReq) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Listing a CA's certificate templates is not available in this server yet")
+		Handler: func(ctx context.Context, req *caIDReq) (*caTemplatesRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			ca, templates, err := h.svc.ListTemplates(ctx, actor, req.CaID)
+			if err != nil {
+				return nil, err
+			}
+			h.record(ctx, actor, ca, auditlog.EventTypeGetCaCertificateTemplates, auditlog.GetCaCertificateTemplatesEventMetadata{CAID: ca.ID().String(), Dn: dnOf(ca)})
+			out := caTemplatesRes{CertificateTemplates: make([]certificateTemplateWire, 0, len(templates))}
+			for i := range templates {
+				out.CertificateTemplates = append(out.CertificateTemplates, toCertificateTemplateWire(&templates[i]))
+			}
+			return &out, nil
 		},
 	})
 
@@ -450,4 +463,31 @@ func (h *Handler) RegisterCrl(r *route.Router) {
 		Method: http.MethodGet, Path: "/{crlId}/der", OperationID: "getCrlDer", Summary: "Get CRL in DER format",
 		Tags: tags, RateLimit: route.ReadLimit, Handler: download,
 	})
+}
+
+// certificateTemplateWire is CertificateTemplatesSchema.
+type certificateTemplateWire struct {
+	ID                     uuid.UUID  `json:"id"`
+	CaID                   uuid.UUID  `json:"caId"`
+	PkiCollectionID        *uuid.UUID `json:"pkiCollectionId"`
+	Name                   string     `json:"name"`
+	CommonName             string     `json:"commonName"`
+	SubjectAlternativeName string     `json:"subjectAlternativeName"`
+	TTL                    string     `json:"ttl"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	UpdatedAt              time.Time  `json:"updatedAt"`
+	KeyUsages              []string   `json:"keyUsages"`
+	ExtendedKeyUsages      []string   `json:"extendedKeyUsages"`
+}
+
+type caTemplatesRes struct {
+	CertificateTemplates []certificateTemplateWire `json:"certificateTemplates"`
+}
+
+func toCertificateTemplateWire(t *service.CertificateTemplate) certificateTemplateWire {
+	return certificateTemplateWire{
+		ID: t.ID, CaID: t.CaID, PkiCollectionID: t.PkiCollectionID, Name: t.Name, CommonName: t.CommonName,
+		SubjectAlternativeName: t.SubjectAlternativeName, TTL: t.TTL, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		KeyUsages: t.KeyUsages, ExtendedKeyUsages: t.ExtendedKeyUsages,
+	}
 }

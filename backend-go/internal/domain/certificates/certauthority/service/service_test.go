@@ -60,6 +60,7 @@ type fakeDeps struct {
 	granted        []uuid.UUID
 	grantsDeleted  []uuid.UUID
 	crlEvents      []models.CrlTrigger
+	templates      []service.CertificateTemplate
 }
 
 func (f *fakeDeps) AssertCA(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ string, action service.ResourceAction) error {
@@ -93,6 +94,20 @@ func (p projectPermission) ReadableCAs(context.Context, *auth.Identity, string) 
 		return nil, errutil.Forbidden("You are not allowed to read certificate authorities")
 	}
 	return func(name string) bool { return !p.unreadable[name] }, nil
+}
+
+func (p projectPermission) ReadableTemplates(context.Context, *auth.Identity, string) (func(string) bool, error) {
+	return func(name string) bool { return !p.unreadable[name] }, nil
+}
+
+func (f *fakeDeps) ListByCA(_ context.Context, caID uuid.UUID) ([]service.CertificateTemplate, error) {
+	var out []service.CertificateTemplate
+	for _, t := range f.templates {
+		if t.CaID == caID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeDeps) OrgOf(_ context.Context, pid string) (*uuid.UUID, error) {
@@ -153,7 +168,7 @@ func newService(t *testing.T) (*service.Service, *certauthoritytest.FakeStore, *
 		Tx:         pgtx.NewInMemoryRunner(service.Stores{CAs: st}, st.Snapshot),
 		Access:     deps,
 		Permission: projectPermission{deps},
-		Projects:   deps, Licenses: deps, Keys: deps, Profiles: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
+		Projects:   deps, Licenses: deps, Keys: deps, Profiles: deps, Templates: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
 		Now: func() time.Time { return now },
 	})
 	return svc, st, deps
@@ -792,5 +807,22 @@ func TestListAllTypes_InternalFirst(t *testing.T) {
 	views, err := svc.ListAllTypes(t.Context(), actor, projectID)
 	if err != nil || len(views) != 2 || views[0].CA.ID() != a.ID() || views[1].CA.ID() != b.ID() {
 		t.Fatalf("list %v, %v", views, err)
+	}
+}
+
+func TestListTemplates_FiltersByTemplateReadPermission(t *testing.T) {
+	svc, _, deps := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.templates = []service.CertificateTemplate{{ID: uuid.New(), CaID: ca.ID(), Name: "web"}, {ID: uuid.New(), CaID: ca.ID(), Name: "secret"}, {ID: uuid.New(), CaID: uuid.New(), Name: "other"}}
+	deps.unreadable["secret"] = true
+	_, got, err := svc.ListTemplates(t.Context(), actor, ca.ID())
+	if err != nil || len(got) != 1 || got[0].Name != "web" {
+		t.Fatalf("templates %+v, %v", got, err)
+	}
+	if _, _, err := svc.ListTemplates(t.Context(), actor, uuid.New()); status(err) != 404 {
+		t.Fatalf("missing CA: %v", err)
 	}
 }
