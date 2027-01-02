@@ -3808,6 +3808,11 @@ export const SecretSyncs = {
     FLYIO: {
       appId: "The ID of the Fly.io app to sync secrets to."
     },
+    DENO_DEPLOY: {
+      appId: "The ID of the Deno Deploy app to sync secrets to.",
+      appSlug: "The slug of the Deno Deploy app to sync secrets to.",
+      context: "The Deno Deploy deployment context to sync secrets to."
+    },
     TRIGGER_DEV: {
       projectRef: "The reference of the Trigger.dev project to sync secrets to.",
       environment: "The Trigger.dev environment to sync secrets to."

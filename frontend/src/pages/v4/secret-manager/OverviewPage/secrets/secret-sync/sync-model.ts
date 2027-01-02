@@ -29,6 +29,7 @@ export const IMPORT_CAPABLE_SYNCS: readonly SecretSync[] = [
   SecretSync.Cloud66,
   SecretSync.Convex,
   SecretSync.Coolify,
+  SecretSync.DenoDeploy,
   SecretSync.ExternalInfisical,
   SecretSync.GCPSecretManager,
   SecretSync.HasuraCloud,

@@ -110,6 +110,10 @@ import {
   SanitizedDaytonaConnectionSchema
 } from "./schemas/daytona-connection-schemas";
 import { DbtConnectionListItemSchema, SanitizedDbtConnectionSchema } from "./schemas/dbt-connection-schemas";
+import {
+  DenoDeployConnectionListItemSchema,
+  SanitizedDenoDeployConnectionSchema
+} from "./schemas/deno-deploy-connection-schemas";
 import { DevinConnectionListItemSchema, SanitizedDevinConnectionSchema } from "./schemas/devin-connection-schemas";
 import {
   DigiCertConnectionListItemSchema,
@@ -435,6 +439,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedPowerDnsConnectionSchema.options,
   ...SanitizedSpaceliftConnectionSchema.options,
   ...SanitizedDaytonaConnectionSchema.options,
+  ...SanitizedDenoDeployConnectionSchema.options,
   ...SanitizedStripeConnectionSchema.options,
   ...SanitizedKeeperConnectionSchema.options,
   ...SanitizedRedfishConnectionSchema.options,
@@ -545,6 +550,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   PowerDnsConnectionListItemSchema,
   SpaceliftConnectionListItemSchema,
   DaytonaConnectionListItemSchema,
+  DenoDeployConnectionListItemSchema,
   StripeConnectionListItemSchema,
   KeeperConnectionListItemSchema,
   RedfishConnectionListItemSchema,

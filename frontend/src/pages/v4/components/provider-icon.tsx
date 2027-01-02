@@ -11,6 +11,7 @@ const providerIconVariants: Record<string, { onLight?: string; onDark?: string }
   "Anthropic.png": { onDark: "Anthropic.on-dark.svg" },
   "DatadogWhite.png": { onLight: "Datadog.png" },
   "Daytona.png": { onLight: "Daytona.on-light.png" },
+  "Deno.svg": { onDark: "Deno.on-dark.svg" },
   "Django.png": { onLight: "Django.on-light.png" },
   "EnvKey.png": { onDark: "EnvKey.on-dark.png" },
   "Express.png": { onLight: "Express.on-light.png" },

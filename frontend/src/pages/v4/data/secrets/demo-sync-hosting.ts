@@ -131,5 +131,9 @@ export const syncHostingDemo: SyncHostingLookups = {
       projectName: "acme-demo",
       environmentName: "staging"
     }
+  ]),
+  useDenoDeployApps: listOf([
+    { id: "11111111-1111-1111-1111-111111111111", slug: "acme-demo-api" },
+    { id: "22222222-2222-2222-2222-222222222222", slug: "acme-demo-web" }
   ])
 };

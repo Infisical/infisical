@@ -90,6 +90,7 @@ export enum AppConnectionProvider {
   PowerDns = "powerdns",
   Spacelift = "spacelift",
   Daytona = "daytona",
+  DenoDeploy = "deno-deploy",
   Stripe = "stripe",
   Keeper = "keeper",
   Redfish = "redfish",

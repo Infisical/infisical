@@ -30,6 +30,7 @@ import { DatabricksConnectionMethod } from "./providers/databricks/databricks-co
 import { DatadogConnectionMethod } from "./providers/datadog/datadog-connection-enums";
 import { DaytonaConnectionMethod } from "./providers/daytona/daytona-connection-enums";
 import { DbtConnectionMethod } from "./providers/dbt/dbt-connection-constants";
+import { DenoDeployConnectionMethod } from "./providers/deno-deploy/deno-deploy-connection-enums";
 import { DevinConnectionMethod } from "./providers/devin/devin-connection-enums";
 import { DigiCertConnectionMethod } from "./providers/digicert/digicert-connection-enums";
 import { DigitalOceanConnectionMethod } from "./providers/digital-ocean/digital-ocean-connection-constants";
@@ -199,6 +200,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
     case TeamCityConnectionMethod.AccessToken:
     case AzureDevOpsConnectionMethod.AccessToken:
     case FlyioConnectionMethod.AccessToken:
+    case DenoDeployConnectionMethod.AccessToken:
     case HasuraCloudConnectionMethod.AccessToken:
       return "Access Token";
     case Auth0ConnectionMethod.ClientCredentials:

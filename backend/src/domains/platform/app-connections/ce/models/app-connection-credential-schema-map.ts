@@ -30,6 +30,7 @@ import { ValidateDatabricksConnectionCredentialsSchema } from "./providers/datab
 import { ValidateDatadogConnectionCredentialsSchema } from "./providers/datadog/datadog-connection-schemas";
 import { ValidateDaytonaConnectionCredentialsSchema } from "./providers/daytona/daytona-connection-schemas";
 import { ValidateDbtConnectionCredentialsSchema } from "./providers/dbt/dbt-connection-schemas";
+import { ValidateDenoDeployConnectionCredentialsSchema } from "./providers/deno-deploy/deno-deploy-connection-schemas";
 import { ValidateDevinConnectionCredentialsSchema } from "./providers/devin/devin-connection-schemas";
 import { ValidateDigiCertConnectionCredentialsSchema } from "./providers/digicert/digicert-connection-schemas";
 import { ValidateDigitalOceanConnectionCredentialsSchema } from "./providers/digital-ocean/digital-ocean-connection-schemas";
@@ -206,6 +207,7 @@ export const VALIDATE_APP_CONNECTION_CREDENTIALS_SCHEMA_MAP: Record<
   [AppConnectionProvider.PowerDns]: ValidatePowerDnsConnectionCredentialsSchema,
   [AppConnectionProvider.Spacelift]: ValidateSpaceliftConnectionCredentialsSchema,
   [AppConnectionProvider.Daytona]: ValidateDaytonaConnectionCredentialsSchema,
+  [AppConnectionProvider.DenoDeploy]: ValidateDenoDeployConnectionCredentialsSchema,
   [AppConnectionProvider.Stripe]: ValidateStripeConnectionCredentialsSchema,
   [AppConnectionProvider.Keeper]: ValidateKeeperConnectionCredentialsSchema,
   [AppConnectionProvider.Redfish]: ValidateRedfishConnectionCredentialsSchema,

@@ -6,6 +6,7 @@ import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/ci
 import { Cloud66ConnectionMethod } from "@app/hooks/api/appConnections/types/cloud-66-connection";
 import { ConvexConnectionMethod } from "@app/hooks/api/appConnections/types/convex-connection";
 import { CoolifyConnectionMethod } from "@app/hooks/api/appConnections/types/coolify-connection";
+import { DenoDeployConnectionMethod } from "@app/hooks/api/appConnections/types/deno-deploy-connection";
 import { FlyioConnectionMethod } from "@app/hooks/api/appConnections/types/flyio-connection";
 import { HasuraCloudConnectionMethod } from "@app/hooks/api/appConnections/types/hasura-cloud-connection";
 import { HumanitecConnectionMethod } from "@app/hooks/api/appConnections/types/humanitec-connection";
@@ -165,6 +166,25 @@ export const flyioConnectionFormSchema = z.discriminatedUnion("method", [
         .trim()
         .min(1, "Access Token required")
         .startsWith("FlyV1", "Token must start with 'FlyV1'")
+    })
+  })
+]);
+
+const denoDeployRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.DenoDeploy)
+});
+
+export const denoDeployConnectionFormSchema = z.discriminatedUnion("method", [
+  denoDeployRootSchema.extend({
+    method: z.literal(DenoDeployConnectionMethod.AccessToken),
+    credentials: z.object({
+      accessToken: z
+        .string()
+        .trim()
+        .min(1, "Access Token required")
+        .max(500)
+        .startsWith("ddo_", "Token must start with 'ddo_'"),
+      organizationId: z.string().trim().max(255).optional()
     })
   })
 ]);

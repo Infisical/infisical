@@ -53,6 +53,7 @@ import { TDatabricksConnectionConfig } from "../models/providers/databricks/data
 import { TDatadogConnectionConfig } from "../models/providers/datadog/datadog-connection-types";
 import { TDaytonaConnectionConfig } from "../models/providers/daytona/daytona-connection-types";
 import { TDbtConnectionConfig } from "../models/providers/dbt/dbt-connection-types";
+import { TDenoDeployConnectionConfig } from "../models/providers/deno-deploy/deno-deploy-connection-types";
 import { TDevinConnectionConfig } from "../models/providers/devin/devin-connection-types";
 import { TDigiCertConnectionConfig } from "../models/providers/digicert/digicert-connection-types";
 import { TDigitalOceanConnectionConfig } from "../models/providers/digital-ocean/digital-ocean-connection-types";
@@ -167,6 +168,7 @@ import { DatabricksClient, databricksConnectionOption } from "./databricks/clien
 import { DatadogClient, datadogConnectionOption } from "./datadog/client";
 import { DaytonaClient, daytonaConnectionOption } from "./daytona/client";
 import { DbtClient, dbtConnectionOption } from "./dbt/client";
+import { DenoDeployClient, denoDeployConnectionOption } from "./deno-deploy/client";
 import { DevinClient, devinConnectionOption } from "./devin/client";
 import { DigiCertClient, digiCertConnectionOption } from "./digicert/client";
 import { DigitalOceanClient, digitalOceanConnectionOption } from "./digital-ocean/client";
@@ -388,6 +390,7 @@ const listAppConnectionOptions = async (
     powerDnsConnectionOption(),
     spaceliftConnectionOption(),
     daytonaConnectionOption(),
+    denoDeployConnectionOption(),
     stripeConnectionOption({
       INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID,
       INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL
@@ -676,6 +679,8 @@ const validateAppConnectionCredentials = async (
       new SpaceliftClient(config).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.Daytona]: ((config: TDaytonaConnectionConfig) =>
       new DaytonaClient(config).validateCredentials()) as TAppConnectionCredentialsValidator,
+    [AppConnectionProvider.DenoDeploy]: ((config: TDenoDeployConnectionConfig) =>
+      new DenoDeployClient(config).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.Stripe]: ((config: TAppConnectionConfig) =>
       new StripeClient(config as TStripeConnectionConfig, {
         instanceConfigService: deps.instanceConfigService

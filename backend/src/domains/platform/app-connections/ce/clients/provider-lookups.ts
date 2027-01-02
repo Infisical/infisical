@@ -34,6 +34,7 @@ import { CoolifyLookups } from "./coolify/lookups";
 import { DatabricksLookups } from "./databricks/lookups";
 import { DatadogLookups } from "./datadog/lookups";
 import { DbtLookups } from "./dbt/lookups";
+import { DenoDeployLookups } from "./deno-deploy/lookups";
 import { DigiCertLookups } from "./digicert/lookups";
 import { DigitalOceanLookups } from "./digital-ocean/lookups";
 import { DnsMadeEasyLookups } from "./dns-made-easy/lookups";
@@ -197,6 +198,7 @@ export const buildProviderLookups = ({
     chef: new ChefLookups(connect, licenseService, gatewayConnectionService, gatewayRoutingService),
     octopusDeploy: new OctopusDeployLookups(connect),
     dbt: new DbtLookups(connect),
+    denoDeploy: new DenoDeployLookups(connect),
     circleci: new CircleCILookups(connect),
     azureEntraId: new AzureEntraIdLookups(connect, connectionAccessService, oidcIssuerService),
     digicert: new DigiCertLookups(connect),

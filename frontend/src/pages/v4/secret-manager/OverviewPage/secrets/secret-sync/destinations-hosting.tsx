@@ -3,11 +3,16 @@ import { Controller, type FieldValues, useWatch } from "react-hook-form";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { Stack } from "@infisical/cipher/ui/layout";
+import axios from "axios";
 
 import { COOLIFY_RESOURCE_TYPE_LABELS, COOLIFY_SYNC_SCOPE_LABELS } from "@app/helpers/secretSyncs";
 import { CoolifyResourceType } from "@app/hooks/api/appConnections/coolify/types";
 import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import { CoolifySyncScope } from "@app/hooks/api/secretSyncs/types/coolify-sync";
+import {
+  DENO_DEPLOY_SYNC_CONTEXT_OPTIONS,
+  DenoDeploySyncContext
+} from "@app/hooks/api/secretSyncs/types/deno-deploy-sync";
 import { RenderSyncScope, RenderSyncType } from "@app/hooks/api/secretSyncs/types/render-sync";
 
 import { useV4Adapter } from "../../../../data/adapters";
@@ -657,6 +662,51 @@ function CoolifyDestination() {
   );
 }
 
+function DenoDeployDestination() {
+  const { setValue } = useSyncForm();
+  const connectionId = useConnectionId();
+  const apps = useV4Adapter("secrets").useDenoDeployApps(connectionId ?? "", {
+    enabled: Boolean(connectionId)
+  });
+  const appsErrorMessage = apps.error
+    ? ((axios.isAxiosError<{ message?: string }>(apps.error)
+        ? apps.error.response?.data?.message
+        : undefined) ?? "Unable to load Deno Deploy apps. Verify the access token and try again.")
+    : undefined;
+  return (
+    <Stack gap={16}>
+      <ConnectionField
+        onChange={() => {
+          setValue("destinationConfig.appId", "");
+          setValue("destinationConfig.appSlug", "");
+        }}
+      />
+      <ComboField
+        name="destinationConfig.appId"
+        label="App"
+        options={(apps.data ?? []).map((app) => ({
+          value: app.id,
+          label: app.slug,
+          keywords: [app.id, app.slug]
+        }))}
+        placeholder="Select an app..."
+        loading={apps.isPending && Boolean(connectionId)}
+        emptyText={appsErrorMessage}
+        onSelect={(id) =>
+          setValue("destinationConfig.appSlug", apps.data?.find((app) => app.id === id)?.slug ?? "")
+        }
+      />
+      <SelectField
+        name="destinationConfig.context"
+        label="Context"
+        options={[...DENO_DEPLOY_SYNC_CONTEXT_OPTIONS]}
+        placeholder="Select a context..."
+        defaultValue={DenoDeploySyncContext.Production}
+      />
+    </Stack>
+  );
+}
+
 const renderReview = (config: FieldValues): ReviewItems =>
   config.scope === RenderSyncScope.EnvironmentGroup
     ? [
@@ -702,7 +752,8 @@ export const HOSTING_SYNC_VIEWS: Record<
   | SecretSync.LaravelForge
   | SecretSync.Portainer
   | SecretSync.Convex
-  | SecretSync.Coolify,
+  | SecretSync.Coolify
+  | SecretSync.DenoDeploy,
   SyncView
 > = {
   [SecretSync.Heroku]: {
@@ -813,6 +864,20 @@ export const HOSTING_SYNC_VIEWS: Record<
       ...(config.resourceType === CoolifyResourceType.Application
         ? [["Scope", COOLIFY_SYNC_SCOPE_LABELS[config.scope as CoolifySyncScope]] as const]
         : [])
+    ]
+  },
+  [SecretSync.DenoDeploy]: {
+    Destination: DenoDeployDestination,
+    defaults: {
+      destinationConfig: {
+        appId: "",
+        appSlug: "",
+        context: DenoDeploySyncContext.Production
+      }
+    },
+    destinationReview: (config) => [
+      ["App", config.appSlug || config.appId],
+      ["Context", labelFor(DENO_DEPLOY_SYNC_CONTEXT_OPTIONS, config.context)]
     ]
   }
 };

@@ -29,6 +29,7 @@ import { registerDatabricksConnectionRouter } from "./databricks-connection-rout
 import { registerDatadogConnectionRouter } from "./datadog-connection-router";
 import { registerDaytonaConnectionRouter } from "./daytona-connection-router";
 import { registerDbtConnectionRouter } from "./dbt-connection-router";
+import { registerDenoDeployConnectionRouter } from "./deno-deploy-connection-router";
 import { registerDevinConnectionRouter } from "./devin-connection-router";
 import { registerDigiCertConnectionRouter } from "./digicert-connection-router";
 import { registerDigitalOceanConnectionRouter } from "./digital-ocean-connection-router";
@@ -208,6 +209,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<
   [AppConnectionProvider.NutanixPrismCentral]: registerNutanixPrismCentralConnectionRouter,
   [AppConnectionProvider.Spacelift]: registerSpaceliftConnectionRouter,
   [AppConnectionProvider.Daytona]: registerDaytonaConnectionRouter,
+  [AppConnectionProvider.DenoDeploy]: registerDenoDeployConnectionRouter,
   [AppConnectionProvider.Stripe]: registerStripeConnectionRouter,
   [AppConnectionProvider.Keeper]: registerKeeperConnectionRouter,
   [AppConnectionProvider.Redfish]: registerRedfishConnectionRouter,

@@ -5,6 +5,7 @@ import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/ci
 import { Cloud66ConnectionMethod } from "@app/hooks/api/appConnections/types/cloud-66-connection";
 import { ConvexConnectionMethod } from "@app/hooks/api/appConnections/types/convex-connection";
 import { CoolifyConnectionMethod } from "@app/hooks/api/appConnections/types/coolify-connection";
+import { DenoDeployConnectionMethod } from "@app/hooks/api/appConnections/types/deno-deploy-connection";
 import { FlyioConnectionMethod } from "@app/hooks/api/appConnections/types/flyio-connection";
 import { HasuraCloudConnectionMethod } from "@app/hooks/api/appConnections/types/hasura-cloud-connection";
 import { HumanitecConnectionMethod } from "@app/hooks/api/appConnections/types/humanitec-connection";
@@ -31,6 +32,7 @@ import {
   coolifyConnectionFormSchema,
   renderConnectionFormSchema,
   flyioConnectionFormSchema,
+  denoDeployConnectionFormSchema,
   railwayConnectionFormSchema,
   supabaseConnectionFormSchema,
   netlifyConnectionFormSchema,
@@ -187,6 +189,28 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
         label: methodLabel(FlyioConnectionMethod.AccessToken),
         credentials: { accessToken: "" },
         fields: [{ name: "credentials.accessToken", label: "Access token", kind: "secret" }]
+      }
+    ]
+  },
+  [AppConnection.DenoDeploy]: {
+    app: AppConnection.DenoDeploy,
+    name: APP_CONNECTION_MAP[AppConnection.DenoDeploy].name,
+    schema: denoDeployConnectionFormSchema,
+    methods: [
+      {
+        value: DenoDeployConnectionMethod.AccessToken,
+        label: methodLabel(DenoDeployConnectionMethod.AccessToken),
+        credentials: { accessToken: "", organizationId: "" },
+        fields: [
+          { name: "credentials.accessToken", label: "Access token", kind: "secret" },
+          {
+            name: "credentials.organizationId",
+            label: "Organization ID",
+            optional: true,
+            description:
+              "The Deno Deploy organization this token belongs to. Infisical stores it with the connection and does not send it to Deno Deploy."
+          }
+        ]
       }
     ]
   },

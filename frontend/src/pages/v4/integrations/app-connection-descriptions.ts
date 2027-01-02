@@ -92,6 +92,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.NutanixPrismCentral]: "Sync certificates to Prism Central",
   [AppConnection.Spacelift]: "Sync secrets to contexts",
   [AppConnection.Daytona]: "Sync secrets to Daytona sandboxes",
+  [AppConnection.DenoDeploy]: "Sync secrets to Deno Deploy apps",
   [AppConnection.Stripe]: "Rotate Stripe API keys",
   [AppConnection.Keeper]: "Sync secrets to Keeper",
   [AppConnection.Redfish]: "Rotate iLO local account passwords",

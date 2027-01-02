@@ -1,6 +1,7 @@
 import type { TCloud66Stack } from "@app/hooks/api/appConnections/cloud-66/types";
 import type { TConvexDeployment } from "@app/hooks/api/appConnections/convex/types";
 import type { TCoolifyResource } from "@app/hooks/api/appConnections/coolify/types";
+import type { TDenoDeployApp } from "@app/hooks/api/appConnections/deno-deploy/types";
 import type { TFlyioApp } from "@app/hooks/api/appConnections/flyio/types";
 import type { THerokuApp } from "@app/hooks/api/appConnections/heroku/types";
 import type {
@@ -47,4 +48,5 @@ export type SyncHostingLookups = {
   usePortainerEnvironments: ConnectionOptions<TPortainerEnvironment>;
   usePortainerStacks: ConnectionOptions<TPortainerStack>;
   useCoolifyResources: ConnectionOptions<TCoolifyResource>;
+  useDenoDeployApps: ConnectionOptions<TDenoDeployApp>;
 };

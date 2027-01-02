@@ -1,6 +1,7 @@
 import { useCloud66ConnectionListStacks } from "@app/hooks/api/appConnections/cloud-66";
 import { useConvexConnectionListDeployments } from "@app/hooks/api/appConnections/convex";
 import { useCoolifyConnectionListResources } from "@app/hooks/api/appConnections/coolify";
+import { useDenoDeployConnectionListApps } from "@app/hooks/api/appConnections/deno-deploy";
 import { useFlyioConnectionListApps } from "@app/hooks/api/appConnections/flyio";
 import { useHerokuConnectionListApps } from "@app/hooks/api/appConnections/heroku";
 import {
@@ -52,5 +53,7 @@ export const syncHostingLive: SyncHostingLookups = {
   usePortainerStacks: (connectionId, options) =>
     usePortainerConnectionListStacks(connectionId, options),
   useCoolifyResources: (connectionId, options) =>
-    useCoolifyConnectionListResources(connectionId, options)
+    useCoolifyConnectionListResources(connectionId, options),
+  useDenoDeployApps: (connectionId, options) =>
+    useDenoDeployConnectionListApps(connectionId, options)
 };
