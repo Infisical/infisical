@@ -450,7 +450,7 @@
    "backend/src/ee/routes/v1/dynamic-secret-lease-router.ts",
    "backend/src/ee/routes/v1/dynamic-secret-lease-routers"
   ],
-  "note": "All providers; lease lifecycle + revocation queue."
+  "note": "Lease lifecycle + revocation queue, and these providers only: sql-database (Postgres, MySQL, MSSQL, Oracle via pure-Go driver), redis, aws-elasticache, mongo-db, aws-iam, gcp-iam, azure-entra-id, kubernetes, ldap, ssh, totp, elastic-search, github. DEFERRED (do not port; see backend-go/port/SCOPE.md): cassandra, clickhouse, couchbase, ibm-api-connect, kafka, milvus, mongo-atlas, neon, oauth2, openrouter, planetscale, rabbit-mq, sap-ase, sap-hana, snowflake, tailscale, vertica, aws-memorydb, azure-sql-database."
  },
  {
   "name": "secret-rotation",
@@ -459,7 +459,7 @@
    "backend/src/ee/services/secret-rotation-v2",
    "backend/src/ee/routes/v2/secret-rotation-v2-routers"
   ],
-  "note": "All rotation providers; rotation queue/scheduling."
+  "note": "Rotation queue/scheduling, and these providers only: postgres-credentials, mysql-credentials, mssql-credentials, oracledb-credentials (pure-Go driver), redis-credentials, mongodb-credentials, ldap-password, aws-iam-user-secret, azure-client-secret, gcp-service-account-key, unix-linux-local-account-rotation. DEFERRED (do not port; see backend-go/port/SCOPE.md): auth0, clickhouse, cloudflare-api-token, cloudflare-r2-access-key, convex, databricks, datadog (both), dbt, fireworks, gitlab (both), hp-ilo, litellm, okta, open-router, openai, salesforce, snowflake, stripe, supabase, windows-local-account."
  },
  {
   "name": "secret-sync-core",
