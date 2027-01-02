@@ -31,6 +31,8 @@ func init() {
 				Store:         scimstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Organizations: scimOrganizations{db: w.Infra.DB, methods: activeSsoMethods{w.Infra.DB}},
 				Events:        lazyScimEvents{w},
+				License:       ssoConfigLicense{w},
+				Groups:        scimGroupWriter{db: w.Infra.DB},
 			})
 			Provide(w, ScimDirectory, svc)
 			handler = scimhandler.New(svc)
@@ -59,8 +61,8 @@ type scimOrganizations struct {
 func (o scimOrganizations) FindScimOrg(ctx context.Context, orgID uuid.UUID) (*scimservice.Org, error) {
 	var org scimservice.Org
 	err := o.db.Replica().QueryRow(ctx,
-		`SELECT "rootOrgId" IS NULL, COALESCE("scimEnabled", false) FROM organizations WHERE id = @id`,
-		pgx.NamedArgs{"id": orgID}).Scan(&org.IsRoot, &org.ScimEnabled)
+		`SELECT "rootOrgId" IS NULL, COALESCE("rootOrgId", id), COALESCE("scimEnabled", false) FROM organizations WHERE id = @id`,
+		pgx.NamedArgs{"id": orgID}).Scan(&org.IsRoot, &org.RootOrgID, &org.ScimEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
