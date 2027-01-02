@@ -61,6 +61,7 @@ type workspaceSearchReq struct {
 
 // RegisterDeprecatedV1 mounts the routes relative to /api/v1/workspace.
 func (h *Handler) RegisterDeprecatedV1(r *route.Router) {
+	h.registerWorkspaceIntegrations(r)
 	route.Register(r, route.Route[listReq, workspaceListRes]{
 		Method: http.MethodGet, Path: "/", Hidden: true, RateLimit: route.ReadLimit,
 		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
