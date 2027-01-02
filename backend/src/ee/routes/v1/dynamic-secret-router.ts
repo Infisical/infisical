@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
+import {
+  DynamicSecretUsernameTemplateSchema,
+  validateDynamicSecretTtl
+} from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { ApiDocsTags, DYNAMIC_SECRETS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -29,27 +32,13 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       body: z.object({
         projectSlug: z.string().min(1).describe(DYNAMIC_SECRETS.CREATE.projectSlug),
         provider: DynamicSecretProviderSchema.describe(DYNAMIC_SECRETS.CREATE.provider),
-        defaultTTL: z
-          .string()
-          .describe(DYNAMIC_SECRETS.CREATE.defaultTTL)
-          .superRefine((val, ctx) => {
-            const valMs = ms(val);
-            if (valMs < 60 * 1000)
-              ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be a greater than 1min" });
-            if (valMs > ms("10y"))
-              ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be less than 10 years" });
-          }),
+        defaultTTL: z.string().describe(DYNAMIC_SECRETS.CREATE.defaultTTL).superRefine(validateDynamicSecretTtl),
         maxTTL: z
           .string()
           .describe(DYNAMIC_SECRETS.CREATE.maxTTL)
           .optional()
           .superRefine((val, ctx) => {
-            if (!val) return;
-            const valMs = ms(val);
-            if (valMs < 60 * 1000)
-              ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be a greater than 1min" });
-            if (valMs > ms("10y"))
-              ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be less than 10 years" });
+            if (val) validateDynamicSecretTtl(val, ctx);
           })
           .nullable(),
         path: z.string().describe(DYNAMIC_SECRETS.CREATE.path).trim().default("/").transform(removeTrailingSlash),
@@ -138,24 +127,14 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
             .describe(DYNAMIC_SECRETS.UPDATE.defaultTTL)
             .optional()
             .superRefine((val, ctx) => {
-              if (!val) return;
-              const valMs = ms(val);
-              if (valMs < 60 * 1000)
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be a greater than 1min" });
-              if (valMs > ms("10y"))
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be less than 10 years" });
+              if (val !== undefined) validateDynamicSecretTtl(val, ctx);
             }),
           maxTTL: z
             .string()
             .describe(DYNAMIC_SECRETS.UPDATE.maxTTL)
             .optional()
             .superRefine((val, ctx) => {
-              if (!val) return;
-              const valMs = ms(val);
-              if (valMs < 60 * 1000)
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be a greater than 1min" });
-              if (valMs > ms("10y"))
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TTL must be less than 10 years" });
+              if (val) validateDynamicSecretTtl(val, ctx);
             })
             .nullable(),
           newName: z.string().describe(DYNAMIC_SECRETS.UPDATE.newName).optional(),
