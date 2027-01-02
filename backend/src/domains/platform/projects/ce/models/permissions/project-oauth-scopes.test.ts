@@ -12,6 +12,7 @@ import {
   ProjectPermissionCertificateAuthorityActions,
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionCertificateProfileActions,
+  ProjectPermissionCommitsActions,
   ProjectPermissionDynamicSecretActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionPkiSyncActions,
@@ -182,6 +183,26 @@ describe("narrowToProjectOauthScopes", () => {
     expect(canDescribe("dev")).toBe(true);
     expect(canDescribe("prod")).toBe(false);
   });
+
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "should let %s read secret version history without rolling it back",
+    (scope) => {
+      // Setup
+      const rules = [
+        {
+          action: [ProjectPermissionCommitsActions.Read, ProjectPermissionCommitsActions.PerformRollback],
+          subject: ProjectPermissionSub.Commits
+        }
+      ];
+
+      // Action
+      const scoped = narrow(rules, [scope]);
+
+      // Assert
+      expect(scoped).toHaveLength(1);
+      expect(scoped[0].action).toEqual([ProjectPermissionCommitsActions.Read]);
+    }
+  );
 
   test("should grant writes without reads for secrets:write", () => {
     // Setup

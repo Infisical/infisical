@@ -95,6 +95,7 @@ const EXPLICIT_MANAGEMENT_EVENT_TYPES: readonly EventType[] = [
 const DATA_ACCESS_EVENT_TYPES: readonly EventType[] = [
   EventType.GET_SECRETS,
   EventType.GET_SECRET,
+  EventType.LIST_SECRET_VERSIONS,
   EventType.REVEAL_SECRET,
   EventType.GET_PROJECT_KEY,
   EventType.GET_IDENTITY_UNIVERSAL_AUTH,

@@ -821,6 +821,61 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
+    "secrets-management.list-secret-versions",
+    {
+      description: canReadSecretValues
+        ? "List a secret's versions, newest first, with their values if you have permission to read them."
+        : "List a secret's versions, newest first, without their values, because this connection was not granted secrets:read.",
+      inputSchema: z.object({
+        secretId: z
+          .string()
+          .trim()
+          .uuid()
+          .describe("The secret's ID, from secrets-management.list-secrets or secrets-management.get-secret."),
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many versions to skip."),
+        limit: z.number().int().min(1).max(100).default(20).describe("How many versions to return.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ secretId, offset, limit }) => {
+      // A version keeps the name it was written with, so the audit log takes the current one from the secret itself.
+      const secret = await server.services.secret.getSecretByIdRaw({ ...actor, secretId, viewSecretValue: false });
+      const secretVersions = await server.services.secret.getSecretVersions({ ...actor, secretId, offset, limit });
+      if (!secretVersions.length) return [];
+
+      if (canReadSecretValues && secretVersions.some((version) => !version.secretValueHidden && !version.isRedacted)) {
+        void server.services.secretReadActivity.recordRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId: secret.projectId,
+          secretIds: [secretId],
+          referencesExpanded: false
+        });
+      }
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId: secret.projectId,
+        event: {
+          type: EventType.LIST_SECRET_VERSIONS,
+          metadata: {
+            environment: secret.environment,
+            secretPath: secret.secretPath,
+            secretId,
+            secretKey: secret.secretKey,
+            secretVersions: secretVersions.map(({ version }) => version)
+          }
+        }
+      });
+
+      return secretVersions.map((secretVersion) => {
+        const { id: versionId, ...version } = $toSecretOutput(secretVersion);
+        return { versionId, ...version, isRedacted: secretVersion.isRedacted, createdAt: secretVersion.createdAt };
+      });
+    }
+  );
+
+  registerTool(
     "secrets-management.create-secret",
     {
       description: "Create a secret.",

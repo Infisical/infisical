@@ -441,6 +441,110 @@ describe("MCP tools", () => {
   });
 });
 
+describe("secrets-management.list-secret-versions", () => {
+  const secretId = "7d1f7a0e-3f0c-4c55-9d0e-0a4b8f1f7c11";
+  const buildVersion = (version: number) => ({
+    id: `version-${version}`,
+    projectId: "project-id",
+    environment: "prod",
+    secretPath: "/app",
+    secretKey: "OLD_DB_PASSWORD",
+    type: "shared",
+    secretValue: `value-${version}`,
+    secretValueHidden: false,
+    secretComment: "",
+    version,
+    isRedacted: false,
+    createdAt: new Date("2026-12-01T00:00:00.000Z")
+  });
+
+  const listVersions = async (scopes: OauthScope[], versions = [buildVersion(2), buildVersion(1)]) => {
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
+    const recordRead = vi.fn().mockResolvedValue(undefined);
+    const result = await callMcp<TToolResult>(
+      scopes,
+      "tools/call",
+      { name: "secrets-management.list-secret-versions", arguments: { secretId } },
+      {
+        secret: {
+          getSecretByIdRaw: vi.fn().mockResolvedValue({ ...buildVersion(2), secretKey: "DB_PASSWORD" }),
+          getSecretVersions: vi.fn().mockResolvedValue(versions)
+        },
+        secretReadActivity: { recordRead },
+        auditLog: { createAuditLog, recordPermissionDenied: vi.fn().mockResolvedValue(undefined) }
+      }
+    );
+    return { result, createAuditLog, recordRead };
+  };
+
+  test("records the secret under its current name and which versions were returned", async () => {
+    const { result, createAuditLog } = await listVersions([OauthScope.SecretsRead]);
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text)).toMatchObject([
+      { versionId: "version-2", version: 2, secretValue: "value-2" },
+      { versionId: "version-1", version: 1, secretValue: "value-1" }
+    ]);
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        event: {
+          type: EventType.LIST_SECRET_VERSIONS,
+          metadata: {
+            environment: "prod",
+            secretPath: "/app",
+            secretId,
+            secretKey: "DB_PASSWORD",
+            secretVersions: [2, 1]
+          }
+        }
+      })
+    );
+  });
+
+  test("counts as a read of the secret when a value was returned", async () => {
+    const { recordRead } = await listVersions([OauthScope.SecretsRead]);
+
+    expect(recordRead).toHaveBeenCalledWith({
+      actor: "user",
+      actorId: "user-id",
+      projectId: "project-id",
+      secretIds: [secretId],
+      referencesExpanded: false
+    });
+  });
+
+  test.each([
+    ["hidden", { secretValueHidden: true }],
+    ["redacted", { isRedacted: true }]
+  ])("doesn't count as a read when every value is %s", async (_, override) => {
+    const { result, recordRead } = await listVersions([OauthScope.SecretsRead], [{ ...buildVersion(1), ...override }]);
+
+    expect(result.isError).toBeUndefined();
+    expect(recordRead).not.toHaveBeenCalled();
+  });
+
+  test("shows no values on a secrets:describe connection", async () => {
+    const { result, recordRead } = await listVersions([OauthScope.SecretsDescribe]);
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).not.toContain("value-2");
+    expect(JSON.parse(result.content[0].text)).toMatchObject([
+      { secretValueHidden: true },
+      { secretValueHidden: true }
+    ]);
+    expect(recordRead).not.toHaveBeenCalled();
+  });
+
+  test("returns an empty list past the last version", async () => {
+    const { result, createAuditLog } = await listVersions([OauthScope.SecretsRead], []);
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text)).toEqual([]);
+    expect(createAuditLog).not.toHaveBeenCalled();
+  });
+});
+
 describe("dynamic secret tools", () => {
   const location = { projectId: "project-id", environmentSlug: "dev", secretPath: "/db" };
   const createdAt = new Date("2026-06-01T00:00:00Z");

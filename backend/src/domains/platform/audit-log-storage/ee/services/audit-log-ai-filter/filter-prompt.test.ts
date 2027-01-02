@@ -58,7 +58,7 @@ describe("AUDIT_LOG_AI_FILTER_TOOL", () => {
 describe("AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT", () => {
   test("lists the secret events the environment, folder and secret filters apply to, in a fixed order", () => {
     expect(AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT).toContain(
-      "includes one of get-secret, get-secrets, delete-secrets, create-secrets, update-secrets, create-secret, update-secret, delete-secret, dashboard-list-secrets, dashboard-get-secret-value, and then"
+      "includes one of get-secret, get-secrets, delete-secrets, create-secrets, update-secrets, create-secret, update-secret, delete-secret, dashboard-list-secrets, dashboard-get-secret-value, list-secret-versions, and then"
     );
   });
 });
