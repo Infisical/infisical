@@ -15,8 +15,17 @@ TS=http://127.0.0.1:4100
 PROXY=http://127.0.0.1:8080
 STATE=$OUT/gateway-parity.env
 
-db_uri() { tr '\0' '\n' <"/proc/$(cat "$OUT/$1.pid")/environ" | sed -n 's/^DB_CONNECTION_URI=//p'; }
-env_of() { tr '\0' '\n' <"/proc/$(cat "$OUT/$1.pid")/environ" | sed -n "s/^$2=//p"; }
+# env_of ts|go NAME: the value of an environment variable of that backend. run.sh records the pid of
+# the launcher, which for TS is npm, so the backend's own environment is on a descendant.
+env_of() {
+  local pid pids
+  pids="$(cat "$OUT/$1.pid") $(pgrep -P "$(cat "$OUT/$1.pid")") $(pgrep -f 'src/main.ts')"
+  for pid in $pids; do
+    value=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -1)
+    [ -n "$value" ] && { echo "$value"; return; }
+  done
+}
+db_uri() { env_of "$1" DB_CONNECTION_URI; }
 
 ts_json() { # method path token [body]
   curl -s -X "$1" "$TS$2" -H "authorization: Bearer $3" -H 'content-type: application/json' ${4:+-d "$4"}
@@ -32,6 +41,7 @@ bootstrap() {
     echo "admin signup failed (the TS instance already has an admin?): $signup" >&2
     exit 1
   fi
+  ADMIN_TOKEN=$(ts_json POST /api/v3/auth/select-organization "$ADMIN_TOKEN" "{\"organizationId\":\"$ORG_ID\"}" | jq -r '.token')
 
   # A machine identity that is an org member with no gateway permissions, and one that is an admin.
   local identity secret
@@ -50,7 +60,12 @@ bootstrap() {
   # Copy the TS database into the Go database, so both know the same actors.
   local ts_db go_db
   ts_db=$(db_uri ts) go_db=$(db_uri go)
-  psql "$go_db" -qAt -c "DO \$\$ DECLARE t text; BEGIN FOR t IN SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname = 'public' LOOP EXECUTE 'TRUNCATE ' || t || ' CASCADE'; END LOOP; END \$\$;" >/dev/null
+  if [ -z "$ts_db" ] || [ -z "$go_db" ] || [ "$ts_db" = "$go_db" ]; then
+    echo "could not find the TS and Go databases of the running shadowdiff" >&2
+    exit 1
+  fi
+  # One statement for every table: a TRUNCATE ... CASCADE per table takes minutes on this schema.
+  psql "$go_db" -q -c "SET client_min_messages = warning" -c "DO \$\$ BEGIN EXECUTE (SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ') FROM pg_tables WHERE schemaname = 'public'); END \$\$;" >/dev/null
   pg_dump "$ts_db" --data-only --disable-triggers --schema=public 2>/dev/null | psql "$go_db" -q >"$OUT/gateway-parity-copy.log" 2>&1
 
   RELAY_AUTH_SECRET=$(env_of ts RELAY_AUTH_SECRET)
