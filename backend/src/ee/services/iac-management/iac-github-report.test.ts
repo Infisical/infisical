@@ -7,7 +7,7 @@ const run = (overrides: Partial<TIacReportedRun> = {}): TIacReportedRun => ({
   status: IacRunStatus.PlannedAndFinished,
   changes: { add: 1, change: 0, destroy: 0 },
   runUrl: "https://app.example.com/runs/1",
-  plannedResources: { resources: [{ address: "aws_vpc.main", actions: ["create"] }], omitted: 0 },
+  plannedResources: { resources: [{ address: "aws_vpc.main", actions: ["create"] }], omitted: 0, needsApply: true },
   ...overrides
 });
 
@@ -52,7 +52,8 @@ describe("renderPlanComment", () => {
             { address: "aws_s3_bucket.logs", actions: ["update"] },
             { address: "aws_iam_role.old", actions: ["delete"] }
           ],
-          omitted: 0
+          omitted: 0,
+          needsApply: true
         }
       })
     ]);
@@ -73,7 +74,7 @@ describe("renderPlanComment", () => {
       address: `null_resource.r${index}`,
       actions: ["create"]
     }));
-    const body = render([run({ plannedResources: { resources, omitted: 5 } })]);
+    const body = render([run({ plannedResources: { resources, omitted: 5, needsApply: true } })]);
     expect(body).toContain("65 resources");
     expect(body).toContain("and 15 more");
     expect(body).not.toContain("null_resource.r50");
@@ -81,7 +82,13 @@ describe("renderPlanComment", () => {
 
   test("keeps an address from breaking out of its code block", () => {
     const body = render([
-      run({ plannedResources: { resources: [{ address: "a```\n# injected", actions: ["create"] }], omitted: 0 } })
+      run({
+        plannedResources: {
+          resources: [{ address: "a```\n# injected", actions: ["create"] }],
+          omitted: 0,
+          needsApply: true
+        }
+      })
     ]);
     expect(body).toContain("+ a    # injected");
   });
@@ -92,7 +99,7 @@ describe("renderPlanComment", () => {
       actions: ["create"]
     }));
     const runs = Array.from({ length: 20 }, (_, index) =>
-      run({ stackName: `stack-${index}`, plannedResources: { resources, omitted: 0 } })
+      run({ stackName: `stack-${index}`, plannedResources: { resources, omitted: 0, needsApply: true } })
     );
     const body = render(runs);
     expect(body.length).toBeLessThan(65_536);
@@ -117,5 +124,14 @@ describe("renderPlanComment", () => {
     expect(body.startsWith(planCommentMarker("p1"))).toBe(true);
     expect(body).toContain("nothing was planned");
     expect(body).not.toContain("| Stack |");
+  });
+
+  test("says a plan has no changes only when nothing is left to apply", () => {
+    const zero = { add: 0, change: 0, destroy: 0 };
+    const moved = { resources: [{ address: "aws_vpc.main", actions: ["no-op"] }], omitted: 0, needsApply: true };
+    const empty = { resources: [], omitted: 0, needsApply: false };
+
+    expect(render([run({ changes: zero, plannedResources: empty })])).toContain("No changes");
+    expect(render([run({ changes: zero, plannedResources: moved })])).not.toContain("No changes");
   });
 });

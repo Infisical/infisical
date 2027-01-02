@@ -13,7 +13,11 @@ export type TIacReportedRun = {
   status: IacRunStatus;
   changes: { add: number; change: number; destroy: number } | null;
   runUrl?: string;
-  plannedResources: { resources: { address: string; actions: string[] }[]; omitted: number } | null;
+  plannedResources: {
+    resources: { address: string; actions: string[] }[];
+    omitted: number;
+    needsApply: boolean;
+  } | null;
 };
 
 const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description: string }> = {
@@ -116,10 +120,7 @@ const stackRow = (run: TIacReportedRun) => {
   const links = run.runUrl
     ? [`[View run](${run.runUrl})`, ...(isTerminal ? [`[Plan again](${run.runUrl}?planAgain=true)`] : [])].join(" · ")
     : "";
-  const hasNoChanges =
-    run.status === IacRunStatus.PlannedAndFinished &&
-    run.changes !== null &&
-    run.changes.add + run.changes.change + run.changes.destroy === 0;
+  const hasNoChanges = run.status === IacRunStatus.PlannedAndFinished && run.plannedResources?.needsApply === false;
   return `| \`${inline(run.stackName)}\` | ${hasNoChanges ? "No changes" : STATUS_LABEL[run.status]} | ${count(run.changes?.add)} | ${count(run.changes?.change)} | ${count(run.changes?.destroy)} | ${links} |`;
 };
 

@@ -65,7 +65,11 @@ const supersedePullRequestRuns = async (
 type TProjectInput = { actor: TActorContext; projectId: string; stackId: string };
 type TRunInput = TProjectInput & { runId: string };
 
-export type TIacPlannedResources = { resources: { address: string; actions: string[] }[]; omitted: number };
+export type TIacPlannedResources = {
+  resources: { address: string; actions: string[] }[];
+  omitted: number;
+  needsApply: boolean;
+};
 
 export type TQueueRunInput = {
   projectId: string;
@@ -418,7 +422,8 @@ export class IacRunService implements TIacRunService {
         address: resource.address,
         actions: resource.change.actions
       })),
-      omitted: review.resourceChangesOmitted
+      omitted: review.resourceChangesOmitted,
+      needsApply: review.needsApply
     };
   }
 
