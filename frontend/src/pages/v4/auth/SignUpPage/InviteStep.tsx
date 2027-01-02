@@ -14,6 +14,7 @@ import { AuthPage } from "../components/AuthPage";
 import { EmailServiceDialog } from "../components/EmailServiceDialog";
 
 type Props = {
+  orgId?: string;
   draft: string;
   onDraftChange: (draft: string) => void;
   onBack: () => void;
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export const InviteStep = ({
+  orgId,
   draft,
   onDraftChange,
   onBack,
@@ -54,6 +56,12 @@ export const InviteStep = ({
     }
 
     const parsed = result.data;
+    const organizationId = orgId || localStorage.getItem("orgData.id");
+    if (!organizationId) {
+      setValidationError("We couldn't find your organization. Reload the page and try again.");
+      return;
+    }
+
     setValidationError("");
     const startedAt = Date.now();
     setIsSending(true);
@@ -61,7 +69,7 @@ export const InviteStep = ({
     try {
       const { data } = await mutateAsync({
         inviteeEmails: parsed,
-        organizationId: String(localStorage.getItem("orgData.id")),
+        organizationId,
         organizationRoleSlug: "member",
         ...(projectIds?.length ? { projectIds } : {}),
         ...(grantPamAccess ? { grantPamAccess } : {})
