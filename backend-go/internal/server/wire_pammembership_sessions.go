@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,9 +65,9 @@ func (r pamSessionRevocations) CloseLosingAccess(ctx context.Context, tx *pgtx.T
 			return err
 		}
 		var revoked []pamLiveSession
-		for _, s := range sessions {
-			if !s.launchableWith(launchable[s.actor.Key()]) {
-				revoked = append(revoked, s)
+		for i := range sessions {
+			if !sessions[i].launchableWith(launchable[sessions[i].actor.Key()]) {
+				revoked = append(revoked, sessions[i])
 			}
 		}
 		if len(revoked) == 0 {
@@ -80,10 +81,10 @@ func (r pamSessionRevocations) CloseLosingAccess(ctx context.Context, tx *pgtx.T
 			return err
 		}
 		tx.AfterCommit(func(ctx context.Context) {
-			for _, s := range revoked {
-				r.publishTerminated(ctx, s.id)
-				if s.gatewayID != nil {
-					r.signalGateway(ctx, s, by, email)
+			for i := range revoked {
+				r.publishTerminated(ctx, revoked[i].id)
+				if revoked[i].gatewayID != nil {
+					r.signalGateway(ctx, &revoked[i], by, email)
 				}
 			}
 		})
@@ -106,7 +107,7 @@ func (r pamSessionRevocations) publishTerminated(ctx context.Context, sessionID 
 const pamCancellationFlushTimeout = 5 * time.Second
 
 // signalGateway opens a tunnel with the cancellation ALPN; the connection itself is the signal. Best effort.
-func (r pamSessionRevocations) signalGateway(ctx context.Context, s pamLiveSession, by uuid.UUID, email string) {
+func (r pamSessionRevocations) signalGateway(ctx context.Context, s *pamLiveSession, by uuid.UUID, email string) {
 	connections := Resolve[*gatewayservice.ConnectionService](r.w, GatewayConnectionServiceName)
 	tunnels := Resolve[*tunnel.Client](r.w, GatewayTunnelClientName)
 	logger := r.w.Logger.With("sessionId", s.id, "gatewayId", *s.gatewayID)
@@ -126,9 +127,19 @@ func (r pamSessionRevocations) signalGateway(ctx context.Context, s pamLiveSessi
 			logger.ErrorContext(ctx, "PAM session termination signal failed (best-effort)", "error", err)
 			return
 		}
-		defer conn.Close()
-		_ = conn.SetReadDeadline(time.Now().Add(pamCancellationFlushTimeout))
-		_, _ = io.Copy(io.Discard, conn)
+		defer func() {
+			if err := conn.Close(); err != nil {
+				logger.DebugContext(ctx, "Closing PAM session termination tunnel failed", "error", err)
+			}
+		}()
+		if err := conn.SetReadDeadline(time.Now().Add(pamCancellationFlushTimeout)); err != nil {
+			logger.ErrorContext(ctx, "PAM session termination signal failed (best-effort)", "error", err)
+			return
+		}
+		// The gateway closes the tunnel once it has canceled the session; a timeout just ends the wait.
+		if _, err := io.Copy(io.Discard, conn); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+			logger.DebugContext(ctx, "PAM session termination tunnel ended with an error", "error", err)
+		}
 	}()
 }
 
@@ -142,7 +153,7 @@ type pamLiveSession struct {
 }
 
 // launchableWith mirrors checkAccountAccess: the account's folder or the account itself grants the action.
-func (s pamLiveSession) launchableWith(ids pampermissionservice.ResourceIDs) bool {
+func (s *pamLiveSession) launchableWith(ids pampermissionservice.ResourceIDs) bool {
 	for _, id := range ids.AccountIDs {
 		if id == s.accountID.String() {
 			return true

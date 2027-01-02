@@ -177,11 +177,11 @@ func (s *server) user() uuid.UUID {
 
 func (s *server) do(method, path, body string) (int, map[string]any) {
 	s.t.Helper()
-	var reader io.Reader
+	var reader io.Reader = http.NoBody
 	if body != "" {
 		reader = strings.NewReader(body)
 	}
-	req := httptest.NewRequest(method, path, reader)
+	req := httptest.NewRequestWithContext(s.t.Context(), method, path, reader)
 	req.Header.Set("Authorization", "Bearer token")
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -260,7 +260,7 @@ func TestAccountMembers_NotFoundBeforeForbidden(t *testing.T) {
 func TestMembershipRoutes_RequireAuth(t *testing.T) {
 	s := newServer(t)
 	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/pam/memberships/users", nil))
+	s.mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/pam/memberships/users", http.NoBody))
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
