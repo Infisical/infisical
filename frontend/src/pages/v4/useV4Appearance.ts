@@ -13,7 +13,7 @@ const notify = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) listener();
+    if (event.key === KEY || event.key === null) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
