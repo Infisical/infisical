@@ -16,7 +16,7 @@ import (
 
 // scimUserWriter changes provisioned members straight in the tables the org membership and user domains own.
 // TODO(port): organizations — go through the org membership and user services once they are wired.
-// TODO(port): pam — deactivating a member does not yet terminate their PAM sessions in the org and its sub-orgs.
+// TODO(port): pam — a deactivated member's PAM sessions are marked terminated, but the gateway cancellation signal is not sent.
 type scimUserWriter struct{ db pg.DB }
 
 func (w scimUserWriter) FindProvisionedUser(ctx context.Context, orgID, membershipID uuid.UUID, aliasType scimmodels.AliasType) (*scimservice.ProvisionedUser, error) {
@@ -69,6 +69,15 @@ func (w scimUserWriter) ChangeUser(ctx context.Context, change scimservice.UserC
 		if _, err := tx.Exec(ctx, `UPDATE memberships SET "isActive" = @active WHERE id = @id`,
 			pgx.NamedArgs{"id": change.MembershipID, "active": change.Active}); err != nil {
 			return errutil.DatabaseErr("Failed to update membership").WithErr(err)
+		}
+		if change.Deactivating {
+			_, err := tx.Exec(ctx, `UPDATE pam_sessions SET status = 'terminated', "endedAt" = now(), "updatedAt" = now()
+				WHERE "userId" = @user AND status IN ('starting', 'active') AND "projectId" IN (SELECT id FROM projects
+				WHERE "orgId" = @org OR "orgId" IN (SELECT id FROM organizations WHERE "rootOrgId" = @org))`,
+				pgx.NamedArgs{"user": change.UserID, "org": change.OrgID})
+			if err != nil {
+				return errutil.DatabaseErr("Failed to terminate PAM sessions").WithErr(err)
+			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE users SET "firstName" = COALESCE(@first::text, "firstName"), "lastName" = COALESCE(@last::text, "lastName"),
 			email = COALESCE(NULLIF(@email::text, ''), email), username = COALESCE(NULLIF(@email::text, ''), username),
