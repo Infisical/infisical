@@ -65,7 +65,16 @@ type ValidateMeta struct {
 	DefaultTTL     string
 	MaxTTL         string
 	PreviousInputs Inputs
+	// HasActiveLeases is set on edits of a dynamic secret that has leases.
+	HasActiveLeases bool
 }
+
+// GcpServiceAccountSuffixError rejects a GCP IAM service account outside the allowed domains. Reads and
+// edits revalidating stored inputs tolerate it, since the allowed domains may change after creation.
+type GcpServiceAccountSuffixError struct{ Err *errutil.Error }
+
+func (e *GcpServiceAccountSuffixError) Error() string { return e.Err.Error() }
+func (e *GcpServiceAccountSuffixError) Unwrap() error { return e.Err }
 
 // Provider is one kind of system credentials are issued on.
 type Provider interface {
