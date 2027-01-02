@@ -59,15 +59,15 @@ func (e *Environment) AssertRestorable(now time.Time) error {
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-// ValidateSlug is slugSchema({ max: 64 }) of the TS backend.
-func ValidateSlug(slug string) error {
+// ValidateSlug is slugSchema({ max: 64 }) of the TS backend. field names the input in the refusal.
+func ValidateSlug(slug, field string) error {
 	switch {
 	case len(slug) < 1:
-		return errutil.Invalid("Slug field must be at least 1 lowercase character", "slug")
+		return errutil.Invalid("Slug field must be at least 1 lowercase character", field)
 	case len(slug) > 64:
-		return errutil.Invalid("Slug field must be at most 64 lowercase characters", "slug")
+		return errutil.Invalid("Slug field must be at most 64 lowercase characters", field)
 	case !slugPattern.MatchString(slug):
-		return errutil.Invalid("Slug field can only contain lowercase letters, numbers, and hyphens", "slug")
+		return errutil.Invalid("Slug field can only contain lowercase letters, numbers, and hyphens", field)
 	}
 	return nil
 }
