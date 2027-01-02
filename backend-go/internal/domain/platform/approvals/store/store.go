@@ -1,0 +1,110 @@
+// Package store reads and writes the approval tables. A policy, a request and a grant each span several
+// tables; every store returns the whole model.
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/infisical/api/internal/domain/platform/approvals/models"
+)
+
+// ScopeFilter narrows a listing by scope. Any leaves the scope unconstrained; otherwise a nil Type matches
+// rows with no scope, and a set Type matches that scope type and, when ID is set, that scope.
+type ScopeFilter struct {
+	Any  bool
+	Type *string
+	ID   *string
+}
+
+// AnyScope matches every scope.
+func AnyScope() ScopeFilter { return ScopeFilter{Any: true} }
+
+// PolicyFilter selects one type's policies in a project.
+type PolicyFilter struct {
+	Type      string
+	ProjectID string
+	Scope     ScopeFilter
+}
+
+// PolicyStore persists approval policies with their steps, approvers and bypassers.
+type PolicyStore interface {
+	FindByID(ctx context.Context, id string) (*models.Policy, error)
+	// FindByIDForUpdate locks the policy row against concurrent edits and request creation.
+	FindByIDForUpdate(ctx context.Context, id string) (*models.Policy, error)
+	// FindByIDForShare locks the policy row against edits while letting other requests read it.
+	FindByIDForShare(ctx context.Context, id string) (*models.Policy, error)
+	ListByScope(ctx context.Context, filter PolicyFilter) ([]*models.Policy, error)
+	FindOneInScope(ctx context.Context, policyType string, scopeType, scopeID *string) (*models.Policy, error)
+	ListByIDs(ctx context.Context, ids []string) ([]*models.Policy, error)
+	// Create refuses (400) a second policy for a scope that allows one.
+	Create(ctx context.Context, policy *models.Policy) (*models.Policy, error)
+	// Save writes only the parts the policy reports as changed.
+	Save(ctx context.Context, policy *models.Policy) (*models.Policy, error)
+	DeleteByID(ctx context.Context, id string) error
+}
+
+// RequesterFilter names a requester or grantee by the column that holds it.
+type RequesterFilter struct {
+	ID                string
+	IsMachineIdentity bool
+}
+
+// RequestFilter selects one type's requests in a project.
+type RequestFilter struct {
+	Type      string
+	ProjectID string
+	Status    *models.RequestStatus
+	Scope     ScopeFilter
+}
+
+// RequestStore persists approval requests with their steps, eligible approvers and decisions.
+type RequestStore interface {
+	FindByID(ctx context.Context, id string) (*models.Request, error)
+	FindByIDForUpdate(ctx context.Context, id string) (*models.Request, error)
+	ListByIDs(ctx context.Context, ids []string) ([]*models.Request, error)
+	// List returns newest first.
+	List(ctx context.Context, filter RequestFilter) ([]*models.Request, error)
+	ListPendingByRequester(ctx context.Context, requestType, projectID string, requester RequesterFilter) ([]*models.Request, error)
+	ListPendingByPolicyForUpdate(ctx context.Context, policyID string) ([]*models.Request, error)
+	Create(ctx context.Context, request *models.Request) (*models.Request, error)
+	// Save writes the request only if it still has the status it was loaded with; otherwise it returns a 409.
+	Save(ctx context.Context, request *models.Request) (*models.Request, error)
+	// ClosePendingByPolicy moves a policy's pending requests to the closure's status and returns them.
+	ClosePendingByPolicy(ctx context.Context, policyID string, closure models.RequestClosure) ([]*models.Request, error)
+	// CloseOpenByPolicy closes a policy's open (revisable) requests.
+	CloseOpenByPolicy(ctx context.Context, policyID string) error
+	// CloseOverdue expires up to limit pending requests past their expiry and returns them.
+	CloseOverdue(ctx context.Context, now time.Time, limit int) ([]*models.Request, error)
+}
+
+// GrantFilter selects one type's grants in a project.
+type GrantFilter struct {
+	Type      string
+	ProjectID string
+	Status    *models.GrantStatus
+	Grantee   *RequesterFilter
+}
+
+// GrantStore persists the grants approved requests issue.
+type GrantStore interface {
+	FindByID(ctx context.Context, id string) (*models.Grant, error)
+	FindByIDForUpdate(ctx context.Context, id string) (*models.Grant, error)
+	List(ctx context.Context, filter GrantFilter) ([]*models.Grant, error)
+	ListByRequestIDs(ctx context.Context, requestIDs []string) ([]*models.Grant, error)
+	ListActiveByPolicy(ctx context.Context, policyID string) ([]*models.Grant, error)
+	Create(ctx context.Context, grant *models.Grant) (*models.Grant, error)
+	// Save writes the grant only if it still has the status it was loaded with; otherwise it returns a 409.
+	Save(ctx context.Context, grant *models.Grant) (*models.Grant, error)
+	// ExpireOverdue marks active grants past their expiry as expired and returns how many.
+	ExpireOverdue(ctx context.Context, now time.Time) (int, error)
+	// RevokeActiveByIDs revokes the listed grants that are still active and returns how many.
+	RevokeActiveByIDs(ctx context.Context, ids []string, now time.Time) (int, error)
+}
+
+// Stores is the set a use case works with inside one transaction.
+type Stores struct {
+	Policies PolicyStore
+	Requests RequestStore
+	Grants   GrantStore
+}
