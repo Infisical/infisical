@@ -8,6 +8,7 @@ package providers
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
@@ -58,11 +59,19 @@ type RevokeRequest struct {
 	Config    *models.LeaseConfig
 }
 
+// ValidateMeta is the dynamic secret context inputs are validated in. PreviousInputs is set on edits.
+type ValidateMeta struct {
+	ProjectID      string
+	DefaultTTL     string
+	MaxTTL         string
+	PreviousInputs Inputs
+}
+
 // Provider is one kind of system credentials are issued on.
 type Provider interface {
 	// ValidateInputs checks the inputs and returns them as they are stored (some providers fill in
 	// generated values, such as an SSH CA key pair).
-	ValidateInputs(ctx context.Context, inputs Inputs, projectID string) (Inputs, error)
+	ValidateInputs(ctx context.Context, inputs Inputs, meta ValidateMeta) (Inputs, error)
 	// ValidateConnection reports whether the configured system is reachable with the inputs.
 	ValidateConnection(ctx context.Context, inputs Inputs, projectID string) error
 	Create(ctx context.Context, req CreateRequest) (*Issued, error)
@@ -166,6 +175,16 @@ func redacted(word string, redact map[string]bool) string {
 		return "[REDACTED]"
 	}
 	return word
+}
+
+// errorMessage is what a provider error reads as inside a wrapping message: the client-facing message of
+// an errutil.Error, otherwise the error text.
+func errorMessage(err error) error {
+	var e *errutil.Error
+	if errors.As(err, &e) {
+		return errors.New(e.Message)
+	}
+	return err
 }
 
 func connectFailed(err error, tokens ...string) error {

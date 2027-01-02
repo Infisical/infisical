@@ -35,7 +35,7 @@ type totpConfig struct {
 
 var whitespace = regexp.MustCompile(`\s+`)
 
-func (t Totp) ValidateInputs(_ context.Context, in Inputs, _ string) (Inputs, error) {
+func (t Totp) ValidateInputs(_ context.Context, in Inputs, _ ValidateMeta) (Inputs, error) {
 	switch str(in, "configType") {
 	case "url":
 		raw := strings.TrimSpace(str(in, "url"))
@@ -77,7 +77,7 @@ func (t Totp) ValidateInputs(_ context.Context, in Inputs, _ string) (Inputs, er
 }
 
 func (t Totp) ValidateConnection(ctx context.Context, in Inputs, projectID string) error {
-	if _, err := t.ValidateInputs(ctx, in, projectID); err != nil {
+	if _, err := t.ValidateInputs(ctx, in, ValidateMeta{ProjectID: projectID}); err != nil {
 		return connectFailed(err)
 	}
 	return nil
@@ -114,7 +114,7 @@ func (t Totp) config(in Inputs) totpConfig {
 }
 
 func (t Totp) Create(ctx context.Context, req CreateRequest) (*Issued, error) {
-	if _, err := t.ValidateInputs(ctx, req.Inputs, req.ProjectID); err != nil {
+	if _, err := t.ValidateInputs(ctx, req.Inputs, ValidateMeta{ProjectID: req.ProjectID}); err != nil {
 		return nil, createFailed(err)
 	}
 	now := time.Now()

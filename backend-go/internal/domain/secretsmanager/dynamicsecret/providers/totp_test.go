@@ -31,9 +31,9 @@ func TestTotpCreateFromURL(t *testing.T) {
 }
 
 func TestTotpValidateInputs(t *testing.T) {
-	_, err := Totp{}.ValidateInputs(t.Context(), Inputs{"configType": "url", "url": "otpauth://totp/x?digits=6"}, "")
+	_, err := Totp{}.ValidateInputs(t.Context(), Inputs{"configType": "url", "url": "otpauth://totp/x?digits=6"}, ValidateMeta{})
 	require.ErrorContains(t, err, "OTP URL must contain secret field")
-	out, err := Totp{}.ValidateInputs(t.Context(), Inputs{"configType": "manual", "secret": " AB CD "}, "")
+	out, err := Totp{}.ValidateInputs(t.Context(), Inputs{"configType": "manual", "secret": " AB CD "}, ValidateMeta{})
 	require.NoError(t, err)
 	require.Equal(t, "ABCD", out["secret"])
 }
