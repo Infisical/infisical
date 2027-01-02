@@ -66,7 +66,7 @@ func (s *Service) LoginJWT(ctx context.Context, in JWTLoginInput) (*JWTLogin, er
 	if jwtAuth == nil {
 		return nil, errutil.NotFound("JWT auth method not found for identity, did you configure JWT auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodJWT, OrganizationSlug: in.OrganizationSlug,
 		Policy: jwtAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -138,7 +138,7 @@ type JWTAttachInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) AttachJWT(ctx context.Context, actor *auth.Identity, in JWTAttachInput) (*JWTConfig, error) {
+func (s *Service) AttachJWT(ctx context.Context, actor *auth.Identity, in *JWTAttachInput) (*JWTConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add jwt auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -162,7 +162,7 @@ func (s *Service) AttachJWT(ctx context.Context, actor *auth.Identity, in JWTAtt
 	if err != nil {
 		return nil, err
 	}
-	jwtAuth := models.NewJWTAuth(managed.Identity.ID(), policy, models.JWTSettings{
+	jwtAuth := models.NewJWTAuth(managed.Identity.ID(), policy, &models.JWTSettings{
 		ConfigurationType: in.Settings.ConfigurationType, JWKSURL: in.Settings.JWKSURL,
 		EncryptedJWKSCACert: encryptedCACert, EncryptedPublicKeys: encryptedPublicKeys,
 		BoundIssuer: in.Settings.BoundIssuer, BoundAudiences: in.Settings.BoundAudiences,
@@ -193,7 +193,7 @@ type JWTUpdateInput struct {
 	Policy            PolicyInput
 }
 
-func (s *Service) UpdateJWT(ctx context.Context, actor *auth.Identity, in JWTUpdateInput) (*JWTConfig, error) {
+func (s *Service) UpdateJWT(ctx context.Context, actor *auth.Identity, in *JWTUpdateInput) (*JWTConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update jwt auth of identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -230,7 +230,7 @@ func (s *Service) UpdateJWT(ctx context.Context, actor *auth.Identity, in JWTUpd
 			return nil, err
 		}
 	}
-	jwtAuth.Update(changes, policy)
+	jwtAuth.Update(&changes, policy)
 	var stored *models.JWTAuth
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodJWT, changeUpdated, func(ctx context.Context, stores Stores) error {
 		stored, err = stores.JWT.Update(ctx, jwtAuth)

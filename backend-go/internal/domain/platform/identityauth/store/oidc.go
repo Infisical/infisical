@@ -38,7 +38,7 @@ func NewOIDC(conn pgtx.Conn) OIDCStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreOIDCAuth(models.OIDCAuthRecord{AuthMethodRecord: base, OIDCSettings: models.OIDCSettings{
+				return models.RestoreOIDCAuth(&models.OIDCAuthRecord{AuthMethodRecord: base, OIDCSettings: models.OIDCSettings{
 					DiscoveryURL: r.DiscoveryURL, EncryptedCACertificate: r.EncryptedCACertificate,
 					BoundIssuer: r.BoundIssuer, BoundAudiences: r.BoundAudiences, BoundClaims: r.BoundClaims,
 					ClaimMetadataMapping: r.ClaimMetadataMapping, BoundSubject: r.BoundSubject, TemplateID: r.TemplateID,

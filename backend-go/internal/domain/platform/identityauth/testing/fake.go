@@ -141,7 +141,7 @@ func NewFakeAWSStore() *FakeStore[models.AWSAuth] {
 		func(a *models.AWSAuth, base mi.AuthMethodRecord) *models.AWSAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreAWSAuth(rec)
+			return models.RestoreAWSAuth(&rec)
 		})
 }
 
@@ -153,7 +153,7 @@ func NewFakeGCPStore() *FakeStore[models.GCPAuth] {
 		func(a *models.GCPAuth, base mi.AuthMethodRecord) *models.GCPAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreGCPAuth(rec)
+			return models.RestoreGCPAuth(&rec)
 		})
 }
 
@@ -165,7 +165,7 @@ func NewFakeAzureStore() *FakeStore[models.AzureAuth] {
 		func(a *models.AzureAuth, base mi.AuthMethodRecord) *models.AzureAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreAzureAuth(rec)
+			return models.RestoreAzureAuth(&rec)
 		})
 }
 
@@ -177,7 +177,7 @@ func NewFakeAliCloudStore() *FakeStore[models.AliCloudAuth] {
 		func(a *models.AliCloudAuth, base mi.AuthMethodRecord) *models.AliCloudAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreAliCloudAuth(rec)
+			return models.RestoreAliCloudAuth(&rec)
 		})
 }
 
@@ -189,7 +189,7 @@ func NewFakeOCIStore() *FakeStore[models.OCIAuth] {
 		func(a *models.OCIAuth, base mi.AuthMethodRecord) *models.OCIAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreOCIAuth(rec)
+			return models.RestoreOCIAuth(&rec)
 		})
 }
 
@@ -201,7 +201,7 @@ func NewFakeJWTStore() *FakeStore[models.JWTAuth] {
 		func(a *models.JWTAuth, base mi.AuthMethodRecord) *models.JWTAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreJWTAuth(rec)
+			return models.RestoreJWTAuth(&rec)
 		})
 }
 
@@ -213,7 +213,7 @@ func NewFakeOIDCStore() *FakeStore[models.OIDCAuth] {
 		func(a *models.OIDCAuth, base mi.AuthMethodRecord) *models.OIDCAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreOIDCAuth(rec)
+			return models.RestoreOIDCAuth(&rec)
 		})
 }
 
@@ -225,7 +225,7 @@ func NewFakeKubernetesStore() *FakeStore[models.KubernetesAuth] {
 		func(a *models.KubernetesAuth, base mi.AuthMethodRecord) *models.KubernetesAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreKubernetesAuth(rec)
+			return models.RestoreKubernetesAuth(&rec)
 		})
 }
 
@@ -237,7 +237,7 @@ func NewFakeTLSCertStore() *FakeStore[models.TLSCertAuth] {
 		func(a *models.TLSCertAuth, base mi.AuthMethodRecord) *models.TLSCertAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreTLSCertAuth(rec)
+			return models.RestoreTLSCertAuth(&rec)
 		})
 }
 
@@ -254,7 +254,7 @@ func NewFakeSPIFFEStore() *FakeSPIFFEStore {
 		func(a *models.SPIFFEAuth, base mi.AuthMethodRecord) *models.SPIFFEAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreSPIFFEAuth(rec)
+			return models.RestoreSPIFFEAuth(&rec)
 		})}
 }
 
@@ -268,7 +268,7 @@ func (f *FakeSPIFFEStore) UpdateCachedBundle(_ context.Context, id uuid.UUID, en
 		}
 		rec.EncryptedCachedBundleJWKS, rec.CachedBundleLastRefreshedAt = encryptedBundle, &refreshedAt
 		f.stamp(&rec.AuthMethodRecord, false)
-		f.rows[identityID] = models.RestoreSPIFFEAuth(rec)
+		f.rows[identityID] = models.RestoreSPIFFEAuth(&rec)
 	}
 	return nil
 }
@@ -281,6 +281,6 @@ func NewFakeLDAPStore() *FakeStore[models.LDAPAuth] {
 		func(a *models.LDAPAuth, base mi.AuthMethodRecord) *models.LDAPAuth {
 			rec := a.Record()
 			rec.AuthMethodRecord = base
-			return models.RestoreLDAPAuth(rec)
+			return models.RestoreLDAPAuth(&rec)
 		})
 }

@@ -43,7 +43,7 @@ type LDAPDirectory interface {
 	TestConnection(ctx context.Context, server LDAPServer) (bool, error)
 	// Authenticate finds the user with the search filter, binds as them and returns their
 	// entry's attributes. A refused login wraps ErrLDAPBindRefused.
-	Authenticate(ctx context.Context, bind LDAPBind) (map[string]any, error)
+	Authenticate(ctx context.Context, bind *LDAPBind) (map[string]any, error)
 }
 
 // LockoutKey names one username's failed-login counter.
@@ -112,7 +112,7 @@ type LDAPLogin struct {
 	User map[string]any
 }
 
-func (s *Service) LoginLDAP(ctx context.Context, in LDAPLoginInput) (*LDAPLogin, error) {
+func (s *Service) LoginLDAP(ctx context.Context, in *LDAPLoginInput) (*LDAPLogin, error) {
 	orgID, found, err := s.deps.Directory.FindIdentityOrg(ctx, in.IdentityID)
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func (s *Service) LoginLDAP(ctx context.Context, in LDAPLoginInput) (*LDAPLogin,
 	}
 
 	var user map[string]any
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodLDAP, OrganizationSlug: in.OrganizationSlug,
 		Policy: ldapAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, verified *mi.Identity) (*VerifiedLogin, error) {
@@ -142,7 +142,7 @@ func (s *Service) LoginLDAP(ctx context.Context, in LDAPLoginInput) (*LDAPLogin,
 				if err != nil {
 					return nil, err
 				}
-				entry, err := s.deps.LDAP.Authenticate(ctx, LDAPBind{
+				entry, err := s.deps.LDAP.Authenticate(ctx, &LDAPBind{
 					Server: *server, SearchBase: ldapAuth.SearchBase(), SearchFilter: ldapAuth.SearchFilter(),
 					Username: in.Username, Password: in.Password,
 				})
@@ -272,7 +272,7 @@ type LDAPAttachInput struct {
 	Policy        PolicyInput
 }
 
-func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in LDAPAttachInput) (*LDAPConfig, error) {
+func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in *LDAPAttachInput) (*LDAPConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add LDAP auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -323,7 +323,7 @@ func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in LDAPA
 			return nil, err
 		}
 	}
-	ldapAuth := models.NewLDAPAuth(managed.Identity.ID(), policy, settings, time.Now())
+	ldapAuth := models.NewLDAPAuth(managed.Identity.ID(), policy, &settings, time.Now())
 
 	if err := s.assertLDAPConnects(ctx, server); err != nil {
 		return nil, err
@@ -354,7 +354,7 @@ type LDAPUpdateInput struct {
 	Policy        PolicyInput
 }
 
-func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in LDAPUpdateInput) (*LDAPConfig, error) {
+func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in *LDAPUpdateInput) (*LDAPConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update LDAP auth of identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -437,7 +437,7 @@ func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in LDAPU
 			return nil, err
 		}
 	}
-	ldapAuth.Update(changes, policy)
+	ldapAuth.Update(&changes, policy)
 
 	config := &LDAPConfig{OrgID: managed.OrgID.String()}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeUpdated, func(ctx context.Context, stores Stores) error {

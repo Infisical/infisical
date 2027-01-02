@@ -62,18 +62,18 @@ type JWTAuth struct {
 	rec JWTAuthRecord
 }
 
-func NewJWTAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s JWTSettings, now time.Time) *JWTAuth {
+func NewJWTAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *JWTSettings, now time.Time) *JWTAuth {
 	if s.BoundClaims == nil {
 		s.BoundClaims = map[string]string{}
 	}
-	return &JWTAuth{rec: JWTAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), JWTSettings: s}}
+	return &JWTAuth{rec: JWTAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), JWTSettings: *s}}
 }
 
-func RestoreJWTAuth(rec JWTAuthRecord) *JWTAuth {
+func RestoreJWTAuth(rec *JWTAuthRecord) *JWTAuth {
 	if rec.BoundClaims == nil {
 		rec.BoundClaims = map[string]string{}
 	}
-	return &JWTAuth{rec: rec}
+	return &JWTAuth{rec: *rec}
 }
 
 func (a *JWTAuth) Record() JWTAuthRecord {
@@ -91,7 +91,7 @@ func (a *JWTAuth) JWKSURL() string             { return a.rec.JWKSURL }
 func (a *JWTAuth) EncryptedJWKSCACert() []byte { return a.rec.EncryptedJWKSCACert }
 func (a *JWTAuth) EncryptedPublicKeys() []byte { return a.rec.EncryptedPublicKeys }
 
-func (a *JWTAuth) Update(c JWTChanges, policy mi.AccessTokenPolicy) {
+func (a *JWTAuth) Update(c *JWTChanges, policy mi.AccessTokenPolicy) {
 	a.rec.ConfigurationType = keep(a.rec.ConfigurationType, c.ConfigurationType)
 	a.rec.JWKSURL = keep(a.rec.JWKSURL, c.JWKSURL)
 	a.rec.BoundIssuer = keep(a.rec.BoundIssuer, c.BoundIssuer)

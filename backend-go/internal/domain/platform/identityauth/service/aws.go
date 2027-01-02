@@ -36,7 +36,7 @@ type AWSLogin struct {
 	Auth *models.AWSAuth
 }
 
-func (s *Service) LoginAWS(ctx context.Context, in AWSLoginInput) (*AWSLogin, error) {
+func (s *Service) LoginAWS(ctx context.Context, in *AWSLoginInput) (*AWSLogin, error) {
 	awsAuth, err := s.deps.Stores.AWS.FindByIdentityID(ctx, in.IdentityID, pgtx.Replica)
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func (s *Service) LoginAWS(ctx context.Context, in AWSLoginInput) (*AWSLogin, er
 	if awsAuth == nil {
 		return nil, errutil.NotFound("AWS auth method not found for identity, did you configure AWS auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAWS, OrganizationSlug: in.OrganizationSlug,
 		Policy: awsAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -88,7 +88,7 @@ type AWSConfig struct {
 	OrgID string
 }
 
-func (s *Service) AttachAWS(ctx context.Context, actor *auth.Identity, in AWSAttachInput) (*AWSConfig, error) {
+func (s *Service) AttachAWS(ctx context.Context, actor *auth.Identity, in *AWSAttachInput) (*AWSConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add aws auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ type AWSUpdateInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) UpdateAWS(ctx context.Context, actor *auth.Identity, in AWSUpdateInput) (*AWSConfig, error) {
+func (s *Service) UpdateAWS(ctx context.Context, actor *auth.Identity, in *AWSUpdateInput) (*AWSConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update aws auth of identity with more privileged role")
 	if err != nil {
 		return nil, err

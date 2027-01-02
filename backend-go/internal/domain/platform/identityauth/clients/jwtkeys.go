@@ -56,7 +56,7 @@ type jsonWebKey struct {
 
 var errSigningKeyNotFound = errors.New("signing key not found")
 
-func (k jsonWebKey) publicKey() (crypto.PublicKey, error) {
+func (k *jsonWebKey) publicKey() (crypto.PublicKey, error) {
 	decode := func(value string) (*big.Int, error) {
 		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(value, "="))
 		if err != nil {

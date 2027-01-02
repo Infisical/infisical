@@ -41,7 +41,7 @@ func NewLDAP(conn pgtx.Conn) LDAPStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreLDAPAuth(models.LDAPAuthRecord{AuthMethodRecord: base, LDAPSettings: models.LDAPSettings{
+				return models.RestoreLDAPAuth(&models.LDAPAuthRecord{AuthMethodRecord: base, LDAPSettings: models.LDAPSettings{
 					URL: r.URL, SearchBase: r.SearchBase, SearchFilter: r.SearchFilter,
 					EncryptedBindDN: r.EncryptedBindDN, EncryptedBindPass: r.EncryptedBindPass,
 					EncryptedCACertificate: r.EncryptedCACertificate, AllowedFields: r.AllowedFields, TemplateID: r.TemplateID,

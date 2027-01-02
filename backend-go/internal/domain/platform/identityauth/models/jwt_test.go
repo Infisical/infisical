@@ -2,12 +2,12 @@ package models
 
 import "testing"
 
-func jwtAuthWith(s JWTSettings) *JWTAuth {
+func jwtAuthWith(s *JWTSettings) *JWTAuth {
 	s.ConfigurationType = string(JWTConfigurationStatic)
 	if s.BoundClaims == nil {
 		s.BoundClaims = map[string]string{}
 	}
-	return RestoreJWTAuth(JWTAuthRecord{JWTSettings: s})
+	return RestoreJWTAuth(&JWTAuthRecord{JWTSettings: *s})
 }
 
 func TestJWTAuthClaimsRefusal(t *testing.T) {
@@ -51,7 +51,7 @@ func TestJWTAuthClaimsRefusal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			refusal := jwtAuthWith(tc.settings).ClaimsRefusal(tc.claims)
+			refusal := jwtAuthWith(&tc.settings).ClaimsRefusal(tc.claims)
 			if tc.message == "" {
 				if refusal != nil {
 					t.Fatalf("refused: %+v", refusal)
@@ -66,12 +66,12 @@ func TestJWTAuthClaimsRefusal(t *testing.T) {
 }
 
 func TestJWTAuthUpdateKeepsOmittedSettings(t *testing.T) {
-	a := RestoreJWTAuth(JWTAuthRecord{JWTSettings: JWTSettings{
+	a := RestoreJWTAuth(&JWTAuthRecord{JWTSettings: JWTSettings{
 		ConfigurationType: string(JWTConfigurationJWKS), JWKSURL: "https://issuer/jwks", EncryptedJWKSCACert: []byte("ca"),
 		EncryptedPublicKeys: []byte("keys"), BoundIssuer: "https://issuer", BoundClaims: map[string]string{"repo": "a"},
 	}})
 	subject := "svc"
-	a.Update(JWTChanges{BoundSubject: &subject, EncryptedPublicKeys: []byte("rotated")}, a.Policy())
+	a.Update(&JWTChanges{BoundSubject: &subject, EncryptedPublicKeys: []byte("rotated")}, a.Policy())
 	got := a.Record()
 	if got.BoundSubject != "svc" || string(got.EncryptedPublicKeys) != "rotated" || string(got.EncryptedJWKSCACert) != "ca" ||
 		got.JWKSURL != "https://issuer/jwks" || got.BoundIssuer != "https://issuer" || got.BoundClaims["repo"] != "a" || !a.IsJWKS() {

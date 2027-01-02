@@ -187,7 +187,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 			if err := h.checkLoginLimit(ctx, req.Body.IdentityID); err != nil {
 				return nil, err
 			}
-			login, err := h.svc.LoginAWS(ctx, service.AWSLoginInput{
+			login, err := h.svc.LoginAWS(ctx, &service.AWSLoginInput{
 				IdentityID: req.Body.IdentityID,
 				Request: service.SignedSTSRequest{
 					HTTPRequestMethod: *req.Body.IAMHTTPRequestMethod, Body: req.Body.IAMRequestBody, Headers: req.Body.IAMRequestHeaders,
@@ -254,7 +254,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachAWS(ctx, actor, service.AWSAttachInput{
+			config, err := h.svc.AttachAWS(ctx, actor, &service.AWSAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID), Settings: settings,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,
@@ -311,7 +311,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 				}
 				changes.AllowedAccountIDs = &ids
 			}
-			config, err := h.svc.UpdateAWS(ctx, actor, service.AWSUpdateInput{
+			config, err := h.svc.UpdateAWS(ctx, actor, &service.AWSUpdateInput{
 				IdentityID: req.IdentityID, Changes: changes,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,

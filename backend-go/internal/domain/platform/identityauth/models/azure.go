@@ -46,7 +46,7 @@ func NewAzureAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s AzureSett
 	return &AzureAuth{rec: AzureAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), AzureSettings: s}}
 }
 
-func RestoreAzureAuth(rec AzureAuthRecord) *AzureAuth { return &AzureAuth{rec: rec} }
+func RestoreAzureAuth(rec *AzureAuthRecord) *AzureAuth { return &AzureAuth{rec: *rec} }
 
 func (a *AzureAuth) Record() AzureAuthRecord      { return a.rec }
 func (a *AzureAuth) ID() uuid.UUID                { return a.rec.ID }

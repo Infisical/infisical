@@ -64,12 +64,12 @@ type SPIFFEAuth struct {
 	rec SPIFFEAuthRecord
 }
 
-func NewSPIFFEAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s SPIFFESettings, now time.Time) *SPIFFEAuth {
+func NewSPIFFEAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *SPIFFESettings, now time.Time) *SPIFFEAuth {
 	s.EncryptedCachedBundleJWKS, s.CachedBundleLastRefreshedAt = nil, nil
-	return &SPIFFEAuth{rec: SPIFFEAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), SPIFFESettings: s}}
+	return &SPIFFEAuth{rec: SPIFFEAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), SPIFFESettings: *s}}
 }
 
-func RestoreSPIFFEAuth(rec SPIFFEAuthRecord) *SPIFFEAuth { return &SPIFFEAuth{rec: rec} }
+func RestoreSPIFFEAuth(rec *SPIFFEAuthRecord) *SPIFFEAuth { return &SPIFFEAuth{rec: *rec} }
 
 func (a *SPIFFEAuth) Record() SPIFFEAuthRecord     { return a.rec }
 func (a *SPIFFEAuth) ID() uuid.UUID                { return a.rec.ID }
@@ -218,7 +218,7 @@ func stringFields(fields map[string]any) map[string]string {
 	return out
 }
 
-func (k spiffeAuthority) publicKey() crypto.PublicKey {
+func (k *spiffeAuthority) publicKey() crypto.PublicKey {
 	number := func(value string) *big.Int {
 		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(value, "="))
 		if err != nil || len(raw) == 0 {

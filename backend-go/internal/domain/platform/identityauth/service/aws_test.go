@@ -205,7 +205,7 @@ func (w *world) snapshot() func() {
 
 // Login is the pipeline's contract: an unknown identity is refused before the credential is
 // verified, and a verified login is issued a token.
-func (w *world) Login(ctx context.Context, in service.LoginInput) (*service.IssuedLogin, error) {
+func (w *world) Login(ctx context.Context, in *service.LoginInput) (*service.IssuedLogin, error) {
 	if !w.loginIdentity {
 		return nil, errutil.Unauthorized("Identity not found")
 	}
@@ -220,15 +220,15 @@ func (w *world) Login(ctx context.Context, in service.LoginInput) (*service.Issu
 
 type aliCloudSTS struct{ w *world }
 
-func (c aliCloudSTS) GetCallerIdentity(_ context.Context, _ string, signed service.AliCloudSignedRequest) (models.AliCloudCaller, error) {
-	c.w.aliCloudSigned = signed
+func (c aliCloudSTS) GetCallerIdentity(_ context.Context, _ string, signed *service.AliCloudSignedRequest) (models.AliCloudCaller, error) {
+	c.w.aliCloudSigned = *signed
 	return c.w.aliCloudCaller, c.w.aliCloudErr
 }
 
 type oidcVerifier struct{ w *world }
 
-func (v oidcVerifier) Verify(_ context.Context, in service.OIDCVerifyInput) (map[string]any, error) {
-	v.w.oidcVerified = in
+func (v oidcVerifier) Verify(_ context.Context, in *service.OIDCVerifyInput) (map[string]any, error) {
+	v.w.oidcVerified = *in
 	return v.w.jwtClaims, v.w.jwtErr
 }
 
@@ -329,8 +329,8 @@ func assertError(t *testing.T, err error, status int, message string) {
 	}
 }
 
-func attachInput(w *world) service.AWSAttachInput {
-	return service.AWSAttachInput{
+func attachInput(w *world) *service.AWSAttachInput {
+	return &service.AWSAttachInput{
 		IdentityID: w.identity.ID().String(),
 		Settings:   models.AWSSettings{STSEndpoint: "https://sts.amazonaws.com/", AllowedAccountIDs: "123456789012"},
 		Policy: service.PolicyInput{
@@ -400,7 +400,7 @@ func TestAttachAWS(t *testing.T) {
 		t.Run(tc.name+" and nothing is stored", func(t *testing.T) {
 			w := newWorld(t)
 			in := attachInput(w)
-			tc.arrange(w, &in)
+			tc.arrange(w, in)
 			message := tc.message
 			if message == "" {
 				message = "Failed to find identity with ID " + in.IdentityID
@@ -436,7 +436,7 @@ func TestUpdateAWS(t *testing.T) {
 	t.Run("changes only what was sent", func(t *testing.T) {
 		w := newWorld(t)
 		mustAttach(t, w)
-		config, err := w.svc.UpdateAWS(t.Context(), w.actor, service.AWSUpdateInput{
+		config, err := w.svc.UpdateAWS(t.Context(), w.actor, &service.AWSUpdateInput{
 			IdentityID: w.identity.ID().String(),
 			Changes:    models.AWSChanges{AllowedPrincipalARNs: ptr("arn:aws:iam::123456789012:role/app")},
 			Policy:     service.PolicyInput{TTL: ptr(int64(60))},
@@ -456,7 +456,7 @@ func TestUpdateAWS(t *testing.T) {
 
 	t.Run("an identity without AWS Auth is not found", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.UpdateAWS(t.Context(), w.actor, service.AWSUpdateInput{IdentityID: w.identity.ID().String()})
+		_, err := w.svc.UpdateAWS(t.Context(), w.actor, &service.AWSUpdateInput{IdentityID: w.identity.ID().String()})
 		assertError(t, err, http.StatusNotFound, "The identity does not have AWS Auth attached")
 	})
 
@@ -476,7 +476,7 @@ func TestUpdateAWS(t *testing.T) {
 			w := newWorld(t)
 			before := mustAttach(t, w).Record()
 			tc.in.IdentityID = w.identity.ID().String()
-			_, err := w.svc.UpdateAWS(t.Context(), w.actor, tc.in)
+			_, err := w.svc.UpdateAWS(t.Context(), w.actor, &tc.in)
 			assertError(t, err, tc.status, tc.message)
 			if got := w.stored(t).Record(); got.Version != before.Version || got.AllowedAccountIDs != before.AllowedAccountIDs || got.Policy.TTL != before.Policy.TTL {
 				t.Fatalf("config changed: %+v", got)
@@ -549,7 +549,7 @@ func TestRevokeAWS(t *testing.T) {
 
 func TestLoginAWS(t *testing.T) {
 	login := func(w *world) (*service.AWSLogin, error) {
-		return w.svc.LoginAWS(context.Background(), service.AWSLoginInput{IdentityID: w.identity.ID().String()})
+		return w.svc.LoginAWS(context.Background(), &service.AWSLoginInput{IdentityID: w.identity.ID().String()})
 	}
 
 	t.Run("an allowed caller is issued a token", func(t *testing.T) {

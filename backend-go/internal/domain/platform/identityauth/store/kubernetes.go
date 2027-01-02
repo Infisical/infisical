@@ -44,7 +44,7 @@ func NewKubernetes(conn pgtx.Conn) KubernetesStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreKubernetesAuth(models.KubernetesAuthRecord{AuthMethodRecord: base, KubernetesSettings: models.KubernetesSettings{
+				return models.RestoreKubernetesAuth(&models.KubernetesAuthRecord{AuthMethodRecord: base, KubernetesSettings: models.KubernetesSettings{
 					KubernetesHost: r.KubernetesHost, TokenReviewMode: r.TokenReviewMode,
 					AllowedNamespaces: r.AllowedNamespaces, AllowedNames: r.AllowedNames, AllowedAudience: r.AllowedAudience,
 					EncryptedTokenReviewerJWT: r.EncryptedTokenReviewerJWT, EncryptedCACertificate: r.EncryptedCACertificate,

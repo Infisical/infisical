@@ -55,18 +55,18 @@ type OIDCAuth struct {
 	rec OIDCAuthRecord
 }
 
-func NewOIDCAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s OIDCSettings, now time.Time) *OIDCAuth {
+func NewOIDCAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *OIDCSettings, now time.Time) *OIDCAuth {
 	if s.BoundClaims == nil {
 		s.BoundClaims = map[string]string{}
 	}
-	return &OIDCAuth{rec: OIDCAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), OIDCSettings: s}}
+	return &OIDCAuth{rec: OIDCAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), OIDCSettings: *s}}
 }
 
-func RestoreOIDCAuth(rec OIDCAuthRecord) *OIDCAuth {
+func RestoreOIDCAuth(rec *OIDCAuthRecord) *OIDCAuth {
 	if rec.BoundClaims == nil {
 		rec.BoundClaims = map[string]string{}
 	}
-	return &OIDCAuth{rec: rec}
+	return &OIDCAuth{rec: *rec}
 }
 
 func (a *OIDCAuth) Record() OIDCAuthRecord {
@@ -98,7 +98,7 @@ func AssertOIDCTemplateBinding(boundSubject string, boundClaims map[string]strin
 
 // AssertTemplateBindingAfter checks the template binding rule against the config as the changes
 // would leave it.
-func (a *OIDCAuth) AssertTemplateBindingAfter(c OIDCChanges) error {
+func (a *OIDCAuth) AssertTemplateBindingAfter(c *OIDCChanges) error {
 	linked := a.rec.TemplateID != nil && !c.UnlinkTemplate || c.LinkTemplateID != nil
 	if !linked {
 		return nil
@@ -114,7 +114,7 @@ func (a *OIDCAuth) AssertTemplateBindingAfter(c OIDCChanges) error {
 	return AssertOIDCTemplateBinding(keep(subject, c.BoundSubject), claims)
 }
 
-func (a *OIDCAuth) Update(c OIDCChanges, policy mi.AccessTokenPolicy) {
+func (a *OIDCAuth) Update(c *OIDCChanges, policy mi.AccessTokenPolicy) {
 	a.rec.DiscoveryURL = keep(a.rec.DiscoveryURL, c.DiscoveryURL)
 	a.rec.BoundIssuer = keep(a.rec.BoundIssuer, c.BoundIssuer)
 	a.rec.BoundAudiences = keep(a.rec.BoundAudiences, c.BoundAudiences)

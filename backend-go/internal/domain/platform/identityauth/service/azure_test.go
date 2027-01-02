@@ -11,8 +11,8 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func azureAttachInput(w *world) service.AzureAttachInput {
-	return service.AzureAttachInput{
+func azureAttachInput(w *world) *service.AzureAttachInput {
+	return &service.AzureAttachInput{
 		IdentityID: w.identity.ID().String(),
 		Settings: models.AzureSettings{
 			TenantID: "tenant-1", Resource: "https://management.azure.com/", AllowedServicePrincipalIDs: "principal-1, principal-2",
@@ -40,7 +40,7 @@ func TestAzureConfig(t *testing.T) {
 		_, err := w.svc.AttachAzure(t.Context(), w.actor, azureAttachInput(w))
 		assertError(t, err, http.StatusBadRequest, "Failed to add Azure Auth to already configured identity")
 
-		updated, err := w.svc.UpdateAzure(t.Context(), w.actor, service.AzureUpdateInput{
+		updated, err := w.svc.UpdateAzure(t.Context(), w.actor, &service.AzureUpdateInput{
 			IdentityID: id, Changes: models.AzureChanges{TenantID: ptr("tenant-2")},
 		})
 		if err != nil {
@@ -64,7 +64,7 @@ func TestAzureConfig(t *testing.T) {
 	t.Run("an identity without Azure Auth", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.UpdateAzure(t.Context(), w.actor, service.AzureUpdateInput{IdentityID: id})
+		_, err := w.svc.UpdateAzure(t.Context(), w.actor, &service.AzureUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusBadRequest, "Failed to update Azure Auth")
 		_, err = w.svc.GetAzure(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have Azure Auth attached")
@@ -81,7 +81,7 @@ func TestAzureConfig(t *testing.T) {
 			t.Fatalf("AttachAzure: %v", err)
 		}
 		before := w.storedAzure(t).Record()
-		_, err := w.svc.UpdateAzure(t.Context(), w.actor, service.AzureUpdateInput{
+		_, err := w.svc.UpdateAzure(t.Context(), w.actor, &service.AzureUpdateInput{
 			IdentityID: w.identity.ID().String(), Changes: models.AzureChanges{TenantID: ptr("tenant-2")},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})

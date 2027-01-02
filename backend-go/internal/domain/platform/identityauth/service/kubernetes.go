@@ -46,7 +46,7 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 	if kubernetesAuth.IsPinnedToRetiredGateway() {
 		return nil, errutil.BadRequest("This Kubernetes auth method%s", kubernetesRetiredGatewaySuffix)
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodKubernetes, OrganizationSlug: in.OrganizationSlug,
 		Policy: kubernetesAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -126,7 +126,7 @@ func (s *Service) reviewKubernetesToken(ctx context.Context, kubernetesAuth *mod
 			return nil, errutil.BadRequest("Gateway or Gateway Pool is required when token review mode is set to Gateway")
 		}
 		request.Target, request.UseGatewayServiceAccount = s.deps.KubernetesGateways.Target(route), true
-		return s.deps.Kubernetes.Review(ctx, request)
+		return s.deps.Kubernetes.Review(ctx, &request)
 	case models.KubernetesReviewAPI:
 		host, port, ok := kubernetesAuth.APIServerTarget()
 		if !ok {
@@ -148,7 +148,7 @@ func (s *Service) reviewKubernetesToken(ctx context.Context, kubernetesAuth *mod
 		} else {
 			request.Target = s.deps.Kubernetes.DirectTarget(kubernetesAuth.KubernetesHost(), caCert, kubernetesAuth.VerifyTLSCertificate())
 		}
-		return s.deps.Kubernetes.Review(ctx, request)
+		return s.deps.Kubernetes.Review(ctx, &request)
 	}
 	return nil, errutil.BadRequest("Invalid token review mode: %s", kubernetesAuth.TokenReviewMode())
 }
@@ -187,7 +187,7 @@ type kubernetesConnection struct {
 	gatewayPoolID *uuid.UUID
 }
 
-func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in KubernetesAttachInput) (*KubernetesConfig, error) {
+func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in *KubernetesAttachInput) (*KubernetesConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add kubernetes auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -236,7 +236,7 @@ func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in
 		if err := s.deps.KubernetesGateways.AssertGatewayAttachable(ctx, actor, *conn.gatewayID, attach); err != nil {
 			return nil, err
 		}
-		if err := s.probeKubernetesThroughGateway(ctx, *conn.gatewayID, conn); err != nil {
+		if err := s.probeKubernetesThroughGateway(ctx, *conn.gatewayID, &conn); err != nil {
 			return nil, err
 		}
 	case conn.gatewayPoolID != nil:
@@ -247,11 +247,11 @@ func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in
 		if err != nil {
 			return nil, err
 		}
-		if err := s.probeKubernetesThroughGateway(ctx, healthy, conn); err != nil {
+		if err := s.probeKubernetesThroughGateway(ctx, healthy, &conn); err != nil {
 			return nil, err
 		}
 	case conn.mode == models.KubernetesReviewAPI && conn.host != "":
-		if err := s.probeKubernetesDirectly(ctx, conn.host, conn.host, conn); err != nil {
+		if err := s.probeKubernetesDirectly(ctx, conn.host, conn.host, &conn); err != nil {
 			return nil, err
 		}
 	}
@@ -280,7 +280,7 @@ func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in
 	if settings.EncryptedCACertificate, err = encryptOptional(cipher, conn.caCert); err != nil {
 		return nil, err
 	}
-	kubernetesAuth := models.NewKubernetesAuth(managed.Identity.ID(), policy, settings, time.Now())
+	kubernetesAuth := models.NewKubernetesAuth(managed.Identity.ID(), policy, &settings, time.Now())
 	config := &KubernetesConfig{OrgID: managed.OrgID.String(), CACert: conn.caCert}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeAdded, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.Kubernetes.Insert(ctx, kubernetesAuth)
@@ -339,7 +339,7 @@ func (s *Service) linkedKubernetesTemplate(ctx context.Context, actor *auth.Iden
 
 // probeKubernetesThroughGateway checks the connection from the gateway's side: its own service
 // account in gateway mode, the API server it tunnels to in API mode.
-func (s *Service) probeKubernetesThroughGateway(ctx context.Context, gatewayID uuid.UUID, conn kubernetesConnection) error {
+func (s *Service) probeKubernetesThroughGateway(ctx context.Context, gatewayID uuid.UUID, conn *kubernetesConnection) error {
 	route := KubernetesGatewayRoute{GatewayID: &gatewayID}
 	switch {
 	case conn.mode == models.KubernetesReviewGateway:
@@ -367,7 +367,7 @@ func (s *Service) probeKubernetesThroughGateway(ctx context.Context, gatewayID u
 
 // probeKubernetesDirectly checks connectivity to connectivityHost (skipped when empty) and the
 // reviewer JWT's permission on reviewerHost (skipped without a reviewer or host).
-func (s *Service) probeKubernetesDirectly(ctx context.Context, connectivityHost, reviewerHost string, conn kubernetesConnection) error {
+func (s *Service) probeKubernetesDirectly(ctx context.Context, connectivityHost, reviewerHost string, conn *kubernetesConnection) error {
 	if connectivityHost != "" {
 		target := s.deps.Kubernetes.DirectTarget(connectivityHost, conn.caCert, conn.verifyTLS)
 		if err := s.deps.Kubernetes.ValidateHostConnectivity(ctx, target, false); err != nil {
@@ -413,7 +413,7 @@ func sameUUID(a, b *uuid.UUID) bool {
 	return *a == *b
 }
 
-func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in KubernetesUpdateInput) (*KubernetesConfig, error) {
+func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in *KubernetesUpdateInput) (*KubernetesConfig, error) {
 	if in.TokenReviewerJWT != nil && *in.TokenReviewerJWT == "" {
 		in.TokenReviewerJWT = nil
 	}
@@ -562,11 +562,11 @@ func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in
 		probeGatewayID = &healthy
 	}
 	if probeGatewayID != nil {
-		err = s.probeKubernetesThroughGateway(ctx, *probeGatewayID, effective)
+		err = s.probeKubernetesThroughGateway(ctx, *probeGatewayID, &effective)
 	} else if effective.mode == models.KubernetesReviewAPI {
 		// Only a host the request sends is probed for connectivity; the reviewer is probed on the
 		// host the config ends up with.
-		err = s.probeKubernetesDirectly(ctx, orEmpty(in.KubernetesHost), effective.host, effective)
+		err = s.probeKubernetesDirectly(ctx, orEmpty(in.KubernetesHost), effective.host, &effective)
 	}
 	if err != nil {
 		return nil, err
@@ -598,7 +598,7 @@ func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in
 	case in.RemoveTokenReviewerJWT:
 		changes.ReviewerJWT = &models.KubernetesReviewerJWTChange{}
 	}
-	kubernetesAuth.Update(changes, policy)
+	kubernetesAuth.Update(&changes, policy)
 
 	config := &KubernetesConfig{OrgID: managed.OrgID.String()}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeUpdated, func(ctx context.Context, stores Stores) error {

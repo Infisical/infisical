@@ -13,8 +13,8 @@ import (
 const aliCloudSignedURL = "https://sts.aliyuncs.com?AccessKeyId=LTAI5t&Action=GetCallerIdentity&Format=JSON&Signature=a%2Bb%2Fc%3D" +
 	"&SignatureMethod=HMAC-SHA1&SignatureNonce=nonce-1&SignatureVersion=1.0&Timestamp=2026-01-01T00%3A00%3A00Z&Version=2015-04-01"
 
-func aliCloudSigned() service.AliCloudSignedRequest {
-	return service.AliCloudSignedRequest{
+func aliCloudSigned() *service.AliCloudSignedRequest {
+	return &service.AliCloudSignedRequest{
 		Action: "GetCallerIdentity", Format: "JSON", Version: "2015-04-01", AccessKeyID: "LTAI5t", SignatureMethod: "HMAC-SHA1",
 		Timestamp: "2026-01-01T00:00:00Z", SignatureVersion: "1.0", SignatureNonce: "nonce-1", Signature: "a+b/c=",
 	}

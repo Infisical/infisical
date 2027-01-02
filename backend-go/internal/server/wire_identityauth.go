@@ -101,7 +101,7 @@ func init() {
 				OrgCipher:       identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
-			handler = identityauthhandler.New(identityauthhandler.Deps{
+			handler = identityauthhandler.New(&identityauthhandler.Deps{
 				Service:      svc,
 				Recorder:     w.Services.Platform.AuditLog,
 				LoginAuditor: identityAuthLoginAuditor{audit: w.Services.Platform.AuditLog},
@@ -144,7 +144,7 @@ func (c identityAuthOrgCipher) OrganizationCipher(ctx context.Context, orgID uui
 	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, orgID)
 }
 
-func (l identityAuthLogin) Login(ctx context.Context, in identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
+func (l identityAuthLogin) Login(ctx context.Context, in *identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
 	pipeline, ok := l.w.shared[identityLoginServiceName].(identityauthservice.LoginPipeline)
 	if !ok {
 		return nil, errutil.NotImplemented("Machine identity login is not available on this server yet")

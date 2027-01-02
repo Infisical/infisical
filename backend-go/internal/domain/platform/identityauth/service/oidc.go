@@ -26,7 +26,7 @@ type OIDCVerifyInput struct {
 // OIDCTokenVerifier checks an ID token against the provider's published keys and the bound issuer
 // and returns its claims. A token it refuses is a *JWTRefusal.
 type OIDCTokenVerifier interface {
-	Verify(ctx context.Context, in OIDCVerifyInput) (map[string]any, error)
+	Verify(ctx context.Context, in *OIDCVerifyInput) (map[string]any, error)
 }
 
 // OIDCTemplateFields are the identity provider settings an OIDC auth template supplies.
@@ -71,7 +71,7 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCLoginInput) (*OIDCLogin,
 		return nil, errutil.NotFound("OIDC auth method not found for identity, did you configure OIDC auth?")
 	}
 	var claims map[string]any
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodOIDC, OrganizationSlug: in.OrganizationSlug,
 		Policy: oidcAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -83,7 +83,7 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCLoginInput) (*OIDCLogin,
 			if err != nil {
 				return nil, err
 			}
-			claims, err = s.deps.OIDC.Verify(ctx, OIDCVerifyInput{
+			claims, err = s.deps.OIDC.Verify(ctx, &OIDCVerifyInput{
 				IdentityID: identity.ID().String(), DiscoveryURL: oidcAuth.DiscoveryURL(), CACert: caCert,
 				BoundIssuer: oidcAuth.BoundIssuer(), Token: in.JWT,
 			})
@@ -145,7 +145,7 @@ type OIDCAttachInput struct {
 	Policy               PolicyInput
 }
 
-func (s *Service) AttachOIDC(ctx context.Context, actor *auth.Identity, in OIDCAttachInput) (*OIDCConfig, error) {
+func (s *Service) AttachOIDC(ctx context.Context, actor *auth.Identity, in *OIDCAttachInput) (*OIDCConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add oidc auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -189,7 +189,7 @@ func (s *Service) AttachOIDC(ctx context.Context, actor *auth.Identity, in OIDCA
 	if template != nil {
 		settings.TemplateID, config.TemplateName = &template.ID, template.Name
 	}
-	oidcAuth := models.NewOIDCAuth(managed.Identity.ID(), policy, settings, time.Now())
+	oidcAuth := models.NewOIDCAuth(managed.Identity.ID(), policy, &settings, time.Now())
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodOIDC, changeAdded, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.OIDC.Insert(ctx, oidcAuth)
 		return err
@@ -225,7 +225,7 @@ type OIDCUpdateInput struct {
 
 const oidcTemplateManagedMessage = "This identity's OIDC identity provider settings are managed by an auth template. Update the template to change them, or unlink the template by setting templateId to null."
 
-func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in OIDCUpdateInput) (*OIDCConfig, error) {
+func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in *OIDCUpdateInput) (*OIDCConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update oidc auth of identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -268,7 +268,7 @@ func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in OIDCU
 			return nil, errutil.BadRequest("%s", oidcTemplateManagedMessage)
 		}
 	}
-	if err := oidcAuth.AssertTemplateBindingAfter(changes); err != nil {
+	if err := oidcAuth.AssertTemplateBindingAfter(&changes); err != nil {
 		return nil, errutil.BadRequest("%s", err.Error())
 	}
 
@@ -281,7 +281,7 @@ func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in OIDCU
 			return nil, err
 		}
 	}
-	oidcAuth.Update(changes, policy)
+	oidcAuth.Update(&changes, policy)
 	var stored *models.OIDCAuth
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodOIDC, changeUpdated, func(ctx context.Context, stores Stores) error {
 		stored, err = stores.OIDC.Update(ctx, oidcAuth)

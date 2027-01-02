@@ -33,7 +33,7 @@ func NewTLSCert(conn pgtx.Conn) TLSCertStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreTLSCertAuth(models.TLSCertAuthRecord{AuthMethodRecord: base, TLSCertSettings: models.TLSCertSettings{
+				return models.RestoreTLSCertAuth(&models.TLSCertAuthRecord{AuthMethodRecord: base, TLSCertSettings: models.TLSCertSettings{
 					EncryptedCACertificate: r.EncryptedCACertificate, AllowedCommonNames: r.AllowedCommonNames,
 					AllowedSubjectAltNames: models.ParseAllowedSubjectAltNames(r.AllowedSubjectAltNames),
 					VerifyChain:            r.VerifyChain, BindTokenToCertificate: r.BindTokenToCertificate,

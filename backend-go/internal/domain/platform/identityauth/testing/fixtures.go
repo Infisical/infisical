@@ -107,14 +107,14 @@ var OCIFixture = Fixture[models.OCIAuth]{
 
 var JWTFixture = Fixture[models.JWTAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.JWTAuth {
-		return models.NewJWTAuth(identityID, NewPolicy(t), models.JWTSettings{
+		return models.NewJWTAuth(identityID, NewPolicy(t), &models.JWTSettings{
 			ConfigurationType: string(models.JWTConfigurationJWKS), JWKSURL: "https://issuer.example.com/jwks",
 			EncryptedJWKSCACert: []byte("ca"), EncryptedPublicKeys: []byte("keys"),
 			BoundIssuer: "https://issuer.example.com", BoundClaims: map[string]string{"repo": "org/*"},
 		}, time.Now())
 	},
 	Change: func(t *testing.T, a *models.JWTAuth) {
-		a.Update(models.JWTChanges{
+		a.Update(&models.JWTChanges{
 			BoundSubject: ptr("system:serviceaccount:*"), BoundClaims: map[string]string{"ref": "main"}, EncryptedPublicKeys: []byte("rotated"),
 		}, ChangedPolicy(t, a.Policy()))
 	},
@@ -125,14 +125,14 @@ var JWTFixture = Fixture[models.JWTAuth]{
 // OIDCFixture starts without a subject or claim mapping, so the nullable columns are covered.
 var OIDCFixture = Fixture[models.OIDCAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.OIDCAuth {
-		return models.NewOIDCAuth(identityID, NewPolicy(t), models.OIDCSettings{
+		return models.NewOIDCAuth(identityID, NewPolicy(t), &models.OIDCSettings{
 			DiscoveryURL: "https://token.actions.githubusercontent.com", EncryptedCACertificate: []byte("ca"),
 			BoundIssuer: "https://token.actions.githubusercontent.com", BoundAudiences: "infisical",
 			BoundClaims: map[string]string{"repository": "org/*"},
 		}, time.Now())
 	},
 	Change: func(t *testing.T, a *models.OIDCAuth) {
-		a.Update(models.OIDCChanges{
+		a.Update(&models.OIDCChanges{
 			BoundSubject: ptr("repo:org/app:*"), ClaimMetadataMapping: map[string]string{"repo": "repository"},
 			EncryptedCACertificate: []byte("rotated"),
 		}, ChangedPolicy(t, a.Policy()))
@@ -145,13 +145,13 @@ var OIDCFixture = Fixture[models.OIDCAuth]{
 // columns are covered. Gateways are foreign keys to tables the contract does not seed.
 var KubernetesFixture = Fixture[models.KubernetesAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.KubernetesAuth {
-		return models.NewKubernetesAuth(identityID, NewPolicy(t), models.KubernetesSettings{
+		return models.NewKubernetesAuth(identityID, NewPolicy(t), &models.KubernetesSettings{
 			KubernetesHost: ptr("https://kubernetes.example.com:6443"), TokenReviewMode: string(models.KubernetesReviewAPI),
 			AllowedNamespaces: "default, prod-*", AllowedNames: "app",
 		}, time.Now())
 	},
 	Change: func(t *testing.T, a *models.KubernetesAuth) {
-		a.Update(models.KubernetesChanges{
+		a.Update(&models.KubernetesChanges{
 			SetKubernetesHost: true, AllowedAudience: ptr("infisical"), VerifyTLSCertificate: ptr(true),
 			ReviewerJWT: &models.KubernetesReviewerJWTChange{Encrypted: []byte("reviewer")},
 			CACert:      &models.KubernetesCACertChange{Encrypted: []byte("ca")},
@@ -168,7 +168,7 @@ var TLSCertFixture = Fixture[models.TLSCertAuth]{
 	},
 	Change: func(t *testing.T, a *models.TLSCertAuth) {
 		names, on := "web,worker", true
-		a.Update(models.TLSCertChanges{
+		a.Update(&models.TLSCertChanges{
 			EncryptedCACertificate: []byte("next-ca"), AllowedCommonNames: &names,
 			AllowedSubjectAltNames: []string{"DNS:web.example.com", "URI:spiffe://example.com/web"},
 			VerifyChain:            &on, BindTokenToCertificate: &on,
@@ -181,7 +181,7 @@ var TLSCertFixture = Fixture[models.TLSCertAuth]{
 // SPIFFEFixture starts as a static bundle and changes to a remote one, so both profiles' columns are covered.
 var SPIFFEFixture = Fixture[models.SPIFFEAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.SPIFFEAuth {
-		return models.NewSPIFFEAuth(identityID, NewPolicy(t), models.SPIFFESettings{
+		return models.NewSPIFFEAuth(identityID, NewPolicy(t), &models.SPIFFESettings{
 			TrustDomain: "example.org", AllowedSPIFFEIDs: "spiffe://example.org/**", AllowedAudiences: "infisical",
 			ConfigurationType: models.SPIFFEProfileStatic, EncryptedCABundleJWKS: []byte("bundle"),
 			BundleRefreshHintSeconds: models.DefaultSPIFFEBundleRefreshHintSeconds,
@@ -230,7 +230,7 @@ func RunSPIFFECachedBundleContract(t *testing.T, s store.SPIFFEStore, newIdentit
 // LDAPFixture starts without a CA certificate or allowed fields, so the nullable columns are covered.
 var LDAPFixture = Fixture[models.LDAPAuth]{
 	New: func(t *testing.T, identityID uuid.UUID) *models.LDAPAuth {
-		return models.NewLDAPAuth(identityID, NewPolicy(t), models.LDAPSettings{
+		return models.NewLDAPAuth(identityID, NewPolicy(t), &models.LDAPSettings{
 			URL: "ldaps://ldap.example.com", SearchBase: "dc=example,dc=com", SearchFilter: "(uid={{username}})",
 			EncryptedBindDN: []byte("bind-dn"), EncryptedBindPass: []byte("bind-pass"),
 			Lockout: mi.LockoutRecord{Enabled: true, Threshold: 3, DurationSeconds: 300, CounterResetSeconds: 30},
@@ -238,7 +238,7 @@ var LDAPFixture = Fixture[models.LDAPAuth]{
 	},
 	Change: func(t *testing.T, a *models.LDAPAuth) {
 		url, threshold := "ldaps://other.example.com", 5
-		a.Update(models.LDAPChanges{
+		a.Update(&models.LDAPChanges{
 			URL: &url, EncryptedCACertificate: []byte("ca"), LockoutThreshold: &threshold,
 			AllowedFields: []models.LDAPAllowedField{{Key: "memberOf", Value: "admins,devs"}},
 		}, ChangedPolicy(t, a.Policy()))

@@ -39,7 +39,7 @@ type OCILogin struct {
 	Auth *models.OCIAuth
 }
 
-func (s *Service) LoginOCI(ctx context.Context, in OCILoginInput) (*OCILogin, error) {
+func (s *Service) LoginOCI(ctx context.Context, in *OCILoginInput) (*OCILogin, error) {
 	ociAuth, err := s.deps.Stores.OCI.FindByIdentityID(ctx, in.IdentityID, pgtx.Replica)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (s *Service) LoginOCI(ctx context.Context, in OCILoginInput) (*OCILogin, er
 	if ociAuth == nil {
 		return nil, errutil.NotFound("OCI auth method not found for identity, did you configure OCI auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodOCI, OrganizationSlug: in.OrganizationSlug,
 		Policy: ociAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -90,7 +90,7 @@ type OCIAttachInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) AttachOCI(ctx context.Context, actor *auth.Identity, in OCIAttachInput) (*OCIConfig, error) {
+func (s *Service) AttachOCI(ctx context.Context, actor *auth.Identity, in *OCIAttachInput) (*OCIConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add OCI auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ type OCIUpdateInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) UpdateOCI(ctx context.Context, actor *auth.Identity, in OCIUpdateInput) (*OCIConfig, error) {
+func (s *Service) UpdateOCI(ctx context.Context, actor *auth.Identity, in *OCIUpdateInput) (*OCIConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update OCI auth of identity with more privileged role")
 	if err != nil {
 		return nil, err

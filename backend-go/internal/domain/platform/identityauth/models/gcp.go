@@ -69,7 +69,7 @@ func NewGCPAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s GCPSettings
 	return &GCPAuth{rec: GCPAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), GCPSettings: s}}, nil
 }
 
-func RestoreGCPAuth(rec GCPAuthRecord) *GCPAuth { return &GCPAuth{rec: rec} }
+func RestoreGCPAuth(rec *GCPAuthRecord) *GCPAuth { return &GCPAuth{rec: *rec} }
 
 func (a *GCPAuth) Record() GCPAuthRecord        { return a.rec }
 func (a *GCPAuth) ID() uuid.UUID                { return a.rec.ID }

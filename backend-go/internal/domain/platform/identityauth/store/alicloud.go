@@ -26,7 +26,7 @@ func NewAliCloud(conn pgtx.Conn) AliCloudStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreAliCloudAuth(models.AliCloudAuthRecord{AuthMethodRecord: base, Type: r.Type, AllowedARNs: r.AllowedARNs}), nil
+				return models.RestoreAliCloudAuth(&models.AliCloudAuthRecord{AuthMethodRecord: base, Type: r.Type, AllowedARNs: r.AllowedARNs}), nil
 			},
 		},
 		args: func(a *models.AliCloudAuth) (mi.AuthMethodRecord, map[string]any) {

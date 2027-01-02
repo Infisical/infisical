@@ -89,7 +89,7 @@ func TestSPIFFETrustBundleInput(t *testing.T) {
 
 func TestSPIFFEAuthResponse(t *testing.T) {
 	encode := func(bundle service.SPIFFETrustBundle) map[string]any {
-		auth := models.NewSPIFFEAuth(uuid.New(), identityauthtest.NewPolicy(t), models.SPIFFESettings{
+		auth := models.NewSPIFFEAuth(uuid.New(), identityauthtest.NewPolicy(t), &models.SPIFFESettings{
 			TrustDomain: "example.org", AllowedSPIFFEIDs: "spiffe://example.org/**", AllowedAudiences: "infisical",
 			ConfigurationType: bundle.Profile, EncryptedCABundleJWKS: []byte("secret"),
 		}, time.Now())

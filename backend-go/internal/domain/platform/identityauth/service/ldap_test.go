@@ -36,8 +36,8 @@ func (d *ldapDirectory) TestConnection(_ context.Context, server service.LDAPSer
 	return d.connects, d.connectErr
 }
 
-func (d *ldapDirectory) Authenticate(_ context.Context, bind service.LDAPBind) (map[string]any, error) {
-	d.binds = append(d.binds, bind)
+func (d *ldapDirectory) Authenticate(_ context.Context, bind *service.LDAPBind) (map[string]any, error) {
+	d.binds = append(d.binds, *bind)
 	return d.user, d.bindErr
 }
 
@@ -93,8 +93,8 @@ func (l *lockouts) WithLock(ctx context.Context, _ service.LockoutKey, work func
 	return work(ctx)
 }
 
-func ldapAttachInput(w *world) service.LDAPAttachInput {
-	return service.LDAPAttachInput{
+func ldapAttachInput(w *world) *service.LDAPAttachInput {
+	return &service.LDAPAttachInput{
 		IdentityID: w.identity.ID().String(),
 		URL:        "ldaps://ldap.example.com", BindDN: "cn=admin,dc=example,dc=com", BindPass: "bind-secret",
 		SearchBase: "dc=example,dc=com", SearchFilter: "(uid={{username}})",
@@ -105,7 +105,7 @@ func ldapAttachInput(w *world) service.LDAPAttachInput {
 	}
 }
 
-func mustAttachLDAP(t *testing.T, w *world, in service.LDAPAttachInput) *models.LDAPAuth {
+func mustAttachLDAP(t *testing.T, w *world, in *service.LDAPAttachInput) *models.LDAPAuth {
 	t.Helper()
 	config, err := w.svc.AttachLDAP(t.Context(), w.actor, in)
 	if err != nil {
@@ -221,7 +221,7 @@ func TestAttachLDAP(t *testing.T) {
 		t.Run(tc.name+" is refused and nothing is stored", func(t *testing.T) {
 			w := newWorld(t)
 			in := ldapAttachInput(w)
-			tc.arrange(w, &in)
+			tc.arrange(w, in)
 			_, err := w.svc.AttachLDAP(t.Context(), w.actor, in)
 			assertError(t, err, tc.status, tc.message)
 			if w.storedLDAP(t) != nil || len(w.events) != 0 {
@@ -253,8 +253,8 @@ func TestAttachLDAP(t *testing.T) {
 }
 
 func TestUpdateLDAP(t *testing.T) {
-	update := func(w *world) service.LDAPUpdateInput {
-		return service.LDAPUpdateInput{IdentityID: w.identity.ID().String()}
+	update := func(w *world) *service.LDAPUpdateInput {
+		return &service.LDAPUpdateInput{IdentityID: w.identity.ID().String()}
 	}
 
 	t.Run("an update that names nothing keeps the config and retests the stored connection", func(t *testing.T) {
@@ -374,7 +374,7 @@ func TestUpdateLDAP(t *testing.T) {
 			before := mustAttachLDAP(t, w, ldapAttachInput(w)).Record()
 			in := update(w)
 			in.SearchFilter = ptr("(cn={{username}})")
-			tc.arrange(w, &in)
+			tc.arrange(w, in)
 			_, err := w.svc.UpdateLDAP(t.Context(), w.actor, in)
 			assertError(t, err, tc.status, tc.message)
 			if !reflect.DeepEqual(w.storedLDAP(t).Record(), before) || len(w.events) != 0 {
@@ -449,7 +449,7 @@ func TestRevokeLDAP(t *testing.T) {
 func TestLoginLDAP(t *testing.T) {
 	const typed = "typed-by-the-user"
 	signIn := func(w *world, username string) (*service.LDAPLogin, error) {
-		return w.svc.LoginLDAP(t.Context(), service.LDAPLoginInput{
+		return w.svc.LoginLDAP(t.Context(), &service.LDAPLoginInput{
 			IdentityID: w.identity.ID().String(), Username: username, Password: typed,
 		})
 	}
@@ -460,7 +460,7 @@ func TestLoginLDAP(t *testing.T) {
 		w := newWorld(t)
 		in := ldapAttachInput(w)
 		if change != nil {
-			change(&in)
+			change(in)
 		}
 		mustAttachLDAP(t, w, in)
 		w.directory.user = map[string]any{"uid": "alice", "mail": "alice@example.com", "ou": "eng"}
@@ -598,7 +598,7 @@ func TestLoginLDAP(t *testing.T) {
 	t.Run("an unknown identity and a missing config are not found", func(t *testing.T) {
 		w := newWorld(t)
 		unknown := uuid.NewString()
-		_, err := w.svc.LoginLDAP(t.Context(), service.LDAPLoginInput{IdentityID: unknown, Username: "alice", Password: typed})
+		_, err := w.svc.LoginLDAP(t.Context(), &service.LDAPLoginInput{IdentityID: unknown, Username: "alice", Password: typed})
 		assertError(t, err, http.StatusNotFound, "Identity with ID '"+unknown+"' not found")
 		_, err = signIn(w, "alice")
 		assertError(t, err, http.StatusNotFound, "LDAP auth with ID '"+w.identity.ID().String()+"' not found")

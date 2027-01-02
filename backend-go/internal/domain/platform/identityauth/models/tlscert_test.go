@@ -35,10 +35,10 @@ func verdictOf(t *testing.T, a *models.TLSCertAuth, ca *identityauthtest.TestCer
 }
 
 func TestTLSCertDirectIssuer(t *testing.T) {
-	ca := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
-	otherCA := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	ca := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	otherCA := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
 	leaf := func(spec identityauthtest.CertSpec) *identityauthtest.TestCert {
-		return identityauthtest.MintCert(t, ca, spec)
+		return identityauthtest.MintCert(t, ca, &spec)
 	}
 	direct := tlsCertAuth(t, models.TLSCertSettings{})
 
@@ -53,7 +53,7 @@ func TestTLSCertDirectIssuer(t *testing.T) {
 		{"anyExtendedKeyUsage", direct, leaf(identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}), ""},
 		{"a serverAuth-only certificate", direct,
 			leaf(identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}), "client_auth_usage_not_allowed"},
-		{"a certificate another CA issued", direct, identityauthtest.MintCert(t, otherCA, identityauthtest.CertSpec{CommonName: "web"}), "ca_verification_failed"},
+		{"a certificate another CA issued", direct, identityauthtest.MintCert(t, otherCA, &identityauthtest.CertSpec{CommonName: "web"}), "ca_verification_failed"},
 		{"the CA certificate itself", direct, ca, "ca_certificate_not_allowed"},
 		{"an expired certificate", direct,
 			leaf(identityauthtest.CertSpec{CommonName: "web", NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(-time.Hour)}), "certificate_expired"},
@@ -84,9 +84,9 @@ func TestTLSCertDirectIssuer(t *testing.T) {
 	}
 
 	t.Run("a leaf outside the CA's permitted namespace", func(t *testing.T) {
-		constrained := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, PermittedDNSDomains: []string{"example.com"}})
-		inside := identityauthtest.MintCert(t, constrained, identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com"}})
-		outside := identityauthtest.MintCert(t, constrained, identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com", "web.other.com"}})
+		constrained := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, PermittedDNSDomains: []string{"example.com"}})
+		inside := identityauthtest.MintCert(t, constrained, &identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com"}})
+		outside := identityauthtest.MintCert(t, constrained, &identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com", "web.other.com"}})
 		if reason, _ := verdictOf(t, direct, constrained, inside); reason != "" {
 			t.Fatalf("inside: %q", reason)
 		}
@@ -97,7 +97,7 @@ func TestTLSCertDirectIssuer(t *testing.T) {
 
 	t.Run("an intermediate-issued leaf is not issued by the CA, with or without its intermediate", func(t *testing.T) {
 		intermediate := leaf(identityauthtest.CertSpec{CommonName: "intermediate", CA: true, PathLen: -1})
-		deep := identityauthtest.MintCert(t, intermediate, identityauthtest.CertSpec{CommonName: "web"})
+		deep := identityauthtest.MintCert(t, intermediate, &identityauthtest.CertSpec{CommonName: "web"})
 		reason, message := verdictOf(t, direct, ca, deep, intermediate)
 		if reason != "ca_verification_failed" || message != "Access denied: Certificate not issued by the provided CA." {
 			t.Fatalf("%q %q", reason, message)
@@ -106,9 +106,9 @@ func TestTLSCertDirectIssuer(t *testing.T) {
 }
 
 func TestTLSCertTrustAnchor(t *testing.T) {
-	root := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1})
-	intermediate := identityauthtest.MintCert(t, root, identityauthtest.CertSpec{CommonName: "intermediate", CA: true, PathLen: -1})
-	leaf := identityauthtest.MintCert(t, intermediate, identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: clientAuth})
+	root := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1})
+	intermediate := identityauthtest.MintCert(t, root, &identityauthtest.CertSpec{CommonName: "intermediate", CA: true, PathLen: -1})
+	leaf := identityauthtest.MintCert(t, intermediate, &identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: clientAuth})
 	chained := tlsCertAuth(t, models.TLSCertSettings{VerifyChain: true})
 
 	t.Run("a leaf presented with its intermediate", func(t *testing.T) {
@@ -129,8 +129,8 @@ func TestTLSCertTrustAnchor(t *testing.T) {
 		}
 	})
 	t.Run("a chain to another root, and a forged intermediate beside the valid one", func(t *testing.T) {
-		otherRoot := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1})
-		forged := identityauthtest.MintCert(t, otherRoot, identityauthtest.CertSpec{CommonName: "intermediate", CA: true, PathLen: -1})
+		otherRoot := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1})
+		forged := identityauthtest.MintCert(t, otherRoot, &identityauthtest.CertSpec{CommonName: "intermediate", CA: true, PathLen: -1})
 		if reason, _ := verdictOf(t, chained, otherRoot, leaf, intermediate); reason != "ca_verification_failed" {
 			t.Fatalf("other root: %q", reason)
 		}
@@ -139,54 +139,54 @@ func TestTLSCertTrustAnchor(t *testing.T) {
 		}
 	})
 	t.Run("an anchor that is not a CA", func(t *testing.T) {
-		notCA := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "anchor"})
-		signed := identityauthtest.MintCert(t, notCA, identityauthtest.CertSpec{CommonName: "web"})
+		notCA := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "anchor"})
+		signed := identityauthtest.MintCert(t, notCA, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, notCA, signed); reason != "ca_verification_failed" {
 			t.Fatalf("reason = %q", reason)
 		}
 	})
 	t.Run("an intermediate whose key usage omits certificate signing", func(t *testing.T) {
-		weak := identityauthtest.MintCert(t, root, identityauthtest.CertSpec{CommonName: "weak", CA: true, PathLen: -1, KeyUsage: x509.KeyUsageDigitalSignature})
-		signed := identityauthtest.MintCert(t, weak, identityauthtest.CertSpec{CommonName: "web"})
+		weak := identityauthtest.MintCert(t, root, &identityauthtest.CertSpec{CommonName: "weak", CA: true, PathLen: -1, KeyUsage: x509.KeyUsageDigitalSignature})
+		signed := identityauthtest.MintCert(t, weak, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, root, signed, weak); reason != "ca_verification_failed" {
 			t.Fatalf("reason = %q", reason)
 		}
 	})
 	t.Run("a serverAuth-only intermediate", func(t *testing.T) {
-		serverOnly := identityauthtest.MintCert(t, root, identityauthtest.CertSpec{
+		serverOnly := identityauthtest.MintCert(t, root, &identityauthtest.CertSpec{
 			CommonName: "server-only", CA: true, PathLen: -1, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		})
-		signed := identityauthtest.MintCert(t, serverOnly, identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: clientAuth})
+		signed := identityauthtest.MintCert(t, serverOnly, &identityauthtest.CertSpec{CommonName: "web", ExtKeyUsage: clientAuth})
 		if reason, _ := verdictOf(t, chained, root, signed, serverOnly); reason != "issuer_client_auth_usage_not_allowed" {
 			t.Fatalf("reason = %q", reason)
 		}
 	})
 	t.Run("an expired intermediate", func(t *testing.T) {
-		expired := identityauthtest.MintCert(t, root, identityauthtest.CertSpec{
+		expired := identityauthtest.MintCert(t, root, &identityauthtest.CertSpec{
 			CommonName: "expired", CA: true, PathLen: -1, NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(-time.Hour),
 		})
-		signed := identityauthtest.MintCert(t, expired, identityauthtest.CertSpec{CommonName: "web"})
+		signed := identityauthtest.MintCert(t, expired, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, root, signed, expired); reason != "issuer_certificate_expired" {
 			t.Fatalf("reason = %q", reason)
 		}
 	})
 	t.Run("a chain deeper than a path length permits, and a leaf directly under a pathLen 0 CA", func(t *testing.T) {
-		shallowRoot := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: 0})
-		sub := identityauthtest.MintCert(t, shallowRoot, identityauthtest.CertSpec{CommonName: "sub", CA: true, PathLen: -1})
-		deep := identityauthtest.MintCert(t, sub, identityauthtest.CertSpec{CommonName: "web"})
+		shallowRoot := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: 0})
+		sub := identityauthtest.MintCert(t, shallowRoot, &identityauthtest.CertSpec{CommonName: "sub", CA: true, PathLen: -1})
+		deep := identityauthtest.MintCert(t, sub, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, shallowRoot, deep, sub); reason != "path_length_exceeded" {
 			t.Fatalf("deep: %q", reason)
 		}
-		direct := identityauthtest.MintCert(t, shallowRoot, identityauthtest.CertSpec{CommonName: "web"})
+		direct := identityauthtest.MintCert(t, shallowRoot, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, shallowRoot, direct); reason != "" {
 			t.Fatalf("direct: %q", reason)
 		}
 	})
 	t.Run("name constraints of every CA on the path apply", func(t *testing.T) {
-		wide := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1, PermittedDNSDomains: []string{"example.com"}})
-		narrow := identityauthtest.MintCert(t, wide, identityauthtest.CertSpec{CommonName: "sub", CA: true, PathLen: -1, PermittedDNSDomains: []string{"svc.example.com"}})
-		onlyWide := identityauthtest.MintCert(t, narrow, identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com"}})
-		both := identityauthtest.MintCert(t, narrow, identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.svc.example.com"}})
+		wide := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: -1, PermittedDNSDomains: []string{"example.com"}})
+		narrow := identityauthtest.MintCert(t, wide, &identityauthtest.CertSpec{CommonName: "sub", CA: true, PathLen: -1, PermittedDNSDomains: []string{"svc.example.com"}})
+		onlyWide := identityauthtest.MintCert(t, narrow, &identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.example.com"}})
+		both := identityauthtest.MintCert(t, narrow, &identityauthtest.CertSpec{CommonName: "web", DNSNames: []string{"web.svc.example.com"}})
 		if reason, _ := verdictOf(t, chained, wide, onlyWide, narrow); reason != "name_constraint_violation" {
 			t.Fatalf("only the wider CA permits: %q", reason)
 		}
@@ -195,12 +195,12 @@ func TestTLSCertTrustAnchor(t *testing.T) {
 		}
 	})
 	t.Run("a cross-signed path that satisfies the constraints is found past one that does not", func(t *testing.T) {
-		shallowRoot := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: 1})
-		issuing := identityauthtest.MintCert(t, shallowRoot, identityauthtest.CertSpec{CommonName: "issuing", CA: true, PathLen: -1})
-		bridge := identityauthtest.MintCert(t, shallowRoot, identityauthtest.CertSpec{CommonName: "bridge", CA: true, PathLen: -1})
-		middle := identityauthtest.MintCert(t, bridge, identityauthtest.CertSpec{CommonName: "middle", CA: true, PathLen: -1})
-		crossSigned := identityauthtest.MintCert(t, middle, identityauthtest.CertSpec{CommonName: "issuing", CA: true, PathLen: -1, Key: issuing})
-		signed := identityauthtest.MintCert(t, issuing, identityauthtest.CertSpec{CommonName: "web"})
+		shallowRoot := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "root", CA: true, PathLen: 1})
+		issuing := identityauthtest.MintCert(t, shallowRoot, &identityauthtest.CertSpec{CommonName: "issuing", CA: true, PathLen: -1})
+		bridge := identityauthtest.MintCert(t, shallowRoot, &identityauthtest.CertSpec{CommonName: "bridge", CA: true, PathLen: -1})
+		middle := identityauthtest.MintCert(t, bridge, &identityauthtest.CertSpec{CommonName: "middle", CA: true, PathLen: -1})
+		crossSigned := identityauthtest.MintCert(t, middle, &identityauthtest.CertSpec{CommonName: "issuing", CA: true, PathLen: -1, Key: issuing})
+		signed := identityauthtest.MintCert(t, issuing, &identityauthtest.CertSpec{CommonName: "web"})
 		if reason, _ := verdictOf(t, chained, shallowRoot, signed, crossSigned, middle, bridge, issuing); reason != "" {
 			t.Fatalf("with the short path: %q", reason)
 		}
@@ -211,8 +211,8 @@ func TestTLSCertTrustAnchor(t *testing.T) {
 }
 
 func TestTLSCertMalformedMaterial(t *testing.T) {
-	ca := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
-	leaf := identityauthtest.MintCert(t, ca, identityauthtest.CertSpec{CommonName: "web"})
+	ca := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	leaf := identityauthtest.MintCert(t, ca, &identityauthtest.CertSpec{CommonName: "web"})
 	garbage := "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n"
 
 	a := tlsCertAuth(t, models.TLSCertSettings{VerifyChain: true})
@@ -235,11 +235,11 @@ func TestTLSCertMalformedMaterial(t *testing.T) {
 
 func TestTLSCertCAUsability(t *testing.T) {
 	now := time.Now()
-	usable := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
-	notYetValid := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, NotBefore: now.Add(time.Hour), NotAfter: now.Add(2 * time.Hour)})
+	usable := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	notYetValid := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, NotBefore: now.Add(time.Hour), NotAfter: now.Add(2 * time.Hour)})
 	expiry := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	expired := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, NotBefore: expiry.Add(-time.Hour), NotAfter: expiry})
-	serverOnly := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+	expired := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, NotBefore: expiry.Add(-time.Hour), NotAfter: expiry})
+	serverOnly := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 
 	cases := []struct{ name, pem, message string }{
 		{"a usable CA", usable.PEM, ""},
@@ -263,26 +263,26 @@ func TestTLSCertCAUsability(t *testing.T) {
 }
 
 func TestTLSCertUpdateAndBinding(t *testing.T) {
-	ca := identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	ca := identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
 	a := tlsCertAuth(t, models.TLSCertSettings{AllowedCommonNames: ptr("web"), AllowedSubjectAltNames: []string{"DNS:web"}})
 	if a.ConfirmationFor(ca.Cert) != nil {
 		t.Fatal("an unbound config confirmed a certificate")
 	}
 	on := true
-	if !a.Update(models.TLSCertChanges{BindTokenToCertificate: &on}, a.Policy()) {
+	if !a.Update(&models.TLSCertChanges{BindTokenToCertificate: &on}, a.Policy()) {
 		t.Fatal("turning binding on was not reported")
 	}
-	if a.Update(models.TLSCertChanges{BindTokenToCertificate: &on}, a.Policy()) {
+	if a.Update(&models.TLSCertChanges{BindTokenToCertificate: &on}, a.Policy()) {
 		t.Fatal("saving binding again was reported as turning it on")
 	}
 	if cnf := a.ConfirmationFor(ca.Cert); len(cnf["x5t#S256"]) != 43 {
 		t.Fatalf("cnf = %v", cnf)
 	}
-	a.Update(models.TLSCertChanges{ClearAllowedCommonNames: true}, a.Policy())
+	a.Update(&models.TLSCertChanges{ClearAllowedCommonNames: true}, a.Policy())
 	if rec := a.Record(); rec.AllowedCommonNames != nil || len(rec.AllowedSubjectAltNames) != 1 {
 		t.Fatalf("after clearing common names: %+v", rec.TLSCertSettings)
 	}
-	a.Update(models.TLSCertChanges{AllowedSubjectAltNames: []string{}}, a.Policy())
+	a.Update(&models.TLSCertChanges{AllowedSubjectAltNames: []string{}}, a.Policy())
 	if rec := a.Record(); rec.AllowedSubjectAltNames != nil {
 		t.Fatalf("an empty SAN list did not clear: %+v", rec.TLSCertSettings)
 	}

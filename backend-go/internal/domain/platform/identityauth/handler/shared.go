@@ -78,7 +78,7 @@ type Handler struct {
 	clientCertHeaders ClientCertificateHeaders
 }
 
-func New(deps Deps) *Handler {
+func New(deps *Deps) *Handler {
 	return &Handler{
 		svc: deps.Service, recorder: deps.Recorder, loginAuditor: deps.LoginAuditor,
 		telemetry: deps.Telemetry, loginLimiter: deps.LoginLimiter,

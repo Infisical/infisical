@@ -55,7 +55,7 @@ func NewTLSCertAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s TLSCert
 	return &TLSCertAuth{rec: TLSCertAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), TLSCertSettings: s}}
 }
 
-func RestoreTLSCertAuth(rec TLSCertAuthRecord) *TLSCertAuth { return &TLSCertAuth{rec: rec} }
+func RestoreTLSCertAuth(rec *TLSCertAuthRecord) *TLSCertAuth { return &TLSCertAuth{rec: *rec} }
 
 func (a *TLSCertAuth) Record() TLSCertAuthRecord {
 	rec := a.rec
@@ -81,7 +81,7 @@ type TLSCertChanges struct {
 
 // Update reports whether it turns certificate binding on: tokens issued before carry no
 // certificate claim, so they must not outlive the change.
-func (a *TLSCertAuth) Update(c TLSCertChanges, policy mi.AccessTokenPolicy) (turnsBindingOn bool) {
+func (a *TLSCertAuth) Update(c *TLSCertChanges, policy mi.AccessTokenPolicy) (turnsBindingOn bool) {
 	turnsBindingOn = c.BindTokenToCertificate != nil && *c.BindTokenToCertificate && !a.rec.BindTokenToCertificate
 	a.rec.Policy = policy.Record()
 	if c.EncryptedCACertificate != nil {

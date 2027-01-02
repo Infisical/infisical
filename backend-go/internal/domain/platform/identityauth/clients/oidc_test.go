@@ -82,7 +82,7 @@ func TestOIDCProviderVerify(t *testing.T) {
 		p.publish("current", current)
 		verifier := &OIDCProvider{Keys: &JWTKeys{HTTP: p.server.Client(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}}
 		return p, func(token string) (map[string]any, error) {
-			return verifier.Verify(t.Context(), service.OIDCVerifyInput{
+			return verifier.Verify(t.Context(), &service.OIDCVerifyInput{
 				IdentityID: "identity", DiscoveryURL: p.server.URL, BoundIssuer: p.server.URL, Token: token,
 			})
 		}

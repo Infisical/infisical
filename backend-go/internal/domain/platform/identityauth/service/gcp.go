@@ -37,7 +37,7 @@ func (s *Service) LoginGCP(ctx context.Context, in GCPLoginInput) (*GCPLogin, er
 	if gcpAuth == nil {
 		return nil, errutil.NotFound("GCP auth method not found for identity, did you configure GCP auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodGCP, OrganizationSlug: in.OrganizationSlug,
 		Policy: gcpAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -73,7 +73,7 @@ type GCPAttachInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) AttachGCP(ctx context.Context, actor *auth.Identity, in GCPAttachInput) (*GCPConfig, error) {
+func (s *Service) AttachGCP(ctx context.Context, actor *auth.Identity, in *GCPAttachInput) (*GCPConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add gcp auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -106,7 +106,7 @@ type GCPUpdateInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) UpdateGCP(ctx context.Context, actor *auth.Identity, in GCPUpdateInput) (*GCPConfig, error) {
+func (s *Service) UpdateGCP(ctx context.Context, actor *auth.Identity, in *GCPUpdateInput) (*GCPConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update gcp auth of identity with more privileged role")
 	if err != nil {
 		return nil, err

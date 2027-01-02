@@ -35,9 +35,9 @@ func (k kubernetesAPI) ValidateTokenReviewerPermissions(_ context.Context, targe
 	return k.w.k8sProbeErr
 }
 
-func (k kubernetesAPI) Review(_ context.Context, in service.KubernetesReviewRequest) (*service.KubernetesReview, error) {
+func (k kubernetesAPI) Review(_ context.Context, in *service.KubernetesReviewRequest) (*service.KubernetesReview, error) {
 	k.w.k8sCalls = append(k.w.k8sCalls, "review "+in.Target.Name)
-	k.w.k8sReviewed = in
+	k.w.k8sReviewed = *in
 	return k.w.k8sReview, k.w.k8sReviewErr
 }
 
@@ -84,8 +84,8 @@ func (t kubernetesTemplates) ResolveForLink(_ context.Context, _ *auth.Identity,
 
 func (t kubernetesTemplates) AssertDirectHostAllowed(context.Context, string) error { return nil }
 
-func kubernetesAttachInput(w *world) service.KubernetesAttachInput {
-	return service.KubernetesAttachInput{
+func kubernetesAttachInput(w *world) *service.KubernetesAttachInput {
+	return &service.KubernetesAttachInput{
 		IdentityID: w.identity.ID().String(), KubernetesHost: ptr(kubernetesHost), CACert: ptr("ca-pem"),
 		TokenReviewerJWT: ptr("reviewer-jwt"), AllowedNamespaces: "default", AllowedNames: "app", AllowedAudience: ptr("infisical"),
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0"}},
@@ -102,7 +102,7 @@ func (w *world) storedKubernetes(t *testing.T) *models.KubernetesAuth {
 }
 
 // attachKubernetes attaches in and forgets the calls the attach made.
-func (w *world) attachKubernetes(t *testing.T, in service.KubernetesAttachInput) *models.KubernetesAuth {
+func (w *world) attachKubernetes(t *testing.T, in *service.KubernetesAttachInput) *models.KubernetesAuth {
 	t.Helper()
 	if _, err := w.svc.AttachKubernetes(t.Context(), w.actor, in); err != nil {
 		t.Fatalf("AttachKubernetes: %v", err)
@@ -231,7 +231,7 @@ func TestAttachKubernetes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
 			in := kubernetesAttachInput(w)
-			tc.prepare(w, &in)
+			tc.prepare(w, in)
 			_, err := w.svc.AttachKubernetes(t.Context(), w.actor, in)
 			assertError(t, err, tc.status, tc.message)
 			assertKubernetesUnchanged(t, w, nil)
@@ -248,7 +248,7 @@ func TestAttachKubernetes(t *testing.T) {
 	})
 }
 
-func (w *world) attachKubernetesKeepingCalls(t *testing.T, in service.KubernetesAttachInput) *models.KubernetesAuth {
+func (w *world) attachKubernetesKeepingCalls(t *testing.T, in *service.KubernetesAttachInput) *models.KubernetesAuth {
 	t.Helper()
 	if _, err := w.svc.AttachKubernetes(t.Context(), w.actor, in); err != nil {
 		t.Fatalf("AttachKubernetes: %v", err)
@@ -257,8 +257,8 @@ func (w *world) attachKubernetesKeepingCalls(t *testing.T, in service.Kubernetes
 }
 
 func TestUpdateKubernetes(t *testing.T) {
-	update := func(w *world) service.KubernetesUpdateInput {
-		return service.KubernetesUpdateInput{IdentityID: w.identity.ID().String()}
+	update := func(w *world) *service.KubernetesUpdateInput {
+		return &service.KubernetesUpdateInput{IdentityID: w.identity.ID().String()}
 	}
 
 	t.Run("binding changes keep the connection and probe nothing new", func(t *testing.T) {
@@ -379,7 +379,7 @@ func TestUpdateKubernetes(t *testing.T) {
 			w := newWorld(t)
 			before := w.attachKubernetes(t, kubernetesAttachInput(w))
 			in := update(w)
-			tc.change(&in)
+			tc.change(in)
 			_, err := w.svc.UpdateKubernetes(t.Context(), w.actor, in)
 			assertError(t, err, http.StatusBadRequest, "Changing the Kubernetes host, gateway, gateway pool, CA certificate, or TLS verification requires supplying tokenReviewerJwt, because the stored token reviewer JWT cannot be read back. Send the reviewer JWT with this change, or set tokenReviewerJwt to null to remove the stored one.")
 			assertKubernetesUnchanged(t, w, before)

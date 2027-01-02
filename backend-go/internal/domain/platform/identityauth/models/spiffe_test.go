@@ -76,13 +76,13 @@ func TestVerifySVIDRefusals(t *testing.T) {
 	}
 }
 
-func spiffeAuth(t *testing.T, s models.SPIFFESettings) *models.SPIFFEAuth {
+func spiffeAuth(t *testing.T, s *models.SPIFFESettings) *models.SPIFFEAuth {
 	t.Helper()
 	return models.NewSPIFFEAuth(uuid.New(), identityauthtest.NewPolicy(t), s, time.Now())
 }
 
 func TestSPIFFEAuthAllowsSVID(t *testing.T) {
-	a := spiffeAuth(t, models.SPIFFESettings{
+	a := spiffeAuth(t, &models.SPIFFESettings{
 		TrustDomain: "example.org", AllowedSPIFFEIDs: "spiffe://example.org/ns/prod/**, spiffe://example.org/ci",
 		AllowedAudiences: "infisical, vault", ConfigurationType: models.SPIFFEProfileStatic,
 	})
@@ -110,10 +110,10 @@ func TestSPIFFEAuthAllowsSVID(t *testing.T) {
 func TestSPIFFEAuthIsCachedBundleFresh(t *testing.T) {
 	now := time.Now()
 	cached := func(age time.Duration, hint int, bundle []byte) *models.SPIFFEAuth {
-		rec := spiffeAuth(t, models.SPIFFESettings{ConfigurationType: models.SPIFFEProfileHTTPSWebBundle, BundleRefreshHintSeconds: hint}).Record()
+		rec := spiffeAuth(t, &models.SPIFFESettings{ConfigurationType: models.SPIFFEProfileHTTPSWebBundle, BundleRefreshHintSeconds: hint}).Record()
 		refreshedAt := now.Add(-age)
 		rec.EncryptedCachedBundleJWKS, rec.CachedBundleLastRefreshedAt = bundle, &refreshedAt
-		return models.RestoreSPIFFEAuth(rec)
+		return models.RestoreSPIFFEAuth(&rec)
 	}
 	for name, tc := range map[string]struct {
 		auth *models.SPIFFEAuth
@@ -124,7 +124,7 @@ func TestSPIFFEAuthIsCachedBundleFresh(t *testing.T) {
 		"no hint falls back to an hour": {cached(59*time.Minute, 0, []byte("b")), true},
 		"no hint, older than an hour":   {cached(61*time.Minute, 0, []byte("b")), false},
 		"nothing cached":                {cached(time.Second, 300, nil), false},
-		"never fetched":                 {spiffeAuth(t, models.SPIFFESettings{ConfigurationType: models.SPIFFEProfileHTTPSWebBundle}), false},
+		"never fetched":                 {spiffeAuth(t, &models.SPIFFESettings{ConfigurationType: models.SPIFFEProfileHTTPSWebBundle}), false},
 	} {
 		if got := tc.auth.IsCachedBundleFresh(now); got != tc.want {
 			t.Errorf("%s: IsCachedBundleFresh = %v, want %v", name, got, tc.want)

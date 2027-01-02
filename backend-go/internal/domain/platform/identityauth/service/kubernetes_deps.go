@@ -38,7 +38,7 @@ type KubernetesAPI interface {
 	// ValidateTokenReviewerPermissions probes a TokenReview. An empty reviewerJWT through a
 	// gateway probes the gateway's own service account.
 	ValidateTokenReviewerPermissions(ctx context.Context, target k8s.Target, reviewerJWT string, viaGateway bool) error
-	Review(ctx context.Context, in KubernetesReviewRequest) (*KubernetesReview, error)
+	Review(ctx context.Context, in *KubernetesReviewRequest) (*KubernetesReview, error)
 }
 
 // KubernetesGatewayAttach asks whether a config may be routed through a gateway or a pool.

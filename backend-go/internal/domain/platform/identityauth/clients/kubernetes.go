@@ -71,7 +71,7 @@ func redactKubernetesCredentials(text string, secrets ...string) string {
 
 // describeKubernetesFailure turns a request that got no usable answer into the named error the
 // API sends. Credentials never reach the message.
-func describeKubernetesFailure(failed *k8s.RequestError, target string, hop kubernetesHop, credentials ...string) *errutil.Error {
+func describeKubernetesFailure(failed *k8s.RequestError, target string, hop *kubernetesHop, credentials ...string) *errutil.Error {
 	if target == "" {
 		target = "server"
 	}
@@ -103,7 +103,7 @@ func describeKubernetesFailure(failed *k8s.RequestError, target string, hop kube
 
 // describeKubernetesStatus is the error for a review the API server answered with a failure
 // status. A 401 or 403 means it refused the reviewer, which refuses the login.
-func describeKubernetesStatus(res *k8s.Response, hop kubernetesHop, credentials ...string) *errutil.Error {
+func describeKubernetesStatus(res *k8s.Response, hop *kubernetesHop, credentials ...string) *errutil.Error {
 	message := kubernetesStatusMessage(res.Body)
 	var described *errutil.Error
 	switch {
@@ -152,7 +152,7 @@ func kubernetesStatusMessage(body []byte) string {
 
 // probeFailure is the error for a probe request that failed before an answer. A 400 raised on
 // the way (a gateway tunnel failure, a refused address) passes through.
-func probeFailure(err error, target k8s.Target, hop kubernetesHop, viaGateway bool, fallbackName, fallbackMessage string, credentials ...string) error {
+func probeFailure(err error, target k8s.Target, hop *kubernetesHop, viaGateway bool, fallbackName, fallbackMessage string, credentials ...string) error {
 	var refusal *errutil.Error
 	if errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest {
 		return err
@@ -177,7 +177,7 @@ func (c *KubernetesAPI) ValidateHostConnectivity(ctx context.Context, target k8s
 	res, err := target.Executor(ctx, "get", "/version", nil, nil)
 	if err != nil {
 		c.Logger.ErrorContext(ctx, "Failed to connect to Kubernetes host", slog.Any("error", err))
-		return probeFailure(err, target, hop, viaGateway, errorName, fallback)
+		return probeFailure(err, target, &hop, viaGateway, errorName, fallback)
 	}
 	if res.Status >= 500 {
 		return errutil.BadRequest("Kubernetes API returned server error: %d - %s", res.Status, http.StatusText(res.Status)).WithName(errorName)
@@ -202,7 +202,7 @@ func (c *KubernetesAPI) ValidateTokenReviewerPermissions(ctx context.Context, ta
 	if err != nil {
 		c.Logger.ErrorContext(ctx, "Failed to validate token reviewer permissions",
 			slog.String("reason", redactKubernetesCredentials(err.Error(), reviewerJWT)))
-		return probeFailure(err, target, hop, viaGateway, errorName, "Failed to validate token reviewer permissions", reviewerJWT)
+		return probeFailure(err, target, &hop, viaGateway, errorName, "Failed to validate token reviewer permissions", reviewerJWT)
 	}
 	message := kubernetesObjectMessage(res.Body)
 	switch {
@@ -246,7 +246,7 @@ func kubernetesObjectMessage(body []byte) string {
 }
 
 // Review asks the API server who the service account token belongs to.
-func (c *KubernetesAPI) Review(ctx context.Context, in service.KubernetesReviewRequest) (*service.KubernetesReview, error) {
+func (c *KubernetesAPI) Review(ctx context.Context, in *service.KubernetesReviewRequest) (*service.KubernetesReview, error) {
 	hop, fallbackName, fallbackMessage := kubernetesAPIHop, "KubernetesTokenReviewError", "Unexpected error during token review"
 	headers := map[string]string{"Content-Type": "application/json"}
 	credentials := []string{in.ReviewerJWT, in.ServiceAccountJWT}
@@ -265,7 +265,7 @@ func (c *KubernetesAPI) Review(ctx context.Context, in service.KubernetesReviewR
 			slog.String("host", in.Target.Name), slog.String("reason", redactKubernetesCredentials(err.Error(), credentials...)))
 		var failed *k8s.RequestError
 		if errors.As(err, &failed) {
-			return nil, describeKubernetesFailure(failed, in.Target.Name, hop, credentials...).WithErr(err)
+			return nil, describeKubernetesFailure(failed, in.Target.Name, &hop, credentials...).WithErr(err)
 		}
 		var refusal *errutil.Error
 		if errors.As(err, &refusal) && (refusal.Status == http.StatusBadRequest || refusal.Status == http.StatusUnauthorized || refusal.Status == http.StatusNotFound) {
@@ -284,7 +284,7 @@ func (c *KubernetesAPI) Review(ctx context.Context, in service.KubernetesReviewR
 		}
 		c.Logger.Log(ctx, level, "Kubernetes token review request error", slog.String("identityId", in.IdentityID),
 			slog.String("host", in.Target.Name), slog.Int("status", res.Status))
-		return nil, describeKubernetesStatus(res, hop, credentials...)
+		return nil, describeKubernetesStatus(res, &hop, credentials...)
 	}
 
 	if body := strings.TrimSpace(string(res.Body)); body == "" || body == "null" {

@@ -187,7 +187,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
 			}
-			login, err := h.svc.LoginAliCloud(ctx, service.AliCloudLoginInput{
+			login, err := h.svc.LoginAliCloud(ctx, &service.AliCloudLoginInput{
 				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
 				Request: service.AliCloudSignedRequest{
 					Action: req.Body.Action, Format: req.Body.Format, Version: *req.Body.Version, AccessKeyID: *req.Body.AccessKeyID,
@@ -238,7 +238,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachAliCloud(ctx, actor, service.AliCloudAttachInput{
+			config, err := h.svc.AttachAliCloud(ctx, actor, &service.AliCloudAttachInput{
 				IdentityID:  strings.TrimSpace(req.IdentityID),
 				AllowedARNs: *b.AllowedARNs,
 				Policy: service.PolicyInput{
@@ -277,7 +277,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 				return nil, err
 			}
 			b := &req.Body
-			config, err := h.svc.UpdateAliCloud(ctx, actor, service.AliCloudUpdateInput{
+			config, err := h.svc.UpdateAliCloud(ctx, actor, &service.AliCloudUpdateInput{
 				IdentityID: req.IdentityID, AllowedARNs: *b.AllowedARNs,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,

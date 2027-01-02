@@ -45,11 +45,11 @@ type LDAPAuth struct {
 	rec LDAPAuthRecord
 }
 
-func NewLDAPAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s LDAPSettings, now time.Time) *LDAPAuth {
-	return &LDAPAuth{rec: LDAPAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), LDAPSettings: s}}
+func NewLDAPAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *LDAPSettings, now time.Time) *LDAPAuth {
+	return &LDAPAuth{rec: LDAPAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), LDAPSettings: *s}}
 }
 
-func RestoreLDAPAuth(rec LDAPAuthRecord) *LDAPAuth { return &LDAPAuth{rec: rec} }
+func RestoreLDAPAuth(rec *LDAPAuthRecord) *LDAPAuth { return &LDAPAuth{rec: *rec} }
 
 func (a *LDAPAuth) Record() LDAPAuthRecord {
 	rec := a.rec
@@ -125,7 +125,7 @@ type LDAPChanges struct {
 	LockoutCounterResetSeconds *int
 }
 
-func (a *LDAPAuth) Update(c LDAPChanges, policy mi.AccessTokenPolicy) {
+func (a *LDAPAuth) Update(c *LDAPChanges, policy mi.AccessTokenPolicy) {
 	a.rec.URL = keep(a.rec.URL, c.URL)
 	a.rec.SearchBase = keep(a.rec.SearchBase, c.SearchBase)
 	a.rec.SearchFilter = keep(a.rec.SearchFilter, c.SearchFilter)

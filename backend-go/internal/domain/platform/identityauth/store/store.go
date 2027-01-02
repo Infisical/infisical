@@ -62,7 +62,7 @@ func (r *baseRow) record() (mi.AuthMethodRecord, error) {
 }
 
 // baseArgs are the named arguments of the shared columns.
-func baseArgs(rec mi.AuthMethodRecord) (pgx.NamedArgs, error) {
+func baseArgs(rec *mi.AuthMethodRecord) (pgx.NamedArgs, error) {
 	ips := rec.Policy.TrustedIPs
 	if ips == nil {
 		ips = []iputil.TrustedIP{}
@@ -178,7 +178,7 @@ type methodStore[Row any, Model any] struct {
 
 func (s *methodStore[Row, Model]) namedArgs(auth *Model) (pgx.NamedArgs, error) {
 	base, own := s.args(auth)
-	args, err := baseArgs(base)
+	args, err := baseArgs(&base)
 	if err != nil {
 		return nil, err
 	}

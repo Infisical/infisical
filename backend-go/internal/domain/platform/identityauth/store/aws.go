@@ -28,7 +28,7 @@ func NewAWS(conn pgtx.Conn) AWSStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreAWSAuth(models.AWSAuthRecord{
+				return models.RestoreAWSAuth(&models.AWSAuthRecord{
 					AuthMethodRecord: base, Type: r.Type, STSEndpoint: r.STSEndpoint,
 					AllowedPrincipalARNs: r.AllowedPrincipalARNs, AllowedAccountIDs: r.AllowedAccountIDs,
 				}), nil

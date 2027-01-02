@@ -251,7 +251,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
 				return nil, err
 			}
-			login, err := h.svc.LoginLDAP(ctx, service.LDAPLoginInput{
+			login, err := h.svc.LoginLDAP(ctx, &service.LDAPLoginInput{
 				IdentityID: req.Body.IdentityID, Username: req.Body.Username, Password: req.Body.Password,
 				OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
 			})
@@ -336,7 +336,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 				in.URL, in.BindDN = strings.TrimSpace(*b.URL), strings.TrimSpace(*b.BindDN)
 				in.BindPass, in.SearchBase = strings.TrimSpace(*b.BindPass), strings.TrimSpace(*b.SearchBase)
 			}
-			config, err := h.svc.AttachLDAP(ctx, actor, in)
+			config, err := h.svc.AttachLDAP(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}
@@ -400,7 +400,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			if in.TemplateID, err = optionalLDAPTemplateID(b.TemplateID); err != nil {
 				return nil, err
 			}
-			config, err := h.svc.UpdateLDAP(ctx, actor, in)
+			config, err := h.svc.UpdateLDAP(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

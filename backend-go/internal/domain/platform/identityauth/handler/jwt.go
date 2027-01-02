@@ -343,7 +343,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachJWT(ctx, actor, service.JWTAttachInput{
+			config, err := h.svc.AttachJWT(ctx, actor, &service.JWTAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID),
 				Settings: service.JWTSettingsInput{
 					ConfigurationType: source.ConfigurationType, JWKSURL: source.JWKSURL, JWKSCACert: source.JWKSCACert, PublicKeys: source.PublicKeys,
@@ -416,7 +416,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 					return nil, err
 				}
 			}
-			config, err := h.svc.UpdateJWT(ctx, actor, in)
+			config, err := h.svc.UpdateJWT(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

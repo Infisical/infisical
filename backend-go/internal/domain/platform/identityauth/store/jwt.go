@@ -35,7 +35,7 @@ func NewJWT(conn pgtx.Conn) JWTStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreJWTAuth(models.JWTAuthRecord{AuthMethodRecord: base, JWTSettings: models.JWTSettings{
+				return models.RestoreJWTAuth(&models.JWTAuthRecord{AuthMethodRecord: base, JWTSettings: models.JWTSettings{
 					ConfigurationType: r.ConfigurationType, JWKSURL: r.JWKSURL,
 					EncryptedJWKSCACert: r.EncryptedJWKSCACert, EncryptedPublicKeys: r.EncryptedPublicKeys,
 					BoundIssuer: r.BoundIssuer, BoundAudiences: r.BoundAudiences, BoundClaims: r.BoundClaims, BoundSubject: r.BoundSubject,

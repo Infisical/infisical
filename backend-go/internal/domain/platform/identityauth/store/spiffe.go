@@ -54,7 +54,7 @@ func NewSPIFFE(conn pgtx.Conn) SPIFFEStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreSPIFFEAuth(models.SPIFFEAuthRecord{AuthMethodRecord: base, SPIFFESettings: models.SPIFFESettings{
+				return models.RestoreSPIFFEAuth(&models.SPIFFEAuthRecord{AuthMethodRecord: base, SPIFFESettings: models.SPIFFESettings{
 					TrustDomain: r.TrustDomain, AllowedSPIFFEIDs: r.AllowedSPIFFEIDs, AllowedAudiences: r.AllowedAudiences,
 					ConfigurationType: r.ConfigurationType, EncryptedCABundleJWKS: r.EncryptedCABundleJWKS,
 					BundleEndpointURL: r.BundleEndpointURL, EncryptedBundleEndpointCACert: r.EncryptedBundleEndpointCACert,

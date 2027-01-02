@@ -13,11 +13,11 @@ import (
 )
 
 func mintCA(t *testing.T) *identityauthtest.TestCert {
-	return identityauthtest.MintCert(t, nil, identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
+	return identityauthtest.MintCert(t, nil, &identityauthtest.CertSpec{CommonName: "ca", CA: true, PathLen: -1})
 }
 
-func tlsCertAttachInput(w *world, ca *identityauthtest.TestCert) service.TLSCertAttachInput {
-	return service.TLSCertAttachInput{
+func tlsCertAttachInput(w *world, ca *identityauthtest.TestCert) *service.TLSCertAttachInput {
+	return &service.TLSCertAttachInput{
 		IdentityID: w.identity.ID().String(), CACertificate: ca.PEM,
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
@@ -71,7 +71,7 @@ func TestTLSCertConfig(t *testing.T) {
 	t.Run("an identity without TLS Certificate Auth", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, service.TLSCertUpdateInput{IdentityID: id})
+		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusNotFound, "The identity does not have TLS Certificate Auth attached")
 		_, err = w.svc.GetTLSCert(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have TLS Certificate Auth attached")
@@ -99,13 +99,13 @@ func TestUpdateTLSCert(t *testing.T) {
 	t.Run("turning binding on revokes the method's tokens; saving it again does not", func(t *testing.T) {
 		w, _ := attached(t)
 		in := service.TLSCertUpdateInput{IdentityID: w.identity.ID().String(), BindTokenToCertificate: ptr(true)}
-		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, in); err != nil {
+		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &in); err != nil {
 			t.Fatalf("UpdateTLSCert: %v", err)
 		}
 		if len(w.revocations) != 1 || w.revocations[0] != auth.IdentityAuthMethodTLSCert || w.versionBumps != 1 {
 			t.Fatalf("revocations=%v bumps=%d", w.revocations, w.versionBumps)
 		}
-		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, in); err != nil {
+		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &in); err != nil {
 			t.Fatalf("UpdateTLSCert again: %v", err)
 		}
 		if len(w.revocations) != 1 || w.versionBumps != 1 {
@@ -115,7 +115,7 @@ func TestUpdateTLSCert(t *testing.T) {
 
 	t.Run("an allow list is cleared when asked and kept when left out", func(t *testing.T) {
 		w, _ := attached(t)
-		updated, err := w.svc.UpdateTLSCert(t.Context(), w.actor, service.TLSCertUpdateInput{IdentityID: w.identity.ID().String(), ClearAllowedCommonNames: true})
+		updated, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: w.identity.ID().String(), ClearAllowedCommonNames: true})
 		if err != nil {
 			t.Fatalf("UpdateTLSCert: %v", err)
 		}
@@ -128,12 +128,12 @@ func TestUpdateTLSCert(t *testing.T) {
 		w, ca := attached(t)
 		id := w.identity.ID().String()
 		before := w.storedTLSCert(t).Record()
-		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, service.TLSCertUpdateInput{IdentityID: id, CACertificate: "another"})
+		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id, CACertificate: "another"})
 		assertError(t, err, http.StatusBadRequest, "CA certificate could not be read. Provide a PEM-encoded X.509 certificate.")
 		if got := w.storedTLSCert(t).Record(); got.Version != before.Version || string(got.EncryptedCACertificate) != string(before.EncryptedCACertificate) {
 			t.Fatal("config changed by a refused update")
 		}
-		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, service.TLSCertUpdateInput{IdentityID: id, CACertificate: "\n" + ca.PEM + "\n"}); err != nil {
+		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id, CACertificate: "\n" + ca.PEM + "\n"}); err != nil {
 			t.Fatalf("re-wrapped CA: %v", err)
 		}
 	})
@@ -147,8 +147,8 @@ func TestLoginTLSCert(t *testing.T) {
 		t.Fatalf("AttachTLSCert: %v", err)
 	}
 	id := w.identity.ID().String()
-	web := identityauthtest.MintCert(t, ca, identityauthtest.CertSpec{CommonName: "web"})
-	worker := identityauthtest.MintCert(t, ca, identityauthtest.CertSpec{CommonName: "worker"})
+	web := identityauthtest.MintCert(t, ca, &identityauthtest.CertSpec{CommonName: "web"})
+	worker := identityauthtest.MintCert(t, ca, &identityauthtest.CertSpec{CommonName: "worker"})
 
 	got, err := w.svc.LoginTLSCert(context.Background(), service.TLSCertLoginInput{IdentityID: id, ClientCertificate: identityauthtest.CertHeader(web)})
 	if err != nil || got.AccessToken != "token" {

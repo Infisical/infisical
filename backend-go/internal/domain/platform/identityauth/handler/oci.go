@@ -185,7 +185,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
 			}
-			login, err := h.svc.LoginOCI(ctx, service.OCILoginInput{
+			login, err := h.svc.LoginOCI(ctx, &service.OCILoginInput{
 				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
 				UserOCID: strings.TrimSpace(req.Body.UserOCID),
 				Headers: service.OCISignedHeaders{
@@ -241,7 +241,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachOCI(ctx, actor, service.OCIAttachInput{
+			config, err := h.svc.AttachOCI(ctx, actor, &service.OCIAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID),
 				Settings:   settings,
 				Policy: service.PolicyInput{
@@ -285,7 +285,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			config, err := h.svc.UpdateOCI(ctx, actor, service.OCIUpdateInput{
+			config, err := h.svc.UpdateOCI(ctx, actor, &service.OCIUpdateInput{
 				IdentityID: req.IdentityID, Settings: settings,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,

@@ -179,7 +179,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachAzure(ctx, actor, service.AzureAttachInput{
+			config, err := h.svc.AttachAzure(ctx, actor, &service.AzureAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID),
 				Settings: models.AzureSettings{
 					TenantID: strings.TrimSpace(*b.TenantID), Resource: strings.TrimSpace(*b.Resource), AllowedServicePrincipalIDs: allowed,
@@ -224,7 +224,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 				TenantID: trimmed(b.TenantID), Resource: trimmed(b.Resource),
 				AllowedServicePrincipalIDs: optionalCommaSeparatedList(b.AllowedServicePrincipalIDs),
 			}
-			config, err := h.svc.UpdateAzure(ctx, actor, service.AzureUpdateInput{
+			config, err := h.svc.UpdateAzure(ctx, actor, &service.AzureUpdateInput{
 				IdentityID: strings.TrimSpace(req.IdentityID), Changes: changes,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,

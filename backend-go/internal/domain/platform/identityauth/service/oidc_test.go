@@ -15,8 +15,8 @@ import (
 
 const oidcIssuer = "https://token.actions.githubusercontent.com"
 
-func oidcAttachInput(w *world) service.OIDCAttachInput {
-	return service.OIDCAttachInput{
+func oidcAttachInput(w *world) *service.OIDCAttachInput {
+	return &service.OIDCAttachInput{
 		IdentityID:   w.identity.ID().String(),
 		DiscoveryURL: ptr(oidcIssuer), CACert: ptr("ca-pem"), BoundIssuer: ptr(oidcIssuer), BoundAudiences: ptr("infisical"),
 		BoundClaims: map[string]string{"repository": "org/*"}, ClaimMetadataMapping: map[string]string{"repo": "repository"},
@@ -43,7 +43,7 @@ func (w *world) useOIDCTemplate() *service.OIDCTemplateFields {
 }
 
 // templateAttachInput leaves the provider settings to the template.
-func templateAttachInput(w *world, templateID uuid.UUID) service.OIDCAttachInput {
+func templateAttachInput(w *world, templateID uuid.UUID) *service.OIDCAttachInput {
 	in := oidcAttachInput(w)
 	in.TemplateID, in.DiscoveryURL, in.CACert, in.BoundIssuer, in.BoundAudiences = &templateID, nil, nil, nil, nil
 	return in
@@ -100,11 +100,11 @@ func TestAttachOIDC(t *testing.T) {
 	}{
 		{name: "a template link without a subject or claim binding", status: http.StatusBadRequest, message: models.OIDCTemplateBindingRequiredMessage,
 			prepare: func(w *world, in *service.OIDCAttachInput) {
-				*in = templateAttachInput(w, w.useOIDCTemplate().ID)
+				*in = *templateAttachInput(w, w.useOIDCTemplate().ID)
 				in.BoundSubject, in.BoundClaims = "", map[string]string{}
 			}},
 		{name: "a template that does not exist", status: http.StatusNotFound, message: "OIDC auth template not found",
-			prepare: func(w *world, in *service.OIDCAttachInput) { *in = templateAttachInput(w, uuid.New()) }},
+			prepare: func(w *world, in *service.OIDCAttachInput) { *in = *templateAttachInput(w, uuid.New()) }},
 		{name: "a custom config without a discovery URL", status: http.StatusBadRequest,
 			message: "OIDC discovery URL and issuer are required when not using an auth template.",
 			prepare: func(_ *world, in *service.OIDCAttachInput) { in.DiscoveryURL = nil }},
@@ -116,7 +116,7 @@ func TestAttachOIDC(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
 			in := oidcAttachInput(w)
-			tc.prepare(w, &in)
+			tc.prepare(w, in)
 			_, err := w.svc.AttachOIDC(t.Context(), w.actor, in)
 			assertError(t, err, tc.status, tc.message)
 			assertOIDCUnchanged(t, w, nil)
@@ -151,7 +151,7 @@ func TestAttachOIDC(t *testing.T) {
 }
 
 func TestUpdateOIDC(t *testing.T) {
-	attached := func(t *testing.T, in func(w *world) service.OIDCAttachInput) *world {
+	attached := func(t *testing.T, in func(w *world) *service.OIDCAttachInput) *world {
 		w := newWorld(t)
 		if _, err := w.svc.AttachOIDC(t.Context(), w.actor, in(w)); err != nil {
 			t.Fatalf("AttachOIDC: %v", err)
@@ -159,12 +159,12 @@ func TestUpdateOIDC(t *testing.T) {
 		return w
 	}
 	linked := func(t *testing.T) *world {
-		return attached(t, func(w *world) service.OIDCAttachInput { return templateAttachInput(w, w.useOIDCTemplate().ID) })
+		return attached(t, func(w *world) *service.OIDCAttachInput { return templateAttachInput(w, w.useOIDCTemplate().ID) })
 	}
 
 	t.Run("fields left out are kept and the CA is answered decrypted", func(t *testing.T) {
 		w := attached(t, oidcAttachInput)
-		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, service.OIDCUpdateInput{
+		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
 			IdentityID: w.identity.ID().String(), BoundSubject: ptr("repo:org/other:*"),
 		})
 		if err != nil {
@@ -181,7 +181,7 @@ func TestUpdateOIDC(t *testing.T) {
 	t.Run("a resent link names the template without resolving it again", func(t *testing.T) {
 		w := linked(t)
 		loads := w.oidcTemplateLoads
-		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, service.OIDCUpdateInput{
+		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
 			IdentityID: w.identity.ID().String(), TemplateID: &w.oidcTemplate.ID, BoundSubject: ptr("repo:org/other:*"),
 		})
 		if err != nil {
@@ -194,7 +194,7 @@ func TestUpdateOIDC(t *testing.T) {
 
 	t.Run("a null templateId unlinks and keeps the copied settings", func(t *testing.T) {
 		w := linked(t)
-		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, service.OIDCUpdateInput{
+		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
 			IdentityID: w.identity.ID().String(), UnlinkTemplate: true, BoundIssuer: ptr("https://own.example.com"),
 		})
 		if err != nil {
@@ -210,7 +210,7 @@ func TestUpdateOIDC(t *testing.T) {
 	t.Run("linking a template onto a custom config copies its settings", func(t *testing.T) {
 		w := attached(t, oidcAttachInput)
 		template := w.useOIDCTemplate()
-		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, service.OIDCUpdateInput{IdentityID: w.identity.ID().String(), TemplateID: &template.ID})
+		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{IdentityID: w.identity.ID().String(), TemplateID: &template.ID})
 		if err != nil {
 			t.Fatalf("UpdateOIDC: %v", err)
 		}
@@ -250,7 +250,7 @@ func TestUpdateOIDC(t *testing.T) {
 			before := w.storedOIDC(t)
 			in := tc.in(w)
 			in.IdentityID = w.identity.ID().String()
-			_, err := w.svc.UpdateOIDC(t.Context(), w.actor, in)
+			_, err := w.svc.UpdateOIDC(t.Context(), w.actor, &in)
 			assertError(t, err, tc.status, tc.message)
 			assertOIDCUnchanged(t, w, before)
 		})

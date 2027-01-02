@@ -37,7 +37,7 @@ func (s *Service) LoginAzure(ctx context.Context, in AzureLoginInput) (*AzureLog
 	if azureAuth == nil {
 		return nil, errutil.NotFound("Azure auth method not found for identity, did you configure Azure Auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAzure, OrganizationSlug: in.OrganizationSlug,
 		Policy: azureAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -69,7 +69,7 @@ type AzureAttachInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) AttachAzure(ctx context.Context, actor *auth.Identity, in AzureAttachInput) (*AzureConfig, error) {
+func (s *Service) AttachAzure(ctx context.Context, actor *auth.Identity, in *AzureAttachInput) (*AzureConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add azure auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ type AzureUpdateInput struct {
 	Policy     PolicyInput
 }
 
-func (s *Service) UpdateAzure(ctx context.Context, actor *auth.Identity, in AzureUpdateInput) (*AzureConfig, error) {
+func (s *Service) UpdateAzure(ctx context.Context, actor *auth.Identity, in *AzureUpdateInput) (*AzureConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update azure auth of identity with more privileged role")
 	if err != nil {
 		return nil, err

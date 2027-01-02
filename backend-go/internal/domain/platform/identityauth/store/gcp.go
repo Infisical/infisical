@@ -28,7 +28,7 @@ func NewGCP(conn pgtx.Conn) GCPStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreGCPAuth(models.GCPAuthRecord{AuthMethodRecord: base, GCPSettings: models.GCPSettings{
+				return models.RestoreGCPAuth(&models.GCPAuthRecord{AuthMethodRecord: base, GCPSettings: models.GCPSettings{
 					Type: models.GCPAuthType(r.Type), AllowedServiceAccounts: r.AllowedServiceAccounts,
 					AllowedProjects: r.AllowedProjects, AllowedZones: r.AllowedZones,
 				}}), nil

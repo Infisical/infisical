@@ -300,7 +300,7 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachSPIFFE(ctx, actor, service.SPIFFEAttachInput{
+			config, err := h.svc.AttachSPIFFE(ctx, actor, &service.SPIFFEAttachInput{
 				IdentityID:  strings.TrimSpace(req.IdentityID),
 				TrustDomain: *b.TrustDomain, AllowedSPIFFEIDs: *b.AllowedSPIFFEIDs, AllowedAudiences: *b.AllowedAudiences,
 				TrustBundle: *bundle,
@@ -358,7 +358,7 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 					return nil, err
 				}
 			}
-			config, err := h.svc.UpdateSPIFFE(ctx, actor, in)
+			config, err := h.svc.UpdateSPIFFE(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

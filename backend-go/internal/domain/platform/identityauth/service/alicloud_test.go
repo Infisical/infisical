@@ -16,8 +16,8 @@ const (
 	aliCloudUser = "acs:ram::1234567890123456:user/dev"
 )
 
-func aliCloudAttachInput(w *world) service.AliCloudAttachInput {
-	return service.AliCloudAttachInput{
+func aliCloudAttachInput(w *world) *service.AliCloudAttachInput {
+	return &service.AliCloudAttachInput{
 		IdentityID: w.identity.ID().String(), AllowedARNs: aliCloudRole,
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
@@ -46,7 +46,7 @@ func TestAliCloudConfig(t *testing.T) {
 		_, err = w.svc.AttachAliCloud(t.Context(), w.actor, aliCloudAttachInput(w))
 		assertError(t, err, http.StatusBadRequest, "Failed to add Alibaba Cloud Auth to already configured identity")
 
-		updated, err := w.svc.UpdateAliCloud(t.Context(), w.actor, service.AliCloudUpdateInput{IdentityID: id, AllowedARNs: aliCloudUser})
+		updated, err := w.svc.UpdateAliCloud(t.Context(), w.actor, &service.AliCloudUpdateInput{IdentityID: id, AllowedARNs: aliCloudUser})
 		if err != nil {
 			t.Fatalf("UpdateAliCloud: %v", err)
 		}
@@ -67,7 +67,7 @@ func TestAliCloudConfig(t *testing.T) {
 	t.Run("an identity without Alibaba Cloud Auth", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, service.AliCloudUpdateInput{IdentityID: id, AllowedARNs: aliCloudUser})
+		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, &service.AliCloudUpdateInput{IdentityID: id, AllowedARNs: aliCloudUser})
 		assertError(t, err, http.StatusNotFound, "The identity does not have Alibaba Cloud Auth attached")
 		_, err = w.svc.GetAliCloud(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have Alibaba Cloud Auth attached")
@@ -84,7 +84,7 @@ func TestAliCloudConfig(t *testing.T) {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		before := w.storedAliCloud(t).Record()
-		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, service.AliCloudUpdateInput{
+		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, &service.AliCloudUpdateInput{
 			IdentityID: w.identity.ID().String(), AllowedARNs: aliCloudUser, Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		if err == nil {
@@ -110,7 +110,7 @@ func TestLoginAliCloud(t *testing.T) {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		w.aliCloudCaller = models.AliCloudCaller{ARN: aliCloudRole}
-		got, err := w.svc.LoginAliCloud(context.Background(), service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
+		got, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
 		if err != nil || got.AccessToken != "token" {
 			t.Fatalf("LoginAliCloud = %+v, %v", got, err)
 		}
@@ -125,20 +125,20 @@ func TestLoginAliCloud(t *testing.T) {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		w.aliCloudCaller = models.AliCloudCaller{ARN: aliCloudUser}
-		_, err := w.svc.LoginAliCloud(context.Background(), service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
+		_, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
 		assertError(t, err, http.StatusUnauthorized, "Access denied: Alibaba Cloud account ARN not allowed.")
 	})
 
 	t.Run("an identity without Alibaba Cloud Auth is not found, and an STS failure passes through", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.LoginAliCloud(context.Background(), service.AliCloudLoginInput{IdentityID: id, Request: signed})
+		_, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: id, Request: signed})
 		assertError(t, err, http.StatusNotFound, "Alibaba Cloud auth method not found for identity, did you configure Alibaba Cloud auth?")
 		if _, err := w.svc.AttachAliCloud(t.Context(), w.actor, aliCloudAttachInput(w)); err != nil {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		w.aliCloudErr = errutil.InternalServer("Failed to authenticate with Alibaba Cloud")
-		_, err = w.svc.LoginAliCloud(context.Background(), service.AliCloudLoginInput{IdentityID: id, Request: signed})
+		_, err = w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: id, Request: signed})
 		assertError(t, err, http.StatusInternalServerError, "Failed to authenticate with Alibaba Cloud")
 	})
 }

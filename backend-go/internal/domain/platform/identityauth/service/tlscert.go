@@ -35,7 +35,7 @@ func (s *Service) LoginTLSCert(ctx context.Context, in TLSCertLoginInput) (*TLSC
 	if tlsCertAuth == nil {
 		return nil, errutil.NotFound("TLS Certificate auth method not found for identity, did you configure TLS Certificate auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodTLSCert, OrganizationSlug: in.OrganizationSlug,
 		Policy: tlsCertAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -77,7 +77,7 @@ type TLSCertAttachInput struct {
 	Policy                 PolicyInput
 }
 
-func (s *Service) AttachTLSCert(ctx context.Context, actor *auth.Identity, in TLSCertAttachInput) (*TLSCertConfig, error) {
+func (s *Service) AttachTLSCert(ctx context.Context, actor *auth.Identity, in *TLSCertAttachInput) (*TLSCertConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add TLS Certificate auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ type TLSCertUpdateInput struct {
 	Policy                      PolicyInput
 }
 
-func (s *Service) UpdateTLSCert(ctx context.Context, actor *auth.Identity, in TLSCertUpdateInput) (*TLSCertConfig, error) {
+func (s *Service) UpdateTLSCert(ctx context.Context, actor *auth.Identity, in *TLSCertUpdateInput) (*TLSCertConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update TLS Certificate auth of identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func (s *Service) UpdateTLSCert(ctx context.Context, actor *auth.Identity, in TL
 			return nil, err
 		}
 	}
-	turnsBindingOn := tlsCertAuth.Update(changes, policy)
+	turnsBindingOn := tlsCertAuth.Update(&changes, policy)
 
 	identityID := managed.Identity.ID()
 	var stored *models.TLSCertAuth

@@ -115,12 +115,12 @@ type KubernetesAuth struct {
 	rec KubernetesAuthRecord
 }
 
-func NewKubernetesAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s KubernetesSettings, now time.Time) *KubernetesAuth {
-	return &KubernetesAuth{rec: KubernetesAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), KubernetesSettings: s}}
+func NewKubernetesAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *KubernetesSettings, now time.Time) *KubernetesAuth {
+	return &KubernetesAuth{rec: KubernetesAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), KubernetesSettings: *s}}
 }
 
-func RestoreKubernetesAuth(rec KubernetesAuthRecord) *KubernetesAuth {
-	return &KubernetesAuth{rec: rec}
+func RestoreKubernetesAuth(rec *KubernetesAuthRecord) *KubernetesAuth {
+	return &KubernetesAuth{rec: *rec}
 }
 
 func (a *KubernetesAuth) Record() KubernetesAuthRecord { return a.rec }
@@ -259,7 +259,7 @@ type KubernetesChanges struct {
 	UnlinkTemplate bool
 }
 
-func (a *KubernetesAuth) Update(c KubernetesChanges, policy mi.AccessTokenPolicy) {
+func (a *KubernetesAuth) Update(c *KubernetesChanges, policy mi.AccessTokenPolicy) {
 	if c.SetKubernetesHost {
 		a.rec.KubernetesHost = c.KubernetesHost
 	}

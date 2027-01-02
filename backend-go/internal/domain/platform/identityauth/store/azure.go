@@ -27,7 +27,7 @@ func NewAzure(conn pgtx.Conn) AzureStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreAzureAuth(models.AzureAuthRecord{AuthMethodRecord: base, AzureSettings: models.AzureSettings{
+				return models.RestoreAzureAuth(&models.AzureAuthRecord{AuthMethodRecord: base, AzureSettings: models.AzureSettings{
 					TenantID: r.TenantID, Resource: r.Resource, AllowedServicePrincipalIDs: r.AllowedServicePrincipalIDs,
 				}}), nil
 			},

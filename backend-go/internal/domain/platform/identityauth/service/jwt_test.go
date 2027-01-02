@@ -11,8 +11,8 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func jwtAttachInput(w *world) service.JWTAttachInput {
-	return service.JWTAttachInput{
+func jwtAttachInput(w *world) *service.JWTAttachInput {
+	return &service.JWTAttachInput{
 		IdentityID: w.identity.ID().String(),
 		Settings: service.JWTSettingsInput{
 			ConfigurationType: "static", PublicKeys: []string{"key-one", "key-two"}, JWKSCACert: "",
@@ -50,7 +50,7 @@ func TestJWTConfig(t *testing.T) {
 		_, err = w.svc.AttachJWT(t.Context(), w.actor, jwtAttachInput(w))
 		assertError(t, err, http.StatusBadRequest, "Failed to add JWT Auth to already configured identity")
 
-		updated, err := w.svc.UpdateJWT(t.Context(), w.actor, service.JWTUpdateInput{
+		updated, err := w.svc.UpdateJWT(t.Context(), w.actor, &service.JWTUpdateInput{
 			IdentityID: id, ConfigurationType: ptr("jwks"), JWKSURL: ptr("https://issuer.example.com/jwks"),
 			JWKSCACert: ptr("ca-pem"), PublicKeys: []string{}, BoundSubject: ptr("other"),
 		})
@@ -80,7 +80,7 @@ func TestJWTConfig(t *testing.T) {
 	t.Run("an identity without JWT Auth", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.UpdateJWT(t.Context(), w.actor, service.JWTUpdateInput{IdentityID: id, BoundSubject: ptr("other")})
+		_, err := w.svc.UpdateJWT(t.Context(), w.actor, &service.JWTUpdateInput{IdentityID: id, BoundSubject: ptr("other")})
 		assertError(t, err, http.StatusBadRequest, "Failed to update JWT Auth")
 		_, err = w.svc.GetJWT(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have JWT Auth attached")
@@ -97,7 +97,7 @@ func TestJWTConfig(t *testing.T) {
 			t.Fatalf("AttachJWT: %v", err)
 		}
 		before := w.storedJWT(t).Record()
-		_, err := w.svc.UpdateJWT(t.Context(), w.actor, service.JWTUpdateInput{
+		_, err := w.svc.UpdateJWT(t.Context(), w.actor, &service.JWTUpdateInput{
 			IdentityID: w.identity.ID().String(), BoundSubject: ptr("other"), PublicKeys: []string{"rotated"},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})

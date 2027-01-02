@@ -61,7 +61,7 @@ func NewAWSAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s AWSSettings
 	}}, nil
 }
 
-func RestoreAWSAuth(rec AWSAuthRecord) *AWSAuth { return &AWSAuth{rec: rec} }
+func RestoreAWSAuth(rec *AWSAuthRecord) *AWSAuth { return &AWSAuth{rec: *rec} }
 
 func (a *AWSAuth) Record() AWSAuthRecord        { return a.rec }
 func (a *AWSAuth) ID() uuid.UUID                { return a.rec.ID }
@@ -172,7 +172,7 @@ func ParseAWSPrincipalARN(arn string) (AWSPrincipal, error) {
 
 // PrincipalARN drops the path and session. asIAMRole spells an assumed role as the IAM role it
 // assumed, so a role ARN in the allow list matches its sessions.
-func (p AWSPrincipal) PrincipalARN(asIAMRole bool) string {
+func (p *AWSPrincipal) PrincipalARN(asIAMRole bool) string {
 	service, kind := p.Service, p.Type
 	if asIAMRole {
 		service = "iam"

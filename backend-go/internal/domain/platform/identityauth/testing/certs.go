@@ -40,7 +40,7 @@ type CertSpec struct {
 }
 
 // MintCert issues a certificate from issuer, or a self-signed one when issuer is nil.
-func MintCert(t *testing.T, issuer *TestCert, spec CertSpec) *TestCert {
+func MintCert(t *testing.T, issuer *TestCert, spec *CertSpec) *TestCert {
 	t.Helper()
 	var key *ecdsa.PrivateKey
 	if spec.Key != nil {

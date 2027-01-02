@@ -52,7 +52,7 @@ func (s *Service) LoginSPIFFE(ctx context.Context, in SPIFFELoginInput) (*SPIFFE
 	if spiffeAuth == nil {
 		return nil, errutil.NotFound("SPIFFE auth method not found for identity, did you configure SPIFFE auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodSPIFFE, OrganizationSlug: in.OrganizationSlug,
 		Policy: spiffeAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
@@ -117,7 +117,7 @@ type SPIFFEAttachInput struct {
 	Policy           PolicyInput
 }
 
-func (s *Service) AttachSPIFFE(ctx context.Context, actor *auth.Identity, in SPIFFEAttachInput) (*SPIFFEConfig, error) {
+func (s *Service) AttachSPIFFE(ctx context.Context, actor *auth.Identity, in *SPIFFEAttachInput) (*SPIFFEConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add SPIFFE auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -129,14 +129,14 @@ func (s *Service) AttachSPIFFE(ctx context.Context, actor *auth.Identity, in SPI
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateSPIFFETrustBundle(ctx, in.TrustBundle); err != nil {
+	if err := s.validateSPIFFETrustBundle(ctx, &in.TrustBundle); err != nil {
 		return nil, err
 	}
 	cipher, err := s.deps.OrgCipher.OrganizationCipher(ctx, managed.OrgID)
 	if err != nil {
 		return nil, err
 	}
-	change, err := encryptSPIFFETrustBundle(cipher, in.TrustBundle)
+	change, err := encryptSPIFFETrustBundle(cipher, &in.TrustBundle)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s *Service) AttachSPIFFE(ctx context.Context, actor *auth.Identity, in SPI
 	if hint == 0 {
 		hint = models.DefaultSPIFFEBundleRefreshHintSeconds
 	}
-	spiffeAuth := models.NewSPIFFEAuth(managed.Identity.ID(), policy, models.SPIFFESettings{
+	spiffeAuth := models.NewSPIFFEAuth(managed.Identity.ID(), policy, &models.SPIFFESettings{
 		TrustDomain: in.TrustDomain, AllowedSPIFFEIDs: in.AllowedSPIFFEIDs, AllowedAudiences: in.AllowedAudiences,
 		ConfigurationType: change.ConfigurationType, EncryptedCABundleJWKS: change.EncryptedCABundleJWKS,
 		BundleEndpointURL: change.BundleEndpointURL, EncryptedBundleEndpointCACert: change.EncryptedBundleEndpointCACert,
@@ -172,7 +172,7 @@ type SPIFFEUpdateInput struct {
 	Policy           PolicyInput
 }
 
-func (s *Service) UpdateSPIFFE(ctx context.Context, actor *auth.Identity, in SPIFFEUpdateInput) (*SPIFFEConfig, error) {
+func (s *Service) UpdateSPIFFE(ctx context.Context, actor *auth.Identity, in *SPIFFEUpdateInput) (*SPIFFEConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update SPIFFE auth of identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -197,10 +197,10 @@ func (s *Service) UpdateSPIFFE(ctx context.Context, actor *auth.Identity, in SPI
 	}
 	changes := models.SPIFFEChanges{TrustDomain: in.TrustDomain, AllowedSPIFFEIDs: in.AllowedSPIFFEIDs, AllowedAudiences: in.AllowedAudiences}
 	if in.TrustBundle != nil {
-		if err := s.validateSPIFFETrustBundle(ctx, *in.TrustBundle); err != nil {
+		if err := s.validateSPIFFETrustBundle(ctx, &*in.TrustBundle); err != nil {
 			return nil, err
 		}
-		if changes.TrustBundle, err = encryptSPIFFETrustBundle(cipher, *in.TrustBundle); err != nil {
+		if changes.TrustBundle, err = encryptSPIFFETrustBundle(cipher, &*in.TrustBundle); err != nil {
 			return nil, err
 		}
 	}
@@ -333,7 +333,7 @@ func (s *Service) spiffeConfig(spiffeAuth *models.SPIFFEAuth, orgID uuid.UUID, c
 
 // encryptSPIFFETrustBundle turns a trust bundle into its columns. A static bundle keeps the
 // stored refresh hint.
-func encryptSPIFFETrustBundle(cipher Cipher, bundle SPIFFETrustBundle) (*models.SPIFFETrustBundleChange, error) {
+func encryptSPIFFETrustBundle(cipher Cipher, bundle *SPIFFETrustBundle) (*models.SPIFFETrustBundleChange, error) {
 	change := &models.SPIFFETrustBundleChange{ConfigurationType: bundle.Profile}
 	var err error
 	if bundle.Profile == models.SPIFFEProfileStatic {
@@ -349,7 +349,7 @@ func encryptSPIFFETrustBundle(cipher Cipher, bundle SPIFFETrustBundle) (*models.
 
 // validateSPIFFETrustBundle refuses a static bundle that does not parse, and a remote one that
 // cannot be fetched and parsed right now.
-func (s *Service) validateSPIFFETrustBundle(ctx context.Context, bundle SPIFFETrustBundle) error {
+func (s *Service) validateSPIFFETrustBundle(ctx context.Context, bundle *SPIFFETrustBundle) error {
 	if bundle.Profile == models.SPIFFEProfileStatic {
 		_, err := models.ParseSPIFFEBundle(bundle.Bundle)
 		return err

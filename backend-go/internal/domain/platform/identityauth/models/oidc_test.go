@@ -6,8 +6,8 @@ import (
 	"github.com/google/uuid"
 )
 
-func oidcAuthWith(s OIDCSettings) *OIDCAuth {
-	return RestoreOIDCAuth(OIDCAuthRecord{OIDCSettings: s})
+func oidcAuthWith(s *OIDCSettings) *OIDCAuth {
+	return RestoreOIDCAuth(&OIDCAuthRecord{OIDCSettings: *s})
 }
 
 func strPtr(v string) *string { return &v }
@@ -38,7 +38,7 @@ func TestOIDCAuthClaimsRefusal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			refusal := oidcAuthWith(tc.settings).ClaimsRefusal(tc.claims)
+			refusal := oidcAuthWith(&tc.settings).ClaimsRefusal(tc.claims)
 			if tc.message == "" {
 				if refusal != nil {
 					t.Fatalf("refused: %+v", refusal)
@@ -53,7 +53,7 @@ func TestOIDCAuthClaimsRefusal(t *testing.T) {
 }
 
 func TestOIDCAuthMapClaimMetadata(t *testing.T) {
-	a := oidcAuthWith(OIDCSettings{ClaimMetadataMapping: map[string]string{"repo": "repository", "run": "run.id", "admin": "admin"}})
+	a := oidcAuthWith(&OIDCSettings{ClaimMetadataMapping: map[string]string{"repo": "repository", "run": "run.id", "admin": "admin"}})
 	mapped, refusal := a.MapClaimMetadata(map[string]any{"repository": "org/app", "run": map[string]any{"id": float64(42)}, "admin": true})
 	if refusal != nil || mapped["repo"] != "org/app" || mapped["run"] != "42" || mapped["admin"] != "true" {
 		t.Fatalf("MapClaimMetadata = %v, %+v", mapped, refusal)
@@ -62,36 +62,36 @@ func TestOIDCAuthMapClaimMetadata(t *testing.T) {
 	if refusal == nil || refusal.ReasonCode != "missing_metadata_claim" || refusal.Message != "Access denied: token has no run.id field" {
 		t.Fatalf("refusal = %+v", refusal)
 	}
-	if mapped, refusal := oidcAuthWith(OIDCSettings{}).MapClaimMetadata(map[string]any{}); refusal != nil || len(mapped) != 0 {
+	if mapped, refusal := oidcAuthWith(&OIDCSettings{}).MapClaimMetadata(map[string]any{}); refusal != nil || len(mapped) != 0 {
 		t.Fatalf("without a mapping = %v, %+v", mapped, refusal)
 	}
 }
 
 func TestOIDCAuthTemplateLink(t *testing.T) {
 	templateID := uuid.New()
-	linked := oidcAuthWith(OIDCSettings{TemplateID: &templateID, BoundSubject: strPtr("svc")})
-	if err := linked.AssertTemplateBindingAfter(OIDCChanges{BoundClaims: map[string]string{"a": "b"}}); err != nil {
+	linked := oidcAuthWith(&OIDCSettings{TemplateID: &templateID, BoundSubject: strPtr("svc")})
+	if err := linked.AssertTemplateBindingAfter(&OIDCChanges{BoundClaims: map[string]string{"a": "b"}}); err != nil {
 		t.Fatalf("kept a binding: %v", err)
 	}
-	if err := linked.AssertTemplateBindingAfter(OIDCChanges{BoundSubject: strPtr("")}); err == nil || err.Error() != OIDCTemplateBindingRequiredMessage {
+	if err := linked.AssertTemplateBindingAfter(&OIDCChanges{BoundSubject: strPtr("")}); err == nil || err.Error() != OIDCTemplateBindingRequiredMessage {
 		t.Fatalf("clearing the last binding = %v", err)
 	}
-	if err := linked.AssertTemplateBindingAfter(OIDCChanges{BoundSubject: strPtr(""), UnlinkTemplate: true}); err != nil {
+	if err := linked.AssertTemplateBindingAfter(&OIDCChanges{BoundSubject: strPtr(""), UnlinkTemplate: true}); err != nil {
 		t.Fatalf("unlinking: %v", err)
 	}
-	unbound := oidcAuthWith(OIDCSettings{})
-	if err := unbound.AssertTemplateBindingAfter(OIDCChanges{}); err != nil {
+	unbound := oidcAuthWith(&OIDCSettings{})
+	if err := unbound.AssertTemplateBindingAfter(&OIDCChanges{}); err != nil {
 		t.Fatalf("no template: %v", err)
 	}
-	if err := unbound.AssertTemplateBindingAfter(OIDCChanges{LinkTemplateID: &templateID}); err == nil {
+	if err := unbound.AssertTemplateBindingAfter(&OIDCChanges{LinkTemplateID: &templateID}); err == nil {
 		t.Fatal("linked a template onto a config without a binding")
 	}
 
-	linked.Update(OIDCChanges{BoundIssuer: strPtr("https://issuer")}, linked.Policy())
+	linked.Update(&OIDCChanges{BoundIssuer: strPtr("https://issuer")}, linked.Policy())
 	if rec := linked.Record(); rec.TemplateID == nil || *rec.TemplateID != templateID || rec.BoundIssuer != "https://issuer" || *rec.BoundSubject != "svc" {
 		t.Fatalf("after an update that leaves the link out: %+v", rec.OIDCSettings)
 	}
-	linked.Update(OIDCChanges{UnlinkTemplate: true}, linked.Policy())
+	linked.Update(&OIDCChanges{UnlinkTemplate: true}, linked.Policy())
 	if linked.TemplateID() != nil {
 		t.Fatal("template still linked")
 	}

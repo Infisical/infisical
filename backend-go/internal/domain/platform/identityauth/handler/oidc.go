@@ -307,7 +307,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 			if in.ClaimMetadataMapping, err = optionalBoundClaims(b.ClaimMetadataMapping); err != nil {
 				return nil, err
 			}
-			config, err := h.svc.AttachOIDC(ctx, actor, in)
+			config, err := h.svc.AttachOIDC(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}
@@ -368,7 +368,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 			if in.ClaimMetadataMapping, err = optionalBoundClaims(b.ClaimMetadataMapping); err != nil {
 				return nil, err
 			}
-			config, err := h.svc.UpdateOIDC(ctx, actor, in)
+			config, err := h.svc.UpdateOIDC(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

@@ -217,7 +217,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachGCP(ctx, actor, service.GCPAttachInput{
+			config, err := h.svc.AttachGCP(ctx, actor, &service.GCPAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID),
 				Settings: models.GCPSettings{
 					Type: models.GCPAuthType(b.Type), AllowedServiceAccounts: list(b.AllowedServiceAccounts),
@@ -268,7 +268,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 				authType := models.GCPAuthType(*b.Type)
 				changes.Type = &authType
 			}
-			config, err := h.svc.UpdateGCP(ctx, actor, service.GCPUpdateInput{
+			config, err := h.svc.UpdateGCP(ctx, actor, &service.GCPUpdateInput{
 				IdentityID: strings.TrimSpace(req.IdentityID), Changes: changes,
 				Policy: service.PolicyInput{
 					TTL: b.AccessTokenTTL, MaxTTL: b.AccessTokenMaxTTL,

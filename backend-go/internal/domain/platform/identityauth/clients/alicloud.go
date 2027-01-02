@@ -36,7 +36,7 @@ type AliCloudSTS struct {
 	Logger *slog.Logger
 }
 
-func (c *AliCloudSTS) GetCallerIdentity(ctx context.Context, identityID string, signed service.AliCloudSignedRequest) (models.AliCloudCaller, error) {
+func (c *AliCloudSTS) GetCallerIdentity(ctx context.Context, identityID string, signed *service.AliCloudSignedRequest) (models.AliCloudCaller, error) {
 	// Named one by one so nothing but the signed parameters reaches STS.
 	params := url.Values{}
 	params.Set("Action", signed.Action)

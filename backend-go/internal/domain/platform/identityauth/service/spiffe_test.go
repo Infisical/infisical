@@ -37,8 +37,8 @@ const (
 	spiffeEndpoint = "https://spire.example.org/bundle"
 )
 
-func spiffeStaticInput(t *testing.T, w *world, authority *identityauthtest.SPIFFEAuthority) service.SPIFFEAttachInput {
-	return service.SPIFFEAttachInput{
+func spiffeStaticInput(t *testing.T, w *world, authority *identityauthtest.SPIFFEAuthority) *service.SPIFFEAttachInput {
+	return &service.SPIFFEAttachInput{
 		IdentityID: w.identity.ID().String(), TrustDomain: "example.org",
 		AllowedSPIFFEIDs: "spiffe://example.org/ns/prod/**", AllowedAudiences: "infisical",
 		TrustBundle: service.SPIFFETrustBundle{
@@ -50,7 +50,7 @@ func spiffeStaticInput(t *testing.T, w *world, authority *identityauthtest.SPIFF
 	}
 }
 
-func spiffeRemoteInput(t *testing.T, w *world, authority *identityauthtest.SPIFFEAuthority) service.SPIFFEAttachInput {
+func spiffeRemoteInput(t *testing.T, w *world, authority *identityauthtest.SPIFFEAuthority) *service.SPIFFEAttachInput {
 	in := spiffeStaticInput(t, w, authority)
 	w.spiffeBundles.bundle = in.TrustBundle.Bundle
 	in.TrustBundle = service.SPIFFETrustBundle{
@@ -59,7 +59,7 @@ func spiffeRemoteInput(t *testing.T, w *world, authority *identityauthtest.SPIFF
 	return in
 }
 
-func mustAttachSPIFFE(t *testing.T, w *world, in service.SPIFFEAttachInput) {
+func mustAttachSPIFFE(t *testing.T, w *world, in *service.SPIFFEAttachInput) {
 	t.Helper()
 	if _, err := w.svc.AttachSPIFFE(t.Context(), w.actor, in); err != nil {
 		t.Fatalf("AttachSPIFFE: %v", err)
@@ -275,7 +275,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
 		static := spiffeStaticInput(t, w, authority).TrustBundle
-		config, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, service.SPIFFEUpdateInput{
+		config, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{
 			IdentityID: w.identity.ID().String(), AllowedAudiences: ptr("infisical, vault"), TrustBundle: &static,
 		})
 		if err != nil {
@@ -297,7 +297,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 	t.Run("keeps the trust bundle when the update names none", func(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
-		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("prod.example.org")}); err != nil {
+		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("prod.example.org")}); err != nil {
 			t.Fatalf("UpdateSPIFFE: %v", err)
 		}
 		rec := w.storedSPIFFE(t).Record()
@@ -311,10 +311,10 @@ func TestUpdateSPIFFE(t *testing.T) {
 		mustAttachSPIFFE(t, w, spiffeStaticInput(t, w, authority))
 		before := w.storedSPIFFE(t).Record()
 		id := w.identity.ID().String()
-		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, service.SPIFFEUpdateInput{IdentityID: id, TrustDomain: ptr("other.org"), Policy: service.PolicyInput{TTL: ptr(int64(7201))}}); err == nil {
+		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: id, TrustDomain: ptr("other.org"), Policy: service.PolicyInput{TTL: ptr(int64(7201))}}); err == nil {
 			t.Fatal("a TTL over the stored max TTL was accepted")
 		}
-		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, service.SPIFFEUpdateInput{
+		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{
 			IdentityID: id, TrustDomain: ptr("other.org"), TrustBundle: &service.SPIFFETrustBundle{Profile: "static", Bundle: "{}"},
 		})
 		assertError(t, err, http.StatusBadRequest, `The SPIFFE trust bundle must be a JSON object with a "keys" array`)
@@ -326,7 +326,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 
 	t.Run("answers an identity without SPIFFE Auth as a bad request", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("other.org")})
+		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("other.org")})
 		assertError(t, err, http.StatusBadRequest, "Failed to update SPIFFE Auth")
 	})
 }

@@ -42,7 +42,7 @@ func NewOCIAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, settings OCIS
 	return &OCIAuth{rec: OCIAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), Type: ociAuthType, OCISettings: settings}}
 }
 
-func RestoreOCIAuth(rec OCIAuthRecord) *OCIAuth { return &OCIAuth{rec: rec} }
+func RestoreOCIAuth(rec *OCIAuthRecord) *OCIAuth { return &OCIAuth{rec: *rec} }
 
 func (a *OCIAuth) Record() OCIAuthRecord        { return a.rec }
 func (a *OCIAuth) ID() uuid.UUID                { return a.rec.ID }

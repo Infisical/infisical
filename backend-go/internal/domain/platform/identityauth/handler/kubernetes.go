@@ -351,7 +351,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				}
 				in.TemplateID = &templateID
 			}
-			config, err := h.svc.AttachKubernetes(ctx, actor, in)
+			config, err := h.svc.AttachKubernetes(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}
@@ -423,7 +423,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 					NumUsesLimit: b.AccessTokenNumUsesLimit, TrustedIPs: trustedIPs(b.AccessTokenTrustedIPs),
 				},
 			}
-			config, err := h.svc.UpdateKubernetes(ctx, actor, in)
+			config, err := h.svc.UpdateKubernetes(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

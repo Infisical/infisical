@@ -159,7 +159,7 @@ type IssuedLogin struct {
 // organization, verify, resolve the organization scope, refuse a disabled identity, record the
 // login and issue the token.
 type LoginPipeline interface {
-	Login(ctx context.Context, in LoginInput) (*IssuedLogin, error)
+	Login(ctx context.Context, in *LoginInput) (*IssuedLogin, error)
 }
 
 // Deps is everything the auth method services need.

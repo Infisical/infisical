@@ -37,7 +37,7 @@ func NewAliCloudAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, allowedA
 	}}
 }
 
-func RestoreAliCloudAuth(rec AliCloudAuthRecord) *AliCloudAuth { return &AliCloudAuth{rec: rec} }
+func RestoreAliCloudAuth(rec *AliCloudAuthRecord) *AliCloudAuth { return &AliCloudAuth{rec: *rec} }
 
 func (a *AliCloudAuth) Record() AliCloudAuthRecord { return a.rec }
 func (a *AliCloudAuth) ID() uuid.UUID              { return a.rec.ID }

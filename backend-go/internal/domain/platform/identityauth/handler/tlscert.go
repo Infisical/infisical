@@ -349,7 +349,7 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 			if ips == nil {
 				ips = defaultTrustedIPs
 			}
-			config, err := h.svc.AttachTLSCert(ctx, actor, service.TLSCertAttachInput{
+			config, err := h.svc.AttachTLSCert(ctx, actor, &service.TLSCertAttachInput{
 				IdentityID: strings.TrimSpace(req.IdentityID), CACertificate: *b.CACertificate,
 				AllowedCommonNames: names.CommonNames, AllowedSubjectAltNames: names.SubjectAltNames,
 				VerifyChain: b.VerifyClientCertificateChain, BindTokenToCertificate: b.BindAccessTokenToCertificate,
@@ -413,7 +413,7 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 			if b.CACertificate != nil {
 				in.CACertificate = *b.CACertificate
 			}
-			config, err := h.svc.UpdateTLSCert(ctx, actor, in)
+			config, err := h.svc.UpdateTLSCert(ctx, actor, &in)
 			if err != nil {
 				return nil, err
 			}

@@ -26,7 +26,7 @@ func oidcRefusal(reasonCode, format string, args ...any) *service.JWTRefusal {
 
 // Verify returns the claims of a token the provider signed for the bound issuer. A token it
 // refuses is a *service.JWTRefusal.
-func (p *OIDCProvider) Verify(ctx context.Context, in service.OIDCVerifyInput) (map[string]any, error) {
+func (p *OIDCProvider) Verify(ctx context.Context, in *service.OIDCVerifyInput) (map[string]any, error) {
 	logger := p.Keys.Logger.With(slog.String("identityId", in.IdentityID))
 
 	var discovery struct {

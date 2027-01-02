@@ -45,8 +45,8 @@ func assertNamedError(t *testing.T, err error, status int, name, message string)
 
 func TestKubernetesReview(t *testing.T) {
 	const reviewerJWT = "eyJhbGciOiJSUzI1NiJ9.reviewer.sig"
-	request := func(target k8s.Target) service.KubernetesReviewRequest {
-		return service.KubernetesReviewRequest{IdentityID: "id", Target: target, ReviewerJWT: reviewerJWT, ServiceAccountJWT: "sa-jwt", AllowedAudience: "infisical"}
+	request := func(target k8s.Target) *service.KubernetesReviewRequest {
+		return &service.KubernetesReviewRequest{IdentityID: "id", Target: target, ReviewerJWT: reviewerJWT, ServiceAccountJWT: "sa-jwt", AllowedAudience: "infisical"}
 	}
 
 	t.Run("sends a TokenReview as the reviewer and reads the answer", func(t *testing.T) {

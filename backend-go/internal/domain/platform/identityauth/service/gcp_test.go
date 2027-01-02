@@ -11,8 +11,8 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func gcpAttachInput(w *world) service.GCPAttachInput {
-	return service.GCPAttachInput{
+func gcpAttachInput(w *world) *service.GCPAttachInput {
+	return &service.GCPAttachInput{
 		IdentityID: w.identity.ID().String(),
 		Settings: models.GCPSettings{
 			Type: models.GCPAuthTypeGCE, AllowedServiceAccounts: ptr("app@demo.iam.gserviceaccount.com"),
@@ -41,7 +41,7 @@ func TestGCPConfig(t *testing.T) {
 		_, err := w.svc.AttachGCP(t.Context(), w.actor, gcpAttachInput(w))
 		assertError(t, err, http.StatusBadRequest, "Failed to add GCP Auth to already configured identity")
 
-		updated, err := w.svc.UpdateGCP(t.Context(), w.actor, service.GCPUpdateInput{
+		updated, err := w.svc.UpdateGCP(t.Context(), w.actor, &service.GCPUpdateInput{
 			IdentityID: id, Changes: models.GCPChanges{AllowedZones: ptr("us-central1-a")},
 		})
 		if err != nil || *updated.Auth.Record().AllowedZones != "us-central1-a" || *updated.Auth.Record().AllowedProjects != "demo" {
@@ -61,7 +61,7 @@ func TestGCPConfig(t *testing.T) {
 	t.Run("an identity without GCP Auth", func(t *testing.T) {
 		w := newWorld(t)
 		id := w.identity.ID().String()
-		_, err := w.svc.UpdateGCP(t.Context(), w.actor, service.GCPUpdateInput{IdentityID: id})
+		_, err := w.svc.UpdateGCP(t.Context(), w.actor, &service.GCPUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusBadRequest, "Failed to update GCP Auth")
 		_, err = w.svc.GetGCP(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have GCP Auth attached")
@@ -97,7 +97,7 @@ func TestGCPConfig(t *testing.T) {
 		}
 		before := w.storedGCP(t).Record()
 		iam := models.GCPAuthTypeIAM
-		_, err := w.svc.UpdateGCP(t.Context(), w.actor, service.GCPUpdateInput{
+		_, err := w.svc.UpdateGCP(t.Context(), w.actor, &service.GCPUpdateInput{
 			IdentityID: w.identity.ID().String(), Changes: models.GCPChanges{Type: &iam},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})

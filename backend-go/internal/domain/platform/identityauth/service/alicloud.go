@@ -28,7 +28,7 @@ type AliCloudSignedRequest struct {
 // AliCloudSTSClient replays the signed request against Alibaba Cloud STS, which answers with the
 // RAM principal that signed it.
 type AliCloudSTSClient interface {
-	GetCallerIdentity(ctx context.Context, identityID string, req AliCloudSignedRequest) (models.AliCloudCaller, error)
+	GetCallerIdentity(ctx context.Context, identityID string, req *AliCloudSignedRequest) (models.AliCloudCaller, error)
 }
 
 type AliCloudLoginInput struct {
@@ -43,7 +43,7 @@ type AliCloudLogin struct {
 	Auth *models.AliCloudAuth
 }
 
-func (s *Service) LoginAliCloud(ctx context.Context, in AliCloudLoginInput) (*AliCloudLogin, error) {
+func (s *Service) LoginAliCloud(ctx context.Context, in *AliCloudLoginInput) (*AliCloudLogin, error) {
 	aliCloudAuth, err := s.deps.Stores.AliCloud.FindByIdentityID(ctx, in.IdentityID, pgtx.Replica)
 	if err != nil {
 		return nil, err
@@ -51,11 +51,11 @@ func (s *Service) LoginAliCloud(ctx context.Context, in AliCloudLoginInput) (*Al
 	if aliCloudAuth == nil {
 		return nil, errutil.NotFound("Alibaba Cloud auth method not found for identity, did you configure Alibaba Cloud auth?")
 	}
-	issued, err := s.deps.Login.Login(ctx, LoginInput{
+	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAliCloud, OrganizationSlug: in.OrganizationSlug,
 		Policy: aliCloudAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
-			caller, err := s.deps.AliCloudSTS.GetCallerIdentity(ctx, in.IdentityID, in.Request)
+			caller, err := s.deps.AliCloudSTS.GetCallerIdentity(ctx, in.IdentityID, &in.Request)
 			if err != nil {
 				return nil, err
 			}
@@ -83,7 +83,7 @@ type AliCloudAttachInput struct {
 	Policy      PolicyInput
 }
 
-func (s *Service) AttachAliCloud(ctx context.Context, actor *auth.Identity, in AliCloudAttachInput) (*AliCloudConfig, error) {
+func (s *Service) AttachAliCloud(ctx context.Context, actor *auth.Identity, in *AliCloudAttachInput) (*AliCloudConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to add Alibaba Cloud auth to identity with more privileged role")
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ type AliCloudUpdateInput struct {
 	Policy      PolicyInput
 }
 
-func (s *Service) UpdateAliCloud(ctx context.Context, actor *auth.Identity, in AliCloudUpdateInput) (*AliCloudConfig, error) {
+func (s *Service) UpdateAliCloud(ctx context.Context, actor *auth.Identity, in *AliCloudUpdateInput) (*AliCloudConfig, error) {
 	managed, err := s.assertCanManage(ctx, actor, in.IdentityID, ActionEditAuth, "Failed to update Alibaba Cloud auth of identity with more privileged role")
 	if err != nil {
 		return nil, err

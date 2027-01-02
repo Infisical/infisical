@@ -55,7 +55,7 @@ func (d *LDAPDirectory) TestConnection(ctx context.Context, server service.LDAPS
 // Authenticate follows passport-ldapauth: bind as the search account, find the user with the
 // filter, then bind as the user. The directory refusing either account, an unknown user and an
 // address that may not be connected to are refusals; anything else is a failure.
-func (d *LDAPDirectory) Authenticate(ctx context.Context, bind service.LDAPBind) (map[string]any, error) {
+func (d *LDAPDirectory) Authenticate(ctx context.Context, bind *service.LDAPBind) (map[string]any, error) {
 	conn, err := d.connect(ctx, bind.Server)
 	if err != nil {
 		var refused *errutil.Error

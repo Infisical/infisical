@@ -27,7 +27,7 @@ func NewOCI(conn pgtx.Conn) OCIStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreOCIAuth(models.OCIAuthRecord{
+				return models.RestoreOCIAuth(&models.OCIAuthRecord{
 					AuthMethodRecord: base, Type: r.Type,
 					OCISettings: models.OCISettings{TenancyOCID: r.TenancyOCID, AllowedUsernames: r.AllowedUsernames},
 				}), nil
