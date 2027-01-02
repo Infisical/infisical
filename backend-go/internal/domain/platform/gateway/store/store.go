@@ -175,7 +175,7 @@ type Pools interface {
 	ListByOrgWithDetails(ctx context.Context, orgID string) ([]PoolDetails, error)
 	ListMembers(ctx context.Context, poolID string) ([]PoolMember, error)
 	// ListHealthyMembers returns the members that are reachable now.
-	ListHealthyMembers(ctx context.Context, poolID string) ([]PoolMember, error)
+	ListHealthyMembers(ctx context.Context, poolID string) ([]*models.Gateway, error)
 	ListPoolIDsForGateway(ctx context.Context, gatewayID string) ([]string, error)
 	// Insert refuses a name already used in the org with a 400.
 	Insert(ctx context.Context, pool *models.Pool) (*models.Pool, error)
