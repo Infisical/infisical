@@ -44,17 +44,7 @@ var (
 // RegisterSecretApprovalPolicies mounts under /api/v2/secret-approvals.
 func RegisterSecretApprovalPolicies(r *route.Router) {
 	register(r, []unportedRoute{
-		{http.MethodPost, "/", "createSecretApprovalPolicy", "Create secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodPatch, "/{sapId}", "updateSecretApprovalPolicy", "Update secret approval policy", route.WriteLimit, jwtIdentity, false},
 		{http.MethodGet, "/{sapId}/imports", "listSecretApprovalPolicyImports", "List secret approval policy imports", route.ReadLimit, jwtIdentityOAu, true},
-	})
-}
-
-// RegisterDeprecatedSecretApprovalPolicies mounts under /api/v1/secret-approvals; the TS routes carry no operationId.
-func RegisterDeprecatedSecretApprovalPolicies(r *route.Router) {
-	register(r, []unportedRoute{
-		{http.MethodPost, "/", "", "Create secret approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodPatch, "/{sapId}", "", "Update secret approval policy", route.WriteLimit, jwtIdentity, false},
 	})
 }
 

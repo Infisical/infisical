@@ -1,4 +1,4 @@
-// Package handler serves the read routes of /api/v2/secret-approvals and its deprecated /api/v1 alias.
+// Package handler serves /api/v2/secret-approvals and its deprecated /api/v1 alias.
 package handler
 
 import (
@@ -294,6 +294,7 @@ func trimmedPath(secretPath string) string { return strings.TrimSpace(secretPath
 
 // RegisterV2 adds the read routes mounted under /api/v2/secret-approvals.
 func (h *Handler) RegisterV2(r *route.Router) {
+	h.registerWritesV2(r)
 	route.Register(r, route.Route[listReq, listRes]{
 		Method: "GET", Path: "/", OperationID: "listSecretApprovalPolicies", Description: "List secret approval policies",
 		RateLimit: route.ReadLimit, Auth: jwtOAuth,
@@ -329,6 +330,7 @@ func (h *Handler) RegisterV2(r *route.Router) {
 
 // RegisterV1 adds the deprecated read routes mounted under /api/v1/secret-approvals, which carry no operationId.
 func (h *Handler) RegisterV1(r *route.Router) {
+	h.registerWritesV1(r)
 	route.Register(r, route.Route[listV1Req, listRes]{
 		Method: "GET", Path: "/", Description: "List secret approval policies", RateLimit: route.ReadLimit, Auth: jwtOAuth,
 		Handler: func(ctx context.Context, req *listV1Req) (*listRes, error) { return h.list(ctx, req.WorkspaceID) },

@@ -64,7 +64,6 @@ func init() {
 			})
 			w.Router.Route("/api/v1/secret-approvals", func(r *route.Router) {
 				policies.RegisterV1(r)
-				secretapprovals.RegisterDeprecatedSecretApprovalPolicies(r)
 			})
 			w.Router.Route("/api/v1/secret-approval-requests", secretapprovals.RegisterSecretApprovalRequests)
 			w.Router.Route("/api/v1/access-approvals/policies", secretapprovals.RegisterAccessApprovalPolicies)
