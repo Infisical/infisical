@@ -142,8 +142,6 @@ func UnprocessableEntity(format string, args ...any) *Error {
 // The optional fields carry the extra keys Zod adds for each code; see zod.go for constructors.
 type Issue struct {
 	Code        string       `json:"code"`
-	Message     string       `json:"message"`
-	Path        []any        `json:"path"`
 	Expected    string       `json:"expected,omitempty"`
 	Received    any          `json:"received,omitempty"`
 	Validation  string       `json:"validation,omitempty"`
@@ -154,6 +152,8 @@ type Issue struct {
 	Inclusive   *bool        `json:"inclusive,omitempty"`
 	Exact       *bool        `json:"exact,omitempty"`
 	UnionErrors []UnionError `json:"unionErrors,omitempty"`
+	Path        []any        `json:"path"`
+	Message     string       `json:"message"`
 }
 
 // ValidationError is a request that failed schema validation. It renders as

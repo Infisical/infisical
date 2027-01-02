@@ -279,7 +279,7 @@ func validateStruct(in any) error {
 			ns = ns[i+1:]
 		}
 		ns = strings.TrimPrefix(ns, "body.")
-		issues = append(issues, fieldIssue(fe, splitPath(ns)))
+		issues = append(issues, fieldIssue(fe, splitPath(ns), reflect.TypeOf(in)))
 	}
 	return &errutil.ValidationError{Issues: issues}
 }
@@ -305,6 +305,33 @@ func splitPath(s string) []any {
 	return path
 }
 
+// oneofValues returns the oneof= values declared on the field at a validator struct namespace, so a
+// missing enum field reports the allowed values as Zod's nativeEnum does.
+func oneofValues(t reflect.Type, structNS string) []string {
+	parts := strings.Split(structNS, ".")
+	var field reflect.StructField
+	for _, part := range parts[1:] {
+		name, _, _ := strings.Cut(part, "[")
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct {
+			return nil
+		}
+		f, ok := t.FieldByName(name)
+		if !ok {
+			return nil
+		}
+		field, t = f, f.Type
+	}
+	for rule := range strings.SplitSeq(field.Tag.Get("validate"), ",") {
+		if values, ok := strings.CutPrefix(rule, "oneof="); ok {
+			return strings.Fields(values)
+		}
+	}
+	return nil
+}
+
 func jsonTypeName(t reflect.Type) string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -324,7 +351,7 @@ func jsonTypeName(t reflect.Type) string {
 }
 
 // fieldIssue renders a validator failure as the issue Zod reports for the equivalent schema.
-func fieldIssue(fe validator.FieldError, path []any) errutil.Issue {
+func fieldIssue(fe validator.FieldError, path []any, root reflect.Type) errutil.Issue {
 	kind := jsonTypeName(fe.Type())
 	size := errutil.SizeKind(kind)
 	if kind != "string" && kind != "array" {
@@ -333,6 +360,9 @@ func fieldIssue(fe validator.FieldError, path []any) errutil.Issue {
 	bound, _ := strconv.Atoi(fe.Param())
 	switch fe.Tag() {
 	case "required":
+		if values := oneofValues(root, fe.StructNamespace()); values != nil {
+			kind = "'" + strings.Join(values, "' | '") + "'"
+		}
 		return errutil.Required(kind, path...)
 	case "min", "gte":
 		return errutil.TooSmall(size, bound, "", path...)
