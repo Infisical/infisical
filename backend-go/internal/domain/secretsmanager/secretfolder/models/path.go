@@ -1,7 +1,6 @@
 package models
 
 import (
-	"fmt"
 	"path"
 	"strings"
 
@@ -63,7 +62,7 @@ func ParseSecretPath(p string) ([]string, error) {
 // CheckDepth refuses a folder that would sit more than MaxDepth levels below the root.
 func CheckDepth(parentPath, name string) error {
 	if len(Segments(parentPath))+1 > MaxDepth {
-		return errutil.BadRequest(fmt.Sprintf("Folder '%s' in path '%s' would be nested deeper than the maximum of %d levels.", name, parentPath, MaxDepth))
+		return errutil.BadRequest("Folder '%s' in path '%s' would be nested deeper than the maximum of %d levels.", name, parentPath, MaxDepth)
 	}
 	return nil
 }

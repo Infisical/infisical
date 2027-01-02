@@ -1,7 +1,6 @@
 package models
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/google/uuid"
@@ -83,7 +82,7 @@ func (t *Tree) child(parentID uuid.UUID, name string) *Folder {
 func (t *Tree) Path(id uuid.UUID) (string, error) {
 	f := t.byID[id]
 	if f == nil {
-		return "", errutil.NotFound(fmt.Sprintf("Folder with ID '%s' not found", id))
+		return "", errutil.NotFound("Folder with ID '%s' not found", id)
 	}
 	if f.IsRoot() {
 		return "/", nil
@@ -91,7 +90,7 @@ func (t *Tree) Path(id uuid.UUID) (string, error) {
 	p := ""
 	for depth := 0; ; depth++ {
 		if depth > MaxDepth {
-			return "", errutil.InternalServer(fmt.Sprintf("Maximum folder depth of %d exceeded", MaxDepth))
+			return "", errutil.InternalServer("Maximum folder depth of %d exceeded", MaxDepth)
 		}
 		p = "/" + f.Name() + p
 		parent := t.byID[*f.ParentID()]
