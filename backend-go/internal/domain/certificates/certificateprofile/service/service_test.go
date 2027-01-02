@@ -32,10 +32,24 @@ func (g *fakeGrants) DeleteAll(_ context.Context, _ string, id uuid.UUID) error 
 	return nil
 }
 
-type fakePermission struct{ canRead bool }
+type fakePermission struct {
+	canRead bool
+	hidden  map[string]bool
+}
 
 func (p *fakePermission) CanRead(context.Context, *auth.Identity, string, string) (bool, error) {
 	return p.canRead, nil
+}
+
+func (p *fakePermission) AssertReadAny(context.Context, *auth.Identity, string) error {
+	if !p.canRead {
+		return errutil.Forbidden("denied").WithName("PermissionDenied")
+	}
+	return nil
+}
+
+func (p *fakePermission) ReadableFilter(context.Context, *auth.Identity, string) (func(string) bool, error) {
+	return func(slug string) bool { return !p.hidden[slug] }, nil
 }
 
 type fakeAccess struct{ deny bool }
@@ -48,8 +62,13 @@ func (a *fakeAccess) AssertDelete(context.Context, *auth.Identity, string, uuid.
 }
 
 type fakeApplications struct {
-	canRead bool
-	names   []string
+	canRead  bool
+	names    []string
+	attached []uuid.UUID
+}
+
+func (a *fakeApplications) AttachedProfileIDs(context.Context, *auth.Identity, string, uuid.UUID) ([]uuid.UUID, error) {
+	return a.attached, nil
 }
 
 func (a *fakeApplications) CanReadAnyAttached(context.Context, *auth.Identity, string, uuid.UUID) (bool, error) {
@@ -97,7 +116,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{
 		store: cptest.NewFakeStore(), perm: &fakePermission{canRead: true}, access: &fakeAccess{},
 		apps: &fakeApplications{}, grants: &fakeGrants{}, chains: &fakeChains{},
-		actor: &auth.Identity{ActorID: uuid.New(), OrgID: uuid.New()}, project: uuid.NewString(),
+		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}, project: uuid.NewString(),
 	}
 	h.store.AddProject(h.project, h.actor.OrgID)
 	now := time.Now()
@@ -170,6 +189,47 @@ func TestGet(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "https://app.example.com/api/v1/cert-manager/acme/profiles/"+a.ID.String()+"/directory", v.ACMEDirectoryURL)
 	})
+}
+
+func TestList(t *testing.T) {
+	h := newHarness(t)
+	base := h.profile
+	var ids []uuid.UUID
+	for i, slug := range []string{"a", "b", "c"} {
+		r := base
+		r.ID, r.Slug, r.CreatedAt = uuid.New(), slug, base.CreatedAt.Add(time.Duration(i+1)*time.Second)
+		h.store.AddProfile(r)
+		ids = append(ids, r.ID)
+	}
+	h.store.SetConfigs(ids[2], models.Details{ACME: &models.ACMEConfig{ID: uuid.New()}})
+	h.perm.hidden = map[string]bool{"b": true}
+
+	page, total, err := h.svc.List(t.Context(), h.actor, service.ListInput{ProjectID: h.project, Limit: 2})
+	require.NoError(t, err)
+	require.Equal(t, 3, total)
+	require.Equal(t, []string{"c", "a"}, []string{page[0].Profile.Slug(), page[1].Profile.Slug()})
+	require.Equal(t, "https://app.example.com/api/v1/cert-manager/acme/profiles/"+ids[2].String()+"/directory", page[0].ACMEDirectoryURL)
+
+	page, total, err = h.svc.List(t.Context(), h.actor, service.ListInput{ProjectID: h.project, Offset: 5, Limit: 2})
+	require.NoError(t, err)
+	require.Equal(t, 3, total)
+	require.Empty(t, page)
+
+	appID := uuid.New()
+	page, total, err = h.svc.List(t.Context(), h.actor, service.ListInput{ProjectID: h.project, Limit: 20, ApplicationID: &appID})
+	require.NoError(t, err)
+	require.Zero(t, total)
+	require.NotNil(t, page)
+
+	h.apps.attached = []uuid.UUID{ids[1]}
+	page, _, err = h.svc.List(t.Context(), h.actor, service.ListInput{ProjectID: h.project, Limit: 20, ApplicationID: &appID})
+	require.NoError(t, err)
+	require.Len(t, page, 1)
+	require.Equal(t, "b", page[0].Profile.Slug())
+
+	h.perm.canRead = false
+	_, _, err = h.svc.List(t.Context(), h.actor, service.ListInput{ProjectID: h.project, Limit: 20})
+	requireStatus(t, err, 403)
 }
 
 func TestGetBySlug(t *testing.T) {

@@ -95,10 +95,63 @@ LEFT JOIN pki_est_enrollment_configs est ON est.id = p."estConfigId"
 LEFT JOIN pki_api_enrollment_configs api ON api.id = p."apiConfigId"
 LEFT JOIN pki_acme_enrollment_configs acme ON acme.id = p."acmeConfigId"
 LEFT JOIN pki_scep_enrollment_configs scep ON scep.id = p."scepConfigId"
-WHERE p.id = @id
-LIMIT 1`
+`
 
 func (s *postgres) FindDetails(ctx context.Context, id uuid.UUID) (*models.Details, error) {
+	row := s.conn.Reader(pgtx.Replica).QueryRow(ctx, detailsSQL+`WHERE p.id = @id LIMIT 1`, pgx.NamedArgs{"id": id})
+	d, err := scanDetails(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, dbErr("FindDetails", err)
+	}
+	return d, nil
+}
+
+func (s *postgres) List(ctx context.Context, f ListFilter) ([]*models.Details, error) {
+	where := `WHERE p."projectId" = @projectId`
+	args := pgx.NamedArgs{"projectId": f.ProjectID}
+	if f.IDs != nil {
+		where += ` AND p.id = ANY(@ids)`
+		args["ids"] = f.IDs
+	}
+	if f.Search != "" {
+		where += ` AND (p.slug ILIKE @search OR p.description ILIKE @search)`
+		args["search"] = "%" + f.Search + "%"
+	}
+	if f.EnrollmentType != "" {
+		where += ` AND p."enrollmentType" = @enrollmentType`
+		args["enrollmentType"] = string(f.EnrollmentType)
+	}
+	if f.CAID != nil {
+		where += ` AND p."caId" = @caId`
+		args["caId"] = *f.CAID
+	}
+	if f.IssuerType != "" {
+		where += ` AND p."issuerType" = @issuerType`
+		args["issuerType"] = string(f.IssuerType)
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, detailsSQL+where+` ORDER BY p."createdAt" DESC`, args)
+	if err != nil {
+		return nil, dbErr("List", err)
+	}
+	defer rows.Close()
+	var out []*models.Details
+	for rows.Next() {
+		d, err := scanDetails(rows)
+		if err != nil {
+			return nil, dbErr("List", err)
+		}
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr("List", err)
+	}
+	return out, nil
+}
+
+func scanDetails(row pgx.Row) (*models.Details, error) {
 	var (
 		r                                         profileRow
 		orgID                                     *uuid.UUID
@@ -132,12 +185,8 @@ func (s *postgres) FindDetails(ctx context.Context, id uuid.UUID) (*models.Detai
 		&acmeID, &acmeSkipDNS, &acmeSkipEAB,
 		&scepID, &scepRACert, &scepRAExpires, &scepIncludeCA, &scepAllowRenewal, &scepChallenge, &scepExpiryMinutes, &scepMaxPending,
 	)
-	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, detailsSQL, pgx.NamedArgs{"id": id}).Scan(targets...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, dbErr("FindDetails", err)
+	if err := row.Scan(targets...); err != nil {
+		return nil, err
 	}
 
 	d := &models.Details{Profile: r.model()}

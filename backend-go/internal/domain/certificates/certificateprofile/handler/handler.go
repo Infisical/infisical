@@ -63,7 +63,7 @@ func profileOf(p *models.Profile) Profile {
 
 type caRes struct {
 	ID            uuid.UUID `json:"id"`
-	ProjectID     string    `json:"projectId"`
+	ProjectID     *string   `json:"projectId,omitempty"`
 	Status        string    `json:"status"`
 	Name          string    `json:"name"`
 	IsExternal    bool      `json:"isExternal"`
@@ -126,7 +126,7 @@ func detailedOf(v *service.View) DetailedProfile {
 	out := DetailedProfile{Profile: profileOf(v.Profile)}
 	if ca := v.CA; ca != nil {
 		out.CertificateAuthority = &caRes{
-			ID: ca.ID, ProjectID: ca.ProjectID, Status: ca.Status, Name: ca.Name, IsExternal: ca.IsExternal,
+			ID: ca.ID, ProjectID: &ca.ProjectID, Status: ca.Status, Name: ca.Name, IsExternal: ca.IsExternal,
 			ExternalType: ca.ExternalType, ProductNameID: ca.ProductNameID, KeyAlgorithm: ca.KeyAlgorithm,
 		}
 	}
@@ -164,13 +164,41 @@ func detailedOf(v *service.View) DetailedProfile {
 	return out
 }
 
+type listReq struct {
+	Offset         int     `query:"offset" default:"0" validate:"min=0"`
+	Limit          int     `query:"limit" default:"20" validate:"min=1,max=100"`
+	Search         *string `query:"search"`
+	EnrollmentType *string `query:"enrollmentType" validate:"omitempty,oneof=api est acme scep" enum:"api,est,acme,scep"`
+	IssuerType     *string `query:"issuerType" validate:"omitempty,oneof=ca self-signed" enum:"ca,self-signed"`
+	CAID           *string `query:"caId" validate:"omitempty,uuid"`
+	ApplicationID  *string `query:"applicationId" validate:"omitempty,uuid"`
+	ProjectID      *string `query:"projectId" validate:"omitempty,uuid" hidden:"true"`
+}
+
+type listRes struct {
+	CertificateProfiles []DetailedProfile `json:"certificateProfiles"`
+	TotalCount          int               `json:"totalCount"`
+}
+
+type projectMetadata struct {
+	ProjectID string `json:"projectId"`
+}
+
+func optionalUUID(s *string) *uuid.UUID {
+	if s == nil {
+		return nil
+	}
+	id := uuid.MustParse(*s)
+	return &id
+}
+
 type idReq struct {
 	ID string `path:"id" validate:"uuid"`
 }
 
 type slugReq struct {
 	Slug      string  `path:"slug" validate:"min=1"`
-	ProjectID *string `query:"projectId"`
+	ProjectID *string `query:"projectId" hidden:"true"`
 }
 
 type profileRes struct {
@@ -204,6 +232,42 @@ func (h *Handler) register(r *route.Router, withOperationIDs bool) {
 		}
 		return ""
 	}
+
+	route.Register(r, route.Route[listReq, listRes]{
+		Method: http.MethodGet, Path: "/certificate-profiles", OperationID: op("listCertificateProfiles"),
+		Tags: tags, RateLimit: route.ReadLimit, Auth: authModes,
+		Handler: func(ctx context.Context, req *listReq) (*listRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			projectID, err := cmihandler.ActiveProject(ctx, h.projects, actor, deref(req.ProjectID))
+			if err != nil {
+				return nil, err
+			}
+			views, total, err := h.svc.List(ctx, actor, service.ListInput{
+				ProjectID: projectID, Offset: req.Offset, Limit: req.Limit, Search: deref(req.Search),
+				EnrollmentType: models.EnrollmentType(deref(req.EnrollmentType)), IssuerType: models.IssuerType(deref(req.IssuerType)),
+				CAID: optionalUUID(req.CAID), ApplicationID: optionalUUID(req.ApplicationID),
+			})
+			if err != nil {
+				return nil, err
+			}
+			if err := h.audit.Record(ctx, actor, projectID, auditlog.Event{
+				Type: auditlog.EventTypeListCertificateProfiles, Metadata: projectMetadata{ProjectID: projectID},
+			}); err != nil {
+				return nil, err
+			}
+			out := make([]DetailedProfile, len(views))
+			for i, v := range views {
+				out[i] = detailedOf(v)
+				if out[i].CertificateAuthority != nil {
+					out[i].CertificateAuthority.ProjectID = nil
+				}
+			}
+			return &listRes{CertificateProfiles: out, TotalCount: total}, nil
+		},
+	})
 
 	route.Register(r, route.Route[idReq, detailedRes]{
 		Method: http.MethodGet, Path: "/certificate-profiles/{id}", OperationID: op("getCertificateProfile"),

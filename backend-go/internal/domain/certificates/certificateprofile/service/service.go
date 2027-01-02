@@ -30,6 +30,9 @@ type GrantStore interface {
 // Permission reads the actor's Certificate Manager project permission on certificate profiles.
 type Permission interface {
 	CanRead(ctx context.Context, actor *auth.Identity, projectID, slug string) (bool, error)
+	// AssertReadAny passes when the actor may read at least some profiles of the project.
+	AssertReadAny(ctx context.Context, actor *auth.Identity, projectID string) error
+	ReadableFilter(ctx context.Context, actor *auth.Identity, projectID string) (func(slug string) bool, error)
 }
 
 // ResourceAccess checks the actor's role on one profile (Manage Access).
@@ -41,6 +44,8 @@ type ResourceAccess interface {
 type Applications interface {
 	CanReadAnyAttached(ctx context.Context, actor *auth.Identity, projectID string, profileID uuid.UUID) (bool, error)
 	AttachedNames(ctx context.Context, profileID uuid.UUID) ([]string, error)
+	// AttachedProfileIDs checks the actor may read the application and lists the profiles attached to it.
+	AttachedProfileIDs(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Projects reads the org that owns a project.
@@ -106,6 +111,84 @@ type View struct {
 	SCEPChallengeURL string
 }
 
+// view resolves a profile's endpoints. A single profile shows them only for its own enrollment type; the list shows
+// every configuration it has, as the TS service does.
+func (s *Service) view(ctx context.Context, d *models.Details, onlyOwnEnrollment bool) *View {
+	p := d.Profile
+	v := &View{Details: d}
+	if d.EST != nil && len(d.EST.EncryptedCAChain) > 0 {
+		chain, err := s.deps.CAChains.Decrypt(ctx, p.ProjectID(), d.EST.EncryptedCAChain)
+		if err != nil {
+			s.logger.WarnContext(ctx, "failed to decrypt EST CA chain", "profileId", p.ID(), "error", err)
+		} else {
+			v.ESTCAChain = chain
+		}
+	}
+	if d.ACME != nil && (!onlyOwnEnrollment || p.EnrollmentType() == models.EnrollmentACME) {
+		v.ACMEDirectoryURL = fmt.Sprintf("%s/api/v1/cert-manager/acme/profiles/%s/directory", s.deps.SiteURL, p.ID())
+	}
+	if d.SCEP != nil && (!onlyOwnEnrollment || p.EnrollmentType() == models.EnrollmentSCEP) {
+		v.SCEPEndpointURL = fmt.Sprintf("%s/scep/%s/pkiclient.exe", s.deps.SiteURL, p.ID())
+		if d.SCEP.IsDynamic() {
+			v.SCEPChallengeURL = fmt.Sprintf("%s/scep/%s/challenge", s.deps.SiteURL, p.ID())
+		}
+	}
+	return v
+}
+
+type ListInput struct {
+	ProjectID      string
+	Offset, Limit  int
+	Search         string
+	EnrollmentType models.EnrollmentType
+	IssuerType     models.IssuerType
+	CAID           *uuid.UUID
+	ApplicationID  *uuid.UUID
+}
+
+func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) ([]*View, int, error) {
+	filter := store.ListFilter{
+		ProjectID: in.ProjectID, Search: in.Search, EnrollmentType: in.EnrollmentType, IssuerType: in.IssuerType, CAID: in.CAID,
+	}
+	canRead := func(string) bool { return true }
+	// An application's members see the profiles attached to it; other actors are checked on the project.
+	if in.ApplicationID != nil && (actor.Actor == auth.ActorTypeUser || actor.Actor == auth.ActorTypeIdentity) {
+		ids, err := s.deps.Applications.AttachedProfileIDs(ctx, actor, in.ProjectID, *in.ApplicationID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(ids) == 0 {
+			return []*View{}, 0, nil
+		}
+		filter.IDs = ids
+	} else {
+		if err := s.deps.Permission.AssertReadAny(ctx, actor, in.ProjectID); err != nil {
+			return nil, 0, err
+		}
+		var err error
+		if canRead, err = s.deps.Permission.ReadableFilter(ctx, actor, in.ProjectID); err != nil {
+			return nil, 0, err
+		}
+	}
+
+	all, err := s.deps.Store.List(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	readable := []*View{}
+	for _, d := range all {
+		if canRead(d.Profile.Slug()) {
+			readable = append(readable, &View{Details: d})
+		}
+	}
+	total := len(readable)
+	page := readable[min(in.Offset, total):min(in.Offset+in.Limit, total)]
+	for i, v := range page {
+		page[i] = s.view(ctx, v.Details, false)
+	}
+	return page, total, nil
+}
+
 func (s *Service) Get(ctx context.Context, actor *auth.Identity, id uuid.UUID) (*View, error) {
 	d, err := s.deps.Store.FindDetails(ctx, id)
 	if err != nil {
@@ -120,25 +203,7 @@ func (s *Service) Get(ctx context.Context, actor *auth.Identity, id uuid.UUID) (
 		return nil, err
 	}
 
-	v := &View{Details: d}
-	if d.EST != nil && len(d.EST.EncryptedCAChain) > 0 {
-		chain, err := s.deps.CAChains.Decrypt(ctx, p.ProjectID(), d.EST.EncryptedCAChain)
-		if err != nil {
-			s.logger.WarnContext(ctx, "failed to decrypt EST CA chain", "profileId", p.ID(), "error", err)
-		} else {
-			v.ESTCAChain = chain
-		}
-	}
-	if p.EnrollmentType() == models.EnrollmentACME && d.ACME != nil {
-		v.ACMEDirectoryURL = fmt.Sprintf("%s/api/v1/cert-manager/acme/profiles/%s/directory", s.deps.SiteURL, p.ID())
-	}
-	if p.EnrollmentType() == models.EnrollmentSCEP && d.SCEP != nil {
-		v.SCEPEndpointURL = fmt.Sprintf("%s/scep/%s/pkiclient.exe", s.deps.SiteURL, p.ID())
-		if d.SCEP.IsDynamic() {
-			v.SCEPChallengeURL = fmt.Sprintf("%s/scep/%s/challenge", s.deps.SiteURL, p.ID())
-		}
-	}
-	return v, nil
+	return s.view(ctx, d, true), nil
 }
 
 func (s *Service) GetBySlug(ctx context.Context, actor *auth.Identity, projectID, slug string) (*models.Profile, error) {

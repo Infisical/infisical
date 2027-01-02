@@ -89,6 +89,38 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		require.Nil(t, d.SCEP)
 	})
 
+	t.Run("lists a project's profiles newest first, filtered", func(t *testing.T) {
+		fx := newFixture(t)
+		older := add(t, fx, "alpha-web")
+		time.Sleep(2 * time.Millisecond)
+		newer := add(t, fx, "beta")
+		add(t, newFixture(t), "alpha-other-project")
+
+		all, err := s.List(ctx, store.ListFilter{ProjectID: fx.ProjectID})
+		require.NoError(t, err)
+		require.Len(t, all, 2)
+		require.Equal(t, newer.ID, all[0].Profile.ID())
+		require.Equal(t, older.ID, all[1].Profile.ID())
+		require.NotNil(t, all[0].Policy)
+
+		found, err := s.List(ctx, store.ListFilter{ProjectID: fx.ProjectID, Search: "ALPHA"})
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		require.Equal(t, older.ID, found[0].Profile.ID())
+
+		byID, err := s.List(ctx, store.ListFilter{ProjectID: fx.ProjectID, IDs: []uuid.UUID{newer.ID}})
+		require.NoError(t, err)
+		require.Len(t, byID, 1)
+
+		none, err := s.List(ctx, store.ListFilter{ProjectID: fx.ProjectID, IDs: []uuid.UUID{}})
+		require.NoError(t, err)
+		require.Empty(t, none)
+
+		est, err := s.List(ctx, store.ListFilter{ProjectID: fx.ProjectID, EnrollmentType: models.EnrollmentEST, IssuerType: models.IssuerSelfSigned})
+		require.NoError(t, err)
+		require.Empty(t, est)
+	})
+
 	t.Run("delete returns the removed profile", func(t *testing.T) {
 		fx := newFixture(t)
 		r := add(t, fx, "gone")

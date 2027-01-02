@@ -62,6 +62,36 @@ func (p certificateProfilePermission) CanRead(ctx context.Context, actor *auth.I
 	return gocasl.Can(ability, project.CertProfileActionRead, project.CertificateProfileSubject{Slug: slug}), nil
 }
 
+// AssertReadAny mirrors a CASL check on the subject type alone: conditional grants count, conditional denials do not.
+func (p certificateProfilePermission) AssertReadAny(ctx context.Context, actor *auth.Identity, projectID string) error {
+	ability, err := p.projects.ability(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	granted := false
+	for _, rule := range gocasl.PossibleRulesFor(ability, project.CertProfileActionRead) {
+		if rule.Inverted && len(rule.Conditions) == 0 && len(rule.Fields) == 0 {
+			granted = false
+			break
+		}
+		granted = granted || !rule.Inverted
+	}
+	if !granted {
+		return errutil.Forbidden("You are not allowed to read on %s", project.SubCertificateProfiles).WithName("PermissionDenied")
+	}
+	return nil
+}
+
+func (p certificateProfilePermission) ReadableFilter(ctx context.Context, actor *auth.Identity, projectID string) (func(string) bool, error) {
+	ability, err := p.projects.ability(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return func(slug string) bool {
+		return gocasl.Can(ability, project.CertProfileActionRead, project.CertificateProfileSubject{Slug: slug})
+	}, nil
+}
+
 type certificateProfileAccess struct{ resources pkiResourceAccess }
 
 func (a certificateProfileAccess) AssertDelete(ctx context.Context, actor *auth.Identity, projectID string, profileID uuid.UUID, slug string) error {
@@ -92,6 +122,10 @@ func (a profileApplications) CanReadAnyAttached(ctx context.Context, _ *auth.Ide
 		return false, err
 	}
 	return false, errutil.NotImplemented("Reading a certificate profile through an application is not supported yet.")
+}
+
+func (profileApplications) AttachedProfileIDs(context.Context, *auth.Identity, string, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, errutil.NotImplemented("Listing the certificate profiles of an application is not supported yet.")
 }
 
 type projectCAChains struct{ kms *kms.Service }
