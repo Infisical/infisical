@@ -3,11 +3,18 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { logger } from "@app/lib/logger";
+import { recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 
 import { arrangeSignIn, claimsOf, passwordUser } from "../../testing/arrange-sign-in";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
+
+vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
+  recordUserSignInAttempt: vi.fn()
 }));
 
 beforeAll(async () => {
@@ -163,6 +170,29 @@ describe("PasswordSignInService.login", () => {
     // Assert
     expect(unknown).toEqual(new RuleViolationError({ message: "Invalid credentials" }));
     expect(social).toEqual(new RuleViolationError({ message: "Invalid credentials" }));
+  });
+
+  test("should leave the typed email out of the log and the sign-in metric when it fails", async () => {
+    // Setup
+    const accounts = arrangeSignIn();
+    accounts.userStore.add({ username: "social@example.com", authMethods: [AuthMethod.GOOGLE] });
+    vi.mocked(logger.error).mockClear();
+    vi.mocked(recordUserSignInAttempt).mockClear();
+    const signIn = (email: string) =>
+      accounts.passwordSignInService.login({ email, password: "x", ip: "10.0.0.1", userAgent: "Mozilla/5.0" });
+
+    // Action
+    await signIn("nobody@example.com").catch(() => undefined);
+    await signIn("social@example.com").catch(() => undefined);
+
+    // Assert
+    const logged = JSON.stringify(vi.mocked(logger.error).mock.calls);
+    const recorded = JSON.stringify(vi.mocked(recordUserSignInAttempt).mock.calls);
+    expect(recordUserSignInAttempt).toHaveBeenCalledTimes(2);
+    for (const email of ["nobody@example.com", "social@example.com"]) {
+      expect(logged).not.toContain(email);
+      expect(recorded).not.toContain(email);
+    }
   });
 
   test("should refuse while email sign-in is disabled for a user who administers no org", async () => {

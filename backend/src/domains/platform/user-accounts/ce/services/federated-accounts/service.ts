@@ -504,7 +504,7 @@ export class FederatedAccountService implements TFederatedAccountService {
           ? "the organization does not own both addresses"
           : "the asserted address belongs to another account";
       logger.warn(
-        { userId: before.id, orgId, externalId: alias.externalId, assertedEmail: assertedUsername, conflictingUserId },
+        { userId: before.id, orgId, conflictingUserId },
         `Skipped SSO email sync, ${detail} [userId=${before.id}] [orgId=${orgId}]`
       );
       audits.push(
