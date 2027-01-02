@@ -96,3 +96,6 @@ func (t *Token) Bearer(secret string) string { return fmt.Sprintf("st.%s.%s", t.
 
 func (t *Token) CanRead() bool  { return slices.Contains(t.r.Permissions, PermissionRead) }
 func (t *Token) CanWrite() bool { return slices.Contains(t.r.Permissions, PermissionWrite) }
+
+// SetSecretHash stores the hash of the secret half of the bearer token.
+func (t *Token) SetSecretHash(hash string) { t.r.SecretHash = hash }
