@@ -14,8 +14,10 @@ func init() {
 		// Built here rather than in Build: the services it reads are resolved once every Build has run.
 		Mount: func(w *Wiring) {
 			cfg := w.Infra.Config
+			instanceConfig := Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName)
 			handler := serveradminhandler.New(serveradminhandler.Deps{
-				InstanceConfig: Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
+				InstanceConfig: instanceConfig,
+				AdminConsole:   instanceConfig,
 				Authenticator:  w.Services.Platform.ApiAuthenticator,
 				UpdateCheck:    Resolve[*updatecheckservice.Service](w, updateCheckServiceName),
 				License:        Resolve[*licenseservice.Service](w, licenseServiceName),

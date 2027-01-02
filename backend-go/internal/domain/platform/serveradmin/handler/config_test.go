@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	instanceconfigmodels "github.com/infisical/api/internal/domain/platform/instanceconfig/models"
+	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	"github.com/infisical/api/internal/domain/platform/serveradmin/handler"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -21,7 +23,10 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type fakeInstanceConfig struct{ settings instanceconfigmodels.Settings }
+type fakeInstanceConfig struct {
+	settings     instanceconfigmodels.Settings
+	consoleReads int
+}
 
 func (f *fakeInstanceConfig) GetSettings(context.Context) (*instanceconfigmodels.Settings, error) {
 	return &f.settings, nil
@@ -29,6 +34,25 @@ func (f *fakeInstanceConfig) GetSettings(context.Context) (*instanceconfigmodels
 
 func (f *fakeInstanceConfig) GetOverridableEnv(context.Context) (*instanceconfigmodels.OverridableEnv, error) {
 	return &instanceconfigmodels.OverridableEnv{DisablePublicSecretSharing: true, V4RolloutPercentage: 40}, nil
+}
+
+func (f *fakeInstanceConfig) GetIntegrationCredentials(context.Context) (*instanceconfigservice.IntegrationCredentials, error) {
+	f.consoleReads++
+	return &instanceconfigservice.IntegrationCredentials{
+		Slack:               instanceconfigmodels.SlackAppCredentials{ClientID: "slack-id", ClientSecret: "slack-secret", SigningSecret: "slack-signing"},
+		MicrosoftTeams:      instanceconfigmodels.MicrosoftTeamsAppCredentials{AppID: "teams-app"},
+		GitHubAppConnection: instanceconfigmodels.GitHubAppCredentials{AppSlug: "infisical"},
+	}, nil
+}
+
+func (f *fakeInstanceConfig) GetEnvOverridesOrganized(context.Context) (instanceconfigmodels.OrganizedEnvOverrides, error) {
+	f.consoleReads++
+	return instanceconfigmodels.OrganizedEnvOverrides{
+		{Key: "stripe", Name: "Stripe", Fields: []instanceconfigmodels.OrganizedEnvOverrideField{
+			{Key: "STRIPE_KEY", Value: "sk", HasEnvEntry: true, Description: "The Stripe key."},
+		}},
+		{Key: "aws", Name: "AWS", Fields: []instanceconfigmodels.OrganizedEnvOverrideField{{Key: "AWS_KEY"}}},
+	}, nil
 }
 
 type fakeAuthenticator struct {
@@ -73,16 +97,38 @@ func newServer() *server {
 
 func (s *server) get(t *testing.T) (int, map[string]any) {
 	t.Helper()
+	status, raw := s.getPath(t, "/api/v1/admin/config")
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(raw, &body))
+	return status, body
+}
+
+// getPath serves one request. Authenticated routes see the caller the fake authenticator holds.
+func (s *server) getPath(t *testing.T, path string) (int, []byte) {
+	t.Helper()
 	s.mux = chi.NewRouter()
-	router := route.NewRouter(s.mux, &route.Hooks{WriteError: httpx.NewErrorWriter(slog.New(slog.DiscardHandler)).Write}, nil)
+	errors := httpx.NewErrorWriter(slog.New(slog.DiscardHandler))
+	router := route.NewRouter(s.mux, &route.Hooks{
+		WriteError: errors.Write,
+		Auth: func(route.AuthSpec) func(http.Handler) http.Handler {
+			return func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if s.auth.caller == nil {
+						errors.Write(w, r, errutil.Unauthorized("Token missing"))
+						return
+					}
+					next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), s.auth.caller)))
+				})
+			}
+		},
+	}, nil)
 	router.Route("/api/v1/admin", handler.New(handler.Deps{
-		InstanceConfig: s.config, Authenticator: s.auth, UpdateCheck: s.updates, License: fakeLicense{}, Instance: s.instance,
+		InstanceConfig: s.config, AdminConsole: s.config, Authenticator: s.auth, UpdateCheck: s.updates,
+		License: fakeLicense{}, Instance: s.instance,
 	}).Register)
 	res := httptest.NewRecorder()
-	s.mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/v1/admin/config", nil))
-	var body map[string]any
-	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
-	return res.Code, body
+	s.mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+	return res.Code, res.Body.Bytes()
 }
 
 var adminOnlyFields = []string{
@@ -167,5 +213,47 @@ func TestGetAdminConfig(t *testing.T) {
 		status, body := s.get(t)
 		require.Equal(t, http.StatusUnauthorized, status)
 		require.Equal(t, "Invalid token", body["message"])
+	})
+}
+
+func TestAdminConsoleReads(t *testing.T) {
+	admin := &auth.Identity{Actor: auth.ActorTypeUser, IsSuperAdmin: true}
+
+	t.Run("a server admin reads the stored integration credentials", func(t *testing.T) {
+		s := newServer()
+		s.auth.caller = admin
+		s.config.settings.SlackCommandsEnabled = true
+
+		status, raw := s.getPath(t, "/api/v1/admin/integrations")
+		require.Equal(t, http.StatusOK, status)
+		require.JSONEq(t, `{
+			"slack": {"clientId": "slack-id", "clientSecret": "slack-secret", "signingSecret": "slack-signing", "commandsEnabled": true},
+			"microsoftTeams": {"appId": "teams-app", "clientSecret": "", "botId": ""},
+			"gitHubAppConnection": {"clientId": "", "clientSecret": "", "appSlug": "infisical", "appId": "", "privateKey": ""}
+		}`, string(raw))
+	})
+
+	t.Run("env overrides keep their display order", func(t *testing.T) {
+		s := newServer()
+		s.auth.caller = admin
+
+		status, raw := s.getPath(t, "/api/v1/admin/env-overrides")
+		require.Equal(t, http.StatusOK, status)
+		require.Equal(t, `{"stripe":{"name":"Stripe","fields":[{"key":"STRIPE_KEY","value":"sk","hasEnvEntry":true,"description":"The Stripe key."}]},`+
+			`"aws":{"name":"AWS","fields":[{"key":"AWS_KEY","value":"","hasEnvEntry":false}]}}`, strings.TrimSpace(string(raw)))
+	})
+
+	t.Run("anyone else is refused before anything is read", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/admin/integrations", "/api/v1/admin/env-overrides"} {
+			s := newServer()
+			status, _ := s.getPath(t, path)
+			require.Equal(t, http.StatusUnauthorized, status, path)
+
+			s.auth.caller = &auth.Identity{Actor: auth.ActorTypeUser}
+			status, raw := s.getPath(t, path)
+			require.Equal(t, http.StatusForbidden, status, path)
+			require.Contains(t, string(raw), "Requires elevated super admin privileges")
+			require.Zero(t, s.config.consoleReads, path)
+		}
 	})
 }

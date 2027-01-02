@@ -46,6 +46,7 @@ type Instance struct {
 
 type Deps struct {
 	InstanceConfig InstanceConfig
+	AdminConsole   AdminConsole
 	Authenticator  Authenticator
 	UpdateCheck    UpdateCheck
 	License        License
@@ -175,7 +176,8 @@ func (h *Handler) getConfig(ctx context.Context, _ *route.Empty) (*getConfigRes,
 func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[route.Empty, getConfigRes]{
 		Method: http.MethodGet, Path: "/config",
-		OperationID: "getAdminConfig", RateLimit: route.ReadLimit,
+		OperationID: "getAdminConfig", Hidden: true, RateLimit: route.ReadLimit,
 		Handler: h.getConfig,
 	})
+	h.registerConsoleReads(r)
 }
