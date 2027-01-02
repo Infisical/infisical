@@ -166,4 +166,9 @@ describe("PKI route input bounds", () => {
     expect(tooBigAt(schema, build(bound), path), "at the bound").toBe(false);
     expect(tooBigAt(schema, build(bound + 1), path), "one over the bound").toBe(true);
   });
+
+  test("certificate import has room for a certificate signed with SLH-DSA-256f", async () => {
+    const schema = await bodySchemaOf(...importCertificate);
+    expect(schema.safeParse({ certificatePem: pem(68 * 1024) }).success).toBe(true);
+  });
 });
