@@ -41,6 +41,7 @@ type clause struct {
 // A bare JSON string or number means equality.
 type Condition struct {
 	clauses []clause
+	bare    bool
 }
 
 // Equals is the condition a bare value stands for.
@@ -60,6 +61,7 @@ func (c *Condition) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		*c = Equals(value)
+		c.bare = true
 		return nil
 	}
 
