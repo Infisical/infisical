@@ -164,7 +164,6 @@ func (s *Service) Get(ctx context.Context, actor *auth.Identity, id uuid.UUID) (
 	return view, nil
 }
 
-
 type ListResult struct {
 	Requests   []*models.Request
 	TotalCount int
@@ -201,6 +200,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, q store.ListQu
 }
 
 type CancelResult struct {
+	ProjectID              string
 	Request                *models.Request
 	ApplicationName        *string
 	Cancelled              bool
@@ -239,7 +239,7 @@ func (s *Service) Cancel(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	result := &CancelResult{Request: r, ApplicationName: appName, PreviousStatus: r.Status, PreviousPendingMessage: r.PendingMessage}
+	result := &CancelResult{ProjectID: r.ProjectID, Request: r, ApplicationName: appName, PreviousStatus: r.Status, PreviousPendingMessage: r.PendingMessage}
 	if !r.Status.Cancellable() {
 		return result, nil
 	}
@@ -247,22 +247,34 @@ func (s *Service) Cancel(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	upstream := ""
 	if r.CaID != nil {
 		caType, err := s.deps.CAs.ExternalType(ctx, *r.CaID)
 		if err != nil {
 			return nil, err
 		}
 		if upstreamCancellable[caType] {
-			return nil, errutil.NotImplemented("Cancelling a certificate request placed with a %s CA is not available in this server yet", caType)
+			upstream = caType
 		}
 	}
-	updated, err := s.deps.Store.FailIfIn(ctx, id, []models.Status{models.StatusPending, models.StatusPendingValidation}, models.CancelledMessage(label))
+	upstreamNotImplemented := errutil.NotImplemented("Cancelling a certificate request placed with a %s CA is not available in this server yet", upstream)
+	from := []models.Status{models.StatusPending, models.StatusPendingValidation}
+	if upstream != "" {
+		if r.Status == models.StatusPendingValidation {
+			return nil, upstreamNotImplemented
+		}
+		from = []models.Status{models.StatusPending}
+	}
+	updated, err := s.deps.Store.FailIfIn(ctx, id, from, models.CancelledMessage(label))
 	if err != nil {
 		return nil, err
 	}
 	if updated == nil {
 		if result.Request, err = s.deps.Store.FindByID(ctx, id); err != nil {
 			return nil, err
+		}
+		if upstream != "" && result.Request != nil && result.Request.Status == models.StatusPendingValidation && result.Request.CaID != nil {
+			return nil, upstreamNotImplemented
 		}
 		return result, nil
 	}
@@ -272,4 +284,3 @@ func (s *Service) Cancel(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	result.Request, result.Cancelled = updated, true
 	return result, nil
 }
-

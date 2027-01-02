@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	certhandler "github.com/infisical/api/internal/domain/certificates/certificate/handler"
+	crhandler "github.com/infisical/api/internal/domain/certificates/certrequest/handler"
+	crservice "github.com/infisical/api/internal/domain/certificates/certrequest/service"
+	crstore "github.com/infisical/api/internal/domain/certificates/certrequest/store"
 	certservice "github.com/infisical/api/internal/domain/certificates/certificate/service"
 	certstore "github.com/infisical/api/internal/domain/certificates/certificate/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
@@ -22,6 +25,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/projectid"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
@@ -33,6 +37,7 @@ import (
 
 func init() {
 	var handler *certhandler.Handler
+	var requests *crhandler.Handler
 	RegisterDomain(Domain{
 		Name: "certificates/certificate",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -52,12 +57,25 @@ func init() {
 				ActorNames:   certActorNames{db},
 			})
 			Provide(w, "certificates/certificate", svc)
-			handler = certhandler.New(svc, w.Services.Platform.AuditLog, certTelemetry{w},
-				projectid.InjectCertManager(certManagerProjects{db}, httpx.NewErrorWriter(w.Logger).Write))
+			certManagerProject := projectid.InjectCertManager(certManagerProjects{db}, httpx.NewErrorWriter(w.Logger).Write)
+			handler = certhandler.New(svc, w.Services.Platform.AuditLog, certTelemetry{w}, certManagerProject)
+			requestSvc := crservice.New(ctx, w.Logger, &crservice.Deps{
+				Store:        crstore.NewPostgres(pgtx.PoolConn(db)),
+				Permission:   certPermission{w.Services.Platform.Permission},
+				Applications: certApplications{db},
+				Certificates: svc,
+				CAs:          certRequestCAs{db},
+				ActorLabels:  certRequestActorLabels{db},
+				Jobs:         certRequestJobs{w.Infra.Queue},
+			})
+			requests = crhandler.New(requestSvc, w.Services.Platform.AuditLog, certManagerProject)
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/cert-manager/certificates", handler.Register)
+			w.Router.Route("/api/v1/cert-manager/certificates", func(r *route.Router) {
+				requests.Register(r)
+				handler.Register(r)
+			})
 			w.Router.Route("/api/v1/pki/certificates", handler.RegisterDeprecated)
 			w.Router.Route("/api/v3/pki/certificates", handler.RegisterDeprecatedV3)
 		},
@@ -299,4 +317,52 @@ func (p certManagerProjects) Resolve(ctx context.Context, orgID string) (string,
 		return "", nil
 	}
 	return *defaultProjectID, nil
+}
+
+// TODO(port): certificate-authorities owns the CA tables; this reads the external CA type directly.
+type certRequestCAs struct{ db pg.DB }
+
+func (a certRequestCAs) ExternalType(ctx context.Context, caID uuid.UUID) (string, error) {
+	var caType string
+	err := a.db.Replica().QueryRow(ctx, `SELECT type FROM external_certificate_authorities WHERE "caId" = $1`, caID).Scan(&caType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to load certificate authority").WithErrf("certRequestCAs.ExternalType(%s): %w", caID, err)
+	}
+	return caType, nil
+}
+
+// TODO(port): users and identities are owned by the platform units; this reads their names directly.
+type certRequestActorLabels struct{ db pg.DB }
+
+func (a certRequestActorLabels) Label(ctx context.Context, actor *auth.Identity) (string, error) {
+	var kind, query string
+	switch actor.Actor {
+	case auth.ActorTypeUser:
+		kind = "user"
+		query = `SELECT COALESCE(NULLIF(TRIM(CONCAT(COALESCE("firstName", ''), ' ', COALESCE("lastName", ''))), ''), NULLIF(username, ''), email, '')
+			FROM users WHERE id = $1`
+	case auth.ActorTypeIdentity:
+		kind = "identity"
+		query = `SELECT COALESCE(name, '') FROM identities WHERE id = $1`
+	default:
+		return "user", nil
+	}
+	var name string
+	err := a.db.Replica().QueryRow(ctx, query, actor.ActorID).Scan(&name)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", errutil.DatabaseErr("Failed to load actor").WithErrf("certRequestActorLabels.Label(%s): %w", actor.ActorID, err)
+	}
+	if name == "" {
+		return kind, nil
+	}
+	return kind + " " + name, nil
+}
+
+type certRequestJobs struct{ queue *queue.Service }
+
+func (j certRequestJobs) StopIssuance(ctx context.Context, requestID uuid.UUID) error {
+	return j.queue.StopJobByID(ctx, queue.QueueCertificateIssuance, "certificate-issuance-"+requestID.String())
 }

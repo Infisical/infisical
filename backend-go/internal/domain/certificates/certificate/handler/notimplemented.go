@@ -24,11 +24,7 @@ var (
 	jwtAndOAuth     = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 	pendingV1Routes = []pendingRoute{
 		{http.MethodPost, "/", "createCertificate", route.WriteLimit, jwtAndIdentity},
-		{http.MethodGet, "/certificate-requests/{requestId}", "getCertificateRequest", route.ReadLimit, allModes},
 		{http.MethodPost, "/certificate-requests/{requestId}/trigger-validation", "triggerCertificateRequestValidation", route.WriteLimit, allModes},
-		{http.MethodGet, "/certificate-requests", "listCertificateRequests", route.ReadLimit, allModes},
-		{http.MethodPost, "/certificate-requests/search", "searchCertificateRequests", route.ReadLimit, allModes},
-		{http.MethodPost, "/certificate-requests/{requestId}/cancel", "cancelCertificateRequest", route.WriteLimit, allModes},
 		{http.MethodPost, "/issue-certificate", "issueCertificate", route.WriteLimit, jwtAndIdentity},
 		{http.MethodPost, "/sign-certificate", "signCertificate", route.WriteLimit, jwtAndIdentity},
 		{http.MethodPost, "/order-certificate", "orderCertificate", route.WriteLimit, jwtAndIdentity},
