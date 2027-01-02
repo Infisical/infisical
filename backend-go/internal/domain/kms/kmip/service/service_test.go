@@ -266,6 +266,9 @@ func TestCreateClientCertificate(t *testing.T) {
 		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "1h", CSR: string(pem.EncodeToMemory(block))})
 		wantErr(t, err, 400, "Invalid CSR signature")
 
+		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "1h", CSR: "not a csr"})
+		wantErr(t, err, 500, "Failed to parse CSR")
+
 		_, err = h.svc.CreateClientCertificate(ctx, h.actor, service.CreateClientCertificateInput{ClientID: client.ID, TTL: "11y", CSR: csr})
 		wantErr(t, err, 400, "notAfter date is after CA certificate's notAfter date")
 

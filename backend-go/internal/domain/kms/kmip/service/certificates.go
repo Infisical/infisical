@@ -147,7 +147,8 @@ func (s *Service) CreateClientCertificate(ctx context.Context, actor *auth.Ident
 	if in.CSR != "" {
 		csr, parseErr := models.ParseCSR(in.CSR)
 		if parseErr != nil {
-			return nil, errutil.BadRequest("Invalid CSR signature")
+			// The TS service lets the PKCS#10 parser throw, so malformed input is an unhandled 500.
+			return nil, errutil.InternalServer("Failed to parse CSR").WithErrf("kmip.CreateClientCertificate(clientId=%s): %w", client.ID, parseErr)
 		}
 		issued, err = authorities.Client.SignClientCSR(client.ID, client.ProjectID, csr, s.deps.Now(), ttl)
 	} else {

@@ -56,7 +56,7 @@ type (
 	}
 
 	clientIDReq struct {
-		ID uuid.UUID `path:"id"`
+		ID string `path:"id"`
 	}
 
 	createClientReq struct {
@@ -69,7 +69,7 @@ type (
 	}
 
 	updateClientReq struct {
-		ID   uuid.UUID `path:"id"`
+		ID   string `path:"id"`
 		Body struct {
 			Name        string    `json:"name"`
 			Description *string   `json:"description"`
@@ -92,7 +92,7 @@ type (
 	}
 
 	createCertificateReq struct {
-		ID   uuid.UUID `path:"id"`
+		ID   string `path:"id"`
 		Body struct {
 			KeyAlgorithm *string `json:"keyAlgorithm"`
 			TTL          string  `json:"ttl" validate:"required"`
@@ -229,8 +229,12 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
+			id, err := clientID(req.ID)
+			if err != nil {
+				return nil, err
+			}
 			client, err := h.svc.UpdateClient(ctx, actor, service.UpdateClientInput{
-				ID: req.ID, Name: name, Description: req.Body.Description, Permissions: permissions,
+				ID: id, Name: name, Description: req.Body.Description, Permissions: permissions,
 			})
 			if err != nil {
 				return nil, err
@@ -254,7 +258,11 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			client, err := h.svc.DeleteClient(ctx, actor, req.ID)
+			id, err := clientID(req.ID)
+			if err != nil {
+				return nil, err
+			}
+			client, err := h.svc.DeleteClient(ctx, actor, id)
 			if err != nil {
 				return nil, err
 			}
@@ -275,7 +283,11 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			client, err := h.svc.GetClient(ctx, actor, req.ID)
+			id, err := clientID(req.ID)
+			if err != nil {
+				return nil, err
+			}
+			client, err := h.svc.GetClient(ctx, actor, id)
 			if err != nil {
 				return nil, err
 			}
@@ -346,14 +358,18 @@ func (h *Handler) Register(r *route.Router) {
 			if csr == "" && algorithm == "" {
 				return nil, errutil.Invalid("Either csr or keyAlgorithm must be provided")
 			}
+			id, err := clientID(req.ID)
+			if err != nil {
+				return nil, err
+			}
 			certificate, err := h.svc.CreateClientCertificate(ctx, actor, service.CreateClientCertificateInput{
-				ClientID: req.ID, TTL: req.Body.TTL, KeyAlgorithm: algorithm, CSR: csr,
+				ClientID: id, TTL: req.Body.TTL, KeyAlgorithm: algorithm, CSR: csr,
 			})
 			if err != nil {
 				return nil, err
 			}
 			if err := h.record(ctx, actor, certificate.ProjectID, auditlog.EventTypeCreateKmipClientCertificate, auditlog.CreateKmipClientCertificateEventMetadata{
-				ClientID: req.ID.String(), TTL: req.Body.TTL, KeyAlgorithm: req.Body.KeyAlgorithm,
+				ClientID: req.ID, TTL: req.Body.TTL, KeyAlgorithm: req.Body.KeyAlgorithm,
 				SerialNumber: certificate.SerialNumber, IsFromCsr: csr != "",
 			}); err != nil {
 				return nil, err
@@ -415,4 +431,14 @@ func (h *Handler) Register(r *route.Router) {
 			}, nil
 		},
 	})
+}
+
+// The TS client routes accept any string id and let Postgres reject a malformed
+// UUID, which surfaces as a masked 500 named after the failed lookup.
+func clientID(raw string) (uuid.UUID, error) {
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, errutil.DatabaseErr("Failed to execute db ops").WithName("Find by id").WithErrf("kmip client id %q: %w", raw, err)
+	}
+	return id, nil
 }

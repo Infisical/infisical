@@ -392,3 +392,32 @@ func TestSpecOperationRefusedWithoutClientPermission(t *testing.T) {
 	assert.Empty(t, h.keys.Keys)
 	assert.Len(t, h.audit.records, audited)
 }
+
+func TestClientRoutesWithMalformedIDFailLikeTheLookup(t *testing.T) {
+	h := newHarness(t)
+	id := h.createClient(t, `["get"]`)
+	requests := map[string][2]string{
+		"get":         {http.MethodGet, ""},
+		"delete":      {http.MethodDelete, ""},
+		"update":      {http.MethodPatch, `{"name":"renamed","permissions":["locate"]}`},
+		"certificate": {http.MethodPost, `{"keyAlgorithm":"RSA_2048","ttl":"1d"}`},
+	}
+	for name, r := range requests {
+		t.Run(name, func(t *testing.T) {
+			path := "/clients/not-a-uuid"
+			if name == "certificate" {
+				path += "/certificates"
+			}
+			before := len(h.audit.records)
+			status, out := h.send(r[0], path, r[1], nil)
+			assert.Equal(t, http.StatusInternalServerError, status, out)
+			assert.Equal(t, "Find by id", out["error"])
+			assert.Equal(t, "Something went wrong", out["message"])
+			assert.Equal(t, before, len(h.audit.records))
+		})
+	}
+	client, err := h.store.FindClient(t.Context(), uuid.MustParse(id))
+	require.NoError(t, err)
+	require.NotNil(t, client)
+	assert.Equal(t, "relay", client.Name)
+}
