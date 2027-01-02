@@ -360,8 +360,7 @@ func (w *world) stored(t *testing.T) *models.AWSAuth {
 func TestAttachAWS(t *testing.T) {
 	t.Run("stores the config, emits the change and invalidates the trusted IP cache", func(t *testing.T) {
 		w := newWorld(t)
-		auth := mustAttach(t, w)
-		rec := auth.Record()
+		rec := mustAttach(t, w).Record()
 		if rec.Type != "iam" || rec.AllowedAccountIDs != "123456789012" || rec.Policy.TTL != 3600 || len(rec.Policy.TrustedIPs) != 2 {
 			t.Fatalf("attached = %+v", rec)
 		}

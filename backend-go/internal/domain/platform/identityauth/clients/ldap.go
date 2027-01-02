@@ -41,12 +41,12 @@ func (d *LDAPDirectory) TestConnection(ctx context.Context, server service.LDAPS
 		if errors.As(err, &refused) {
 			return false, err
 		}
-		d.Logger.ErrorContext(ctx, "LDAP client error", "error", err)
+		d.Logger.ErrorContext(ctx, "LDAP client error", slog.Any("error", err))
 		return false, nil
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // nothing to do about a failed close
 	if err := conn.Bind(server.BindDN, server.BindPass); err != nil {
-		d.Logger.ErrorContext(ctx, "Error binding to LDAP", "error", err)
+		d.Logger.ErrorContext(ctx, "Error binding to LDAP", slog.Any("error", err))
 		return false, nil
 	}
 	return true, nil
@@ -65,7 +65,7 @@ func (d *LDAPDirectory) Authenticate(ctx context.Context, bind *service.LDAPBind
 		}
 		return nil, fmt.Errorf("connecting to the LDAP server: %w", err)
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // nothing to do about a failed close
 
 	if err := conn.Bind(bind.Server.BindDN, bind.Server.BindPass); err != nil {
 		return nil, ldapFailure("binding the search account", err)
@@ -155,7 +155,7 @@ func (d *LDAPDirectory) connect(ctx context.Context, server service.LDAPServer) 
 	if isTLS {
 		secured := tls.Client(raw, &tls.Config{ServerName: target.Hostname(), RootCAs: roots, MinVersion: tls.VersionTLS12})
 		if err := secured.HandshakeContext(ctx); err != nil {
-			_ = raw.Close()
+			_ = raw.Close() //nolint:errcheck // nothing to do about a failed close
 			return nil, err
 		}
 		raw = secured

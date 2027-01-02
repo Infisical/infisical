@@ -106,9 +106,9 @@ var spiffeIDPattern = regexp.MustCompile(`^spiffe://([^/]+)(/.*)?`)
 // AllowsSVID reports whether a verified JWT-SVID's subject is a SPIFFE ID in the trust domain
 // that matches an allowed pattern.
 func (a *SPIFFEAuth) AllowsSVID(claims map[string]any) bool {
-	subject, _ := claims["sub"].(string)
+	subject, _ := claims["sub"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	match := spiffeIDPattern.FindStringSubmatch(subject)
-	if match == nil || match[1] != a.rec.TrustDomain {
+	if len(match) < 2 || match[1] != a.rec.TrustDomain {
 		return false
 	}
 	return slices.ContainsFunc(commaSeparated(a.rec.AllowedSPIFFEIDs), func(pattern string) bool {
@@ -183,7 +183,7 @@ func ParseSPIFFEBundle(bundleJSON string) (*SPIFFEBundle, error) {
 	if json.Unmarshal([]byte(bundleJSON), &document) != nil {
 		return nil, errutil.BadRequest("The SPIFFE trust bundle is not valid JSON")
 	}
-	object, _ := document.(map[string]any)
+	object, _ := document.(map[string]any) //nolint:errcheck // a missing or mistyped value reads as empty
 	keys, isArray := object["keys"].([]any)
 	if !isArray {
 		return nil, errutil.BadRequest(`The SPIFFE trust bundle must be a JSON object with a "keys" array`)
@@ -198,8 +198,8 @@ func ParseSPIFFEBundle(bundleJSON string) (*SPIFFEBundle, error) {
 			continue
 		}
 		var authority spiffeAuthority
-		raw, _ := json.Marshal(stringFields(fields))
-		_ = json.Unmarshal(raw, &authority)
+		raw, _ := json.Marshal(stringFields(fields)) //nolint:errcheck // a map of strings always marshals
+		_ = json.Unmarshal(raw, &authority)          //nolint:errcheck // fields of another type stay empty
 		bundle.authorities = append(bundle.authorities, authority)
 	}
 	if len(bundle.authorities) == 0 {
@@ -269,14 +269,15 @@ func (b *SPIFFEBundle) VerifySVID(token string, allowedAudiences []string, now t
 	if err != nil {
 		return nil, SVIDVerificationError
 	}
-	algorithm, _ := unverified.Header["alg"].(string)
+	algorithm, _ := unverified.Header["alg"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	needs, approved := spiffeAlgorithms[algorithm]
 	if !approved {
 		return nil, SVIDVerificationError
 	}
 	keyID, hasKeyID := unverified.Header["kid"].(string)
 	var candidates []spiffeAuthority
-	for _, authority := range b.authorities {
+	for i := range b.authorities {
+		authority := &b.authorities[i]
 		switch {
 		case authority.KeyType != needs.keyType,
 			hasKeyID && authority.KeyID != keyID,
@@ -284,7 +285,7 @@ func (b *SPIFFEBundle) VerifySVID(token string, allowedAudiences []string, now t
 			needs.curve != "" && authority.Curve != needs.curve:
 			continue
 		}
-		candidates = append(candidates, authority)
+		candidates = append(candidates, *authority)
 	}
 	if len(candidates) == 0 {
 		return nil, SVIDNoMatchingKey

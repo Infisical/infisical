@@ -58,7 +58,7 @@ func stringMatchesPolicy(value, policyValue string) bool {
 func jsNumberString(n float64) string {
 	if abs := math.Abs(n); abs != 0 && (abs >= 1e21 || abs < 1e-6) {
 		mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(n, 'e', -1, 64), "e")
-		power, _ := strconv.Atoi(exponent)
+		power, _ := strconv.Atoi(exponent) //nolint:errcheck // the pattern above only lets digits through
 		sign := "+"
 		if power < 0 {
 			sign = ""

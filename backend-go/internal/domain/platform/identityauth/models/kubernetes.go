@@ -171,7 +171,7 @@ func (a *KubernetesAuth) APIServerTarget() (host string, port int, ok bool) {
 	}
 	parts := strings.Split(kubernetesHostScheme.ReplaceAllString(kubernetesHost, ""), ":")
 	if len(parts) > 1 && parts[1] != "" {
-		port, _ = strconv.Atoi(parts[1])
+		port, _ = strconv.Atoi(parts[1]) //nolint:errcheck // the pattern above only lets digits through
 	}
 	return parts[0], port, true
 }

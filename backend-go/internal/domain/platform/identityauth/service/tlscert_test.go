@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"testing"
@@ -130,7 +131,7 @@ func TestUpdateTLSCert(t *testing.T) {
 		before := w.storedTLSCert(t).Record()
 		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id, CACertificate: "another"})
 		assertError(t, err, http.StatusBadRequest, "CA certificate could not be read. Provide a PEM-encoded X.509 certificate.")
-		if got := w.storedTLSCert(t).Record(); got.Version != before.Version || string(got.EncryptedCACertificate) != string(before.EncryptedCACertificate) {
+		if got := w.storedTLSCert(t).Record(); got.Version != before.Version || !bytes.Equal(got.EncryptedCACertificate, before.EncryptedCACertificate) {
 			t.Fatal("config changed by a refused update")
 		}
 		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id, CACertificate: "\n" + ca.PEM + "\n"}); err != nil {

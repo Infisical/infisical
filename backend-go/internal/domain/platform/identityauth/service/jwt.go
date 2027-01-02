@@ -29,7 +29,7 @@ type OrgCipher interface {
 
 // JWTRefusal is a token the signature check refused, with the reason code of the failed-login
 // audit log.
-type JWTRefusal struct {
+type JWTRefusal struct { //nolint:errname // a refusal is named for what it is
 	ReasonCode string
 	Message    string
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -84,7 +85,7 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 		if errors.As(err, &known) && (known.Status == http.StatusBadRequest || known.Status == http.StatusUnauthorized || known.Status == http.StatusNotFound) {
 			return nil, err
 		}
-		s.logger.ErrorContext(ctx, "Unexpected error during Kubernetes auth login", "identityId", in.IdentityID, "error", err)
+		s.logger.ErrorContext(ctx, "Unexpected error during Kubernetes auth login", slog.Any("identityId", in.IdentityID), slog.Any("error", err))
 		message := err.Error()
 		if known != nil {
 			message = known.Message

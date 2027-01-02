@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/infisical/gocasl"
 
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
 	eventsservice "github.com/infisical/api/internal/domain/platform/events/service"
@@ -17,6 +18,7 @@ import (
 	identityauthhandler "github.com/infisical/api/internal/domain/platform/identityauth/handler"
 	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthstore "github.com/infisical/api/internal/domain/platform/identityauth/store"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
@@ -30,7 +32,6 @@ import (
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	"github.com/infisical/gocasl"
 )
 
 // identityLoginServiceName is where machine-identities-core provides the shared login pipeline
@@ -179,7 +180,7 @@ var identityAuthMethodTables = []struct {
 func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (uuid.UUID, bool, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return uuid.Nil, false, nil
+		return uuid.Nil, false, nil //nolint:nilerr // the failure is the answer, not an error
 	}
 	var orgID uuid.UUID
 	err = d.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM identities WHERE id = @id`, pgx.NamedArgs{"id": id}).Scan(&orgID)
@@ -195,7 +196,7 @@ func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID s
 func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*identityauthservice.ManagedIdentity, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return nil, nil //nolint:nilnil // an id that is not a UUID names no identity
+		return nil, nil //nolint:nilnil,nilerr // an id that is not a UUID names no identity
 	}
 	dbErr := func(err error) error {
 		return errutil.DatabaseErr("Failed to find identity").WithErrf("identityAuthDirectory.FindOrgMemberIdentity(identityId=%s): %w", identityID, err)
@@ -261,7 +262,7 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 		}
 		subject := project.IdentitySubject{IdentityID: check.Identity.ID().String()}
 		if !gocasl.Can(result.Permission.Ability, gocasl.DefineAction[project.IdentitySubject](action), subject) {
-			return errutil.PermissionDenied(string(action), string(project.SubIdentity), []any{})
+			return errutil.PermissionDenied(action, project.SubIdentity, []any{})
 		}
 		return nil
 	}
@@ -273,7 +274,7 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 		return errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", check.OrgID, actor.Actor)
 	}
 	if !canOnOrgIdentity(grants, action) {
-		return errutil.PermissionDenied(string(action), string(orgIdentitySubject), []any{})
+		return errutil.PermissionDenied(action, orgIdentitySubject, []any{})
 	}
 	return nil
 }
@@ -406,7 +407,7 @@ func (c identityAuthTokenCaches) BumpRevocationVersion(ctx context.Context, iden
 
 // A failed invalidation is not an error: the cached list expires by itself within five minutes.
 func (c identityAuthTokenCaches) InvalidateTrustedIPs(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
-	_, _ = c.keyStore.DeleteItem(ctx, keystore.PrefixIdentityTrustedIps(identityID.String(), string(method)))
+	_, _ = c.keyStore.DeleteItem(ctx, keystore.PrefixIdentityTrustedIps(identityID.String(), string(method))) //nolint:errcheck // a stale cache entry expires by itself
 	return nil
 }
 
@@ -414,7 +415,7 @@ type identityAuthLoginAuditor struct{ audit *auditlog.Service }
 
 func (a identityAuthLoginAuditor) RecordLogin(ctx context.Context, identity identityauthhandler.LoginIdentity, event auditlog.Event) {
 	client := reqctx.ClientFrom(ctx)
-	_ = a.audit.RecordResolved(ctx, &auditlog.ResolvedInput{
+	_ = a.audit.RecordResolved(ctx, &auditlog.ResolvedInput{ //nolint:errcheck // a lost audit entry must not fail the request
 		OrgID: identity.OrgID, Event: event,
 		Actor: auditlog.Actor{
 			Type:     auditlog.ActorTypeIdentity,

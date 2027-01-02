@@ -49,10 +49,10 @@ func (c *AliCloudSTS) GetCallerIdentity(ctx context.Context, identityID string, 
 	params.Set("SignatureNonce", signed.SignatureNonce)
 	params.Set("Signature", signed.Signature)
 
-	fail := func(status int, body map[string]any, err error) (models.AliCloudCaller, error) {
+	fail := func(status int, body map[string]any, err error) (models.AliCloudCaller, error) { //nolint:unparam // every caller returns its result directly
 		c.Logger.ErrorContext(ctx, "AliCloudIdentityLogin: Failed to authenticate with Alibaba Cloud",
-			"identityId", identityID, "status", status,
-			"aliCloudErrorCode", toLoggableIdentifier(body["Code"]), "aliCloudRequestId", toLoggableIdentifier(body["RequestId"]))
+			slog.String("identityId", identityID), slog.Int("status", status),
+			slog.Any("aliCloudErrorCode", toLoggableIdentifier(body["Code"])), slog.Any("aliCloudRequestId", toLoggableIdentifier(body["RequestId"])))
 		apiErr := errutil.InternalServer("Failed to authenticate with Alibaba Cloud")
 		if err != nil {
 			apiErr = apiErr.WithErrf("clients.AliCloudSTS.GetCallerIdentity(identityID=%s): %w", identityID, err)
@@ -68,7 +68,7 @@ func (c *AliCloudSTS) GetCallerIdentity(ctx context.Context, identityID string, 
 	if err != nil {
 		return fail(0, nil, err)
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 
 	var body map[string]any
 	decodeErr := json.NewDecoder(io.LimitReader(res.Body, maxAliCloudResponseBytes)).Decode(&body)
@@ -78,6 +78,6 @@ func (c *AliCloudSTS) GetCallerIdentity(ctx context.Context, identityID string, 
 	if decodeErr != nil {
 		return fail(res.StatusCode, nil, decodeErr)
 	}
-	arn, _ := body["Arn"].(string)
+	arn, _ := body["Arn"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	return models.AliCloudCaller{ARN: arn}, nil
 }

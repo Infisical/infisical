@@ -120,13 +120,14 @@ func (c *JWTKeys) signingKeys(ctx context.Context, jwksURL, caCert string) ([]js
 		return nil, err
 	}
 	signing := []jsonWebKey{}
-	for _, key := range set.Keys {
+	for i := range set.Keys {
+		key := &set.Keys[i]
 		if (key.Use == "sig" || key.Use == "") && (key.KeyType == "RSA" || key.KeyType == "EC" || key.KeyType == "OKP") {
-			signing = append(signing, key)
+			signing = append(signing, *key)
 		}
 	}
 	if len(signing) == 0 {
-		return nil, errors.New("The JWKS endpoint did not contain any signing keys")
+		return nil, errors.New("The JWKS endpoint did not contain any signing keys") //nolint:staticcheck // the message matches the TS backend
 	}
 	return signing, nil
 }
@@ -145,9 +146,9 @@ func (c *JWTKeys) getJSON(ctx context.Context, endpoint, caCert string, into any
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return fmt.Errorf("Request failed with status code %d", res.StatusCode)
+		return fmt.Errorf("Request failed with status code %d", res.StatusCode) //nolint:staticcheck // the message matches the TS backend
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, maxJWKSBytes)).Decode(into)
 }
@@ -159,9 +160,9 @@ func (c *JWTKeys) signingKey(ctx context.Context, jwksURL, caCert, keyID string)
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range signing {
-		if keyID == "" || key.KeyID == keyID {
-			return key.publicKey()
+	for i := range signing {
+		if keyID == "" || signing[i].KeyID == keyID {
+			return signing[i].publicKey()
 		}
 	}
 	return nil, errSigningKeyNotFound
@@ -181,7 +182,7 @@ func (c *JWTKeys) VerifyWithJWKS(ctx context.Context, identityID, jwksURL, caCer
 	if err != nil {
 		return nil, &service.JWTRefusal{ReasonCode: "invalid_jwt", Message: "Invalid JWT"}
 	}
-	keyID, _ := unverified.Header["kid"].(string)
+	keyID, _ := unverified.Header["kid"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	key, err := c.signingKey(ctx, jwksURL, caCert, keyID)
 	if errors.Is(err, errSigningKeyNotFound) {
 		return nil, &service.JWTRefusal{
@@ -266,13 +267,13 @@ func algorithmsOf(key any) []string {
 
 // verifyWithKey returns the claims, or the jsonwebtoken message for a token it refuses. The
 // signature is checked first, then the not-before time, then the expiry.
-func verifyWithKey(token string, key any) (map[string]any, string) {
+func verifyWithKey(token string, key any) (claims map[string]any, refusal string) {
 	return verifyWithKeyAndIssuer(token, key, "")
 }
 
 // verifyWithKeyAndIssuer also requires the iss claim to be issuer when one is given; it is the
 // last check.
-func verifyWithKeyAndIssuer(token string, key any, issuer string) (map[string]any, string) {
+func verifyWithKeyAndIssuer(token string, key any, issuer string) (verified map[string]any, refusal string) {
 	if parts := strings.Split(token, "."); len(parts) != 3 {
 		return nil, "jwt malformed"
 	} else if parts[2] == "" {
@@ -282,7 +283,7 @@ func verifyWithKeyAndIssuer(token string, key any, issuer string) (map[string]an
 	_, err := jwt.NewParser(jwt.WithValidMethods(algorithmsOf(key))).ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return key, nil })
 	switch {
 	case err == nil:
-		if tokenIssuer, _ := claims["iss"].(string); issuer != "" && tokenIssuer != issuer {
+		if tokenIssuer, _ := claims["iss"].(string); issuer != "" && tokenIssuer != issuer { //nolint:errcheck // a missing or mistyped value reads as empty
 			return nil, "jwt issuer invalid. expected: " + issuer
 		}
 		return claims, ""

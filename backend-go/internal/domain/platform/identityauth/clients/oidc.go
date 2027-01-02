@@ -48,7 +48,7 @@ func (p *OIDCProvider) Verify(ctx context.Context, in *service.OIDCVerifyInput) 
 		return nil, oidcRefusal("invalid_jwt", "Invalid JWT")
 	}
 
-	if keyID, _ := unverified.Header["kid"].(string); keyID != "" {
+	if keyID, _ := unverified.Header["kid"].(string); keyID != "" { //nolint:errcheck // a missing or mistyped value reads as empty
 		key, err := p.Keys.signingKey(ctx, discovery.JWKSURI, in.CACert, keyID)
 		if err != nil {
 			logger.ErrorContext(ctx, "OIDC signing key retrieval failed", slog.String("errorMessage", err.Error()),
@@ -80,8 +80,8 @@ func (p *OIDCProvider) Verify(ctx context.Context, in *service.OIDCVerifyInput) 
 			"Access denied: OIDC provider has %d signing keys. Tokens must include 'kid' header when provider has more than %d keys.", len(keys), maxOIDCKeysToTry)
 	}
 	lastMessage := "Invalid token"
-	for _, candidate := range keys {
-		key, err := candidate.publicKey()
+	for i := range keys {
+		key, err := keys[i].publicKey()
 		if err != nil {
 			lastMessage = "invalid signature"
 			continue

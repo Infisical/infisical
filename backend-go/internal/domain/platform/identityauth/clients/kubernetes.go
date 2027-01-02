@@ -140,7 +140,7 @@ func kubernetesStatusMessage(body []byte) string {
 		Message any `json:"message"`
 	}
 	if json.Unmarshal(body, &status) == nil {
-		message, _ := status.Message.(string)
+		message, _ := status.Message.(string) //nolint:errcheck // a missing or mistyped value reads as empty
 		return message
 	}
 	var text string

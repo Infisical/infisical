@@ -137,7 +137,7 @@ func RunStoreContract[Model any](t *testing.T, s store.Store[Model], fx Fixture[
 		fx.Change(t, stale)
 		_, err = s.Update(t.Context(), stale)
 		assertStatus(t, err, http.StatusConflict)
-		found, _ := s.FindByIdentityID(t.Context(), identityOf(stored), pgtx.Primary)
+		found, _ := s.FindByIdentityID(t.Context(), identityOf(stored), pgtx.Primary) //nolint:errcheck // a failed read leaves found nil, which the check below reports
 		if !reflect.DeepEqual(fx.Settings(found), fx.Settings(first)) || fx.Base(found).Policy.TTL != 60 {
 			t.Fatalf("row changed by a refused update: %+v", fx.Settings(found))
 		}

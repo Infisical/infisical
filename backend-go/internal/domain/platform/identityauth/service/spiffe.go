@@ -197,10 +197,10 @@ func (s *Service) UpdateSPIFFE(ctx context.Context, actor *auth.Identity, in *SP
 	}
 	changes := models.SPIFFEChanges{TrustDomain: in.TrustDomain, AllowedSPIFFEIDs: in.AllowedSPIFFEIDs, AllowedAudiences: in.AllowedAudiences}
 	if in.TrustBundle != nil {
-		if err := s.validateSPIFFETrustBundle(ctx, &*in.TrustBundle); err != nil {
+		if err := s.validateSPIFFETrustBundle(ctx, in.TrustBundle); err != nil {
 			return nil, err
 		}
-		if changes.TrustBundle, err = encryptSPIFFETrustBundle(cipher, &*in.TrustBundle); err != nil {
+		if changes.TrustBundle, err = encryptSPIFFETrustBundle(cipher, in.TrustBundle); err != nil {
 			return nil, err
 		}
 	}

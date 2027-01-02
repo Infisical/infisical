@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -148,7 +149,7 @@ func TestLoginSPIFFE(t *testing.T) {
 		w.spiffeBundles.claims = false
 		cached := w.storedSPIFFE(t).Record().EncryptedCachedBundleJWKS
 		assertError(t, w.loginSPIFFE(t, svid), http.StatusUnauthorized, models.SVIDNoMatchingKey)
-		if len(w.spiffeBundles.fetches) != 2 || string(w.storedSPIFFE(t).Record().EncryptedCachedBundleJWKS) != string(cached) {
+		if len(w.spiffeBundles.fetches) != 2 || !bytes.Equal(w.storedSPIFFE(t).Record().EncryptedCachedBundleJWKS, cached) {
 			t.Fatalf("the bundle was refetched: %v", w.spiffeBundles.fetches)
 		}
 	})

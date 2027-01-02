@@ -113,7 +113,7 @@ func (t *table[Row, Model]) one(rows pgx.Rows, queryErr error, op string) (*Mode
 func (t *table[Row, Model]) findByIdentityID(ctx context.Context, identityID string, from pgtx.ReadFrom) (*Model, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return nil, nil //nolint:nilnil // an id that is not a UUID names no row
+		return nil, nil //nolint:nilnil,nilerr // an id that is not a UUID names no row
 	}
 	rows, err := t.conn.Reader(from).Query(ctx,
 		`SELECT `+t.columns+` FROM `+t.name+` WHERE "identityId" = @identityId LIMIT 1`, pgx.NamedArgs{"identityId": id})
@@ -150,7 +150,7 @@ func (t *table[Row, Model]) update(ctx context.Context, set string, args pgx.Nam
 func (t *table[Row, Model]) deleteByIdentityID(ctx context.Context, identityID string) (*Model, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return nil, nil //nolint:nilnil // an id that is not a UUID names no row
+		return nil, nil //nolint:nilnil,nilerr // an id that is not a UUID names no row
 	}
 	rows, err := t.conn.Writer().Query(ctx,
 		`DELETE FROM `+t.name+` WHERE "identityId" = @identityId RETURNING `+t.columns, pgx.NamedArgs{"identityId": id})

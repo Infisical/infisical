@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,7 @@ import (
 func TestClientCertificateHeadersRead(t *testing.T) {
 	headers := ClientCertificateHeaders{Leaf: "Client-Cert", Chain: "Client-Cert-Chain"}
 	request := func(leaf, chain string) *http.Request {
-		r, _ := http.NewRequest(http.MethodPost, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
 		if leaf != "" {
 			r.Header.Set("Client-Cert", leaf)
 		}

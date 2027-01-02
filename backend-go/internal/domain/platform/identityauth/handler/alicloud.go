@@ -25,7 +25,7 @@ var (
 	aliCloudTimestamp      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
 	aliCloudSignatureNonce = regexp.MustCompile(`^[a-zA-Z0-9-_.]+$`)
 	aliCloudSignature      = regexp.MustCompile(`^[A-Za-z0-9+/=]+$`)
-	aliCloudRAMPrincipal   = regexp.MustCompile(`^acs:ram::[0-9]{16}:(user|role)/.*$`)
+	aliCloudRAMPrincipal   = regexp.MustCompile(`^acs:ram::\d{16}:(user|role)/.*$`)
 )
 
 // normalizeAliCloudARNs rewrites a comma separated list of RAM user or role ARNs as "a, b".

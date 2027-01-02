@@ -20,7 +20,7 @@ import (
 
 // Shaped like a real region so sts.<region>.amazonaws.com can only be an STS endpoint, never
 // e.g. sts.s3.amazonaws.com.
-var awsRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+var awsRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-\d+$`)
 
 // Left to the HTTP client, which derives them from the body it sends.
 var strippedSTSHeaders = map[string]bool{
@@ -68,9 +68,9 @@ func parseSignedGetCallerIdentity(req service.SignedSTSRequest) (*parsedSTSReque
 	if !ok {
 		return nil, errutil.BadRequest("Signed STS request headers must be a JSON object")
 	}
-	rawBody, _ := base64.StdEncoding.DecodeString(req.Body)
+	rawBody, _ := base64.StdEncoding.DecodeString(req.Body) //nolint:errcheck // undecodable input reads as an empty body, which the action check refuses
 	body := string(rawBody)
-	form, _ := url.ParseQuery(body)
+	form, _ := url.ParseQuery(body) //nolint:errcheck // an unparsable body has no Action, which the check below refuses
 	actions := form["Action"]
 	if !strings.EqualFold(req.HTTPRequestMethod, http.MethodPost) || len(actions) != 1 || actions[0] != "GetCallerIdentity" {
 		return nil, errutil.BadRequest("Signed STS request must be a POST of Action=GetCallerIdentity")

@@ -30,10 +30,14 @@ func NewSPIFFEAuthority(t *testing.T, keyID string) *SPIFFEAuthority {
 // JWK is the authority's public key with the given "use" ("" leaves it out).
 func (a *SPIFFEAuthority) JWK(use string) map[string]any {
 	encode := func(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
-	public := a.key.PublicKey
+	// Uncompressed point: 0x04, then the 32-byte X and Y coordinates.
+	point, err := a.key.PublicKey.Bytes()
+	if err != nil {
+		panic(err)
+	}
 	jwk := map[string]any{
 		"kty": "EC", "crv": "P-256", "kid": a.KeyID,
-		"x": encode(public.X.FillBytes(make([]byte, 32))), "y": encode(public.Y.FillBytes(make([]byte, 32))),
+		"x": encode(point[1:33]), "y": encode(point[33:65]),
 	}
 	if use != "" {
 		jwk["use"] = use

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
@@ -42,7 +43,7 @@ func (s *Service) LoginGCP(ctx context.Context, in GCPLoginInput) (*GCPLogin, er
 		Policy: gcpAuth.Policy(), Client: in.Client,
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			if !gcpAuth.HasTrustBinding() {
-				s.logger.WarnContext(ctx, "GCP Auth Login: identity has no trust binding, allowing", "identityId", in.IdentityID)
+				s.logger.WarnContext(ctx, "GCP Auth Login: identity has no trust binding, allowing", slog.Any("identityId", in.IdentityID))
 			}
 			// The token must have been minted for this identity.
 			caller, err := s.deps.GCP.VerifyToken(ctx, gcpAuth.Type(), in.IdentityID, in.JWT)

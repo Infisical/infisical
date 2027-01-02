@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -184,7 +185,5 @@ func TestOIDCProviderVerify(t *testing.T) {
 }
 
 func asRefusal(err error, target **service.JWTRefusal) bool {
-	refusal, ok := err.(*service.JWTRefusal)
-	*target = refusal
-	return ok
+	return errors.As(err, target)
 }

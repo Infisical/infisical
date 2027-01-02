@@ -84,7 +84,7 @@ func (a *OIDCAuth) EncryptedCACertificate() []byte { return a.rec.EncryptedCACer
 func (a *OIDCAuth) TemplateID() *uuid.UUID         { return a.rec.TemplateID }
 
 // ErrOIDCTemplateBindingRequired carries OIDCTemplateBindingRequiredMessage.
-var ErrOIDCTemplateBindingRequired = errors.New(OIDCTemplateBindingRequiredMessage)
+var ErrOIDCTemplateBindingRequired = errors.New(OIDCTemplateBindingRequiredMessage) //nolint:staticcheck // the message matches the TS backend
 
 // AssertOIDCTemplateBinding refuses a template-linked config with neither a bound subject nor a
 // bound claim: a template identifies the issuer, not a workload, so any token that issuer signs

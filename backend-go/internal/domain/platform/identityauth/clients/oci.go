@@ -23,10 +23,10 @@ type OCIIdentity struct {
 }
 
 func (c *OCIIdentity) GetUser(ctx context.Context, identityID, userOCID string, headers service.OCISignedHeaders) (models.OCICaller, error) {
-	fail := func(status int, code any, requestID string, err error) (models.OCICaller, error) {
+	fail := func(status int, code any, requestID string, err error) (models.OCICaller, error) { //nolint:unparam // every caller returns its result directly
 		c.Logger.ErrorContext(ctx, "OciIdentityLogin: Failed to authenticate with Oracle Cloud",
-			"identityId", identityID, "status", status,
-			"ociErrorCode", toLoggableIdentifier(code), "ociRequestId", toLoggableIdentifier(requestID))
+			slog.String("identityId", identityID), slog.Int("status", status),
+			slog.Any("ociErrorCode", toLoggableIdentifier(code)), slog.Any("ociRequestId", toLoggableIdentifier(requestID)))
 		apiErr := errutil.InternalServer("Failed to authenticate with Oracle Cloud")
 		if err != nil {
 			apiErr = apiErr.WithErrf("clients.OCIIdentity.GetUser(identityID=%s): %w", identityID, err)
@@ -54,7 +54,7 @@ func (c *OCIIdentity) GetUser(ctx context.Context, identityID, userOCID string, 
 	if err != nil {
 		return fail(0, nil, "", err)
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 
 	var body struct {
 		Code          any    `json:"code"`

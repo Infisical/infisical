@@ -40,7 +40,7 @@ func malformedTokenError() error {
 
 func (c *Azure) signingKeys(ctx context.Context, tenantID string) (*azureSigningKeys, error) {
 	endpoint := "https://login.microsoftonline.com/" + url.PathEscape(tenantID) + "/discovery/keys"
-	fail := func(err error) (*azureSigningKeys, error) {
+	fail := func(err error) (*azureSigningKeys, error) { //nolint:unparam // every caller returns its result directly
 		return nil, errutil.InternalServer("Failed to fetch Azure signing keys").WithErrf("clients.Azure.signingKeys(%s): %w", endpoint, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
@@ -51,7 +51,7 @@ func (c *Azure) signingKeys(ctx context.Context, tenantID string) (*azureSigning
 	if err != nil {
 		return fail(err)
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 	if res.StatusCode != http.StatusOK {
 		return fail(errors.New(res.Status))
 	}
@@ -76,7 +76,7 @@ func (c *Azure) VerifyToken(ctx context.Context, tenantID, resource, token strin
 	if err != nil {
 		return models.AzureCaller{}, malformedTokenError()
 	}
-	kid, _ := unverified.Header["kid"].(string)
+	kid, _ := unverified.Header["kid"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 
 	keys, err := c.signingKeys(ctx, tenantID)
 	if err != nil {

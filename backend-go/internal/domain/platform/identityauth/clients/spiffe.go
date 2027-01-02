@@ -59,9 +59,9 @@ func (c *SPIFFEBundles) FetchBundle(ctx context.Context, endpointURL, caCert str
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return "", fmt.Errorf("Request failed with status code %d", res.StatusCode)
+		return "", fmt.Errorf("Request failed with status code %d", res.StatusCode) //nolint:staticcheck // the message matches the TS backend
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxSPIFFEBundleBytes+1))
 	if err != nil {

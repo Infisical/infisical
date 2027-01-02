@@ -167,7 +167,7 @@ var chainFailureMessages = map[string]string{
 
 const noIntermediatesHint = " No intermediate certificates were forwarded with the client certificate. If an intermediate CA issued it, the proxy must forward the intermediates too."
 
-var pemCertificateBlock = regexp.MustCompile(`(?s)-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----`)
+var pemCertificateBlock = regexp.MustCompile(`(?s)-{5}BEGIN CERTIFICATE-{5}.*?-{5}END CERTIFICATE-{5}`)
 
 // VerifyClientCertificate checks the presented chain (the client certificate header, which a
 // TLS-terminating proxy percent-encodes) against the configured CA, then the certificate's key
@@ -184,7 +184,7 @@ func (a *TLSCertAuth) VerifyClientCertificate(caCertificate, presented string, n
 	}
 	leaf, err := parsePEMCertificate(pems[0])
 	if err != nil {
-		return nil, &TLSCertificateRefusal{"certificate_decode_failed", "Access denied: the client certificate could not be decoded."}, nil
+		return nil, &TLSCertificateRefusal{"certificate_decode_failed", "Access denied: the client certificate could not be decoded."}, nil //nolint:nilerr // the failure is the answer, not an error
 	}
 	ca, err := parsePEMCertificate(caCertificate)
 	if err != nil {
@@ -197,7 +197,7 @@ func (a *TLSCertAuth) VerifyClientCertificate(caCertificate, presented string, n
 		for _, block := range pems[1:] {
 			intermediate, err := parsePEMCertificate(block)
 			if err != nil {
-				return nil, &TLSCertificateRefusal{"certificate_decode_failed", "Access denied: a CA certificate in the presented chain could not be decoded."}, nil
+				return nil, &TLSCertificateRefusal{"certificate_decode_failed", "Access denied: a CA certificate in the presented chain could not be decoded."}, nil //nolint:nilerr // the failure is the answer, not an error
 			}
 			intermediates = append(intermediates, intermediate)
 		}
@@ -515,7 +515,7 @@ func canonicalSAN(kind, value string) string {
 }
 
 func isSubjectAltNameAllowed(allowed []string, cert *x509.Certificate) bool {
-	var presented []string
+	presented := make([]string, 0, len(cert.DNSNames)+len(cert.IPAddresses)+len(cert.EmailAddresses)+len(cert.URIs))
 	for _, name := range cert.DNSNames {
 		presented = append(presented, canonicalSAN("dns", name))
 	}
@@ -549,7 +549,7 @@ func SerializeAllowedSubjectAltNames(entries []string) *string {
 	if len(entries) == 0 {
 		return nil
 	}
-	encoded, _ := json.Marshal(entries)
+	encoded, _ := json.Marshal(entries) //nolint:errcheck // a slice of strings always marshals
 	text := string(encoded)
 	return &text
 }

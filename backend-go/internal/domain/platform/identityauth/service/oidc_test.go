@@ -240,7 +240,7 @@ func TestUpdateOIDC(t *testing.T) {
 		{name: "a link to a template that does not exist", world: func(t *testing.T) *world { return attached(t, oidcAttachInput) },
 			status: http.StatusNotFound, message: "OIDC auth template not found",
 			in: func(*world) service.OIDCUpdateInput { return service.OIDCUpdateInput{TemplateID: ptr(uuid.New())} }},
-		{name: "an identity without OIDC Auth", world: func(t *testing.T) *world { return newWorld(t) },
+		{name: "an identity without OIDC Auth", world: newWorld,
 			status: http.StatusBadRequest, message: "Failed to update OIDC Auth",
 			in: func(*world) service.OIDCUpdateInput { return service.OIDCUpdateInput{BoundSubject: ptr("x")} }},
 	}

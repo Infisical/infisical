@@ -47,7 +47,7 @@ func (c *GCP) VerifyToken(ctx context.Context, authType models.GCPAuthType, audi
 
 // certs fetches a Google endpoint that answers a JSON object of key ID to PEM certificate.
 func (c *GCP) certs(ctx context.Context, endpoint string) (map[string]string, error) {
-	fail := func(err error) (map[string]string, error) {
+	fail := func(err error) (map[string]string, error) { //nolint:unparam // every caller returns its result directly
 		return nil, errutil.InternalServer("Failed to fetch GCP signing certificates").WithErrf("clients.GCP.certs(%s): %w", endpoint, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
@@ -58,7 +58,7 @@ func (c *GCP) certs(ctx context.Context, endpoint string) (map[string]string, er
 	if err != nil {
 		return fail(err)
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close
 	if res.StatusCode != http.StatusOK {
 		return fail(errors.New(res.Status))
 	}
@@ -87,7 +87,7 @@ func rsaKeyOfCertificate(certPEM string) (*rsa.PublicKey, error) {
 
 func keyByID(certs map[string]string) jwt.Keyfunc {
 	return func(t *jwt.Token) (any, error) {
-		kid, _ := t.Header["kid"].(string)
+		kid, _ := t.Header["kid"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 		certPEM, ok := certs[kid]
 		if !ok {
 			return nil, errors.New("no certificate for the token's key id")
@@ -140,11 +140,11 @@ func (c *GCP) verifyServiceAccountJWT(ctx context.Context, audience, token strin
 	if err != nil {
 		return invalid("Invalid GCP IAM token")
 	}
-	kid, _ := unverified.Header["kid"].(string)
+	kid, _ := unverified.Header["kid"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	if kid == "" {
 		return invalid("Invalid GCP IAM token")
 	}
-	sub, _ := claims["sub"].(string)
+	sub, _ := claims["sub"].(string) //nolint:errcheck // a missing or mistyped value reads as empty
 	if !gcpServiceAccountEmail.MatchString(sub) {
 		return invalid("Invalid service account identifier")
 	}
@@ -159,7 +159,7 @@ func (c *GCP) verifyServiceAccountJWT(ctx context.Context, audience, token strin
 	if _, err := jwt.Parse(token, keyByID(certs), jwt.WithValidMethods([]string{"RS256"})); err != nil {
 		return invalid("Invalid GCP IAM token signature")
 	}
-	if aud, _ := claims["aud"].(string); aud != audience {
+	if aud, _ := claims["aud"].(string); aud != audience { //nolint:errcheck // a missing or mistyped value reads as empty
 		return invalid("Invalid audience in GCP IAM Token")
 	}
 	return models.GCPCaller{Email: sub}, nil

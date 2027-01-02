@@ -197,7 +197,7 @@ func (f *oidcProviderFields) validate(linkingTemplate bool) error {
 	return nil
 }
 
-func optionalBoundClaims(claims *map[string]string) (map[string]string, error) {
+func optionalBoundClaims(claims *map[string]string) (map[string]string, error) { //nolint:gocritic // nil tells a field left out from an empty map
 	if claims == nil {
 		return nil, nil
 	}

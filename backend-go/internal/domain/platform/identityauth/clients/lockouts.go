@@ -46,7 +46,7 @@ func (l *Lockouts) Find(ctx context.Context, key service.LockoutKey) (*mi.Lockou
 	}
 	var state mi.LockoutState
 	if !found || raw == "" || json.Unmarshal([]byte(raw), &state) != nil {
-		return nil, nil //nolint:nilnil // no readable state is no recent failure
+		return nil, nil //nolint:nilnil,nilerr // no readable state is no recent failure
 	}
 	return &state, nil
 }
@@ -98,12 +98,12 @@ func (l *Lockouts) WithLock(ctx context.Context, key service.LockoutKey, work fu
 	lock, err := l.Keys.AcquireLock(ctx, []string{keystore.PrefixIdentityLockoutLock(lockoutItemKey(key))}, 500*time.Millisecond,
 		&keystore.LockSettings{RetryCount: 10, RetryDelay: 300 * time.Millisecond, RetryJitter: 100 * time.Millisecond})
 	if err != nil {
-		l.Logger.InfoContext(ctx, "identity login failed to acquire lock", "identityId", key.IdentityID, "authMethod", key.AuthMethod)
+		l.Logger.InfoContext(ctx, "identity login failed to acquire lock", slog.Any("identityId", key.IdentityID), slog.Any("authMethod", key.AuthMethod))
 		return errutil.RateLimit("Failed to acquire lock: rate limit exceeded").WithErr(err)
 	}
 	defer func() {
-		// The request's context may be cancelled; the lock must still be released.
-		_ = lock.Release(context.WithoutCancel(ctx))
+		// The request's context may be canceled; the lock must still be released.
+		_ = lock.Release(context.WithoutCancel(ctx)) //nolint:errcheck // the lock expires by itself when the release fails
 	}()
 	return work(ctx)
 }
