@@ -23,7 +23,7 @@ import (
 // world is the fakes one service test runs against.
 type world struct {
 	svc      *service.Service
-	aws      *identityauthtest.FakeAWSStore
+	aws      *identityauthtest.FakeStore[models.AWSAuth]
 	actor    *auth.Identity
 	identity *mi.Identity
 

@@ -157,6 +157,84 @@ func (t *table[Row, Model]) deleteByIdentityID(ctx context.Context, identityID s
 	return t.one(rows, err, "DeleteByIdentityID")
 }
 
+// Store is one auth method's config table. Lookups return (nil, nil) when the identity does not
+// have the method; Update returns a 409 when the config changed since it was read and a 404 when
+// it was deleted.
+type Store[Model any] interface {
+	FindByIdentityID(ctx context.Context, identityID string, from pgtx.ReadFrom) (*Model, error)
+	Insert(ctx context.Context, auth *Model) (*Model, error)
+	Update(ctx context.Context, auth *Model) (*Model, error)
+	DeleteByIdentityID(ctx context.Context, identityID string) (*Model, error)
+}
+
+// methodStore is a Store over a table: own lists the method's columns beside the shared ones, and
+// args gives the shared record and the values of the own columns, keyed by column name.
+type methodStore[Row any, Model any] struct {
+	t        table[Row, Model]
+	own      []string
+	noPeriod bool
+	args     func(*Model) (mi.AuthMethodRecord, map[string]any)
+}
+
+func (s *methodStore[Row, Model]) namedArgs(auth *Model) (pgx.NamedArgs, error) {
+	base, own := s.args(auth)
+	args, err := baseArgs(base)
+	if err != nil {
+		return nil, err
+	}
+	for column, value := range own {
+		args[column] = value
+	}
+	return args, nil
+}
+
+func (s *methodStore[Row, Model]) FindByIdentityID(ctx context.Context, identityID string, from pgtx.ReadFrom) (*Model, error) {
+	return s.t.findByIdentityID(ctx, identityID, from)
+}
+
+func (s *methodStore[Row, Model]) Insert(ctx context.Context, auth *Model) (*Model, error) {
+	args, err := s.namedArgs(auth)
+	if err != nil {
+		return nil, s.t.dbErr("Insert", err)
+	}
+	columns, values := policyInsertColumns, policyInsertValues
+	if s.noPeriod {
+		columns, values = policyInsertColumnsNoPeriod, policyInsertValuesNoPeriod
+	}
+	for _, column := range s.own {
+		columns += `, "` + column + `"`
+		values += `, @` + column
+	}
+	return s.t.insert(ctx, columns, values, args)
+}
+
+func (s *methodStore[Row, Model]) Update(ctx context.Context, auth *Model) (*Model, error) {
+	args, err := s.namedArgs(auth)
+	if err != nil {
+		return nil, s.t.dbErr("Update", err)
+	}
+	set := policySet
+	if s.noPeriod {
+		set = policySetNoPeriod
+	}
+	for _, column := range s.own {
+		set += `, "` + column + `" = @` + column
+	}
+	return s.t.update(ctx, set, args)
+}
+
+func (s *methodStore[Row, Model]) DeleteByIdentityID(ctx context.Context, identityID string) (*Model, error) {
+	return s.t.deleteByIdentityID(ctx, identityID)
+}
+
+// selectColumns is the shared columns followed by the method's own.
+func selectColumns(base string, own []string) string {
+	for _, column := range own {
+		base += `, "` + column + `"`
+	}
+	return base
+}
+
 // policySet is the SET clause of the shared policy columns.
 const (
 	policySet         = `"accessTokenTTL" = @accessTokenTTL, "accessTokenMaxTTL" = @accessTokenMaxTTL, "accessTokenNumUsesLimit" = @accessTokenNumUsesLimit, "accessTokenPeriod" = @accessTokenPeriod, "accessTokenTrustedIps" = @accessTokenTrustedIps::jsonb`
@@ -167,10 +245,3 @@ const (
 	policyInsertColumnsNoPeriod = `id, "identityId", "accessTokenTTL", "accessTokenMaxTTL", "accessTokenNumUsesLimit", "accessTokenTrustedIps"`
 	policyInsertValuesNoPeriod  = `@id, @identityId, @accessTokenTTL, @accessTokenMaxTTL, @accessTokenNumUsesLimit, @accessTokenTrustedIps::jsonb`
 )
-
-func merge(base pgx.NamedArgs, extra pgx.NamedArgs) pgx.NamedArgs {
-	for k, v := range extra {
-		base[k] = v
-	}
-	return base
-}

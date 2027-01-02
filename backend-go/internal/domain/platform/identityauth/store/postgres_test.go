@@ -26,7 +26,10 @@ func newIdentity(db pg.DB) func(t *testing.T) uuid.UUID {
 	}
 }
 
-func TestPostgresAWSStore_Contract(t *testing.T) {
+func TestPostgresStores_Contract(t *testing.T) {
 	db := pgtest.New(t)
-	identityauthtest.RunAWSStoreContract(t, store.NewAWS(pgtx.PoolConn(db)), newIdentity(db))
+	conn, identity := pgtx.PoolConn(db), newIdentity(db)
+	t.Run("aws", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewAWS(conn), identityauthtest.AWSFixture, identity)
+	})
 }

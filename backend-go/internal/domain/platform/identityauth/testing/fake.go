@@ -42,86 +42,105 @@ func errGone() error {
 	return errutil.NotFound("The identity's auth method was deleted by another request while this one was in progress.")
 }
 
-// FakeAWSStore is an in-memory store.AWSStore.
-type FakeAWSStore struct {
+// FakeStore is an in-memory store.Store for one auth method. base reads the shared record of a
+// config and withBase returns the config with that record replaced, which is how the fake stamps
+// versions and timestamps the way Postgres does.
+type FakeStore[Model any] struct {
 	versions
-	rows map[uuid.UUID]models.AWSAuthRecord // by identity
+	rows     map[uuid.UUID]*Model // by identity
+	base     func(*Model) mi.AuthMethodRecord
+	withBase func(*Model, mi.AuthMethodRecord) *Model
 }
 
-var _ store.AWSStore = (*FakeAWSStore)(nil)
-
-func NewFakeAWSStore() *FakeAWSStore {
-	return &FakeAWSStore{rows: map[uuid.UUID]models.AWSAuthRecord{}}
+func newFakeStore[Model any](base func(*Model) mi.AuthMethodRecord, withBase func(*Model, mi.AuthMethodRecord) *Model) *FakeStore[Model] {
+	return &FakeStore[Model]{rows: map[uuid.UUID]*Model{}, base: base, withBase: withBase}
 }
 
-func (f *FakeAWSStore) FindByIdentityID(_ context.Context, identityID string, _ pgtx.ReadFrom) (*models.AWSAuth, error) {
+// copyOf keeps callers from changing a stored config through the pointer they hold.
+func (f *FakeStore[Model]) copyOf(m *Model) *Model {
+	return f.withBase(m, f.base(m))
+}
+
+func (f *FakeStore[Model]) FindByIdentityID(_ context.Context, identityID string, _ pgtx.ReadFrom) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return nil, nil //nolint:nilnil // see store.AWSStore
+		return nil, nil //nolint:nilnil // see store.Store
 	}
-	if rec, ok := f.rows[id]; ok {
-		return models.RestoreAWSAuth(rec), nil
+	if m, ok := f.rows[id]; ok {
+		return f.copyOf(m), nil
 	}
-	return nil, nil //nolint:nilnil // see store.AWSStore
+	return nil, nil //nolint:nilnil // see store.Store
 }
 
-func (f *FakeAWSStore) Insert(_ context.Context, auth *models.AWSAuth) (*models.AWSAuth, error) {
+func (f *FakeStore[Model]) Insert(_ context.Context, auth *Model) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	rec := auth.Record()
-	if _, taken := f.rows[rec.IdentityID]; taken {
-		return nil, errutil.DatabaseErr("Failed to query IdentityAwsAuth")
+	base := f.base(auth)
+	if _, taken := f.rows[base.IdentityID]; taken {
+		return nil, errutil.DatabaseErr("Failed to query auth method")
 	}
-	f.stamp(&rec.AuthMethodRecord, true)
-	f.rows[rec.IdentityID] = rec
-	return models.RestoreAWSAuth(rec), nil
+	f.stamp(&base, true)
+	f.rows[base.IdentityID] = f.withBase(auth, base)
+	return f.copyOf(f.rows[base.IdentityID]), nil
 }
 
-func (f *FakeAWSStore) Update(_ context.Context, auth *models.AWSAuth) (*models.AWSAuth, error) {
+func (f *FakeStore[Model]) Update(_ context.Context, auth *Model) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	rec := auth.Record()
-	current, ok := f.rows[rec.IdentityID]
-	if !ok || current.ID != rec.ID {
+	base := f.base(auth)
+	stored, ok := f.rows[base.IdentityID]
+	if !ok || f.base(stored).ID != base.ID {
 		return nil, errGone()
 	}
-	if current.Version != rec.Version {
+	if f.base(stored).Version != base.Version {
 		return nil, errStale()
 	}
-	rec.CreatedAt = current.CreatedAt
-	f.stamp(&rec.AuthMethodRecord, false)
-	f.rows[rec.IdentityID] = rec
-	return models.RestoreAWSAuth(rec), nil
+	base.CreatedAt = f.base(stored).CreatedAt
+	f.stamp(&base, false)
+	f.rows[base.IdentityID] = f.withBase(auth, base)
+	return f.copyOf(f.rows[base.IdentityID]), nil
 }
 
-func (f *FakeAWSStore) DeleteByIdentityID(_ context.Context, identityID string) (*models.AWSAuth, error) {
+func (f *FakeStore[Model]) DeleteByIdentityID(_ context.Context, identityID string) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return nil, nil //nolint:nilnil // see store.AWSStore
+		return nil, nil //nolint:nilnil // see store.Store
 	}
-	rec, ok := f.rows[id]
+	m, ok := f.rows[id]
 	if !ok {
-		return nil, nil //nolint:nilnil // see store.AWSStore
+		return nil, nil //nolint:nilnil // see store.Store
 	}
 	delete(f.rows, id)
-	return models.RestoreAWSAuth(rec), nil
+	return m, nil
 }
 
 // Snapshot returns a func that puts the store back as it is now, for pgtx.NewInMemoryRunner.
-func (f *FakeAWSStore) Snapshot() func() {
+func (f *FakeStore[Model]) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	saved := make(map[uuid.UUID]models.AWSAuthRecord, len(f.rows))
-	for id, rec := range f.rows {
-		saved[id] = rec
+	saved := make(map[uuid.UUID]*Model, len(f.rows))
+	for id, m := range f.rows {
+		saved[id] = m
 	}
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.rows = saved
 	}
+}
+
+var _ store.AWSStore = (*FakeStore[models.AWSAuth])(nil)
+
+func NewFakeAWSStore() *FakeStore[models.AWSAuth] {
+	return newFakeStore(
+		func(a *models.AWSAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.AWSAuth, base mi.AuthMethodRecord) *models.AWSAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreAWSAuth(rec)
+		})
 }

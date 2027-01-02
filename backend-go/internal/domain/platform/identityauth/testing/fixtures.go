@@ -1,0 +1,45 @@
+package identityauthtest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/identityauth/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+)
+
+func must[Model any](t *testing.T) func(*Model, error) *Model {
+	return func(auth *Model, err error) *Model {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("new config: %v", err)
+		}
+		return auth
+	}
+}
+
+func mustNot(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("change config: %v", err)
+	}
+}
+
+var AWSFixture = Fixture[models.AWSAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.AWSAuth {
+		return must[models.AWSAuth](t)(models.NewAWSAuth(identityID, NewPolicy(t), models.AWSSettings{
+			STSEndpoint: "https://sts.amazonaws.com/", AllowedAccountIDs: "123456789012",
+		}, time.Now()))
+	},
+	Change: func(t *testing.T, a *models.AWSAuth) {
+		mustNot(t, a.Update(models.AWSChanges{AllowedPrincipalARNs: ptr("arn:aws:iam::123456789012:role/app")}, ChangedPolicy(t, a.Policy())))
+	},
+	Settings: func(a *models.AWSAuth) any {
+		rec := a.Record()
+		rec.AuthMethodRecord = mi.AuthMethodRecord{}
+		return rec
+	},
+	Base: func(a *models.AWSAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}

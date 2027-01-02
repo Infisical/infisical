@@ -5,11 +5,9 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -46,35 +44,54 @@ func assertPolicy(t *testing.T, got mi.PolicyRecord, ttl, maxTTL, uses int64, ip
 	}
 }
 
-// RunAWSStoreContract is the behavior every store.AWSStore has. newIdentity returns the ID of an
-// identity with no AWS Auth.
-func RunAWSStoreContract(t *testing.T, s store.AWSStore, newIdentity func(t *testing.T) uuid.UUID) {
-	newAuth := func(t *testing.T) *models.AWSAuth {
-		t.Helper()
-		auth, err := models.NewAWSAuth(newIdentity(t), NewPolicy(t), models.AWSSettings{
-			STSEndpoint: "https://sts.amazonaws.com/", AllowedAccountIDs: "123456789012",
-		}, time.Now())
-		if err != nil {
-			t.Fatalf("NewAWSAuth: %v", err)
-		}
-		return auth
+// Fixture is what the contract needs to know about one auth method's config.
+type Fixture[Model any] struct {
+	// New is a valid config for the identity, built with NewPolicy.
+	New func(t *testing.T, identityID uuid.UUID) *Model
+	// Change edits one of the method's own settings and sets the policy's TTL to 30.
+	Change func(t *testing.T, auth *Model)
+	// Settings is the method's own settings in a comparable form.
+	Settings func(auth *Model) any
+	Base     func(auth *Model) mi.AuthMethodRecord
+}
+
+// ChangedPolicy is the policy a Fixture.Change writes.
+func ChangedPolicy(t *testing.T, current mi.AccessTokenPolicy) mi.AccessTokenPolicy {
+	t.Helper()
+	policy, err := current.Update(mi.PolicyChanges{TTL: ptr(int64(30))})
+	if err != nil {
+		t.Fatalf("policy update: %v", err)
 	}
+	return policy
+}
+
+// RunStoreContract is the behavior every auth method store has. newIdentity returns the ID of an
+// identity without the method.
+func RunStoreContract[Model any](t *testing.T, s store.Store[Model], fx Fixture[Model], newIdentity func(t *testing.T) uuid.UUID) {
+	insert := func(t *testing.T) *Model {
+		t.Helper()
+		stored, err := s.Insert(t.Context(), fx.New(t, newIdentity(t)))
+		if err != nil {
+			t.Fatalf("Insert: %v", err)
+		}
+		return stored
+	}
+	identityOf := func(auth *Model) string { return fx.Base(auth).IdentityID.String() }
 
 	t.Run("insert returns the stored config with a version", func(t *testing.T) {
-		auth := newAuth(t)
+		auth := fx.New(t, newIdentity(t))
 		stored, err := s.Insert(t.Context(), auth)
 		if err != nil {
 			t.Fatalf("Insert: %v", err)
 		}
-		rec := stored.Record()
-		if rec.ID != auth.ID() || rec.Version == "" || rec.Type != "iam" || rec.AllowedAccountIDs != "123456789012" ||
-			rec.STSEndpoint != "https://sts.amazonaws.com/" || rec.AllowedPrincipalARNs != "" {
-			t.Fatalf("stored = %+v", rec)
+		base := fx.Base(stored)
+		if base.ID != fx.Base(auth).ID || base.Version == "" || !reflect.DeepEqual(fx.Settings(stored), fx.Settings(auth)) {
+			t.Fatalf("stored = %+v, want %+v", fx.Settings(stored), fx.Settings(auth))
 		}
-		assertPolicy(t, rec.Policy, 60, 120, 3, auth.Record().Policy.TrustedIPs)
+		assertPolicy(t, base.Policy, 60, 120, 3, fx.Base(auth).Policy.TrustedIPs)
 
-		found, err := s.FindByIdentityID(t.Context(), auth.IdentityID().String(), pgtx.Primary)
-		if err != nil || found == nil || found.Record().Version != rec.Version {
+		found, err := s.FindByIdentityID(t.Context(), identityOf(auth), pgtx.Primary)
+		if err != nil || found == nil || fx.Base(found).Version != base.Version || !reflect.DeepEqual(fx.Settings(found), fx.Settings(auth)) {
 			t.Fatalf("FindByIdentityID = %+v, %v", found, err)
 		}
 	})
@@ -93,56 +110,43 @@ func RunAWSStoreContract(t *testing.T, s store.AWSStore, newIdentity func(t *tes
 	})
 
 	t.Run("update writes the settings and moves the version", func(t *testing.T) {
-		stored, err := s.Insert(t.Context(), newAuth(t))
-		if err != nil {
-			t.Fatalf("Insert: %v", err)
-		}
-		arns := "arn:aws:iam::123456789012:role/app"
-		policy, err := stored.Policy().Update(mi.PolicyChanges{TTL: ptr(int64(30))})
-		if err != nil {
-			t.Fatalf("policy update: %v", err)
-		}
-		if err := stored.Update(models.AWSChanges{AllowedPrincipalARNs: &arns}, policy); err != nil {
-			t.Fatalf("Update model: %v", err)
-		}
+		stored := insert(t)
+		before, version := fx.Settings(stored), fx.Base(stored).Version
+		fx.Change(t, stored)
+		want := fx.Settings(stored)
 		updated, err := s.Update(t.Context(), stored)
 		if err != nil {
 			t.Fatalf("Update: %v", err)
 		}
-		rec := updated.Record()
-		if rec.AllowedPrincipalARNs != arns || rec.Policy.TTL != 30 || rec.Version == stored.Record().Version {
-			t.Fatalf("updated = %+v", rec)
+		if reflect.DeepEqual(want, before) || !reflect.DeepEqual(fx.Settings(updated), want) ||
+			fx.Base(updated).Policy.TTL != 30 || fx.Base(updated).Version == version {
+			t.Fatalf("updated = %+v, want %+v", fx.Settings(updated), want)
 		}
 	})
 
 	t.Run("update from a stale read is a conflict and leaves the row", func(t *testing.T) {
-		stored, err := s.Insert(t.Context(), newAuth(t))
+		stored := insert(t)
+		stale, err := s.FindByIdentityID(t.Context(), identityOf(stored), pgtx.Primary)
 		if err != nil {
-			t.Fatalf("Insert: %v", err)
+			t.Fatalf("FindByIdentityID: %v", err)
 		}
-		stale := models.RestoreAWSAuth(stored.Record())
-		if _, err := s.Update(t.Context(), stored); err != nil {
+		first, err := s.Update(t.Context(), stored)
+		if err != nil {
 			t.Fatalf("first Update: %v", err)
 		}
-		ids := "999999999999"
-		if err := stale.Update(models.AWSChanges{AllowedAccountIDs: &ids}, stale.Policy()); err != nil {
-			t.Fatalf("Update model: %v", err)
-		}
+		fx.Change(t, stale)
 		_, err = s.Update(t.Context(), stale)
 		assertStatus(t, err, http.StatusConflict)
-		found, _ := s.FindByIdentityID(t.Context(), stored.IdentityID().String(), pgtx.Primary)
-		if found.Record().AllowedAccountIDs != "123456789012" {
-			t.Fatalf("row changed by a refused update: %+v", found.Record())
+		found, _ := s.FindByIdentityID(t.Context(), identityOf(stored), pgtx.Primary)
+		if !reflect.DeepEqual(fx.Settings(found), fx.Settings(first)) || fx.Base(found).Policy.TTL != 60 {
+			t.Fatalf("row changed by a refused update: %+v", fx.Settings(found))
 		}
 	})
 
 	t.Run("update of a deleted config is not found", func(t *testing.T) {
-		stored, err := s.Insert(t.Context(), newAuth(t))
-		if err != nil {
-			t.Fatalf("Insert: %v", err)
-		}
-		deleted, err := s.DeleteByIdentityID(t.Context(), stored.IdentityID().String())
-		if err != nil || deleted == nil || deleted.ID() != stored.ID() {
+		stored := insert(t)
+		deleted, err := s.DeleteByIdentityID(t.Context(), identityOf(stored))
+		if err != nil || deleted == nil || fx.Base(deleted).ID != fx.Base(stored).ID {
 			t.Fatalf("DeleteByIdentityID = %+v, %v", deleted, err)
 		}
 		_, err = s.Update(t.Context(), stored)
