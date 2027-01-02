@@ -338,3 +338,30 @@ func (s *FakeStore) Snapshot() func() {
 		s.folders, s.members = folders, members
 	}
 }
+
+// AddMember gives a user a direct folder membership holding one role.
+func (s *FakeStore) AddMember(_ *testing.T, orgID uuid.UUID, projectID string, folderID, userID uuid.UUID, role string, active bool) uuid.UUID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := &member{
+		Member: store.Member{ID: uuid.New(), IsActive: active, CreatedAt: s.now(), Roles: []store.Role{{Role: role}}},
+		orgID:  orgID, projectID: projectID, folderID: folderID, userID: &userID,
+	}
+	s.members = append(s.members, m)
+	return m.ID
+}
+
+// MemberRoles are the roles and active flag of a user's direct membership on a folder.
+func (s *FakeStore) MemberRoles(folderID, userID uuid.UUID) (roles []string, active bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range s.members {
+		if m.folderID == folderID && m.userID != nil && *m.userID == userID {
+			for _, r := range m.Roles {
+				roles = append(roles, r.Role)
+			}
+			return roles, m.IsActive
+		}
+	}
+	return nil, false
+}
