@@ -75,12 +75,6 @@ type (
 	ticketRes struct {
 		Ticket string `json:"ticket"`
 	}
-	accountAccessAudit struct {
-		AccountID    uuid.UUID `json:"accountId"`
-		ResourceName string    `json:"resourceName"`
-		AccountName  string    `json:"accountName"`
-		Reason       *string   `json:"reason,omitempty"`
-	}
 	webAccessReq struct {
 		AccountID uuid.UUID `path:"accountId" doc:"The ID of the account"`
 		Ticket    *string   `query:"ticket" validate:"required" doc:"WebSocket authentication ticket"`
@@ -170,8 +164,8 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			}
 			h.audit.Record(ctx, actor, &audit.RecordInput{
 				ProjectID: result.PamProjectID,
-				Event: audit.Event{Type: audit.EventTypePamAccountAccess, Metadata: accountAccessAudit{
-					AccountID: result.AccountID, ResourceName: result.AccountName, AccountName: result.AccountName, Reason: b.Reason,
+				Event: audit.Event{Type: audit.EventTypePamAccountAccess, Metadata: audit.PamAccountAccessEventMetadata{
+					AccountID: result.AccountID.String(), ResourceName: result.AccountName, AccountName: result.AccountName, Reason: b.Reason,
 				}},
 			})
 			res := &accessRes{
@@ -197,7 +191,7 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			}
 			return validateHost(req.Body.SelectedHost, "selectedHost")
 		},
-		Handler: func(ctx context.Context, _ *ticketReq) (*ticketRes, error) {
+		Handler: func(ctx context.Context, req *ticketReq) (*ticketRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -205,8 +199,21 @@ func (h *Handler) RegisterWebAccess(r *route.Router) {
 			if !isUserSession(actor) {
 				return nil, errutil.BadRequest("Web access requires user authentication")
 			}
-			// TODO(port): pam-accounts. Issuing a ticket runs the same access checks as /access.
-			return nil, errutil.NotImplemented("Web access to PAM accounts is not available yet")
+			b := req.Body
+			ticket, err := h.svc.IssueWebAccessTicket(ctx, actor, service.WebAccessTicketInput{
+				AccountID: req.AccountID, Reason: b.Reason, MFASessionID: b.MFASessionID,
+				DeviceVerificationID: b.DeviceVerificationID, SelectedHost: b.SelectedHost,
+			})
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, &audit.RecordInput{
+				ProjectID: ticket.PamProjectID,
+				Event: audit.Event{Type: audit.EventTypePamWebAccessSessionTicketCreated, Metadata: audit.PamWebAccessSessionTicketCreatedEventMetadata{
+					AccountID: req.AccountID.String(), ResourceName: ticket.AccountName, AccountName: ticket.AccountName,
+				}},
+			})
+			return &ticketRes{Ticket: ticket.Ticket}, nil
 		},
 	})
 

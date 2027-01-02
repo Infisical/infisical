@@ -85,6 +85,7 @@ type Deps struct {
 	GatewayDirectory GatewayDirectory
 	Connector        GatewayConnector
 	Limits           LaunchLimits
+	Tickets          WebAccessTicketIssuer
 	Actors           ActorProfiles
 	// LookupSRV resolves a MongoDB SRV host; it defaults to the system resolver.
 	LookupSRV func(host string) ([]*net.SRV, error)

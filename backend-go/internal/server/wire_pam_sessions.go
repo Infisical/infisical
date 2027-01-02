@@ -51,6 +51,7 @@ func init() {
 				Connector:        pamGatewayConnector{w: w},
 				Limits:           pamLaunchLimits{w: w},
 				Actors:           pamActorProfiles{conn: conn},
+				Tickets:          pamWebAccessTickets{w: w},
 				Keys:             pamRecordingKeys{kms: w.Services.Platform.KMS},
 				Events:           pamSessionEvents{w: w},
 				Gateways:         pamSessionGateways{w: w},
@@ -598,6 +599,11 @@ func (u pamSessionUsers) Email(ctx context.Context, userID uuid.UUID) (string, e
 }
 
 type pamWebAccessTickets struct{ w *Wiring }
+
+func (t pamWebAccessTickets) IssueWebAccessTicket(ctx context.Context, userID uuid.UUID, payload string) (string, error) {
+	tokens := Resolve[*onetimetokenservice.Service](t.w, OneTimeTokenServiceName)
+	return tokens.Issue(ctx, onetimetokenservice.IssueInput{Type: onetimetokenmodels.TokenTypePamWsTicket, UserID: userID.String(), Payload: &payload})
+}
 
 func (t pamWebAccessTickets) Consume(ctx context.Context, userID, code string) ([]byte, error) {
 	tokens := Resolve[*onetimetokenservice.Service](t.w, OneTimeTokenServiceName)

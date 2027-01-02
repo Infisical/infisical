@@ -237,6 +237,10 @@ func (s *Service) assertLaunchQuotas(ctx context.Context, actor *auth.Identity, 
 				WithDetails(resourceLimitDetails{Limit: "pamCliSessionsPerUser", Max: max, Used: used, Adding: 1})
 		}
 	}
+	return s.assertPostgresRecordingQuota(ctx, actor, account, limits)
+}
+
+func (s *Service) assertPostgresRecordingQuota(ctx context.Context, actor *auth.Identity, account *Account, limits LaunchLimitValues) error {
 	if !s.recordsToPostgres(account) {
 		return nil
 	}
