@@ -24,6 +24,7 @@ import (
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -52,7 +53,12 @@ func init() {
 			handler = pamfolderhandler.New(svc, pamProjects{w})
 			return nil
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v1/pam/folders", handler.Register) },
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/pam/folders", func(r *route.Router) {
+				handler.Register(r)
+				pamMembershipHandler.RegisterFolderMembers(r)
+			})
+		},
 	})
 }
 
