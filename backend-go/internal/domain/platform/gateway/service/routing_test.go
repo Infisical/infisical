@@ -145,7 +145,9 @@ func TestRunWithPoolFailover(t *testing.T) {
 
 type fixedSettings bool
 
-func (s fixedSettings) RequireGatewayPools(context.Context, string) (bool, error) { return bool(s), nil }
+func (s fixedSettings) RequireGatewayPools(context.Context, string) (bool, error) {
+	return bool(s), nil
+}
 
 func TestAttachService(t *testing.T) {
 	h := newPoolHarness(t)
