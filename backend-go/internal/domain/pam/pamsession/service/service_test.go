@@ -1,0 +1,295 @@
+package service_test
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/pam/pamsession/models"
+	"github.com/infisical/api/internal/domain/pam/pamsession/service"
+	pamsessiontest "github.com/infisical/api/internal/domain/pam/pamsession/testing"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+const projectID = "pam-project"
+
+type fakePermission struct {
+	admin    bool
+	denyWith error
+	checked  []service.Action
+}
+
+func (p *fakePermission) ProductMembership(context.Context, *auth.Identity, string) (bool, error) {
+	return p.admin, nil
+}
+
+func (p *fakePermission) ResourcesAllowing(context.Context, *auth.Identity, string, service.Action) ([]uuid.UUID, []uuid.UUID, error) {
+	return nil, nil, nil
+}
+
+func (p *fakePermission) AssertAccountAccess(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ *uuid.UUID, action service.Action) error {
+	p.checked = append(p.checked, action)
+	return p.denyWith
+}
+
+type fixedProject struct{}
+
+func (fixedProject) PamProjectID(context.Context, uuid.UUID) (string, error) { return projectID, nil }
+
+type noFolder struct{}
+
+func (noFolder) FolderOf(context.Context, uuid.UUID) (*uuid.UUID, error) { return nil, nil }
+
+type fakeCredentials struct{ err error }
+
+func (c fakeCredentials) Resolve(context.Context, service.CredentialsInput) (*service.ResolvedCredentials, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+	return &service.ResolvedCredentials{Credentials: map[string]any{"username": "u"}, StorageBackend: models.StoragePostgres}, nil
+}
+
+type plainKeys struct{}
+
+func (plainKeys) Encrypt(_ context.Context, _ string, b []byte) ([]byte, error) {
+	return append([]byte{}, b...), nil
+}
+func (plainKeys) Decrypt(_ context.Context, _ string, b []byte) ([]byte, error) {
+	return append([]byte{}, b...), nil
+}
+
+type recorder struct {
+	terminated []uuid.UUID
+	cancelled  []service.CancelInput
+}
+
+func (r *recorder) SessionTerminated(_ context.Context, id uuid.UUID) {
+	r.terminated = append(r.terminated, id)
+}
+func (r *recorder) CancelSession(_ context.Context, in service.CancelInput) {
+	r.cancelled = append(r.cancelled, in)
+}
+func (r *recorder) Email(context.Context, uuid.UUID) (string, error) { return "a@b.c", nil }
+
+type env struct {
+	store *pamsessiontest.FakeStore
+	perm  *fakePermission
+	rec   *recorder
+	creds *fakeCredentials
+	svc   *service.Service
+	now   time.Time
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{store: pamsessiontest.NewFakeStore(), perm: &fakePermission{}, rec: &recorder{}, creds: &fakeCredentials{},
+		now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	e.store.AddProject(projectID, uuid.New())
+	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
+		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{}, Credentials: e.creds,
+		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Now: func() time.Time { return e.now },
+	})
+	return e
+}
+
+func (e *env) put(mod func(*models.Record)) models.Record {
+	account := uuid.New()
+	user := uuid.New()
+	rec := models.Record{
+		ID: uuid.New(), ProjectID: projectID, AccountID: &account, AccountType: "postgres", AccountName: "db",
+		UserID: &user, ActorName: "a", ActorEmail: "a@b.c", Status: models.StatusActive,
+		ExpiresAt: e.now.Add(time.Hour), CreatedAt: e.now, UpdatedAt: e.now,
+	}
+	if mod != nil {
+		mod(&rec)
+	}
+	e.store.Put(rec)
+	return rec
+}
+
+func userActor(id uuid.UUID) *auth.Identity {
+	return &auth.Identity{Actor: auth.ActorTypeUser, ActorID: id, OrgID: uuid.New(), AuthMode: auth.AuthModeJWT}
+}
+
+func assertErr(t *testing.T, err error, status int, msg string) {
+	t.Helper()
+	var e *errutil.Error
+	if !errors.As(err, &e) {
+		t.Fatalf("want errutil.Error %d %q, got %v", status, msg, err)
+	}
+	if e.Status != status || (msg != "" && e.Message != msg) {
+		t.Fatalf("want %d %q, got %d %q", status, msg, e.Status, e.Message)
+	}
+}
+
+func (e *env) assertUnchanged(t *testing.T, before models.Record) {
+	t.Helper()
+	after, _ := e.store.Get(before.ID)
+	if after.Status != before.Status || (after.EndedAt == nil) != (before.EndedAt == nil) || len(after.EncryptedSessionKey) != len(before.EncryptedSessionKey) {
+		t.Fatalf("session changed: before %+v after %+v", before, after)
+	}
+}
+
+func TestGetRefusesMissingAndOtherProject(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.svc.Get(context.Background(), userActor(uuid.New()), uuid.New())
+	assertErr(t, err, 404, "Session not found")
+
+	other := e.put(func(r *models.Record) { r.ProjectID = "other" })
+	_, err = e.svc.Get(context.Background(), userActor(uuid.New()), other.ID)
+	assertErr(t, err, 404, "Session not found")
+	if len(e.perm.checked) != 0 {
+		t.Fatal("permission checked before the lookup refused")
+	}
+}
+
+func TestGetOrphanedSessionNeedsProductAdmin(t *testing.T) {
+	e := newEnv(t)
+	orphan := e.put(func(r *models.Record) { r.AccountID = nil })
+	_, err := e.svc.Get(context.Background(), userActor(uuid.New()), orphan.ID)
+	assertErr(t, err, 403, "Only a project admin can access a session whose account has been deleted")
+
+	e.perm.admin = true
+	if _, err := e.svc.Get(context.Background(), userActor(uuid.New()), orphan.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGetChecksViewSessions(t *testing.T) {
+	e := newEnv(t)
+	s := e.put(nil)
+	if _, err := e.svc.Get(context.Background(), userActor(uuid.New()), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.perm.checked) != 1 || e.perm.checked[0] != service.ActionViewSessions {
+		t.Fatalf("checked %v", e.perm.checked)
+	}
+}
+
+func TestEndOwn(t *testing.T) {
+	e := newEnv(t)
+	s := e.put(nil)
+	owner := userActor(*s.UserID)
+
+	_, err := e.svc.EndOwn(context.Background(), userActor(uuid.New()), s.ID)
+	assertErr(t, err, 404, "Session '"+s.ID.String()+"' not found")
+	e.assertUnchanged(t, s)
+
+	ended, err := e.svc.EndOwn(context.Background(), owner, s.ID)
+	if err != nil || ended.AlreadyEnded {
+		t.Fatalf("end: %v %+v", err, ended)
+	}
+	if got, _ := e.store.Get(s.ID); got.Status != models.StatusEnded {
+		t.Fatalf("status %s", got.Status)
+	}
+	again, err := e.svc.EndOwn(context.Background(), owner, s.ID)
+	if err != nil || !again.AlreadyEnded {
+		t.Fatalf("second end: %v %+v", err, again)
+	}
+}
+
+func TestEndOwnRefusesGatewaySession(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw })
+	_, err := e.svc.EndOwn(context.Background(), userActor(*s.UserID), s.ID)
+	assertErr(t, err, 400, "Session '"+s.ID.String()+"' runs through a gateway, so it ends when you close it in the CLI")
+	e.assertUnchanged(t, s)
+}
+
+func TestEndFromGatewayRequiresItsGateway(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw })
+	_, err := e.svc.EndFromGateway(context.Background(), uuid.New(), s.ID)
+	assertErr(t, err, 404, "Session not found")
+	e.assertUnchanged(t, s)
+
+	ended, err := e.svc.EndFromGateway(context.Background(), gw, s.ID)
+	if err != nil || ended.AlreadyEnded {
+		t.Fatalf("end: %v %+v", err, ended)
+	}
+}
+
+func TestTerminate(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw })
+
+	e.perm.denyWith = errutil.PermissionDenied("terminate-sessions", "pam-resource", []any{})
+	_, err := e.svc.Terminate(context.Background(), userActor(uuid.New()), s.ID)
+	assertErr(t, err, 403, "You are not allowed to terminate-sessions on pam-resource")
+	e.assertUnchanged(t, s)
+	if len(e.rec.terminated)+len(e.rec.cancelled) != 0 {
+		t.Fatal("side effects on refusal")
+	}
+
+	e.perm.denyWith = nil
+	actor := userActor(uuid.New())
+	terminated, err := e.svc.Terminate(context.Background(), actor, s.ID)
+	if err != nil || terminated.Status() != models.StatusTerminated {
+		t.Fatalf("terminate: %v", err)
+	}
+	if len(e.rec.terminated) != 1 || len(e.rec.cancelled) != 1 || e.rec.cancelled[0].ActorEmail != "a@b.c" {
+		t.Fatalf("side effects %+v", e.rec)
+	}
+
+	after, _ := e.store.Get(s.ID)
+	_, err = e.svc.Terminate(context.Background(), actor, s.ID)
+	assertErr(t, err, 400, "Session is not active")
+	e.assertUnchanged(t, after)
+}
+
+func TestCredentialsForGateway(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw; r.Status = models.StatusStarting })
+
+	_, err := e.svc.CredentialsForGateway(context.Background(), uuid.New(), uuid.New(), s.ID)
+	assertErr(t, err, 404, "Session not found")
+	e.assertUnchanged(t, s)
+
+	e.creds.err = errutil.NotImplemented("not yet")
+	_, err = e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID)
+	assertErr(t, err, 501, "not yet")
+	e.assertUnchanged(t, s)
+	e.creds.err = nil
+
+	first, err := e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Started || first.Recording == nil || first.Recording.UploadToken == "" || first.Recording.StorageBackend != models.StoragePostgres {
+		t.Fatalf("first fetch %+v", first.Recording)
+	}
+	if got, _ := e.store.Get(s.ID); got.Status != models.StatusActive || len(got.EncryptedSessionKey) == 0 {
+		t.Fatalf("not activated: %+v", got)
+	}
+
+	again, err := e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Started || again.Recording.UploadToken != "" || again.Recording.SessionKey != first.Recording.SessionKey {
+		t.Fatalf("re-fetch %+v", again.Recording)
+	}
+	if _, err := base64.StdEncoding.DecodeString(again.Recording.SessionKey); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCredentialsRefuseExpiredSession(t *testing.T) {
+	e := newEnv(t)
+	gw := uuid.New()
+	s := e.put(func(r *models.Record) { r.GatewayID = &gw; r.ExpiresAt = e.now.Add(-time.Minute) })
+	if _, err := e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID); err == nil {
+		t.Fatal("expired session served")
+	}
+	e.assertUnchanged(t, s)
+}
