@@ -49,30 +49,38 @@ type MembershipRole struct {
 	Role string `json:"role"`
 }
 
-func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, projectID string) (PermissionView, error) {
+func (s *Service) loadProjectGrants(ctx context.Context, actor *auth.Identity, projectID string) (*models.Project, access.Actor, access.ActorGrants, error) {
 	effective, err := auth.EffectiveActor(ctx, actor, projectID)
 	if err != nil {
-		return PermissionView{}, err
+		return nil, access.Actor{}, access.ActorGrants{}, err
 	}
 	holder := access.Actor{Kind: access.ActorKind(effective.Kind), ID: uuid.MustParse(effective.ID)}
 	p, err := s.deps.Projects.FindProject(ctx, projectID)
 	if err != nil {
-		return PermissionView{}, err
+		return nil, holder, access.ActorGrants{}, err
 	}
 	if p == nil {
-		return PermissionView{}, errutil.NotFound("Project with %s not found", projectID)
+		return nil, holder, access.ActorGrants{}, errutil.NotFound("Project with %s not found", projectID)
 	}
 	grants, err := s.deps.ProjectPermissions.ProjectGrants(ctx, holder, p.OrgID(), projectID)
 	if err != nil {
-		return PermissionView{}, err
+		return nil, holder, access.ActorGrants{}, err
 	}
 	if p.OrgID() != actor.OrgID {
-		return PermissionView{}, errutil.Forbidden("This project does not belong to your selected organization.")
+		return nil, holder, access.ActorGrants{}, errutil.Forbidden("This project does not belong to your selected organization.")
 	}
 	if !grants.HasMembership() {
-		return PermissionView{}, errutil.Forbidden(
+		return nil, holder, access.ActorGrants{}, errutil.Forbidden(
 			"You are not a member of this project with ID %s. Please assign this %s to the project with the appropriate permissions, then try again.",
 			projectID, holder.Kind).WithName("ProjectMembershipNotFound")
+	}
+	return p, holder, grants, nil
+}
+
+func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, projectID string) (PermissionView, error) {
+	p, holder, grants, err := s.loadProjectGrants(ctx, actor, projectID)
+	if err != nil {
+		return PermissionView{}, err
 	}
 	now := time.Now()
 	roleRules, err := projectRules(p.Type(), grants.Active(now))
@@ -90,21 +98,9 @@ func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, pr
 		}
 		roleRules = append(roleRules, overrides...)
 	}
-	username := grants.ActorName()
-	assumed := auth.AssumedPrivilegeFromContext(ctx)
-	if holder.ID != actor.ActorID && assumed != nil {
-		username = assumed.ActorName
-	} else if actor.Actor == auth.ActorTypeUser {
-		username = actor.Username
-	}
-	roleRules, err = casl.Interpolate(roleRules, casl.TemplateIdentity{
-		ID: effective.ID, Username: username, Metadata: grants.AttributeMap(),
-	})
+	roleRules, err = interpolateProjectRules(ctx, actor, holder, grants, roleRules)
 	if err != nil {
 		return PermissionView{}, err
-	}
-	if scopes, ok := actor.DelegatedOAuthScopes(); ok {
-		roleRules = narrowOAuth(roleRules, scopes)
 	}
 	packed, err := casl.PackRules(roleRules)
 	if err != nil {
@@ -114,13 +110,31 @@ func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, pr
 	if err := json.Unmarshal(packed, &view.Permissions); err != nil {
 		return PermissionView{}, err
 	}
-	if assumed != nil && assumed.RequesterID == actor.ActorID && assumed.ProjectID == projectID {
+	if assumed := auth.AssumedPrivilegeFromContext(ctx); assumed != nil && assumed.RequesterID == actor.ActorID && assumed.ProjectID == projectID {
 		view.Assumed, err = s.deps.AssumedActors.AssumedActor(ctx, assumed)
 		if err != nil {
 			return PermissionView{}, err
 		}
 	}
 	return view, nil
+}
+
+func interpolateProjectRules(ctx context.Context, actor *auth.Identity, holder access.Actor, grants access.ActorGrants, entries []casl.Rule) ([]casl.Rule, error) {
+	username := grants.ActorName()
+	assumed := auth.AssumedPrivilegeFromContext(ctx)
+	if holder.ID != actor.ActorID && assumed != nil {
+		username = assumed.ActorName
+	} else if actor.Actor == auth.ActorTypeUser {
+		username = actor.Username
+	}
+	entries, err := casl.Interpolate(entries, casl.TemplateIdentity{ID: holder.ID.String(), Username: username, Metadata: grants.AttributeMap()})
+	if err != nil {
+		return nil, err
+	}
+	if scopes, ok := actor.DelegatedOAuthScopes(); ok {
+		entries = narrowOAuth(entries, scopes)
+	}
+	return entries, nil
 }
 
 func membershipsView(grants access.ActorGrants, now time.Time) []MembershipView {

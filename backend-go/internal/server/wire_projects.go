@@ -68,6 +68,10 @@ func init() {
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
 				AssumedActors:      projectPermissionView{w},
+				RoleRoutes: &pmservice.RoleRouteDeps{
+					ResolveRoles: func() pmservice.CustomRoleAccess { return Resolve[*accessservice.Roles](w, RolesServiceName) },
+					Projects:     projectRoleProjects{projects, pgtx.PoolConn(w.Infra.DB)}, Plan: projectWritePlan{w},
+				},
 				Writes: &pmservice.WriteDeps{
 					Updates: projects, Deletion: projects, Projects: projects,
 					Permission: projectWritePermission{w}, Plan: projectWritePlan{w},
@@ -87,7 +91,16 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/projects", handler.Register)
+			w.Router.Route("/api/v1/projects", func(r *route.Router) {
+				handler.Register(r)
+				handler.RegisterProjectRoles(r, projectTelemetry{w})
+			})
+			w.Router.Route("/api/v1/workspace", func(r *route.Router) {
+				handler.RegisterWorkspaceRolesV1(r, projectTelemetry{w})
+			})
+			w.Router.Route("/api/v2/workspace", func(r *route.Router) {
+				handler.RegisterWorkspaceRolesV2(r, projectTelemetry{w})
+			})
 			w.Router.Route("/api/v1/organization-admin", func(r *route.Router) {
 				handler.RegisterOrgAdmin(r, projectAdminNotifier{w})
 			})
@@ -96,6 +109,24 @@ func init() {
 }
 
 type projectListingRoles struct{ w *Wiring }
+
+type projectRoleProjects struct {
+	*projectsservice.Service
+	conn pgtx.Conn
+}
+
+func (p projectRoleProjects) DefaultRoleOnPrimary(ctx context.Context, id string) (string, error) {
+	var role string
+	err := p.conn.Reader(pgtx.Primary).QueryRow(ctx,
+		`SELECT "defaultMembershipRole" FROM projects WHERE id = $1 AND "deleteAfter" IS NULL`, id).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Find project by ID").WithErr(err)
+	}
+	return role, nil
+}
 
 type projectAdminStores struct {
 	conn        pgtx.Conn
@@ -404,6 +435,13 @@ func (k projectCreationKMS) ValidateProjectKey(ctx context.Context, tx *pgtx.Tx,
 
 type projectTelemetry struct{ w *Wiring }
 
+func (t projectTelemetry) RecordRoleChange(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, props map[string]any) {
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: event, DistinctID: telemetryservice.DistinctID(actor),
+		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: props,
+	})
+}
+
 func (t projectTelemetry) ProjectCreated(ctx context.Context, actor *auth.Identity, project *projectmodels.Project) {
 	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
 		Name: telemetrymodels.EventProjectCreated, DistinctID: telemetryservice.DistinctID(actor),
@@ -416,6 +454,10 @@ type projectWritePlan struct{ w *Wiring }
 
 func (p projectWritePlan) Plan(ctx context.Context, orgID uuid.UUID) *license.Plan {
 	return Resolve[*licenseservice.Service](p.w, licenseServiceName).GetPlan(ctx, orgID.String())
+}
+
+func (p projectWritePlan) ResourceLimits(ctx context.Context, orgID uuid.UUID) license.ResourceLimits {
+	return Resolve[*licenseservice.Service](p.w, licenseServiceName).GetResourceLimits(ctx, orgID.String())
 }
 
 // TODO(port): projects; use the product-specific Projects Core permission resolver.

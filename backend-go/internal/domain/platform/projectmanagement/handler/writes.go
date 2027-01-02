@@ -98,7 +98,8 @@ func (h *Handler) registerWrites(r *route.Router) {
 var projectSlug = regexp.MustCompile(`^[a-z0-9]+(?:[_-][a-z0-9]+)*$`)
 var createSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-func validateSlug(field *string, minLen, maxLen int, key, label string) error {
+func validateSlug(field *string, minLen int, key, label string) error {
+	const maxLen = 64
 	if field == nil {
 		return nil
 	}
@@ -139,10 +140,10 @@ func validateCreateProject(_ context.Context, req *createProjectReq) error {
 	if err := trimField(b.Description, 1024, "projectDescription", "Description must be 1024 or fewer characters"); err != nil {
 		return err
 	}
-	if err := validateSlug(b.Slug, 5, 64, "slug", "Slug"); err != nil {
+	if err := validateSlug(b.Slug, 5, "slug", "Slug"); err != nil {
 		return err
 	}
-	if err := validateSlug(b.Template, 1, 64, "template", "Template Name"); err != nil {
+	if err := validateSlug(b.Template, 1, "template", "Template Name"); err != nil {
 		return err
 	}
 	if b.Type != nil {
@@ -169,7 +170,7 @@ func validateUpdateProject(_ context.Context, req *updateProjectReq) error {
 	if b.Slug != nil && !projectSlug.MatchString(*b.Slug) {
 		return errutil.Invalid("Project slug can only contain lowercase letters and numbers, with optional single hyphens (-) or underscores (_) between words. Cannot start or end with a hyphen or underscore.", "slug")
 	}
-	return validateSlug(b.DefaultMembershipRoleSlug, 1, 64, "defaultMembershipRoleSlug", "Default role slug")
+	return validateSlug(b.DefaultMembershipRoleSlug, 1, "defaultMembershipRoleSlug", "Default role slug")
 }
 
 func (h *Handler) record(ctx context.Context, actor *auth.Identity, id string, kind auditlog.EventType, metadata any) {
