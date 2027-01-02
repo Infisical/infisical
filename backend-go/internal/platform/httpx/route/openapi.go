@@ -56,7 +56,14 @@ func (s *Spec) Document() map[string]any {
 			item = obj{}
 			paths[op.path] = item
 		}
-		o := obj{"responses": obj{statusKey(op.status): responseFor(op)}}
+		responses := obj{}
+		if documentsDefaultErrors(op.path) {
+			for status, withDetails := range defaultErrorStatuses {
+				responses[statusKey(status)] = defaultErrorResponse(status, withDetails)
+			}
+		}
+		responses[statusKey(op.status)] = responseFor(op)
+		o := obj{"responses": responses}
 		if op.id != "" {
 			o["operationId"] = op.id
 		}
@@ -97,6 +104,41 @@ func (s *Spec) Document() map[string]any {
 			"bearerAuth": obj{"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "An access token in Infisical"},
 		}},
 	}
+}
+
+// defaultErrorStatuses are the error responses every route documents
+// (DefaultResponseErrorsSchema in the TS backend); the value says whether the
+// body carries the optional details field.
+var defaultErrorStatuses = map[int]bool{400: true, 401: false, 403: true, 404: false, 422: false, 500: false}
+
+// documentsDefaultErrors excludes the routes whose error bodies follow another
+// protocol's shape (SCIM, ACME, OAuth), as response-schema-hooks.ts does.
+func documentsDefaultErrors(path string) bool {
+	return !strings.HasPrefix(path, "/api/v1/scim/Users") && !strings.HasPrefix(path, "/api/v1/scim/Groups") &&
+		!strings.HasPrefix(path, "/api/v1/cert-manager/acme/") && path != "/api/v1/oauth/token"
+}
+
+func defaultErrorResponse(status int, withDetails bool) obj {
+	props := obj{
+		"reqId":      obj{"type": "string"},
+		"statusCode": obj{"type": "number", "enum": []int{status}},
+		"message":    obj{"type": "string"},
+		"error":      obj{"type": "string"},
+	}
+	if status == http.StatusUnprocessableEntity {
+		props["message"] = obj{}
+	}
+	if withDetails {
+		props["details"] = obj{}
+	}
+	schema := obj{
+		"type": "object", "properties": props, "additionalProperties": false,
+		"required": []string{"reqId", "statusCode", "message", "error"},
+	}
+	if status == http.StatusUnprocessableEntity {
+		schema["required"] = []string{"reqId", "statusCode", "error"}
+	}
+	return obj{"description": "Default Response", "content": obj{"application/json": obj{"schema": schema}}}
 }
 
 func statusKey(status int) string {

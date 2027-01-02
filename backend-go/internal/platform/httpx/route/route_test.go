@@ -182,6 +182,31 @@ func TestRegister_FormBody(t *testing.T) {
 	}
 }
 
+func TestSpec_DocumentsDefaultErrorResponses(t *testing.T) {
+	r, _ := newRouter(t)
+	raw, _ := json.Marshal(r.Spec().Document())
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Paths) == 0 {
+		t.Fatal("no paths documented")
+	}
+	for path, item := range doc.Paths {
+		for method, op := range item {
+			for _, status := range []string{"400", "401", "403", "404", "422", "500"} {
+				if _, ok := op.Responses[status]; !ok {
+					t.Errorf("%s %s does not document %s", method, path, status)
+				}
+			}
+		}
+	}
+}
+
 func TestSpec_Document(t *testing.T) {
 	r, _ := newRouter(t)
 	doc, _ := json.Marshal(r.Spec().Document())
