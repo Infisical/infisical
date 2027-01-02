@@ -39,16 +39,17 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			conn := pgtx.PoolConn(w.Infra.DB)
 			deps := &pamsessionservice.Deps{
-				Store:       pamsessionstore.NewPostgres(conn),
-				Projects:    pamSessionProjects{orgPamProjects{db: w.Infra.DB}},
-				Permission:  pamSessionPermission{permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn},
-				Accounts:    pamSessionAccounts{conn: conn},
-				Credentials: pamSessionCredentials{},
-				Keys:        pamRecordingKeys{kms: w.Services.Platform.KMS},
-				Events:      pamSessionEvents{w: w},
-				Gateways:    pamSessionGateways{w: w},
-				Users:       pamSessionUsers{conn: conn},
-				Audit:       w.Services.Platform.AuditLog,
+				Store:            pamsessionstore.NewPostgres(conn),
+				Projects:         pamSessionProjects{orgPamProjects{db: w.Infra.DB}},
+				Permission:       pamSessionPermission{permission: w.Services.Platform.Permission, grants: accessstore.NewGrantsPostgres(conn), conn: conn},
+				Accounts:         pamSessionAccounts{conn: conn},
+				AccountSecrets:   pamAccountSecrets{conn: conn, keys: pamRecordingKeys{kms: w.Services.Platform.KMS}},
+				GatewayDirectory: pamGatewayDirectory{conn: conn},
+				Keys:             pamRecordingKeys{kms: w.Services.Platform.KMS},
+				Events:           pamSessionEvents{w: w},
+				Gateways:         pamSessionGateways{w: w},
+				Users:            pamSessionUsers{conn: conn},
+				Audit:            w.Services.Platform.AuditLog,
 
 				Chunks:           pamsessionstore.NewChunkPostgres(conn),
 				RecordingConfigs: pamRecordingConfigs{conn: conn},
@@ -311,10 +312,132 @@ func (a pamSessionActivityExports) QueueChunkExport(ctx context.Context, orgID, 
 
 // TODO(port): pam-accounts. Decrypting account credentials, gateway connection details, policy rules
 // and cloud credential minting belong to the accounts unit.
-type pamSessionCredentials struct{}
+// TODO(port): pam-accounts. Replace with its account detail reader once that unit is on the base branch.
+type pamAccountSecrets struct {
+	conn pgtx.Conn
+	keys pamRecordingKeys
+}
 
-func (pamSessionCredentials) Resolve(context.Context, pamsessionservice.CredentialsInput) (*pamsessionservice.ResolvedCredentials, error) {
-	return nil, errutil.NotImplemented("Resolving PAM session credentials for a gateway is not available yet")
+const pamAccountDetailSelect = `
+	SELECT a.id, a.name, a."projectId", a."folderId", f.name, t.type,
+		COALESCE(a."gatewayId", t."gatewayId"), COALESCE(a."gatewayPoolId", t."gatewayPoolId"),
+		t.policies, t.settings, a."encryptedConnectionDetails", a."encryptedCredentials", a."encryptedInternalMetadata"
+	FROM pam_accounts a
+	JOIN pam_account_templates t ON t.id = a."templateId"
+	LEFT JOIN pam_folders f ON f.id = a."folderId"`
+
+func (a pamAccountSecrets) FindByID(ctx context.Context, accountID uuid.UUID) (*pamsessionservice.Account, error) {
+	return a.find(ctx, pamAccountDetailSelect+` WHERE a.id = $1`, accountID)
+}
+
+func (a pamAccountSecrets) FindByPath(ctx context.Context, projectID, folderName, accountName string) (*pamsessionservice.Account, bool, error) {
+	var folderID uuid.UUID
+	err := a.conn.Reader(pgtx.Replica).QueryRow(ctx,
+		`SELECT id FROM pam_folders WHERE "projectId" = $1 AND name = $2 LIMIT 1`, projectID, folderName).Scan(&folderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, errutil.DatabaseErr("Failed to load PAM folder").WithErrf("pamAccountSecrets.FindByPath(project=%s): %w", projectID, err)
+	}
+	account, err := a.find(ctx, pamAccountDetailSelect+` WHERE a."folderId" = $1 AND a.name = $2 LIMIT 1`, folderID, accountName)
+	return account, true, err
+}
+
+func (a pamAccountSecrets) find(ctx context.Context, query string, args ...any) (*pamsessionservice.Account, error) {
+	var (
+		account                           pamsessionservice.Account
+		projectID                         *string
+		policies, settings                []byte
+		connection, credentials, internal []byte
+	)
+	err := a.conn.Reader(pgtx.Replica).QueryRow(ctx, query, args...).Scan(
+		&account.ID, &account.Name, &projectID, &account.FolderID, &account.FolderName, &account.AccountType,
+		&account.GatewayID, &account.GatewayPoolID, &policies, &settings, &connection, &credentials, &internal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to load PAM account").WithErrf("pamAccountSecrets.find: %w", err)
+	}
+	if projectID != nil {
+		account.ProjectID = *projectID
+	}
+	if account.TemplatePolicies, err = jsonObject(policies); err != nil {
+		return nil, errutil.InternalServer("Failed to read account template").WithErrf("pamAccountSecrets.find(account=%s): %w", account.ID, err)
+	}
+	if account.TemplateSettings, err = jsonObject(settings); err != nil {
+		return nil, errutil.InternalServer("Failed to read account template").WithErrf("pamAccountSecrets.find(account=%s): %w", account.ID, err)
+	}
+	if account.ConnectionDetails, err = a.decrypt(ctx, account.ProjectID, connection); err != nil {
+		return nil, err
+	}
+	if account.Credentials, err = a.decrypt(ctx, account.ProjectID, credentials); err != nil {
+		return nil, err
+	}
+	if len(internal) > 0 {
+		if account.InternalMetadata, err = a.decrypt(ctx, account.ProjectID, internal); err != nil {
+			return nil, err
+		}
+	}
+	return &account, nil
+}
+
+func (a pamAccountSecrets) decrypt(ctx context.Context, projectID string, blob []byte) (map[string]any, error) {
+	plaintext, err := a.keys.Decrypt(ctx, projectID, blob)
+	if err != nil {
+		return nil, err
+	}
+	out, err := jsonObject(plaintext)
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to read account details").WithErrf("pamAccountSecrets.decrypt(project=%s): %w", projectID, err)
+	}
+	return out, nil
+}
+
+// jsonObject decodes a JSON object, treating an absent or null value as empty.
+func jsonObject(raw []byte) (map[string]any, error) {
+	out := map[string]any{}
+	if len(raw) == 0 {
+		return out, nil
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out, nil
+}
+
+// TODO(port): gateway. Replace with the gateway read service's lookup.
+type pamGatewayDirectory struct{ conn pgtx.Conn }
+
+func (g pamGatewayDirectory) FindGateway(ctx context.Context, gatewayID uuid.UUID) (*pamsessionservice.GatewayStatus, error) {
+	var (
+		status                     pamsessionservice.GatewayStatus
+		relayID                    *uuid.UUID
+		directAddress              *string
+		heartbeat, directHeartbeat *time.Time
+		capabilities               []byte
+	)
+	err := g.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT name, "relayId", "directAddress", heartbeat, "directHeartbeat", capabilities
+		FROM gateways_v2 WHERE id = $1`, gatewayID).Scan(&status.Name, &relayID, &directAddress, &heartbeat, &directHeartbeat, &capabilities)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to load gateway").WithErrf("pamGatewayDirectory.FindGateway(gateway=%s): %w", gatewayID, err)
+	}
+	hasCapabilities := len(capabilities) > 0 && string(capabilities) != "null"
+	status.NeverConnected = relayID == nil && directAddress == nil && heartbeat == nil && directHeartbeat == nil && !hasCapabilities
+	if hasCapabilities {
+		if err := json.Unmarshal(capabilities, &status.Capabilities); err != nil {
+			status.Capabilities = nil
+		}
+	}
+	return &status, nil
 }
 
 type pamRecordingKeys struct{ kms *kms.Service }

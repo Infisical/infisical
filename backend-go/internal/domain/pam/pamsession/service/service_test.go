@@ -50,13 +50,41 @@ func (noFolder) FindFolder(context.Context, uuid.UUID) (*uuid.UUID, bool, error)
 	return nil, true, nil
 }
 
-type fakeCredentials struct{ err error }
+// fakeAccounts serves account for every id unless missing is set.
+type fakeAccounts struct {
+	account *service.Account
+	missing bool
+}
 
-func (c fakeCredentials) Resolve(context.Context, service.CredentialsInput) (*service.ResolvedCredentials, error) {
-	if c.err != nil {
-		return nil, c.err
+func (a *fakeAccounts) FindByID(_ context.Context, id uuid.UUID) (*service.Account, error) {
+	if a.missing {
+		return nil, nil
 	}
-	return &service.ResolvedCredentials{Credentials: map[string]any{"username": "u"}, StorageBackend: models.StoragePostgres}, nil
+	account := *a.account
+	account.ID = id
+	return &account, nil
+}
+
+func (a *fakeAccounts) FindByPath(context.Context, string, string, string) (*service.Account, bool, error) {
+	if a.missing {
+		return nil, true, nil
+	}
+	account := *a.account
+	return &account, true, nil
+}
+
+func postgresAccount() *service.Account {
+	return &service.Account{
+		Name: "db", ProjectID: projectID, AccountType: "postgres",
+		ConnectionDetails: map[string]any{"host": "db.internal", "port": float64(5432), "database": "app"},
+		Credentials:       map[string]any{"username": "u", "password": "p"},
+	}
+}
+
+type fakeGateways map[uuid.UUID]*service.GatewayStatus
+
+func (g fakeGateways) FindGateway(_ context.Context, id uuid.UUID) (*service.GatewayStatus, error) {
+	return g[id], nil
 }
 
 type plainKeys struct{}
@@ -82,28 +110,31 @@ func (r *recorder) CancelSession(_ context.Context, in service.CancelInput) {
 func (r *recorder) Email(context.Context, uuid.UUID) (string, error) { return "a@b.c", nil }
 
 type env struct {
-	store  *pamsessiontest.FakeStore
-	perm   *fakePermission
-	rec    *recorder
-	creds  *fakeCredentials
-	chunks *pamsessiontest.FakeChunkStore
-	audit  *auditRecorder
-	counts *keystore.MemoryKeyStore
-	deps   *service.Deps
-	svc    *service.Service
-	now    time.Time
+	store    *pamsessiontest.FakeStore
+	perm     *fakePermission
+	rec      *recorder
+	accounts *fakeAccounts
+	gateways fakeGateways
+	chunks   *pamsessiontest.FakeChunkStore
+	audit    *auditRecorder
+	counts   *keystore.MemoryKeyStore
+	deps     *service.Deps
+	svc      *service.Service
+	now      time.Time
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{store: pamsessiontest.NewFakeStore(), perm: &fakePermission{}, rec: &recorder{}, creds: &fakeCredentials{},
+	e := &env{store: pamsessiontest.NewFakeStore(), perm: &fakePermission{}, rec: &recorder{},
+		accounts: &fakeAccounts{account: postgresAccount()}, gateways: fakeGateways{},
 		now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
 	e.store.AddProject(projectID, uuid.New())
 	e.chunks = pamsessiontest.NewFakeChunkStore(e.store)
 	e.audit = &auditRecorder{}
 	e.counts = keystore.NewMemoryKeyStore()
 	e.deps = &service.Deps{
-		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{}, Credentials: e.creds,
+		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{},
+		AccountSecrets: e.accounts, GatewayDirectory: e.gateways,
 		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Audit: e.audit,
 		Chunks: e.chunks, RecordingConfigs: postgresRecordings{}, Counter: e.counts, Now: func() time.Time { return e.now },
 	}
@@ -268,11 +299,11 @@ func TestCredentialsForGateway(t *testing.T) {
 	assertErr(t, err, 404, "Session not found")
 	e.assertUnchanged(t, s)
 
-	e.creds.err = errutil.NotImplemented("not yet")
+	e.accounts.missing = true
 	_, err = e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID)
-	assertErr(t, err, 501, "not yet")
+	assertErr(t, err, 404, "Account not found")
 	e.assertUnchanged(t, s)
-	e.creds.err = nil
+	e.accounts.missing = false
 
 	first, err := e.svc.CredentialsForGateway(context.Background(), gw, uuid.New(), s.ID)
 	if err != nil {

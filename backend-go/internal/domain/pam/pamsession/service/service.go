@@ -45,27 +45,6 @@ type Accounts interface {
 	FindFolder(ctx context.Context, accountID uuid.UUID) (folderID *uuid.UUID, found bool, err error)
 }
 
-// GatewayCredentials resolves the connection details and credentials a gateway needs to open a
-// session against its account. It returns NotFound "Account not found" for a deleted account.
-type GatewayCredentials interface {
-	Resolve(ctx context.Context, in CredentialsInput) (*ResolvedCredentials, error)
-}
-
-type CredentialsInput struct {
-	Session   *models.Session
-	AccountID uuid.UUID
-	GatewayID uuid.UUID
-	OrgID     uuid.UUID
-}
-
-// ResolvedCredentials is what the account side hands back: the merged connection details and
-// credentials, the policy rules the gateway enforces, and where the account records sessions.
-type ResolvedCredentials struct {
-	Credentials    map[string]any
-	PolicyRules    any
-	StorageBackend models.StorageBackend
-}
-
 // RecordingKeys wraps and unwraps a session recording key with the project's data key.
 type RecordingKeys interface {
 	Encrypt(ctx context.Context, projectID string, plaintext []byte) ([]byte, error)
@@ -96,16 +75,17 @@ type Users interface {
 }
 
 type Deps struct {
-	Store       store.Store
-	Projects    Projects
-	Permission  Permission
-	Accounts    Accounts
-	Credentials GatewayCredentials
-	Keys        RecordingKeys
-	Events      Events
-	Gateways    Gateways
-	Users       Users
-	Audit       Auditor
+	Store            store.Store
+	Projects         Projects
+	Permission       Permission
+	Accounts         Accounts
+	AccountSecrets   AccountSecrets
+	GatewayDirectory GatewayDirectory
+	Keys             RecordingKeys
+	Events           Events
+	Gateways         Gateways
+	Users            Users
+	Audit            Auditor
 
 	Chunks           store.ChunkStore
 	RecordingConfigs RecordingConfigs

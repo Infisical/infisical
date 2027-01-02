@@ -42,7 +42,18 @@ func (s *Service) CredentialsForGateway(ctx context.Context, gatewayID, orgID, i
 	if accountID == nil {
 		return nil, errutil.BadRequest("Session has no linked account")
 	}
-	resolved, err := s.deps.Credentials.Resolve(ctx, CredentialsInput{Session: session, AccountID: *accountID, GatewayID: gatewayID, OrgID: orgID})
+	account, err := s.deps.AccountSecrets.FindByID(ctx, *accountID)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil {
+		return nil, errutil.NotFound("Account not found")
+	}
+	// Before activating the session or claiming recording secrets, so a refused fetch leaves nothing behind.
+	if err := s.assertGatewayCanServe(ctx, gatewayID, account); err != nil {
+		return nil, err
+	}
+	credentials, err := s.gatewayCredentials(session, account, s.deps.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -51,13 +62,14 @@ func (s *Service) CredentialsForGateway(ctx context.Context, gatewayID, orgID, i
 			return nil, err
 		}
 	}
-	recording, started, err := s.claimRecording(ctx, session, resolved.StorageBackend)
+	recording, started, err := s.claimRecording(ctx, session, models.RecordingBackendFromSettings(account.TemplateSettings))
 	if err != nil {
 		return nil, err
 	}
 	return &GatewayFetch{
-		Session: session, Credentials: resolved.Credentials, PolicyRules: resolved.PolicyRules,
-		Recording: recording, Started: started,
+		Session: session, Credentials: credentials,
+		PolicyRules: models.SessionPolicyRules(account.AccountType, account.TemplatePolicies, account.TemplateSettings),
+		Recording:   recording, Started: started,
 	}, nil
 }
 

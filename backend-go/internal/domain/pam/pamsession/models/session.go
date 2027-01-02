@@ -95,6 +95,7 @@ func (s *Session) ProjectID() string       { return s.rec.ProjectID }
 func (s *Session) AccountID() *uuid.UUID   { return s.rec.AccountID }
 func (s *Session) AccountType() string     { return s.rec.AccountType }
 func (s *Session) GatewayID() *uuid.UUID   { return s.rec.GatewayID }
+func (s *Session) SelectedHost() *string   { return s.rec.SelectedHost }
 func (s *Session) Status() Status          { return s.rec.Status }
 func (s *Session) ExpiresAt() time.Time    { return s.rec.ExpiresAt }
 func (s *Session) EncryptedKey() []byte    { return s.rec.EncryptedSessionKey }
