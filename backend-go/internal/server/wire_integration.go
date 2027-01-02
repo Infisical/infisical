@@ -53,6 +53,16 @@ type integrationPermission struct {
 }
 
 func (p integrationPermission) SecretsAbility(ctx context.Context, actor *auth.Identity, projectID string) (integrationservice.Ability, error) {
+	rules, err := p.secretsRules(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return integrationAbility{rules}, nil
+}
+
+// secretsRules is secretsPermissionService.getSecretsPermission: the actor's Secret Manager
+// permission in the project.
+func (p integrationPermission) secretsRules(ctx context.Context, actor *auth.Identity, projectID string) (*casl.Ability, error) {
 	result, err := p.w.Services.Platform.Permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
 		Actor: actor.Actor, ActorID: actor.ActorID, ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
 		ProjectID: projectID, ActionProjectType: permission.ActionProjectTypeSecretManager,
@@ -84,7 +94,7 @@ func (p integrationPermission) SecretsAbility(ctx context.Context, actor *auth.I
 			return nil, errutil.NotImplemented("Integration permissions with folder grants require Secrets")
 		}
 	}
-	return integrationAbility{result.Permission.Rules}, nil
+	return result.Permission.Rules, nil
 }
 
 type integrationAbility struct{ rules *casl.Ability }

@@ -1,4 +1,4 @@
-// Package handler declares the /api/v1/insights routes (secret insights and secrets audit reports).
+// Package handler declares the /api/v1/insights dashboard routes; audit reports are in auditreport.
 package handler
 
 import (
@@ -34,9 +34,6 @@ var pending = []pendingRoute{
 	{http.MethodGet, "/secrets/access-volume", "getSecretsAccessVolume", route.ReadLimit, userAuth},
 	{http.MethodGet, "/secrets/usage/auth-methods", "getSecretsUsageAuthMethods", route.ReadLimit, userAuth},
 	{http.MethodGet, "/secrets/usage/static-secrets", "getStaticSecretsUsage", route.ReadLimit, userAuth},
-	{http.MethodPost, "/secrets/reports", "createOrgSecretsAuditReport", route.WriteLimit, userAuth},
-	{http.MethodGet, "/secrets/reports", "listOrgSecretsAuditReports", route.ReadLimit, userAuth},
-	{http.MethodDelete, "/secrets/reports/{reportId}", "deleteOrgSecretsAuditReport", route.WriteLimit, userAuth},
 	{http.MethodGet, "/{projectId}/secrets/calendar", "getInsightsCalendar", route.ReadLimit, userAuth},
 	{http.MethodGet, "/{projectId}/secrets/access-volume", "getInsightsAccessVolume", route.ReadLimit, userAuth},
 	{http.MethodGet, "/{projectId}/secrets/unused-access", "getInsightsUnusedAccess", route.ReadLimit, userAuth},
@@ -48,10 +45,6 @@ var pending = []pendingRoute{
 	{http.MethodGet, "/{projectId}/secrets/secrets-duplication", "getInsightsSecretsDuplication", route.ReadLimit, userAuth},
 	{http.MethodGet, "/{projectId}/secrets/summary", "getInsightsSummary", route.ReadLimit, userAuth},
 	{http.MethodGet, "/{projectId}/secrets/counts", "getInsightsCounts", route.ReadLimit, userAuth},
-	{http.MethodPost, "/{projectId}/secrets/reports", "createProjectSecretsAuditReport", route.WriteLimit, userAuth},
-	{http.MethodGet, "/{projectId}/secrets/reports", "listProjectSecretsAuditReports", route.ReadLimit, userAuth},
-	{http.MethodGet, "/{projectId}/secrets/reports/{reportId}", "getProjectSecretsAuditReport", route.ReadLimit, userAuth},
-	{http.MethodDelete, "/{projectId}/secrets/reports/{reportId}", "deleteProjectSecretsAuditReport", route.WriteLimit, userAuth},
 }
 
 func Register(r *route.Router) {
