@@ -40,9 +40,16 @@ type Folders interface {
 	FindFolder(ctx context.Context, projectID, environment, secretPath string) (*Folder, error)
 }
 
-// Tags resolves tag IDs of a project to their slugs; IDs of other projects are left out.
+// Tag is a project tag attached to a secret.
+type Tag struct {
+	ID    uuid.UUID
+	Slug  string
+	Color *string
+}
+
+// Tags loads tags of a project by ID; IDs of other projects are left out.
 type Tags interface {
-	SlugsByID(ctx context.Context, projectID string, ids []uuid.UUID) (map[uuid.UUID]string, error)
+	ByID(ctx context.Context, projectID string, ids []uuid.UUID) ([]Tag, error)
 }
 
 // Approvals reports whether a secret change policy guards the path for this actor.
@@ -98,7 +105,7 @@ type Created struct {
 	Comment     string
 	Environment string
 	SecretPath  string
-	Tags        map[uuid.UUID]string
+	Tags        []Tag
 }
 
 func forbidden(action string) error {
@@ -169,7 +176,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 	if in.Type == models.TypePersonal && shared == nil {
 		return nil, errutil.BadRequest("Failed to create personal secret override for no corresponding shared secret")
 	}
-	tags, err := w.Tags.SlugsByID(ctx, in.ProjectID, in.TagIDs)
+	tags, err := w.Tags.ByID(ctx, in.ProjectID, in.TagIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -252,12 +259,12 @@ func (s *Service) encryptNew(ctx context.Context, actor *auth.Identity, in *Crea
 	})
 }
 
-func slugList(tags map[uuid.UUID]string) []string {
+func slugList(tags []Tag) []string {
 	out := make([]string, 0, len(tags))
-	for _, slug := range tags {
-		out = append(out, slug)
+	for _, tag := range tags {
+		out = append(out, tag.Slug)
 	}
 	return out
 }
 
-func joinSlugs(tags map[uuid.UUID]string) string { return strings.Join(slugList(tags), ",") }
+func joinSlugs(tags []Tag) string { return strings.Join(slugList(tags), ",") }

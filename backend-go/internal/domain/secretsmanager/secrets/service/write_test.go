@@ -57,11 +57,11 @@ func (f fakeFolders) FindFolder(_ context.Context, _, env, path string) (*servic
 
 type fakeTags map[uuid.UUID]string
 
-func (t fakeTags) SlugsByID(_ context.Context, _ string, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	out := map[uuid.UUID]string{}
+func (t fakeTags) ByID(_ context.Context, _ string, ids []uuid.UUID) ([]service.Tag, error) {
+	var out []service.Tag
 	for _, id := range ids {
 		if slug, ok := t[id]; ok {
-			out[id] = slug
+			out = append(out, service.Tag{ID: id, Slug: slug})
 		}
 	}
 	return out, nil
@@ -139,7 +139,7 @@ func TestCreate_SharedSecret(t *testing.T) {
 	assert.Equal(t, "enc:note", string(rec.EncryptedComment))
 	assert.Equal(t, "p:v", *rec.ValueBlindIndex)
 	assert.Equal(t, "o:v", *rec.OrgValueBlindIndex)
-	assert.Equal(t, map[uuid.UUID]string{h.tagID: "prod"}, created.Tags)
+	assert.Equal(t, []service.Tag{{ID: h.tagID, Slug: "prod"}}, created.Tags)
 	require.Len(t, h.effects.changes, 1)
 	assert.True(t, h.effects.changes[0].Shared)
 	assert.NotNil(t, h.find(t, "DB_URL", models.TypeShared, nil))

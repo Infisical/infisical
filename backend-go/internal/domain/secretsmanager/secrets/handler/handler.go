@@ -19,6 +19,7 @@ import (
 type Secrets interface {
 	List(ctx context.Context, actor *auth.Identity, in *service.ListInput) (*service.ListSecretsResult, error)
 	GetByName(ctx context.Context, actor *auth.Identity, in *service.GetInput) (*service.ProcessedSecret, error)
+	Create(ctx context.Context, actor *auth.Identity, in *service.CreateInput) (*service.Created, error)
 }
 
 // Projects resolves the deprecated workspaceId/workspaceSlug query of the v3 routes.
@@ -58,6 +59,7 @@ func (h *Handler) RegisterV4(r *route.Router) {
 		Method: http.MethodGet, Path: "/{secretName}", OperationID: "getSecretByNameV4", Tags: []string{"Secrets"},
 		Summary: "Get secret by name", RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.getV4,
 	})
+	h.registerCreateV4(r)
 	h.registerUnportedV4(r)
 }
 
@@ -71,6 +73,7 @@ func (h *Handler) RegisterV3(r *route.Router) {
 		Method: http.MethodGet, Path: "/raw/{secretName}", Tags: []string{"Secrets"},
 		RateLimit: route.SecretsLimit, Auth: legacyModes, Handler: h.getV3,
 	})
+	h.registerCreateV3(r)
 	h.registerUnportedV3(r)
 }
 

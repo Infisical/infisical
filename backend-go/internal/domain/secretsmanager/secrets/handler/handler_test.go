@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secrets/handler"
+	"github.com/infisical/api/internal/domain/secretsmanager/secrets/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
@@ -27,10 +29,27 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
-	listIn *service.ListInput
-	getIn  *service.GetInput
-	err    error
-	secret *service.ProcessedSecret
+	listIn   *service.ListInput
+	getIn    *service.GetInput
+	err      error
+	secret   *service.ProcessedSecret
+	createIn *service.CreateInput
+}
+
+func (f *fakeSecrets) Create(_ context.Context, _ *auth.Identity, in *service.CreateInput) (*service.Created, error) {
+	f.createIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	at := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+	return &service.Created{
+		Secret: models.Record{
+			ID: uuid.MustParse("22222222-2222-2222-2222-222222222222"), Version: 1, Type: in.Type, Key: strings.TrimSpace(in.SecretName),
+			CreatedAt: at, UpdatedAt: at,
+		},
+		Value: in.SecretValue, Comment: in.SecretComment, Environment: in.Environment, SecretPath: in.SecretPath,
+		Tags: []service.Tag{{ID: uuid.New(), Slug: "prod"}},
+	}, nil
 }
 
 func (f *fakeSecrets) List(_ context.Context, _ *auth.Identity, in *service.ListInput) (*service.ListSecretsResult, error) {
@@ -111,8 +130,15 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) get(t *testing.T, method, path string) (int, map[string]any) {
 	t.Helper()
+	return h.send(t, method, path, "")
+}
+
+func (h *harness) send(t *testing.T, method, path, body string) (int, map[string]any) {
+	t.Helper()
 	rec := httptest.NewRecorder()
-	h.mux.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	h.mux.ServeHTTP(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
@@ -203,7 +229,7 @@ func TestGet_ServiceErrorIsNotAudited(t *testing.T) {
 func TestUnportedRoutesAnswer501(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v4/secrets/DB_URL"},
+		{http.MethodPatch, "/api/v4/secrets/DB_URL"},
 		{http.MethodPatch, "/api/v4/secrets/batch"},
 		{http.MethodGet, "/api/v4/secrets/id/abc"},
 		{http.MethodPost, "/api/v3/secrets/batch/raw"},
@@ -211,5 +237,51 @@ func TestUnportedRoutesAnswer501(t *testing.T) {
 		status, out := h.get(t, tc.method, tc.path)
 		assert.Equal(t, http.StatusNotImplemented, status, tc.path)
 		assert.Equal(t, "NotImplemented", out["error"], tc.path)
+	}
+}
+
+func TestCreateV4_TransformsBodyAndAudits(t *testing.T) {
+	h := newHarness(t)
+	status, out := h.send(t, http.MethodPost, "/api/v4/secrets/DB_URL",
+		`{"projectId":"`+projectID+`","environment":"dev","secretPath":"/app/","secretValue":"  v \n","secretComment":" c "}`)
+	require.Equal(t, http.StatusOK, status, out)
+	in := h.secrets.createIn
+	assert.Equal(t, "/app", in.SecretPath)
+	assert.Equal(t, "v\n", in.SecretValue)
+	assert.Equal(t, "c", in.SecretComment)
+	assert.Equal(t, models.TypeShared, in.Type)
+	secret := out["secret"].(map[string]any)
+	assert.Equal(t, "22222222-2222-2222-2222-222222222222", secret["_id"])
+	assert.Equal(t, projectID, secret["workspace"])
+	assert.Equal(t, "2025-01-02T03:04:05.000Z", secret["createdAt"])
+	assert.Contains(t, secret, "secretReminderNote")
+	assert.NotContains(t, secret, "tags")
+	require.Len(t, h.recorder.entries, 1)
+	assert.Equal(t, audit.EventTypeCreateSecret, h.recorder.entries[0].kind)
+	assert.Equal(t, []string{"prod"}, h.recorder.entries[0].metadata["secretTags"])
+}
+
+func TestCreateV3_ResolvesProjectSlug(t *testing.T) {
+	h := newHarness(t)
+	status, out := h.send(t, http.MethodPost, "/api/v3/secrets/raw/DB_URL",
+		`{"projectSlug":"my-project","environment":"dev","secretValue":"v","type":"personal"}`)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, projectID, h.secrets.createIn.ProjectID)
+	assert.Equal(t, models.TypePersonal, h.secrets.createIn.Type)
+	assert.Equal(t, "/", h.secrets.createIn.SecretPath)
+}
+
+func TestCreate_RejectsInvalidBodyWithoutCallingService(t *testing.T) {
+	h := newHarness(t)
+	for name, body := range map[string]string{
+		"long reminder note": `{"projectId":"p","environment":"dev","secretValue":"v","secretReminderNote":"` + strings.Repeat("n", 1025) + `"}`,
+		"long comment":       `{"projectId":"p","environment":"dev","secretValue":"v","secretComment":"` + strings.Repeat("c", 10001) + `"}`,
+		"bad type":           `{"projectId":"p","environment":"dev","secretValue":"v","type":"other"}`,
+		"missing project":    `{"environment":"dev","secretValue":"v"}`,
+	} {
+		status, out := h.send(t, http.MethodPost, "/api/v4/secrets/DB_URL", body)
+		assert.Equal(t, http.StatusUnprocessableEntity, status, name, out)
+		assert.Nil(t, h.secrets.createIn, name)
+		assert.Empty(t, h.recorder.entries, name)
 	}
 }
