@@ -233,6 +233,9 @@ func (s *Service) AddProductUsers(ctx context.Context, actor *auth.Identity, pro
 	if len(created) > 0 {
 		s.deps.Meter.PamIdentitiesChanged(ctx, actor.OrgID)
 	}
+	for _, r := range created {
+		s.deps.Events.Record(ctx, actor, projectID, Event{Kind: EventAdded, Subject: r.Subject, Role: r.Role})
+	}
 	return &BulkResult{Memberships: created, Skipped: skipped}, nil
 }
 
