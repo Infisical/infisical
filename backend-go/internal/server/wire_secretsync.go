@@ -53,6 +53,9 @@ func init() {
 				}),
 			})
 			Provide(w, SecretSyncs, svc)
+			if err := w.Infra.Queue.StartWorker(queue.QueueSecretSync, svc.HandleJob, queue.WorkerOptions{}); err != nil {
+				return err
+			}
 			handler = synchandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
 		},

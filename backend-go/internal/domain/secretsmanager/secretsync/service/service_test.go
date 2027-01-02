@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
 )
 
 const projectID = "project-1"
@@ -390,4 +392,22 @@ func TestDeleteWithoutPermissionKeepsSync(t *testing.T) {
 	_, err := denied.svc.Delete(context.Background(), e.actor, models.DestinationAWSParameterStore, sync.ID(), false)
 	assertError(t, err, 403, "")
 	assertUnchanged(t, e, before)
+}
+
+func TestHandleJobRecordsThatTheDestinationCannotRunYet(t *testing.T) {
+	e := newEnv(t, allowAll())
+	sync := mustCreate(t, e, "my-sync")
+	payload, _ := json.Marshal(map[string]any{"syncId": sync.ID()})
+	job := &queue.Job{ID: "job-1", Name: queue.JobSecretSyncSyncSecrets, Payload: payload}
+	if err := e.svc.HandleJob(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	found, _ := e.store.FindByID(context.Background(), sync.ID())
+	rec := found.Record()
+	if rec.Sync.Status == nil || *rec.Sync.Status != models.StatusFailed || rec.Sync.JobID == nil || *rec.Sync.JobID != "job-1" {
+		t.Fatalf("sync state = %+v", rec.Sync)
+	}
+	if rec.Sync.Message == nil || *rec.Sync.Message != "AWS Parameter Store syncs cannot run in this version of Infisical yet." {
+		t.Fatalf("message = %v", rec.Sync.Message)
+	}
 }
