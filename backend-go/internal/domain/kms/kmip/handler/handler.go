@@ -175,7 +175,6 @@ func (h *Handler) record(ctx context.Context, actor *auth.Identity, projectID st
 	})
 }
 
-
 // Register mounts the client-management routes; the caller mounts it at /api/v1/kmip.
 func (h *Handler) Register(r *route.Router) {
 	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
