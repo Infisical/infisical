@@ -10,10 +10,10 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-// The application member, enrollment and alert routes and the resource access routes are declared
-// with their TS method, path, operationId, auth and rate limit, and answer 501 until they are ported.
-// Spec: backend/src/server/routes/v1/pki-application-membership-routers,
-// pki-application-enrollment-routers, pki-application-alert-router.ts.
+// The deprecated application alert routes, the enrollment state route and the Microsoft Autoenrollment
+// routes are declared with their TS method, path, operationId, auth and rate limit, and answer 501 until
+// they are ported. Spec: backend/src/server/routes/v1/pki-application-alert-router.ts,
+// pki-application-enrollment-routers/{enrollment-state,microsoft-autoenrollment-enrollment}-router.ts.
 
 type (
 	appReq struct {
