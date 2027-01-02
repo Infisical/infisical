@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"time"
 
 	auditloghandler "github.com/infisical/api/internal/domain/platform/auditlog/handler"
@@ -40,7 +39,7 @@ func init() {
 		Name: "platform/auditlog",
 		Build: func(ctx context.Context, w *Wiring) error {
 			logger := w.Logger
-			access := auditLogAccess{permission: w.Services.Platform.Permission}
+			access := auditLogAccess{permission: w.Services.Platform.Permission, org: orgAuditLogRules{conn: pgtx.PoolConn(w.Infra.DB)}}
 			plan := auditLogPlan{license: w.Infra.License}
 			recorder := w.Services.Platform.AuditLog
 
@@ -97,13 +96,13 @@ func init() {
 var auditLogsActionEdit = gocasl.DefineAction[project.AuditLogsSubject]("edit")
 
 // auditLogAccess asserts access to the AuditLogs subject.
-type auditLogAccess struct{ permission *permission.Service }
+type auditLogAccess struct {
+	permission *permission.Service
+	org        orgAuditLogRules
+}
 
-// TODO(port): access-control - the Go backend has no organization permission service yet, so
-// organization-wide audit log access cannot be decided and is refused as not implemented.
-func (a auditLogAccess) AssertOrg(context.Context, *auth.Identity, settingsservice.Action) error {
-	return errutil.InternalServer("Organization audit log permissions are not implemented in the Go backend yet").
-		WithStatus(http.StatusNotImplemented).WithName("NotImplemented")
+func (a auditLogAccess) AssertOrg(ctx context.Context, actor *auth.Identity, action settingsservice.Action) error {
+	return a.org.assert(ctx, actor, string(action), orgSubjectAuditLogs)
 }
 
 func (a auditLogAccess) AssertOrgRead(ctx context.Context, actor *auth.Identity) error {
