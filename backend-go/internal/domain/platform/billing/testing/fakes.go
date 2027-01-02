@@ -1,0 +1,202 @@
+// Package billingtest holds the fakes billing's service and handler tests run on.
+package billingtest
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+
+	billingservice "github.com/infisical/api/internal/domain/platform/billing/service"
+	"github.com/infisical/api/internal/domain/platform/license/licenseserver"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+// Call is one request the fake License Server received.
+type Call struct {
+	Method string
+	Suffix string
+	Body   json.RawMessage
+}
+
+// FakeLicenseServer answers billing requests from scripted responses, keyed by "METHOD suffix".
+type FakeLicenseServer struct {
+	mu        sync.Mutex
+	answers   map[string]answer
+	catalog   json.RawMessage
+	calls     []Call
+	Disabled  bool
+	RegionTag string
+}
+
+type answer struct {
+	status int
+	body   string
+	err    error
+}
+
+func NewFakeLicenseServer() *FakeLicenseServer {
+	return &FakeLicenseServer{answers: map[string]answer{}}
+}
+
+// Answer scripts the JSON body returned for a method and suffix.
+func (f *FakeLicenseServer) Answer(method, suffix string, status int, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers[method+" "+suffix] = answer{status: status, body: body}
+}
+
+// Fail scripts an error for a method and suffix.
+func (f *FakeLicenseServer) Fail(method, suffix string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers[method+" "+suffix] = answer{err: err}
+}
+
+func (f *FakeLicenseServer) SetCatalog(body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.catalog = json.RawMessage(body)
+}
+
+// Calls returns the billing requests received, in order.
+func (f *FakeLicenseServer) Calls() []Call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Call(nil), f.calls...)
+}
+
+func (f *FakeLicenseServer) Billing(_ context.Context, req licenseserver.BillingRequest) (json.RawMessage, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	call := Call{Method: req.Method, Suffix: req.Suffix}
+	if req.Body != nil {
+		call.Body, _ = json.Marshal(req.Body)
+	}
+	f.calls = append(f.calls, call)
+	scripted, ok := f.answers[req.Method+" "+req.Suffix]
+	if !ok {
+		return nil, 0, errutil.InternalServer("fake License Server: no answer scripted for %s %s", req.Method, req.Suffix)
+	}
+	if scripted.err != nil {
+		return nil, 0, scripted.err
+	}
+	if scripted.status >= http.StatusMultipleChoices {
+		for _, accepted := range req.AcceptStatus {
+			if accepted == scripted.status {
+				return json.RawMessage(scripted.body), scripted.status, nil
+			}
+		}
+		return nil, scripted.status, errutil.BadRequest("fake License Server refused with %d", scripted.status)
+	}
+	return json.RawMessage(scripted.body), scripted.status, nil
+}
+
+func (f *FakeLicenseServer) Catalog(context.Context, string) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.catalog, nil
+}
+
+func (f *FakeLicenseServer) Subscription(ctx context.Context, _ string) (json.RawMessage, error) {
+	raw, status, err := f.Billing(ctx, licenseserver.BillingRequest{Method: http.MethodGet, Suffix: "/subscription", AcceptStatus: []int{http.StatusNotFound}})
+	if err != nil || status == http.StatusNotFound {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (f *FakeLicenseServer) IsEnabled() bool { return !f.Disabled }
+func (f *FakeLicenseServer) Region() string  { return f.RegionTag }
+
+// FakePermissions grants billing actions per org. An org with no entry has no such member.
+type FakePermissions struct {
+	// Actions maps an org ID to the Billing actions the actor holds there.
+	Actions map[string][]billingservice.BillingAction
+	// SubOrgs are refused every billing action, as orgs that are not the root.
+	SubOrgs map[string]bool
+}
+
+func (p *FakePermissions) AssertMember(_ context.Context, _ *auth.Identity, orgID string) error {
+	if _, member := p.Actions[orgID]; !member {
+		return errutil.Forbidden("You are not a member of this organization with ID %s.", orgID)
+	}
+	return nil
+}
+
+func (p *FakePermissions) AssertBilling(ctx context.Context, actor *auth.Identity, orgID string, action billingservice.BillingAction) error {
+	if err := p.AssertMember(ctx, actor, orgID); err != nil {
+		return err
+	}
+	if p.SubOrgs[orgID] {
+		return errutil.Forbidden("Child organization cannot do this operation")
+	}
+	for _, held := range p.Actions[orgID] {
+		if held == action {
+			return nil
+		}
+	}
+	return errutil.Forbidden("You are not allowed to %s on billing", action).WithName("PermissionDenied")
+}
+
+// Refresh is one plan revalidation License was asked for.
+type Refresh struct {
+	OrgID string
+	// AfterBillingChange is false for a direct refetch.
+	AfterBillingChange bool
+	Checkout           bool
+}
+
+// FakePlans records plan refreshes and serves one plan per org.
+type FakePlans struct {
+	mu         sync.Mutex
+	Plans      map[string]*licensemodels.Plan
+	refreshes  []Refresh
+	RefreshErr error
+}
+
+func (p *FakePlans) GetPlan(_ context.Context, orgID string) *licensemodels.Plan {
+	return p.Plans[orgID]
+}
+
+func (p *FakePlans) RefreshPlan(_ context.Context, orgID string) error {
+	if p.RefreshErr != nil {
+		return p.RefreshErr
+	}
+	p.record(Refresh{OrgID: orgID})
+	return nil
+}
+
+func (p *FakePlans) RefreshPlanAfterBillingChange(_ context.Context, orgID string, checkout bool) {
+	p.record(Refresh{OrgID: orgID, AfterBillingChange: true, Checkout: checkout})
+}
+
+func (p *FakePlans) record(refresh Refresh) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.refreshes = append(p.refreshes, refresh)
+}
+
+func (p *FakePlans) Refreshes() []Refresh {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]Refresh(nil), p.refreshes...)
+}
+
+// FakeUsage counts usage per meter key; a missing key is a dimension nothing meters.
+type FakeUsage map[string]int
+
+func (u FakeUsage) CountUsage(_ context.Context, _ string, meter licensemodels.Meter) (int, bool, error) {
+	value, counted := u[meter.Key]
+	return value, counted, nil
+}
+
+// FakeOrgs names orgs by ID.
+type FakeOrgs map[string]string
+
+func (o FakeOrgs) OrgName(_ context.Context, orgID string) (string, bool, error) {
+	name, found := o[orgID]
+	return name, found, nil
+}

@@ -1,0 +1,91 @@
+// Package service is the billing portal an org's billing admins use: the org plan reads, the
+// catalog, self-serve checkout, plan upgrades, commitments, trials and the Stripe portal.
+//
+// Billing writes nothing of its own. Every command checks the Billing permission at the root org,
+// calls the License Server, then asks License to revalidate the plan: over the longer checkout
+// window when the change only applies once the customer finishes in Stripe.
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"time"
+
+	"github.com/infisical/api/internal/domain/platform/license/licenseserver"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	"github.com/infisical/api/internal/platform/auth"
+)
+
+// BillingAction is an action on the org Billing permission subject.
+type BillingAction string
+
+const (
+	BillingRead   BillingAction = "read"
+	BillingManage BillingAction = "manage-billing"
+)
+
+// Permissions answers what an actor may do at an org. Both refuse a token scoped to another org
+// and an actor with no membership, in that order.
+type Permissions interface {
+	// AssertMember passes for any member of the org, root or sub-org.
+	AssertMember(ctx context.Context, actor *auth.Identity, orgID string) error
+	// AssertBilling also refuses a sub-org, then checks the action on the Billing subject.
+	AssertBilling(ctx context.Context, actor *auth.Identity, orgID string, action BillingAction) error
+}
+
+// LicenseServer is the License Server's billing API.
+type LicenseServer interface {
+	Billing(ctx context.Context, req licenseserver.BillingRequest) (json.RawMessage, int, error)
+	Catalog(ctx context.Context, orgID string) (json.RawMessage, error)
+	Subscription(ctx context.Context, orgID string) (json.RawMessage, error)
+	IsEnabled() bool
+	Region() string
+}
+
+// Plans is License's plan cache.
+type Plans interface {
+	GetPlan(ctx context.Context, orgID string) *licensemodels.Plan
+	RefreshPlan(ctx context.Context, orgID string) error
+	RefreshPlanAfterBillingChange(ctx context.Context, orgID string, checkout bool)
+}
+
+// UsageCounter counts what an org uses now. counted is false when nothing meters the dimension.
+type UsageCounter interface {
+	CountUsage(ctx context.Context, orgID string, meter licensemodels.Meter) (value int, counted bool, err error)
+}
+
+// Orgs reads organization names. found is false for an unknown org.
+type Orgs interface {
+	OrgName(ctx context.Context, orgID string) (name string, found bool, err error)
+}
+
+// Config is the part of the instance configuration billing depends on.
+type Config struct {
+	IsCloud bool
+	SiteURL string
+}
+
+type Deps struct {
+	Permissions   Permissions
+	LicenseServer LicenseServer
+	Plans         Plans
+	Usage         UsageCounter
+	Orgs          Orgs
+	Config        Config
+	// Now defaults to time.Now.
+	Now func() time.Time
+}
+
+type Service struct {
+	logger *slog.Logger
+	deps   Deps
+}
+
+func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
+	svc := &Service{logger: logger, deps: *deps}
+	if svc.deps.Now == nil {
+		svc.deps.Now = time.Now
+	}
+	return svc
+}
