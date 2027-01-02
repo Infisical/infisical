@@ -5,6 +5,7 @@ package picomatch
 
 import (
 	"errors"
+	"strings"
 	"time"
 	"unicode/utf16"
 
@@ -186,4 +187,9 @@ func IsGlob(pattern string) bool {
 		}
 	}
 	return false
+}
+
+// ContainsGlobPatterns reports whether a secret path holds a glob character.
+func ContainsGlobPatterns(secretPath string) bool {
+	return strings.ContainsAny(secretPath, "*?[]{}")
 }
