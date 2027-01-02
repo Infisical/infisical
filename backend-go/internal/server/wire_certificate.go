@@ -13,11 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	certhandler "github.com/infisical/api/internal/domain/certificates/certificate/handler"
+	certservice "github.com/infisical/api/internal/domain/certificates/certificate/service"
+	certstore "github.com/infisical/api/internal/domain/certificates/certificate/store"
 	crhandler "github.com/infisical/api/internal/domain/certificates/certrequest/handler"
 	crservice "github.com/infisical/api/internal/domain/certificates/certrequest/service"
 	crstore "github.com/infisical/api/internal/domain/certificates/certrequest/store"
-	certservice "github.com/infisical/api/internal/domain/certificates/certificate/service"
-	certstore "github.com/infisical/api/internal/domain/certificates/certificate/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
