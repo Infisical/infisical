@@ -73,7 +73,7 @@ func (f *FakeRefreshTokens) DeleteOthersUpdatedBefore(_ context.Context, seedFin
 func (f *FakeRefreshTokens) Fingerprints() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	fingerprints := []string{}
+	fingerprints := make([]string, 0, len(f.rows))
 	for fingerprint := range f.rows {
 		fingerprints = append(fingerprints, fingerprint)
 	}

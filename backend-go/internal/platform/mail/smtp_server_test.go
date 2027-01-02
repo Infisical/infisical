@@ -26,7 +26,7 @@ type smtpServer struct {
 
 func startSMTPServer(t *testing.T) *smtpServer {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -241,26 +241,26 @@ func (t *token) isStandaloneCandidate() bool {
 // stripWhitespace applies ~ and removes the line of a block tag or comment that stands alone on it,
 // as Handlebars' WhitespaceControl does.
 func stripWhitespace(tokens []*token) {
-	neighbour := func(i int) *token {
+	neighbor := func(i int) *token {
 		if i >= 0 && i < len(tokens) && tokens[i].kind == tokContent {
 			return tokens[i]
 		}
 		return nil
 	}
 
-	// Decide on the original text first, so one tag's stripping does not change its neighbour's decision.
+	// Decide on the original text first, so one tag's stripping does not change its neighbor's decision.
 	standalone := make([]bool, len(tokens))
 	for i, tok := range tokens {
 		if !tok.isStandaloneCandidate() {
 			continue
 		}
 		prevOK := i == 0
-		if prev := neighbour(i - 1); prev != nil {
+		if prev := neighbor(i - 1); prev != nil {
 			trailing := prev.text[len(strings.TrimRight(prev.text, " \t\r\n\f\v")):]
 			prevOK = strings.Contains(trailing, "\n") || (i == 1 && strings.TrimSpace(prev.text) == "")
 		}
 		nextOK := i == len(tokens)-1
-		if next := neighbour(i + 1); next != nil {
+		if next := neighbor(i + 1); next != nil {
 			leading := next.text[:len(next.text)-len(strings.TrimLeft(next.text, " \t\r\n\f\v"))]
 			nextOK = strings.Contains(leading, "\n") || (i == len(tokens)-2 && strings.TrimSpace(next.text) == "")
 		}
@@ -268,7 +268,7 @@ func stripWhitespace(tokens []*token) {
 	}
 
 	for i, tok := range tokens {
-		prev, next := neighbour(i-1), neighbour(i+1)
+		prev, next := neighbor(i-1), neighbor(i+1)
 		if standalone[i] {
 			if prev != nil {
 				prev.text = strings.TrimRight(prev.text, " \t")
@@ -543,7 +543,7 @@ func (p *exprParser) path() (expr, error) {
 		case strings.HasPrefix(p.src[p.pos:], ".."):
 			p.pos += 2
 			if len(path.parts) > 0 {
-				return nil, fmt.Errorf("Invalid path: %s", p.src[start:p.pos])
+				return nil, fmt.Errorf("Invalid path: %s", p.src[start:p.pos]) //nolint:staticcheck // the Handlebars message, shown to users
 			}
 			path.depth++
 		case strings.HasPrefix(p.src[p.pos:], ".") && first:

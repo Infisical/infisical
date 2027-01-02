@@ -46,7 +46,7 @@ func ids(notifications ...*models.Notification) []uuid.UUID {
 	return out
 }
 
-// RunStoreContract is the behaviour every store.Store must have. tx runs work on a store bound to
+// RunStoreContract is the behavior every store.Store must have. tx runs work on a store bound to
 // one transaction.
 // Spec: backend/src/domains/platform/in-app-notifications/ce/testing/user-notification-store-contract.ts.
 func RunStoreContract(t *testing.T, s store.Store, tx pgtx.Runner[store.Store], fixtures Fixtures) {

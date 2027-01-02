@@ -27,7 +27,7 @@ func newUser(t *testing.T, db pg.DB) string {
 
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
-	tx := pgtx.NewRunner(db, func(conn pgtx.Conn) store.Store { return store.NewPostgres(conn) })
+	tx := pgtx.NewRunner(db, store.NewPostgres)
 	// The primary reads what the contract just wrote; the test database has no replica lag to hide.
 	inappnotificationstest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), tx, inappnotificationstest.Fixtures{
 		NewUser: func(t *testing.T) string { return newUser(t, db) },

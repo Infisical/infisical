@@ -110,12 +110,12 @@ func (s *RefreshTokenStore) Exchange(ctx context.Context, seed RefreshTokenSeed,
 	fingerprint := seedFingerprint(seed)
 	lockKey := "smtp-oauth-refresh-lock-" + fingerprint
 	if err := s.lock(ctx, lockKey); err != nil {
-		s.logger.ErrorContext(ctx, "Failed to acquire the SMTP OAuth refresh lock", "error", err)
+		s.logger.ErrorContext(ctx, "Failed to acquire the SMTP OAuth refresh lock", slog.Any("error", err))
 		return ErrRefreshInProgress
 	}
 	defer func() {
 		if err := s.deps.Lock.Unlock(context.WithoutCancel(ctx), lockKey); err != nil {
-			s.logger.ErrorContext(ctx, "Failed to release the SMTP OAuth refresh lock", "error", err)
+			s.logger.ErrorContext(ctx, "Failed to release the SMTP OAuth refresh lock", slog.Any("error", err))
 		}
 	}()
 
@@ -195,7 +195,7 @@ func (s *RefreshTokenStore) save(ctx context.Context, fingerprint, refreshToken 
 	}()
 	if err != nil {
 		s.unsaved = &unsavedRefreshToken{seedFingerprint: fingerprint, refreshToken: refreshToken}
-		s.logger.ErrorContext(ctx, "Failed to save the rotated SMTP OAuth refresh token. This instance keeps using it, but other instances and a restart may need a new SMTP_OAUTH_REFRESH_TOKEN.", "error", err)
+		s.logger.ErrorContext(ctx, "Failed to save the rotated SMTP OAuth refresh token. This instance keeps using it, but other instances and a restart may need a new SMTP_OAUTH_REFRESH_TOKEN.", slog.Any("error", err))
 		return
 	}
 	s.unsaved = nil
@@ -209,7 +209,7 @@ func (s *RefreshTokenStore) save(ctx context.Context, fingerprint, refreshToken 
 		ctx, cancel := context.WithTimeout(cleanupCtx, refreshTokenQueryTimeout)
 		defer cancel()
 		if err := s.deps.Records.DeleteOthersUpdatedBefore(ctx, fingerprint, before); err != nil {
-			s.logger.ErrorContext(ctx, "Failed to delete replaced SMTP OAuth refresh tokens", "error", err)
+			s.logger.ErrorContext(ctx, "Failed to delete replaced SMTP OAuth refresh tokens", slog.Any("error", err))
 		}
 	}()
 }

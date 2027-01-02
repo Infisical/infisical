@@ -147,7 +147,11 @@ func templateData(substitutions any) (map[string]any, error) {
 	if err := json.Unmarshal(encoded, &data); err != nil {
 		return nil, err
 	}
-	return wholeNumbersToInts(data).(map[string]any), nil
+	props, ok := wholeNumbersToInts(data).(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("mail: substitutions must be an object")
+	}
+	return props, nil
 }
 
 func wholeNumbersToInts(value any) any {
@@ -197,7 +201,7 @@ func joinNonEmpty(sep string, parts ...any) string {
 }
 
 func join(list any, sep string) string {
-	items, _ := list.([]any)
+	items, _ := list.([]any) //nolint:errcheck // anything but a list joins to ""
 	parts := make([]string, len(items))
 	for i, item := range items {
 		parts[i] = fmt.Sprint(item)
@@ -207,7 +211,7 @@ func join(list any, sep string) string {
 
 // formatDate formats an ISO timestamp the way toLocaleDateString("en-US", ...) does in the TS templates.
 func formatDate(value any, layout string, zone *time.Location) string {
-	text, _ := value.(string)
+	text, _ := value.(string) //nolint:errcheck // a missing or non-string value renders as ""
 	for _, format := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
 		if parsed, err := time.Parse(format, text); err == nil {
 			return parsed.In(zone).Format(layout)
@@ -262,7 +266,7 @@ var severityStyles = map[string]severityStyle{
 }
 
 func severityOf(name any) severityStyle {
-	text, _ := name.(string)
+	text, _ := name.(string) //nolint:errcheck // a missing or non-string value renders as ""
 	if style, ok := severityStyles[text]; ok {
 		return style
 	}
@@ -276,7 +280,7 @@ type certificateAlertWording struct {
 }
 
 func certificateAlertText(data map[string]any) certificateAlertWording {
-	event, _ := data["eventLabel"].(string)
+	event, _ := data["eventLabel"].(string) //nolint:errcheck // a missing or non-string value renders as ""
 	if event == "" {
 		event = "Expiration"
 	}

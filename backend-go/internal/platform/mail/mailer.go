@@ -116,7 +116,8 @@ func (m *SMTPMailer) SendMail(ctx context.Context, message Message) (Result, err
 	if m.cfg.Host == "" {
 		m.logger.InfoContext(ctx, "SMTP is not configured. Outputting it in terminal")
 		m.logger.InfoContext(ctx, "email",
-			"from", fmt.Sprintf("%q <%s>", m.cfg.FromName, m.cfg.FromAddress), "to", to, "subject", message.SubjectLine, "html", page)
+			slog.String("from", fmt.Sprintf("%q <%s>", m.cfg.FromName, m.cfg.FromAddress)), slog.String("to", to),
+			slog.String("subject", message.SubjectLine), slog.String("html", page))
 		return Result{Rejected: []string{}}, nil
 	}
 
@@ -137,7 +138,7 @@ func (m *SMTPMailer) SendMail(ctx context.Context, message Message) (Result, err
 
 func (m *SMTPMailer) Verify(ctx context.Context) bool {
 	if err := m.withSession(ctx, func(*smtp.Client) error { return nil }); err != nil {
-		m.logger.ErrorContext(ctx, "SMTP error", "error", err)
+		m.logger.ErrorContext(ctx, "SMTP error", slog.Any("error", err))
 		return false
 	}
 	m.logger.InfoContext(ctx, "SMTP connected")
@@ -185,14 +186,15 @@ func (m *SMTPMailer) session(ctx context.Context, renewToken bool, work func(*sm
 	if err != nil {
 		return fmt.Errorf("mail: connect to %s: %w", address, err)
 	}
-	_ = conn.SetDeadline(time.Now().Add(sessionTimeout))
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	if err := conn.SetDeadline(time.Now().Add(sessionTimeout)); err != nil {
+		return errors.Join(fmt.Errorf("mail: SMTP deadline: %w", err), conn.Close())
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) //nolint:errcheck // closing only to unblock the session
 	defer stop()
 
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("mail: SMTP greeting: %w", err)
+		return errors.Join(fmt.Errorf("mail: SMTP greeting: %w", err), conn.Close())
 	}
 	defer client.Close() //nolint:errcheck // the session result is already decided
 

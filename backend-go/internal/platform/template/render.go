@@ -165,7 +165,7 @@ func (r *renderer) call(c *callExpr, sc *scope, block, inverse *program) (any, e
 // a truthy value renders it with the value as context, anything else renders the inverse.
 func (r *renderer) blockWithoutHelper(value any, sc *scope, block, inverse *program) (any, error) {
 	var out strings.Builder
-	switch {
+	switch { //nolint:staticcheck // cases mix == and kind checks, like the Handlebars source
 	case value == true:
 		err := r.program(&out, block, sc)
 		return SafeString(out.String()), err
@@ -264,7 +264,7 @@ func property(value any, key string) any {
 		return nil
 	}
 	rv := reflect.ValueOf(value)
-	switch rv.Kind() {
+	switch rv.Kind() { //nolint:exhaustive // other kinds fall through to the default
 	case reflect.Map:
 		if rv.Type().Key().Kind() != reflect.String {
 			return nil
@@ -438,7 +438,7 @@ func init() {
 func ifHelper(c *HelperCall, want bool) (any, error) {
 	condition := c.arg(0)
 	truthy := isTruthy(condition) && !isEmpty(condition)
-	if includeZero, _ := c.Hash["includeZero"].(bool); includeZero && isZero(condition) {
+	if c.Hash["includeZero"] == true && isZero(condition) {
 		truthy = true
 	}
 	render := c.Inverse
@@ -482,7 +482,7 @@ func isEmpty(value any) bool {
 
 func toFloat(value any) (float64, bool) {
 	rv := reflect.ValueOf(value)
-	switch rv.Kind() {
+	switch rv.Kind() { //nolint:exhaustive // other kinds are not numbers
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return float64(rv.Int()), true
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:

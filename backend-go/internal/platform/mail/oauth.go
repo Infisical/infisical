@@ -151,7 +151,7 @@ func (o *OAuthTokens) requestToken(ctx context.Context, refreshToken string) (*a
 			Error            any `json:"error"`
 			ErrorDescription any `json:"error_description"`
 		}
-		_ = json.Unmarshal(raw, &body)
+		_ = json.Unmarshal(raw, &body) //nolint:errcheck // a body that is not JSON just yields no detail
 		parts := []string{}
 		for _, part := range []any{body.Error, body.ErrorDescription} {
 			if text, ok := part.(string); ok && text != "" {
@@ -171,8 +171,8 @@ func (o *OAuthTokens) requestToken(ctx context.Context, refreshToken string) (*a
 		ExpiresIn    any `json:"expires_in"`
 		RefreshToken any `json:"refresh_token"`
 	}
-	_ = json.Unmarshal(raw, &body)
-	value, _ := body.AccessToken.(string)
+	_ = json.Unmarshal(raw, &body)        //nolint:errcheck // a body that is not JSON has no access token, reported below
+	value, _ := body.AccessToken.(string) //nolint:errcheck // a non-string is treated as absent
 	next, hasNext := body.RefreshToken.(string)
 	lifetime, lifetimeOK := positiveSeconds(body.ExpiresIn)
 	if value == "" || !lifetimeOK || (body.RefreshToken != nil && (!hasNext || next == "")) {
