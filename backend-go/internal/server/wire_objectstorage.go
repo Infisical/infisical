@@ -3,16 +3,19 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/objectstorage"
 	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/services/kms"
 )
 
 // ObjectStorageService is the name other domains Resolve the *objectstorage.Service under.
@@ -36,14 +39,25 @@ func init() {
 
 			policy := egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.IsDevelopmentMode}
 			svc := objectstorage.New(objectstorage.Deps{
-				Logger:      w.Logger,
-				Default:     defaultStorage,
-				Connections: storageConnections{db: w.Infra.DB},
-				Counter:     w.Infra.KeyStore,
-				OpenBucket:  objectstorage.OpenS3Bucket(objectstorage.S3Options{UseFIPSEndpoint: cfg.FipsEnabled, Endpoint: ""}),
-				IsCloud:     cfg.IsCloud,
-				SiteURL:     cfg.SiteURL,
-				HTTP:        policy.HTTPClient(objectStorageHTTPTimeout),
+				Logger:  w.Logger,
+				Default: defaultStorage,
+				Connections: storageConnections{
+					db:  w.Infra.DB,
+					kms: w.Services.Platform.KMS,
+					aws: &objectstorage.AWSCredentialSource{
+						Logger: w.Logger,
+						// TODO(port): instance-config. The admin console can override these two; only the environment is read here.
+						AccessKeyID:     cfg.InfAppConnectionAWSAccessKeyID,
+						SecretAccessKey: cfg.InfAppConnectionAWSSecretAccessKey,
+						UseFIPSEndpoint: cfg.FipsEnabled,
+						HTTP:            policy.HTTPClient(objectStorageHTTPTimeout),
+					},
+				},
+				Counter:    w.Infra.KeyStore,
+				OpenBucket: objectstorage.OpenS3Bucket(objectstorage.S3Options{UseFIPSEndpoint: cfg.FipsEnabled, Endpoint: ""}),
+				IsCloud:    cfg.IsCloud,
+				SiteURL:    cfg.SiteURL,
+				HTTP:       policy.HTTPClient(objectStorageHTTPTimeout),
 				// TODO(port): telemetry. Record the upload counter once the metrics package exists.
 				ObserveUpload: nil,
 				Now:           nil,
@@ -62,10 +76,12 @@ func init() {
 	})
 }
 
-// storageConnections reads app connections for external buckets.
-// TODO(port): app-connections. Replace with that unit's service once it lands.
+// storageConnections reads and decrypts app connections for external buckets.
+// TODO(port): app-connections. Replace with that unit's connection access service once it lands.
 type storageConnections struct {
-	db pg.DB
+	db  pg.DB
+	kms *kms.Service
+	aws *objectstorage.AWSCredentialSource
 }
 
 func (c storageConnections) Find(ctx context.Context, id string) (*objectstorage.Connection, error) {
@@ -83,7 +99,53 @@ func (c storageConnections) Find(ctx context.Context, id string) (*objectstorage
 	return &connection, nil
 }
 
-// AWSCredentials needs the app connection unit to decrypt the connection and assume its role.
-func (c storageConnections) AWSCredentials(context.Context, string, string, string) (objectstorage.Credentials, error) {
-	return objectstorage.Credentials{}, errutil.NotImplemented("External object storage is not available yet")
+func (c storageConnections) AWSCredentials(ctx context.Context, id, region, projectType string) (objectstorage.Credentials, error) {
+	var (
+		connection objectstorage.AWSConnection
+		projectID  *string
+		encrypted  []byte
+	)
+	err := c.db.Replica().QueryRow(ctx,
+		`SELECT "orgId"::text, "projectId", "method", "version", "encryptedCredentials"
+		 FROM "app_connections" WHERE "id"::text = @id`,
+		pgx.NamedArgs{"id": id},
+	).Scan(&connection.OrgID, &projectID, &connection.Method, &connection.Version, &encrypted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return objectstorage.Credentials{}, objectstorage.ErrConnectionGone
+	}
+	if err != nil {
+		return objectstorage.Credentials{}, fmt.Errorf("storageConnections.AWSCredentials(id=%s): %w", id, err)
+	}
+	if projectID != nil {
+		connection.ProjectID = *projectID
+	}
+
+	plaintext, err := c.decrypt(ctx, &connection, encrypted)
+	if err != nil {
+		return objectstorage.Credentials{}, fmt.Errorf("storageConnections.AWSCredentials(id=%s): %w", id, err)
+	}
+	if err := connection.SetCredentialsJSON(plaintext); err != nil {
+		return objectstorage.Credentials{}, err
+	}
+	return c.aws.Credentials(ctx, &connection, region, projectType)
+}
+
+// decrypt uses the data key of the project the connection lives in, or of its org.
+func (c storageConnections) decrypt(ctx context.Context, connection *objectstorage.AWSConnection, encrypted []byte) ([]byte, error) {
+	var (
+		cipher *kms.CipherPair
+		err    error
+	)
+	if connection.ProjectID != "" {
+		cipher, err = c.kms.CreateCipherPairWithProjectDataKey(ctx, connection.ProjectID)
+	} else {
+		var orgID uuid.UUID
+		if orgID, err = uuid.Parse(connection.OrgID); err == nil {
+			cipher, err = c.kms.CreateCipherPairWithOrgDataKey(ctx, orgID)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return cipher.Decrypt(encrypted)
 }
