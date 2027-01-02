@@ -299,7 +299,7 @@
   "spec": [
    "backend/src/domains/platform/app-connections"
   ],
-  "note": "App connection framework: CRUD, credential encryption, validation pipeline, gateway support, usage lookups, generic routes, and the first half of providers alphabetically (A-G). Define a provider registry so each provider is one self-registering file/package. Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
+  "note": "App connection framework: CRUD, credential encryption, validation pipeline, gateway support, usage lookups, generic routes, and the first half of providers alphabetically (A-G). Define a provider registry so each provider is one self-registering file/package."
  },
  {
   "name": "app-connections-providers",
@@ -307,7 +307,7 @@
   "spec": [
    "backend/src/domains/platform/app-connections"
   ],
-  "note": "Second half of app connection providers alphabetically (H-Z) plus their provider-specific helper endpoints (list resources etc.). Build on app-connections-core registry; if it is not merged yet define a compatible minimal registry and note it. Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
+  "note": "Second half of app connection providers alphabetically (H-Z) plus their provider-specific helper endpoints (list resources etc.). Build on app-connections-core registry; if it is not merged yet define a compatible minimal registry and note it."
  },
  {
   "name": "gateway",
@@ -369,7 +369,7 @@
   "note": "Alerting domain, Slack + Microsoft Teams workflow integrations, AI features, cloud blocklist, reminders."
  },
  {
-  "name": "secrets-core",
+  "name": "secrets-crud",
   "wave": 2,
   "spec": [
    "backend/src/domains/secrets-manager/secrets",
@@ -377,9 +377,16 @@
    "backend/src/services/secret",
    "backend/src/services/secret-blind-index",
    "backend/src/services/secret-value-tracking",
-   "backend/src/ee/services/secret-read-activity",
    "backend/src/server/routes/v4/secret-router.ts",
-   "backend/src/server/routes/v3/deprecated-secret-router.ts",
+   "backend/src/server/routes/v3/deprecated-secret-router.ts"
+  ],
+  "note": "Secrets v2 bridge: CRUD, batch, raw routes v3/v4, references/expansion, imports resolution, personal overrides, versions, ETag caching, blind index. Existing Go read path in internal/services/secretmanager is the starting point. Owns the secrets domain package; secrets-dashboard builds on it."
+ },
+ {
+  "name": "secrets-dashboard",
+  "wave": 2,
+  "spec": [
+   "backend/src/ee/services/secret-read-activity",
    "backend/src/ee/routes/v1/secret-router.ts",
    "backend/src/server/routes/v1/dashboard-router.ts",
    "backend/src/server/routes/v1/dashboard-secret-search-fns.ts",
@@ -387,7 +394,7 @@
    "backend/src/server/plugins/secrets-org-budget.ts",
    "backend/src/server/plugins/secret-read-concurrency-limit.ts"
   ],
-  "note": "Secrets v2 bridge: CRUD, batch, raw routes v3/v4, references/expansion, imports resolution, personal overrides, versions, ETag caching, dashboard routes, read activity, read limits. Existing Go read path in internal/services/secretmanager is the starting point."
+  "note": "Dashboard routes and search, secret requests, secret read activity, ee secret routes, org secrets budget and read-concurrency limits. Use the secrets domain service owned by secrets-crud; if it is not merged yet declare a small interface with a TODO(port): secrets-crud adapter."
  },
  {
   "name": "secret-folders-imports",
@@ -518,7 +525,7 @@
   "note": ""
  },
  {
-  "name": "cert-authorities",
+  "name": "ca-internal",
   "wave": 2,
   "spec": [
    "backend/src/services/certificate-authority",
@@ -534,10 +541,22 @@
    "backend/src/lib/certificates",
    "backend/src/lib/csr"
   ],
-  "note": "Internal + every external CA, CRL, OCSP, cross-signing, DNS validation providers. Owns shared x509/CSR helpers in internal/platform/x509util."
+  "note": "Internal CA lifecycle (root/intermediate, import, sign, renew), CRL, OCSP, cross-signing, the v1/v2 CA routes and the generic CA routes. Owns shared x509/CSR helpers in internal/platform/x509util and the external-CA provider registry that ca-external fills. External CA providers belong to ca-external."
  },
  {
-  "name": "certificates",
+  "name": "ca-external",
+  "wave": 2,
+  "spec": [
+   "backend/src/services/certificate-authority",
+   "backend/src/server/routes/v1/certificate-authority-router.ts",
+   "backend/src/server/routes/v2/certificate-authority-router.ts",
+   "backend/src/server/routes/v1/certificate-authority-routers",
+   "backend/src/server/routes/v1/deprecated-certificate-authority-routers"
+  ],
+  "note": "External CA providers (ACME CA, AD CS, Azure AD CS, AWS PCA and others with Go libraries) and their DNS validation providers (Route53, Cloudflare, Azure DNS), registered on ca-internal's registry. Providers without a mature Go library are deferred per backend-go/port/SCOPE.md."
+ },
+ {
+  "name": "certificates-core",
   "wave": 2,
   "spec": [
    "backend/src/domains/certificates/cert-manager",
@@ -545,6 +564,16 @@
    "backend/src/services/certificate-v3",
    "backend/src/services/certificate-common",
    "backend/src/services/certificate-request",
+   "backend/src/server/routes/v1/certificate-router.ts",
+   "backend/src/server/routes/v1/deprecated-certificate-router.ts",
+   "backend/src/server/routes/v3/deprecated-certificates-router.ts"
+  ],
+  "note": "Certificate issuance, import, renewal, revocation, retrieval (bundle, private key, chain), certificate requests, v1/v3 certificate routes. Owns the certificate domain package."
+ },
+ {
+  "name": "certificate-policies-profiles",
+  "wave": 2,
+  "spec": [
    "backend/src/services/certificate-policy",
    "backend/src/services/certificate-profile",
    "backend/src/services/certificate-template",
@@ -556,9 +585,6 @@
    "backend/src/services/pki-collection",
    "backend/src/services/pki-subscriber",
    "backend/src/services/legacy-pki-deprecation",
-   "backend/src/server/routes/v1/certificate-router.ts",
-   "backend/src/server/routes/v1/deprecated-certificate-router.ts",
-   "backend/src/server/routes/v3/deprecated-certificates-router.ts",
    "backend/src/server/routes/v1/certificate-policy-router.ts",
    "backend/src/server/routes/v1/certificate-profiles-router.ts",
    "backend/src/server/routes/v1/deprecated-certificate-template-router.ts",
@@ -571,10 +597,10 @@
    "backend/src/server/routes/v1/pki-subscriber-router.ts",
    "backend/src/server/routes/v1/cert-manager-access-routers"
   ],
-  "note": ""
+  "note": "Certificate policies, profiles, templates (v1 + v2 pki-templates), collections, subscribers, cleanup, inventory views, cert-manager export/instance, access routers, legacy PKI deprecation. Build on certificates-core's domain service (TODO(port) adapter if not merged)."
  },
  {
-  "name": "pki-enrollment",
+  "name": "pki-protocols",
   "wave": 2,
   "spec": [
    "backend/src/ee/services/pki-acme",
@@ -582,13 +608,20 @@
    "backend/src/ee/services/certificate-est",
    "backend/src/services/certificate-est-v3",
    "backend/src/ee/services/microsoft-autoenrollment",
-   "backend/src/services/enrollment-config",
-   "backend/src/services/pki-application",
-   "backend/src/services/pki-resource-access",
    "backend/src/ee/routes/v1/pki-acme-router.ts",
    "backend/src/ee/routes/est",
    "backend/src/ee/routes/scep",
-   "backend/src/ee/routes/microsoft-autoenrollment",
+   "backend/src/ee/routes/microsoft-autoenrollment"
+  ],
+  "note": "ACME server, EST (v1 + v3), SCEP and Microsoft autoenrollment protocol endpoints."
+ },
+ {
+  "name": "pki-applications",
+  "wave": 2,
+  "spec": [
+   "backend/src/services/enrollment-config",
+   "backend/src/services/pki-application",
+   "backend/src/services/pki-resource-access",
    "backend/src/server/routes/v1/pki-application-router.ts",
    "backend/src/server/routes/v1/pki-application-profile-router.ts",
    "backend/src/server/routes/v1/pki-application-alert-router.ts",
@@ -596,7 +629,7 @@
    "backend/src/server/routes/v1/pki-application-membership-routers",
    "backend/src/server/routes/v1/pki-resource-access-router.ts"
   ],
-  "note": "ACME server, EST, SCEP, Microsoft autoenrollment, PKI applications."
+  "note": "PKI applications: CRUD, profiles, alerts, enrollment configs and routers, memberships, resource access."
  },
  {
   "name": "pki-sync-alerts-discovery",
@@ -637,6 +670,18 @@
    "backend/src/ee/services/pam-project",
    "backend/src/ee/services/pam-folder",
    "backend/src/ee/services/pam-membership",
+   "backend/src/ee/routes/v1/pam-routers/pam-folder-router.ts",
+   "backend/src/ee/routes/v1/pam-routers/pam-membership-router.ts",
+   "backend/src/ee/routes/v1/pam-routers/pam-project-router.ts",
+   "backend/src/ee/routes/v1/pam-routers/pam-resource-role-router.ts",
+   "backend/src/ee/routes/v1/pam-routers/index.ts"
+  ],
+  "note": "PAM project bootstrap, folders, product and resource memberships, resource roles, PAM permission service. See backend/src/ee/services/pam/AGENTS.md. Scope limits in backend-go/port/SCOPE.md."
+ },
+ {
+  "name": "pam-accounts",
+  "wave": 2,
+  "spec": [
    "backend/src/ee/services/pam-account",
    "backend/src/ee/services/pam-account-template",
    "backend/src/ee/services/pam-account-heartbeat",
@@ -644,14 +689,9 @@
    "backend/src/ee/services/pam-device-posture",
    "backend/src/ee/routes/v1/pam-routers/pam-account-router.ts",
    "backend/src/ee/routes/v1/pam-routers/pam-account-template-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-folder-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-membership-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-project-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-resource-role-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-device-verification-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/index.ts"
+   "backend/src/ee/routes/v1/pam-routers/pam-device-verification-router.ts"
   ],
-  "note": ""
+  "note": "PAM accounts (schema-driven account type configs, credential encryption, connection tests, gateway attachment), account templates, heartbeats, account credential rotation, device verification. Only the account types kept in backend-go/port/SCOPE.md; deferred types keep their enum and list/read/delete."
  },
  {
   "name": "pam-sessions",
@@ -661,21 +701,28 @@
    "backend/src/ee/services/pam-session-activity",
    "backend/src/ee/services/pam-session-recording",
    "backend/src/ee/services/pam-web-access",
+   "backend/src/ee/routes/v1/pam-routers/pam-session-router.ts",
+   "backend/src/ee/routes/v1/pam-routers/pam-session-chunk-router.ts",
+   "backend/src/lib/ssh"
+  ],
+  "note": "Sessions incl. WebSocket web-access handlers (coder/websocket), session chunks and recording storage, session activity."
+ },
+ {
+  "name": "pam-access-discovery",
+  "wave": 2,
+  "spec": [
    "backend/src/ee/services/pam-access-request",
    "backend/src/ee/services/pam-slack-request",
    "backend/src/ee/services/pam-discovery",
-   "backend/src/ee/routes/v1/pam-routers/pam-session-router.ts",
-   "backend/src/ee/routes/v1/pam-routers/pam-session-chunk-router.ts",
    "backend/src/ee/routes/v1/pam-routers/pam-access-request-router.ts",
    "backend/src/ee/routes/v1/pam-routers/pam-approval-configuration-router.ts",
    "backend/src/ee/routes/v1/pam-routers/pam-discovery-router.ts",
-   "backend/src/lib/ssh",
    "backend/src/lib/kerberos",
    "backend/src/lib/smb-rpc",
    "backend/src/lib/ldap",
    "backend/src/lib/windows-sid"
   ],
-  "note": "Sessions incl. WebSocket web-access handlers (coder/websocket), recording, access requests, Slack requests, discovery."
+  "note": "PAM access requests on the Approvals domain, approval configuration, Slack requests, discovery sources and runs (Active Directory via go-ldap, Unix via SSH, Postgres, MSSQL)."
  },
  {
   "name": "agent-vault-core",
