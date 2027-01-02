@@ -40,16 +40,18 @@ func mustPrefixes(cidrs ...string) []netip.Prefix {
 }
 
 func isPrivateIP(ip net.IP) bool {
+	// net.IP holds an IPv4 address in its IPv4-mapped IPv6 form, so it is judged as the IPv4 address it reaches;
+	// left mapped, every IPv4 address would fall in ::ffff:0:0/96.
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
 	addr, ok := netip.AddrFromSlice(ip)
 	if !ok {
 		return true
 	}
-	// An IPv4-mapped IPv6 address is judged both as written and as the IPv4 address it reaches.
-	for _, candidate := range []netip.Addr{addr, addr.Unmap()} {
-		for _, prefix := range privateRanges {
-			if prefix.Contains(candidate) {
-				return true
-			}
+	for _, prefix := range privateRanges {
+		if prefix.Contains(addr) {
+			return true
 		}
 	}
 	return false
