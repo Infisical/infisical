@@ -86,8 +86,7 @@ type AccessResult struct {
 }
 
 const (
-	defaultSessionDuration = time.Hour
-	bytesPerGB             = int64(1024 * 1024 * 1024)
+	bytesPerGB = int64(1024 * 1024 * 1024)
 )
 
 // Access launches a CLI session on an account addressed by "folderName/accountName" and returns the
@@ -134,10 +133,7 @@ func (s *Service) Access(ctx context.Context, actor *auth.Identity, in AccessInp
 		return nil, errutil.NotImplemented("MFA verification for PAM accounts is not available yet")
 	}
 
-	sessionDuration := defaultSessionDuration
-	if policy.MaxSessionDuration > 0 {
-		sessionDuration = policy.MaxSessionDuration
-	}
+	sessionDuration := policy.MaxSessionDurationOrDefault()
 	if in.Duration != nil && *in.Duration != "" {
 		parsed, ok := models.ParseDuration(*in.Duration)
 		if !ok || parsed <= 0 {
