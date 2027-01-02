@@ -11,8 +11,10 @@ package handler
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsdashboard/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsdashboard/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -106,7 +108,12 @@ func (h *Handler) RegisterDashboard(r *route.Router) {
 	pendingRoute[projectBodyReq](r, http.MethodPost, "/secrets-details", "listProjectSecretsDetails", route.SecretsLimit, jwtOrOAuth, false, secrets)
 	pendingRoute[projectBodyReq](r, http.MethodPost, "/secrets-deep-search", "deepSearchSecrets", route.SecretsLimit, jwtOrOAuth, false, secrets)
 	pendingRoute[secretsByKeysReq](r, http.MethodGet, "/secrets-by-keys", "getSecretsByKeys", route.SecretsLimit, jwtOrOAuth, false, secrets)
-	pendingRoute[keyExistsReq](r, http.MethodGet, "/secrets/key-exists", "getSecretKeyExists", route.ReadLimit, route.Auth(auth.AuthModeJWT), true, secrets)
+	route.Register(r, route.Route[keyExistsReq, keyExistsRes]{
+		Method: http.MethodGet, Path: "/secrets/key-exists", OperationID: "getSecretKeyExists", RateLimit: route.ReadLimit,
+		Auth: route.Auth(auth.AuthModeJWT), Hidden: true,
+		Validate: validateKeyExists,
+		Handler:  h.keyExists,
+	})
 	route.Register(r, route.Route[secretValueReq, secretValueRes]{
 		Method: http.MethodGet, Path: "/secret-value", OperationID: "getSecretValue", RateLimit: route.SecretsLimit, Auth: jwtOrOAuth,
 		Handler: h.secretValue,
@@ -146,4 +153,43 @@ func (h *Handler) secretValue(ctx context.Context, req *secretValueReq) (*secret
 		return &secretValueRes{ValueOverride: &secret.Value}, nil
 	}
 	return &secretValueRes{Value: &secret.Value}, nil
+}
+
+type keyExistsRes struct {
+	ExistingEnvironments []string `json:"existingEnvironments"`
+}
+
+func validateKeyExists(_ context.Context, req *keyExistsReq) error {
+	if _, err := models.ParseEnvironmentList(decodeURIComponent(strings.TrimSpace(req.Environments))); err != nil {
+		return err
+	}
+	return models.ValidateSecretName(strings.TrimSpace(req.SecretKey), "secretKey")
+}
+
+func (h *Handler) keyExists(ctx context.Context, req *keyExistsReq) (*keyExistsRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	environments, err := models.ParseEnvironmentList(decodeURIComponent(strings.TrimSpace(req.Environments)))
+	if err != nil {
+		return nil, err
+	}
+	existing, err := h.svc.SecretKeyEnvironments(ctx, actor, service.KeyQuery{
+		ProjectID: strings.TrimSpace(req.ProjectID), Environments: environments,
+		SecretPath: fn.RemoveTrailingSlash(strings.TrimSpace(req.SecretPath)), SecretKey: strings.TrimSpace(req.SecretKey),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &keyExistsRes{ExistingEnvironments: existing}, nil
+}
+
+// decodeURIComponent mirrors the JS function: an invalid escape fails instead of passing through.
+func decodeURIComponent(value string) string {
+	decoded, err := url.PathUnescape(value)
+	if err != nil {
+		return value
+	}
+	return decoded
 }

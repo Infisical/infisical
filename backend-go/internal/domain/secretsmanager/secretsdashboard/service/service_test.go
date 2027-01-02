@@ -76,3 +76,38 @@ func TestSecretValue(t *testing.T) {
 		}
 	})
 }
+
+type keys struct {
+	found []string
+	got   *service.KeyQuery
+}
+
+func (k *keys) SharedKeyEnvironments(_ context.Context, _ *auth.Identity, q service.KeyQuery) ([]string, error) {
+	k.got = &q
+	return k.found, nil
+}
+
+func TestSecretKeyEnvironments(t *testing.T) {
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New()}
+	k := &keys{found: []string{"prod", "dev"}}
+	svc := service.New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{Keys: k})
+
+	got, err := svc.SecretKeyEnvironments(t.Context(), actor, service.KeyQuery{
+		ProjectID: "p", Environments: []string{"dev", "staging", "prod"}, SecretPath: "//app//api", SecretKey: "DB",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "dev" || got[1] != "prod" {
+		t.Fatalf("want request order [dev prod], got %v", got)
+	}
+	if k.got.SecretPath != "/app/api" {
+		t.Fatalf("path not canonicalized: %q", k.got.SecretPath)
+	}
+
+	k.found = nil
+	got, err = svc.SecretKeyEnvironments(t.Context(), actor, service.KeyQuery{ProjectID: "p", Environments: []string{"dev"}, SecretPath: "/", SecretKey: "DB"})
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("want empty non-nil list, got %#v %v", got, err)
+	}
+}

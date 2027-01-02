@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsdashboard/models"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 )
@@ -41,8 +42,23 @@ type Auditor interface {
 	Record(ctx context.Context, actor *auth.Identity, in *audit.RecordInput)
 }
 
+// KeyQuery names a secret key to look for across environments of one folder path.
+type KeyQuery struct {
+	ProjectID    string
+	Environments []string
+	SecretPath   string
+	SecretKey    string
+}
+
+// KeyEnvironments lists the environments whose folder at a path holds a shared secret with a key
+// the actor can describe.
+type KeyEnvironments interface {
+	SharedKeyEnvironments(ctx context.Context, actor *auth.Identity, q KeyQuery) ([]string, error)
+}
+
 type Deps struct {
 	Secrets Secrets
+	Keys    KeyEnvironments
 	Reads   ReadRecorder
 	Audit   Auditor
 }
@@ -70,4 +86,25 @@ func (s *Service) SecretValue(ctx context.Context, actor *auth.Identity, q Secre
 		},
 	}})
 	return secret, nil
+}
+
+// SecretKeyEnvironments answers which of the requested environments already hold the key, in
+// request order, so the dashboard can warn before a create collides.
+func (s *Service) SecretKeyEnvironments(ctx context.Context, actor *auth.Identity, q KeyQuery) ([]string, error) {
+	q.SecretPath = models.CanonicalSecretPath(q.SecretPath)
+	found, err := s.deps.Keys.SharedKeyEnvironments(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	existing := make(map[string]bool, len(found))
+	for _, env := range found {
+		existing[env] = true
+	}
+	result := []string{}
+	for _, env := range q.Environments {
+		if existing[env] {
+			result = append(result, env)
+		}
+	}
+	return result, nil
 }
