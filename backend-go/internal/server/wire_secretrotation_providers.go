@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -15,6 +17,7 @@ import (
 	providersmodels "github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 	rotationmodels "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/ldappassword"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/mongocredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/rediscredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/sqlcredentials"
@@ -25,8 +28,8 @@ import (
 
 // rotationProvider is one rotation type's client, built for one rotation.
 type rotationProvider interface {
-	Issue(ctx context.Context) (json.RawMessage, error)
-	Rotate(ctx context.Context, inactive json.RawMessage) (json.RawMessage, error)
+	Issue(ctx context.Context, temporaryParameters json.RawMessage) (json.RawMessage, error)
+	Rotate(ctx context.Context, active, inactive json.RawMessage) (json.RawMessage, error)
 	Revoke(ctx context.Context, credentials []json.RawMessage) error
 	Check(ctx context.Context, active json.RawMessage) error
 }
@@ -54,6 +57,19 @@ func (p rotationProviders) provider(ctx context.Context, t *rotationservice.Targ
 			return nil, err
 		}
 		return mongocredentials.New(&rotationMongoServer{lookups: p.lookups(), credentials: credentials}, t.Parameters, t.ActiveIndex)
+	case rotationmodels.TypeLdapPassword:
+		connection, credentials, err := p.connection(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		directory := &rotationLDAPDirectory{
+			lookups: p.lookups(), connections: Resolve[*appconnservice.Service](p.w, AppConnections),
+			connection: connection, credentials: credentials,
+		}
+		return ldappassword.New(directory, ldappassword.Connection{
+			Provider: connection.Credentials.String("provider"), URL: connection.Credentials.String("url"),
+			DN: connection.Credentials.String("dn"), Password: connection.Credentials.String("password"),
+		}, t.Parameters, t.ActiveIndex)
 	default:
 		return nil, rotationProviderUnsupported(t.Type)
 	}
@@ -99,20 +115,20 @@ func (p rotationProviders) sql(ctx context.Context, t *rotationservice.Target) (
 	return sqlcredentials.New(runner, t.Parameters, app == providersmodels.AppOracleDB, t.ActiveIndex)
 }
 
-func (p rotationProviders) Issue(ctx context.Context, t *rotationservice.Target, _ json.RawMessage) (json.RawMessage, error) {
+func (p rotationProviders) Issue(ctx context.Context, t *rotationservice.Target, temporaryParameters json.RawMessage) (json.RawMessage, error) {
 	provider, err := p.provider(ctx, t)
 	if err != nil {
 		return nil, err
 	}
-	return provider.Issue(ctx)
+	return provider.Issue(ctx, temporaryParameters)
 }
 
-func (p rotationProviders) Rotate(ctx context.Context, t *rotationservice.Target, _, inactive json.RawMessage) (json.RawMessage, error) {
+func (p rotationProviders) Rotate(ctx context.Context, t *rotationservice.Target, active, inactive json.RawMessage) (json.RawMessage, error) {
 	provider, err := p.provider(ctx, t)
 	if err != nil {
 		return nil, err
 	}
-	return provider.Rotate(ctx, inactive)
+	return provider.Rotate(ctx, active, inactive)
 }
 
 func (p rotationProviders) Revoke(ctx context.Context, t *rotationservice.Target, credentials []json.RawMessage) error {
@@ -135,6 +151,14 @@ func (p rotationProviders) Check(ctx context.Context, t *rotationservice.Target,
 // rotation stores its credential as {username, password}.
 func (p rotationProviders) SecretsPayload(t *rotationservice.Target, credentials json.RawMessage) ([]rotationservice.SecretValue, error) {
 	switch t.Type {
+	case rotationmodels.TypeLdapPassword:
+		var c ldappassword.Credential
+		if err := json.Unmarshal(credentials, &c); err != nil {
+			return nil, errutil.InternalServer("Failed to read secret rotation credentials").WithErr(err)
+		}
+		dnKey, _ := t.SecretsMapping.Key("dn")
+		passwordKey, _ := t.SecretsMapping.Key("password")
+		return []rotationservice.SecretValue{{Key: dnKey, Value: c.DN}, {Key: passwordKey, Value: c.Password}}, nil
 	case rotationmodels.TypePostgresCredentials, rotationmodels.TypeMySQLCredentials,
 		rotationmodels.TypeMsSQLCredentials, rotationmodels.TypeOracleDBCredentials,
 		rotationmodels.TypeRedisCredentials, rotationmodels.TypeMongoDBCredentials:
@@ -235,4 +259,59 @@ func (s *rotationMongoServer) UpdatePasswords(ctx context.Context, set []mongocr
 func (s *rotationMongoServer) Ping(ctx context.Context, c mongocredentials.Credential) error {
 	login := &providersservice.SQLLogin{Username: c.Username, Password: c.Password}
 	return rotationEgressError(s.lookups.RunMongo(ctx, s.credentials, login, func(context.Context, *mongo.Database) error { return nil }))
+}
+
+type rotationLDAPDirectory struct {
+	lookups     *providersservice.Lookups
+	connections *appconnservice.Service
+	connection  *appconnmodels.Revealed
+	credentials []byte
+}
+
+func (d *rotationLDAPDirectory) Modify(ctx context.Context, login *ldappassword.Credential, dn string, modify func(entryDN string) *ldap.ModifyRequest) error {
+	var as *providersservice.SQLLogin
+	if login != nil {
+		as = &providersservice.SQLLogin{Username: login.DN, Password: login.Password}
+	}
+	return rotationEgressError(d.lookups.RunLDAP(ctx, d.credentials, as, func(_ context.Context, conn *ldap.Conn) error {
+		entryDN, err := resolveLDAPEntry(conn, dn)
+		if err != nil {
+			return err
+		}
+		return conn.Modify(modify(entryDN))
+	}))
+}
+
+// resolveLDAPEntry finds the DN of a user principal name by searching the domain it names.
+func resolveLDAPEntry(conn *ldap.Conn, dn string) (string, error) {
+	if !strings.Contains(dn, "@") {
+		return dn, nil
+	}
+	domain := strings.Split(strings.SplitN(dn, "@", 2)[1], ".")
+	for i, part := range domain {
+		domain[i] = "dc=" + part
+	}
+	res, err := conn.Search(ldap.NewSearchRequest(strings.Join(domain, ","), ldap.ScopeWholeSubtree, ldap.NeverDerefAliases,
+		0, 0, false, "(userPrincipalName="+ldap.EscapeFilter(dn)+")", []string{"dn"}, nil))
+	if err != nil {
+		return "", errors.New("Provider Resolve DN Error: " + err.Error())
+	}
+	if len(res.Entries) == 0 {
+		return "", errors.New("Unable to resolve DN for " + dn + ".")
+	}
+	return res.Entries[0].DN, nil
+}
+
+func (d *rotationLDAPDirectory) Verify(ctx context.Context, c ldappassword.Credential) error {
+	login := &providersservice.SQLLogin{Username: c.DN, Password: c.Password}
+	return rotationEgressError(d.lookups.RunLDAP(ctx, d.credentials, login, func(context.Context, *ldap.Conn) error { return nil }))
+}
+
+func (d *rotationLDAPDirectory) SaveConnectionPassword(ctx context.Context, password string) error {
+	updated := make(appconnmodels.Credentials, len(d.connection.Credentials))
+	for k, v := range d.connection.Credentials {
+		updated[k] = v
+	}
+	updated["password"] = password
+	return d.connections.SaveRefreshedCredentials(ctx, d.connection.ID, updated, d.connection.CredentialsHash)
 }

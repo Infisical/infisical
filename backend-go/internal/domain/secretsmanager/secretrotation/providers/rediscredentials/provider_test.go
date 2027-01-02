@@ -40,7 +40,7 @@ func newProvider(t *testing.T, server *fakeServer, params string) *Provider {
 func TestIssue_CreatesAnACLUserWithTheScopeAsSeparateArguments(t *testing.T) {
 	server := &fakeServer{}
 	p := newProvider(t, server, `{"permissionScope":"~* +@all"}`)
-	issued, err := p.Issue(t.Context())
+	issued, err := p.Issue(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestIssue_CreatesAnACLUserWithTheScopeAsSeparateArguments(t *testing.T) {
 func TestRotate_CreatesAUserThenDeletesTheInactiveOne(t *testing.T) {
 	server := &fakeServer{}
 	p := newProvider(t, server, `{"permissionScope":"+get","passwordRequirements":{"length":10,"required":{"digits":10,"lowercase":0,"uppercase":0,"symbols":0}}}`)
-	rotated, err := p.Rotate(t.Context(), json.RawMessage(`{"username":"old","password":"x"}`))
+	rotated, err := p.Rotate(t.Context(), nil, json.RawMessage(`{"username":"old","password":"x"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,12 +80,12 @@ func TestRotate_FailureRedactsTheGeneratedPassword(t *testing.T) {
 	server := &fakeServer{}
 	p := newProvider(t, server, `{"permissionScope":"+get"}`)
 	server.failWith = errors.New("boom")
-	_, err := p.Rotate(t.Context(), nil)
+	_, err := p.Rotate(t.Context(), nil, nil)
 	if err == nil || err.Error() != "Unable to rotate credentials: boom" {
 		t.Fatalf("got %v", err)
 	}
 	server.failWith = &echoError{server: server}
-	_, err = p.Issue(t.Context())
+	_, err = p.Issue(t.Context(), nil)
 	if err == nil || strings.Contains(err.Error(), server.commands[len(server.commands)-1][3][1:]) || !strings.Contains(err.Error(), "*******************") {
 		t.Fatalf("got %v", err)
 	}

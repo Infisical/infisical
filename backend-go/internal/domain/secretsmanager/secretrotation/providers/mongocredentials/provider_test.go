@@ -40,7 +40,7 @@ func newProvider(t *testing.T, server *fakeServer, activeIndex int) *mongocreden
 
 func TestIssue_UpdatesBothUsersThenSignsInAsEach(t *testing.T) {
 	server := &fakeServer{}
-	issued, err := newProvider(t, server, 0).Issue(t.Context())
+	issued, err := newProvider(t, server, 0).Issue(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestIssue_UpdatesBothUsersThenSignsInAsEach(t *testing.T) {
 func TestRotate_UpdatesTheInactiveUser(t *testing.T) {
 	for active, want := range []string{"b", "a"} {
 		server := &fakeServer{}
-		rotated, err := newProvider(t, server, active).Rotate(t.Context(), nil)
+		rotated, err := newProvider(t, server, active).Rotate(t.Context(), nil, nil)
 		var c mongocredentials.Credential
 		_ = json.Unmarshal(rotated, &c)
 		if err != nil || c.Username != want || server.pinged[0] != c {
@@ -75,7 +75,7 @@ func TestRevoke_SetsUnknownPasswords(t *testing.T) {
 
 func TestIssue_FailureRedactsPasswords(t *testing.T) {
 	server := &fakeServer{failWith: errors.New("not authorized")}
-	_, err := newProvider(t, server, 0).Issue(t.Context())
+	_, err := newProvider(t, server, 0).Issue(t.Context(), nil)
 	if err == nil || err.Error() != "not authorized *******************" || len(server.pinged) != 0 {
 		t.Fatalf("got %v", err)
 	}

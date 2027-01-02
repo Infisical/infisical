@@ -74,7 +74,7 @@ func New(runner Runner, rawParameters json.RawMessage, oracle bool, activeIndex 
 }
 
 // Issue sets new passwords for both users, so their old passwords stop working, and returns the first.
-func (p *Provider) Issue(ctx context.Context) (json.RawMessage, error) {
+func (p *Provider) Issue(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 	first, err := p.newCredential(p.params.Username1)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (p *Provider) Issue(ctx context.Context) (json.RawMessage, error) {
 }
 
 // Rotate sets a new password for the user that is not active and checks it works.
-func (p *Provider) Rotate(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
+func (p *Provider) Rotate(ctx context.Context, _, _ json.RawMessage) (json.RawMessage, error) {
 	username := p.params.Username1
 	if p.activeIndex == 0 {
 		username = p.params.Username2

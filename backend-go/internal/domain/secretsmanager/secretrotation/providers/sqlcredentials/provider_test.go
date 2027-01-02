@@ -46,7 +46,7 @@ func TestIssue_SetsBothPasswordsThenSignsInAsEach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	issued, err := p.Issue(t.Context())
+	issued, err := p.Issue(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestIssue_SetsBothPasswordsThenSignsInAsEach(t *testing.T) {
 func TestIssue_SameUserTwiceIsSetOnce(t *testing.T) {
 	runner := &fakeRunner{}
 	p, _ := sqlcredentials.New(runner, json.RawMessage(`{"username1":"a","username2":"a"}`), false, 0)
-	if _, err := p.Issue(t.Context()); err != nil {
+	if _, err := p.Issue(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(runner.logins) != 2 {
@@ -72,7 +72,7 @@ func TestIssue_SameUserTwiceIsSetOnce(t *testing.T) {
 
 func TestRotate_ChangesTheInactiveUser(t *testing.T) {
 	p, _ := sqlcredentials.New(&fakeRunner{}, json.RawMessage(`{"username1":"a","username2":"b"}`), true, 0)
-	fresh, err := p.Rotate(t.Context(), nil)
+	fresh, err := p.Rotate(t.Context(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestRotate_ChangesTheInactiveUser(t *testing.T) {
 func TestErrorsRedactGeneratedPasswords(t *testing.T) {
 	runner := &fakeRunner{}
 	p, _ := sqlcredentials.New(runner, json.RawMessage(`{"username1":"a","username2":"b"}`), false, 0)
-	issued, _ := p.Issue(t.Context())
+	issued, _ := p.Issue(t.Context(), nil)
 	var c sqlcredentials.Credential
 	_ = json.Unmarshal(issued, &c)
 	runner.failWith = errors.New("password authentication failed for " + c.Password)

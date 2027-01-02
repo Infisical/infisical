@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -88,4 +89,25 @@ func (l *Lookups) RunMongo(ctx context.Context, credentials []byte, login *SQLLo
 		return err
 	}
 	return work(ctx, db)
+}
+
+// RunLDAP runs work on the LDAP server a connection's credentials point at, bound as login (its
+// Username is a DN or user principal name) when it is set, else as the connection's principal.
+func (l *Lookups) RunLDAP(ctx context.Context, credentials []byte, login *SQLLogin, work func(ctx context.Context, conn *ldap.Conn) error) error {
+	if l.deps.Dial == nil {
+		return errutil.NotImplemented("The app connection egress dialer is not available").WithShownMessage()
+	}
+	var c ldapCredentials
+	if err := json.Unmarshal(credentials, &c); err != nil {
+		return errutil.InternalServer("Failed to read app connection credentials").WithErr(err)
+	}
+	if login != nil {
+		c.DN, c.Password = login.Username, login.Password
+	}
+	conn, err := l.bindLDAP(ctx, &c)
+	if err != nil {
+		return err
+	}
+	defer closeQuietly(conn)
+	return work(ctx, conn)
 }

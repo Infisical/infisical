@@ -66,7 +66,7 @@ func New(server Server, rawParameters json.RawMessage) (*Provider, error) {
 }
 
 // Issue creates the first ACL user.
-func (p *Provider) Issue(ctx context.Context) (json.RawMessage, error) {
+func (p *Provider) Issue(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 	c, err := p.createUser(ctx)
 	if err != nil {
 		return nil, err
@@ -75,7 +75,7 @@ func (p *Provider) Issue(ctx context.Context) (json.RawMessage, error) {
 }
 
 // Rotate creates a new ACL user and deletes the inactive one.
-func (p *Provider) Rotate(ctx context.Context, inactive json.RawMessage) (json.RawMessage, error) {
+func (p *Provider) Rotate(ctx context.Context, _, inactive json.RawMessage) (json.RawMessage, error) {
 	c, err := p.createUser(ctx)
 	if err != nil {
 		return nil, err
