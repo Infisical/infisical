@@ -9,29 +9,41 @@ import (
 	"github.com/infisical/api/internal/domain/secretsmanager/secrettag/store"
 )
 
+func newTag(t *testing.T, project, slug string) *models.Tag {
+	t.Helper()
+	tag, err := models.New(models.NewInput{
+		ProjectID: project, Slug: slug, Color: "#fff", CreatedBy: uuid.New(), CreatedByActorType: "user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tag
+}
+
 // RunStoreContract is the behaviour every store.Store must have. newProject
 // returns the ID of a project the store can attach tags to (a real row for
 // Postgres, any unique string for the fake).
 func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T) string) {
 	t.Helper()
 	ctx := t.Context()
-	color := "#fff"
 
 	t.Run("create then find by id and slug", func(t *testing.T) {
 		project := newProject(t)
-		created, err := s.Create(ctx, &models.Tag{ProjectID: project, Slug: "prod", Color: &color, CreatedByActorType: "user"})
+		tag := newTag(t, project, "prod")
+		created, err := s.Create(ctx, tag)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if created.ID == uuid.Nil || created.CreatedAt.IsZero() || created.Slug != "prod" || *created.Color != color {
-			t.Fatalf("unexpected created tag: %+v", created)
+		rec := created.Record()
+		if rec.ID != tag.ID() || rec.CreatedAt.IsZero() || rec.Slug != "prod" || *rec.Color != "#fff" {
+			t.Fatalf("unexpected created tag: %+v", rec)
 		}
-		byID, err := s.FindByID(ctx, created.ID)
-		if err != nil || byID == nil || byID.ID != created.ID {
+		byID, err := s.FindByID(ctx, rec.ID)
+		if err != nil || byID == nil || byID.ID() != rec.ID {
 			t.Fatalf("FindByID: %+v %v", byID, err)
 		}
 		bySlug, err := s.FindBySlug(ctx, project, "prod")
-		if err != nil || bySlug == nil || bySlug.ID != created.ID {
+		if err != nil || bySlug == nil || bySlug.ID() != rec.ID {
 			t.Fatalf("FindBySlug: %+v %v", bySlug, err)
 		}
 	})
@@ -44,8 +56,8 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		if got, err := s.FindBySlug(ctx, project, "nope"); got != nil || err != nil {
 			t.Fatalf("FindBySlug: %+v %v", got, err)
 		}
-		if got, err := s.Update(ctx, uuid.New(), models.Patch{}); got != nil || err != nil {
-			t.Fatalf("Update: %+v %v", got, err)
+		if got, err := s.Save(ctx, newTag(t, project, "never-stored")); got != nil || err != nil {
+			t.Fatalf("Save: %+v %v", got, err)
 		}
 		if got, err := s.Delete(ctx, uuid.New()); got != nil || err != nil {
 			t.Fatalf("Delete: %+v %v", got, err)
@@ -55,15 +67,15 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 	t.Run("list and count are scoped to the project, oldest first", func(t *testing.T) {
 		project, other := newProject(t), newProject(t)
 		for _, slug := range []string{"a", "b", "c"} {
-			if _, err := s.Create(ctx, &models.Tag{ProjectID: project, Slug: slug, CreatedByActorType: "user"}); err != nil {
+			if _, err := s.Create(ctx, newTag(t, project, slug)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.Create(ctx, &models.Tag{ProjectID: other, Slug: "a", CreatedByActorType: "user"}); err != nil {
+		if _, err := s.Create(ctx, newTag(t, other, "a")); err != nil {
 			t.Fatal(err)
 		}
 		tags, err := s.ListByProject(ctx, project)
-		if err != nil || len(tags) != 3 || tags[0].Slug != "a" || tags[2].Slug != "c" {
+		if err != nil || len(tags) != 3 || tags[0].Slug() != "a" || tags[2].Slug() != "c" {
 			t.Fatalf("ListByProject: %+v %v", tags, err)
 		}
 		if n, err := s.CountByProject(ctx, project); err != nil || n != 3 {
@@ -74,24 +86,35 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		}
 	})
 
-	t.Run("update changes only the patched fields", func(t *testing.T) {
+	t.Run("save writes a rename and keeps the rest", func(t *testing.T) {
 		project := newProject(t)
-		created, _ := s.Create(ctx, &models.Tag{ProjectID: project, Slug: "old", Color: &color, CreatedByActorType: "user"})
-		slug := "new"
-		updated, err := s.Update(ctx, created.ID, models.Patch{Slug: &slug})
-		if err != nil || updated.Slug != "new" || *updated.Color != color {
-			t.Fatalf("Update: %+v %v", updated, err)
+		created, err := s.Create(ctx, newTag(t, project, "old"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := created.Rename("new"); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := s.Save(ctx, created)
+		if err != nil || saved.Slug() != "new" || *saved.Record().Color != "#fff" {
+			t.Fatalf("Save: %+v %v", saved, err)
+		}
+		if found, _ := s.FindBySlug(ctx, project, "old"); found != nil {
+			t.Fatal("old slug still resolves after rename")
 		}
 	})
 
 	t.Run("delete returns the row and removes it", func(t *testing.T) {
 		project := newProject(t)
-		created, _ := s.Create(ctx, &models.Tag{ProjectID: project, Slug: "gone", CreatedByActorType: "user"})
-		deleted, err := s.Delete(ctx, created.ID)
-		if err != nil || deleted == nil || deleted.ID != created.ID {
+		created, err := s.Create(ctx, newTag(t, project, "gone"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deleted, err := s.Delete(ctx, created.ID())
+		if err != nil || deleted == nil || deleted.ID() != created.ID() {
 			t.Fatalf("Delete: %+v %v", deleted, err)
 		}
-		if got, _ := s.FindByID(ctx, created.ID); got != nil {
+		if got, _ := s.FindByID(ctx, created.ID()); got != nil {
 			t.Fatal("tag still present after delete")
 		}
 	})
