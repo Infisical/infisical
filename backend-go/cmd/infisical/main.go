@@ -66,13 +66,12 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	dbReport.PrintReport(logger)
 
 	// Connect to Redis.
-	redisClient, err := redisdb.NewClientFromEnvConfig(cfg)
+	redisClient, err := redisdb.NewNamedClient(cfg, logger, "main")
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to initialize redis", slog.Any("error", err))
 		return err
 	}
 	defer errutil.DeferErr(ctx, redisClient.Close, "closing redis")
-	redisdb.AttachConnectionLogging(redisClient, logger, "main")
 
 	// Initialize KeyStore and Queue.
 	ks := keystore.NewKeyStore(redisClient)

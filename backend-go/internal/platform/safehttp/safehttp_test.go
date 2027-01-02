@@ -408,6 +408,36 @@ func TestOpenStream(t *testing.T) {
 	assert.Len(t, body, 4096)
 }
 
+func TestOpenStream_MaxConnsPerHostIsPerCap(t *testing.T) {
+	release := make(chan struct{})
+	port := startServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-release
+	})
+	defer close(release)
+	guard, _ := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"stream.example": {"127.0.0.1"}})
+	client := NewClient(discardLogger(), guard)
+	open := func(ctx context.Context, maxConns int) (*http.Response, error) {
+		return client.OpenStream(ctx, &StreamRequest{
+			Method: http.MethodGet, URL: "http://stream.example:" + port, AllowHTTP: true, MaxConnsPerHost: maxConns,
+		})
+	}
+
+	held, err := open(context.Background(), 1)
+	require.NoError(t, err)
+	defer held.Body.Close()
+
+	waiting, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err = open(waiting, 1) //nolint:bodyclose // the request never gets a connection
+	require.ErrorIs(t, err, context.DeadlineExceeded, "the second stream under the same cap waits for the first")
+
+	other, err := open(context.Background(), 2)
+	require.NoError(t, err, "a caller with its own cap does not wait on another caller's stream")
+	require.NoError(t, other.Body.Close())
+}
+
 func TestOpenStream_ConnectTimeout(t *testing.T) {
 	// 192.0.2.0/24 is reserved for documentation, so nothing answers the connection attempt.
 	guard, _ := newGuard(Settings{AllowInternalIPConnections: true}, map[string][]string{"blackhole.example": {"192.0.2.1"}})

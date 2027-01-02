@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"log/slog"
 	"net"
 
 	"github.com/redis/go-redis/v9"
@@ -18,6 +19,18 @@ import (
 // equivalent to ioredis reconnectOnError returning 2 ("reconnect and resend").
 // See: https://github.com/redis/go-redis/blob/master/error.go (isBadConn / shouldRetry)
 const maxRetries = 3
+
+// NewNamedClient builds a client from the application's Config and attaches connection logging under
+// name, so every client the application opens reports its outages. Use it for each additional client
+// (queue, pub/sub, locks) instead of attaching the logging by hand.
+func NewNamedClient(cfg *config.Config, logger *slog.Logger, name string) (redis.UniversalClient, error) {
+	client, err := NewClientFromEnvConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	AttachConnectionLogging(client, logger, name)
+	return client, nil
+}
 
 // NewClientFromEnvConfig creates a redis.UniversalClient from the application's
 // Config. It supports standalone (REDIS_URL), cluster, and sentinel modes,

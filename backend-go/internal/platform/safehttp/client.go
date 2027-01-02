@@ -40,12 +40,12 @@ type Client struct {
 	guard   *Guard
 	direct  *http.Transport
 	proxied *http.Transport
-	stream  *http.Transport
-}
 
-// StreamMaxConnsPerHost caps the connections OpenStream keeps to one host. Long-running streams
-// hold a connection each, so this is also the most streams to one host at a time.
-const StreamMaxConnsPerHost = 6
+	// One transport per StreamRequest.MaxConnsPerHost, so callers with different caps never wait on
+	// each other's connections. Callers pass constants, so the map stays a handful of entries.
+	streamMu sync.Mutex
+	streams  map[int]*http.Transport
+}
 
 func newTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
 	return &http.Transport{
@@ -61,17 +61,27 @@ func newTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
 }
 
 func NewClient(logger *slog.Logger, guard *Guard) *Client {
-	stream := newTransport(nil)
-	stream.MaxConnsPerHost = StreamMaxConnsPerHost
-	// The caller caps the body it reads, so nothing may arrive compressed behind its back.
-	stream.DisableCompression = true
 	return &Client{
 		logger:  logger,
 		guard:   guard,
 		direct:  newTransport(nil),
 		proxied: newTransport(http.ProxyFromEnvironment),
-		stream:  stream,
+		streams: map[int]*http.Transport{},
 	}
+}
+
+func (c *Client) streamTransport(maxConnsPerHost int) *http.Transport {
+	c.streamMu.Lock()
+	defer c.streamMu.Unlock()
+	if transport, ok := c.streams[maxConnsPerHost]; ok {
+		return transport
+	}
+	transport := newTransport(nil)
+	transport.MaxConnsPerHost = maxConnsPerHost
+	// The caller caps the body it reads, so nothing may arrive compressed behind its back.
+	transport.DisableCompression = true
+	c.streams[maxConnsPerHost] = transport
+	return transport
 }
 
 // Do checks the URL, then sends the request with the shared client's size cap and retries. Each
@@ -166,6 +176,10 @@ type StreamRequest struct {
 	ConnectTimeout time.Duration
 	// AllowHTTP permits http://, for a private address the caller already checked.
 	AllowHTTP bool
+	// MaxConnsPerHost is the most connections to one host at once, shared by the requests that ask
+	// for the same cap; zero is no cap. Set it to the caller's own cap on concurrent requests, so a
+	// request never waits for another caller's long-running one to free a connection.
+	MaxConnsPerHost int
 	CheckOptions
 }
 
@@ -223,7 +237,7 @@ func (c *Client) OpenStream(ctx context.Context, req *StreamRequest) (*http.Resp
 		httpReq.Header[name] = values
 	}
 
-	res, err := c.stream.RoundTrip(httpReq)
+	res, err := c.streamTransport(req.MaxConnsPerHost).RoundTrip(httpReq)
 	stopTimer()
 	if err != nil {
 		if cause := context.Cause(ctx); errors.Is(cause, ErrStreamConnectTimeout) {
