@@ -7,6 +7,7 @@ export type ResourceApplyOptions = {
   quiet?: boolean;
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
+  onMoved?: (resources: Resource[], isHeld: boolean) => void;
   onFolderUpdated?: (folder: Extract<Resource, { kind: "folder" }>) => void;
   knownTags?: readonly WsTag[];
   onApplied?: (outcome: { approvalOnly: boolean }) => void;

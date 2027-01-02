@@ -136,7 +136,7 @@ function CopySecretsSession({
   const includeValues = attributes.value;
   const [shouldOverwrite, setShouldOverwrite] = useState(false);
   const [isConflictDialogOpen, setIsConflictDialogOpen] = useState(false);
-  const [isReadingValues, setIsReadingValues] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const normalizedSourcePath = normalizeCopyPath(sourcePath);
   const normalizedDestinationPath = normalizeCopyPath(destinationPath);
   const folderPathsIn = (environment: string) =>
@@ -297,7 +297,7 @@ function CopySecretsSession({
     );
   })();
 
-  const copySecrets = async ({
+  const runCopy = async ({
     shouldOverwrite: overwriteExisting,
     skippedSecretIds = []
   }: {
@@ -322,8 +322,7 @@ function CopySecretsSession({
           (group) => group.includeValues && group.secretIds.includes(resource.id)
         )
     );
-    setIsReadingValues(true);
-    const loadedValues = await loader.ensure(valueSources).finally(() => setIsReadingValues(false));
+    const loadedValues = await loader.ensure(valueSources);
     const unavailable = valueSources.find(
       (source) => valueOfSource(source, loadedValues) === undefined
     );
@@ -348,11 +347,14 @@ function CopySecretsSession({
       });
     const result = run([...resources]);
     if (result.error) {
-      if (result.changed)
-        onApply((current) => run(current).next, {
-          title: "Some items were copied before the copy stopped"
-        }).then((saved) => finish?.(saved ? "partial-response" : "failed"));
-      else finish?.("failed");
+      if (result.changed) {
+        const saved = await onApply(
+          (current) => run(current).next,
+          { title: "Some items were copied before the copy stopped" },
+          { failureTitle: "Couldn't copy secrets" }
+        );
+        finish?.(saved ? "partial-response" : "failed");
+      } else finish?.("failed");
       onToast("bad", { title: result.error, description: "No further items were copied." });
       return;
     }
@@ -374,21 +376,29 @@ function CopySecretsSession({
     }
     if (result.changed) {
       let approvalOnly = false;
-      onApply(
+      const saved = await onApply(
         (current) => run(current).next,
         { title: notificationText },
         {
+          failureTitle: "Couldn't copy secrets",
           onApplied: (outcome) => {
             ({ approvalOnly } = outcome);
           }
         }
-      ).then((saved) => finish?.(flowOutcome(saved, approvalOnly)));
+      );
+      finish?.(flowOutcome(saved, approvalOnly));
+      if (!saved) return;
     } else {
       finish?.("empty", { countBucket: "0" });
       onToast("neutral", { title: notificationText });
     }
     onCompleted?.();
     onClose();
+  };
+  const copySecrets = (options: Parameters<typeof runCopy>[0]) => {
+    if (isCopying) return;
+    setIsCopying(true);
+    runCopy(options).finally(() => setIsCopying(false));
   };
 
   const handleSubmit = () => {
@@ -431,10 +441,10 @@ function CopySecretsSession({
       <Sheet
         open
         onOpenChange={(open) => {
-          if (!open && !isReadingValues) onClose();
+          if (!open && !isCopying) onClose();
         }}
       >
-        <SheetContent size="xl" pending={isReadingValues}>
+        <SheetContent size="xl" pending={isCopying}>
           <SheetHeader>
             <SheetTitle
               badges={<DocumentationLink href={DOCUMENTATION_URL} subject="copying secrets" />}
@@ -584,7 +594,7 @@ function CopySecretsSession({
             <Button
               type="button"
               variant="ghost"
-              disabledReason={isReadingValues ? "Wait for the copy to finish" : undefined}
+              disabledReason={isCopying ? "Wait for the copy to finish" : undefined}
               onClick={onClose}
             >
               Cancel
@@ -593,7 +603,7 @@ function CopySecretsSession({
               type="button"
               icon="copy"
               disabledReason={disabledReason}
-              loading={isReadingValues}
+              loading={isCopying}
               onClick={handleSubmit}
             >
               Copy {selectedFolderPaths.length ? `${selectedItemCount} items` : selectionLabel}

@@ -130,6 +130,7 @@ export type TSecretApprovalRequest = {
     // if there is no secret means it was creation
     secretMetadata?: { key: string; value: string }[];
     secret?: { version: number };
+    secretId?: string | null;
     secretVersion: SecretV3Raw;
     // if there is no new version its for Delete
     op: CommitType;
