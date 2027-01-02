@@ -39,6 +39,8 @@ IDENTITY_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-token-auth\
 BARE_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-bare\",\"organizationId\":\"$ORG_ID\",\"role\":\"no-access\"}" | field identity.id)
 DELETE_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-delete\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
 PROTECTED_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-protected\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\",\"hasDeleteProtection\":true}" | field identity.id)
+ORG_OWNED_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-org-owned\",\"organizationId\":\"$ORG_ID\",\"role\":\"no-access\",\"metadata\":[{\"key\":\"team\",\"value\":\"infra\"}]}" | field identity.id)
+call "$TS" POST "/api/v1/auth/token-auth/identities/$ORG_OWNED_ID" '{}' >/dev/null
 SELF_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-self\",\"organizationId\":\"$ORG_ID\",\"role\":\"member\"}" | field identity.id)
 call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID" '{}' >/dev/null
 SELF_TOKEN=$(call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID/tokens" '{}' | field accessToken)
@@ -58,6 +60,8 @@ TOKEN=$IDENTITY_TOKEN
 
 pg psql -U "$PG_USER" -qc "DROP DATABASE $GO_DB WITH (FORCE)" -c "CREATE DATABASE $GO_DB" >/dev/null
 pg sh -c "pg_dump -U $PG_USER $TS_DB | psql -q -U $PG_USER -d $GO_DB" >/dev/null
+# The identity list has no ORDER BY, so both sides get the same physical row order to list from.
+for db in "$TS_DB" "$GO_DB"; do pg psql -U "$PG_USER" -d "$db" -qc "CLUSTER identities USING identities_pkey" >/dev/null; done
 
 MISSING=00000000-0000-4000-8000-000000000000
 base=/api/v1/auth/token-auth
@@ -252,3 +256,46 @@ step GET "$st"
 TOKEN=$ADMIN_TOKEN
 
 curl -s "$PROXY/__shadow/summary"
+
+# Organization identities: the org's own identities, for users only. Created ids differ per side.
+org=/api/v1/organization/identities
+TOKEN=$USER_TOKEN
+step GET "$org"
+step GET "$org?search=parity-org&limit=5&offset=0"
+step GET "$org?search=%25"
+step GET "$org?limit=1&offset=1000"
+step GET "$org?limit=0"
+step GET "$org?limit=1001"
+step GET "$org?offset=-1"
+step GET "$org/$ORG_OWNED_ID"
+step GET "$org/$MISSING"
+step GET "$org/not-a-uuid"
+step POST "$org" '{}'
+step POST "$org" '{"name":" "}'
+step POST "$org" '{"name":"parity-org-created","metadata":[{"key":"","value":"v"}]}'
+step POST "$org" '{"name":"parity-org-created"}'
+step POST "$org" '{"name":" parity-org-created-full ","hasDeleteProtection":true,"isDisabled":true,"metadata":[{"key":" team ","value":"infra"}]}'
+step PATCH "$org/$MISSING" '{"name":"x"}'
+step PATCH "$org/$ORG_OWNED_ID" '{"name":""}'
+step PATCH "$org/$ORG_OWNED_ID" '{}'
+step PATCH "$org/$ORG_OWNED_ID" '{"name":" parity-org-renamed ","hasDeleteProtection":true,"metadata":[{"key":"env","value":"prod"}]}'
+step GET "$org/$ORG_OWNED_ID"
+step DELETE "$org/$ORG_OWNED_ID"
+step PATCH "$org/$ORG_OWNED_ID/status" '{}'
+step PATCH "$org/not-a-uuid/status" '{"isDisabled":true}'
+step PATCH "$org/$MISSING/status" '{"isDisabled":true}'
+step PATCH "$org/$ORG_OWNED_ID/status" '{"isDisabled":true}'
+step PATCH "$org/$ORG_OWNED_ID/status" '{"isDisabled":false}'
+step PATCH "$org/$ORG_OWNED_ID" '{"hasDeleteProtection":false,"metadata":[]}'
+TOKEN=$SELF_TOKEN
+step GET "$org"
+step POST "$org" '{"name":"as-identity"}'
+step DELETE "$org/$ORG_OWNED_ID"
+TOKEN=
+step GET "$org/$ORG_OWNED_ID"
+step PATCH "$org/$ORG_OWNED_ID" '{"name":"x"}'
+TOKEN=$USER_TOKEN
+step DELETE "$org/$MISSING"
+step DELETE "$org/$ORG_OWNED_ID"
+step DELETE "$org/$ORG_OWNED_ID"
+step GET "$org/$ORG_OWNED_ID"

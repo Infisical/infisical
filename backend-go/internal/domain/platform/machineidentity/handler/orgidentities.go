@@ -38,8 +38,14 @@ type ownedIdentity struct {
 	HasDeleteProtection bool      `json:"hasDeleteProtection"`
 	IsDisabled          bool      `json:"isDisabled"`
 	// Pointers so an empty list is sent and an absent one is not.
-	AuthMethods *[]string           `json:"authMethods,omitempty"`
-	Metadata    *[]IdentityMetadata `json:"metadata,omitempty"`
+	AuthMethods *[]string                `json:"authMethods,omitempty"`
+	Metadata    *[]ownedIdentityMetadata `json:"metadata,omitempty"`
+}
+
+// ownedIdentityMetadata is identityMetadataResponseSchema: these routes leave the entry ID out.
+type ownedIdentityMetadata struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 func toOwnedIdentity(identity *models.Identity) ownedIdentity {
@@ -51,7 +57,10 @@ func toOwnedIdentity(identity *models.Identity) ownedIdentity {
 }
 
 func (o ownedIdentity) withMetadata(entries []service.IdentityMetadata) ownedIdentity {
-	metadata := toIdentityMetadata(entries)
+	metadata := make([]ownedIdentityMetadata, 0, len(entries))
+	for _, entry := range entries {
+		metadata = append(metadata, ownedIdentityMetadata{Key: entry.Key, Value: entry.Value})
+	}
 	o.Metadata = &metadata
 	return o
 }
