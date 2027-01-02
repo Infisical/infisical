@@ -358,10 +358,10 @@ kmip_servers() {
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\"}"
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"nope\"}}"
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"aws\"}}"
-  call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"aws\",\"config\":{\"stsEndpoint\":\"https://sts.amazonaws.com/\",\"allowedPrincipalArns\":\"\",\"allowedAccountIds\":\"\"}}}"
+  call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"aws\",\"stsEndpoint\":\"https://sts.amazonaws.com/\",\"allowedPrincipalArns\":\"\",\"allowedAccountIds\":\"\"}}"
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"token\"}}" "$OUTSIDER_TOKEN"
   call POST /api/v1/kmip/servers "{\"name\":\"bad-$RUN\",\"hostnamesOrIps\":\"localhost\",\"authMethod\":{\"method\":\"token\"}}" ""
-  call POST /api/v1/kmip/servers "{\"name\":\"aws-$RUN\",\"hostnamesOrIps\":\"localhost\",\"ttl\":\"30d\",\"keyAlgorithm\":\"EC_prime256v1\",\"authMethod\":{\"method\":\"aws\",\"config\":{\"stsEndpoint\":\"https://sts.amazonaws.com/\",\"allowedPrincipalArns\":\"arn:aws:iam::123456789012:role/kmip\",\"allowedAccountIds\":\"123456789012\"}}}"
+  call POST /api/v1/kmip/servers "{\"name\":\"aws-$RUN\",\"hostnamesOrIps\":\"localhost\",\"ttl\":\"30d\",\"keyAlgorithm\":\"EC_prime256v1\",\"authMethod\":{\"method\":\"aws\",\"stsEndpoint\":\"https://sts.amazonaws.com/\",\"allowedPrincipalArns\":\"arn:aws:iam::123456789012:role/kmip\",\"allowedAccountIds\":\"123456789012\"}}"
   local aws_server; aws_server=$(field .id)
   call GET "/api/v1/kmip/servers/$server"
   call GET "/api/v1/kmip/servers/$aws_server"
@@ -377,8 +377,8 @@ kmip_servers() {
   call PATCH "/api/v1/kmip/servers/$server" '{"ttl":"5m"}'
   call PATCH "/api/v1/kmip/servers/$server" '{"hostnamesOrIps":"bad host!"}'
   call PATCH "/api/v1/kmip/servers/$server" '{"keyAlgorithm":"DSA"}'
-  call PATCH "/api/v1/kmip/servers/$server" '{"authMethod":{"method":"aws","config":{"stsEndpoint":"https://sts.amazonaws.com/","allowedPrincipalArns":"","allowedAccountIds":""}}}'
-  call PATCH "/api/v1/kmip/servers/$aws_server" '{"authMethod":{"method":"aws","config":{"stsEndpoint":"https://sts.amazonaws.com/","allowedPrincipalArns":"","allowedAccountIds":"210987654321"}}}'
+  call PATCH "/api/v1/kmip/servers/$server" '{"authMethod":{"method":"aws","stsEndpoint":"https://sts.amazonaws.com/","allowedPrincipalArns":"","allowedAccountIds":""}}'
+  call PATCH "/api/v1/kmip/servers/$aws_server" '{"authMethod":{"method":"aws","stsEndpoint":"https://sts.amazonaws.com/","allowedPrincipalArns":"","allowedAccountIds":"210987654321"}}'
   call PATCH "/api/v1/kmip/servers/$missing" '{"ttl":"90d"}'
   call PATCH "/api/v1/kmip/servers/$server" '{"ttl":"90d"}' "$OUTSIDER_TOKEN"
   call PATCH "/api/v1/kmip/servers/$server" '{"ttl":"90d"}' ""

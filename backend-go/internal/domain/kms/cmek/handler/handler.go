@@ -116,7 +116,7 @@ type (
 	encryptReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to encrypt the data with."`
 		Body  struct {
-			Plaintext string `json:"plaintext" doc:"The plaintext to be encrypted (base64 encoded)."`
+			Plaintext string `json:"plaintext" validate:"required" doc:"The plaintext to be encrypted (base64 encoded)."`
 		}
 	}
 	encryptRes struct {
@@ -125,7 +125,7 @@ type (
 	decryptReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to decrypt the data with."`
 		Body  struct {
-			Ciphertext string `json:"ciphertext" doc:"The ciphertext to be decrypted (base64 encoded)."`
+			Ciphertext string `json:"ciphertext" validate:"required" doc:"The ciphertext to be decrypted (base64 encoded)."`
 		}
 	}
 	decryptRes struct {
@@ -192,7 +192,7 @@ type (
 		Body  struct {
 			SigningAlgorithm string `json:"signingAlgorithm"`
 			IsDigest         bool   `json:"isDigest" doc:"Whether the data is already digested or not."`
-			Data             string `json:"data" doc:"The data in string format to be signed (base64 encoded)."`
+			Data             string `json:"data" validate:"required" doc:"The data in string format to be signed (base64 encoded)."`
 		}
 	}
 	signRes struct {
@@ -204,8 +204,8 @@ type (
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to verify the data with."`
 		Body  struct {
 			IsDigest         bool   `json:"isDigest" doc:"Whether the data is already digested or not."`
-			Data             string `json:"data" doc:"The data in string format to be verified (base64 encoded)."`
-			Signature        string `json:"signature" doc:"The signature to be verified (base64 encoded)."`
+			Data             string `json:"data" validate:"required" doc:"The data in string format to be verified (base64 encoded)."`
+			Signature        string `json:"signature" validate:"required" doc:"The signature to be verified (base64 encoded)."`
 			SigningAlgorithm string `json:"signingAlgorithm"`
 		}
 	}
@@ -218,7 +218,7 @@ type (
 	generateMacReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to generate the MAC with."`
 		Body  struct {
-			Data string `json:"data" doc:"The data to generate a MAC for (base64 encoded)."`
+			Data string `json:"data" validate:"required" doc:"The data to generate a MAC for (base64 encoded)."`
 		}
 	}
 	generateMacRes struct {
@@ -229,8 +229,8 @@ type (
 	verifyMacReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to verify the MAC with."`
 		Body  struct {
-			Data string `json:"data" doc:"The data the MAC was generated for (base64 encoded)."`
-			Mac  string `json:"mac" doc:"The MAC to verify (base64 encoded)."`
+			Data string `json:"data" validate:"required" doc:"The data the MAC was generated for (base64 encoded)."`
+			Mac  string `json:"mac" validate:"required" doc:"The MAC to verify (base64 encoded)."`
 		}
 	}
 	verifyMacRes struct {
@@ -248,7 +248,7 @@ type (
 	decapsulateReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to decapsulate with."`
 		Body  struct {
-			Ciphertext string `json:"ciphertext" doc:"The ML-KEM ciphertext to decapsulate (base64 encoded)."`
+			Ciphertext string `json:"ciphertext" validate:"required" doc:"The ML-KEM ciphertext to decapsulate (base64 encoded)."`
 		}
 	}
 	decapsulateRes struct {
@@ -259,7 +259,7 @@ type (
 	wrapKeyReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to wrap with."`
 		Body  struct {
-			Plaintext string `json:"plaintext" doc:"The key material to wrap (base64 encoded)."`
+			Plaintext string `json:"plaintext" validate:"required" doc:"The key material to wrap (base64 encoded)."`
 		}
 	}
 	wrapKeyRes struct {
@@ -270,7 +270,7 @@ type (
 	unwrapKeyReq struct {
 		KeyID uuid.UUID `path:"keyId" doc:"The ID of the key to unwrap with."`
 		Body  struct {
-			WrappedKey string `json:"wrappedKey" doc:"The wrapped key to unwrap (base64 encoded)."`
+			WrappedKey string `json:"wrappedKey" validate:"required" doc:"The wrapped key to unwrap (base64 encoded)."`
 		}
 	}
 	unwrapKeyRes struct {

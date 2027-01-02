@@ -94,7 +94,7 @@ func metadata(raw []byte) json.RawMessage {
 type (
 	objectIDReq struct {
 		Body struct {
-			ID uuid.UUID `json:"id" validate:"required"`
+			ID string `json:"id" validate:"required"`
 		}
 	}
 
@@ -226,7 +226,11 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 
 	operation(h, r, "/get", "kmipGet", "KMIP endpoint for getting managed objects",
 		func(ctx context.Context, actor *auth.Identity, user *kmipUser, req *objectIDReq) (*getObjectRes, error) {
-			object, err := h.svc.KmipGet(ctx, actor, user.session, req.Body.ID)
+			id, err := req.objectID()
+			if err != nil {
+				return nil, err
+			}
+			object, err := h.svc.KmipGet(ctx, actor, user.session, id)
 			if err != nil {
 				return nil, err
 			}
@@ -238,7 +242,11 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 
 	operation(h, r, "/get-attributes", "kmipGetAttributes", "KMIP endpoint for getting attributes of managed object",
 		func(ctx context.Context, actor *auth.Identity, user *kmipUser, req *objectIDReq) (*attributesRes, error) {
-			object, err := h.svc.KmipGetAttributes(ctx, actor, user.session, req.Body.ID)
+			id, err := req.objectID()
+			if err != nil {
+				return nil, err
+			}
+			object, err := h.svc.KmipGetAttributes(ctx, actor, user.session, id)
 			if err != nil {
 				return nil, err
 			}
@@ -253,7 +261,11 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 
 	operation(h, r, "/destroy", "kmipDestroy", "KMIP endpoint for destroying managed objects",
 		func(ctx context.Context, actor *auth.Identity, user *kmipUser, req *objectIDReq) (*idRes, error) {
-			object, err := h.svc.KmipDestroy(ctx, actor, user.session, req.Body.ID)
+			id, err := req.objectID()
+			if err != nil {
+				return nil, err
+			}
+			object, err := h.svc.KmipDestroy(ctx, actor, user.session, id)
 			if err != nil {
 				return nil, err
 			}
@@ -265,7 +277,11 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 
 	operation(h, r, "/activate", "kmipActivate", "KMIP endpoint for activating managed object",
 		func(ctx context.Context, actor *auth.Identity, user *kmipUser, req *objectIDReq) (*activateRes, error) {
-			object, err := h.svc.KmipActivate(ctx, actor, user.session, req.Body.ID)
+			id, err := req.objectID()
+			if err != nil {
+				return nil, err
+			}
+			object, err := h.svc.KmipActivate(ctx, actor, user.session, id)
 			if err != nil {
 				return nil, err
 			}
@@ -277,7 +293,11 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 
 	operation(h, r, "/revoke", "kmipRevoke", "KMIP endpoint for revoking managed object",
 		func(ctx context.Context, actor *auth.Identity, user *kmipUser, req *objectIDReq) (*revokeRes, error) {
-			object, err := h.svc.KmipRevoke(ctx, actor, user.session, req.Body.ID)
+			id, err := req.objectID()
+			if err != nil {
+				return nil, err
+			}
+			object, err := h.svc.KmipRevoke(ctx, actor, user.session, id)
 			if err != nil {
 				return nil, err
 			}
@@ -331,4 +351,13 @@ func (h *Handler) RegisterSpec(r *route.Router) {
 			}
 			return &idRes{ID: key.ID.String()}, nil
 		})
+}
+
+// objectID parses the body id the way the TS schema does, so a malformed one is a 422 on the id field.
+func (r *objectIDReq) objectID() (uuid.UUID, error) {
+	id, err := uuid.Parse(r.Body.ID)
+	if err != nil {
+		return uuid.Nil, errutil.Invalid("Invalid uuid", "id")
+	}
+	return id, nil
 }

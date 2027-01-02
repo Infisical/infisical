@@ -191,17 +191,12 @@ func settableAuthMethod(in *authMethodInput) (raservice.SetMethodInput, error) {
 	case ramodels.MethodToken:
 		return raservice.SetMethodInput{Method: ramodels.MethodToken}, nil
 	case ramodels.MethodAws:
-		if in.AllowedPrincipalArns == nil {
-			return raservice.SetMethodInput{}, errutil.Invalid("Required", "authMethod", "allowedPrincipalArns")
-		}
-		if in.AllowedAccountIDs == nil {
-			return raservice.SetMethodInput{}, errutil.Invalid("Required", "authMethod", "allowedAccountIds")
-		}
-		arns, err := rahandler.NormalizePrincipalArns(*in.AllowedPrincipalArns, "allowedPrincipalArns")
+		// Both lists default to "" in the TS schema, so an absent one fails the allowlist rule below.
+		arns, err := rahandler.NormalizePrincipalArns(stringOrEmpty(in.AllowedPrincipalArns), "allowedPrincipalArns")
 		if err != nil {
 			return raservice.SetMethodInput{}, err
 		}
-		accountIDs, err := rahandler.NormalizeAccountIDs(*in.AllowedAccountIDs, "allowedAccountIds")
+		accountIDs, err := rahandler.NormalizeAccountIDs(stringOrEmpty(in.AllowedAccountIDs), "allowedAccountIds")
 		if err != nil {
 			return raservice.SetMethodInput{}, err
 		}
@@ -519,4 +514,11 @@ func (h *Handler) connect(ctx context.Context, _ *route.Empty) (*connectRes, err
 		ClientCertificateChain: registration.ClientCertificateChain, CertificateChain: registration.CertificateChain,
 		Certificate: registration.Certificate, PrivateKey: registration.PrivateKey,
 	}, nil
+}
+
+func stringOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
