@@ -6,9 +6,13 @@ import (
 	"os"
 	"strconv"
 
+	kmsclients "github.com/infisical/api/internal/domain/platform/kmscore/clients"
+	kmshandler "github.com/infisical/api/internal/domain/platform/kmscore/handler"
 	"github.com/infisical/api/internal/domain/platform/kmscore/models"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	kmsstore "github.com/infisical/api/internal/domain/platform/kmscore/store"
+	"github.com/infisical/api/internal/platform/config"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/api/internal/services/kms"
 )
@@ -23,9 +27,12 @@ const (
 	KmsCoreRootKey = "platform/kmscore/rootkey"
 	// KmsCoreRootKeys resolves to *kmsservice.RootKeys: root key use, and rotation of the encryption key wrapping it.
 	KmsCoreRootKeys = "platform/kmscore/rootkeys"
+	// KmsCoreExternalKms resolves to *kmsservice.ExternalKms: external KMS configurations, without permission checks.
+	KmsCoreExternalKms = "platform/kmscore/externalkms"
 )
 
 func init() {
+	var externalKmsHandler *kmshandler.Handler
 	RegisterDomain(Domain{
 		Name: "platform/kmscore",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -51,14 +58,26 @@ func init() {
 				return fmt.Errorf("load KMS root key: %w", err)
 			}
 
-			// TODO(port): kms-core external KMS. Until the AWS/GCP/Azure providers
-			// are ported, External is nil and operations on an external key fail
-			// with "External KMS keys require the Infisical enterprise edition."
+			providers := &kmsclients.Providers{
+				Egress: egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.NodeEnv == config.NodeEnvDevelopment},
+				FIPS:   cfg.FipsEnabled,
+			}
+			external := kmsservice.NewExternalKeyCipher(providers)
 			dataKeys := kmsservice.NewDataKeys(w.Logger, &kmsservice.DataKeyDeps{
-				Tx: runner, Stores: stores, RootKey: loaded.RootKey,
+				Tx: runner, Stores: stores, RootKey: loaded.RootKey, External: external,
 				Cache: kmsstore.NewProjectDataKeyCache(w.Infra.KeyStore, w.Logger),
 			})
-			keys := kmsservice.NewKmsKeys(w.Logger, &kmsservice.KmsKeyDeps{Tx: runner, Stores: stores, RootKey: loaded.RootKey})
+			keys := kmsservice.NewKmsKeys(w.Logger, &kmsservice.KmsKeyDeps{Tx: runner, Stores: stores, RootKey: loaded.RootKey, External: external})
+			externalKms := kmsservice.NewExternalKms(w.Logger, &kmsservice.ExternalKmsDeps{
+				Tx: runner, Stores: stores, Providers: providers, DataKeys: dataKeys,
+			})
+			externalKmsHandler = kmshandler.New(
+				kmsservice.NewExternalKmsAccess(&kmsservice.ExternalKmsAccessDeps{
+					ExternalKms: externalKms, Stores: stores,
+					Permission: orgKmsPermission{w.Infra.DB}, Plan: externalKmsPlan{w.Infra.License},
+				}),
+				kmsAudit{w.Services.Platform.AuditLog},
+			)
 
 			retentionDays, err := rootKeyRetentionDays()
 			if err != nil {
@@ -72,9 +91,11 @@ func init() {
 			Provide(w, KmsCoreRootKeys, rootKeys)
 			Provide(w, KmsCoreDataKeys, dataKeys)
 			Provide(w, KmsCoreKeys, keys)
+			Provide(w, KmsCoreExternalKms, externalKms)
 			return nil
 		},
-		// No Mount: the external KMS and HSM connector routes are not ported yet.
+		// The HSM connector routes are not ported yet.
+		Mount: func(w *Wiring) { w.Router.Route("/api/v1/external-kms", externalKmsHandler.Register) },
 	})
 }
 
