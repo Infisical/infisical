@@ -45,3 +45,14 @@ func TestPostgresGateways_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	gatewaytest.RunGatewayStoreContract(t, store.NewPostgresGateways(pgtx.PoolConn(db)), postgresFixtures(db))
 }
+
+func TestPostgresRelays_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	gatewaytest.RunRelayStoreContract(t, store.NewPostgresRelays(pgtx.PoolConn(db)), postgresFixtures(db))
+}
+
+func TestPostgresPools_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	conn := pgtx.PoolConn(db)
+	gatewaytest.RunPoolStoreContract(t, store.NewPostgresPools(conn), store.NewPostgresGateways(conn), postgresFixtures(db))
+}
