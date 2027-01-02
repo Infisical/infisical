@@ -463,8 +463,9 @@ func (e sseEvent) serialize() string {
 	}
 	if e.Data != nil {
 		// Data is always one of the structs above, which cannot fail to encode.
-		data, _ := json.Marshal(e.Data)
-		frame += "data: " + string(data) + "\n"
+		if data, err := json.Marshal(e.Data); err == nil {
+			frame += "data: " + string(data) + "\n"
+		}
 	}
 	return frame + "\n"
 }

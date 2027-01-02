@@ -111,7 +111,7 @@ func post(t *testing.T, ctx context.Context, srv *httptest.Server, body string, 
 	if authed {
 		req.Header.Set("Authorization", "Bearer t")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
