@@ -68,6 +68,25 @@ func dbErr(op string, err error) error {
 	return errutil.DatabaseErr("Failed to query certificate authorities").WithErrf("externalca.%s: %w", op, err)
 }
 
+func (s *postgres) FindByName(ctx context.Context, projectID, name string, primary bool) (*NameMatch, error) {
+	from := pgtx.Replica
+	if primary {
+		from = pgtx.Primary
+	}
+	var m NameMatch
+	err := s.conn.Reader(from).QueryRow(ctx, `SELECT ca.id, ext.id IS NOT NULL FROM certificate_authorities ca
+		LEFT JOIN external_certificate_authorities ext ON ext."caId" = ca.id
+		WHERE ca."projectId" = @projectId AND ca.name = @name LIMIT 1`,
+		pgx.NamedArgs{"projectId": projectID, "name": name}).Scan(&m.ID, &m.External)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	if err != nil {
+		return nil, dbErr("FindByName", err)
+	}
+	return &m, nil
+}
+
 func (s *postgres) FindByID(ctx context.Context, id uuid.UUID, primary bool) (*models.CertificateAuthority, error) {
 	from := pgtx.Replica
 	if primary {

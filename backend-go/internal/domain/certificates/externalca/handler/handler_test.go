@@ -212,9 +212,6 @@ func TestRoutes_NotPorted(t *testing.T) {
 	status, out := h.do(t, http.MethodPost, "/api/v1/cert-manager/ca/digicert", `{"name":"dc","status":"active","configuration":{}}`)
 	require.Equal(t, http.StatusNotImplemented, status, "%v", out)
 
-	status, _ = h.do(t, http.MethodGet, "/api/v1/pki/ca/acme/some-name", "")
-	require.Equal(t, http.StatusNotImplemented, status)
-
 	status, _ = h.do(t, http.MethodGet, "/api/v1/cert-manager/ca/adcs/"+uuid.NewString()+"/templates", "")
 	require.Equal(t, http.StatusNotFound, status)
 }
@@ -232,4 +229,62 @@ func TestQuotaAndGeneralList(t *testing.T) {
 	status, out = h.do(t, http.MethodGet, "/api/v1/cert-manager/ca?editableOnly=true", "")
 	require.Equal(t, http.StatusOK, status, "%v", out)
 	require.Len(t, out["certificateAuthorities"], 1)
+}
+
+func TestDeprecatedACMERoutes(t *testing.T) {
+	h := newHarness(t)
+	const base = "/api/v1/pki/ca/acme"
+	q := "?projectId=" + h.project
+	withProject := func(body string) string {
+		return `{"projectId":"` + h.project + `","enableDirectIssuance":true,` + strings.TrimPrefix(body, "{")
+	}
+
+	status, out := h.do(t, http.MethodPost, base, h.acmeBody("legacy", ""))
+	require.Equal(t, http.StatusUnprocessableEntity, status, "projectId and enableDirectIssuance are required: %v", out)
+
+	status, created := h.do(t, http.MethodPost, base, withProject(h.acmeBody("legacy", "")))
+	require.Equal(t, http.StatusOK, status, "%v", created)
+	require.Equal(t, "acme", created["type"])
+	require.Equal(t, false, created["enableDirectIssuance"])
+
+	status, out = h.do(t, http.MethodGet, base+"/legacy"+q, "")
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	require.Equal(t, created["id"], out["id"])
+
+	status, out = h.do(t, http.MethodGet, base+"/missing"+q, "")
+	require.Equal(t, http.StatusNotFound, status)
+	require.Equal(t, `Could not find certificate authority with name "missing" in project "`+h.project+`"`, out["message"])
+
+	status, out = h.do(t, http.MethodGet, "/api/v1/pki/ca/azure-ad-cs/legacy"+q, "")
+	require.Equal(t, http.StatusNotFound, status)
+	require.Equal(t, `Could not find external certificate authority with name "legacy" in project "`+h.project+`" and type "azure-ad-cs"`, out["message"])
+
+	status, out = h.do(t, http.MethodDelete, "/api/v1/pki/ca/azure-ad-cs/legacy", `{"projectId":"`+h.project+`"}`)
+	require.Equal(t, http.StatusBadRequest, status)
+	require.Equal(t, "External certificate authority cannot be deleted", out["message"])
+
+	status, out = h.do(t, http.MethodPatch, base+"/legacy", `{"projectId":"`+h.project+`","name":"legacy-two","status":"disabled"}`)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	require.Equal(t, "legacy-two", out["name"])
+	require.Equal(t, "disabled", out["status"])
+
+	req := httptest.NewRequest(http.MethodGet, base+q, nil)
+	rec := httptest.NewRecorder()
+	h.mux.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var list []map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list, 1)
+	require.Equal(t, "legacy-two", list[0]["name"])
+
+	status, out = h.do(t, http.MethodDelete, base+"/legacy-two", `{"projectId":"`+h.project+`"}`)
+	require.Equal(t, http.StatusOK, status, "%v", out)
+	status, _ = h.do(t, http.MethodGet, base+"/legacy-two"+q, "")
+	require.Equal(t, http.StatusNotFound, status)
+
+	var types []handler.AuditEventType
+	for _, e := range h.audit.events {
+		types = append(types, e.Type)
+	}
+	require.Equal(t, []handler.AuditEventType{handler.AuditCreate, handler.AuditGet, handler.AuditUpdate, handler.AuditList, handler.AuditDelete}, types)
 }

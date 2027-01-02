@@ -67,6 +67,18 @@ func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID, _ bool) (*models.C
 	return models.Restore(rec), nil
 }
 
+// FindByName only sees external CAs, the only kind the fake holds.
+func (f *FakeStore) FindByName(_ context.Context, projectID, name string, _ bool) (*store.NameMatch, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, rec := range f.cas {
+		if rec.ProjectID == projectID && rec.Name == name {
+			return &store.NameMatch{ID: rec.ID, External: true}, nil
+		}
+	}
+	return nil, nil //nolint:nilnil // absent row is not an error, see Store
+}
+
 func (f *FakeStore) ListByProject(_ context.Context, projectID string, typ models.Type) ([]*models.CertificateAuthority, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

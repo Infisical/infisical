@@ -14,6 +14,8 @@ import (
 type Store interface {
 	FindByID(ctx context.Context, id uuid.UUID, primary bool) (*models.CertificateAuthority, error)
 	ListByProject(ctx context.Context, projectID string, typ models.Type) ([]*models.CertificateAuthority, error)
+	// FindByName finds the CA of any type, internal included, holding the name in the project; nil when none does.
+	FindByName(ctx context.Context, projectID, name string, primary bool) (*NameMatch, error)
 	// Create inserts both rows. A duplicate name in the project returns ErrDuplicateName.
 	Create(ctx context.Context, ca *models.CertificateAuthority) error
 	// Update writes the shared row and the external configuration. A duplicate name returns ErrDuplicateName.
@@ -30,6 +32,12 @@ type Store interface {
 	GrantAdmin(ctx context.Context, grant Grant) error
 	// DeleteGrants removes every grant on the CA.
 	DeleteGrants(ctx context.Context, orgID uuid.UUID, projectID string, caID uuid.UUID) error
+}
+
+// NameMatch identifies the CA holding a name; External is false for an internal CA.
+type NameMatch struct {
+	ID       uuid.UUID
+	External bool
 }
 
 // Grant is a resource membership on a CA; exactly one of UserID and IdentityID is set.

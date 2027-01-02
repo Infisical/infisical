@@ -59,6 +59,26 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		}
 	})
 
+	t.Run("find by name", func(t *testing.T) {
+		project := newProject(t)
+		ca := withoutConnections(NewACME(t, project, "acme-named"))
+		if err := s.Create(ctx, ca); err != nil {
+			t.Fatal(err)
+		}
+		for _, primary := range []bool{false, true} {
+			m, err := s.FindByName(ctx, project, "acme-named", primary)
+			if err != nil || m == nil || m.ID != ca.ID() || !m.External {
+				t.Fatalf("FindByName: %+v %v", m, err)
+			}
+		}
+		if m, err := s.FindByName(ctx, project, "other", false); err != nil || m != nil {
+			t.Fatalf("FindByName other name: %+v %v", m, err)
+		}
+		if m, err := s.FindByName(ctx, newProject(t), "acme-named", false); err != nil || m != nil {
+			t.Fatalf("FindByName other project: %+v %v", m, err)
+		}
+	})
+
 	t.Run("missing id finds nothing", func(t *testing.T) {
 		found, err := s.FindByID(ctx, uuid.New(), false)
 		if err != nil || found != nil {

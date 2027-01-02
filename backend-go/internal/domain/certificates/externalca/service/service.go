@@ -158,13 +158,17 @@ func (s *Service) findInActorOrg(ctx context.Context, actor *auth.Identity, id u
 }
 
 func (s *Service) assertResource(ctx context.Context, actor *auth.Identity, ca *models.CertificateAuthority, action ResourceAction) error {
-	allowed, err := s.deps.ResourcePermission.Allows(ctx, actor, ca.ProjectID(), ca.ID(), action)
+	return s.assertResourceByID(ctx, actor, ca.ProjectID(), ca.ID(), ca.Name(), action)
+}
+
+func (s *Service) assertResourceByID(ctx context.Context, actor *auth.Identity, projectID string, caID uuid.UUID, name string, action ResourceAction) error {
+	allowed, err := s.deps.ResourcePermission.Allows(ctx, actor, projectID, caID, action)
 	if err != nil || allowed {
 		return err
 	}
 	denied := errutil.PermissionDenied(string(action), "certificate-authority", []any{})
 	denied.Message = fmt.Sprintf("You need %s access on certificate authority '%s' to %s. An Admin of this certificate authority can grant it under Manage Access, and a Product Admin can use Get admin access to become one.",
-		resourceRoleNeeded[action], ca.Name(), resourceActionPhrase[action])
+		resourceRoleNeeded[action], name, resourceActionPhrase[action])
 	return denied
 }
 
@@ -414,13 +418,17 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 	if err := s.assertResource(ctx, actor, ca, ResourceActionEdit); err != nil {
 		return nil, err
 	}
+	return s.update(ctx, actor, ca, in)
+}
+
+func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.CertificateAuthority, in UpdateInput) (*models.CertificateAuthority, error) {
 	if ca.TogglesDeleteProtection(in.Changes) {
 		if err := s.assertResource(ctx, actor, ca, ResourceActionManageDeleteProtection); err != nil {
 			return nil, err
 		}
 	}
 	if !ca.IsOfType(in.Type) {
-		return nil, typeMismatch(in.ID, in.Type)
+		return nil, typeMismatch(ca.ID(), in.Type)
 	}
 
 	switch in.Type {
@@ -449,7 +457,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		return nil, errutil.BadRequest("%s", err.Error())
 	}
 
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
 		return st.CAs.Update(ctx, ca)
 	})
 	if errors.Is(err, store.ErrDuplicateName) {
@@ -471,13 +479,21 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, typ models.T
 		return nil, err
 	}
 	if !ca.IsOfType(typ) {
-		return nil, errutil.BadRequest("External certificate authority cannot be deleted")
+		return nil, externalCannotBeDeleted()
 	}
+	return s.delete(ctx, actor, ca)
+}
+
+func externalCannotBeDeleted() error {
+	return errutil.BadRequest("External certificate authority cannot be deleted")
+}
+
+func (s *Service) delete(ctx context.Context, actor *auth.Identity, ca *models.CertificateAuthority) (*models.CertificateAuthority, error) {
 	if ca.HasDeleteProtection() {
 		return nil, deleteProtected(ca.Name())
 	}
 
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
+	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
 		if err := st.CAs.LockProjectDeletes(ctx, ca.ProjectID()); err != nil {
 			return err
 		}
