@@ -314,3 +314,33 @@ func (g ActorGrants) Merge(other ActorGrants) ActorGrants {
 	}
 	return merged
 }
+
+// ActorGrantsRecord is the stored form of ActorGrants, for a cache to keep.
+type ActorGrantsRecord struct {
+	Memberships []HeldMembershipRecord
+	Privileges  []HeldPrivilegeRecord
+	Attributes  []Attribute
+	ActorName   string
+}
+
+func (g ActorGrants) Record() ActorGrantsRecord {
+	record := ActorGrantsRecord{Attributes: g.attributes, ActorName: g.actorName}
+	for _, membership := range g.memberships {
+		record.Memberships = append(record.Memberships, membership.record)
+	}
+	for _, privilege := range g.privileges {
+		record.Privileges = append(record.Privileges, privilege.record)
+	}
+	return record
+}
+
+func RestoreActorGrantsRecord(record ActorGrantsRecord) ActorGrants {
+	grants := ActorGrants{attributes: record.Attributes, actorName: record.ActorName}
+	for _, membership := range record.Memberships {
+		grants.memberships = append(grants.memberships, RestoreHeldMembership(membership))
+	}
+	for _, privilege := range record.Privileges {
+		grants.privileges = append(grants.privileges, RestoreHeldPrivilege(privilege))
+	}
+	return grants
+}
