@@ -7,9 +7,10 @@ import (
 )
 
 func TestFakeStores_Contract(t *testing.T) {
-	RunStoreContract(t, NewFake().Stores(), func(*testing.T) Fixture {
+	stores := NewFake().Stores()
+	RunStoreContract(t, &stores, func(*testing.T) Fixture {
 		return Fixture{
-			ProjectID: uuid.NewString(), OrgID: uuid.NewString(), ScopeID: uuid.NewString(),
+			ProjectID: uuid.NewString(), OrgID: uuid.NewString(), ScopeID: uuid.NewString(), ConnectionID: uuid.NewString(),
 			UserIDs: [3]string{uuid.NewString(), uuid.NewString(), uuid.NewString()},
 		}
 	})

@@ -29,23 +29,3 @@ func (h *Handler) registerUnported(r *route.Router, policyType string) {
 	byType(http.MethodGet, "/{policyType}/auto-approval/catalog", "getApprovalPolicyAutoApprovalCatalog", "Get auto-approval catalog", route.ReadLimit, manage)
 	byType(http.MethodGet, "/{policyType}/auto-approval/options", "listApprovalPolicyAutoApprovalOptions", "List auto-approval options", route.ReadLimit, manage)
 }
-
-// RegisterDelegated mounts the delegated approval routes; the caller supplies the /api/v1/delegated-approvals
-// prefix. Neither use case is ported: both answer 501.
-func (h *Handler) RegisterDelegated(r *route.Router) {
-	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodGet, Path: "/options", OperationID: "listDelegatedApprovalOptions",
-		Description: "List delegated approval options", Tags: []string{"Delegated Approvals"}, RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, notPorted("Listing delegated approval options")
-		},
-	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
-		Method: http.MethodPost, Path: "/callback", OperationID: "handleDelegatedApprovalCallback", Hidden: true,
-		RateLimit: route.PublicEndpointLimit,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, notPorted("The delegated approval callback")
-		},
-	})
-}

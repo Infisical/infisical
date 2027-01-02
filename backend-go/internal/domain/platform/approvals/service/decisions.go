@@ -234,11 +234,11 @@ func (s *Service) approveRequest(ctx context.Context, actor *auth.Identity, poli
 	}
 	var result DecisionResult
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, tx *pgtx.Tx) error {
-		locked, err := s.lockForDecision(ctx, st, requestID)
+		locked, err := s.lockForDecision(ctx, &st, requestID)
 		if err != nil {
 			return err
 		}
-		reviewer, err := s.reviewerForStep(ctx, st, tx, t, locked, request, actor)
+		reviewer, err := s.reviewerForStep(ctx, &st, tx, t, locked, request, actor)
 		if err != nil {
 			return err
 		}
@@ -260,7 +260,7 @@ func (s *Service) approveRequest(ctx context.Context, actor *auth.Identity, poli
 			return nil
 		}
 		if spec != nil {
-			result.Grant, err = s.issueGrant(ctx, st, tx, t, result.Request, *spec, nil)
+			result.Grant, err = s.issueGrant(ctx, &st, tx, t, result.Request, *spec, nil)
 			if err != nil {
 				return err
 			}
@@ -278,7 +278,7 @@ func (s *Service) approveRequest(ctx context.Context, actor *auth.Identity, poli
 	return result, nil
 }
 
-func (s *Service) lockForDecision(ctx context.Context, st store.Stores, requestID string) (*models.Request, error) {
+func (s *Service) lockForDecision(ctx context.Context, st *store.Stores, requestID string) (*models.Request, error) {
 	locked, err := st.Requests.FindByIDForUpdate(ctx, requestID)
 	if err != nil {
 		return nil, err
@@ -292,7 +292,7 @@ func (s *Service) lockForDecision(ctx context.Context, st store.Stores, requestI
 	return locked, nil
 }
 
-func (s *Service) reviewerForStep(ctx context.Context, st store.Stores, tx *pgtx.Tx, t *Type, locked, checked *models.Request, actor *auth.Identity) (models.ApproverIdentity, error) {
+func (s *Service) reviewerForStep(ctx context.Context, st *store.Stores, tx *pgtx.Tx, t *Type, locked, checked *models.Request, actor *auth.Identity) (models.ApproverIdentity, error) {
 	if locked.CurrentStepNumber() != checked.CurrentStepNumber() {
 		return models.ApproverIdentity{}, errutil.BadRequest(stepAdvanced)
 	}
@@ -303,7 +303,7 @@ func (s *Service) reviewerForStep(ctx context.Context, st store.Stores, tx *pgtx
 	return reviewer, assertCanReviewStep(ctx, st.Policies, tx, t, locked, actor, reviewer)
 }
 
-func (s *Service) issueGrant(ctx context.Context, st store.Stores, tx *pgtx.Tx, t *Type, request *models.Request, spec GrantSpec, reason *string) (*models.Grant, error) {
+func (s *Service) issueGrant(ctx context.Context, st *store.Stores, tx *pgtx.Tx, t *Type, request *models.Request, spec GrantSpec, reason *string) (*models.Grant, error) {
 	grant, err := st.Grants.Create(ctx, models.IssueGrant(request, spec.Attributes, spec.ExpiresAt, reason, s.deps.Now()))
 	if err != nil {
 		return nil, err
@@ -346,14 +346,14 @@ func (s *Service) RejectRequest(ctx context.Context, actor *auth.Identity, polic
 	}
 	var rejected *models.Request
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, tx *pgtx.Tx) error {
-		locked, err := s.lockForDecision(ctx, st, requestID)
+		locked, err := s.lockForDecision(ctx, &st, requestID)
 		if err != nil {
 			return err
 		}
 		if self {
 			_, err = locked.RejectAsRequester(actor.ActorID.String(), comment, s.deps.Now())
 		} else {
-			reviewer, reviewErr := s.reviewerForStep(ctx, st, tx, t, locked, request, actor)
+			reviewer, reviewErr := s.reviewerForStep(ctx, &st, tx, t, locked, request, actor)
 			if reviewErr != nil {
 				return reviewErr
 			}
@@ -450,7 +450,7 @@ func (s *Service) BreakGlassRequest(ctx context.Context, actor *auth.Identity, p
 		if err != nil {
 			return err
 		}
-		result.Grant, err = s.issueGrant(ctx, st, tx, t, result.Request, spec, &reason)
+		result.Grant, err = s.issueGrant(ctx, &st, tx, t, result.Request, spec, &reason)
 		if err != nil {
 			return err
 		}

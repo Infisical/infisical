@@ -107,9 +107,50 @@ type GrantStore interface {
 	RevokeActiveByIDs(ctx context.Context, ids []string, now time.Time) (int, error)
 }
 
+// DelegatedPolicyStore persists the external system a policy hands its requests to.
+type DelegatedPolicyStore interface {
+	FindByPolicyID(ctx context.Context, policyID string) (*models.DelegatedPolicy, error)
+	// FindByPolicyIDPrimary reads the primary, for a worker woken by an event committed with the row.
+	FindByPolicyIDPrimary(ctx context.Context, policyID string) (*models.DelegatedPolicy, error)
+	// Create refuses (400) a second delegated approver for the same policy.
+	Create(ctx context.Context, policy *models.DelegatedPolicy) (*models.DelegatedPolicy, error)
+	Save(ctx context.Context, policy *models.DelegatedPolicy) (*models.DelegatedPolicy, error)
+	DeleteByPolicyID(ctx context.Context, policyID string) (*models.DelegatedPolicy, error)
+}
+
+// DelegatedRequestInScope is a delegated request with the organization and project of its approval request.
+type DelegatedRequestInScope struct {
+	Request        *models.DelegatedRequest
+	OrganizationID string
+	ProjectID      string
+}
+
+// DelegatedRequestStore persists approval requests handed to an external system.
+type DelegatedRequestStore interface {
+	FindByID(ctx context.Context, id string) (*models.DelegatedRequest, error)
+	FindByIDPrimary(ctx context.Context, id string) (*models.DelegatedRequest, error)
+	FindByRequestID(ctx context.Context, requestID string) (*models.DelegatedRequest, error)
+	FindByRequestIDPrimary(ctx context.Context, requestID string) (*models.DelegatedRequest, error)
+	ListByRequestIDs(ctx context.Context, requestIDs []string) ([]*models.DelegatedRequest, error)
+	// FindByProviderRequestID reads the primary: the callback that asks may arrive right after dispatch.
+	FindByProviderRequestID(ctx context.Context, providerRequestID string) (*DelegatedRequestInScope, error)
+	// Create refuses (400) a second delegated request for the same approval request.
+	Create(ctx context.Context, request *models.DelegatedRequest) (*models.DelegatedRequest, error)
+	// Apply runs the transition as one conditional update and returns nil to the loser of a race.
+	Apply(ctx context.Context, id string, transition *models.DelegatedTransition) (*models.DelegatedRequest, error)
+	// IssueCallbackToken stores the token only if none is stored yet and reports whether it did.
+	IssueCallbackToken(ctx context.Context, id string, encrypted []byte) (bool, error)
+	// ClaimDecisionRead marks a waiting request as being read back, unless another read-back claimed it after
+	// staleBefore. It returns nil when the claim is not taken.
+	ClaimDecisionRead(ctx context.Context, id string, staleBefore, now time.Time) (*models.DelegatedRequest, error)
+	IncrementCallbackAttempts(ctx context.Context, id string) (*models.DelegatedRequest, error)
+}
+
 // Stores is the set a use case works with inside one transaction.
 type Stores struct {
-	Policies PolicyStore
-	Requests RequestStore
-	Grants   GrantStore
+	Policies          PolicyStore
+	Requests          RequestStore
+	Grants            GrantStore
+	DelegatedPolicies DelegatedPolicyStore
+	DelegatedRequests DelegatedRequestStore
 }

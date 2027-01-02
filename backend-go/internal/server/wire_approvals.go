@@ -16,6 +16,9 @@ import (
 	approvalsmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
 	approvalsstore "github.com/infisical/api/internal/domain/platform/approvals/store"
+	eventsmodels "github.com/infisical/api/internal/domain/platform/events/models"
+	eventsservice "github.com/infisical/api/internal/domain/platform/events/service"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -37,6 +40,9 @@ func init() {
 					Policies: approvalsstore.NewPolicyStore(conn),
 					Requests: approvalsstore.NewRequestStore(conn),
 					Grants:   approvalsstore.NewGrantStore(conn),
+
+					DelegatedPolicies: approvalsstore.NewDelegatedPolicyStore(conn),
+					DelegatedRequests: approvalsstore.NewDelegatedRequestStore(conn),
 				}
 			}
 			svc := approvalsservice.New(ctx, w.Logger, &approvalsservice.Deps{
@@ -45,6 +51,8 @@ func init() {
 				ProjectRoles:   approvalProjectRoles{w.Services.Platform.Permission},
 				ProjectMembers: approvalProjectMembers{w.Infra.DB},
 				AutoApproval:   approvalAutoApprovalConfigs{w.Infra.DB},
+				ProjectCiphers: approvalProjectCiphers{w},
+				Outbox:         approvalOutbox{w},
 				ProjectAccess:  approvalProjectRoles{w.Services.Platform.Permission},
 				OrgAccess:      approvalOrgAccess{accessstore.NewGrantsPostgres(conn)},
 				UserGroups:     approvalUserGroups{conn: conn, tx: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) pgtx.Conn { return conn })},
@@ -66,6 +74,22 @@ func init() {
 			w.Router.Route("/api/v1/delegated-approvals", handler.RegisterDelegated)
 		},
 	})
+}
+
+type approvalProjectCiphers struct{ w *Wiring }
+
+func (c approvalProjectCiphers) ProjectCipher(ctx context.Context, projectID string) (approvalsservice.Cipher, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+}
+
+type approvalOutbox struct{ w *Wiring }
+
+func (o approvalOutbox) EmitIn(ctx context.Context, tx *pgtx.Tx, events []approvalsservice.OutboxEvent) error {
+	inputs := make([]eventsmodels.Input, len(events))
+	for i, e := range events {
+		inputs[i] = eventsmodels.Input{ID: e.ID, Type: e.Type, Data: e.Data}
+	}
+	return Resolve[*eventsservice.Service](o.w, ProvidedEvents).EmitIn(ctx, tx, inputs)
 }
 
 type approvalProjectRoles struct{ permission *permission.Service }

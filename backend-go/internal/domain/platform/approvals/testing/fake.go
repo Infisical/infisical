@@ -12,13 +12,16 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
-// Fake is the in-memory state behind the three approval stores. They share it because grants are looked up
+// Fake is the in-memory state behind the approval stores. They share it because grants are looked up
 // through their request's policy.
 type Fake struct {
 	mu       sync.Mutex
 	policies map[string]models.PolicyRecord
 	requests map[string]models.RequestRecord
 	grants   map[string]models.GrantRecord
+	// delegatedPolicies is keyed by approval policy id, delegatedRequests by delegated request id.
+	delegatedPolicies map[string]models.DelegatedPolicyRecord
+	delegatedRequests map[string]models.DelegatedRequestRecord
 	// Now stamps createdAt/updatedAt the way the database would.
 	Now func() time.Time
 }
@@ -28,13 +31,19 @@ func NewFake() *Fake {
 		policies: map[string]models.PolicyRecord{},
 		requests: map[string]models.RequestRecord{},
 		grants:   map[string]models.GrantRecord{},
-		Now:      time.Now,
+
+		delegatedPolicies: map[string]models.DelegatedPolicyRecord{},
+		delegatedRequests: map[string]models.DelegatedRequestRecord{},
+		Now:               time.Now,
 	}
 }
 
-// Stores returns the three stores over this state.
+// Stores returns the approval stores over this state.
 func (f *Fake) Stores() store.Stores {
-	return store.Stores{Policies: fakePolicies{f}, Requests: fakeRequests{f}, Grants: fakeGrants{f}}
+	return store.Stores{
+		Policies: fakePolicies{f}, Requests: fakeRequests{f}, Grants: fakeGrants{f},
+		DelegatedPolicies: fakeDelegatedPolicies{f}, DelegatedRequests: fakeDelegatedRequests{f},
+	}
 }
 
 // Snapshot captures the state and returns a function that restores it, for pgtx.NewInMemoryRunner.
@@ -42,10 +51,12 @@ func (f *Fake) Snapshot() (restore func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	policies, requests, grants := copyMap(f.policies), copyMap(f.requests), copyMap(f.grants)
+	delegatedPolicies, delegatedRequests := copyMap(f.delegatedPolicies), copyMap(f.delegatedRequests)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.policies, f.requests, f.grants = policies, requests, grants
+		f.delegatedPolicies, f.delegatedRequests = delegatedPolicies, delegatedRequests
 	}
 }
 

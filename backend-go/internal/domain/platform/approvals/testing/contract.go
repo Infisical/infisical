@@ -19,6 +19,8 @@ type Fixture struct {
 	OrgID     string
 	UserIDs   [3]string
 	ScopeID   string
+	// ConnectionID is an App Connection in OrgID, for delegated approval policies.
+	ConnectionID string
 }
 
 func strPtr(s string) *string { return &s }
@@ -60,7 +62,7 @@ func requireConflict(t *testing.T, err error, message string) {
 }
 
 // RunStoreContract is the behavior every implementation of the approval stores must have.
-func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T) Fixture) {
+func RunStoreContract(t *testing.T, s *store.Stores, newFixture func(t *testing.T) Fixture) {
 	t.Helper()
 	ctx := t.Context()
 
@@ -320,4 +322,6 @@ func RunStoreContract(t *testing.T, s store.Stores, newFixture func(t *testing.T
 		require.NoError(t, err)
 		require.Zero(t, count)
 	})
+
+	runDelegatedContract(t, s, newFixture)
 }
