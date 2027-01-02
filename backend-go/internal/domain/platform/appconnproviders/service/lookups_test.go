@@ -62,7 +62,9 @@ func requireBadRequest(t *testing.T, err error, message string) {
 func TestLookupStopsWhenConnectIsRefused(t *testing.T) {
 	called := false
 	lookups, connector := newTestLookups(t, models.AppLiteLLM, func(http.ResponseWriter, *http.Request) { called = true },
-		func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL, "apiKey": "key"} })
+		func(serverURL string) map[string]any {
+			return map[string]any{"instanceUrl": serverURL, "apiKey": "key"}
+		})
 	connector.err = errutil.Forbidden("You are not allowed to connect-app-connections on app-connections")
 
 	_, err := lookups.ListLiteLLMModels(context.Background(), &auth.Identity{}, uuid.New())
@@ -79,7 +81,9 @@ func TestListLiteLLMUsers(t *testing.T) {
 		require.Equal(t, "Bearer key", r.Header.Get("Authorization"))
 		query = r.URL.Query()
 		_, _ = w.Write([]byte(`{"users":[{"user_id":"u1","user_email":"a@b.c"},{"user_id":"u2","user_alias":"alias"},{"user_id":"u3"}]}`))
-	}, func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL + "/", "apiKey": "key"} })
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL + "/", "apiKey": "key"}
+	})
 
 	preview, err := lookups.ListLiteLLMUsers(context.Background(), &auth.Identity{}, uuid.New(), "")
 	require.NoError(t, err)
@@ -94,7 +98,9 @@ func TestListLiteLLMUsers(t *testing.T) {
 func TestListLiteLLMModelsFailure(t *testing.T) {
 	lookups, _ := newTestLookups(t, models.AppLiteLLM, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-	}, func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL, "apiKey": "key"} })
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL, "apiKey": "key"}
+	})
 
 	_, err := lookups.ListLiteLLMModels(context.Background(), &auth.Identity{}, uuid.New())
 
@@ -118,7 +124,9 @@ func TestListKeeperSharedFolders(t *testing.T) {
 			{"shared_folder_uid":"-starts-with-dash","name":"Skipped"},
 			{"shared_folder_uid":"uidA","name":""},
 			{"shared_folder_uid":"uidC","name":"Alpha"}]}`))
-	}, func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL, "apiKey": "key"} })
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL, "apiKey": "key"}
+	})
 
 	folders, err := lookups.ListKeeperSharedFolders(context.Background(), &auth.Identity{}, uuid.New())
 
@@ -131,7 +139,9 @@ func TestListKeeperSharedFoldersRefusedCommand(t *testing.T) {
 	lookups, _ := newTestLookups(t, models.AppKeeper, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"status":"error","error":" not allowed "}`))
-	}, func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL, "apiKey": "key"} })
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL, "apiKey": "key"}
+	})
 
 	_, err := lookups.ListKeeperSharedFolders(context.Background(), &auth.Identity{}, uuid.New())
 
@@ -146,7 +156,9 @@ func TestListOktaAppsKeepsActiveOIDCClients(t *testing.T) {
 			{"id":"1","label":"Kept","name":"oidc_client","status":"ACTIVE"},
 			{"id":"2","label":"Inactive","name":"oidc_client","status":"INACTIVE"},
 			{"id":"3","label":"Saml","name":"saml","status":"ACTIVE"}]`))
-	}, func(serverURL string) map[string]any { return map[string]any{"instanceUrl": serverURL, "apiToken": "token"} })
+	}, func(serverURL string) map[string]any {
+		return map[string]any{"instanceUrl": serverURL, "apiToken": "token"}
+	})
 
 	apps, err := lookups.ListOktaApps(context.Background(), &auth.Identity{}, uuid.New())
 
