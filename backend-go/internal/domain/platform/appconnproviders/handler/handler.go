@@ -41,6 +41,8 @@ func (h *Handler) Register(r *route.Router) {
 		"/netlify":       h.registerNetlify,
 		"/northflank":    h.registerNorthflank,
 		"/okta":          h.registerOkta,
+		"/ona":           h.registerOna,
+		"/open-router":   h.registerOpenRouter,
 	} {
 		r.Route(prefix, register)
 	}
