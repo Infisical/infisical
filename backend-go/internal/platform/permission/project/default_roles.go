@@ -157,6 +157,8 @@ var AdminPermissions = []gocasl.JSONRule{
 
 	// HsmConnectors
 	{Action: ss(HsmConnectorActionRead.Name(), HsmConnectorActionCreate.Name(), HsmConnectorActionEdit.Name(), HsmConnectorActionDelete.Name(), HsmConnectorActionTest.Name(), HsmConnectorActionAttach.Name()), Subject: ss(SubHsmConnectors)},
+	// ProxiedServices
+	{Action: ss(ProxiedServiceActionRead.Name(), ProxiedServiceActionCreate.Name(), ProxiedServiceActionEdit.Name(), ProxiedServiceActionDelete.Name(), ProxiedServiceActionProxy.Name(), ProxiedServiceActionReportUsage.Name()), Subject: ss(SubProxiedServices)},
 }
 
 // MemberPermissions defines the permission set for the member role.
@@ -293,6 +295,8 @@ var MemberPermissions = []gocasl.JSONRule{
 
 	// HsmConnectors
 	{Action: ss(HsmConnectorActionRead.Name(), HsmConnectorActionTest.Name()), Subject: ss(SubHsmConnectors)},
+	// ProxiedServices
+	{Action: ss(ProxiedServiceActionRead.Name(), ProxiedServiceActionReportUsage.Name()), Subject: ss(SubProxiedServices)},
 }
 
 // ViewerPermissions defines the permission set for the viewer role.
@@ -408,6 +412,8 @@ var ViewerPermissions = []gocasl.JSONRule{
 
 	// PamDiscovery
 	{Action: ss(PamDiscoveryActionRead.Name()), Subject: ss(SubPamDiscovery)},
+	// ProxiedServices
+	{Action: ss(ProxiedServiceActionRead.Name(), ProxiedServiceActionReportUsage.Name()), Subject: ss(SubProxiedServices)},
 }
 
 // NoAccessPermissions defines the (empty) permission set for the no-access role.
