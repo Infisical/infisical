@@ -51,7 +51,17 @@ type Validity struct {
 	Max *string
 }
 
+// PolicyState is whether a policy allows, requires or denies a certificate property.
+type PolicyState string
+
+const (
+	StateAllowed  PolicyState = "allowed"
+	StateRequired PolicyState = "required"
+	StateDenied   PolicyState = "denied"
+)
+
 type BasicConstraints struct {
+	IsCA          *PolicyState
 	MaxPathLength *int
 }
 
@@ -65,6 +75,7 @@ const (
 
 type CustomExtensionRule struct {
 	OID      string
+	Label    *string
 	Critical *Criticality
 	ValueRule
 }
@@ -225,3 +236,5 @@ func keyUsagesIssuable(algorithms *Algorithms, keyUsages *ValueRule) error {
 func concat(lists ...[]string) []string { return slices.Concat(lists...) }
 
 func contains(list []string, value string) bool { return slices.Contains(list, value) }
+
+func joinComma(values []string) string { return strings.Join(values, ", ") }
