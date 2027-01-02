@@ -64,20 +64,24 @@ type Deps struct {
 	LoginAuditor LoginAuditor
 	Telemetry    Telemetry
 	LoginLimiter LoginLimiter
+	// ClientCertificateHeaders is where TLS Certificate Auth reads the client certificate.
+	ClientCertificateHeaders ClientCertificateHeaders
 }
 
 type Handler struct {
-	svc          *service.Service
-	recorder     Recorder
-	loginAuditor LoginAuditor
-	telemetry    Telemetry
-	loginLimiter LoginLimiter
+	svc               *service.Service
+	recorder          Recorder
+	loginAuditor      LoginAuditor
+	telemetry         Telemetry
+	loginLimiter      LoginLimiter
+	clientCertHeaders ClientCertificateHeaders
 }
 
 func New(deps Deps) *Handler {
 	return &Handler{
 		svc: deps.Service, recorder: deps.Recorder, loginAuditor: deps.LoginAuditor,
 		telemetry: deps.Telemetry, loginLimiter: deps.LoginLimiter,
+		clientCertHeaders: deps.ClientCertificateHeaders,
 	}
 }
 
@@ -91,6 +95,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerOIDC(r)
 	h.registerKubernetes(r)
 	h.registerLDAP(r)
+	h.registerTLSCert(r)
 }
 
 // tokenRes is the body of every route that issues an identity access token.

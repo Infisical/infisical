@@ -104,6 +104,10 @@ func init() {
 				// TODO(port): machine-identities-core - the per-identity login limit
 				// (ratelimit.IdentityLoginLimiter) is built by the core login routes; share it once it is provided.
 				LoginLimiter: nil,
+				ClientCertificateHeaders: identityauthhandler.ClientCertificateHeaders{
+					Leaf:  w.Infra.Config.IdentityTLSCertAuthClientCertificateHeaderKey,
+					Chain: w.Infra.Config.IdentityTLSCertAuthClientCertificateChainHeaderKey,
+				},
 			})
 			return nil
 		},
