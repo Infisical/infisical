@@ -348,9 +348,8 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: func(ctx context.Context, _ *writeReq) (*scimResponse, error) { return refuseUserCreation(ctx) },
 	})
 	h.registerGroupWrites(r, scimToken)
+	h.registerUserWrites(r, scimToken)
 	userWrites := []struct{ method, operationID, operation string }{
-		{http.MethodPut, "replaceScimUser", "user replacement"},
-		{http.MethodPatch, "patchScimUser", "user update"},
 		{http.MethodDelete, "deleteScimUser", "user deletion"},
 	}
 	for _, w := range userWrites {
