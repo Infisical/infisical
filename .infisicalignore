@@ -267,3 +267,4 @@ backend/src/domains/platform/app-connections/ce/services/app-connections/service
 backend/src/ee/services/agent-vault-access-bundle/agent-vault-credential-write-fns.test.ts:generic-password:396
 backend-go/internal/platform/pg/pgtest/pgtest.go:generic-password:55
 backend-go/docker-compose.test.yml:generic-password:7
+backend-go/internal/domain/secretsmanager/secretrotation/handler/options.json:generic-password:1
