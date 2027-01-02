@@ -174,7 +174,7 @@ func (l *Lookups) validatePostgres(ctx context.Context, c *protocolCredentials, 
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close(ctx) }()
+	defer conn.Close(ctx) //nolint:errcheck // nothing to do about a failed close of a probe connection
 	_, err = conn.Exec(ctx, "Select 1")
 	return err
 }
@@ -190,13 +190,13 @@ func (l *Lookups) validateRedis(ctx context.Context, c *protocolCredentials, tls
 			}
 			secured := tls.Client(conn, tlsConfig)
 			if err := secured.HandshakeContext(ctx); err != nil {
-				_ = conn.Close()
+				closeQuietly(conn)
 				return nil, err
 			}
 			return secured, nil
 		},
 	})
-	defer func() { _ = client.Close() }()
+	defer closeQuietly(client)
 	args := []any{"AUTH", c.username}
 	if c.password != "" {
 		args = append(args, c.password)
@@ -244,13 +244,13 @@ func (l *Lookups) validateSSH(ctx context.Context, method string, fields map[str
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer closeQuietly(conn)
+	stop := context.AfterFunc(ctx, func() { closeQuietly(conn) })
 	defer stop()
 	client, _, _, err := ssh.NewClientConn(conn, c.address(), &ssh.ClientConfig{
 		User: c.username, Auth: []ssh.AuthMethod{credential},
 		// App connection validation has no known-host entry; PAM execution supplies its own.
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // see the comment above
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "unable to authenticate") {
@@ -258,6 +258,6 @@ func (l *Lookups) validateSSH(ctx context.Context, method string, fields map[str
 		}
 		return err
 	}
-	_ = client.Close()
+	closeQuietly(client)
 	return nil
 }

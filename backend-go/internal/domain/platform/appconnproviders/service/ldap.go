@@ -116,15 +116,25 @@ func (l *Lookups) validateLDAPCredentials(ctx context.Context, method string, fi
 		message = strings.ReplaceAll(message, credentials.Password, "********************")
 		return nil, errutil.BadRequest("Unable to validate connection: %s", message)
 	}
-	_ = conn.Close()
+	closeQuietly(conn)
 	return json.Marshal(credentials)
 }
+
+// ldapStageError prefixes a failure with the step that failed, in the words the TS LDAP client uses.
+type ldapStageError struct {
+	stage string
+	err   error
+}
+
+func (e ldapStageError) Error() string { return e.stage + e.err.Error() }
+
+func (e ldapStageError) Unwrap() error { return e.err }
 
 // bindLDAP connects through the egress dialer (TLS for ldaps://) and binds as the connection's DN.
 func (l *Lookups) bindLDAP(ctx context.Context, c *ldapCredentials) (*ldap.Conn, error) {
 	target, err := url.Parse(c.URL)
 	if err != nil {
-		return nil, fmt.Errorf("Connection Error - %w", err)
+		return nil, ldapStageError{"Connection Error - ", err}
 	}
 	secure := target.Scheme == "ldaps"
 	port := target.Port()
@@ -138,7 +148,7 @@ func (l *Lookups) bindLDAP(ctx context.Context, c *ldapCredentials) (*ldap.Conn,
 	defer cancel()
 	raw, err := l.deps.Dial(dialCtx, "tcp", net.JoinHostPort(target.Hostname(), port))
 	if err != nil {
-		return nil, fmt.Errorf("Connection Error - %w", err)
+		return nil, ldapStageError{"Connection Error - ", err}
 	}
 	if secure {
 		certificate := ""
@@ -147,7 +157,7 @@ func (l *Lookups) bindLDAP(ctx context.Context, c *ldapCredentials) (*ldap.Conn,
 		}
 		tlsConfig, err := customTLS(certificate, c.SSLRejectUnauthorized)
 		if err != nil {
-			_ = raw.Close()
+			closeQuietly(raw)
 			return nil, err
 		}
 		if tlsConfig == nil {
@@ -156,8 +166,8 @@ func (l *Lookups) bindLDAP(ctx context.Context, c *ldapCredentials) (*ldap.Conn,
 		tlsConfig.ServerName = target.Hostname()
 		secured := tls.Client(raw, tlsConfig)
 		if err := secured.HandshakeContext(dialCtx); err != nil {
-			_ = raw.Close()
-			return nil, fmt.Errorf("Connection Error - %w", err)
+			closeQuietly(raw)
+			return nil, ldapStageError{"Connection Error - ", err}
 		}
 		raw = secured
 	}
@@ -165,8 +175,8 @@ func (l *Lookups) bindLDAP(ctx context.Context, c *ldapCredentials) (*ldap.Conn,
 	conn.Start()
 	conn.SetTimeout(ldapTimeout)
 	if err := conn.Bind(c.DN, c.Password); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("Bind Error: %w", err)
+		closeQuietly(conn)
+		return nil, ldapStageError{"Bind Error: ", err}
 	}
 	return conn, nil
 }
@@ -283,7 +293,7 @@ func (l *Lookups) searchDomain(ctx context.Context, c *ldapCredentials, domain, 
 	if err != nil {
 		return nil, errutil.InternalServer("Failed to connect to the directory").WithErr(err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer closeQuietly(conn)
 	baseDN := domainBaseDN(domain)
 	root, err := conn.Search(ldap.NewSearchRequest("", ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, ldapSearchTimeLimitSeconds, false,
 		"(objectClass=*)", []string{"defaultNamingContext"}, nil))

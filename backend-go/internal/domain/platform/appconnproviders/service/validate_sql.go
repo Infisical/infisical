@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strconv"
@@ -33,6 +34,9 @@ type dialFunc func(ctx context.Context, network, address string) (net.Conn, erro
 func (d dialFunc) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	return d(ctx, network, address)
 }
+
+// closeQuietly closes a probe connection whose close error changes nothing.
+func closeQuietly(c io.Closer) { c.Close() } //nolint:errcheck // a probe connection has nothing to flush
 
 // msSQLDialer is a mssql.HostDialer, so the driver hands the host name to the egress dialer instead
 // of resolving it with the system resolver first.
@@ -84,7 +88,10 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 			urlOptions["SSL"] = "enable"
 			urlOptions["SSL VERIFY"] = strconv.FormatBool(!tlsConfig.InsecureSkipVerify)
 		}
-		connector := goora.NewConnector(goora.BuildUrl(c.host, c.port, database, c.username, c.password, urlOptions)).(*goora.OracleConnector)
+		connector, ok := goora.NewConnector(goora.BuildUrl(c.host, c.port, database, c.username, c.password, urlOptions)).(*goora.OracleConnector)
+		if !ok {
+			return errors.New("unexpected go-ora connector type")
+		}
 		connector.Dialer(dialFunc(l.deps.Dial))
 		if tlsConfig != nil {
 			connector.WithTLSConfig(tlsConfig)
@@ -94,7 +101,7 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 	default:
 		return fmt.Errorf("unhandled SQL connection %s", app)
 	}
-	defer func() { _ = db.Close() }()
+	defer closeQuietly(db)
 	db.SetMaxOpenConns(1)
 	var one int
 	return db.QueryRowContext(ctx, query).Scan(&one)
@@ -105,7 +112,9 @@ func (l *Lookups) validateSQL(ctx context.Context, app models.App, c *protocolCr
 func msSQLConfig(c *protocolCredentials, database string, tlsConfig *tls.Config) (msdsn.Config, error) {
 	query := url.Values{"database": {database}, "dial timeout": {strconv.Itoa(int(sqlConnectTimeout.Seconds()))}}
 	if tlsConfig == nil {
+		// Only the login packet is encrypted then, and like ODBC and tedious the certificate is not checked.
 		query.Set("encrypt", "false")
+		query.Set("TrustServerCertificate", "true")
 	} else {
 		query.Set("encrypt", "true")
 		query.Set("TrustServerCertificate", strconv.FormatBool(tlsConfig.InsecureSkipVerify))
@@ -238,7 +247,7 @@ func pingMongo(ctx context.Context, opts *options.ClientOptions, database string
 	if err != nil {
 		return err
 	}
-	defer func() { _ = client.Disconnect(context.WithoutCancel(ctx)) }()
+	defer client.Disconnect(context.WithoutCancel(ctx)) //nolint:errcheck // nothing to do about a failed disconnect
 	return client.Database(database).RunCommand(ctx, bson.D{{Key: "ping", Value: 1}}).Err()
 }
 
