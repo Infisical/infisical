@@ -34,6 +34,7 @@ export const ROTATION_DESCRIPTIONS: Record<SecretRotation, string> = {
   [SecretRotation.CloudflareR2AccessKey]: "Replace an R2 bucket access key",
   [SecretRotation.StripeApiKey]: "Roll a restricted API key",
   [SecretRotation.GitLabServiceAccountToken]: "Replace a service account access token",
+  [SecretRotation.HcpTerraformTeamToken]: "Replace an HCP Terraform team token",
   [SecretRotation.GitLabGroupAccessToken]: "Replace a group access token"
 };
 

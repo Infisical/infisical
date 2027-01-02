@@ -32,6 +32,14 @@ export const secretRotations = [
     rotationType: "Dual-Phase",
   },
   {
+    name: "HCP Terraform Team Token",
+    slug: "hcp-terraform-team-token",
+    path: "/documentation/platform/secret-rotation/hcp-terraform-team-token",
+    description: "Learn how to automatically rotate HCP Terraform team tokens.",
+    category: "Cloud Providers",
+    rotationType: "Dual-Phase",
+  },
+  {
     name: "GitLab Group Access Token",
     slug: "gitlab-group-access-token",
     path: "/documentation/platform/secret-rotation/gitlab-group-access-token",

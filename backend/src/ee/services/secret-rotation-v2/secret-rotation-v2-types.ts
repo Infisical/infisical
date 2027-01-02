@@ -113,6 +113,13 @@ import {
   TGitLabServiceAccountTokenRotationWithConnection
 } from "./gitlab-service-account-token";
 import {
+  THcpTerraformTeamTokenRotation,
+  THcpTerraformTeamTokenRotationGeneratedCredentials,
+  THcpTerraformTeamTokenRotationInput,
+  THcpTerraformTeamTokenRotationListItem,
+  THcpTerraformTeamTokenRotationWithConnection
+} from "./hcp-terraform-team-token";
+import {
   THpIloRotation,
   THpIloRotationGeneratedCredentials,
   THpIloRotationInput,
@@ -269,7 +276,8 @@ export type TSecretRotationV2 =
   | TGcpServiceAccountKeyRotation
   | TClickHouseCredentialsRotation
   | TGitLabServiceAccountTokenRotation
-  | TGitLabGroupAccessTokenRotation;
+  | TGitLabGroupAccessTokenRotation
+  | THcpTerraformTeamTokenRotation;
 
 export type TSecretRotationV2WithConnection =
   | TPostgresCredentialsRotationWithConnection
@@ -304,7 +312,8 @@ export type TSecretRotationV2WithConnection =
   | TGcpServiceAccountKeyRotationWithConnection
   | TClickHouseCredentialsRotationWithConnection
   | TGitLabServiceAccountTokenRotationWithConnection
-  | TGitLabGroupAccessTokenRotationWithConnection;
+  | TGitLabGroupAccessTokenRotationWithConnection
+  | THcpTerraformTeamTokenRotationWithConnection;
 
 export type TSecretRotationV2GeneratedCredentials =
   | TSqlCredentialsRotationGeneratedCredentials
@@ -333,7 +342,8 @@ export type TSecretRotationV2GeneratedCredentials =
   | TCloudflareR2AccessKeyRotationGeneratedCredentials
   | TStripeApiKeyRotationGeneratedCredentials
   | TGcpServiceAccountKeyRotationGeneratedCredentials
-  | TGitLabServiceAccountTokenRotationGeneratedCredentials;
+  | TGitLabServiceAccountTokenRotationGeneratedCredentials
+  | THcpTerraformTeamTokenRotationGeneratedCredentials;
 
 export type TSecretRotationV2Input =
   | TPostgresCredentialsRotationInput
@@ -368,7 +378,8 @@ export type TSecretRotationV2Input =
   | TGcpServiceAccountKeyRotationInput
   | TClickHouseCredentialsRotationInput
   | TGitLabServiceAccountTokenRotationInput
-  | TGitLabGroupAccessTokenRotationInput;
+  | TGitLabGroupAccessTokenRotationInput
+  | THcpTerraformTeamTokenRotationInput;
 
 export type TSecretRotationV2ListItem =
   | TPostgresCredentialsRotationListItem
@@ -403,7 +414,8 @@ export type TSecretRotationV2ListItem =
   | TGcpServiceAccountKeyRotationListItem
   | TClickHouseCredentialsRotationListItem
   | TGitLabServiceAccountTokenRotationListItem
-  | TGitLabGroupAccessTokenRotationListItem;
+  | TGitLabGroupAccessTokenRotationListItem
+  | THcpTerraformTeamTokenRotationListItem;
 
 export type TSecretRotationV2TemporaryParameters =
   | TLdapPasswordRotationInput["temporaryParameters"]

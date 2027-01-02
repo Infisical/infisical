@@ -14,13 +14,22 @@ import type {
   TQoveryConnectionProject
 } from "@app/hooks/api/appConnections/qovery/types";
 import type { TSpaceliftContext } from "@app/hooks/api/appConnections/spacelift/types";
-import type { TTerraformCloudOrganization } from "@app/hooks/api/appConnections/terraform-cloud/types";
+import type {
+  TTerraformCloudOrganization,
+  TTerraformCloudOrganizationName,
+  TTerraformCloudTeam
+} from "@app/hooks/api/appConnections/terraform-cloud/types";
 
 import type { V4QueryResult } from "../contract";
 import type { ConnectionOptions, QueryOptions } from "./contract-options";
 
 export type SyncDeployLookups = {
   useTerraformCloudOrganizations: ConnectionOptions<TTerraformCloudOrganization>;
+  useTerraformCloudOrganizationNames: ConnectionOptions<TTerraformCloudOrganizationName>;
+  useTerraformCloudTeams: (
+    dto: { connectionId: string; organizationName: string },
+    options?: QueryOptions
+  ) => V4QueryResult<TTerraformCloudTeam[]>;
   useOctopusDeploySpaces: ConnectionOptions<TOctopusDeploySpace>;
   useOctopusDeployProjects: (
     dto: { connectionId: string; spaceId: string },

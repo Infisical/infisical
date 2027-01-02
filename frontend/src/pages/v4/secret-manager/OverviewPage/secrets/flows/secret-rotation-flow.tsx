@@ -219,6 +219,11 @@ function ConfigurationFields({
       all.findIndex((entry) => entry.id === connection.id) === index
   );
   const resetConnectionTargets = () => {
+    if (type === SecretRotation.HcpTerraformTeamToken) {
+      setValue("parameters.organizationName", "");
+      setValue("parameters.teamId", "");
+      return;
+    }
     if (
       type !== SecretRotation.GitLabServiceAccountToken &&
       type !== SecretRotation.GitLabGroupAccessToken

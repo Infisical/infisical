@@ -16,6 +16,7 @@ import { FireworksApiKeyRotationListItemSchema } from "@app/ee/services/secret-r
 import { GcpServiceAccountKeyRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/gcp-service-account-key";
 import { GitLabGroupAccessTokenRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/gitlab-group-access-token";
 import { GitLabServiceAccountTokenRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/gitlab-service-account-token";
+import { HcpTerraformTeamTokenRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/hcp-terraform-team-token";
 import { HpIloRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/hp-ilo-rotation";
 import { LdapPasswordRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/ldap-password";
 import { LiteLLMApiKeyRotationListItemSchema } from "@app/ee/services/secret-rotation-v2/litellm-api-key";
@@ -73,7 +74,8 @@ const SecretRotationV2OptionsSchema = z.discriminatedUnion("type", [
   GcpServiceAccountKeyRotationListItemSchema,
   ClickHouseCredentialsRotationListItemSchema,
   GitLabServiceAccountTokenRotationListItemSchema,
-  GitLabGroupAccessTokenRotationListItemSchema
+  GitLabGroupAccessTokenRotationListItemSchema,
+  HcpTerraformTeamTokenRotationListItemSchema
 ]);
 
 export const registerSecretRotationV2Router = async (server: FastifyZodProvider) => {

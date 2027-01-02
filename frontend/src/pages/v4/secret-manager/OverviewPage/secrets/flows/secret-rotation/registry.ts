@@ -5,11 +5,13 @@ import { cloudRotationViews } from "./types/cloud";
 import { gitLabRotationViews } from "./types/gitlab";
 import { providerRotationViews } from "./types/providers";
 import { sqlRotationViews } from "./types/sql";
+import { terraformViews } from "./types/terraform";
 
 export const ROTATION_VIEWS: Record<SecretRotation, RotationViews> = {
   ...sqlRotationViews,
   ...providerRotationViews,
   ...cloudRotationViews,
   ...accountRotationViews,
+  ...terraformViews,
   ...gitLabRotationViews
 };
