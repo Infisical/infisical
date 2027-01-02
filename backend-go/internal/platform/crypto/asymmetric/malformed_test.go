@@ -1,6 +1,7 @@
 package asymmetric
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/infisical/api/internal/platform/crypto/internal/vectors"
@@ -32,8 +33,9 @@ func TestDecrypt_MalformedInputsMatchTypeScript(t *testing.T) {
 			t.Errorf("%s: %q, TypeScript %q", name, got, tc.Output)
 		case !tc.OK && err == nil:
 			t.Errorf("%s: decrypted to %q, TypeScript throws %q", name, got, tc.Error)
-		case !tc.OK:
-			t.Logf("%s: Go %q / TypeScript %q", name, err, tc.Error)
+		// "error:..." is OpenSSL's own text for a key it cannot parse.
+		case !tc.OK && !strings.HasPrefix(tc.Error, "error:") && err.Error() != tc.Error:
+			t.Errorf("%s: error %q, TypeScript %q", name, err, tc.Error)
 		}
 	}
 }

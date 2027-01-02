@@ -78,7 +78,7 @@ func CreateCertificate(ctx context.Context, template *CertificateTemplate, signe
 	if err != nil {
 		return nil, fmt.Errorf("encoding TBSCertificate: %w", err)
 	}
-	return signAndWrap(ctx, tbs, signatureAlgorithm, signer)
+	return signAndWrap(ctx, tbs, &signatureAlgorithm, signer)
 }
 
 func isSingleDERValue(der []byte) bool {
@@ -88,14 +88,14 @@ func isSingleDERValue(der []byte) bool {
 
 // signAndWrap builds the SEQUENCE { toBeSigned, signatureAlgorithm, signature }
 // that certificates and certificate requests share.
-func signAndWrap(ctx context.Context, toBeSigned []byte, signatureAlgorithm algorithmIdentifier, signer Signer) ([]byte, error) {
+func signAndWrap(ctx context.Context, toBeSigned []byte, signatureAlgorithm *algorithmIdentifier, signer Signer) ([]byte, error) {
 	signature, err := signer.Sign(ctx, toBeSigned)
 	if err != nil {
 		return nil, err
 	}
 	return asn1.Marshal(signedStructure{
 		ToBeSigned:         asn1.RawValue{FullBytes: toBeSigned},
-		SignatureAlgorithm: signatureAlgorithm,
+		SignatureAlgorithm: *signatureAlgorithm,
 		Signature:          asn1.BitString{Bytes: signature, BitLength: len(signature) * 8},
 	})
 }
@@ -109,5 +109,5 @@ func VerifyCertificateSignature(ctx context.Context, certificateDER, publicKeySP
 	if rest, err := asn1.Unmarshal(certificateDER, &cert); err != nil || len(rest) != 0 {
 		return false, errors.New("parsing certificate: not a single DER certificate")
 	}
-	return verifySignature(ctx, cert.SignatureAlgorithm, cert.ToBeSigned.FullBytes, cert.Signature.RightAlign(), publicKeySPKI)
+	return verifySignature(ctx, &cert.SignatureAlgorithm, cert.ToBeSigned.FullBytes, cert.Signature.RightAlign(), publicKeySPKI)
 }

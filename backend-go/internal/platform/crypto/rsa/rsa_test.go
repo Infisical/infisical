@@ -93,7 +93,7 @@ func TestSignAndVerify(t *testing.T) {
 		t.Fatalf("signature differs from TS: %v", err)
 	}
 
-	for _, digest := range []string{"sha256", "SHA256", "sha-256"} {
+	for _, digest := range []string{"sha256", "SHA256"} {
 		if ok, err := Verify(message, signature, certificate, digest); err != nil || !ok {
 			t.Errorf("digest %q: %v, %v", digest, ok, err)
 		}

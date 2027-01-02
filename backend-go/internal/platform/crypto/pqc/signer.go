@@ -1,6 +1,7 @@
 package pqc
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -120,7 +121,7 @@ func classicalSignatureFor(algorithm x509.SignatureAlgorithm) (classicalSignatur
 // classicalSignatureFromIdentifier resolves the algorithm a certificate
 // claims. RSA-PSS is told apart by its parameters, which must be exactly the
 // ones this package writes.
-func classicalSignatureFromIdentifier(id algorithmIdentifier) (classicalSignature, bool) {
+func classicalSignatureFromIdentifier(id *algorithmIdentifier) (classicalSignature, bool) {
 	for _, s := range classicalSignatures {
 		if !s.oid.Equal(id.Algorithm) {
 			continue
@@ -129,7 +130,7 @@ func classicalSignatureFromIdentifier(id algorithmIdentifier) (classicalSignatur
 			return s, true
 		}
 		want, err := s.identifier()
-		if err == nil && string(want.Parameters.FullBytes) == string(id.Parameters.FullBytes) {
+		if err == nil && bytes.Equal(want.Parameters.FullBytes, id.Parameters.FullBytes) {
 			return s, true
 		}
 	}
@@ -166,7 +167,7 @@ func (s ClassicalSigner) Sign(_ context.Context, data []byte) ([]byte, error) {
 // the private half of publicKeySPKI. The claimed algorithm must be the key's
 // own kind: a post-quantum signature never verifies under a classical key,
 // nor a classical one under a post-quantum key.
-func verifySignature(ctx context.Context, claimed algorithmIdentifier, signed, signature, publicKeySPKI []byte) (bool, error) {
+func verifySignature(ctx context.Context, claimed *algorithmIdentifier, signed, signature, publicKeySPKI []byte) (bool, error) {
 	keyAlgorithm, keyIsPQC := SPKIAlgorithm(publicKeySPKI)
 	claimedName, claimedIsPQC := OIDToName(claimed.Algorithm.String())
 	if keyIsPQC {

@@ -91,9 +91,7 @@ func decrypt(enc Encrypted, key []byte) (string, error) {
 	tag := b64.DecodeLenient(enc.Tag)
 	ciphertext := b64.DecodeLenient(enc.Ciphertext)
 
-	// Node also accepts tags truncated to 4, 8 or 12-15 bytes, a deprecated
-	// weakness (DEP0182) that is not carried over: encrypt only ever writes
-	// 16-byte tags.
+	// Node refuses a truncated tag before it touches the key or the IV.
 	if len(tag) != tagSize {
 		return "", fmt.Errorf("Invalid authentication tag length: %d", len(tag)) //nolint:staticcheck // message matches the TS backend
 	}

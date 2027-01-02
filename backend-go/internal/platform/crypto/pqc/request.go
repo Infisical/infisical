@@ -64,7 +64,7 @@ func CreateCertificateRequest(ctx context.Context, template *CertificateRequestT
 	if err != nil {
 		return nil, fmt.Errorf("encoding CertificationRequestInfo: %w", err)
 	}
-	return signAndWrap(ctx, toBeSigned, signatureAlgorithm, signer)
+	return signAndWrap(ctx, toBeSigned, &signatureAlgorithm, signer)
 }
 
 // CertificateRequest is the part of a PKCS#10 request an issuer copies into
@@ -115,5 +115,5 @@ func VerifyCertificateRequestSignature(ctx context.Context, requestDER []byte) (
 	if err != nil {
 		return false, err
 	}
-	return verifySignature(ctx, outer.SignatureAlgorithm, outer.ToBeSigned.FullBytes, outer.Signature.RightAlign(), info.PublicKey.FullBytes)
+	return verifySignature(ctx, &outer.SignatureAlgorithm, outer.ToBeSigned.FullBytes, outer.Signature.RightAlign(), info.PublicKey.FullBytes)
 }

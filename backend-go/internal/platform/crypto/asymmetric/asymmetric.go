@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/nacl/box"
@@ -205,7 +206,13 @@ func DecryptFIPS(in DecryptInput) (string, error) {
 
 	nonce := b64.DecodeLenient(in.Nonce)
 	sealed := b64.DecodeLenient(in.Ciphertext)
-	if len(nonce) < gcmIVSize || len(sealed) < gcmTagSize {
+	if len(nonce) == 0 {
+		return "", cryptoerr.New("Invalid initialization vector")
+	}
+	if len(sealed) < gcmTagSize {
+		return "", cryptoerr.New(fmt.Sprintf("Invalid authentication tag length: %d", len(sealed)))
+	}
+	if len(nonce) < gcmIVSize {
 		return "", cryptoerr.New("Invalid ciphertext or keys")
 	}
 
@@ -219,21 +226,17 @@ func DecryptFIPS(in DecryptInput) (string, error) {
 // fipsSharedCipher derives the AES-256-GCM key as SHA-256 of the X25519 shared secret.
 func fipsSharedCipher(publicKey, privateKey string) (cipher.AEAD, error) {
 	parsedPublic, err := x509.ParsePKIXPublicKey(b64.DecodeLenient(publicKey))
-	if err != nil {
-		return nil, err
-	}
 	public, ok := parsedPublic.(*ecdh.PublicKey)
-	if !ok {
-		return nil, errors.New("public key is not an X25519 key")
+	if err != nil || !ok {
+		return nil, cryptoerr.New("Failed to read asymmetric key")
 	}
 
+	// Node reports the OpenSSL parse error here; only its own message for an
+	// empty key is stable enough to share.
 	parsedPrivate, err := x509.ParsePKCS8PrivateKey(b64.DecodeLenient(privateKey))
-	if err != nil {
-		return nil, err
-	}
 	private, ok := parsedPrivate.(*ecdh.PrivateKey)
-	if !ok {
-		return nil, errors.New("private key is not an X25519 key")
+	if err != nil || !ok {
+		return nil, cryptoerr.New("Failed to read private key")
 	}
 
 	shared, err := private.ECDH(public)

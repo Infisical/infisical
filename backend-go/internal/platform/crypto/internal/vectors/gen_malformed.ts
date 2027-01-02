@@ -3,6 +3,9 @@
 // Run it the same way as gen_vectors.ts:
 //   cp gen_malformed.ts ../../../../../../backend/src/gen_malformed.tmp.ts
 //   (cd ../../../../../../backend && npx tsx src/gen_malformed.tmp.ts "$OLDPWD/malformed.json"; rm src/gen_malformed.tmp.ts)
+// The ML-DSA and ML-KEM sections need the PQC OpenSSL binary
+// (PQC_OPENSSL_BIN_PATH / PQC_OPENSSL_LIB_PATH), and the recorded behavior is
+// that of the Node release in backend/Dockerfile, so run it with that release.
 // Every key below is a throwaway test fixture.
 import nodeCrypto from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -16,6 +19,8 @@ import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
 import { asymmetricFipsValidated } from "@app/lib/crypto/cryptography/asymmetric-fips";
 import { hasherFipsValidated } from "@app/lib/crypto/cryptography/hash-fips";
 import { HmacAlgorithm, hmacService } from "@app/lib/crypto/hmac";
+import { KemAlgorithm, kemService } from "@app/lib/crypto/kem";
+import { rsaOaepDecrypt, rsaPkcs1Decrypt, rsaPkcs1Encrypt, rsaSign, rsaVerify } from "@app/lib/crypto/rsa";
 import { signingService } from "@app/lib/crypto/sign/signing";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign/types";
 import { verifySignature } from "@app/lib/crypto/signing";
@@ -363,7 +368,11 @@ const main = async () => {
   // Signature verification with malformed signatures and keys
   const signCases: unknown[] = [];
   const signData = Buffer.from("cross-language payload");
+  const pqcSignCases: unknown[] = [];
   for (const [keyAlgorithm, signingAlgorithm] of [
+    [AsymmetricKeyAlgorithm.ML_DSA_44, SigningAlgorithm.ML_DSA_44],
+    [AsymmetricKeyAlgorithm.ML_DSA_65, SigningAlgorithm.ML_DSA_65],
+    [AsymmetricKeyAlgorithm.ML_DSA_87, SigningAlgorithm.ML_DSA_87],
     [AsymmetricKeyAlgorithm.RSA_2048, SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256],
     [AsymmetricKeyAlgorithm.RSA_2048, SigningAlgorithm.RSASSA_PSS_SHA_256],
     [AsymmetricKeyAlgorithm.ECC_NIST_P256, SigningAlgorithm.ECDSA_SHA_256],
@@ -385,8 +394,9 @@ const main = async () => {
       "garbage public key": { signature, publicKey: Buffer.from("not a key") },
       "private key as public key": { signature, publicKey: privateKey }
     };
+    const cases = keyAlgorithm.startsWith("ML_DSA") ? pqcSignCases : signCases;
     for (const [name, input] of Object.entries(inputs)) {
-      signCases.push({
+      cases.push({
         name,
         keyAlgorithm,
         signingAlgorithm,
@@ -396,6 +406,238 @@ const main = async () => {
         ...(await attempt(() => service.verify(signData, input.signature, input.publicKey, signingAlgorithm, false)))
       });
     }
+  }
+
+  // RSA key transport and certificate signature verification
+  const rsaKeys = nodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const rsaPrivateDer = rsaKeys.privateKey.export({ type: "pkcs8", format: "der" });
+  const rsaPublicDer = rsaKeys.publicKey.export({ type: "spki", format: "der" });
+  const otherRsaPrivateDer = nodeCrypto
+    .generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ type: "pkcs8", format: "der" });
+  const ecPrivateDer = nodeCrypto
+    .generateKeyPairSync("ec", { namedCurve: "P-256" })
+    .privateKey.export({ type: "pkcs8", format: "der" });
+  const rsaPkcs1PrivateDer = rsaKeys.privateKey.export({ type: "pkcs1", format: "der" });
+  const transportKey = Buffer.from("0123456789abcdef0123456789abcdef");
+  const damage = (value: Buffer): Record<string, Buffer> => ({
+    valid: value,
+    empty: Buffer.alloc(0),
+    truncated: value.subarray(0, value.length - 1),
+    extended: Buffer.concat([value, Buffer.from([0])]),
+    "leading zero added": Buffer.concat([Buffer.from([0]), value]),
+    "bit flipped": Buffer.from(value.map((byte, index) => (index === 8 ? byte ^ 1 : byte))),
+    "all zero": Buffer.alloc(value.length),
+    "all ones": Buffer.alloc(value.length, 0xff),
+    garbage: Buffer.from("not a ciphertext")
+  });
+  const badPrivateKeys: Record<string, Buffer> = {
+    "empty private key": Buffer.alloc(0),
+    "truncated private key": rsaPrivateDer.subarray(0, rsaPrivateDer.length - 2),
+    "garbage private key": Buffer.from("not a key"),
+    "pkcs1 private key": rsaPkcs1PrivateDer,
+    "ec private key": ecPrivateDer,
+    "public key as private key": rsaPublicDer,
+    "other private key": otherRsaPrivateDer
+  };
+
+  const rsaDecryptCases: unknown[] = [];
+  const addRsaDecrypt = async (
+    scheme: string,
+    name: string,
+    ciphertext: Buffer,
+    privateKey: Buffer,
+    decrypt: (ciphertext: Buffer, privateKey: Buffer) => Buffer,
+    extra: Record<string, string> = {}
+  ) => {
+    rsaDecryptCases.push({
+      scheme,
+      name,
+      ciphertext: ciphertext.toString("base64"),
+      privateKey: privateKey.toString("base64"),
+      ...extra,
+      ...(await attempt(() => decrypt(ciphertext, privateKey)))
+    });
+  };
+  const pkcs1Ciphertext = rsaPkcs1Encrypt(transportKey, rsaPublicDer);
+  for (const [name, ciphertext] of Object.entries(damage(pkcs1Ciphertext))) {
+    await addRsaDecrypt("pkcs1", `ciphertext ${name}`, ciphertext, rsaPrivateDer, rsaPkcs1Decrypt);
+  }
+  for (const [name, privateKey] of Object.entries(badPrivateKeys)) {
+    await addRsaDecrypt("pkcs1", name, pkcs1Ciphertext, privateKey, rsaPkcs1Decrypt);
+  }
+  const oaepLabel = Buffer.from("label");
+  const oaepEncrypt = (hash: string, label?: Buffer) =>
+    nodeCrypto.publicEncrypt(
+      { key: rsaKeys.publicKey, padding: nodeCrypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: hash, oaepLabel: label },
+      transportKey
+    );
+  const oaepCiphertext = oaepEncrypt("sha256");
+  const oaep = (hash: string, label?: Buffer) => (ciphertext: Buffer, privateKey: Buffer) =>
+    rsaOaepDecrypt(ciphertext, privateKey, { hash, label });
+  for (const [name, ciphertext] of Object.entries(damage(oaepCiphertext))) {
+    await addRsaDecrypt("oaep", `ciphertext ${name}`, ciphertext, rsaPrivateDer, oaep("sha256"), { hash: "sha256" });
+  }
+  for (const [name, privateKey] of Object.entries(badPrivateKeys)) {
+    await addRsaDecrypt("oaep", name, oaepCiphertext, privateKey, oaep("sha256"), { hash: "sha256" });
+  }
+  for (const hash of ["sha1", "SHA256", "sha-256", "SHA-256", "sha384", "sha512", "md5", "sha3-256", "", "nope"]) {
+    await addRsaDecrypt("oaep", `decrypt sha256 ciphertext as "${hash}"`, oaepCiphertext, rsaPrivateDer, oaep(hash), { hash });
+  }
+  for (const hash of ["sha1", "sha-1", "sha224", "sha384", "sha-384", "sha512", "sha-512", "sha512-256", "sha3-256", "md5"]) {
+    await addRsaDecrypt("oaep", `${hash} round trip`, oaepEncrypt(hash), rsaPrivateDer, oaep(hash), { hash });
+  }
+  const labelled = { hash: "sha256", label: oaepLabel.toString("base64") };
+  await addRsaDecrypt("oaep", "label round trip", oaepEncrypt("sha256", oaepLabel), rsaPrivateDer, oaep("sha256", oaepLabel), labelled);
+  await addRsaDecrypt("oaep", "label missing from ciphertext", oaepCiphertext, rsaPrivateDer, oaep("sha256", oaepLabel), labelled);
+  await addRsaDecrypt("oaep", "label missing from decrypt", oaepEncrypt("sha256", oaepLabel), rsaPrivateDer, oaep("sha256"), { hash: "sha256" });
+  await addRsaDecrypt("oaep", "pkcs1 ciphertext", pkcs1Ciphertext, rsaPrivateDer, oaep("sha256"), { hash: "sha256" });
+  await addRsaDecrypt("pkcs1", "oaep ciphertext", oaepCiphertext, rsaPrivateDer, rsaPkcs1Decrypt);
+
+  const selfSign = (privateKey: nodeCrypto.KeyObject, publicKey: nodeCrypto.KeyObject, digest: string | null) => {
+    const spki = publicKey.export({ type: "spki", format: "der" });
+    const tlv = (tag: number, content: Buffer) => {
+      let length = Buffer.from([0x82, Math.floor(content.length / 256), content.length % 256]);
+      if (content.length < 128) length = Buffer.from([content.length]);
+      else if (content.length < 256) length = Buffer.from([0x81, content.length]);
+      return Buffer.concat([Buffer.from([tag]), length, content]);
+    };
+    const name = tlv(0x30, tlv(0x31, tlv(0x30, Buffer.concat([Buffer.from("0603550403", "hex"), tlv(0x0c, Buffer.from("vector"))]))));
+    const signatureAlgorithm = Buffer.from(
+      digest === null ? "300506032b6570" : digest ? "300d06092a864886f70d01010b0500" : "300a06082a8648ce3d040302",
+      "hex"
+    );
+    const validity = tlv(0x30, Buffer.concat([tlv(0x17, Buffer.from("260101000000Z")), tlv(0x17, Buffer.from("460101000000Z"))]));
+    const toBeSigned = tlv(
+      0x30,
+      Buffer.concat([Buffer.from("a003020102020101", "hex"), signatureAlgorithm, name, validity, name, spki])
+    );
+    const signature = nodeCrypto.sign(digest === null ? null : "sha256", toBeSigned, privateKey);
+    return tlv(0x30, Buffer.concat([toBeSigned, signatureAlgorithm, tlv(0x03, Buffer.concat([Buffer.from([0]), signature]))]));
+  };
+  const rsaCertificate = selfSign(rsaKeys.privateKey, rsaKeys.publicKey, "sha256");
+  const ecKeys = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const ecCertificate = selfSign(ecKeys.privateKey, ecKeys.publicKey, "");
+  const edKeys = nodeCrypto.generateKeyPairSync("ed25519");
+  const edCertificate = selfSign(edKeys.privateKey, edKeys.publicKey, null);
+  const rsaSignedData = Buffer.from("cross-language rsa payload");
+  const rsaSignature = rsaSign(rsaSignedData, rsaPrivateDer);
+  const rsaVerifyCases: unknown[] = [];
+  const addRsaVerify = async (name: string, signature: Buffer, certificate: Buffer, digest: string, data = rsaSignedData) => {
+    rsaVerifyCases.push({
+      name,
+      data: data.toString("base64"),
+      signature: signature.toString("base64"),
+      certificate: certificate.toString("base64"),
+      digest,
+      ...(await attempt(() => rsaVerify(data, signature, certificate, digest)))
+    });
+  };
+  for (const [name, signature] of Object.entries(damage(rsaSignature))) {
+    await addRsaVerify(`signature ${name}`, signature, rsaCertificate, "sha256");
+  }
+  for (const digest of ["SHA256", "Sha256", "sha-256", "sha512-256", "sha1", "sha384", "sha512", "md5", "sha224", "sha3-256", "", "nope"]) {
+    await addRsaVerify(`sha256 signature checked as "${digest}"`, rsaSignature, rsaCertificate, digest);
+  }
+  for (const digest of ["sha1", "sha224", "sha384", "sha512", "md5"]) {
+    const signer = nodeCrypto.createSign(`RSA-${digest.toUpperCase()}`);
+    signer.update(rsaSignedData);
+    await addRsaVerify(`${digest} round trip`, signer.sign(rsaKeys.privateKey), rsaCertificate, digest);
+  }
+  await addRsaVerify("other data", rsaSignature, rsaCertificate, "sha256", Buffer.from("other"));
+  await addRsaVerify("empty data", rsaSignature, rsaCertificate, "sha256", Buffer.alloc(0));
+  await addRsaVerify("empty certificate", rsaSignature, Buffer.alloc(0), "sha256");
+  await addRsaVerify("truncated certificate", rsaSignature, rsaCertificate.subarray(0, rsaCertificate.length - 2), "sha256");
+  await addRsaVerify("certificate with trailing byte", rsaSignature, Buffer.concat([rsaCertificate, Buffer.from([0])]), "sha256");
+  await addRsaVerify("garbage certificate", rsaSignature, Buffer.from("not a certificate"), "sha256");
+  await addRsaVerify("public key as certificate", rsaSignature, rsaPublicDer, "sha256");
+  await addRsaVerify("pem certificate", rsaSignature, Buffer.from(new nodeCrypto.X509Certificate(rsaCertificate).toString()), "sha256");
+  await addRsaVerify("ec certificate", rsaSignature, ecCertificate, "sha256");
+  await addRsaVerify("ed25519 certificate", rsaSignature, edCertificate, "sha256");
+  await addRsaVerify(
+    "ecdsa signature with ec certificate",
+    nodeCrypto.sign("sha256", rsaSignedData, ecKeys.privateKey),
+    ecCertificate,
+    "sha256"
+  );
+
+  // ML-KEM decapsulation and key unwrapping
+  const kemCases: unknown[] = [];
+  for (const algorithm of Object.values(KemAlgorithm)) {
+    const kem = kemService(algorithm);
+    const privateKey = await kem.generatePrivateKey();
+    const publicKey = await kem.getPublicKeyFromPrivateKey(privateKey);
+    const otherPrivateKey = await kem.generatePrivateKey();
+    const { ciphertext } = await kem.encapsulate(publicKey);
+    const wrapped = await kem.wrapKey(publicKey, transportKey);
+    const add = async (operation: string, name: string, key: Buffer, input: Buffer, fn: () => Promise<Buffer>) => {
+      kemCases.push({
+        algorithm,
+        operation,
+        name,
+        key: key.toString("base64"),
+        input: input.toString("base64"),
+        ...(await attempt(fn))
+      });
+    };
+    const flip = (value: Buffer, index: number) => Buffer.from(value.map((byte, i) => (i === index ? byte ^ 1 : byte)));
+    const ciphertexts: Record<string, Buffer> = {
+      valid: ciphertext,
+      empty: Buffer.alloc(0),
+      truncated: ciphertext.subarray(0, ciphertext.length - 1),
+      extended: Buffer.concat([ciphertext, Buffer.from([0])]),
+      "bit flipped": flip(ciphertext, 8),
+      "all zero": Buffer.alloc(ciphertext.length),
+      "all ones": Buffer.alloc(ciphertext.length, 0xff)
+    };
+    for (const [name, input] of Object.entries(ciphertexts)) {
+      await add("decapsulate", `ciphertext ${name}`, privateKey, input, () => kem.decapsulate(privateKey, input));
+    }
+    const ciphertextEnd = 2 + ciphertext.length;
+    const wrappedKeys: Record<string, Buffer> = {
+      valid: wrapped,
+      empty: Buffer.alloc(0),
+      "without plaintext": wrapped.subarray(0, ciphertextEnd + 12 + 16),
+      "one plaintext byte": wrapped.subarray(0, ciphertextEnd + 12 + 16 + 1),
+      truncated: wrapped.subarray(0, wrapped.length - 1),
+      extended: Buffer.concat([wrapped, Buffer.from([0])]),
+      "version 0": Buffer.concat([Buffer.from([0]), wrapped.subarray(1)]),
+      "version 2": Buffer.concat([Buffer.from([2]), wrapped.subarray(1)]),
+      "algorithm id 0": Buffer.concat([wrapped.subarray(0, 1), Buffer.from([0]), wrapped.subarray(2)]),
+      "algorithm id 4": Buffer.concat([wrapped.subarray(0, 1), Buffer.from([4]), wrapped.subarray(2)]),
+      "kem ciphertext bit flipped": flip(wrapped, 10),
+      "iv bit flipped": flip(wrapped, ciphertextEnd),
+      "tag bit flipped": flip(wrapped, ciphertextEnd + 12),
+      "plaintext bit flipped": flip(wrapped, wrapped.length - 1),
+      garbage: Buffer.from("not a wrapped key")
+    };
+    for (const [name, input] of Object.entries(wrappedKeys)) {
+      await add("unwrap", `wrapped key ${name}`, privateKey, input, () => kem.unwrapKey(privateKey, input));
+    }
+    const keys: Record<string, Buffer> = {
+      "other private key": otherPrivateKey,
+      "empty private key": Buffer.alloc(0),
+      "truncated private key": privateKey.subarray(0, privateKey.length - 2),
+      "garbage private key": Buffer.from("not a key"),
+      "public key as private key": publicKey,
+      "rsa private key": rsaPrivateDer
+    };
+    for (const [name, key] of Object.entries(keys)) {
+      await add("decapsulate", name, key, ciphertext, () => kem.decapsulate(key, ciphertext));
+      await add("unwrap", name, key, wrapped, () => kem.unwrapKey(key, wrapped));
+    }
+    const publicKeys: Record<string, Buffer> = {
+      "empty public key": Buffer.alloc(0),
+      "truncated public key": publicKey.subarray(0, publicKey.length - 2),
+      "garbage public key": Buffer.from("not a key"),
+      "private key as public key": privateKey,
+      "rsa public key": rsaPublicDer
+    };
+    for (const [name, key] of Object.entries(publicKeys)) {
+      await add("encapsulate", name, key, Buffer.alloc(0), async () => (await kem.encapsulate(key)).ciphertext);
+      await add("wrap", name, key, transportKey, () => kem.wrapKey(key, transportKey));
+    }
+    await add("wrap", "empty plaintext", publicKey, Buffer.alloc(0), () => kem.wrapKey(publicKey, Buffer.alloc(0)));
   }
 
   const vectors = {
@@ -410,7 +652,11 @@ const main = async () => {
     password: passwordCases,
     hmac: hmacCases,
     srp: { verifier: userKeys.verifier, serverPrivateKey: serverKey.privateKey, cases: srpCases },
-    sign: signCases
+    sign: signCases,
+    signPqc: pqcSignCases,
+    rsaDecrypt: rsaDecryptCases,
+    rsaVerify: rsaVerifyCases,
+    kem: kemCases
   };
   writeFileSync(process.argv[2], `${JSON.stringify(vectors, null, 2)}\n`);
 };
