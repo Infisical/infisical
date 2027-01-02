@@ -50,9 +50,9 @@ func (g identityRoleGrants) CustomRolesAllowed(ctx context.Context, orgID string
 	return Resolve[*licenseservice.Service](g.w, licenseServiceName).GetPlan(ctx, orgID).Has(licensemodels.FeatureRbac)
 }
 
-// AssertCanGrant covers what needs no role permission sets: an org admin may give any role, and on the new
-// privilege system the actor needs grant-privileges on identities. The legacy comparison is not ported.
-func (g identityRoleGrants) AssertCanGrant(ctx context.Context, actor *auth.Identity, _, message string) error {
+// AssertCanGrant passes an org admin. On the new privilege system the actor needs grant-privileges on
+// identities; on the legacy one every permission the role grants.
+func (g identityRoleGrants) AssertCanGrant(ctx context.Context, actor *auth.Identity, role, message string) error {
 	roles, err := g.access.orgRoles(ctx, actor)
 	if err != nil {
 		return err
@@ -66,10 +66,18 @@ func (g identityRoleGrants) AssertCanGrant(ctx context.Context, actor *auth.Iden
 	if err != nil {
 		return err
 	}
-	if !newPrivilegeSystem {
-		return errutil.NotImplemented("Granting a role to an identity is not available yet for this role")
-	}
 	const action = "grant-privileges"
+	if !newPrivilegeSystem {
+		actorPermission, err := actorOrgPermission(actor, roles)
+		if err != nil {
+			return err
+		}
+		granted, err := orgRolePermission(ctx, Resolve[*accesscontrolservice.Roles](g.w, RolesServiceName), actor.OrgID, role)
+		if err != nil {
+			return err
+		}
+		return actorPermission.AssertCanGrant(casl.BoundsCheck{Actions: []string{action}, Subject: identitySubject, Message: message}, []casl.RolePermission{granted})
+	}
 	if orgRolesCan(customOrgRoles(roles), action, identitySubject) {
 		return nil
 	}

@@ -150,7 +150,7 @@ func orgRolesCanOnIdentity(roles []orgRole, action string) bool {
 	return allowed || orgRolesCan(custom, action, identitySubject)
 }
 
-func (p identityPermissions) AssertAuthAccess(ctx context.Context, actor *auth.Identity, identity *mimodels.Identity, action miservice.IdentityAction, _ string) error {
+func (p identityPermissions) AssertAuthAccess(ctx context.Context, actor *auth.Identity, identity *mimodels.Identity, action miservice.IdentityAction, message string) error {
 	isOrgAdmin, err := p.assert(ctx, actor, identity, action)
 	if err != nil {
 		return err
@@ -164,7 +164,43 @@ func (p identityPermissions) AssertAuthAccess(ctx context.Context, actor *auth.I
 	if newPrivilegeSystem || (isOrgAdmin && identity.ProjectID() == nil) {
 		return nil
 	}
-	return errutil.NotImplemented("Managing identity auth on the legacy privilege system is not available yet for this role")
+	check := casl.BoundsCheck{Actions: []string{string(action)}, Subject: identitySubject, Message: message}
+	if projectID := identity.ProjectID(); projectID != nil {
+		return p.assertProjectAuthBounds(ctx, actor, identity, *projectID, check)
+	}
+	grants, _, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, actor.OrgID)
+	if err != nil {
+		return err
+	}
+	actorPermission, err := actorOrgPermission(actor, grants)
+	if err != nil {
+		return err
+	}
+	targets, err := identityOrgGrantPermissions(ctx, p.permission, actor.OrgID, identity.ID(), identity.Name())
+	if err != nil {
+		return err
+	}
+	return actorPermission.AssertOutranks(check, targets)
+}
+
+// assertProjectAuthBounds compares the actor's project permission with what the identity's project roles grant.
+// TODO(port): access-control — include the folder grants of both (getProjectPermissionWithFolderGrants).
+func (p identityPermissions) assertProjectAuthBounds(ctx context.Context, actor *auth.Identity, identity *mimodels.Identity, projectID string, check casl.BoundsCheck) error {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID, ActorAuthMethod: actor.AuthMethod,
+		ActorOrgID: actor.OrgID, ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		return err
+	}
+	var held []casl.RolePermission
+	if identityUUID, parseErr := uuid.Parse(identity.ID()); parseErr == nil {
+		if held, err = p.permission.HeldProjectRolePermissions(ctx, auth.ActorTypeIdentity, identityUUID, actor.OrgID, projectID); err != nil {
+			return err
+		}
+	}
+	check.Fields = map[string]any{"identityId": identity.ID()}
+	return casl.NewActorPermission(result.Permission.Rules, false).AssertOutranks(check, held)
 }
 
 // TODO(port): instance-config-core — replace with its IsInstanceAdminIdentity.
@@ -255,9 +291,9 @@ func (a orgIdentityAccess) usesNewPrivilegeSystem(ctx context.Context, orgID uui
 	return newPrivilegeSystem, nil
 }
 
-// AssertOutranks covers what needs no org role permission sets: an org admin outranks everyone, and the
-// new privilege system only asks for the action itself. The legacy comparison of held permissions is not ported.
-func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, _ string, action miservice.IdentityAction, message string) error {
+// AssertOutranks passes an org admin; the new privilege system only asks for the action itself, the legacy one
+// for every permission the identity's org roles grant.
+func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, identityID string, action miservice.IdentityAction, message string) error {
 	roles, err := a.orgRoles(ctx, actor)
 	if err != nil {
 		return err
@@ -272,7 +308,15 @@ func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Ident
 		return err
 	}
 	if !newPrivilegeSystem {
-		return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this role")
+		actorPermission, err := actorOrgPermission(actor, roles)
+		if err != nil {
+			return err
+		}
+		held, err := identityOrgGrantPermissions(ctx, a.permissions.permission, actor.OrgID, identityID, "")
+		if err != nil {
+			return err
+		}
+		return actorPermission.AssertOutranks(casl.BoundsCheck{Actions: []string{string(action)}, Subject: identitySubject, Message: message}, held)
 	}
 	if orgRolesCanOnIdentity(roles, string(action)) {
 		return nil

@@ -1,0 +1,206 @@
+// Package org holds the built-in organization roles and the rules each grants, as the TS
+// org-permission-set.ts defines them (buildAdminPermission, buildMemberPermission).
+package org
+
+import "github.com/infisical/api/internal/platform/permission/casl"
+
+// Built-in organization role slugs. A custom role is stored with the slug "custom" and its own rules.
+const (
+	RoleAdmin    = "admin"
+	RoleMember   = "member"
+	RoleNoAccess = "no-access"
+	RoleCustom   = "custom"
+)
+
+// IsBuiltInRole reports whether slug names a built-in role rather than a custom one. "custom" counts
+// as built in so it resolves to no rules, never to a custom role with that slug.
+func IsBuiltInRole(slug string) bool {
+	switch slug {
+	case RoleAdmin, RoleMember, RoleNoAccess, RoleCustom:
+		return true
+	}
+	return false
+}
+
+// BuiltInRoleRules returns the rules a built-in role grants; nil for no-access, custom and unknown slugs.
+func BuiltInRoleRules(slug string) []casl.Rule {
+	switch slug {
+	case RoleAdmin:
+		return adminRules
+	case RoleMember:
+		return memberRules
+	}
+	return nil
+}
+
+var adminRules = []casl.Rule{
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"workspace"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"project"}},
+	{Action: casl.StringList{"request-access"}, Subject: casl.StringList{"project"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"direct-access"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"link-group"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"link-identity"}, Subject: casl.StringList{"sub-organization"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"role"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"role"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"role"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"role"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"grant-privileges"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"settings"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"settings"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"settings"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"settings"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"incident-contact"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"incident-contact"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"incident-contact"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"incident-contact"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"sso"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"sso"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"sso"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"sso"}},
+	{Action: casl.StringList{"bypass-sso-enforcement"}, Subject: casl.StringList{"sso"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"scim"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"scim"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"scim"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"scim"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"github-org-sync"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"github-org-sync"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"github-org-sync"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"github-org-sync"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"github-org-sync-manual"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"github-org-sync-manual"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"github-org-sync-manual"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"github-org-sync-manual"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"ldap"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"ldap"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"ldap"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"ldap"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"grant-privileges"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"add-identities"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"add-members"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"remove-members"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"remove-identities"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"billing"}},
+	{Action: casl.StringList{"manage-billing"}, Subject: casl.StringList{"billing"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"grant-privileges"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"revoke-auth"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"edit-auth"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"create-token"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"get-token"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"delete-token"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"kms"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"kms"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"kms"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"kms"}},
+	{Action: casl.StringList{"read", "edit"}, Subject: casl.StringList{"audit-logs"}, ActionIsList: true},
+	{Action: casl.StringList{"read", "edit"}, Subject: casl.StringList{"audit-log-streams"}, ActionIsList: true},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"project-templates"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"project-templates"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"project-templates"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"project-templates"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"connect"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"rotate-credentials"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"list-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"create-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"edit-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"delete-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"attach-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"revoke-gateway-access"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"list-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"create-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"edit-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"delete-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"attach-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"list-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"create-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"edit-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"delete-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"revoke-relay-access"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"list-kmip-servers"}, Subject: casl.StringList{"kmip-server"}},
+	{Action: casl.StringList{"create-kmip-servers"}, Subject: casl.StringList{"kmip-server"}},
+	{Action: casl.StringList{"edit-kmip-servers"}, Subject: casl.StringList{"kmip-server"}},
+	{Action: casl.StringList{"delete-kmip-servers"}, Subject: casl.StringList{"kmip-server"}},
+	{Action: casl.StringList{"revoke-kmip-server-access"}, Subject: casl.StringList{"kmip-server"}},
+	{Action: casl.StringList{"access-all-projects"}, Subject: casl.StringList{"organization-admin-console"}},
+	{Action: casl.StringList{"proxy"}, Subject: casl.StringList{"kmip"}},
+	{Action: casl.StringList{"list-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"edit-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"create-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"delete-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"unlink-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"attach-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"manage-settings"}, Subject: casl.StringList{"secret-share"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"email-domains"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"email-domains"}},
+	{Action: casl.StringList{"verify-domain"}, Subject: casl.StringList{"email-domains"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"email-domains"}},
+	{Action: casl.StringList{"setup"}, Subject: casl.StringList{"honey-tokens"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"certificate-manager"}},
+	{Action: casl.StringList{"manage-instance"}, Subject: casl.StringList{"certificate-manager"}},
+	{Action: casl.StringList{"manage-settings"}, Subject: casl.StringList{"certificate-manager"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"oauth-clients"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"oauth-clients"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"oauth-clients"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"oauth-clients"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"secrets-management-insights"}},
+	{Action: casl.StringList{"generate-report"}, Subject: casl.StringList{"secrets-management-insights"}},
+	{Action: casl.StringList{"delete-report"}, Subject: casl.StringList{"secrets-management-insights"}},
+	{Action: casl.StringList{"search-all-secret-values"}, Subject: casl.StringList{"secrets-management-insights"}},
+}
+
+var memberRules = []casl.Rule{
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"workspace"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"project"}},
+	{Action: casl.StringList{"request-access"}, Subject: casl.StringList{"project"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"member"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"groups"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"role"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"settings"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"billing"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"incident-contact"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"secret-scanning"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"create"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"edit"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"delete"}, Subject: casl.StringList{"identity"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"audit-logs"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"audit-log-streams"}},
+	{Action: casl.StringList{"connect"}, Subject: casl.StringList{"app-connections"}},
+	{Action: casl.StringList{"list-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"create-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"attach-gateways"}, Subject: casl.StringList{"gateway"}},
+	{Action: casl.StringList{"list-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"attach-gateway-pools"}, Subject: casl.StringList{"gateway-pool"}},
+	{Action: casl.StringList{"list-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"create-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"edit-relays"}, Subject: casl.StringList{"relay"}},
+	{Action: casl.StringList{"list-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"unlink-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"attach-templates"}, Subject: casl.StringList{"machine-identity-auth-template"}},
+	{Action: casl.StringList{"read"}, Subject: casl.StringList{"certificate-manager"}},
+}
