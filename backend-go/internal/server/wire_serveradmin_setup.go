@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	mistore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
@@ -60,8 +61,11 @@ func init() {
 				miservice.NewDirectory(mistore.NewIdentityPostgres(pgtx.PoolConn(w.Infra.DB))),
 				Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
 			))
+			encryptionHandler := serveradminhandler.NewEncryption(
+				Resolve[*kmsservice.RootKeys](w, KmsCoreRootKeys), Resolve[*licenseservice.Service](w, licenseServiceName))
 			w.Router.Route("/api/v1/admin", func(r *route.Router) {
 				handler.Register(r)
+				encryptionHandler.Register(r)
 				configHandler.Register(r)
 				identitiesHandler.Register(r)
 			})
