@@ -67,6 +67,7 @@ func init() {
 				ProjectAccess:      projectAccess{w.Services.Platform.Permission},
 				Memberships:        projectMemberships{w.Infra.DB},
 				Environments:       projectEnvironments{w.Infra.DB},
+				ProjectUsers:       projectUsers{w.Infra.DB},
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
 				IdentityMembers:    newProjectIdentityMembers(w),

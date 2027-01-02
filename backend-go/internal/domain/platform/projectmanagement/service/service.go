@@ -97,6 +97,7 @@ type Deps struct {
 	ProjectAccess      ProjectAccess
 	Memberships        Memberships
 	Environments       Environments
+	ProjectUsers       ProjectUsers
 }
 
 type Service struct {
