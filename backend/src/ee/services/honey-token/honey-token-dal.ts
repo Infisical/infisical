@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { HoneyTokensSchema, TableName, THoneyTokens } from "@app/db/schemas";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
@@ -72,7 +73,15 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     const query = (tx || db.replicaNode())(TableName.HoneyToken).whereIn(`${TableName.HoneyToken}.folderId`, folderIds);
 
     if (search) {
-      void query.where(`${TableName.HoneyToken}.name`, "ilike", `%${search}%`);
+      const searchPattern = `%${sanitizeSqlLikeString(search)}%`;
+      void query.where((qb) => {
+        void qb
+          .whereILike(`${TableName.HoneyToken}.name`, searchPattern)
+          .orWhereRaw(`EXISTS (SELECT 1 FROM jsonb_each_text(??) AS mapping WHERE mapping.value ILIKE ?)`, [
+            `${TableName.HoneyToken}.secretsMapping`,
+            searchPattern
+          ]);
+      });
     }
 
     const [result] = await query.countDistinct<{ count: string | number }>({
