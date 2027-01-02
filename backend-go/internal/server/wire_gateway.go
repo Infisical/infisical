@@ -6,18 +6,22 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	gatewayhandler "github.com/infisical/api/internal/domain/platform/gateway/handler"
 	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaystore "github.com/infisical/api/internal/domain/platform/gateway/store"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauthservice "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	resourceauthstore "github.com/infisical/api/internal/domain/platform/resourceauth/store"
 	updatecheckservice "github.com/infisical/api/internal/domain/platform/updatecheck/service"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -31,6 +35,7 @@ const gatewayReadServiceName = "platform/gateway/read"
 func init() {
 	var pools *gatewayhandler.PoolHandler
 	var gatewaysV2 *gatewayhandler.GatewayV2Handler
+	var gatewaysV3 *gatewayhandler.GatewayV3Handler
 	RegisterDomain(Domain{
 		Name: "platform/gateway",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -59,11 +64,28 @@ func init() {
 				Load:        gatewayReportedLoad{w.Infra.KeyStore},
 			})
 			gatewaysV2 = gatewayhandler.NewGatewayV2Handler(gatewayService, gatewayCLIReleases{w}, w.Services.Platform.AuditLog)
+
+			resourceAuth := gatewayResourceAuth{w}
+			loginService := gatewayservice.NewLoginService(ctx, w.Logger, &gatewayservice.LoginDeps{
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.LoginStores {
+					return gatewayservice.LoginStores{Gateways: gatewaystore.NewPostgresGateways(c), Relays: gatewaystore.NewPostgresRelays(c)}
+				}),
+				Gateways:      gatewaystore.NewPostgresGateways(conn),
+				Relays:        gatewaystore.NewPostgresRelays(conn),
+				Permission:    gatewayPermission{w.Services.Platform.Permission},
+				Verifier:      resourceAuth,
+				Tokens:        resourceAuth,
+				AuthMethods:   resourceAuth,
+				AuthMethodsTx: func(tx *pgtx.Tx) gatewayservice.AuthMethodsTx { return resourceAuth.service().Within(tx) },
+			})
+			gatewaysV3 = gatewayhandler.NewGatewayV3Handler(gatewayService, loginService, gatewayCLIReleases{w},
+				w.Services.Platform.AuditLog, gatewayLoginAudit{w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/gateway-pools", pools.Register)
 			w.Router.Route("/api/v2/gateways", gatewaysV2.Register)
+			w.Router.Route("/api/v3/gateways", gatewaysV3.Register)
 		},
 	})
 }
@@ -187,6 +209,67 @@ func (a gatewayAuthMethods) Find(ctx context.Context, gateway *gatewaymodels.Gat
 		return nil, err
 	}
 	return &gatewayservice.AuthMethod{View: view, CanRevoke: canRevoke}, nil
+}
+
+// gatewayResourceAuth is Resource Auth as the gateway login service uses it. It resolves the
+// service per call because Resource Auth is built after this domain.
+type gatewayResourceAuth struct{ w *Wiring }
+
+func (a gatewayResourceAuth) service() *resourceauthservice.Service {
+	return Resolve[*resourceauthservice.Service](a.w, "platform/resourceauth")
+}
+
+func (a gatewayResourceAuth) VerifyAws(ctx context.Context, target resourceauthservice.LoginTarget, request awssts.SignedRequest) (*resourceauthservice.AwsLogin, error) {
+	return a.service().VerifyAws(ctx, target, request)
+}
+
+func (a gatewayResourceAuth) VerifyGcp(ctx context.Context, target resourceauthservice.LoginTarget, jwt string) (*resourceauthservice.GcpLogin, error) {
+	return a.service().VerifyGcp(ctx, target, jwt)
+}
+
+func (a gatewayResourceAuth) VerifyEnrollmentToken(ctx context.Context, token string, expected resourceauthmodels.ResourceType) (*resourceauthservice.VerifiedEnrollmentToken, error) {
+	return a.service().VerifyEnrollmentToken(ctx, token, expected)
+}
+
+func (a gatewayResourceAuth) MintEnrollmentToken(ctx context.Context, resource resourceauthmodels.ResourceRef, orgID string) (*resourceauthservice.MintedEnrollmentToken, error) {
+	return a.service().MintEnrollmentToken(ctx, resource, orgID)
+}
+
+func (a gatewayResourceAuth) IssueAccessToken(resource resourceauthmodels.ResourceRef, orgID string, tokenVersion int) (string, error) {
+	return a.service().IssueAccessToken(resource, orgID, tokenVersion)
+}
+
+func (a gatewayResourceAuth) FindMethod(ctx context.Context, resource resourceauthmodels.ResourceRef) (resourceauthmodels.MethodType, error) {
+	return a.service().FindMethod(ctx, resource)
+}
+
+func (a gatewayResourceAuth) SetMethod(ctx context.Context, in *resourceauthservice.SetMethodParams) (*resourceauthservice.AuthMethodView, error) {
+	return a.service().SetMethod(ctx, in)
+}
+
+// gatewayLoginAudit records login events on the platform acting in the gateway's organization,
+// with the gateway as the actor. A failure is logged and never fails the login.
+type gatewayLoginAudit struct{ w *Wiring }
+
+func (a gatewayLoginAudit) RecordGatewayLogin(ctx context.Context, orgID, gatewayID string, event audit.Event, userAgentType audit.UserAgentType) {
+	orgUUID, err := uuid.Parse(orgID)
+	if err == nil {
+		var system *auth.Identity
+		if system, err = a.w.Services.Platform.ApiAuthenticator.System(ctx, orgUUID); err == nil {
+			client := reqctx.ClientFrom(ctx)
+			err = a.w.Services.Platform.AuditLog.RecordOrFail(ctx, system, &audit.RecordInput{
+				Event:         event,
+				Actor:         &audit.Actor{Type: audit.ActorTypeGateway, Metadata: audit.GatewayActorMetadata{GatewayID: gatewayID}},
+				IPAddress:     client.IP,
+				UserAgent:     client.UserAgent,
+				UserAgentType: string(userAgentType),
+			})
+		}
+	}
+	if err != nil {
+		a.w.Logger.ErrorContext(ctx, "gateway login: failed to record audit log",
+			"event", string(event.Type), "gatewayId", gatewayID, "error", err)
+	}
 }
 
 // gatewayReportedLoadTTL bounds how long pool selection trusts a report (gateway-load-cache.ts).

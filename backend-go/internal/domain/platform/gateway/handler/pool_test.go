@@ -303,8 +303,8 @@ func TestPoolRoutes_Guards(t *testing.T) {
 			if guards.limit != tc.limit || !reflect.DeepEqual(guards.modes, tc.modes) {
 				t.Fatalf("guards = %+v", guards)
 			}
-			if !strings.Contains(string(document), `"operationId":"`+tc.operationID+`"`) {
-				t.Fatalf("operationId %s missing from the spec", tc.operationID)
+			if strings.Contains(string(document), `"operationId":"`+tc.operationID+`"`) {
+				t.Fatalf("%s has no `hide: false` in TS, so it must stay out of the published spec", tc.operationID)
 			}
 		})
 	}

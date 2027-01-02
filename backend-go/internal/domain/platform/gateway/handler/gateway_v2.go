@@ -205,6 +205,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodPost,
 		Path:        "/",
 		OperationID: "registerGateway",
+		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        gatewayAgentAuth,
 		Handler: func(context.Context, *registerGatewayReq) (*registerGatewayRes, error) {
@@ -215,6 +216,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodPost,
 		Path:        "/metrics",
 		OperationID: "gatewayMetricsReport",
+		Hidden:      true,
 		RateLimit:   ratelimit.GatewayMetricsReportLimit,
 		Auth:        gatewayAgentAuth,
 		Handler:     h.reportMetrics,
@@ -223,6 +225,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodPost,
 		Path:        "/heartbeat",
 		OperationID: "gatewayHeartbeat",
+		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        gatewayAgentAuth,
 		Handler: func(context.Context, *heartbeatReq) (*messageRes, error) {
@@ -233,6 +236,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodGet,
 		Path:        "/",
 		OperationID: "listGateways",
+		Hidden:      true,
 		RateLimit:   route.ReadLimit,
 		Auth:        gatewayReadAuth,
 		Handler:     h.list,
@@ -241,6 +245,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodGet,
 		Path:        "/pam-session-key",
 		OperationID: "getGatewayPamSessionKey",
+		Hidden:      true,
 		RateLimit:   route.ReadLimit,
 		Auth:        gatewayAgentAuth,
 		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
@@ -251,6 +256,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodDelete,
 		Path:        "/{id}",
 		OperationID: "deleteGateway",
+		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        route.Auth(auth.AuthModeIdentityAccessToken, auth.AuthModeJWT),
 		Handler:     h.delete,
@@ -259,6 +265,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodPost,
 		Path:        "/{id}/heartbeat",
 		OperationID: "triggerGatewayHeartbeat",
+		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        route.Auth(auth.AuthModeJWT),
 		Handler: func(context.Context, *gatewayIDReq) (*messageRes, error) {
@@ -269,6 +276,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Method:      http.MethodGet,
 		Path:        "/{id}/resources",
 		OperationID: "getGatewayConnectedResources",
+		Hidden:      true,
 		RateLimit:   route.ReadLimit,
 		Auth:        gatewayReadAuth,
 		Handler:     h.connectedResources,
