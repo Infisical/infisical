@@ -13,7 +13,7 @@ import (
 
 func jwtAttachInput(w *world) *service.JWTAttachInput {
 	return &service.JWTAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		Settings: service.JWTSettingsInput{
 			ConfigurationType: "static", PublicKeys: []string{"key-one", "key-two"}, JWKSCACert: "",
 			BoundIssuer: "https://issuer.example.com", BoundAudiences: "infisical", BoundSubject: "svc",
@@ -25,7 +25,7 @@ func jwtAttachInput(w *world) *service.JWTAttachInput {
 
 func (w *world) storedJWT(t *testing.T) *models.JWTAuth {
 	t.Helper()
-	found, err := w.jwt.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.jwt.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -35,7 +35,7 @@ func (w *world) storedJWT(t *testing.T) *models.JWTAuth {
 func TestJWTConfig(t *testing.T) {
 	t.Run("attach, update, get and revoke", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		attached, err := w.svc.AttachJWT(t.Context(), w.actor, jwtAttachInput(w))
 		if err != nil {
 			t.Fatalf("AttachJWT: %v", err)
@@ -79,7 +79,7 @@ func TestJWTConfig(t *testing.T) {
 
 	t.Run("an identity without JWT Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateJWT(t.Context(), w.actor, &service.JWTUpdateInput{IdentityID: id, BoundSubject: ptr("other")})
 		assertError(t, err, http.StatusBadRequest, "Failed to update JWT Auth")
 		_, err = w.svc.GetJWT(t.Context(), w.actor, id)
@@ -98,7 +98,7 @@ func TestJWTConfig(t *testing.T) {
 		}
 		before := w.storedJWT(t).Record()
 		_, err := w.svc.UpdateJWT(t.Context(), w.actor, &service.JWTUpdateInput{
-			IdentityID: w.identity.ID().String(), BoundSubject: ptr("other"), PublicKeys: []string{"rotated"},
+			IdentityID: w.identity.ID(), BoundSubject: ptr("other"), PublicKeys: []string{"rotated"},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		if err == nil {
@@ -143,7 +143,7 @@ func TestLoginJWT(t *testing.T) {
 				t.Fatalf("AttachJWT: %v", err)
 			}
 			w.jwtClaims, w.jwtErr = tc.claims, tc.err
-			got, err := w.svc.LoginJWT(context.Background(), service.JWTLoginInput{IdentityID: w.identity.ID().String(), JWT: "token"})
+			got, err := w.svc.LoginJWT(context.Background(), service.JWTLoginInput{IdentityID: w.identity.ID(), JWT: "token"})
 			if tc.message != "" {
 				assertError(t, err, tc.status, tc.message)
 				return
@@ -156,7 +156,7 @@ func TestLoginJWT(t *testing.T) {
 
 	t.Run("an identity without JWT Auth is not found", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.LoginJWT(context.Background(), service.JWTLoginInput{IdentityID: w.identity.ID().String(), JWT: "token"})
+		_, err := w.svc.LoginJWT(context.Background(), service.JWTLoginInput{IdentityID: w.identity.ID(), JWT: "token"})
 		assertError(t, err, http.StatusNotFound, "JWT auth method not found for identity, did you configure JWT auth?")
 	})
 }

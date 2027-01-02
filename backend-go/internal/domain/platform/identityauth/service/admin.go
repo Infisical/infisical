@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/iputil"
@@ -32,7 +32,7 @@ const (
 // identity invited in is found, then refused: only the organization that owns an identity manages
 // its auth.
 func (s *Service) findManaged(ctx context.Context, actor *auth.Identity, identityID, notFoundMessage string) (*ManagedIdentity, error) {
-	found, err := s.deps.Directory.FindOrgMemberIdentity(ctx, identityID, actor.OrgID)
+	found, err := s.deps.Directory.FindOrgMemberIdentity(ctx, identityID, actor.OrgID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -42,14 +42,14 @@ func (s *Service) findManaged(ctx context.Context, actor *auth.Identity, identit
 		}
 		return nil, errutil.NotFound("Failed to find identity with ID %s", identityID)
 	}
-	if !found.Identity.IsOwnedBy(actor.OrgID) {
+	if !found.Identity.IsOwnedBy(actor.OrgID.String()) {
 		return nil, errutil.Forbidden("Sub organization not authorized to access this identity").WithName("PermissionDenied")
 	}
-	found.OrgID = actor.OrgID
+	found.OrgID = actor.OrgID.String()
 	return found, nil
 }
 
-func (s *Service) assertMayModifyInstanceAdmin(ctx context.Context, actor *auth.Identity, identityID uuid.UUID) error {
+func (s *Service) assertMayModifyInstanceAdmin(ctx context.Context, actor *auth.Identity, identityID string) error {
 	if actor.IsSuperAdmin {
 		return nil
 	}
@@ -115,7 +115,7 @@ func orZero(v *int64) int64 {
 	return *v
 }
 
-func (s *Service) parseTrustedIPs(ctx context.Context, orgID uuid.UUID, ips []string) ([]iputil.TrustedIP, error) {
+func (s *Service) parseTrustedIPs(ctx context.Context, orgID string, ips []string) ([]iputil.TrustedIP, error) {
 	if ips == nil {
 		return nil, nil
 	}
@@ -128,8 +128,8 @@ func (s *Service) parseTrustedIPs(ctx context.Context, orgID uuid.UUID, ips []st
 
 // newPolicy validates the settings of a config being attached. The TTL rule runs before the plan
 // check on the trusted IPs.
-func (s *Service) newPolicy(ctx context.Context, orgID uuid.UUID, in PolicyInput) (mi.AccessTokenPolicy, error) {
-	rec := mi.PolicyRecord{TTL: orZero(in.TTL), MaxTTL: orZero(in.MaxTTL), NumUsesLimit: orZero(in.NumUsesLimit), Period: orZero(in.Period)}
+func (s *Service) newPolicy(ctx context.Context, orgID string, in PolicyInput) (mi.AccessTokenPolicy, error) {
+	rec := mi.AccessTokenPolicyRecord{TTL: orZero(in.TTL), MaxTTL: orZero(in.MaxTTL), NumUsesLimit: orZero(in.NumUsesLimit), Period: orZero(in.Period)}
 	if _, err := mi.NewAccessTokenPolicy(rec); err != nil {
 		return mi.AccessTokenPolicy{}, err
 	}
@@ -142,8 +142,8 @@ func (s *Service) newPolicy(ctx context.Context, orgID uuid.UUID, in PolicyInput
 }
 
 // changedPolicy validates an update against the stored policy, in the same order as newPolicy.
-func (s *Service) changedPolicy(ctx context.Context, orgID uuid.UUID, existing mi.AccessTokenPolicy, in PolicyInput) (mi.AccessTokenPolicy, error) {
-	changes := mi.PolicyChanges{TTL: in.TTL, MaxTTL: in.MaxTTL, NumUsesLimit: in.NumUsesLimit, Period: in.Period}
+func (s *Service) changedPolicy(ctx context.Context, orgID string, existing mi.AccessTokenPolicy, in PolicyInput) (mi.AccessTokenPolicy, error) {
+	changes := mi.AccessTokenPolicyChanges{TTL: in.TTL, MaxTTL: in.MaxTTL, NumUsesLimit: in.NumUsesLimit, Period: in.Period}
 	if _, err := existing.Update(changes); err != nil {
 		return mi.AccessTokenPolicy{}, err
 	}
@@ -151,7 +151,9 @@ func (s *Service) changedPolicy(ctx context.Context, orgID uuid.UUID, existing m
 	if err != nil {
 		return mi.AccessTokenPolicy{}, err
 	}
-	changes.TrustedIPs = ips
+	if in.TrustedIPs != nil {
+		changes.TrustedIPs = &ips
+	}
 	return existing.Update(changes)
 }
 
@@ -192,8 +194,8 @@ func (s *Service) runChange(
 			ID:   uuid.New(),
 			Type: authMethodChangedEvent,
 			Data: authMethodChangedData{
-				OrgID: managed.OrgID.String(), ProjectID: managed.Identity.ProjectID(),
-				ResourceType: authenticationResourceType, ResourceID: identityID.String(), TargetIDs: []string{identityID.String()},
+				OrgID: managed.OrgID, ProjectID: managed.Identity.ProjectID(),
+				ResourceType: authenticationResourceType, ResourceID: identityID, TargetIDs: []string{identityID},
 				AuthMethod: string(method), Change: string(change),
 				ActorType: string(actor.Actor), ActorID: actor.ActorID.String(),
 				ChangedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),

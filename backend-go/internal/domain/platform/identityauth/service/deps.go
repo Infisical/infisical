@@ -13,11 +13,9 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/google/uuid"
-
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -37,7 +35,7 @@ const (
 // has attached.
 type ManagedIdentity struct {
 	Identity    *mi.Identity
-	OrgID       uuid.UUID
+	OrgID       string
 	AuthMethods []auth.IdentityAuthMethod
 }
 
@@ -53,16 +51,16 @@ func (m *ManagedIdentity) has(method auth.IdentityAuthMethod) bool {
 // IdentityDirectory finds an identity that holds a role in the organization, whichever
 // organization or project owns it. It returns (nil, nil) when there is none.
 type IdentityDirectory interface {
-	FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*ManagedIdentity, error)
+	FindOrgMemberIdentity(ctx context.Context, identityID string, orgID string) (*ManagedIdentity, error)
 	// FindIdentityOrg is the organization that owns the identity; found is false when there is
 	// no such identity.
-	FindIdentityOrg(ctx context.Context, identityID string) (orgID uuid.UUID, found bool, err error)
+	FindIdentityOrg(ctx context.Context, identityID string) (orgID string, found bool, err error)
 }
 
 // AuthAccessCheck is one permission question about an identity's auth.
 type AuthAccessCheck struct {
 	Identity *mi.Identity
-	OrgID    uuid.UUID
+	OrgID    string
 	Action   AuthAction
 	// BoundaryMessage is the refusal when the actor holds the action but is out-ranked by the
 	// identity on the legacy privilege system.
@@ -78,12 +76,12 @@ type Permissions interface {
 }
 
 type InstanceAdmins interface {
-	IsInstanceAdminIdentity(ctx context.Context, identityID uuid.UUID) (bool, error)
+	IsInstanceAdminIdentity(ctx context.Context, identityID string) (bool, error)
 }
 
 type Plan interface {
-	AllowsIPAllowlisting(ctx context.Context, orgID uuid.UUID) (bool, error)
-	AllowsLDAP(ctx context.Context, orgID uuid.UUID) (bool, error)
+	AllowsIPAllowlisting(ctx context.Context, orgID string) (bool, error)
+	AllowsLDAP(ctx context.Context, orgID string) (bool, error)
 }
 
 type EventEmitter interface {
@@ -93,14 +91,14 @@ type EventEmitter interface {
 // TokenRevoker removes what was issued through an auth method, inside the transaction that
 // removes the method.
 type TokenRevoker interface {
-	DeleteForAuthMethod(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error
-	InsertAuthMethodRevocation(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error
+	DeleteForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error
+	InsertAuthMethodRevocation(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error
 }
 
 // TokenCaches are the access token caches a config change leaves stale.
 type TokenCaches interface {
-	BumpRevocationVersion(ctx context.Context, identityID uuid.UUID) error
-	InvalidateTrustedIPs(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error
+	BumpRevocationVersion(ctx context.Context, identityID string) error
+	InvalidateTrustedIPs(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error
 }
 
 // Stores are the stores one config change writes through, bound to one transaction.
@@ -128,7 +126,7 @@ type LoginClient struct {
 // VerifiedLogin is what a method proved about the caller: the claims stored on the token for
 // permission templates ({{identity.auth.<method>.<claim>}}).
 type VerifiedLogin struct {
-	IdentityAuth map[string]any
+	IdentityAuth mi.IdentityAuthDetails
 	// Confirmation is the token's cnf claim, binding it to the credential that logged in (TLS
 	// Certificate Auth: x5t#S256); nil leaves the token unbound.
 	Confirmation map[string]string
@@ -150,7 +148,7 @@ type LoginInput struct {
 type IssuedLogin struct {
 	AccessToken string
 	// TokenID and TokenTTL are the stored access token's id and TTL in seconds.
-	TokenID  uuid.UUID
+	TokenID  string
 	TokenTTL int64
 	Identity *mi.Identity
 }

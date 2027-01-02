@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -31,11 +31,11 @@ type LDAPSettings struct {
 	// AllowedFields restricts nothing when nil.
 	AllowedFields []LDAPAllowedField
 	TemplateID    *uuid.UUID
-	Lockout       mi.LockoutRecord
+	Lockout       mi.LockoutPolicyRecord
 }
 
 type LDAPAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	LDAPSettings
 }
 
@@ -45,8 +45,8 @@ type LDAPAuth struct {
 	rec LDAPAuthRecord
 }
 
-func NewLDAPAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *LDAPSettings, now time.Time) *LDAPAuth {
-	return &LDAPAuth{rec: LDAPAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), LDAPSettings: *s}}
+func NewLDAPAuth(identityID string, policy mi.AccessTokenPolicy, s *LDAPSettings, now time.Time) *LDAPAuth {
+	return &LDAPAuth{rec: LDAPAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), LDAPSettings: *s}}
 }
 
 func RestoreLDAPAuth(rec *LDAPAuthRecord) *LDAPAuth { return &LDAPAuth{rec: *rec} }
@@ -56,8 +56,8 @@ func (a *LDAPAuth) Record() LDAPAuthRecord {
 	rec.AllowedFields = slices.Clone(rec.AllowedFields)
 	return rec
 }
-func (a *LDAPAuth) ID() uuid.UUID                   { return a.rec.ID }
-func (a *LDAPAuth) IdentityID() uuid.UUID           { return a.rec.IdentityID }
+func (a *LDAPAuth) ID() string                      { return a.rec.ID }
+func (a *LDAPAuth) IdentityID() string              { return a.rec.IdentityID }
 func (a *LDAPAuth) Policy() mi.AccessTokenPolicy    { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 func (a *LDAPAuth) LockoutPolicy() mi.LockoutPolicy { return mi.RestoreLockoutPolicy(a.rec.Lockout) }
 func (a *LDAPAuth) URL() string                     { return a.rec.URL }
@@ -146,13 +146,13 @@ func (a *LDAPAuth) Update(c *LDAPChanges, policy mi.AccessTokenPolicy) {
 		a.rec.Lockout.Enabled = *c.LockoutEnabled
 	}
 	if c.LockoutThreshold != nil {
-		a.rec.Lockout.Threshold = *c.LockoutThreshold
+		a.rec.Lockout.Threshold = int64(*c.LockoutThreshold)
 	}
 	if c.LockoutDurationSeconds != nil {
-		a.rec.Lockout.DurationSeconds = *c.LockoutDurationSeconds
+		a.rec.Lockout.DurationSeconds = int64(*c.LockoutDurationSeconds)
 	}
 	if c.LockoutCounterResetSeconds != nil {
-		a.rec.Lockout.CounterResetSeconds = *c.LockoutCounterResetSeconds
+		a.rec.Lockout.CounterResetSeconds = int64(*c.LockoutCounterResetSeconds)
 	}
 	a.rec.Policy = policy.Record()
 }

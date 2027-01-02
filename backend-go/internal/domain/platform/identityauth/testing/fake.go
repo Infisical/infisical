@@ -12,7 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -24,7 +24,7 @@ type versions struct {
 }
 
 // stamp gives the record a new version, as a write to Postgres gives the row a new xmin.
-func (v *versions) stamp(base *mi.AuthMethodRecord, created bool) {
+func (v *versions) stamp(base *mi.AuthMethodConfigRecord, created bool) {
 	v.seq++
 	now := time.Unix(0, 0).Add(time.Duration(v.seq) * time.Millisecond)
 	if created {
@@ -47,13 +47,13 @@ func errGone() error {
 // versions and timestamps the way Postgres does.
 type FakeStore[Model any] struct {
 	versions
-	rows     map[uuid.UUID]*Model // by identity
-	base     func(*Model) mi.AuthMethodRecord
-	withBase func(*Model, mi.AuthMethodRecord) *Model
+	rows     map[string]*Model // by identity
+	base     func(*Model) mi.AuthMethodConfigRecord
+	withBase func(*Model, mi.AuthMethodConfigRecord) *Model
 }
 
-func newFakeStore[Model any](base func(*Model) mi.AuthMethodRecord, withBase func(*Model, mi.AuthMethodRecord) *Model) *FakeStore[Model] {
-	return &FakeStore[Model]{rows: map[uuid.UUID]*Model{}, base: base, withBase: withBase}
+func newFakeStore[Model any](base func(*Model) mi.AuthMethodConfigRecord, withBase func(*Model, mi.AuthMethodConfigRecord) *Model) *FakeStore[Model] {
+	return &FakeStore[Model]{rows: map[string]*Model{}, base: base, withBase: withBase}
 }
 
 // copyOf keeps callers from changing a stored config through the pointer they hold.
@@ -64,10 +64,10 @@ func (f *FakeStore[Model]) copyOf(m *Model) *Model {
 func (f *FakeStore[Model]) FindByIdentityID(_ context.Context, identityID string, _ pgtx.ReadFrom) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id, err := uuid.Parse(identityID)
-	if err != nil {
+	if _, err := uuid.Parse(identityID); err != nil {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
+	id := identityID
 	if m, ok := f.rows[id]; ok {
 		return f.copyOf(m), nil
 	}
@@ -106,10 +106,10 @@ func (f *FakeStore[Model]) Update(_ context.Context, auth *Model) (*Model, error
 func (f *FakeStore[Model]) DeleteByIdentityID(_ context.Context, identityID string) (*Model, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id, err := uuid.Parse(identityID)
-	if err != nil {
+	if _, err := uuid.Parse(identityID); err != nil {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
+	id := identityID
 	m, ok := f.rows[id]
 	if !ok {
 		return nil, nil //nolint:nilnil // see store.Store
@@ -122,7 +122,7 @@ func (f *FakeStore[Model]) DeleteByIdentityID(_ context.Context, identityID stri
 func (f *FakeStore[Model]) Snapshot() func() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	saved := make(map[uuid.UUID]*Model, len(f.rows))
+	saved := make(map[string]*Model, len(f.rows))
 	for id, m := range f.rows {
 		saved[id] = m
 	}
@@ -137,10 +137,10 @@ var _ store.AWSStore = (*FakeStore[models.AWSAuth])(nil)
 
 func NewFakeAWSStore() *FakeStore[models.AWSAuth] {
 	return newFakeStore(
-		func(a *models.AWSAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.AWSAuth, base mi.AuthMethodRecord) *models.AWSAuth {
+		func(a *models.AWSAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.AWSAuth, base mi.AuthMethodConfigRecord) *models.AWSAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreAWSAuth(&rec)
 		})
 }
@@ -149,10 +149,10 @@ var _ store.GCPStore = (*FakeStore[models.GCPAuth])(nil)
 
 func NewFakeGCPStore() *FakeStore[models.GCPAuth] {
 	return newFakeStore(
-		func(a *models.GCPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.GCPAuth, base mi.AuthMethodRecord) *models.GCPAuth {
+		func(a *models.GCPAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.GCPAuth, base mi.AuthMethodConfigRecord) *models.GCPAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreGCPAuth(&rec)
 		})
 }
@@ -161,10 +161,10 @@ var _ store.AzureStore = (*FakeStore[models.AzureAuth])(nil)
 
 func NewFakeAzureStore() *FakeStore[models.AzureAuth] {
 	return newFakeStore(
-		func(a *models.AzureAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.AzureAuth, base mi.AuthMethodRecord) *models.AzureAuth {
+		func(a *models.AzureAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.AzureAuth, base mi.AuthMethodConfigRecord) *models.AzureAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreAzureAuth(&rec)
 		})
 }
@@ -173,10 +173,10 @@ var _ store.AliCloudStore = (*FakeStore[models.AliCloudAuth])(nil)
 
 func NewFakeAliCloudStore() *FakeStore[models.AliCloudAuth] {
 	return newFakeStore(
-		func(a *models.AliCloudAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.AliCloudAuth, base mi.AuthMethodRecord) *models.AliCloudAuth {
+		func(a *models.AliCloudAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.AliCloudAuth, base mi.AuthMethodConfigRecord) *models.AliCloudAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreAliCloudAuth(&rec)
 		})
 }
@@ -185,10 +185,10 @@ var _ store.OCIStore = (*FakeStore[models.OCIAuth])(nil)
 
 func NewFakeOCIStore() *FakeStore[models.OCIAuth] {
 	return newFakeStore(
-		func(a *models.OCIAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.OCIAuth, base mi.AuthMethodRecord) *models.OCIAuth {
+		func(a *models.OCIAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.OCIAuth, base mi.AuthMethodConfigRecord) *models.OCIAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreOCIAuth(&rec)
 		})
 }
@@ -197,10 +197,10 @@ var _ store.JWTStore = (*FakeStore[models.JWTAuth])(nil)
 
 func NewFakeJWTStore() *FakeStore[models.JWTAuth] {
 	return newFakeStore(
-		func(a *models.JWTAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.JWTAuth, base mi.AuthMethodRecord) *models.JWTAuth {
+		func(a *models.JWTAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.JWTAuth, base mi.AuthMethodConfigRecord) *models.JWTAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreJWTAuth(&rec)
 		})
 }
@@ -209,10 +209,10 @@ var _ store.OIDCStore = (*FakeStore[models.OIDCAuth])(nil)
 
 func NewFakeOIDCStore() *FakeStore[models.OIDCAuth] {
 	return newFakeStore(
-		func(a *models.OIDCAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.OIDCAuth, base mi.AuthMethodRecord) *models.OIDCAuth {
+		func(a *models.OIDCAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.OIDCAuth, base mi.AuthMethodConfigRecord) *models.OIDCAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreOIDCAuth(&rec)
 		})
 }
@@ -221,10 +221,10 @@ var _ store.KubernetesStore = (*FakeStore[models.KubernetesAuth])(nil)
 
 func NewFakeKubernetesStore() *FakeStore[models.KubernetesAuth] {
 	return newFakeStore(
-		func(a *models.KubernetesAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.KubernetesAuth, base mi.AuthMethodRecord) *models.KubernetesAuth {
+		func(a *models.KubernetesAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.KubernetesAuth, base mi.AuthMethodConfigRecord) *models.KubernetesAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreKubernetesAuth(&rec)
 		})
 }
@@ -233,10 +233,10 @@ var _ store.TLSCertStore = (*FakeStore[models.TLSCertAuth])(nil)
 
 func NewFakeTLSCertStore() *FakeStore[models.TLSCertAuth] {
 	return newFakeStore(
-		func(a *models.TLSCertAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.TLSCertAuth, base mi.AuthMethodRecord) *models.TLSCertAuth {
+		func(a *models.TLSCertAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.TLSCertAuth, base mi.AuthMethodConfigRecord) *models.TLSCertAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreTLSCertAuth(&rec)
 		})
 }
@@ -250,15 +250,15 @@ type FakeSPIFFEStore struct {
 
 func NewFakeSPIFFEStore() *FakeSPIFFEStore {
 	return &FakeSPIFFEStore{newFakeStore(
-		func(a *models.SPIFFEAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.SPIFFEAuth, base mi.AuthMethodRecord) *models.SPIFFEAuth {
+		func(a *models.SPIFFEAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.SPIFFEAuth, base mi.AuthMethodConfigRecord) *models.SPIFFEAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreSPIFFEAuth(&rec)
 		})}
 }
 
-func (f *FakeSPIFFEStore) UpdateCachedBundle(_ context.Context, id uuid.UUID, encryptedBundle []byte, refreshedAt time.Time) error {
+func (f *FakeSPIFFEStore) UpdateCachedBundle(_ context.Context, id string, encryptedBundle []byte, refreshedAt time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for identityID, stored := range f.rows {
@@ -267,7 +267,7 @@ func (f *FakeSPIFFEStore) UpdateCachedBundle(_ context.Context, id uuid.UUID, en
 			continue
 		}
 		rec.EncryptedCachedBundleJWKS, rec.CachedBundleLastRefreshedAt = encryptedBundle, &refreshedAt
-		f.stamp(&rec.AuthMethodRecord, false)
+		f.stamp(&rec.AuthMethodConfigRecord, false)
 		f.rows[identityID] = models.RestoreSPIFFEAuth(&rec)
 	}
 	return nil
@@ -277,10 +277,10 @@ var _ store.LDAPStore = (*FakeStore[models.LDAPAuth])(nil)
 
 func NewFakeLDAPStore() *FakeStore[models.LDAPAuth] {
 	return newFakeStore(
-		func(a *models.LDAPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
-		func(a *models.LDAPAuth, base mi.AuthMethodRecord) *models.LDAPAuth {
+		func(a *models.LDAPAuth) mi.AuthMethodConfigRecord { return a.Record().AuthMethodConfigRecord },
+		func(a *models.LDAPAuth, base mi.AuthMethodConfigRecord) *models.LDAPAuth {
 			rec := a.Record()
-			rec.AuthMethodRecord = base
+			rec.AuthMethodConfigRecord = base
 			return models.RestoreLDAPAuth(&rec)
 		})
 }

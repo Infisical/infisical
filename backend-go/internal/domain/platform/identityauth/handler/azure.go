@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -18,14 +16,14 @@ import (
 
 // azureAuthRes is the wire shape (IdentityAzureAuthsSchema).
 type azureAuthRes struct {
-	ID                         uuid.UUID          `json:"id"`
+	ID                         string             `json:"id"`
 	AccessTokenTTL             int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL          int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit    int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs      []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt                  time.Time          `json:"createdAt"`
 	UpdatedAt                  time.Time          `json:"updatedAt"`
-	IdentityID                 uuid.UUID          `json:"identityId"`
+	IdentityID                 string             `json:"identityId"`
 	TenantID                   string             `json:"tenantId"`
 	Resource                   string             `json:"resource"`
 	AllowedServicePrincipalIDs string             `json:"allowedServicePrincipalIds"`
@@ -56,7 +54,7 @@ type azureConfigAudit struct {
 func azureConfigMetadata(a *models.AzureAuth) azureConfigAudit {
 	rec := a.Record()
 	return azureConfigAudit{
-		IdentityID: rec.IdentityID.String(), TenantID: rec.TenantID, Resource: rec.Resource,
+		IdentityID: rec.IdentityID, TenantID: rec.TenantID, Resource: rec.Resource,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
 	}
@@ -140,8 +138,8 @@ func (h *Handler) registerAzure(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityAzureAuthID   string `json:"identityAzureAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodAzure)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodAzure)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -195,7 +193,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityAzureAuth, Metadata: azureConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAzure)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAzure)
 			return &azureAuthEnvelope{IdentityAzureAuth: toAzureAuthRes(config.Auth)}, nil
 		},
 	})
@@ -237,7 +235,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityAzureAuth, Metadata: azureConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAzure)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAzure)
 			return &azureAuthEnvelope{IdentityAzureAuth: toAzureAuthRes(config.Auth)}, nil
 		},
 	})
@@ -260,7 +258,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityAzureAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityAzureAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &azureAuthEnvelope{IdentityAzureAuth: toAzureAuthRes(config.Auth)}, nil
 		},
@@ -284,9 +282,9 @@ func (h *Handler) registerAzure(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityAzureAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityAzureAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAzure)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAzure)
 			return &azureAuthEnvelope{IdentityAzureAuth: toAzureAuthRes(config.Auth)}, nil
 		},
 	})

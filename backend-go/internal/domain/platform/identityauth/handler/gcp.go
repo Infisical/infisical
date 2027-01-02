@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -40,14 +38,14 @@ func optionalCommaSeparatedList(list *string) *string {
 
 // gcpAuthRes is the wire shape (IdentityGcpAuthsSchema).
 type gcpAuthRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt               time.Time          `json:"createdAt"`
 	UpdatedAt               time.Time          `json:"updatedAt"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	Type                    string             `json:"type"`
 	AllowedServiceAccounts  *string            `json:"allowedServiceAccounts"`
 	AllowedProjects         *string            `json:"allowedProjects"`
@@ -81,7 +79,7 @@ type gcpConfigAudit struct {
 func gcpConfigMetadata(a *models.GCPAuth) gcpConfigAudit {
 	rec := a.Record()
 	return gcpConfigAudit{
-		IdentityID: rec.IdentityID.String(), Type: string(rec.Type),
+		IdentityID: rec.IdentityID, Type: string(rec.Type),
 		AllowedServiceAccounts: rec.AllowedServiceAccounts, AllowedProjects: rec.AllowedProjects, AllowedZones: rec.AllowedZones,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
@@ -176,8 +174,8 @@ func (h *Handler) registerGCP(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityGCPAuthID     string `json:"identityGcpAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodGCP)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodGCP)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -234,7 +232,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityGcpAuth, Metadata: gcpConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodGCP)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodGCP)
 			return &gcpAuthEnvelope{IdentityGCPAuth: toGCPAuthRes(config.Auth)}, nil
 		},
 	})
@@ -281,7 +279,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityGcpAuth, Metadata: gcpConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodGCP)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodGCP)
 			return &gcpAuthEnvelope{IdentityGCPAuth: toGCPAuthRes(config.Auth)}, nil
 		},
 	})
@@ -304,7 +302,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityGcpAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityGcpAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &gcpAuthEnvelope{IdentityGCPAuth: toGCPAuthRes(config.Auth)}, nil
 		},
@@ -328,9 +326,9 @@ func (h *Handler) registerGCP(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityGcpAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityGcpAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodGCP)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodGCP)
 			return &gcpAuthEnvelope{IdentityGCPAuth: toGCPAuthRes(config.Auth)}, nil
 		},
 	})

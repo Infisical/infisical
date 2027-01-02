@@ -19,7 +19,7 @@ import (
 	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthstore "github.com/infisical/api/internal/domain/platform/identityauth/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	resourcek8s "github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
@@ -130,19 +130,23 @@ type identityAuthLogin struct{ w *Wiring }
 // TODO(port): machine-identities EE auth templates (backend/src/domains/platform/machine-identities/ee).
 type identityAuthTemplates struct{}
 
-func (identityAuthTemplates) ResolveForLink(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) (*identityauthservice.OIDCTemplateFields, error) {
+func (identityAuthTemplates) ResolveForLink(context.Context, *auth.Identity, string, uuid.UUID) (*identityauthservice.OIDCTemplateFields, error) {
 	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
 }
 
-func (identityAuthTemplates) FindName(context.Context, uuid.UUID, uuid.UUID) (string, error) {
+func (identityAuthTemplates) FindName(context.Context, string, uuid.UUID) (string, error) {
 	return "", nil
 }
 
 // identityAuthOrgCipher opens an organization's data key through KMS Core.
 type identityAuthOrgCipher struct{ w *Wiring }
 
-func (c identityAuthOrgCipher) OrganizationCipher(ctx context.Context, orgID uuid.UUID) (identityauthservice.Cipher, error) {
-	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, orgID)
+func (c identityAuthOrgCipher) OrganizationCipher(ctx context.Context, orgID string) (identityauthservice.Cipher, error) {
+	id, err := uuid.Parse(orgID)
+	if err != nil {
+		return nil, errutil.BadRequest("Invalid organization ID")
+	}
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, id)
 }
 
 func (l identityAuthLogin) Login(ctx context.Context, in *identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
@@ -177,23 +181,23 @@ var identityAuthMethodTables = []struct {
 	{auth.IdentityAuthMethodSPIFFE, "identity_spiffe_auths"},
 }
 
-func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (uuid.UUID, bool, error) {
+func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (string, bool, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
-		return uuid.Nil, false, nil //nolint:nilerr // the failure is the answer, not an error
+		return "", false, nil //nolint:nilerr // the failure is the answer, not an error
 	}
-	var orgID uuid.UUID
+	var orgID string
 	err = d.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM identities WHERE id = @id`, pgx.NamedArgs{"id": id}).Scan(&orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return uuid.Nil, false, errutil.DatabaseErr("Failed to find identity").WithErrf("identityAuthDirectory.FindIdentityOrg(identityId=%s): %w", identityID, err)
+		return "", false, errutil.DatabaseErr("Failed to find identity").WithErrf("identityAuthDirectory.FindIdentityOrg(identityId=%s): %w", identityID, err)
 	}
 	return orgID, true, nil
 }
 
-func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID uuid.UUID) (*identityauthservice.ManagedIdentity, error) {
+func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID string) (*identityauthservice.ManagedIdentity, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
 		return nil, nil //nolint:nilnil,nilerr // an id that is not a UUID names no identity
@@ -260,13 +264,13 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 		if err != nil {
 			return err
 		}
-		subject := project.IdentitySubject{IdentityID: check.Identity.ID().String()}
+		subject := project.IdentitySubject{IdentityID: check.Identity.ID()}
 		if !gocasl.Can(result.Permission.Ability, gocasl.DefineAction[project.IdentitySubject](action), subject) {
 			return errutil.PermissionDenied(action, project.SubIdentity, []any{})
 		}
 		return nil
 	}
-	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, check.OrgID)
+	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, actor.OrgID)
 	if err != nil {
 		return err
 	}
@@ -327,11 +331,11 @@ func canOnOrgIdentity(grants []permission.OrgGrant, action string) bool {
 // TODO(port): super-admin - read through the server config service once it is shared.
 type identityAuthInstanceAdmins struct{ db pg.DB }
 
-func (a identityAuthInstanceAdmins) IsInstanceAdminIdentity(ctx context.Context, identityID uuid.UUID) (bool, error) {
+func (a identityAuthInstanceAdmins) IsInstanceAdminIdentity(ctx context.Context, identityID string) (bool, error) {
 	var isAdmin bool
 	err := a.db.Replica().QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM super_admin WHERE @identityId = ANY("adminIdentityIds"))`,
-		pgx.NamedArgs{"identityId": identityID.String()}).Scan(&isAdmin)
+		pgx.NamedArgs{"identityId": identityID}).Scan(&isAdmin)
 	if err != nil {
 		return false, errutil.DatabaseErr("Failed to load server config").WithErrf("identityAuthInstanceAdmins.IsInstanceAdminIdentity: %w", err)
 	}
@@ -347,16 +351,16 @@ func (e identityAuthEvents) EmitIn(ctx context.Context, tx *pgtx.Tx, events []ev
 
 type identityAuthPlan struct{ w *Wiring }
 
-func (p identityAuthPlan) AllowsLDAP(ctx context.Context, orgID uuid.UUID) (bool, error) {
-	plan, err := p.w.Infra.License.GetPlan(ctx, orgID.String())
+func (p identityAuthPlan) AllowsLDAP(ctx context.Context, orgID string) (bool, error) {
+	plan, err := p.w.Infra.License.GetPlan(ctx, orgID)
 	if err != nil {
 		return false, err
 	}
 	return plan.LDAP, nil
 }
 
-func (p identityAuthPlan) AllowsIPAllowlisting(ctx context.Context, orgID uuid.UUID) (bool, error) {
-	plan, err := p.w.Infra.License.GetPlan(ctx, orgID.String())
+func (p identityAuthPlan) AllowsIPAllowlisting(ctx context.Context, orgID string) (bool, error) {
+	plan, err := p.w.Infra.License.GetPlan(ctx, orgID)
 	if err != nil {
 		return false, err
 	}
@@ -369,13 +373,13 @@ type identityAuthTokens struct {
 	maxTokenAgeSeconds int64
 }
 
-func (t identityAuthTokens) DeleteForAuthMethod(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
-	_, err := corestore.NewAccessTokenPostgres(t.conn).DeleteForAuthMethod(ctx, identityID.String(), method)
+func (t identityAuthTokens) DeleteForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error {
+	_, err := corestore.NewAccessTokenPostgres(t.conn).DeleteForAuthMethod(ctx, identityID, method)
 	return err
 }
 
-func (t identityAuthTokens) InsertAuthMethodRevocation(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
-	marker := coremodels.NewScopedRevocation(identityID.String(), string(method), t.maxTokenAgeSeconds, time.Now())
+func (t identityAuthTokens) InsertAuthMethodRevocation(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error {
+	marker := coremodels.NewScopedRevocation(identityID, string(method), t.maxTokenAgeSeconds, time.Now())
 	return corestore.NewRevocationPostgres(t.conn).Insert(ctx, marker)
 }
 
@@ -387,8 +391,8 @@ const identityRevocationVersionTTL = 7 * 24 * time.Hour
 
 // The version is seeded with the current time so a counter that expired and restarts never
 // repeats a value a cached verdict was stamped with.
-func (c identityAuthTokenCaches) BumpRevocationVersion(ctx context.Context, identityID uuid.UUID) error {
-	key := keystore.PrefixIdentityRevocationVersion(identityID.String())
+func (c identityAuthTokenCaches) BumpRevocationVersion(ctx context.Context, identityID string) error {
+	key := keystore.PrefixIdentityRevocationVersion(identityID)
 	seeded, err := c.keyStore.SetItemWithExpiryNX(ctx, key, identityRevocationVersionTTL, strconv.FormatInt(time.Now().UnixMilli(), 10))
 	if err != nil {
 		return errutil.InternalServer("Failed to revoke identity tokens").WithErrf("identityAuthTokenCaches.BumpRevocationVersion: %w", err)
@@ -406,8 +410,8 @@ func (c identityAuthTokenCaches) BumpRevocationVersion(ctx context.Context, iden
 }
 
 // A failed invalidation is not an error: the cached list expires by itself within five minutes.
-func (c identityAuthTokenCaches) InvalidateTrustedIPs(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) error {
-	_, _ = c.keyStore.DeleteItem(ctx, keystore.PrefixIdentityTrustedIps(identityID.String(), string(method))) //nolint:errcheck // a stale cache entry expires by itself
+func (c identityAuthTokenCaches) InvalidateTrustedIPs(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error {
+	_, _ = c.keyStore.DeleteItem(ctx, keystore.PrefixIdentityTrustedIps(identityID, string(method))) //nolint:errcheck // a stale cache entry expires by itself
 	return nil
 }
 
@@ -467,7 +471,7 @@ func (identityAuthGateways) Target(identityauthservice.KubernetesGatewayRoute) r
 // TODO(port): machine-identities auth templates (EE)
 type identityAuthKubernetesTemplates struct{}
 
-func (identityAuthKubernetesTemplates) ResolveForLink(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) (*identityauthservice.KubernetesTemplate, error) {
+func (identityAuthKubernetesTemplates) ResolveForLink(context.Context, *auth.Identity, string, uuid.UUID) (*identityauthservice.KubernetesTemplate, error) {
 	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
 }
 

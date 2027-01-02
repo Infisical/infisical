@@ -8,8 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -65,14 +63,14 @@ func normalizeOCISettings(tenancyOCID, allowedUsernames *string) (models.OCISett
 
 // ociAuthRes is the wire shape (IdentityOciAuthsSchema).
 type ociAuthRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt               time.Time          `json:"createdAt"`
 	UpdatedAt               time.Time          `json:"updatedAt"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	Type                    string             `json:"type"`
 	TenancyOCID             string             `json:"tenancyOcid"`
 	AllowedUsernames        *string            `json:"allowedUsernames"`
@@ -102,7 +100,7 @@ type ociConfigAudit struct {
 func ociConfigMetadata(a *models.OCIAuth) ociConfigAudit {
 	rec := a.Record()
 	return ociConfigAudit{
-		IdentityID: rec.IdentityID.String(), TenancyOCID: rec.TenancyOCID, AllowedUsernames: emptyAsNil(rec.AllowedUsernames),
+		IdentityID: rec.IdentityID, TenancyOCID: rec.TenancyOCID, AllowedUsernames: emptyAsNil(rec.AllowedUsernames),
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
 	}
@@ -201,8 +199,8 @@ func (h *Handler) registerOCI(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityOCIAuthID     string `json:"identityOciAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodOCI)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodOCI)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -255,7 +253,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityOciAuth, Metadata: ociConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOCI)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOCI)
 			return &ociAuthEnvelope{IdentityOCIAuth: toOCIAuthRes(config.Auth)}, nil
 		},
 	})
@@ -298,7 +296,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityOciAuth, Metadata: ociConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOCI)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOCI)
 			return &ociAuthEnvelope{IdentityOCIAuth: toOCIAuthRes(config.Auth)}, nil
 		},
 	})
@@ -321,7 +319,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityOciAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityOciAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &ociAuthEnvelope{IdentityOCIAuth: toOCIAuthRes(config.Auth)}, nil
 		},
@@ -345,9 +343,9 @@ func (h *Handler) registerOCI(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityOciAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityOciAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOCI)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOCI)
 			return &ociAuthEnvelope{IdentityOCIAuth: toOCIAuthRes(config.Auth)}, nil
 		},
 	})

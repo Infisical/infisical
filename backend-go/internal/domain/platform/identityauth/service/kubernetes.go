@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -62,10 +62,10 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 				return nil, errors.New("Cannot use 'in' operator to search for 'error' in undefined") //nolint:staticcheck // the message clients already receive for an answer without a status
 			}
 			if review.Error != nil {
-				return nil, identity.LoginRefusal(*review.Error, "token_review_error").WithName("KubernetesTokenReviewError")
+				return nil, identity.LoginRefusal(*review.Error, "token_review_error", "KubernetesTokenReviewError")
 			}
 			if !review.Authenticated {
-				return nil, identity.LoginRefusal("Kubernetes token not authenticated", "token_not_authenticated").WithName("KubernetesTokenReviewError")
+				return nil, identity.LoginRefusal("Kubernetes token not authenticated", "token_not_authenticated", "KubernetesTokenReviewError")
 			}
 			namespace, name, ok := models.KubernetesServiceAccount(review.Username)
 			if !ok {
@@ -73,9 +73,9 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 					WithName("KubernetesUsernameParseError")
 			}
 			if refusal := kubernetesAuth.ReviewRefusal(namespace, name, review.Audiences); refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
-			return &VerifiedLogin{IdentityAuth: map[string]any{"kubernetes": map[string]any{"namespace": namespace, "name": name}}}, nil
+			return &VerifiedLogin{IdentityAuth: mi.IdentityAuthDetails{Kubernetes: &auth.AuthKubernetes{Namespace: namespace, Name: name}}}, nil
 		},
 	})
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Service) reviewKubernetesToken(ctx context.Context, kubernetesAuth *mod
 	}
 	hasGateway := kubernetesAuth.GatewayID() != nil || kubernetesAuth.GatewayPoolID() != nil
 	request := KubernetesReviewRequest{
-		IdentityID: kubernetesAuth.IdentityID().String(), ServiceAccountJWT: serviceAccountJWT, AllowedAudience: kubernetesAuth.AllowedAudience(),
+		IdentityID: kubernetesAuth.IdentityID(), ServiceAccountJWT: serviceAccountJWT, AllowedAudience: kubernetesAuth.AllowedAudience(),
 	}
 
 	switch models.KubernetesTokenReviewMode(kubernetesAuth.TokenReviewMode()) {
@@ -282,7 +282,7 @@ func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in
 		return nil, err
 	}
 	kubernetesAuth := models.NewKubernetesAuth(managed.Identity.ID(), policy, &settings, time.Now())
-	config := &KubernetesConfig{OrgID: managed.OrgID.String(), CACert: conn.caCert}
+	config := &KubernetesConfig{OrgID: managed.OrgID, CACert: conn.caCert}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeAdded, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.Kubernetes.Insert(ctx, kubernetesAuth)
 		return err
@@ -313,7 +313,7 @@ func templateConnection(t *KubernetesTemplate) kubernetesConnection {
 
 // linkedKubernetesTemplate loads a template to copy its connection from, refusing one whose
 // connection could not be used as is.
-func (s *Service) linkedKubernetesTemplate(ctx context.Context, actor *auth.Identity, orgID, templateID uuid.UUID) (*KubernetesTemplate, error) {
+func (s *Service) linkedKubernetesTemplate(ctx context.Context, actor *auth.Identity, orgID string, templateID uuid.UUID) (*KubernetesTemplate, error) {
 	template, err := s.deps.KubernetesTemplates.ResolveForLink(ctx, actor, orgID, templateID)
 	if err != nil {
 		return nil, err
@@ -601,7 +601,7 @@ func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in
 	}
 	kubernetesAuth.Update(&changes, policy)
 
-	config := &KubernetesConfig{OrgID: managed.OrgID.String()}
+	config := &KubernetesConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeUpdated, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.Kubernetes.Update(ctx, kubernetesAuth)
 		return err
@@ -638,7 +638,7 @@ func (s *Service) GetKubernetes(ctx context.Context, actor *auth.Identity, ident
 	if err != nil {
 		return nil, err
 	}
-	return &KubernetesConfig{Auth: kubernetesAuth, OrgID: managed.OrgID.String(), CACert: caCert}, nil
+	return &KubernetesConfig{Auth: kubernetesAuth, OrgID: managed.OrgID, CACert: caCert}, nil
 }
 
 func (s *Service) RevokeKubernetes(ctx context.Context, actor *auth.Identity, identityID string) (*KubernetesConfig, error) {
@@ -649,7 +649,7 @@ func (s *Service) RevokeKubernetes(ctx context.Context, actor *auth.Identity, id
 	if !managed.has(auth.IdentityAuthMethodKubernetes) {
 		return nil, errutil.BadRequest("The identity does not have kubernetes auth")
 	}
-	config := &KubernetesConfig{OrgID: managed.OrgID.String()}
+	config := &KubernetesConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeRemoved, func(ctx context.Context, stores Stores) error {
 		if config.Auth, err = stores.Kubernetes.DeleteByIdentityID(ctx, identityID); err != nil {
 			return err

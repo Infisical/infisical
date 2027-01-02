@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -28,12 +26,12 @@ const (
 
 // jwtAuthStoredRes is the wire shape without the config's secrets (the revoke response).
 type jwtAuthStoredRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	ConfigurationType       string             `json:"configurationType"`
 	JWKSURL                 string             `json:"jwksUrl"`
 	BoundIssuer             string             `json:"boundIssuer"`
@@ -90,7 +88,7 @@ type jwtConfigAudit struct {
 func jwtConfigMetadata(config *service.JWTConfig) jwtConfigAudit {
 	res := toJWTAuthRes(config)
 	return jwtConfigAudit{
-		IdentityID: res.IdentityID.String(), ConfigurationType: res.ConfigurationType, JWKSURL: res.JWKSURL,
+		IdentityID: res.IdentityID, ConfigurationType: res.ConfigurationType, JWKSURL: res.JWKSURL,
 		JWKSCACert: res.JWKSCACert, PublicKeys: res.PublicKeys, BoundIssuer: res.BoundIssuer,
 		BoundAudiences: res.BoundAudiences, BoundClaims: res.BoundClaims, BoundSubject: res.BoundSubject,
 		AccessTokenTTL: res.AccessTokenTTL, AccessTokenMaxTTL: res.AccessTokenMaxTTL,
@@ -281,8 +279,8 @@ func (h *Handler) registerJWT(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityJWTAuthID     string `json:"identityJwtAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodJWT)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodJWT)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -361,7 +359,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityJwtAuth, Metadata: jwtConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodJWT)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodJWT)
 			return &jwtAuthEnvelope{IdentityJWTAuth: toJWTAuthRes(config)}, nil
 		},
 	})
@@ -423,7 +421,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityJwtAuth, Metadata: jwtConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodJWT)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodJWT)
 			return &jwtAuthEnvelope{IdentityJWTAuth: toJWTAuthRes(config)}, nil
 		},
 	})
@@ -446,7 +444,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityJwtAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityJwtAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &jwtAuthEnvelope{IdentityJWTAuth: toJWTAuthRes(config)}, nil
 		},
@@ -470,9 +468,9 @@ func (h *Handler) registerJWT(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityJwtAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityJwtAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodJWT)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodJWT)
 			return &jwtAuthStoredEnvelope{IdentityJWTAuth: toJWTAuthStoredRes(config.Auth)}, nil
 		},
 	})

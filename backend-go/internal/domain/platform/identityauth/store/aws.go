@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -29,14 +29,14 @@ func NewAWS(conn pgtx.Conn) AWSStore {
 					return nil, err
 				}
 				return models.RestoreAWSAuth(&models.AWSAuthRecord{
-					AuthMethodRecord: base, Type: r.Type, STSEndpoint: r.STSEndpoint,
+					AuthMethodConfigRecord: base, Type: r.Type, STSEndpoint: r.STSEndpoint,
 					AllowedPrincipalARNs: r.AllowedPrincipalARNs, AllowedAccountIDs: r.AllowedAccountIDs,
 				}), nil
 			},
 		},
-		args: func(a *models.AWSAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.AWSAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"type": rec.Type, "stsEndpoint": rec.STSEndpoint,
 				"allowedPrincipalArns": rec.AllowedPrincipalARNs, "allowedAccountIds": rec.AllowedAccountIDs,
 			}

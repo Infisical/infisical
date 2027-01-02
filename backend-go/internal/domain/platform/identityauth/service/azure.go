@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -46,7 +46,7 @@ func (s *Service) LoginAzure(ctx context.Context, in AzureLoginInput) (*AzureLog
 				return nil, err
 			}
 			if refusal := azureAuth.CallerRefusal(caller); refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -90,7 +90,7 @@ func (s *Service) AttachAzure(ctx context.Context, actor *auth.Identity, in *Azu
 	if err != nil {
 		return nil, err
 	}
-	return &AzureConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AzureConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 type AzureUpdateInput struct {
@@ -127,7 +127,7 @@ func (s *Service) UpdateAzure(ctx context.Context, actor *auth.Identity, in *Azu
 	if err != nil {
 		return nil, err
 	}
-	return &AzureConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AzureConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetAzure(ctx context.Context, actor *auth.Identity, identityID string) (*AzureConfig, error) {
@@ -144,7 +144,7 @@ func (s *Service) GetAzure(ctx context.Context, actor *auth.Identity, identityID
 	if azureAuth == nil {
 		return nil, errutil.BadRequest("The identity does not have Azure Auth attached")
 	}
-	return &AzureConfig{Auth: azureAuth, OrgID: managed.OrgID.String()}, nil
+	return &AzureConfig{Auth: azureAuth, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) RevokeAzure(ctx context.Context, actor *auth.Identity, identityID string) (*AzureConfig, error) {
@@ -168,5 +168,5 @@ func (s *Service) RevokeAzure(ctx context.Context, actor *auth.Identity, identit
 	if err != nil {
 		return nil, err
 	}
-	return &AzureConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &AzureConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

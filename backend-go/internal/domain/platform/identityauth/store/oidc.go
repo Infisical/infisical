@@ -4,7 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -38,21 +38,21 @@ func NewOIDC(conn pgtx.Conn) OIDCStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreOIDCAuth(&models.OIDCAuthRecord{AuthMethodRecord: base, OIDCSettings: models.OIDCSettings{
+				return models.RestoreOIDCAuth(&models.OIDCAuthRecord{AuthMethodConfigRecord: base, OIDCSettings: models.OIDCSettings{
 					DiscoveryURL: r.DiscoveryURL, EncryptedCACertificate: r.EncryptedCACertificate,
 					BoundIssuer: r.BoundIssuer, BoundAudiences: r.BoundAudiences, BoundClaims: r.BoundClaims,
 					ClaimMetadataMapping: r.ClaimMetadataMapping, BoundSubject: r.BoundSubject, TemplateID: r.TemplateID,
 				}}), nil
 			},
 		},
-		args: func(a *models.OIDCAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.OIDCAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
 			// A config without a mapping stores NULL, not a JSON null.
 			var mapping any
 			if rec.ClaimMetadataMapping != nil {
 				mapping = rec.ClaimMetadataMapping
 			}
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"oidcDiscoveryUrl": rec.DiscoveryURL, "encryptedCaCertificate": rec.EncryptedCACertificate,
 				"boundIssuer": rec.BoundIssuer, "boundAudiences": rec.BoundAudiences, "boundClaims": rec.BoundClaims,
 				"claimMetadataMapping": mapping, "boundSubject": rec.BoundSubject, "templateId": rec.TemplateID,

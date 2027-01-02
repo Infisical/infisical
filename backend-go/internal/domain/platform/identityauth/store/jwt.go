@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -35,16 +35,16 @@ func NewJWT(conn pgtx.Conn) JWTStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreJWTAuth(&models.JWTAuthRecord{AuthMethodRecord: base, JWTSettings: models.JWTSettings{
+				return models.RestoreJWTAuth(&models.JWTAuthRecord{AuthMethodConfigRecord: base, JWTSettings: models.JWTSettings{
 					ConfigurationType: r.ConfigurationType, JWKSURL: r.JWKSURL,
 					EncryptedJWKSCACert: r.EncryptedJWKSCACert, EncryptedPublicKeys: r.EncryptedPublicKeys,
 					BoundIssuer: r.BoundIssuer, BoundAudiences: r.BoundAudiences, BoundClaims: r.BoundClaims, BoundSubject: r.BoundSubject,
 				}}), nil
 			},
 		},
-		args: func(a *models.JWTAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.JWTAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"configurationType": rec.ConfigurationType, "jwksUrl": rec.JWKSURL,
 				"encryptedJwksCaCert": rec.EncryptedJWKSCACert, "encryptedPublicKeys": rec.EncryptedPublicKeys,
 				"boundIssuer": rec.BoundIssuer, "boundAudiences": rec.BoundAudiences, "boundClaims": rec.BoundClaims, "boundSubject": rec.BoundSubject,

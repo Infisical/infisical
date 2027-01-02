@@ -3,9 +3,7 @@ package models
 import (
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // aliCloudAuthType is the only type: the caller signs an STS GetCallerIdentity request with its
@@ -16,7 +14,7 @@ const aliCloudAuthType = "iam"
 // RAM user or role ARNs, matched exactly. The table has no accessTokenPeriod column, so its
 // tokens are never periodic.
 type AliCloudAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	Type        string
 	AllowedARNs string
 }
@@ -31,17 +29,17 @@ type AliCloudAuth struct {
 	rec AliCloudAuthRecord
 }
 
-func NewAliCloudAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, allowedARNs string, now time.Time) *AliCloudAuth {
+func NewAliCloudAuth(identityID string, policy mi.AccessTokenPolicy, allowedARNs string, now time.Time) *AliCloudAuth {
 	return &AliCloudAuth{rec: AliCloudAuthRecord{
-		AuthMethodRecord: newBase(identityID, policy, now), Type: aliCloudAuthType, AllowedARNs: allowedARNs,
+		AuthMethodConfigRecord: newBase(identityID, policy, now), Type: aliCloudAuthType, AllowedARNs: allowedARNs,
 	}}
 }
 
 func RestoreAliCloudAuth(rec *AliCloudAuthRecord) *AliCloudAuth { return &AliCloudAuth{rec: *rec} }
 
 func (a *AliCloudAuth) Record() AliCloudAuthRecord { return a.rec }
-func (a *AliCloudAuth) ID() uuid.UUID              { return a.rec.ID }
-func (a *AliCloudAuth) IdentityID() uuid.UUID      { return a.rec.IdentityID }
+func (a *AliCloudAuth) ID() string                 { return a.rec.ID }
+func (a *AliCloudAuth) IdentityID() string         { return a.rec.IdentityID }
 func (a *AliCloudAuth) Policy() mi.AccessTokenPolicy {
 	return mi.RestoreAccessTokenPolicy(a.rec.Policy)
 }

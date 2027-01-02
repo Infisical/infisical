@@ -7,10 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
@@ -36,7 +34,7 @@ type Lockouts struct {
 var _ service.Lockouts = (*Lockouts)(nil)
 
 func lockoutItemKey(key service.LockoutKey) string {
-	return keystore.PrefixIdentityLockoutState(key.IdentityID.String(), string(key.AuthMethod), key.Slug)
+	return keystore.PrefixIdentityLockoutState(key.IdentityID, string(key.AuthMethod), key.Slug)
 }
 
 func (l *Lockouts) Find(ctx context.Context, key service.LockoutKey) (*mi.LockoutState, error) {
@@ -51,13 +49,13 @@ func (l *Lockouts) Find(ctx context.Context, key service.LockoutKey) (*mi.Lockou
 	return &state, nil
 }
 
-func (l *Lockouts) Save(ctx context.Context, key service.LockoutKey, state mi.LockoutState, expirySeconds int) error {
+func (l *Lockouts) Save(ctx context.Context, key service.LockoutKey, state mi.LockoutState, expirySeconds int64) error {
 	value, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
 	return l.Keys.SetIndexedItemWithExpiry(ctx, keystore.IndexedItem{
-		IndexKey: keystore.PrefixIdentityLockoutIndex(key.IdentityID.String()),
+		IndexKey: keystore.PrefixIdentityLockoutIndex(key.IdentityID),
 		Member:   keystore.PrefixIdentityLockoutMember(string(key.AuthMethod), key.Slug),
 		ItemKey:  lockoutItemKey(key), Value: string(value),
 		Expiry: time.Duration(expirySeconds) * time.Second, Indexed: state.LockedOut,
@@ -67,12 +65,12 @@ func (l *Lockouts) Save(ctx context.Context, key service.LockoutKey, state mi.Lo
 // Clear removes the state and its index entry together, or the index keeps reporting a lockout
 // whose key is gone.
 func (l *Lockouts) Clear(ctx context.Context, key service.LockoutKey) error {
-	return l.Keys.DeleteIndexedItems(ctx, keystore.PrefixIdentityLockoutIndex(key.IdentityID.String()),
+	return l.Keys.DeleteIndexedItems(ctx, keystore.PrefixIdentityLockoutIndex(key.IdentityID),
 		[]string{keystore.PrefixIdentityLockoutMember(string(key.AuthMethod), key.Slug)}, []string{lockoutItemKey(key)})
 }
 
-func (l *Lockouts) ClearForAuthMethod(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) (int, error) {
-	indexKey := keystore.PrefixIdentityLockoutIndex(identityID.String())
+func (l *Lockouts) ClearForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) (int, error) {
+	indexKey := keystore.PrefixIdentityLockoutIndex(identityID)
 	members, err := l.Keys.SortedSetMembersPrimary(ctx, indexKey)
 	if err != nil {
 		return 0, err

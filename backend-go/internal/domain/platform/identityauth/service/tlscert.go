@@ -4,10 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -48,7 +46,7 @@ func (s *Service) LoginTLSCert(ctx context.Context, in TLSCertLoginInput) (*TLSC
 				return nil, err
 			}
 			if refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{Confirmation: tlsCertAuth.ConfirmationFor(certificate)}, nil
 		},
@@ -113,7 +111,7 @@ func (s *Service) AttachTLSCert(ctx context.Context, actor *auth.Identity, in *T
 	if err != nil {
 		return nil, err
 	}
-	return &TLSCertConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &TLSCertConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 // TLSCertUpdateInput is a partial update: a zero field keeps its value, and the allow lists are
@@ -195,7 +193,7 @@ func (s *Service) UpdateTLSCert(ctx context.Context, actor *auth.Identity, in *T
 			return nil, err
 		}
 	}
-	return &TLSCertConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &TLSCertConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetTLSCert(ctx context.Context, actor *auth.Identity, identityID string) (*TLSCertConfig, error) {
@@ -216,7 +214,7 @@ func (s *Service) GetTLSCert(ctx context.Context, actor *auth.Identity, identity
 	if err != nil {
 		return nil, err
 	}
-	return &TLSCertConfig{Auth: tlsCertAuth, OrgID: managed.OrgID.String(), CACertificate: caCertificate}, nil
+	return &TLSCertConfig{Auth: tlsCertAuth, OrgID: managed.OrgID, CACertificate: caCertificate}, nil
 }
 
 func (s *Service) RevokeTLSCert(ctx context.Context, actor *auth.Identity, identityID string) (*TLSCertConfig, error) {
@@ -240,10 +238,10 @@ func (s *Service) RevokeTLSCert(ctx context.Context, actor *auth.Identity, ident
 	if err != nil {
 		return nil, err
 	}
-	return &TLSCertConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &TLSCertConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }
 
-func (s *Service) decryptTLSCertCA(ctx context.Context, orgID uuid.UUID, tlsCertAuth *models.TLSCertAuth) (string, error) {
+func (s *Service) decryptTLSCertCA(ctx context.Context, orgID string, tlsCertAuth *models.TLSCertAuth) (string, error) {
 	cipher, err := s.deps.OrgCipher.OrganizationCipher(ctx, orgID)
 	if err != nil {
 		return "", err

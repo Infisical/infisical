@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -60,14 +60,14 @@ func (s *Service) LoginOCI(ctx context.Context, in *OCILoginInput) (*OCILogin, e
 			}
 			// Checked before the call so a request signed by one user cannot be presented as another.
 			if signer != in.UserOCID {
-				return nil, identity.LoginRefusal("Access denied: the OCI user that signed the request does not match the provided user OCID.", "signer_mismatch")
+				return nil, identity.LoginRefusal("Access denied: the OCI user that signed the request does not match the provided user OCID.", "signer_mismatch", "")
 			}
-			caller, err := s.deps.OCIIdentity.GetUser(ctx, identity.ID().String(), in.UserOCID, in.Headers)
+			caller, err := s.deps.OCIIdentity.GetUser(ctx, identity.ID(), in.UserOCID, in.Headers)
 			if err != nil {
 				return nil, err
 			}
 			if refusal := ociAuth.CallerRefusal(caller); refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -111,7 +111,7 @@ func (s *Service) AttachOCI(ctx context.Context, actor *auth.Identity, in *OCIAt
 	if err != nil {
 		return nil, err
 	}
-	return &OCIConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &OCIConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 type OCIUpdateInput struct {
@@ -148,7 +148,7 @@ func (s *Service) UpdateOCI(ctx context.Context, actor *auth.Identity, in *OCIUp
 	if err != nil {
 		return nil, err
 	}
-	return &OCIConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &OCIConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetOCI(ctx context.Context, actor *auth.Identity, identityID string) (*OCIConfig, error) {
@@ -165,7 +165,7 @@ func (s *Service) GetOCI(ctx context.Context, actor *auth.Identity, identityID s
 	if ociAuth == nil {
 		return nil, errutil.BadRequest("The identity does not have OCI Auth attached")
 	}
-	return &OCIConfig{Auth: ociAuth, OrgID: managed.OrgID.String()}, nil
+	return &OCIConfig{Auth: ociAuth, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) RevokeOCI(ctx context.Context, actor *auth.Identity, identityID string) (*OCIConfig, error) {
@@ -189,5 +189,5 @@ func (s *Service) RevokeOCI(ctx context.Context, actor *auth.Identity, identityI
 	if err != nil {
 		return nil, err
 	}
-	return &OCIConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &OCIConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

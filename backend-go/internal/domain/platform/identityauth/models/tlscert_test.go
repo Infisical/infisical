@@ -15,7 +15,7 @@ var clientAuth = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 
 func tlsCertAuth(t *testing.T, s models.TLSCertSettings) *models.TLSCertAuth {
 	t.Helper()
-	return models.NewTLSCertAuth(uuid.New(), identityauthtest.NewPolicy(t), s, time.Now())
+	return models.NewTLSCertAuth(uuid.NewString(), identityauthtest.NewPolicy(t), s, time.Now())
 }
 
 // verdictOf returns the refusal's reason code, "" for an accepted certificate.

@@ -5,9 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // ociAuthType is the only type: the caller signs a GetUser request with its user API key.
@@ -22,7 +20,7 @@ type OCISettings struct {
 
 // OCIAuthRecord is an identity_oci_auths row.
 type OCIAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	Type string
 	OCISettings
 }
@@ -38,15 +36,15 @@ type OCIAuth struct {
 	rec OCIAuthRecord
 }
 
-func NewOCIAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, settings OCISettings, now time.Time) *OCIAuth {
-	return &OCIAuth{rec: OCIAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), Type: ociAuthType, OCISettings: settings}}
+func NewOCIAuth(identityID string, policy mi.AccessTokenPolicy, settings OCISettings, now time.Time) *OCIAuth {
+	return &OCIAuth{rec: OCIAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), Type: ociAuthType, OCISettings: settings}}
 }
 
 func RestoreOCIAuth(rec *OCIAuthRecord) *OCIAuth { return &OCIAuth{rec: *rec} }
 
 func (a *OCIAuth) Record() OCIAuthRecord        { return a.rec }
-func (a *OCIAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *OCIAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *OCIAuth) ID() string                   { return a.rec.ID }
+func (a *OCIAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *OCIAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 
 // Update replaces the settings: every update names the tenancy, and leaving the usernames out

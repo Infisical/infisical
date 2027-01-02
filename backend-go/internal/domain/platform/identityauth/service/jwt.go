@@ -6,10 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -24,7 +22,7 @@ type Cipher interface {
 // OrgCipher opens the cipher of an organization's data key, which holds the secrets of its
 // identities' auth configs.
 type OrgCipher interface {
-	OrganizationCipher(ctx context.Context, orgID uuid.UUID) (Cipher, error)
+	OrganizationCipher(ctx context.Context, orgID string) (Cipher, error)
 }
 
 // JWTRefusal is a token the signature check refused, with the reason code of the failed-login
@@ -74,7 +72,7 @@ func (s *Service) LoginJWT(ctx context.Context, in JWTLoginInput) (*JWTLogin, er
 			if err != nil {
 				var refused *JWTRefusal
 				if errors.As(err, &refused) {
-					return nil, identity.LoginRefusal(refused.Message, refused.ReasonCode)
+					return nil, identity.LoginRefusal(refused.Message, refused.ReasonCode, "")
 				}
 				return nil, err
 			}
@@ -82,7 +80,7 @@ func (s *Service) LoginJWT(ctx context.Context, in JWTLoginInput) (*JWTLogin, er
 				if refusal.Forbidden {
 					return nil, errutil.Forbidden("%s", refusal.Message).WithName("PermissionDenied")
 				}
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -103,7 +101,7 @@ func (s *Service) verifyJWTSignature(ctx context.Context, jwtAuth *models.JWTAut
 		if err != nil {
 			return nil, err
 		}
-		return s.deps.JWTKeys.VerifyWithJWKS(ctx, identity.ID().String(), jwtAuth.JWKSURL(), string(caCert), token)
+		return s.deps.JWTKeys.VerifyWithJWKS(ctx, identity.ID(), jwtAuth.JWKSURL(), string(caCert), token)
 	}
 	publicKeys, err := cipher.Decrypt(jwtAuth.EncryptedPublicKeys())
 	if err != nil {
@@ -176,7 +174,7 @@ func (s *Service) AttachJWT(ctx context.Context, actor *auth.Identity, in *JWTAt
 	if err != nil {
 		return nil, err
 	}
-	return &JWTConfig{Auth: stored, OrgID: managed.OrgID.String(), JWKSCACert: in.Settings.JWKSCACert, PublicKeys: in.Settings.PublicKeys}, nil
+	return &JWTConfig{Auth: stored, OrgID: managed.OrgID, JWKSCACert: in.Settings.JWKSCACert, PublicKeys: in.Settings.PublicKeys}, nil
 }
 
 // JWTUpdateInput is a partial update: a nil field keeps its value.
@@ -242,7 +240,7 @@ func (s *Service) UpdateJWT(ctx context.Context, actor *auth.Identity, in *JWTUp
 	return decryptedJWTConfig(stored, managed.OrgID, cipher)
 }
 
-func decryptedJWTConfig(jwtAuth *models.JWTAuth, orgID uuid.UUID, cipher Cipher) (*JWTConfig, error) {
+func decryptedJWTConfig(jwtAuth *models.JWTAuth, orgID string, cipher Cipher) (*JWTConfig, error) {
 	caCert, err := cipher.Decrypt(jwtAuth.EncryptedJWKSCACert())
 	if err != nil {
 		return nil, err
@@ -251,7 +249,7 @@ func decryptedJWTConfig(jwtAuth *models.JWTAuth, orgID uuid.UUID, cipher Cipher)
 	if err != nil {
 		return nil, err
 	}
-	return &JWTConfig{Auth: jwtAuth, OrgID: orgID.String(), JWKSCACert: string(caCert), PublicKeys: strings.Split(string(publicKeys), ",")}, nil
+	return &JWTConfig{Auth: jwtAuth, OrgID: orgID, JWKSCACert: string(caCert), PublicKeys: strings.Split(string(publicKeys), ",")}, nil
 }
 
 func (s *Service) GetJWT(ctx context.Context, actor *auth.Identity, identityID string) (*JWTConfig, error) {
@@ -298,5 +296,5 @@ func (s *Service) RevokeJWT(ctx context.Context, actor *auth.Identity, identityI
 	if err != nil {
 		return nil, err
 	}
-	return &JWTConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &JWTConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

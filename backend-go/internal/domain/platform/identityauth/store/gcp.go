@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -28,15 +28,15 @@ func NewGCP(conn pgtx.Conn) GCPStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreGCPAuth(&models.GCPAuthRecord{AuthMethodRecord: base, GCPSettings: models.GCPSettings{
+				return models.RestoreGCPAuth(&models.GCPAuthRecord{AuthMethodConfigRecord: base, GCPSettings: models.GCPSettings{
 					Type: models.GCPAuthType(r.Type), AllowedServiceAccounts: r.AllowedServiceAccounts,
 					AllowedProjects: r.AllowedProjects, AllowedZones: r.AllowedZones,
 				}}), nil
 			},
 		},
-		args: func(a *models.GCPAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.GCPAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"type": string(rec.Type), "allowedServiceAccounts": rec.AllowedServiceAccounts,
 				"allowedProjects": rec.AllowedProjects, "allowedZones": rec.AllowedZones,
 			}

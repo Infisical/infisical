@@ -78,7 +78,7 @@ func TestVerifySVIDRefusals(t *testing.T) {
 
 func spiffeAuth(t *testing.T, s *models.SPIFFESettings) *models.SPIFFEAuth {
 	t.Helper()
-	return models.NewSPIFFEAuth(uuid.New(), identityauthtest.NewPolicy(t), s, time.Now())
+	return models.NewSPIFFEAuth(uuid.NewString(), identityauthtest.NewPolicy(t), s, time.Now())
 }
 
 func TestSPIFFEAuthAllowsSVID(t *testing.T) {

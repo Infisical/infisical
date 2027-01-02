@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // OIDCTemplateBindingRequiredMessage refuses a template-linked config that binds no workload.
@@ -32,7 +32,7 @@ type OIDCSettings struct {
 
 // OIDCAuthRecord is an identity_oidc_auths row.
 type OIDCAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	OIDCSettings
 }
 
@@ -55,11 +55,11 @@ type OIDCAuth struct {
 	rec OIDCAuthRecord
 }
 
-func NewOIDCAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *OIDCSettings, now time.Time) *OIDCAuth {
+func NewOIDCAuth(identityID string, policy mi.AccessTokenPolicy, s *OIDCSettings, now time.Time) *OIDCAuth {
 	if s.BoundClaims == nil {
 		s.BoundClaims = map[string]string{}
 	}
-	return &OIDCAuth{rec: OIDCAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), OIDCSettings: *s}}
+	return &OIDCAuth{rec: OIDCAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), OIDCSettings: *s}}
 }
 
 func RestoreOIDCAuth(rec *OIDCAuthRecord) *OIDCAuth {
@@ -75,8 +75,8 @@ func (a *OIDCAuth) Record() OIDCAuthRecord {
 	rec.ClaimMetadataMapping = maps.Clone(rec.ClaimMetadataMapping)
 	return rec
 }
-func (a *OIDCAuth) ID() uuid.UUID                  { return a.rec.ID }
-func (a *OIDCAuth) IdentityID() uuid.UUID          { return a.rec.IdentityID }
+func (a *OIDCAuth) ID() string                     { return a.rec.ID }
+func (a *OIDCAuth) IdentityID() string             { return a.rec.IdentityID }
 func (a *OIDCAuth) Policy() mi.AccessTokenPolicy   { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 func (a *OIDCAuth) DiscoveryURL() string           { return a.rec.DiscoveryURL }
 func (a *OIDCAuth) BoundIssuer() string            { return a.rec.BoundIssuer }

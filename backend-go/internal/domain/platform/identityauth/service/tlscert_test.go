@@ -19,14 +19,14 @@ func mintCA(t *testing.T) *identityauthtest.TestCert {
 
 func tlsCertAttachInput(w *world, ca *identityauthtest.TestCert) *service.TLSCertAttachInput {
 	return &service.TLSCertAttachInput{
-		IdentityID: w.identity.ID().String(), CACertificate: ca.PEM,
+		IdentityID: w.identity.ID(), CACertificate: ca.PEM,
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
 }
 
 func (w *world) storedTLSCert(t *testing.T) *models.TLSCertAuth {
 	t.Helper()
-	stored, err := w.tlsCert.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	stored, err := w.tlsCert.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -36,7 +36,7 @@ func (w *world) storedTLSCert(t *testing.T) *models.TLSCertAuth {
 func TestTLSCertConfig(t *testing.T) {
 	t.Run("attach stores the CA encrypted; get returns it; revoke deletes the config", func(t *testing.T) {
 		w := newWorld(t)
-		ca, id := mintCA(t), w.identity.ID().String()
+		ca, id := mintCA(t), w.identity.ID()
 		if _, err := w.svc.AttachTLSCert(t.Context(), w.actor, tlsCertAttachInput(w, ca)); err != nil {
 			t.Fatalf("AttachTLSCert: %v", err)
 		}
@@ -71,7 +71,7 @@ func TestTLSCertConfig(t *testing.T) {
 
 	t.Run("an identity without TLS Certificate Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusNotFound, "The identity does not have TLS Certificate Auth attached")
 		_, err = w.svc.GetTLSCert(t.Context(), w.actor, id)
@@ -99,7 +99,7 @@ func TestUpdateTLSCert(t *testing.T) {
 
 	t.Run("turning binding on revokes the method's tokens; saving it again does not", func(t *testing.T) {
 		w, _ := attached(t)
-		in := service.TLSCertUpdateInput{IdentityID: w.identity.ID().String(), BindTokenToCertificate: ptr(true)}
+		in := service.TLSCertUpdateInput{IdentityID: w.identity.ID(), BindTokenToCertificate: ptr(true)}
 		if _, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &in); err != nil {
 			t.Fatalf("UpdateTLSCert: %v", err)
 		}
@@ -116,7 +116,7 @@ func TestUpdateTLSCert(t *testing.T) {
 
 	t.Run("an allow list is cleared when asked and kept when left out", func(t *testing.T) {
 		w, _ := attached(t)
-		updated, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: w.identity.ID().String(), ClearAllowedCommonNames: true})
+		updated, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: w.identity.ID(), ClearAllowedCommonNames: true})
 		if err != nil {
 			t.Fatalf("UpdateTLSCert: %v", err)
 		}
@@ -127,7 +127,7 @@ func TestUpdateTLSCert(t *testing.T) {
 
 	t.Run("a different CA is checked before it is stored, and the stored one re-wrapped is not", func(t *testing.T) {
 		w, ca := attached(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		before := w.storedTLSCert(t).Record()
 		_, err := w.svc.UpdateTLSCert(t.Context(), w.actor, &service.TLSCertUpdateInput{IdentityID: id, CACertificate: "another"})
 		assertError(t, err, http.StatusBadRequest, "CA certificate could not be read. Provide a PEM-encoded X.509 certificate.")
@@ -147,7 +147,7 @@ func TestLoginTLSCert(t *testing.T) {
 	if _, err := w.svc.AttachTLSCert(t.Context(), w.actor, in); err != nil {
 		t.Fatalf("AttachTLSCert: %v", err)
 	}
-	id := w.identity.ID().String()
+	id := w.identity.ID()
 	web := identityauthtest.MintCert(t, ca, &identityauthtest.CertSpec{CommonName: "web"})
 	worker := identityauthtest.MintCert(t, ca, &identityauthtest.CertSpec{CommonName: "worker"})
 

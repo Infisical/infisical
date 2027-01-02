@@ -6,16 +6,16 @@ import (
 
 	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 func awsAuth(t *testing.T, accounts, arns string) *AWSAuth {
 	t.Helper()
-	policy, err := mi.NewAccessTokenPolicy(mi.PolicyRecord{TTL: 60, MaxTTL: 120})
+	policy, err := mi.NewAccessTokenPolicy(mi.AccessTokenPolicyRecord{TTL: 60, MaxTTL: 120})
 	if err != nil {
 		t.Fatalf("NewAccessTokenPolicy: %v", err)
 	}
-	auth, err := NewAWSAuth(uuid.New(), policy, AWSSettings{AllowedAccountIDs: accounts, AllowedPrincipalARNs: arns}, time.Now())
+	auth, err := NewAWSAuth(uuid.NewString(), policy, AWSSettings{AllowedAccountIDs: accounts, AllowedPrincipalARNs: arns}, time.Now())
 	if err != nil {
 		t.Fatalf("NewAWSAuth: %v", err)
 	}
@@ -23,9 +23,9 @@ func awsAuth(t *testing.T, accounts, arns string) *AWSAuth {
 }
 
 func TestNewAWSAuth_RequiresATrustBinding(t *testing.T) {
-	policy, _ := mi.NewAccessTokenPolicy(mi.PolicyRecord{})
+	policy, _ := mi.NewAccessTokenPolicy(mi.AccessTokenPolicyRecord{})
 	for _, s := range []AWSSettings{{}, {AllowedAccountIDs: "  ", AllowedPrincipalARNs: " "}} {
-		if _, err := NewAWSAuth(uuid.New(), policy, s, time.Now()); err == nil {
+		if _, err := NewAWSAuth(uuid.NewString(), policy, s, time.Now()); err == nil {
 			t.Fatalf("NewAWSAuth(%+v) accepted an empty binding", s)
 		}
 	}

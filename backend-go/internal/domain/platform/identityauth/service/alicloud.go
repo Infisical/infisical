@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -60,7 +60,7 @@ func (s *Service) LoginAliCloud(ctx context.Context, in *AliCloudLoginInput) (*A
 				return nil, err
 			}
 			if refusal := aliCloudAuth.CallerRefusal(caller); refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -104,7 +104,7 @@ func (s *Service) AttachAliCloud(ctx context.Context, actor *auth.Identity, in *
 	if err != nil {
 		return nil, err
 	}
-	return &AliCloudConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AliCloudConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 type AliCloudUpdateInput struct {
@@ -141,7 +141,7 @@ func (s *Service) UpdateAliCloud(ctx context.Context, actor *auth.Identity, in *
 	if err != nil {
 		return nil, err
 	}
-	return &AliCloudConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AliCloudConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetAliCloud(ctx context.Context, actor *auth.Identity, identityID string) (*AliCloudConfig, error) {
@@ -158,7 +158,7 @@ func (s *Service) GetAliCloud(ctx context.Context, actor *auth.Identity, identit
 	if aliCloudAuth == nil {
 		return nil, errutil.BadRequest("The identity does not have Alibaba Cloud Auth attached")
 	}
-	return &AliCloudConfig{Auth: aliCloudAuth, OrgID: managed.OrgID.String()}, nil
+	return &AliCloudConfig{Auth: aliCloudAuth, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) RevokeAliCloud(ctx context.Context, actor *auth.Identity, identityID string) (*AliCloudConfig, error) {
@@ -182,5 +182,5 @@ func (s *Service) RevokeAliCloud(ctx context.Context, actor *auth.Identity, iden
 	if err != nil {
 		return nil, err
 	}
-	return &AliCloudConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &AliCloudConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

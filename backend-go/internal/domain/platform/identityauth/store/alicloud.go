@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -26,12 +26,12 @@ func NewAliCloud(conn pgtx.Conn) AliCloudStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreAliCloudAuth(&models.AliCloudAuthRecord{AuthMethodRecord: base, Type: r.Type, AllowedARNs: r.AllowedARNs}), nil
+				return models.RestoreAliCloudAuth(&models.AliCloudAuthRecord{AuthMethodConfigRecord: base, Type: r.Type, AllowedARNs: r.AllowedARNs}), nil
 			},
 		},
-		args: func(a *models.AliCloudAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.AliCloudAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{"type": rec.Type, "allowedArns": rec.AllowedARNs}
+			return rec.AuthMethodConfigRecord, map[string]any{"type": rec.Type, "allowedArns": rec.AllowedARNs}
 		},
 	}
 }

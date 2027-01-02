@@ -13,7 +13,7 @@ import (
 
 func azureAttachInput(w *world) *service.AzureAttachInput {
 	return &service.AzureAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		Settings: models.AzureSettings{
 			TenantID: "tenant-1", Resource: "https://management.azure.com/", AllowedServicePrincipalIDs: "principal-1, principal-2",
 		},
@@ -23,7 +23,7 @@ func azureAttachInput(w *world) *service.AzureAttachInput {
 
 func (w *world) storedAzure(t *testing.T) *models.AzureAuth {
 	t.Helper()
-	found, err := w.azure.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.azure.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -33,7 +33,7 @@ func (w *world) storedAzure(t *testing.T) *models.AzureAuth {
 func TestAzureConfig(t *testing.T) {
 	t.Run("attach, update, get and revoke", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		if _, err := w.svc.AttachAzure(t.Context(), w.actor, azureAttachInput(w)); err != nil {
 			t.Fatalf("AttachAzure: %v", err)
 		}
@@ -63,7 +63,7 @@ func TestAzureConfig(t *testing.T) {
 
 	t.Run("an identity without Azure Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateAzure(t.Context(), w.actor, &service.AzureUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusBadRequest, "Failed to update Azure Auth")
 		_, err = w.svc.GetAzure(t.Context(), w.actor, id)
@@ -82,7 +82,7 @@ func TestAzureConfig(t *testing.T) {
 		}
 		before := w.storedAzure(t).Record()
 		_, err := w.svc.UpdateAzure(t.Context(), w.actor, &service.AzureUpdateInput{
-			IdentityID: w.identity.ID().String(), Changes: models.AzureChanges{TenantID: ptr("tenant-2")},
+			IdentityID: w.identity.ID(), Changes: models.AzureChanges{TenantID: ptr("tenant-2")},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		if err == nil {
@@ -116,7 +116,7 @@ func TestLoginAzure(t *testing.T) {
 				t.Fatalf("AttachAzure: %v", err)
 			}
 			w.azureCaller = tc.caller
-			got, err := w.svc.LoginAzure(context.Background(), service.AzureLoginInput{IdentityID: w.identity.ID().String(), JWT: "jwt"})
+			got, err := w.svc.LoginAzure(context.Background(), service.AzureLoginInput{IdentityID: w.identity.ID(), JWT: "jwt"})
 			if tc.message != "" {
 				assertError(t, err, http.StatusUnauthorized, tc.message)
 				return
@@ -129,7 +129,7 @@ func TestLoginAzure(t *testing.T) {
 
 	t.Run("an identity without Azure Auth is not found, and a token refusal passes through", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.LoginAzure(context.Background(), service.AzureLoginInput{IdentityID: id})
 		assertError(t, err, http.StatusNotFound, "Azure auth method not found for identity, did you configure Azure Auth?")
 		if _, err := w.svc.AttachAzure(t.Context(), w.actor, azureAttachInput(w)); err != nil {

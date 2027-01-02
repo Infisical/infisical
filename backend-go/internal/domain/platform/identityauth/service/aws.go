@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -57,16 +57,15 @@ func (s *Service) LoginAWS(ctx context.Context, in *AWSLoginInput) (*AWSLogin, e
 				return nil, errutil.InternalServer("Failed to verify AWS caller").WithErrf("LoginAWS(identityId=%s): %w", in.IdentityID, err)
 			}
 			if refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			principal, err := models.ParseAWSPrincipalARN(caller.ARN)
 			if err != nil {
 				return nil, errutil.InternalServer("Failed to verify AWS caller").WithErrf("LoginAWS(identityId=%s): %w", in.IdentityID, err)
 			}
-			return &VerifiedLogin{IdentityAuth: map[string]any{"aws": map[string]any{
-				"accountId": caller.AccountID, "arn": caller.ARN, "userId": caller.UserID,
-				"partition": principal.Partition, "service": principal.Service,
-				"resourceType": principal.Type, "resourceName": principal.FriendlyName,
+			return &VerifiedLogin{IdentityAuth: mi.IdentityAuthDetails{AWS: &auth.AuthAWS{
+				AccountID: caller.AccountID, ARN: caller.ARN, UserID: caller.UserID, Partition: principal.Partition,
+				Service: principal.Service, ResourceType: principal.Type, ResourceName: principal.FriendlyName,
 			}}}, nil
 		},
 	})
@@ -112,7 +111,7 @@ func (s *Service) AttachAWS(ctx context.Context, actor *auth.Identity, in *AWSAt
 	if err != nil {
 		return nil, err
 	}
-	return &AWSConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AWSConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 type AWSUpdateInput struct {
@@ -151,7 +150,7 @@ func (s *Service) UpdateAWS(ctx context.Context, actor *auth.Identity, in *AWSUp
 	if err != nil {
 		return nil, err
 	}
-	return &AWSConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &AWSConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetAWS(ctx context.Context, actor *auth.Identity, identityID string) (*AWSConfig, error) {
@@ -168,7 +167,7 @@ func (s *Service) GetAWS(ctx context.Context, actor *auth.Identity, identityID s
 	if awsAuth == nil {
 		return nil, errutil.BadRequest("The identity does not have AWS Auth attached")
 	}
-	return &AWSConfig{Auth: awsAuth, OrgID: managed.OrgID.String()}, nil
+	return &AWSConfig{Auth: awsAuth, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) RevokeAWS(ctx context.Context, actor *auth.Identity, identityID string) (*AWSConfig, error) {
@@ -192,5 +191,5 @@ func (s *Service) RevokeAWS(ctx context.Context, actor *auth.Identity, identityI
 	if err != nil {
 		return nil, err
 	}
-	return &AWSConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &AWSConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

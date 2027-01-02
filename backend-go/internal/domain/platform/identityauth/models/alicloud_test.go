@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 func TestAliCloudCallerRefusal(t *testing.T) {
@@ -26,11 +26,11 @@ func TestAliCloudCallerRefusal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			policy, err := mi.NewAccessTokenPolicy(mi.PolicyRecord{})
+			policy, err := mi.NewAccessTokenPolicy(mi.AccessTokenPolicyRecord{})
 			if err != nil {
 				t.Fatalf("NewAccessTokenPolicy: %v", err)
 			}
-			config := models.NewAliCloudAuth(uuid.New(), policy, tc.allowed, time.Now())
+			config := models.NewAliCloudAuth(uuid.NewString(), policy, tc.allowed, time.Now())
 			refusal := config.CallerRefusal(models.AliCloudCaller{ARN: tc.arn})
 			if tc.reason == "" {
 				if refusal != nil {

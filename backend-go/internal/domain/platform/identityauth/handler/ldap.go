@@ -12,7 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -31,12 +31,12 @@ type ldapAllowedField struct {
 
 // ldapAuthRes is the stored config without its encrypted columns.
 type ldapAuthRes struct {
-	ID                         uuid.UUID          `json:"id"`
+	ID                         string             `json:"id"`
 	AccessTokenTTL             int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL          int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit    int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs      []iputil.TrustedIP `json:"accessTokenTrustedIps"`
-	IdentityID                 uuid.UUID          `json:"identityId"`
+	IdentityID                 string             `json:"identityId"`
 	URL                        string             `json:"url"`
 	SearchBase                 string             `json:"searchBase"`
 	SearchFilter               string             `json:"searchFilter"`
@@ -46,9 +46,9 @@ type ldapAuthRes struct {
 	AccessTokenPeriod          int64              `json:"accessTokenPeriod"`
 	TemplateID                 *uuid.UUID         `json:"templateId"`
 	LockoutEnabled             bool               `json:"lockoutEnabled"`
-	LockoutThreshold           int                `json:"lockoutThreshold"`
-	LockoutDurationSeconds     int                `json:"lockoutDurationSeconds"`
-	LockoutCounterResetSeconds int                `json:"lockoutCounterResetSeconds"`
+	LockoutThreshold           int64              `json:"lockoutThreshold"`
+	LockoutDurationSeconds     int64              `json:"lockoutDurationSeconds"`
+	LockoutCounterResetSeconds int64              `json:"lockoutCounterResetSeconds"`
 }
 
 // ldapAuthReadRes adds what only reading a config decrypts.
@@ -88,9 +88,9 @@ type ldapConfigAudit struct {
 	AllowedFields              *[]ldapAllowedField `json:"allowedFields,omitempty"`
 	TemplateID                 *uuid.UUID          `json:"templateId"`
 	LockoutEnabled             bool                `json:"lockoutEnabled"`
-	LockoutThreshold           int                 `json:"lockoutThreshold"`
-	LockoutDurationSeconds     int                 `json:"lockoutDurationSeconds"`
-	LockoutCounterResetSeconds int                 `json:"lockoutCounterResetSeconds"`
+	LockoutThreshold           int64               `json:"lockoutThreshold"`
+	LockoutDurationSeconds     int64               `json:"lockoutDurationSeconds"`
+	LockoutCounterResetSeconds int64               `json:"lockoutCounterResetSeconds"`
 }
 
 func ldapConfigMetadata(identityID string, a *models.LDAPAuth, sentAllowedFields *[]ldapAllowedField) ldapConfigAudit {
@@ -212,11 +212,11 @@ func optionalLDAPTemplateID(sent *string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-func intOr(v *int, def int) int {
+func intOr(v *int, def int64) int64 {
 	if v == nil {
 		return def
 	}
-	return *v
+	return int64(*v)
 }
 
 func (h *Handler) registerLDAP(r *route.Router) {
@@ -263,8 +263,8 @@ func (h *Handler) registerLDAP(r *route.Router) {
 				IdentityID   string `json:"identityId"`
 				LDAPEmail    any    `json:"ldapEmail,omitempty"`
 				LDAPUsername any    `json:"ldapUsername,omitempty"`
-			}{login.Auth.IdentityID().String(), login.User["mail"], login.User["uid"]})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodLDAP)
+			}{login.Auth.IdentityID(), login.User["mail"], login.User["uid"]})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodLDAP)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -316,7 +316,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			in := service.LDAPAttachInput{
 				IdentityID: identityID, SearchFilter: *b.SearchFilter, CACert: strings.TrimSpace(orEmpty(b.CACertificate)),
 				AllowedFields: ldapAllowedFields(b.AllowedFields),
-				Lockout: mi.LockoutRecord{
+				Lockout: mi.LockoutPolicyRecord{
 					Enabled: b.LockoutEnabled == nil || *b.LockoutEnabled, Threshold: intOr(b.LockoutThreshold, 3),
 					DurationSeconds: intOr(b.LockoutDurationSeconds, 300), CounterResetSeconds: intOr(b.LockoutCounterResetSeconds, 30),
 				},
@@ -343,7 +343,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityLdapAuth, Metadata: ldapConfigMetadata(identityID, config.Auth, b.AllowedFields),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodLDAP)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodLDAP)
 			return &ldapAuthEnvelope{IdentityLDAPAuth: toLDAPAuthRes(config.Auth)}, nil
 		},
 	})
@@ -409,7 +409,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityLdapAuth, Metadata: metadata,
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodLDAP)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodLDAP)
 			return &ldapAuthEnvelope{IdentityLDAPAuth: toLDAPAuthRes(config.Auth)}, nil
 		},
 	})
@@ -432,7 +432,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityLdapAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityLdapAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &ldapAuthReadEnvelope{IdentityLDAPAuth: ldapAuthReadRes{
 				ldapAuthRes: toLDAPAuthRes(config.Auth), BindDN: config.BindDN, CACertificate: config.CACert,
@@ -458,9 +458,9 @@ func (h *Handler) registerLDAP(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityLdapAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityLdapAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodLDAP)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodLDAP)
 			return &ldapAuthEnvelope{IdentityLDAPAuth: toLDAPAuthRes(config.Auth)}, nil
 		},
 	})

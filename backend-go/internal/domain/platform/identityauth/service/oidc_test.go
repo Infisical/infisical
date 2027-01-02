@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"context"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	"github.com/infisical/api/internal/platform/auth"
 	"net/http"
 	"reflect"
 	"testing"
@@ -17,7 +19,7 @@ const oidcIssuer = "https://token.actions.githubusercontent.com"
 
 func oidcAttachInput(w *world) *service.OIDCAttachInput {
 	return &service.OIDCAttachInput{
-		IdentityID:   w.identity.ID().String(),
+		IdentityID:   w.identity.ID(),
 		DiscoveryURL: ptr(oidcIssuer), CACert: ptr("ca-pem"), BoundIssuer: ptr(oidcIssuer), BoundAudiences: ptr("infisical"),
 		BoundClaims: map[string]string{"repository": "org/*"}, ClaimMetadataMapping: map[string]string{"repo": "repository"},
 		BoundSubject: "repo:org/app:*",
@@ -27,7 +29,7 @@ func oidcAttachInput(w *world) *service.OIDCAttachInput {
 
 func (w *world) storedOIDC(t *testing.T) *models.OIDCAuth {
 	t.Helper()
-	found, err := w.oidc.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.oidc.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -165,7 +167,7 @@ func TestUpdateOIDC(t *testing.T) {
 	t.Run("fields left out are kept and the CA is answered decrypted", func(t *testing.T) {
 		w := attached(t, oidcAttachInput)
 		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
-			IdentityID: w.identity.ID().String(), BoundSubject: ptr("repo:org/other:*"),
+			IdentityID: w.identity.ID(), BoundSubject: ptr("repo:org/other:*"),
 		})
 		if err != nil {
 			t.Fatalf("UpdateOIDC: %v", err)
@@ -182,7 +184,7 @@ func TestUpdateOIDC(t *testing.T) {
 		w := linked(t)
 		loads := w.oidcTemplateLoads
 		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
-			IdentityID: w.identity.ID().String(), TemplateID: &w.oidcTemplate.ID, BoundSubject: ptr("repo:org/other:*"),
+			IdentityID: w.identity.ID(), TemplateID: &w.oidcTemplate.ID, BoundSubject: ptr("repo:org/other:*"),
 		})
 		if err != nil {
 			t.Fatalf("UpdateOIDC: %v", err)
@@ -195,7 +197,7 @@ func TestUpdateOIDC(t *testing.T) {
 	t.Run("a null templateId unlinks and keeps the copied settings", func(t *testing.T) {
 		w := linked(t)
 		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{
-			IdentityID: w.identity.ID().String(), UnlinkTemplate: true, BoundIssuer: ptr("https://own.example.com"),
+			IdentityID: w.identity.ID(), UnlinkTemplate: true, BoundIssuer: ptr("https://own.example.com"),
 		})
 		if err != nil {
 			t.Fatalf("UpdateOIDC: %v", err)
@@ -210,7 +212,7 @@ func TestUpdateOIDC(t *testing.T) {
 	t.Run("linking a template onto a custom config copies its settings", func(t *testing.T) {
 		w := attached(t, oidcAttachInput)
 		template := w.useOIDCTemplate()
-		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{IdentityID: w.identity.ID().String(), TemplateID: &template.ID})
+		config, err := w.svc.UpdateOIDC(t.Context(), w.actor, &service.OIDCUpdateInput{IdentityID: w.identity.ID(), TemplateID: &template.ID})
 		if err != nil {
 			t.Fatalf("UpdateOIDC: %v", err)
 		}
@@ -249,7 +251,7 @@ func TestUpdateOIDC(t *testing.T) {
 			w := tc.world(t)
 			before := w.storedOIDC(t)
 			in := tc.in(w)
-			in.IdentityID = w.identity.ID().String()
+			in.IdentityID = w.identity.ID()
 			_, err := w.svc.UpdateOIDC(t.Context(), w.actor, &in)
 			assertError(t, err, tc.status, tc.message)
 			assertOIDCUnchanged(t, w, before)
@@ -260,7 +262,7 @@ func TestUpdateOIDC(t *testing.T) {
 func TestGetAndRevokeOIDC(t *testing.T) {
 	t.Run("an identity without OIDC Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.GetOIDC(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have OIDC Auth attached")
 		_, err = w.svc.RevokeOIDC(t.Context(), w.actor, id)
@@ -272,7 +274,7 @@ func TestGetAndRevokeOIDC(t *testing.T) {
 
 	t.Run("get answers the CA decrypted and revoke deletes the config", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		if _, err := w.svc.AttachOIDC(t.Context(), w.actor, oidcAttachInput(w)); err != nil {
 			t.Fatalf("AttachOIDC: %v", err)
 		}
@@ -329,7 +331,7 @@ func TestLoginOIDC(t *testing.T) {
 				t.Fatalf("AttachOIDC: %v", err)
 			}
 			w.jwtClaims, w.jwtErr = tc.claims, tc.err
-			got, err := w.svc.LoginOIDC(context.Background(), service.OIDCLoginInput{IdentityID: w.identity.ID().String(), JWT: "id-token"})
+			got, err := w.svc.LoginOIDC(context.Background(), service.OIDCLoginInput{IdentityID: w.identity.ID(), JWT: "id-token"})
 			if tc.message != "" {
 				assertError(t, err, tc.status, tc.message)
 				return
@@ -338,11 +340,11 @@ func TestLoginOIDC(t *testing.T) {
 				t.Fatalf("LoginOIDC: %v", err)
 			}
 			// The provider is asked with the decrypted CA and the bound issuer.
-			want := service.OIDCVerifyInput{IdentityID: w.identity.ID().String(), DiscoveryURL: oidcIssuer, CACert: "ca-pem", BoundIssuer: oidcIssuer, Token: "id-token"}
+			want := service.OIDCVerifyInput{IdentityID: w.identity.ID(), DiscoveryURL: oidcIssuer, CACert: "ca-pem", BoundIssuer: oidcIssuer, Token: "id-token"}
 			if w.oidcVerified != want {
 				t.Fatalf("verified with %+v", w.oidcVerified)
 			}
-			wantAuth := map[string]any{"oidc": map[string]any{"claims": map[string]string{"repo": "org/app"}}}
+			wantAuth := mi.IdentityAuthDetails{OIDC: &auth.AuthOIDC{Claims: map[string]string{"repo": "org/app"}}}
 			if got.AccessToken == "" || got.Claims["repository"] != "org/app" || !reflect.DeepEqual(w.verified.IdentityAuth, wantAuth) {
 				t.Fatalf("login = %+v, identity auth %v", got, w.verified.IdentityAuth)
 			}
@@ -351,7 +353,7 @@ func TestLoginOIDC(t *testing.T) {
 
 	t.Run("an identity without OIDC Auth", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.LoginOIDC(context.Background(), service.OIDCLoginInput{IdentityID: w.identity.ID().String(), JWT: "id-token"})
+		_, err := w.svc.LoginOIDC(context.Background(), service.OIDCLoginInput{IdentityID: w.identity.ID(), JWT: "id-token"})
 		assertError(t, err, http.StatusNotFound, "OIDC auth method not found for identity, did you configure OIDC auth?")
 	})
 }

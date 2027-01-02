@@ -86,19 +86,19 @@ func (k *spiffeKeyMissKeys) SetItemWithExpiryNX(_ context.Context, key string, e
 func TestSPIFFEKeyMissesClaimRefresh(t *testing.T) {
 	keys := &spiffeKeyMissKeys{held: map[string]time.Duration{}}
 	misses := &SPIFFEKeyMisses{Keys: keys, Logger: slog.New(slog.DiscardHandler)}
-	configID, other := uuid.New(), uuid.New()
+	configID, other := uuid.NewString(), uuid.NewString()
 
 	if !misses.ClaimRefresh(t.Context(), configID) || misses.ClaimRefresh(t.Context(), configID) {
 		t.Fatal("want the first claim of a config to win and the second to lose")
 	}
-	if keys.held["spiffe-kid-miss-refresh:"+configID.String()] != 30*time.Second {
+	if keys.held["spiffe-kid-miss-refresh:"+configID] != 30*time.Second {
 		t.Fatalf("held = %v", keys.held)
 	}
 	if !misses.ClaimRefresh(t.Context(), other) {
 		t.Fatal("another config's cooldown was held")
 	}
 	keys.err = errors.New("redis down")
-	if misses.ClaimRefresh(t.Context(), uuid.New()) {
+	if misses.ClaimRefresh(t.Context(), uuid.NewString()) {
 		t.Fatal("a claim that could not be recorded was granted")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -43,9 +43,9 @@ type OIDCTemplateFields struct {
 // enterprise feature owned by another unit.
 type OIDCTemplates interface {
 	// ResolveForLink checks the actor may attach the template and returns its settings.
-	ResolveForLink(ctx context.Context, actor *auth.Identity, orgID uuid.UUID, templateID uuid.UUID) (*OIDCTemplateFields, error)
+	ResolveForLink(ctx context.Context, actor *auth.Identity, orgID string, templateID uuid.UUID) (*OIDCTemplateFields, error)
 	// FindName is empty when the template is gone.
-	FindName(ctx context.Context, orgID uuid.UUID, templateID uuid.UUID) (string, error)
+	FindName(ctx context.Context, orgID string, templateID uuid.UUID) (string, error)
 }
 
 type OIDCLoginInput struct {
@@ -84,13 +84,13 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCLoginInput) (*OIDCLogin,
 				return nil, err
 			}
 			claims, err = s.deps.OIDC.Verify(ctx, &OIDCVerifyInput{
-				IdentityID: identity.ID().String(), DiscoveryURL: oidcAuth.DiscoveryURL(), CACert: caCert,
+				IdentityID: identity.ID(), DiscoveryURL: oidcAuth.DiscoveryURL(), CACert: caCert,
 				BoundIssuer: oidcAuth.BoundIssuer(), Token: in.JWT,
 			})
 			if err != nil {
 				var refused *JWTRefusal
 				if errors.As(err, &refused) {
-					return nil, identity.LoginRefusal(refused.Message, refused.ReasonCode)
+					return nil, identity.LoginRefusal(refused.Message, refused.ReasonCode, "")
 				}
 				return nil, err
 			}
@@ -98,13 +98,13 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCLoginInput) (*OIDCLogin,
 				if refusal.Forbidden {
 					return nil, errutil.Forbidden("%s", refusal.Message).WithName("PermissionDenied")
 				}
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			metadata, refusal := oidcAuth.MapClaimMetadata(claims)
 			if refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
-			return &VerifiedLogin{IdentityAuth: map[string]any{"oidc": map[string]any{"claims": metadata}}}, nil
+			return &VerifiedLogin{IdentityAuth: mi.IdentityAuthDetails{OIDC: &auth.AuthOIDC{Claims: metadata}}}, nil
 		},
 	})
 	if err != nil {
@@ -185,7 +185,7 @@ func (s *Service) AttachOIDC(ctx context.Context, actor *auth.Identity, in *OIDC
 		DiscoveryURL: discoveryURL, EncryptedCACertificate: encryptedCACert, BoundIssuer: issuer, BoundAudiences: audiences,
 		BoundClaims: in.BoundClaims, ClaimMetadataMapping: in.ClaimMetadataMapping, BoundSubject: &in.BoundSubject,
 	}
-	config := &OIDCConfig{OrgID: managed.OrgID.String(), CACert: caCert}
+	config := &OIDCConfig{OrgID: managed.OrgID, CACert: caCert}
 	if template != nil {
 		settings.TemplateID, config.TemplateName = &template.ID, template.Name
 	}
@@ -290,7 +290,7 @@ func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in *OIDC
 	if err != nil {
 		return nil, err
 	}
-	config := &OIDCConfig{Auth: stored, OrgID: managed.OrgID.String()}
+	config := &OIDCConfig{Auth: stored, OrgID: managed.OrgID}
 	if config.CACert, err = decryptOptional(cipher, stored.EncryptedCACertificate()); err != nil {
 		return nil, err
 	}
@@ -327,7 +327,7 @@ func (s *Service) GetOIDC(ctx context.Context, actor *auth.Identity, identityID 
 	if err != nil {
 		return nil, err
 	}
-	return &OIDCConfig{Auth: oidcAuth, OrgID: managed.OrgID.String(), CACert: caCert}, nil
+	return &OIDCConfig{Auth: oidcAuth, OrgID: managed.OrgID, CACert: caCert}, nil
 }
 
 // RevokeOIDC returns the deleted config without its CA certificate.
@@ -353,5 +353,5 @@ func (s *Service) RevokeOIDC(ctx context.Context, actor *auth.Identity, identity
 	if err != nil {
 		return nil, err
 	}
-	return &OIDCConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &OIDCConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }

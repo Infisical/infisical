@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/iputil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -22,7 +22,7 @@ func NewPolicy(t *testing.T) mi.AccessTokenPolicy {
 	if err != nil {
 		t.Fatalf("ParseTrustedIPs: %v", err)
 	}
-	policy, err := mi.NewAccessTokenPolicy(mi.PolicyRecord{TTL: 60, MaxTTL: 120, NumUsesLimit: 3, TrustedIPs: ips})
+	policy, err := mi.NewAccessTokenPolicy(mi.AccessTokenPolicyRecord{TTL: 60, MaxTTL: 120, NumUsesLimit: 3, TrustedIPs: ips})
 	if err != nil {
 		t.Fatalf("NewAccessTokenPolicy: %v", err)
 	}
@@ -37,7 +37,7 @@ func assertStatus(t *testing.T, err error, status int) {
 	}
 }
 
-func assertPolicy(t *testing.T, got mi.PolicyRecord, ttl, maxTTL, uses int64, ips []iputil.TrustedIP) {
+func assertPolicy(t *testing.T, got mi.AccessTokenPolicyRecord, ttl, maxTTL, uses int64, ips []iputil.TrustedIP) {
 	t.Helper()
 	if got.TTL != ttl || got.MaxTTL != maxTTL || got.NumUsesLimit != uses || !reflect.DeepEqual(got.TrustedIPs, ips) {
 		t.Fatalf("policy = %+v, want trusted ips %+v", got, ips)
@@ -47,18 +47,18 @@ func assertPolicy(t *testing.T, got mi.PolicyRecord, ttl, maxTTL, uses int64, ip
 // Fixture is what the contract needs to know about one auth method's config.
 type Fixture[Model any] struct {
 	// New is a valid config for the identity, built with NewPolicy.
-	New func(t *testing.T, identityID uuid.UUID) *Model
+	New func(t *testing.T, identityID string) *Model
 	// Change edits one of the method's own settings and sets the policy's TTL to 30.
 	Change func(t *testing.T, auth *Model)
 	// Settings is the method's own settings in a comparable form.
 	Settings func(auth *Model) any
-	Base     func(auth *Model) mi.AuthMethodRecord
+	Base     func(auth *Model) mi.AuthMethodConfigRecord
 }
 
 // ChangedPolicy is the policy a Fixture.Change writes.
 func ChangedPolicy(t *testing.T, current mi.AccessTokenPolicy) mi.AccessTokenPolicy {
 	t.Helper()
-	policy, err := current.Update(mi.PolicyChanges{TTL: ptr(int64(30))})
+	policy, err := current.Update(mi.AccessTokenPolicyChanges{TTL: ptr(int64(30))})
 	if err != nil {
 		t.Fatalf("policy update: %v", err)
 	}
@@ -67,7 +67,7 @@ func ChangedPolicy(t *testing.T, current mi.AccessTokenPolicy) mi.AccessTokenPol
 
 // RunStoreContract is the behavior every auth method store has. newIdentity returns the ID of an
 // identity without the method.
-func RunStoreContract[Model any](t *testing.T, s store.Store[Model], fx Fixture[Model], newIdentity func(t *testing.T) uuid.UUID) {
+func RunStoreContract[Model any](t *testing.T, s store.Store[Model], fx Fixture[Model], newIdentity func(t *testing.T) string) {
 	insert := func(t *testing.T) *Model {
 		t.Helper()
 		stored, err := s.Insert(t.Context(), fx.New(t, newIdentity(t)))
@@ -76,7 +76,7 @@ func RunStoreContract[Model any](t *testing.T, s store.Store[Model], fx Fixture[
 		}
 		return stored
 	}
-	identityOf := func(auth *Model) string { return fx.Base(auth).IdentityID.String() }
+	identityOf := func(auth *Model) string { return fx.Base(auth).IdentityID }
 
 	t.Run("insert returns the stored config with a version", func(t *testing.T) {
 		auth := fx.New(t, newIdentity(t))

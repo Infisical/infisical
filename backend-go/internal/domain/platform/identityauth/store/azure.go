@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -27,14 +27,14 @@ func NewAzure(conn pgtx.Conn) AzureStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreAzureAuth(&models.AzureAuthRecord{AuthMethodRecord: base, AzureSettings: models.AzureSettings{
+				return models.RestoreAzureAuth(&models.AzureAuthRecord{AuthMethodConfigRecord: base, AzureSettings: models.AzureSettings{
 					TenantID: r.TenantID, Resource: r.Resource, AllowedServicePrincipalIDs: r.AllowedServicePrincipalIDs,
 				}}), nil
 			},
 		},
-		args: func(a *models.AzureAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.AzureAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"tenantId": rec.TenantID, "resource": rec.Resource, "allowedServicePrincipalIds": rec.AllowedServicePrincipalIDs,
 			}
 		},

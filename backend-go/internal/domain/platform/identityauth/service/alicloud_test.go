@@ -18,14 +18,14 @@ const (
 
 func aliCloudAttachInput(w *world) *service.AliCloudAttachInput {
 	return &service.AliCloudAttachInput{
-		IdentityID: w.identity.ID().String(), AllowedARNs: aliCloudRole,
+		IdentityID: w.identity.ID(), AllowedARNs: aliCloudRole,
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
 }
 
 func (w *world) storedAliCloud(t *testing.T) *models.AliCloudAuth {
 	t.Helper()
-	found, err := w.aliCloud.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.aliCloud.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -35,7 +35,7 @@ func (w *world) storedAliCloud(t *testing.T) *models.AliCloudAuth {
 func TestAliCloudConfig(t *testing.T) {
 	t.Run("attach, update, get and revoke", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		attached, err := w.svc.AttachAliCloud(t.Context(), w.actor, aliCloudAttachInput(w))
 		if err != nil {
 			t.Fatalf("AttachAliCloud: %v", err)
@@ -66,7 +66,7 @@ func TestAliCloudConfig(t *testing.T) {
 
 	t.Run("an identity without Alibaba Cloud Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, &service.AliCloudUpdateInput{IdentityID: id, AllowedARNs: aliCloudUser})
 		assertError(t, err, http.StatusNotFound, "The identity does not have Alibaba Cloud Auth attached")
 		_, err = w.svc.GetAliCloud(t.Context(), w.actor, id)
@@ -85,7 +85,7 @@ func TestAliCloudConfig(t *testing.T) {
 		}
 		before := w.storedAliCloud(t).Record()
 		_, err := w.svc.UpdateAliCloud(t.Context(), w.actor, &service.AliCloudUpdateInput{
-			IdentityID: w.identity.ID().String(), AllowedARNs: aliCloudUser, Policy: service.PolicyInput{TTL: ptr(int64(9000))},
+			IdentityID: w.identity.ID(), AllowedARNs: aliCloudUser, Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		if err == nil {
 			t.Fatal("UpdateAliCloud accepted a TTL above the max TTL")
@@ -110,7 +110,7 @@ func TestLoginAliCloud(t *testing.T) {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		w.aliCloudCaller = models.AliCloudCaller{ARN: aliCloudRole}
-		got, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
+		got, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID(), Request: signed})
 		if err != nil || got.AccessToken != "token" {
 			t.Fatalf("LoginAliCloud = %+v, %v", got, err)
 		}
@@ -125,13 +125,13 @@ func TestLoginAliCloud(t *testing.T) {
 			t.Fatalf("AttachAliCloud: %v", err)
 		}
 		w.aliCloudCaller = models.AliCloudCaller{ARN: aliCloudUser}
-		_, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID().String(), Request: signed})
+		_, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: w.identity.ID(), Request: signed})
 		assertError(t, err, http.StatusUnauthorized, "Access denied: Alibaba Cloud account ARN not allowed.")
 	})
 
 	t.Run("an identity without Alibaba Cloud Auth is not found, and an STS failure passes through", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.LoginAliCloud(context.Background(), &service.AliCloudLoginInput{IdentityID: id, Request: signed})
 		assertError(t, err, http.StatusNotFound, "Alibaba Cloud auth method not found for identity, did you configure Alibaba Cloud auth?")
 		if _, err := w.svc.AttachAliCloud(t.Context(), w.actor, aliCloudAttachInput(w)); err != nil {

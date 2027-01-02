@@ -8,8 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -57,14 +55,14 @@ func normalizeAliCloudARNs(list *string) error {
 
 // aliCloudAuthRes is the wire shape (IdentityAlicloudAuthsSchema).
 type aliCloudAuthRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt               time.Time          `json:"createdAt"`
 	UpdatedAt               time.Time          `json:"updatedAt"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	Type                    string             `json:"type"`
 	AllowedARNs             string             `json:"allowedArns"`
 }
@@ -90,7 +88,7 @@ type aliCloudConfigAudit struct {
 func aliCloudConfigMetadata(a *models.AliCloudAuth) aliCloudConfigAudit {
 	rec := a.Record()
 	return aliCloudConfigAudit{
-		IdentityID: rec.IdentityID.String(), AllowedARNs: rec.AllowedARNs,
+		IdentityID: rec.IdentityID, AllowedARNs: rec.AllowedARNs,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
 	}
@@ -203,8 +201,8 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 				IdentityID             string `json:"identityId"`
 				IdentityAccessTokenID  string `json:"identityAccessTokenId"`
 				IdentityAliCloudAuthID string `json:"identityAliCloudAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodAliCloud)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodAliCloud)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -252,7 +250,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityAlicloudAuth, Metadata: aliCloudConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAliCloud)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAliCloud)
 			return &aliCloudAuthEnvelope{IdentityAliCloudAuth: toAliCloudAuthRes(config.Auth)}, nil
 		},
 	})
@@ -290,7 +288,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityAlicloudAuth, Metadata: aliCloudConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAliCloud)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAliCloud)
 			return &aliCloudAuthEnvelope{IdentityAliCloudAuth: toAliCloudAuthRes(config.Auth)}, nil
 		},
 	})
@@ -313,7 +311,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityAlicloudAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityAlicloudAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &aliCloudAuthEnvelope{IdentityAliCloudAuth: toAliCloudAuthRes(config.Auth)}, nil
 		},
@@ -337,9 +335,9 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityAlicloudAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityAlicloudAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAliCloud)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAliCloud)
 			return &aliCloudAuthEnvelope{IdentityAliCloudAuth: toAliCloudAuthRes(config.Auth)}, nil
 		},
 	})

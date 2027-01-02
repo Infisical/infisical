@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -40,8 +38,8 @@ type lastRefreshedAt struct {
 func (l lastRefreshedAt) MarshalJSON() ([]byte, error) { return json.Marshal(l.at) }
 
 type spiffeAuthRes struct {
-	ID                      uuid.UUID            `json:"id"`
-	IdentityID              uuid.UUID            `json:"identityId"`
+	ID                      string               `json:"id"`
+	IdentityID              string               `json:"identityId"`
 	TrustDomain             string               `json:"trustDomain"`
 	AllowedSPIFFEIDs        string               `json:"allowedSpiffeIds"`
 	AllowedAudiences        string               `json:"allowedAudiences"`
@@ -88,7 +86,7 @@ type spiffeConfigAudit struct {
 func spiffeConfigMetadata(config *service.SPIFFEConfig) spiffeConfigAudit {
 	rec := config.Auth.Record()
 	return spiffeConfigAudit{
-		IdentityID: rec.IdentityID.String(), TrustDomain: rec.TrustDomain, AllowedSPIFFEIDs: rec.AllowedSPIFFEIDs,
+		IdentityID: rec.IdentityID, TrustDomain: rec.TrustDomain, AllowedSPIFFEIDs: rec.AllowedSPIFFEIDs,
 		AllowedAudiences: rec.AllowedAudiences, ConfigurationType: config.TrustBundle.Profile,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
@@ -261,7 +259,7 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentitySPIFFEAuthID  string `json:"identitySpiffeAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -423,7 +421,7 @@ func (h *Handler) spiffeRead(
 		return nil, err
 	}
 	h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-		Type: event, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+		Type: event, Metadata: identityIDAudit{config.Auth.IdentityID()},
 	}})
 	return &spiffeAuthEnvelope{IdentitySPIFFEAuth: toSPIFFEAuthRes(config)}, nil
 }

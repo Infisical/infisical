@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthtest "github.com/infisical/api/internal/domain/platform/identityauth/testing"
@@ -31,7 +29,7 @@ func (b *spiffeBundles) FetchBundle(_ context.Context, endpointURL, caCert strin
 	return b.bundle, b.err
 }
 
-func (b *spiffeBundles) ClaimRefresh(context.Context, uuid.UUID) bool { return b.claims }
+func (b *spiffeBundles) ClaimRefresh(context.Context, string) bool { return b.claims }
 
 const (
 	spiffeWorkload = "spiffe://example.org/ns/prod/sa/api"
@@ -40,7 +38,7 @@ const (
 
 func spiffeStaticInput(t *testing.T, w *world, authority *identityauthtest.SPIFFEAuthority) *service.SPIFFEAttachInput {
 	return &service.SPIFFEAttachInput{
-		IdentityID: w.identity.ID().String(), TrustDomain: "example.org",
+		IdentityID: w.identity.ID(), TrustDomain: "example.org",
 		AllowedSPIFFEIDs: "spiffe://example.org/ns/prod/**", AllowedAudiences: "infisical",
 		TrustBundle: service.SPIFFETrustBundle{
 			Profile: models.SPIFFEProfileStatic, Bundle: identityauthtest.SPIFFEBundleJSON(t, authority.JWK("jwt-svid")),
@@ -69,7 +67,7 @@ func mustAttachSPIFFE(t *testing.T, w *world, in *service.SPIFFEAttachInput) {
 
 func (w *world) storedSPIFFE(t *testing.T) *models.SPIFFEAuth {
 	t.Helper()
-	found, err := w.spiffe.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.spiffe.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -78,7 +76,7 @@ func (w *world) storedSPIFFE(t *testing.T) *models.SPIFFEAuth {
 
 func (w *world) loginSPIFFE(t *testing.T, svid string) error {
 	t.Helper()
-	got, err := w.svc.LoginSPIFFE(t.Context(), service.SPIFFELoginInput{IdentityID: w.identity.ID().String(), JWT: svid})
+	got, err := w.svc.LoginSPIFFE(t.Context(), service.SPIFFELoginInput{IdentityID: w.identity.ID(), JWT: svid})
 	if err == nil && got.AccessToken != "token" {
 		t.Fatalf("LoginSPIFFE = %+v", got)
 	}
@@ -199,7 +197,7 @@ func TestAttachSPIFFE(t *testing.T) {
 		if string(rec.EncryptedCABundleJWKS) != "enc:"+in.TrustBundle.Bundle || rec.BundleEndpointURL != nil || rec.BundleRefreshHintSeconds != 300 {
 			t.Fatalf("stored = %+v", rec.SPIFFESettings)
 		}
-		if config.TrustBundle != (service.SPIFFETrustBundle{Profile: "static", Bundle: in.TrustBundle.Bundle}) || config.OrgID != w.identity.OrgID().String() {
+		if config.TrustBundle != (service.SPIFFETrustBundle{Profile: "static", Bundle: in.TrustBundle.Bundle}) || config.OrgID != w.identity.OrgID() {
 			t.Fatalf("config = %+v", config)
 		}
 		if len(w.events) != 1 {
@@ -277,7 +275,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
 		static := spiffeStaticInput(t, w, authority).TrustBundle
 		config, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{
-			IdentityID: w.identity.ID().String(), AllowedAudiences: ptr("infisical, vault"), TrustBundle: &static,
+			IdentityID: w.identity.ID(), AllowedAudiences: ptr("infisical, vault"), TrustBundle: &static,
 		})
 		if err != nil {
 			t.Fatalf("UpdateSPIFFE: %v", err)
@@ -298,7 +296,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 	t.Run("keeps the trust bundle when the update names none", func(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
-		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("prod.example.org")}); err != nil {
+		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID(), TrustDomain: ptr("prod.example.org")}); err != nil {
 			t.Fatalf("UpdateSPIFFE: %v", err)
 		}
 		rec := w.storedSPIFFE(t).Record()
@@ -311,7 +309,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeStaticInput(t, w, authority))
 		before := w.storedSPIFFE(t).Record()
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		if _, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: id, TrustDomain: ptr("other.org"), Policy: service.PolicyInput{TTL: ptr(int64(7201))}}); err == nil {
 			t.Fatal("a TTL over the stored max TTL was accepted")
 		}
@@ -327,7 +325,7 @@ func TestUpdateSPIFFE(t *testing.T) {
 
 	t.Run("answers an identity without SPIFFE Auth as a bad request", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID().String(), TrustDomain: ptr("other.org")})
+		_, err := w.svc.UpdateSPIFFE(t.Context(), w.actor, &service.SPIFFEUpdateInput{IdentityID: w.identity.ID(), TrustDomain: ptr("other.org")})
 		assertError(t, err, http.StatusBadRequest, "Failed to update SPIFFE Auth")
 	})
 }
@@ -336,7 +334,7 @@ func TestGetSPIFFE(t *testing.T) {
 	t.Run("answers the remote config with its endpoint CA cert decrypted after checking Read", func(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
-		config, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID().String())
+		config, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID())
 		if err != nil {
 			t.Fatalf("GetSPIFFE: %v", err)
 		}
@@ -347,21 +345,21 @@ func TestGetSPIFFE(t *testing.T) {
 			t.Fatalf("checked %v, want Read", last.Action)
 		}
 		w.denyAccess = errutil.Forbidden("no")
-		if _, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID().String()); err == nil {
+		if _, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID()); err == nil {
 			t.Fatal("read without the permission")
 		}
 	})
 
 	t.Run("answers an identity without SPIFFE Auth as a bad request", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.GetSPIFFE(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusBadRequest, "The identity does not have SPIFFE Auth attached")
 	})
 }
 
 func TestRevokeSPIFFE(t *testing.T) {
 	w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
-	id := w.identity.ID().String()
+	id := w.identity.ID()
 	_, err := w.svc.RevokeSPIFFE(t.Context(), w.actor, id)
 	assertError(t, err, http.StatusBadRequest, "The identity does not have SPIFFE auth")
 
@@ -385,7 +383,7 @@ func TestRefreshSPIFFEBundle(t *testing.T) {
 	t.Run("refetches a remote bundle with the Edit permission and emits no change", func(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
 		mustAttachSPIFFE(t, w, spiffeRemoteInput(t, w, authority))
-		config, err := w.svc.RefreshSPIFFEBundle(t.Context(), w.actor, w.identity.ID().String())
+		config, err := w.svc.RefreshSPIFFEBundle(t.Context(), w.actor, w.identity.ID())
 		if err != nil {
 			t.Fatalf("RefreshSPIFFEBundle: %v", err)
 		}
@@ -403,7 +401,7 @@ func TestRefreshSPIFFEBundle(t *testing.T) {
 
 	t.Run("refuses a static config and an identity without SPIFFE Auth", func(t *testing.T) {
 		w, authority := newWorld(t), identityauthtest.NewSPIFFEAuthority(t, "key-1")
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.RefreshSPIFFEBundle(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusBadRequest, "The identity does not have SPIFFE Auth attached")
 		mustAttachSPIFFE(t, w, spiffeStaticInput(t, w, authority))

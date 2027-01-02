@@ -6,9 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -17,7 +15,7 @@ const awsTrustBindingRequiredMessage = "Configure at least one allowed AWS accou
 // AWSAuthRecord is an identity_aws_auths row. The two lists are comma separated; an empty list
 // does not restrict.
 type AWSAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	Type                 string
 	STSEndpoint          string
 	AllowedPrincipalARNs string
@@ -51,12 +49,12 @@ type AWSAuth struct {
 
 // NewAWSAuth refuses an empty pair of lists: login only checks the lists that are set, so the
 // pair would admit any valid AWS principal.
-func NewAWSAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s AWSSettings, now time.Time) (*AWSAuth, error) {
+func NewAWSAuth(identityID string, policy mi.AccessTokenPolicy, s AWSSettings, now time.Time) (*AWSAuth, error) {
 	if err := assertAWSTrustBinding(s); err != nil {
 		return nil, err
 	}
 	return &AWSAuth{rec: AWSAuthRecord{
-		AuthMethodRecord: newBase(identityID, policy, now), Type: "iam",
+		AuthMethodConfigRecord: newBase(identityID, policy, now), Type: "iam",
 		STSEndpoint: s.STSEndpoint, AllowedPrincipalARNs: s.AllowedPrincipalARNs, AllowedAccountIDs: s.AllowedAccountIDs,
 	}}, nil
 }
@@ -64,8 +62,8 @@ func NewAWSAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s AWSSettings
 func RestoreAWSAuth(rec *AWSAuthRecord) *AWSAuth { return &AWSAuth{rec: *rec} }
 
 func (a *AWSAuth) Record() AWSAuthRecord        { return a.rec }
-func (a *AWSAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *AWSAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *AWSAuth) ID() string                   { return a.rec.ID }
+func (a *AWSAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *AWSAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 
 func assertAWSTrustBinding(s AWSSettings) error {

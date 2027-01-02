@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -76,14 +74,14 @@ func parseAWSPrincipalARNs(raw string) (string, error) {
 
 // awsAuthRes is the wire shape (IdentityAwsAuthsSchema).
 type awsAuthRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt               time.Time          `json:"createdAt"`
 	UpdatedAt               time.Time          `json:"updatedAt"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	Type                    string             `json:"type"`
 	STSEndpoint             string             `json:"stsEndpoint"`
 	AllowedPrincipalARNs    string             `json:"allowedPrincipalArns"`
@@ -116,7 +114,7 @@ type awsConfigAudit struct {
 func awsConfigMetadata(a *models.AWSAuth) awsConfigAudit {
 	rec := a.Record()
 	return awsConfigAudit{
-		IdentityID: rec.IdentityID.String(), STSEndpoint: rec.STSEndpoint,
+		IdentityID: rec.IdentityID, STSEndpoint: rec.STSEndpoint,
 		AllowedPrincipalARNs: rec.AllowedPrincipalARNs, AllowedAccountIDs: rec.AllowedAccountIDs,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
 		AccessTokenTrustedIPs: auditTrustedIPs(rec.Policy.TrustedIPs), AccessTokenNumUsesLimit: rec.Policy.NumUsesLimit,
@@ -202,8 +200,8 @@ func (h *Handler) registerAWS(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityAWSAuthID     string `json:"identityAwsAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodAWS)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodAWS)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -267,7 +265,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityAwsAuth, Metadata: awsConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAWS)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAWS)
 			return &awsAuthEnvelope{IdentityAWSAuth: toAWSAuthRes(config.Auth)}, nil
 		},
 	})
@@ -324,7 +322,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityAwsAuth, Metadata: awsConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAWS)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAWS)
 			return &awsAuthEnvelope{IdentityAWSAuth: toAWSAuthRes(config.Auth)}, nil
 		},
 	})
@@ -347,7 +345,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityAwsAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityAwsAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &awsAuthEnvelope{IdentityAWSAuth: toAWSAuthRes(config.Auth)}, nil
 		},
@@ -371,9 +369,9 @@ func (h *Handler) registerAWS(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityAwsAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityAwsAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodAWS)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodAWS)
 			return &awsAuthEnvelope{IdentityAWSAuth: toAWSAuthRes(config.Auth)}, nil
 		},
 	})

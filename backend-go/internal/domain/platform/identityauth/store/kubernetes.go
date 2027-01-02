@@ -4,7 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -44,7 +44,7 @@ func NewKubernetes(conn pgtx.Conn) KubernetesStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreKubernetesAuth(&models.KubernetesAuthRecord{AuthMethodRecord: base, KubernetesSettings: models.KubernetesSettings{
+				return models.RestoreKubernetesAuth(&models.KubernetesAuthRecord{AuthMethodConfigRecord: base, KubernetesSettings: models.KubernetesSettings{
 					KubernetesHost: r.KubernetesHost, TokenReviewMode: r.TokenReviewMode,
 					AllowedNamespaces: r.AllowedNamespaces, AllowedNames: r.AllowedNames, AllowedAudience: r.AllowedAudience,
 					EncryptedTokenReviewerJWT: r.EncryptedTokenReviewerJWT, EncryptedCACertificate: r.EncryptedCACertificate,
@@ -54,9 +54,9 @@ func NewKubernetes(conn pgtx.Conn) KubernetesStore {
 				}}), nil
 			},
 		},
-		args: func(a *models.KubernetesAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.KubernetesAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"kubernetesHost": rec.KubernetesHost, "tokenReviewMode": rec.TokenReviewMode,
 				"allowedNamespaces": rec.AllowedNamespaces, "allowedNames": rec.AllowedNames, "allowedAudience": rec.AllowedAudience,
 				"encryptedKubernetesTokenReviewerJwt": rec.EncryptedTokenReviewerJWT,

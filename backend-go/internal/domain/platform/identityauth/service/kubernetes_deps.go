@@ -43,7 +43,7 @@ type KubernetesAPI interface {
 
 // KubernetesGatewayAttach asks whether a config may be routed through a gateway or a pool.
 type KubernetesGatewayAttach struct {
-	OrgID uuid.UUID
+	OrgID string
 	// PreviousGatewayID is the gateway the config already uses; keeping it needs no new grant.
 	PreviousGatewayID *uuid.UUID
 	// InheritedFrom names the auth template the gateway came from. The template's owner already
@@ -94,7 +94,7 @@ type KubernetesTemplate struct {
 // KubernetesTemplates reads auth templates (EE).
 type KubernetesTemplates interface {
 	// ResolveForLink loads a template the actor may link, or refuses.
-	ResolveForLink(ctx context.Context, actor *auth.Identity, orgID, templateID uuid.UUID) (*KubernetesTemplate, error)
+	ResolveForLink(ctx context.Context, actor *auth.Identity, orgID string, templateID uuid.UUID) (*KubernetesTemplate, error)
 	// AssertDirectHostAllowed refuses a template host the platform may not dial directly.
 	AssertDirectHostAllowed(ctx context.Context, hostURL string) error
 }

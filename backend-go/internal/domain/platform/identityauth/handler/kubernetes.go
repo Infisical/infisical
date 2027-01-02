@@ -22,7 +22,7 @@ import (
 // kubernetesAuthStoredRes is the wire shape without the CA certificate and the reviewer JWT
 // fields (the revoke response).
 type kubernetesAuthStoredRes struct {
-	ID                                uuid.UUID          `json:"id"`
+	ID                                string             `json:"id"`
 	AccessTokenTTL                    int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL                 int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit           int64              `json:"accessTokenNumUsesLimit"`
@@ -30,7 +30,7 @@ type kubernetesAuthStoredRes struct {
 	CreatedAt                         time.Time          `json:"createdAt"`
 	UpdatedAt                         time.Time          `json:"updatedAt"`
 	TokenReviewMode                   string             `json:"tokenReviewMode"`
-	IdentityID                        uuid.UUID          `json:"identityId"`
+	IdentityID                        string             `json:"identityId"`
 	KubernetesHost                    *string            `json:"kubernetesHost"`
 	AllowedNamespaces                 string             `json:"allowedNamespaces"`
 	AllowedNames                      string             `json:"allowedNames"`
@@ -85,7 +85,7 @@ type kubernetesConfigAudit struct {
 func kubernetesConfigMetadata(config *service.KubernetesConfig) kubernetesConfigAudit {
 	res := toKubernetesAuthStoredRes(config.Auth)
 	return kubernetesConfigAudit{
-		IdentityID: res.IdentityID.String(), TemplateID: res.TemplateID, KubernetesHost: config.Auth.KubernetesHost(),
+		IdentityID: res.IdentityID, TemplateID: res.TemplateID, KubernetesHost: config.Auth.KubernetesHost(),
 		AllowedNamespaces: res.AllowedNamespaces, AllowedNames: res.AllowedNames, AccessTokenTTL: res.AccessTokenTTL,
 		AccessTokenMaxTTL: res.AccessTokenMaxTTL, AccessTokenTrustedIPs: res.AccessTokenTrustedIPs,
 		AccessTokenNumUsesLimit: res.AccessTokenNumUsesLimit,
@@ -278,8 +278,8 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				IdentityID               string `json:"identityId"`
 				IdentityAccessTokenID    string `json:"identityAccessTokenId"`
 				IdentityKubernetesAuthID string `json:"identityKubernetesAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodKubernetes)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodKubernetes)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -358,7 +358,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityKubernetesAuth, Metadata: kubernetesConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodKubernetes)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodKubernetes)
 			return &kubernetesAuthEnvelope{IdentityKubernetesAuth: toKubernetesAuthRes(config)}, nil
 		},
 	})
@@ -430,7 +430,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityKubenetesAuth, Metadata: kubernetesConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodKubernetes)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodKubernetes)
 			return &kubernetesAuthEnvelope{IdentityKubernetesAuth: toKubernetesAuthRes(config)}, nil
 		},
 	})
@@ -453,7 +453,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityKubernetesAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityKubernetesAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &kubernetesAuthEnvelope{IdentityKubernetesAuth: toKubernetesAuthRes(config)}, nil
 		},
@@ -477,9 +477,9 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityKubernetesAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityKubernetesAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodKubernetes)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodKubernetes)
 			return &kubernetesAuthStoredEnvelope{IdentityKubernetesAuth: toKubernetesAuthStoredRes(config.Auth)}, nil
 		},
 	})

@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // Refusal says why a verified caller may not log in.
@@ -23,8 +23,8 @@ type Refusal struct {
 	Message    string
 }
 
-func newBase(identityID uuid.UUID, policy mi.AccessTokenPolicy, now time.Time) mi.AuthMethodRecord {
-	return mi.AuthMethodRecord{ID: uuid.New(), IdentityID: identityID, Policy: policy.Record(), CreatedAt: now, UpdatedAt: now}
+func newBase(identityID string, policy mi.AccessTokenPolicy, now time.Time) mi.AuthMethodConfigRecord {
+	return mi.AuthMethodConfigRecord{ID: uuid.NewString(), IdentityID: identityID, Policy: policy.Record(), CreatedAt: now, UpdatedAt: now}
 }
 
 func splitCommaList(list string) []string {

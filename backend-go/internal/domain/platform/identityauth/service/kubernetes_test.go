@@ -10,6 +10,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	k8s "github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -75,7 +76,7 @@ func (g kubernetesGateways) Target(route service.KubernetesGatewayRoute) k8s.Tar
 // kubernetesTemplates knows one template, w.k8sTemplate.
 type kubernetesTemplates struct{ w *world }
 
-func (t kubernetesTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _, templateID uuid.UUID) (*service.KubernetesTemplate, error) {
+func (t kubernetesTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _ string, templateID uuid.UUID) (*service.KubernetesTemplate, error) {
 	if t.w.k8sTemplate == nil || t.w.k8sTemplate.ID != templateID {
 		return nil, errutil.NotFound("Kubernetes auth template not found")
 	}
@@ -86,7 +87,7 @@ func (t kubernetesTemplates) AssertDirectHostAllowed(context.Context, string) er
 
 func kubernetesAttachInput(w *world) *service.KubernetesAttachInput {
 	return &service.KubernetesAttachInput{
-		IdentityID: w.identity.ID().String(), KubernetesHost: ptr(kubernetesHost), CACert: ptr("ca-pem"),
+		IdentityID: w.identity.ID(), KubernetesHost: ptr(kubernetesHost), CACert: ptr("ca-pem"),
 		TokenReviewerJWT: ptr("reviewer-jwt"), AllowedNamespaces: "default", AllowedNames: "app", AllowedAudience: ptr("infisical"),
 		Policy: service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
@@ -94,7 +95,7 @@ func kubernetesAttachInput(w *world) *service.KubernetesAttachInput {
 
 func (w *world) storedKubernetes(t *testing.T) *models.KubernetesAuth {
 	t.Helper()
-	found, err := w.kubernetes.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.kubernetes.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -258,7 +259,7 @@ func (w *world) attachKubernetesKeepingCalls(t *testing.T, in *service.Kubernete
 
 func TestUpdateKubernetes(t *testing.T) {
 	update := func(w *world) *service.KubernetesUpdateInput {
-		return &service.KubernetesUpdateInput{IdentityID: w.identity.ID().String()}
+		return &service.KubernetesUpdateInput{IdentityID: w.identity.ID()}
 	}
 
 	t.Run("binding changes keep the connection and probe nothing new", func(t *testing.T) {
@@ -467,7 +468,7 @@ func TestUpdateKubernetes(t *testing.T) {
 func TestGetAndRevokeKubernetes(t *testing.T) {
 	t.Run("an identity without Kubernetes Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.GetKubernetes(t.Context(), w.actor, id)
 		assertError(t, err, http.StatusNotFound, "Failed to find Kubernetes Auth for identity with ID "+id)
 		_, err = w.svc.RevokeKubernetes(t.Context(), w.actor, id)
@@ -479,7 +480,7 @@ func TestGetAndRevokeKubernetes(t *testing.T) {
 
 	t.Run("get answers the CA decrypted and revoke deletes the config", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		w.attachKubernetes(t, kubernetesAttachInput(w))
 		got, err := w.svc.GetKubernetes(t.Context(), w.actor, id)
 		if err != nil || got.CACert != "ca-pem" || !got.Auth.HasTokenReviewerJWT() {
@@ -497,7 +498,7 @@ func TestGetAndRevokeKubernetes(t *testing.T) {
 
 func TestLoginKubernetes(t *testing.T) {
 	login := func(w *world) (*service.KubernetesLogin, error) {
-		return w.svc.LoginKubernetes(context.Background(), service.KubernetesLoginInput{IdentityID: w.identity.ID().String(), JWT: "sa-jwt"})
+		return w.svc.LoginKubernetes(context.Background(), service.KubernetesLoginInput{IdentityID: w.identity.ID(), JWT: "sa-jwt"})
 	}
 	authenticated := func(username string, audiences ...string) *service.KubernetesReview {
 		return &service.KubernetesReview{HasStatus: true, Authenticated: true, Username: username, Audiences: audiences}
@@ -515,7 +516,7 @@ func TestLoginKubernetes(t *testing.T) {
 		if w.k8sReviewed.ReviewerJWT != "reviewer-jwt" || w.k8sReviewed.ServiceAccountJWT != "sa-jwt" || w.k8sReviewed.AllowedAudience != "infisical" || w.k8sReviewed.UseGatewayServiceAccount {
 			t.Fatalf("reviewed with %+v", w.k8sReviewed)
 		}
-		want := map[string]any{"kubernetes": map[string]any{"namespace": "default", "name": "app"}}
+		want := mi.IdentityAuthDetails{Kubernetes: &auth.AuthKubernetes{Namespace: "default", Name: "app"}}
 		if !reflect.DeepEqual(w.verified.IdentityAuth, want) || got.AccessToken == "" {
 			t.Fatalf("verified = %+v", w.verified)
 		}

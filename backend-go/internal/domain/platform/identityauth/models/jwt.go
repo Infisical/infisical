@@ -5,9 +5,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // JWTConfigurationType says where a JWT Auth config's signing keys come from.
@@ -34,7 +32,7 @@ type JWTSettings struct {
 
 // JWTAuthRecord is an identity_jwt_auths row.
 type JWTAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	JWTSettings
 }
 
@@ -62,11 +60,11 @@ type JWTAuth struct {
 	rec JWTAuthRecord
 }
 
-func NewJWTAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *JWTSettings, now time.Time) *JWTAuth {
+func NewJWTAuth(identityID string, policy mi.AccessTokenPolicy, s *JWTSettings, now time.Time) *JWTAuth {
 	if s.BoundClaims == nil {
 		s.BoundClaims = map[string]string{}
 	}
-	return &JWTAuth{rec: JWTAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), JWTSettings: *s}}
+	return &JWTAuth{rec: JWTAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), JWTSettings: *s}}
 }
 
 func RestoreJWTAuth(rec *JWTAuthRecord) *JWTAuth {
@@ -81,8 +79,8 @@ func (a *JWTAuth) Record() JWTAuthRecord {
 	rec.BoundClaims = maps.Clone(rec.BoundClaims)
 	return rec
 }
-func (a *JWTAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *JWTAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *JWTAuth) ID() string                   { return a.rec.ID }
+func (a *JWTAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *JWTAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 func (a *JWTAuth) IsJWKS() bool {
 	return a.rec.ConfigurationType == string(JWTConfigurationJWKS)

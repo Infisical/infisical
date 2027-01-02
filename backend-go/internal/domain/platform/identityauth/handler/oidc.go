@@ -24,12 +24,12 @@ const maxAuditedOIDCClaimsBytes = 32_768
 
 // oidcAuthStoredRes is the wire shape without the CA certificate (the revoke response).
 type oidcAuthStoredRes struct {
-	ID                      uuid.UUID          `json:"id"`
+	ID                      string             `json:"id"`
 	AccessTokenTTL          int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL       int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs   []iputil.TrustedIP `json:"accessTokenTrustedIps"`
-	IdentityID              uuid.UUID          `json:"identityId"`
+	IdentityID              string             `json:"identityId"`
 	OIDCDiscoveryURL        string             `json:"oidcDiscoveryUrl"`
 	BoundIssuer             string             `json:"boundIssuer"`
 	BoundAudiences          string             `json:"boundAudiences"`
@@ -81,7 +81,7 @@ type oidcConfigAudit struct {
 func oidcConfigMetadata(config *service.OIDCConfig) oidcConfigAudit {
 	res := toOIDCAuthRes(config)
 	return oidcConfigAudit{
-		IdentityID: res.IdentityID.String(), TemplateID: res.TemplateID, TemplateName: config.TemplateName,
+		IdentityID: res.IdentityID, TemplateID: res.TemplateID, TemplateName: config.TemplateName,
 		OIDCDiscoveryURL: res.OIDCDiscoveryURL, CACert: res.CACert, BoundIssuer: res.BoundIssuer,
 		BoundAudiences: res.BoundAudiences, BoundClaims: res.BoundClaims, ClaimMetadataMapping: res.ClaimMetadataMapping,
 		BoundSubject: res.BoundSubject, AccessTokenTTL: res.AccessTokenTTL, AccessTokenMaxTTL: res.AccessTokenMaxTTL,
@@ -235,8 +235,8 @@ func (h *Handler) registerOIDC(r *route.Router) {
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityOIDCAuthID    string `json:"identityOidcAuthId"`
 				OIDCClaimsReceived    any    `json:"oidcClaimsReceived"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String(), auditedOIDCClaims(login.Claims)})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodOIDC)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID(), auditedOIDCClaims(login.Claims)})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodOIDC)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -314,7 +314,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityOidcAuth, Metadata: oidcConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOIDC)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOIDC)
 			return &oidcAuthEnvelope{IdentityOIDCAuth: toOIDCAuthRes(config)}, nil
 		},
 	})
@@ -375,7 +375,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityOidcAuth, Metadata: oidcConfigMetadata(config),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOIDC)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOIDC)
 			return &oidcAuthEnvelope{IdentityOIDCAuth: toOIDCAuthRes(config)}, nil
 		},
 	})
@@ -398,7 +398,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityOidcAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityOidcAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &oidcAuthEnvelope{IdentityOIDCAuth: toOIDCAuthRes(config)}, nil
 		},
@@ -422,9 +422,9 @@ func (h *Handler) registerOIDC(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityOidcAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityOidcAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodOIDC)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodOIDC)
 			return &oidcAuthStoredEnvelope{IdentityOIDCAuth: toOIDCAuthStoredRes(config.Auth)}, nil
 		},
 	})

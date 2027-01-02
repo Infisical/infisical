@@ -2,7 +2,7 @@ package store
 
 import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -33,16 +33,16 @@ func NewTLSCert(conn pgtx.Conn) TLSCertStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreTLSCertAuth(&models.TLSCertAuthRecord{AuthMethodRecord: base, TLSCertSettings: models.TLSCertSettings{
+				return models.RestoreTLSCertAuth(&models.TLSCertAuthRecord{AuthMethodConfigRecord: base, TLSCertSettings: models.TLSCertSettings{
 					EncryptedCACertificate: r.EncryptedCACertificate, AllowedCommonNames: r.AllowedCommonNames,
 					AllowedSubjectAltNames: models.ParseAllowedSubjectAltNames(r.AllowedSubjectAltNames),
 					VerifyChain:            r.VerifyChain, BindTokenToCertificate: r.BindTokenToCertificate,
 				}}), nil
 			},
 		},
-		args: func(a *models.TLSCertAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.TLSCertAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"encryptedCaCertificate": rec.EncryptedCACertificate, "allowedCommonNames": rec.AllowedCommonNames,
 				"allowedSubjectAltNames":       models.SerializeAllowedSubjectAltNames(rec.AllowedSubjectAltNames),
 				"verifyClientCertificateChain": rec.VerifyChain, "bindAccessTokenToCertificate": rec.BindTokenToCertificate,

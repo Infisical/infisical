@@ -14,9 +14,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/picomatch"
 )
@@ -54,7 +53,7 @@ type SPIFFESettings struct {
 }
 
 type SPIFFEAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	SPIFFESettings
 }
 
@@ -64,16 +63,16 @@ type SPIFFEAuth struct {
 	rec SPIFFEAuthRecord
 }
 
-func NewSPIFFEAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *SPIFFESettings, now time.Time) *SPIFFEAuth {
+func NewSPIFFEAuth(identityID string, policy mi.AccessTokenPolicy, s *SPIFFESettings, now time.Time) *SPIFFEAuth {
 	s.EncryptedCachedBundleJWKS, s.CachedBundleLastRefreshedAt = nil, nil
-	return &SPIFFEAuth{rec: SPIFFEAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), SPIFFESettings: *s}}
+	return &SPIFFEAuth{rec: SPIFFEAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), SPIFFESettings: *s}}
 }
 
 func RestoreSPIFFEAuth(rec *SPIFFEAuthRecord) *SPIFFEAuth { return &SPIFFEAuth{rec: *rec} }
 
 func (a *SPIFFEAuth) Record() SPIFFEAuthRecord     { return a.rec }
-func (a *SPIFFEAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *SPIFFEAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *SPIFFEAuth) ID() string                   { return a.rec.ID }
+func (a *SPIFFEAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *SPIFFEAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 func (a *SPIFFEAuth) IsStatic() bool               { return a.rec.ConfigurationType == SPIFFEProfileStatic }
 

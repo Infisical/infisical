@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/iputil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -48,21 +48,21 @@ type baseRow struct {
 	Version      string          `db:"version"`
 }
 
-func (r *baseRow) record() (mi.AuthMethodRecord, error) {
+func (r *baseRow) record() (mi.AuthMethodConfigRecord, error) {
 	ips := []iputil.TrustedIP{}
 	if len(r.TrustedIPs) > 0 && string(r.TrustedIPs) != "null" {
 		if err := json.Unmarshal(r.TrustedIPs, &ips); err != nil {
-			return mi.AuthMethodRecord{}, err
+			return mi.AuthMethodConfigRecord{}, err
 		}
 	}
-	return mi.AuthMethodRecord{
-		ID: r.ID, IdentityID: r.IdentityID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Version: r.Version,
-		Policy: mi.PolicyRecord{TTL: r.TTL, MaxTTL: r.MaxTTL, NumUsesLimit: r.NumUsesLimit, Period: r.Period, TrustedIPs: ips},
+	return mi.AuthMethodConfigRecord{
+		ID: r.ID.String(), IdentityID: r.IdentityID.String(), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Version: r.Version,
+		Policy: mi.AccessTokenPolicyRecord{TTL: r.TTL, MaxTTL: r.MaxTTL, NumUsesLimit: r.NumUsesLimit, Period: r.Period, TrustedIPs: ips},
 	}, nil
 }
 
 // baseArgs are the named arguments of the shared columns.
-func baseArgs(rec *mi.AuthMethodRecord) (pgx.NamedArgs, error) {
+func baseArgs(rec *mi.AuthMethodConfigRecord) (pgx.NamedArgs, error) {
 	ips := rec.Policy.TrustedIPs
 	if ips == nil {
 		ips = []iputil.TrustedIP{}
@@ -173,7 +173,7 @@ type methodStore[Row any, Model any] struct {
 	t        table[Row, Model]
 	own      []string
 	noPeriod bool
-	args     func(*Model) (mi.AuthMethodRecord, map[string]any)
+	args     func(*Model) (mi.AuthMethodConfigRecord, map[string]any)
 }
 
 func (s *methodStore[Row, Model]) namedArgs(auth *Model) (pgx.NamedArgs, error) {

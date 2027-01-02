@@ -13,7 +13,7 @@ import (
 
 func gcpAttachInput(w *world) *service.GCPAttachInput {
 	return &service.GCPAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		Settings: models.GCPSettings{
 			Type: models.GCPAuthTypeGCE, AllowedServiceAccounts: ptr("app@demo.iam.gserviceaccount.com"),
 			AllowedProjects: ptr("demo"), AllowedZones: ptr(""),
@@ -24,7 +24,7 @@ func gcpAttachInput(w *world) *service.GCPAttachInput {
 
 func (w *world) storedGCP(t *testing.T) *models.GCPAuth {
 	t.Helper()
-	found, err := w.gcp.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.gcp.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -34,7 +34,7 @@ func (w *world) storedGCP(t *testing.T) *models.GCPAuth {
 func TestGCPConfig(t *testing.T) {
 	t.Run("attach, update, get and revoke", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		if _, err := w.svc.AttachGCP(t.Context(), w.actor, gcpAttachInput(w)); err != nil {
 			t.Fatalf("AttachGCP: %v", err)
 		}
@@ -60,7 +60,7 @@ func TestGCPConfig(t *testing.T) {
 
 	t.Run("an identity without GCP Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateGCP(t.Context(), w.actor, &service.GCPUpdateInput{IdentityID: id})
 		assertError(t, err, http.StatusBadRequest, "Failed to update GCP Auth")
 		_, err = w.svc.GetGCP(t.Context(), w.actor, id)
@@ -98,7 +98,7 @@ func TestGCPConfig(t *testing.T) {
 		before := w.storedGCP(t).Record()
 		iam := models.GCPAuthTypeIAM
 		_, err := w.svc.UpdateGCP(t.Context(), w.actor, &service.GCPUpdateInput{
-			IdentityID: w.identity.ID().String(), Changes: models.GCPChanges{Type: &iam},
+			IdentityID: w.identity.ID(), Changes: models.GCPChanges{Type: &iam},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		assertError(t, err, http.StatusBadRequest, bindingRequired)
@@ -135,7 +135,7 @@ func TestLoginGCP(t *testing.T) {
 				t.Fatalf("AttachGCP: %v", err)
 			}
 			w.gcpCaller = tc.caller
-			got, err := w.svc.LoginGCP(context.Background(), service.GCPLoginInput{IdentityID: w.identity.ID().String(), JWT: "jwt"})
+			got, err := w.svc.LoginGCP(context.Background(), service.GCPLoginInput{IdentityID: w.identity.ID(), JWT: "jwt"})
 			if tc.message != "" {
 				assertError(t, err, http.StatusUnauthorized, tc.message)
 				return
@@ -148,7 +148,7 @@ func TestLoginGCP(t *testing.T) {
 
 	t.Run("an identity without GCP Auth is not found, and a token refusal passes through", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.LoginGCP(context.Background(), service.GCPLoginInput{IdentityID: id})
 		assertError(t, err, http.StatusNotFound, "GCP auth method not found for identity, did you configure GCP auth?")
 		if _, err := w.svc.AttachGCP(t.Context(), w.actor, gcpAttachInput(w)); err != nil {

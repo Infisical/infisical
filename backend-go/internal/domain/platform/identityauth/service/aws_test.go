@@ -15,7 +15,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthtest "github.com/infisical/api/internal/domain/platform/identityauth/testing"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -86,8 +86,8 @@ type world struct {
 	checks         []service.AuthAccessCheck
 }
 
-func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ uuid.UUID) (*service.ManagedIdentity, error) {
-	if !w.inOrg || identityID != w.identity.ID().String() {
+func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ string) (*service.ManagedIdentity, error) {
+	if !w.inOrg || identityID != w.identity.ID() {
 		return nil, nil //nolint:nilnil // see service.IdentityDirectory
 	}
 	found := &service.ManagedIdentity{Identity: w.identity}
@@ -137,19 +137,19 @@ func (w *world) AssertAccess(_ context.Context, _ *auth.Identity, check service.
 	return w.denyAccess
 }
 
-func (w *world) IsInstanceAdminIdentity(context.Context, uuid.UUID) (bool, error) {
+func (w *world) IsInstanceAdminIdentity(context.Context, string) (bool, error) {
 	return w.instanceAdmin, nil
 }
 
-func (w *world) AllowsIPAllowlisting(context.Context, uuid.UUID) (bool, error) {
+func (w *world) AllowsIPAllowlisting(context.Context, string) (bool, error) {
 	return w.ipAllowlisting, nil
 }
 
-func (w *world) AllowsLDAP(context.Context, uuid.UUID) (bool, error) { return w.ldapPlan, nil }
+func (w *world) AllowsLDAP(context.Context, string) (bool, error) { return w.ldapPlan, nil }
 
-func (w *world) FindIdentityOrg(_ context.Context, identityID string) (uuid.UUID, bool, error) {
-	if identityID != w.identity.ID().String() {
-		return uuid.Nil, false, nil
+func (w *world) FindIdentityOrg(_ context.Context, identityID string) (string, bool, error) {
+	if identityID != w.identity.ID() {
+		return "", false, nil
 	}
 	return w.identity.OrgID(), true, nil
 }
@@ -159,22 +159,22 @@ func (w *world) EmitIn(_ context.Context, _ *pgtx.Tx, events []eventmodels.Input
 	return nil
 }
 
-func (w *world) DeleteForAuthMethod(_ context.Context, _ uuid.UUID, method auth.IdentityAuthMethod) error {
+func (w *world) DeleteForAuthMethod(_ context.Context, _ string, method auth.IdentityAuthMethod) error {
 	w.deletedTokens = append(w.deletedTokens, method)
 	return nil
 }
 
-func (w *world) InsertAuthMethodRevocation(_ context.Context, _ uuid.UUID, method auth.IdentityAuthMethod) error {
+func (w *world) InsertAuthMethodRevocation(_ context.Context, _ string, method auth.IdentityAuthMethod) error {
 	w.revocations = append(w.revocations, method)
 	return nil
 }
 
-func (w *world) BumpRevocationVersion(context.Context, uuid.UUID) error {
+func (w *world) BumpRevocationVersion(context.Context, string) error {
 	w.versionBumps++
 	return nil
 }
 
-func (w *world) InvalidateTrustedIPs(context.Context, uuid.UUID, auth.IdentityAuthMethod) error {
+func (w *world) InvalidateTrustedIPs(context.Context, string, auth.IdentityAuthMethod) error {
 	w.ipInvalidation++
 	return nil
 }
@@ -215,7 +215,7 @@ func (w *world) Login(ctx context.Context, in *service.LoginInput) (*service.Iss
 	}
 	w.verified = verified
 	ttl, _ := in.Policy.RequestedTTLs()
-	return &service.IssuedLogin{AccessToken: "token", TokenID: uuid.New(), TokenTTL: ttl, Identity: w.identity}, nil
+	return &service.IssuedLogin{AccessToken: "token", TokenID: uuid.NewString(), TokenTTL: ttl, Identity: w.identity}, nil
 }
 
 type aliCloudSTS struct{ w *world }
@@ -235,7 +235,7 @@ func (v oidcVerifier) Verify(_ context.Context, in *service.OIDCVerifyInput) (ma
 // oidcTemplates knows one template, w.oidcTemplate.
 type oidcTemplates struct{ w *world }
 
-func (t oidcTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _, templateID uuid.UUID) (*service.OIDCTemplateFields, error) {
+func (t oidcTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _ string, templateID uuid.UUID) (*service.OIDCTemplateFields, error) {
 	if t.w.oidcTemplate == nil || t.w.oidcTemplate.ID != templateID {
 		return nil, errutil.NotFound("OIDC auth template not found")
 	}
@@ -243,7 +243,7 @@ func (t oidcTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _, te
 	return t.w.oidcTemplate, nil
 }
 
-func (t oidcTemplates) FindName(_ context.Context, _, templateID uuid.UUID) (string, error) {
+func (t oidcTemplates) FindName(_ context.Context, _ string, templateID uuid.UUID) (string, error) {
 	if t.w.oidcTemplate == nil || t.w.oidcTemplate.ID != templateID {
 		return "", nil
 	}
@@ -273,7 +273,7 @@ func (prefixCipher) Decrypt(cipherText []byte) ([]byte, error) {
 
 type orgCipher struct{}
 
-func (orgCipher) OrganizationCipher(context.Context, uuid.UUID) (service.Cipher, error) {
+func (orgCipher) OrganizationCipher(context.Context, string) (service.Cipher, error) {
 	return prefixCipher{}, nil
 }
 
@@ -302,7 +302,7 @@ func newWorld(t *testing.T) *world {
 		spiffeBundles: &spiffeBundles{claims: true},
 		actor:         &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
-			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			ID: uuid.NewString(), Name: "ci", OrgID: orgID.String(), CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}),
 		inOrg: true, ipAllowlisting: true, ldapPlan: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
@@ -331,7 +331,7 @@ func assertError(t *testing.T, err error, status int, message string) {
 
 func attachInput(w *world) *service.AWSAttachInput {
 	return &service.AWSAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		Settings:   models.AWSSettings{STSEndpoint: "https://sts.amazonaws.com/", AllowedAccountIDs: "123456789012"},
 		Policy: service.PolicyInput{
 			TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0", "::/0"},
@@ -350,7 +350,7 @@ func mustAttach(t *testing.T, w *world) *models.AWSAuth {
 
 func (w *world) stored(t *testing.T) *models.AWSAuth {
 	t.Helper()
-	found, err := w.aws.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.aws.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -436,7 +436,7 @@ func TestUpdateAWS(t *testing.T) {
 		w := newWorld(t)
 		mustAttach(t, w)
 		config, err := w.svc.UpdateAWS(t.Context(), w.actor, &service.AWSUpdateInput{
-			IdentityID: w.identity.ID().String(),
+			IdentityID: w.identity.ID(),
 			Changes:    models.AWSChanges{AllowedPrincipalARNs: ptr("arn:aws:iam::123456789012:role/app")},
 			Policy:     service.PolicyInput{TTL: ptr(int64(60))},
 		})
@@ -455,7 +455,7 @@ func TestUpdateAWS(t *testing.T) {
 
 	t.Run("an identity without AWS Auth is not found", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.UpdateAWS(t.Context(), w.actor, &service.AWSUpdateInput{IdentityID: w.identity.ID().String()})
+		_, err := w.svc.UpdateAWS(t.Context(), w.actor, &service.AWSUpdateInput{IdentityID: w.identity.ID()})
 		assertError(t, err, http.StatusNotFound, "The identity does not have AWS Auth attached")
 	})
 
@@ -474,7 +474,7 @@ func TestUpdateAWS(t *testing.T) {
 		t.Run(tc.name+" is refused and the config is unchanged", func(t *testing.T) {
 			w := newWorld(t)
 			before := mustAttach(t, w).Record()
-			tc.in.IdentityID = w.identity.ID().String()
+			tc.in.IdentityID = w.identity.ID()
 			_, err := w.svc.UpdateAWS(t.Context(), w.actor, &tc.in)
 			assertError(t, err, tc.status, tc.message)
 			if got := w.stored(t).Record(); got.Version != before.Version || got.AllowedAccountIDs != before.AllowedAccountIDs || got.Policy.TTL != before.Policy.TTL {
@@ -489,11 +489,11 @@ func TestUpdateAWS(t *testing.T) {
 
 func TestGetAWS(t *testing.T) {
 	w := newWorld(t)
-	_, err := w.svc.GetAWS(t.Context(), w.actor, w.identity.ID().String())
+	_, err := w.svc.GetAWS(t.Context(), w.actor, w.identity.ID())
 	assertError(t, err, http.StatusBadRequest, "The identity does not have AWS Auth attached")
 
 	mustAttach(t, w)
-	config, err := w.svc.GetAWS(t.Context(), w.actor, w.identity.ID().String())
+	config, err := w.svc.GetAWS(t.Context(), w.actor, w.identity.ID())
 	if err != nil || config.Auth.IdentityID() != w.identity.ID() || config.OrgID != w.actor.OrgID.String() {
 		t.Fatalf("GetAWS = %+v, %v", config, err)
 	}
@@ -502,7 +502,7 @@ func TestGetAWS(t *testing.T) {
 	}
 
 	w.denyAccess = errutil.Forbidden("no")
-	_, err = w.svc.GetAWS(t.Context(), w.actor, w.identity.ID().String())
+	_, err = w.svc.GetAWS(t.Context(), w.actor, w.identity.ID())
 	assertError(t, err, http.StatusForbidden, "no")
 }
 
@@ -510,7 +510,7 @@ func TestRevokeAWS(t *testing.T) {
 	t.Run("removes the config, its tokens and marks them revoked", func(t *testing.T) {
 		w := newWorld(t)
 		mustAttach(t, w)
-		config, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID().String())
+		config, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID())
 		if err != nil || config.Auth.IdentityID() != w.identity.ID() {
 			t.Fatalf("RevokeAWS = %+v, %v", config, err)
 		}
@@ -527,7 +527,7 @@ func TestRevokeAWS(t *testing.T) {
 
 	t.Run("an identity without AWS Auth is refused", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusBadRequest, "The identity does not have aws auth")
 		if len(w.revocations) != 0 || w.versionBumps != 0 {
 			t.Fatal("tokens revoked by a refused revoke")
@@ -538,7 +538,7 @@ func TestRevokeAWS(t *testing.T) {
 		w := newWorld(t)
 		mustAttach(t, w)
 		w.denyManage = errutil.Forbidden("no")
-		_, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.RevokeAWS(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusForbidden, "no")
 		if w.stored(t) == nil || len(w.revocations) != 0 {
 			t.Fatal("config removed by a refused revoke")
@@ -548,7 +548,7 @@ func TestRevokeAWS(t *testing.T) {
 
 func TestLoginAWS(t *testing.T) {
 	login := func(w *world) (*service.AWSLogin, error) {
-		return w.svc.LoginAWS(context.Background(), &service.AWSLoginInput{IdentityID: w.identity.ID().String()})
+		return w.svc.LoginAWS(context.Background(), &service.AWSLoginInput{IdentityID: w.identity.ID()})
 	}
 
 	t.Run("an allowed caller is issued a token", func(t *testing.T) {
@@ -572,10 +572,8 @@ func TestLoginAWS(t *testing.T) {
 		w.caller.AccountID = "999999999999"
 		_, err := login(w)
 		assertError(t, err, http.StatusUnauthorized, "Access denied: AWS account ID not allowed.")
-		var e *errutil.Error
-		errors.As(err, &e)
-		if details, ok := e.Details.(mi.LoginRefusalDetails); !ok || details.ReasonCode != "account_id_not_allowed" || details.IdentityID != w.identity.ID().String() {
-			t.Fatalf("details = %+v", e.Details)
+		if details := mi.LoginRefusalOf(err); details == nil || details.ReasonCode != "account_id_not_allowed" || details.IdentityID != w.identity.ID() {
+			t.Fatalf("details = %+v", details)
 		}
 	})
 

@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 )
 
 // AzureSettings name the tenant, the audience a managed identity token must carry, and the
@@ -19,7 +17,7 @@ type AzureSettings struct {
 
 // AzureAuthRecord is an identity_azure_auths row.
 type AzureAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	AzureSettings
 }
 
@@ -42,15 +40,15 @@ type AzureAuth struct {
 	rec AzureAuthRecord
 }
 
-func NewAzureAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s AzureSettings, now time.Time) *AzureAuth {
-	return &AzureAuth{rec: AzureAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), AzureSettings: s}}
+func NewAzureAuth(identityID string, policy mi.AccessTokenPolicy, s AzureSettings, now time.Time) *AzureAuth {
+	return &AzureAuth{rec: AzureAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), AzureSettings: s}}
 }
 
 func RestoreAzureAuth(rec *AzureAuthRecord) *AzureAuth { return &AzureAuth{rec: *rec} }
 
 func (a *AzureAuth) Record() AzureAuthRecord      { return a.rec }
-func (a *AzureAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *AzureAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *AzureAuth) ID() string                   { return a.rec.ID }
+func (a *AzureAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *AzureAuth) TenantID() string             { return a.rec.TenantID }
 func (a *AzureAuth) Resource() string             { return a.rec.Resource }
 func (a *AzureAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }

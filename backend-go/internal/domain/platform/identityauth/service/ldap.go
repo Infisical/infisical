@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -48,7 +48,7 @@ type LDAPDirectory interface {
 
 // LockoutKey names one username's failed-login counter.
 type LockoutKey struct {
-	IdentityID uuid.UUID
+	IdentityID string
 	AuthMethod auth.IdentityAuthMethod
 	Slug       string
 }
@@ -57,10 +57,10 @@ type LockoutKey struct {
 type Lockouts interface {
 	// Find is nil when the username has no recent failure.
 	Find(ctx context.Context, key LockoutKey) (*mi.LockoutState, error)
-	Save(ctx context.Context, key LockoutKey, state mi.LockoutState, expirySeconds int) error
+	Save(ctx context.Context, key LockoutKey, state mi.LockoutState, expirySeconds int64) error
 	Clear(ctx context.Context, key LockoutKey) error
 	// ClearForAuthMethod returns how many locked usernames it released.
-	ClearForAuthMethod(ctx context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) (int, error)
+	ClearForAuthMethod(ctx context.Context, identityID string, method auth.IdentityAuthMethod) (int, error)
 	// WithLock runs work while holding the key's lock, so concurrent failures are all counted.
 	WithLock(ctx context.Context, key LockoutKey, work func(ctx context.Context) error) error
 }
@@ -80,7 +80,7 @@ type LDAPTemplate struct {
 // LDAPTemplateLink names the template a config is being linked to. AlreadyLinked skips the
 // attach permission for a config that resends the template it has.
 type LDAPTemplateLink struct {
-	OrgID         uuid.UUID
+	OrgID         string
 	TemplateID    uuid.UUID
 	AlreadyLinked bool
 }
@@ -199,7 +199,7 @@ func (s *Service) bindUnderLockout(
 ) (map[string]any, error) {
 	policy := ldapAuth.LockoutPolicy()
 	key := LockoutKey{IdentityID: identity.ID(), AuthMethod: auth.IdentityAuthMethodLDAP, Slug: models.LDAPLockoutSlug(username)}
-	locked := func() error { return identity.LoginRefusal(ldapLockedMessage, "temporarily_locked") }
+	locked := func() error { return identity.LoginRefusal(ldapLockedMessage, "temporarily_locked", "") }
 
 	lockout, err := s.deps.Lockouts.Find(ctx, key)
 	if err != nil {
@@ -230,7 +230,7 @@ func (s *Service) bindUnderLockout(
 				return nil, err
 			}
 		}
-		return nil, identity.LoginRefusal("Invalid credentials", "invalid_credentials")
+		return nil, identity.LoginRefusal("Invalid credentials", "invalid_credentials", "")
 	}
 	if lockout != nil {
 		if err := s.deps.Lockouts.Clear(ctx, key); err != nil {
@@ -268,7 +268,7 @@ type LDAPAttachInput struct {
 	SearchFilter  string
 	CACert        string
 	AllowedFields []models.LDAPAllowedField
-	Lockout       mi.LockoutRecord
+	Lockout       mi.LockoutPolicyRecord
 	Policy        PolicyInput
 }
 
@@ -328,7 +328,7 @@ func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 	if err := s.assertLDAPConnects(ctx, server); err != nil {
 		return nil, err
 	}
-	config := &LDAPConfig{OrgID: managed.OrgID.String()}
+	config := &LDAPConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeAdded, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.LDAP.Insert(ctx, ldapAuth)
 		return err
@@ -439,7 +439,7 @@ func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 	}
 	ldapAuth.Update(&changes, policy)
 
-	config := &LDAPConfig{OrgID: managed.OrgID.String()}
+	config := &LDAPConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeUpdated, func(ctx context.Context, stores Stores) error {
 		config.Auth, err = stores.LDAP.Update(ctx, ldapAuth)
 		return err
@@ -479,7 +479,7 @@ func (s *Service) GetLDAP(ctx context.Context, actor *auth.Identity, identityID 
 	if err != nil {
 		return nil, err
 	}
-	return &LDAPConfig{Auth: ldapAuth, OrgID: managed.OrgID.String(), BindDN: server.BindDN, CACert: server.CACert}, nil
+	return &LDAPConfig{Auth: ldapAuth, OrgID: managed.OrgID, BindDN: server.BindDN, CACert: server.CACert}, nil
 }
 
 func (s *Service) RevokeLDAP(ctx context.Context, actor *auth.Identity, identityID string) (*LDAPConfig, error) {
@@ -490,7 +490,7 @@ func (s *Service) RevokeLDAP(ctx context.Context, actor *auth.Identity, identity
 	if !managed.has(auth.IdentityAuthMethodLDAP) {
 		return nil, errutil.BadRequest("%s", ldapNotAttachedMessage)
 	}
-	config := &LDAPConfig{OrgID: managed.OrgID.String()}
+	config := &LDAPConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeRemoved, func(ctx context.Context, stores Stores) error {
 		if config.Auth, err = stores.LDAP.DeleteByIdentityID(ctx, identityID); err != nil {
 			return err
@@ -525,10 +525,10 @@ func (s *Service) ClearLDAPLockouts(ctx context.Context, actor *auth.Identity, i
 	if err != nil {
 		return nil, err
 	}
-	return &LDAPLockoutsCleared{Deleted: deleted, IdentityID: identityID, OrgID: managed.OrgID.String()}, nil
+	return &LDAPLockoutsCleared{Deleted: deleted, IdentityID: identityID, OrgID: managed.OrgID}, nil
 }
 
-func (s *Service) assertPlanHasLDAP(ctx context.Context, orgID uuid.UUID, message string) error {
+func (s *Service) assertPlanHasLDAP(ctx context.Context, orgID string, message string) error {
 	allowed, err := s.deps.Plan.AllowsLDAP(ctx, orgID)
 	if err != nil {
 		return err

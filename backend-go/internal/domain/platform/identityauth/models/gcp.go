@@ -4,9 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -31,7 +29,7 @@ type GCPSettings struct {
 
 // GCPAuthRecord is an identity_gcp_auths row.
 type GCPAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	GCPSettings
 }
 
@@ -62,18 +60,18 @@ type GCPAuth struct {
 	rec GCPAuthRecord
 }
 
-func NewGCPAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s GCPSettings, now time.Time) (*GCPAuth, error) {
+func NewGCPAuth(identityID string, policy mi.AccessTokenPolicy, s GCPSettings, now time.Time) (*GCPAuth, error) {
 	if err := assertGCPTrustBinding(s); err != nil {
 		return nil, err
 	}
-	return &GCPAuth{rec: GCPAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), GCPSettings: s}}, nil
+	return &GCPAuth{rec: GCPAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), GCPSettings: s}}, nil
 }
 
 func RestoreGCPAuth(rec *GCPAuthRecord) *GCPAuth { return &GCPAuth{rec: *rec} }
 
 func (a *GCPAuth) Record() GCPAuthRecord        { return a.rec }
-func (a *GCPAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *GCPAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *GCPAuth) ID() string                   { return a.rec.ID }
+func (a *GCPAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *GCPAuth) Type() GCPAuthType            { return a.rec.Type }
 func (a *GCPAuth) Policy() mi.AccessTokenPolicy { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 

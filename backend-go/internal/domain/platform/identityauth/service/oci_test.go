@@ -17,7 +17,7 @@ const (
 
 func ociAttachInput(w *world) *service.OCIAttachInput {
 	return &service.OCIAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		Settings:   models.OCISettings{TenancyOCID: ociTenancy, AllowedUsernames: ptr("alice, bob")},
 		Policy:     service.PolicyInput{TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0"}},
 	}
@@ -32,7 +32,7 @@ func ociSignedHeaders(userOCID string) service.OCISignedHeaders {
 
 func (w *world) storedOCI(t *testing.T) *models.OCIAuth {
 	t.Helper()
-	found, err := w.oci.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	found, err := w.oci.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -42,7 +42,7 @@ func (w *world) storedOCI(t *testing.T) *models.OCIAuth {
 func TestOCIConfig(t *testing.T) {
 	t.Run("attach, update, get and revoke", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		attached, err := w.svc.AttachOCI(t.Context(), w.actor, ociAttachInput(w))
 		if err != nil {
 			t.Fatalf("AttachOCI: %v", err)
@@ -76,7 +76,7 @@ func TestOCIConfig(t *testing.T) {
 
 	t.Run("an identity without OCI Auth", func(t *testing.T) {
 		w := newWorld(t)
-		id := w.identity.ID().String()
+		id := w.identity.ID()
 		_, err := w.svc.UpdateOCI(t.Context(), w.actor, &service.OCIUpdateInput{IdentityID: id, Settings: models.OCISettings{TenancyOCID: ociTenancy}})
 		assertError(t, err, http.StatusNotFound, "The identity does not have OCI Auth attached")
 		_, err = w.svc.GetOCI(t.Context(), w.actor, id)
@@ -95,7 +95,7 @@ func TestOCIConfig(t *testing.T) {
 		}
 		before := w.storedOCI(t).Record()
 		_, err := w.svc.UpdateOCI(t.Context(), w.actor, &service.OCIUpdateInput{
-			IdentityID: w.identity.ID().String(), Settings: models.OCISettings{TenancyOCID: "ocid1.tenancy.oc1..cccc"},
+			IdentityID: w.identity.ID(), Settings: models.OCISettings{TenancyOCID: "ocid1.tenancy.oc1..cccc"},
 			Policy: service.PolicyInput{TTL: ptr(int64(9000))},
 		})
 		if err == nil {
@@ -139,7 +139,7 @@ func TestLoginOCI(t *testing.T) {
 				t.Fatalf("AttachOCI: %v", err)
 			}
 			w.ociCaller = tc.caller
-			got, err := w.svc.LoginOCI(context.Background(), &service.OCILoginInput{IdentityID: w.identity.ID().String(), UserOCID: ociUser, Headers: tc.headers})
+			got, err := w.svc.LoginOCI(context.Background(), &service.OCILoginInput{IdentityID: w.identity.ID(), UserOCID: ociUser, Headers: tc.headers})
 			if replayed := w.ociCalls == 1; replayed != tc.replayed {
 				t.Fatalf("OCI Identity calls = %d", w.ociCalls)
 			}
@@ -155,7 +155,7 @@ func TestLoginOCI(t *testing.T) {
 
 	t.Run("an identity without OCI Auth is not found", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.LoginOCI(context.Background(), &service.OCILoginInput{IdentityID: w.identity.ID().String(), UserOCID: ociUser, Headers: ociSignedHeaders(ociUser)})
+		_, err := w.svc.LoginOCI(context.Background(), &service.OCILoginInput{IdentityID: w.identity.ID(), UserOCID: ociUser, Headers: ociSignedHeaders(ociUser)})
 		assertError(t, err, http.StatusNotFound, "OCI auth method not found for identity, did you configure OCI auth?")
 	})
 }

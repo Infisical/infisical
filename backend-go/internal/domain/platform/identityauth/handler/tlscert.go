@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -78,14 +76,14 @@ func (b nodeBuffer) MarshalJSON() ([]byte, error) {
 
 // tlsCertAuthRes is the wire shape (IdentityTlsCertAuthsSchema, with the SAN allow list as an array).
 type tlsCertAuthRes struct {
-	ID                           uuid.UUID          `json:"id"`
+	ID                           string             `json:"id"`
 	AccessTokenTTL               int64              `json:"accessTokenTTL"`
 	AccessTokenMaxTTL            int64              `json:"accessTokenMaxTTL"`
 	AccessTokenNumUsesLimit      int64              `json:"accessTokenNumUsesLimit"`
 	AccessTokenTrustedIPs        []iputil.TrustedIP `json:"accessTokenTrustedIps"`
 	CreatedAt                    time.Time          `json:"createdAt"`
 	UpdatedAt                    time.Time          `json:"updatedAt"`
-	IdentityID                   uuid.UUID          `json:"identityId"`
+	IdentityID                   string             `json:"identityId"`
 	AllowedCommonNames           *string            `json:"allowedCommonNames"`
 	EncryptedCACertificate       nodeBuffer         `json:"encryptedCaCertificate"`
 	AllowedSubjectAltNames       *[]string          `json:"allowedSubjectAltNames"`
@@ -132,7 +130,7 @@ type tlsCertConfigAudit struct {
 func tlsCertConfigMetadata(a *models.TLSCertAuth) tlsCertConfigAudit {
 	rec := a.Record()
 	return tlsCertConfigAudit{
-		IdentityID: rec.IdentityID.String(), AllowedCommonNames: rec.AllowedCommonNames,
+		IdentityID: rec.IdentityID, AllowedCommonNames: rec.AllowedCommonNames,
 		AllowedSubjectAltNames:       sanListRes(rec.AllowedSubjectAltNames),
 		VerifyClientCertificateChain: rec.VerifyChain, BindAccessTokenToCertificate: rec.BindTokenToCertificate,
 		AccessTokenTTL: rec.Policy.TTL, AccessTokenMaxTTL: rec.Policy.MaxTTL,
@@ -304,8 +302,8 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 				IdentityID            string `json:"identityId"`
 				IdentityAccessTokenID string `json:"identityAccessTokenId"`
 				IdentityTLSCertAuthID string `json:"identityTlsCertAuthId"`
-			}{login.Auth.IdentityID().String(), login.TokenID.String(), login.Auth.ID().String()})
-			h.telemetry.RecordLogin(ctx, login.Identity.ID().String(), login.Identity.OrgID().String(), auth.IdentityAuthMethodTLSCert)
+			}{login.Auth.IdentityID(), login.TokenID, login.Auth.ID()})
+			h.telemetry.RecordLogin(ctx, login.Identity.ID(), login.Identity.OrgID(), auth.IdentityAuthMethodTLSCert)
 			return &tokenRes{
 				AccessToken: login.AccessToken, TokenType: "Bearer", ExpiresIn: login.TokenTTL,
 				AccessTokenMaxTTL: login.Auth.Record().Policy.MaxTTL,
@@ -364,7 +362,7 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeAddIdentityTlsCertAuth, Metadata: tlsCertConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodTLSCert)
+			h.recordMethodTelemetry(ctx, telemetryAttached, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodTLSCert)
 			return &tlsCertAuthEnvelope{IdentityTLSCertAuth: toTLSCertAuthRes(config.Auth)}, nil
 		},
 	})
@@ -420,7 +418,7 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
 				Type: auditlog.EventTypeUpdateIdentityTlsCertAuth, Metadata: tlsCertConfigMetadata(config.Auth),
 			}})
-			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodTLSCert)
+			h.recordMethodTelemetry(ctx, telemetryUpdated, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodTLSCert)
 			return &tlsCertAuthEnvelope{IdentityTLSCertAuth: toTLSCertAuthRes(config.Auth)}, nil
 		},
 	})
@@ -443,7 +441,7 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeGetIdentityTlsCertAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeGetIdentityTlsCertAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
 			return &tlsCertAuthReadEnvelope{IdentityTLSCertAuth: tlsCertAuthReadRes{
 				tlsCertAuthRes: toTLSCertAuthRes(config.Auth), CACertificate: config.CACertificate,
@@ -469,9 +467,9 @@ func (h *Handler) registerTLSCert(r *route.Router) {
 				return nil, err
 			}
 			h.recorder.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
-				Type: auditlog.EventTypeRevokeIdentityTlsCertAuth, Metadata: identityIDAudit{config.Auth.IdentityID().String()},
+				Type: auditlog.EventTypeRevokeIdentityTlsCertAuth, Metadata: identityIDAudit{config.Auth.IdentityID()},
 			}})
-			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID().String(), config.OrgID, auth.IdentityAuthMethodTLSCert)
+			h.recordMethodTelemetry(ctx, telemetryRevoked, config.Auth.IdentityID(), config.OrgID, auth.IdentityAuthMethodTLSCert)
 			return &tlsCertAuthEnvelope{IdentityTLSCertAuth: toTLSCertAuthRes(config.Auth)}, nil
 		},
 	})

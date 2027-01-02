@@ -15,10 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"golang.org/x/text/unicode/norm"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -38,7 +37,7 @@ type TLSCertSettings struct {
 }
 
 type TLSCertAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	TLSCertSettings
 }
 
@@ -48,11 +47,11 @@ type TLSCertAuth struct {
 	rec TLSCertAuthRecord
 }
 
-func NewTLSCertAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s TLSCertSettings, now time.Time) *TLSCertAuth {
+func NewTLSCertAuth(identityID string, policy mi.AccessTokenPolicy, s TLSCertSettings, now time.Time) *TLSCertAuth {
 	if len(s.AllowedSubjectAltNames) == 0 {
 		s.AllowedSubjectAltNames = nil
 	}
-	return &TLSCertAuth{rec: TLSCertAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), TLSCertSettings: s}}
+	return &TLSCertAuth{rec: TLSCertAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), TLSCertSettings: s}}
 }
 
 func RestoreTLSCertAuth(rec *TLSCertAuthRecord) *TLSCertAuth { return &TLSCertAuth{rec: *rec} }
@@ -62,8 +61,8 @@ func (a *TLSCertAuth) Record() TLSCertAuthRecord {
 	rec.AllowedSubjectAltNames = slices.Clone(rec.AllowedSubjectAltNames)
 	return rec
 }
-func (a *TLSCertAuth) ID() uuid.UUID                  { return a.rec.ID }
-func (a *TLSCertAuth) IdentityID() uuid.UUID          { return a.rec.IdentityID }
+func (a *TLSCertAuth) ID() string                     { return a.rec.ID }
+func (a *TLSCertAuth) IdentityID() string             { return a.rec.IdentityID }
 func (a *TLSCertAuth) Policy() mi.AccessTokenPolicy   { return mi.RestoreAccessTokenPolicy(a.rec.Policy) }
 func (a *TLSCertAuth) EncryptedCACertificate() []byte { return a.rec.EncryptedCACertificate }
 

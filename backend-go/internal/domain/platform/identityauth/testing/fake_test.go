@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func anyIdentity(*testing.T) uuid.UUID { return uuid.New() }
+func anyIdentity(*testing.T) string { return uuid.NewString() }
 
 func TestFakeStores_Contract(t *testing.T) {
 	t.Run("aws", func(t *testing.T) { RunStoreContract(t, NewFakeAWSStore(), AWSFixture, anyIdentity) })

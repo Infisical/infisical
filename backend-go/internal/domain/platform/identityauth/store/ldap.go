@@ -4,7 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -41,25 +41,25 @@ func NewLDAP(conn pgtx.Conn) LDAPStore {
 				if err != nil {
 					return nil, err
 				}
-				return models.RestoreLDAPAuth(&models.LDAPAuthRecord{AuthMethodRecord: base, LDAPSettings: models.LDAPSettings{
+				return models.RestoreLDAPAuth(&models.LDAPAuthRecord{AuthMethodConfigRecord: base, LDAPSettings: models.LDAPSettings{
 					URL: r.URL, SearchBase: r.SearchBase, SearchFilter: r.SearchFilter,
 					EncryptedBindDN: r.EncryptedBindDN, EncryptedBindPass: r.EncryptedBindPass,
 					EncryptedCACertificate: r.EncryptedCACertificate, AllowedFields: r.AllowedFields, TemplateID: r.TemplateID,
-					Lockout: mi.LockoutRecord{
-						Enabled: r.LockoutEnabled, Threshold: r.LockoutThreshold,
-						DurationSeconds: r.LockoutDurationSeconds, CounterResetSeconds: r.LockoutCounterResetSeconds,
+					Lockout: mi.LockoutPolicyRecord{
+						Enabled: r.LockoutEnabled, Threshold: int64(r.LockoutThreshold),
+						DurationSeconds: int64(r.LockoutDurationSeconds), CounterResetSeconds: int64(r.LockoutCounterResetSeconds),
 					},
 				}}), nil
 			},
 		},
-		args: func(a *models.LDAPAuth) (mi.AuthMethodRecord, map[string]any) {
+		args: func(a *models.LDAPAuth) (mi.AuthMethodConfigRecord, map[string]any) {
 			rec := a.Record()
 			// A config that restricts no attribute stores NULL, not a JSON null.
 			var allowedFields any
 			if rec.AllowedFields != nil {
 				allowedFields = rec.AllowedFields
 			}
-			return rec.AuthMethodRecord, map[string]any{
+			return rec.AuthMethodConfigRecord, map[string]any{
 				"url": rec.URL, "searchBase": rec.SearchBase, "searchFilter": rec.SearchFilter,
 				"encryptedBindDN": rec.EncryptedBindDN, "encryptedBindPass": rec.EncryptedBindPass,
 				"encryptedLdapCaCertificate": rec.EncryptedCACertificate, "allowedFields": allowedFields, "templateId": rec.TemplateID,

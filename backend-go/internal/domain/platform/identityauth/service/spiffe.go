@@ -5,10 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -29,7 +27,7 @@ type SPIFFEBundles interface {
 type SPIFFEKeyMisses interface {
 	// ClaimRefresh is true for one login per config in each cooldown, and false when the claim
 	// cannot be recorded, so a login never refetches without one.
-	ClaimRefresh(ctx context.Context, configID uuid.UUID) bool
+	ClaimRefresh(ctx context.Context, configID string) bool
 }
 
 type SPIFFELoginInput struct {
@@ -71,10 +69,10 @@ func (s *Service) LoginSPIFFE(ctx context.Context, in SPIFFELoginInput) (*SPIFFE
 				claims, failure = bundle.VerifySVID(in.JWT, audiences, time.Now())
 			}
 			if failure != "" {
-				return nil, identity.LoginRefusal(failure, "jwt_svid_verification_failed")
+				return nil, identity.LoginRefusal(failure, "jwt_svid_verification_failed", "")
 			}
 			if !spiffeAuth.AllowsSVID(claims) {
-				return nil, identity.LoginRefusal("Access denied", "spiffe_claims_invalid")
+				return nil, identity.LoginRefusal("Access denied", "spiffe_claims_invalid", "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -304,7 +302,7 @@ func (s *Service) attachedSPIFFE(ctx context.Context, managed *ManagedIdentity, 
 }
 
 // spiffeConfig decrypts what the API answers of a config's trust bundle.
-func (s *Service) spiffeConfig(spiffeAuth *models.SPIFFEAuth, orgID uuid.UUID, cipher Cipher) (*SPIFFEConfig, error) {
+func (s *Service) spiffeConfig(spiffeAuth *models.SPIFFEAuth, orgID string, cipher Cipher) (*SPIFFEConfig, error) {
 	rec := spiffeAuth.Record()
 	decrypt := func(encrypted []byte) (string, error) {
 		if len(encrypted) == 0 {
@@ -328,7 +326,7 @@ func (s *Service) spiffeConfig(spiffeAuth *models.SPIFFEAuth, orgID uuid.UUID, c
 	if err != nil {
 		return nil, err
 	}
-	return &SPIFFEConfig{Auth: spiffeAuth, OrgID: orgID.String(), TrustBundle: bundle}, nil
+	return &SPIFFEConfig{Auth: spiffeAuth, OrgID: orgID, TrustBundle: bundle}, nil
 }
 
 // encryptSPIFFETrustBundle turns a trust bundle into its columns. A static bundle keeps the
@@ -367,7 +365,7 @@ func (s *Service) validateSPIFFETrustBundle(ctx context.Context, bundle *SPIFFET
 
 // resolveSPIFFEBundle is the bundle a login verifies against: the static one, or the remote one
 // from the config's cache while it is fresh, else fetched and cached.
-func (s *Service) resolveSPIFFEBundle(ctx context.Context, spiffeAuth *models.SPIFFEAuth, orgID uuid.UUID, forceRefresh bool) (bundle *models.SPIFFEBundle, fromCache bool, err error) {
+func (s *Service) resolveSPIFFEBundle(ctx context.Context, spiffeAuth *models.SPIFFEAuth, orgID string, forceRefresh bool) (bundle *models.SPIFFEBundle, fromCache bool, err error) {
 	cipher, err := s.deps.OrgCipher.OrganizationCipher(ctx, orgID)
 	if err != nil {
 		return nil, false, err

@@ -12,8 +12,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
 	"github.com/infisical/api/internal/platform/egress"
 )
@@ -76,8 +74,8 @@ func (c *SPIFFEBundles) FetchBundle(ctx context.Context, endpointURL, caCert str
 // The key and cooldown are shared with pods of the TypeScript backend.
 const spiffeKeyMissCooldown = 30 * time.Second
 
-func spiffeKeyMissKey(configID uuid.UUID) string {
-	return "spiffe-kid-miss-refresh:" + configID.String()
+func spiffeKeyMissKey(configID string) string {
+	return "spiffe-kid-miss-refresh:" + configID
 }
 
 // SPIFFEKeyMissKeys is the part of the key store the cooldown uses.
@@ -94,11 +92,11 @@ type SPIFFEKeyMisses struct {
 
 var _ service.SPIFFEKeyMisses = (*SPIFFEKeyMisses)(nil)
 
-func (c *SPIFFEKeyMisses) ClaimRefresh(ctx context.Context, configID uuid.UUID) bool {
+func (c *SPIFFEKeyMisses) ClaimRefresh(ctx context.Context, configID string) bool {
 	claimed, err := c.Keys.SetItemWithExpiryNX(ctx, spiffeKeyMissKey(configID), spiffeKeyMissCooldown, "1")
 	if err != nil {
 		c.Logger.WarnContext(ctx, "SPIFFE auth: skipping kid-miss bundle refresh, keystore unavailable",
-			slog.String("configId", configID.String()), slog.Any("error", err))
+			slog.String("configId", configID), slog.Any("error", err))
 		return false
 	}
 	return claimed

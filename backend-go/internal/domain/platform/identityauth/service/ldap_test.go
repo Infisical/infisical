@@ -11,7 +11,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -51,7 +51,7 @@ func (d *ldapDirectory) ResolveForLink(_ context.Context, _ *auth.Identity, link
 
 type lockouts struct {
 	states  map[service.LockoutKey]mi.LockoutState
-	expiry  int
+	expiry  int64
 	lockErr error
 }
 
@@ -63,7 +63,7 @@ func (l *lockouts) Find(_ context.Context, key service.LockoutKey) (*mi.LockoutS
 	return &state, nil
 }
 
-func (l *lockouts) Save(_ context.Context, key service.LockoutKey, state mi.LockoutState, expirySeconds int) error {
+func (l *lockouts) Save(_ context.Context, key service.LockoutKey, state mi.LockoutState, expirySeconds int64) error {
 	l.states[key], l.expiry = state, expirySeconds
 	return nil
 }
@@ -73,7 +73,7 @@ func (l *lockouts) Clear(_ context.Context, key service.LockoutKey) error {
 	return nil
 }
 
-func (l *lockouts) ClearForAuthMethod(_ context.Context, identityID uuid.UUID, method auth.IdentityAuthMethod) (int, error) {
+func (l *lockouts) ClearForAuthMethod(_ context.Context, identityID string, method auth.IdentityAuthMethod) (int, error) {
 	cleared := 0
 	for key, state := range l.states {
 		if key.IdentityID == identityID && key.AuthMethod == method {
@@ -95,10 +95,10 @@ func (l *lockouts) WithLock(ctx context.Context, _ service.LockoutKey, work func
 
 func ldapAttachInput(w *world) *service.LDAPAttachInput {
 	return &service.LDAPAttachInput{
-		IdentityID: w.identity.ID().String(),
+		IdentityID: w.identity.ID(),
 		URL:        "ldaps://ldap.example.com", BindDN: "cn=admin,dc=example,dc=com", BindPass: "bind-secret",
 		SearchBase: "dc=example,dc=com", SearchFilter: "(uid={{username}})",
-		Lockout: mi.LockoutRecord{Enabled: true, Threshold: 3, DurationSeconds: 300, CounterResetSeconds: 30},
+		Lockout: mi.LockoutPolicyRecord{Enabled: true, Threshold: 3, DurationSeconds: 300, CounterResetSeconds: 30},
 		Policy: service.PolicyInput{
 			TTL: ptr(int64(3600)), MaxTTL: ptr(int64(7200)), NumUsesLimit: ptr(int64(0)), TrustedIPs: []string{"0.0.0.0/0", "::/0"},
 		},
@@ -117,7 +117,7 @@ func mustAttachLDAP(t *testing.T, w *world, in *service.LDAPAttachInput) *models
 
 func (w *world) storedLDAP(t *testing.T) *models.LDAPAuth {
 	t.Helper()
-	stored, err := w.ldap.FindByIdentityID(t.Context(), w.identity.ID().String(), pgtx.Primary)
+	stored, err := w.ldap.FindByIdentityID(t.Context(), w.identity.ID(), pgtx.Primary)
 	if err != nil {
 		t.Fatalf("FindByIdentityID: %v", err)
 	}
@@ -254,7 +254,7 @@ func TestAttachLDAP(t *testing.T) {
 
 func TestUpdateLDAP(t *testing.T) {
 	update := func(w *world) *service.LDAPUpdateInput {
-		return &service.LDAPUpdateInput{IdentityID: w.identity.ID().String()}
+		return &service.LDAPUpdateInput{IdentityID: w.identity.ID()}
 	}
 
 	t.Run("an update that names nothing keeps the config and retests the stored connection", func(t *testing.T) {
@@ -286,7 +286,7 @@ func TestUpdateLDAP(t *testing.T) {
 			t.Fatalf("UpdateLDAP: %v", err)
 		}
 		rec := config.Auth.Record()
-		wantLockout := mi.LockoutRecord{Enabled: false, Threshold: 10, DurationSeconds: 300, CounterResetSeconds: 30}
+		wantLockout := mi.LockoutPolicyRecord{Enabled: false, Threshold: 10, DurationSeconds: 300, CounterResetSeconds: 30}
 		if rec.SearchFilter != "(cn={{username}})" || !reflect.DeepEqual(rec.AllowedFields, in.AllowedFields) ||
 			rec.Lockout != wantLockout || rec.Policy.TTL != 60 {
 			t.Fatalf("stored = %+v", rec)
@@ -397,7 +397,7 @@ func TestGetLDAP(t *testing.T) {
 		in.CACert = "ca-pem"
 		mustAttachLDAP(t, w, in)
 		config, err := w.svc.GetLDAP(t.Context(), w.actor, in.IdentityID)
-		if err != nil || config.BindDN != in.BindDN || config.CACert != "ca-pem" || config.OrgID != w.identity.OrgID().String() {
+		if err != nil || config.BindDN != in.BindDN || config.CACert != "ca-pem" || config.OrgID != w.identity.OrgID() {
 			t.Fatalf("GetLDAP = %+v, %v", config, err)
 		}
 		if last := w.checks[len(w.checks)-1]; last.Action != service.ActionRead {
@@ -407,7 +407,7 @@ func TestGetLDAP(t *testing.T) {
 
 	t.Run("an identity without LDAP Auth is refused", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.GetLDAP(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.GetLDAP(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusBadRequest, "The identity does not have LDAP Auth attached")
 	})
 }
@@ -416,7 +416,7 @@ func TestRevokeLDAP(t *testing.T) {
 	t.Run("removes the config, its tokens and marks them revoked", func(t *testing.T) {
 		w := newWorld(t)
 		mustAttachLDAP(t, w, ldapAttachInput(w))
-		config, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID().String())
+		config, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID())
 		if err != nil || config.Auth.IdentityID() != w.identity.ID() {
 			t.Fatalf("RevokeLDAP = %+v, %v", config, err)
 		}
@@ -430,7 +430,7 @@ func TestRevokeLDAP(t *testing.T) {
 
 	t.Run("an identity without LDAP Auth is refused", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusBadRequest, "The identity does not have LDAP Auth attached")
 	})
 
@@ -438,7 +438,7 @@ func TestRevokeLDAP(t *testing.T) {
 		w := newWorld(t)
 		mustAttachLDAP(t, w, ldapAttachInput(w))
 		w.denyManage = errutil.Forbidden("no")
-		_, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.RevokeLDAP(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusForbidden, "no")
 		if w.storedLDAP(t) == nil || len(w.revocations) != 0 {
 			t.Fatal("config removed by a refused revoke")
@@ -450,7 +450,7 @@ func TestLoginLDAP(t *testing.T) {
 	const typed = "typed-by-the-user"
 	signIn := func(w *world, username string) (*service.LDAPLogin, error) {
 		return w.svc.LoginLDAP(t.Context(), &service.LDAPLoginInput{
-			IdentityID: w.identity.ID().String(), Username: username, Password: typed,
+			IdentityID: w.identity.ID(), Username: username, Password: typed,
 		})
 	}
 	key := func(w *world, slug string) service.LockoutKey {
@@ -483,7 +483,7 @@ func TestLoginLDAP(t *testing.T) {
 		if issued.AccessToken == "" || issued.User["mail"] != "alice@example.com" || issued.TokenTTL != 3600 {
 			t.Fatalf("issued = %+v", issued)
 		}
-		if w.verified == nil || w.verified.IdentityAuth != nil {
+		if w.verified == nil || w.verified.IdentityAuth != (mi.IdentityAuthDetails{}) {
 			t.Fatalf("verified = %+v", w.verified)
 		}
 	})
@@ -601,7 +601,7 @@ func TestLoginLDAP(t *testing.T) {
 		_, err := w.svc.LoginLDAP(t.Context(), &service.LDAPLoginInput{IdentityID: unknown, Username: "alice", Password: typed})
 		assertError(t, err, http.StatusNotFound, "Identity with ID '"+unknown+"' not found")
 		_, err = signIn(w, "alice")
-		assertError(t, err, http.StatusNotFound, "LDAP auth with ID '"+w.identity.ID().String()+"' not found")
+		assertError(t, err, http.StatusNotFound, "LDAP auth with ID '"+w.identity.ID()+"' not found")
 	})
 }
 
@@ -612,8 +612,8 @@ func TestClearLDAPLockouts(t *testing.T) {
 		other := service.LockoutKey{IdentityID: w.identity.ID(), AuthMethod: auth.IdentityAuthMethodUniversal, Slug: "client"}
 		w.lockouts.states[service.LockoutKey{IdentityID: w.identity.ID(), AuthMethod: auth.IdentityAuthMethodLDAP, Slug: "alice"}] = mi.LockoutState{LockedOut: true, FailedAttempts: 3}
 		w.lockouts.states[other] = mi.LockoutState{LockedOut: true, FailedAttempts: 3}
-		cleared, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID().String())
-		if err != nil || cleared.Deleted != 1 || cleared.OrgID != w.identity.OrgID().String() {
+		cleared, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID())
+		if err != nil || cleared.Deleted != 1 || cleared.OrgID != w.identity.OrgID() {
 			t.Fatalf("ClearLDAPLockouts = %+v, %v", cleared, err)
 		}
 		if _, kept := w.lockouts.states[other]; !kept || len(w.lockouts.states) != 1 {
@@ -626,7 +626,7 @@ func TestClearLDAPLockouts(t *testing.T) {
 
 	t.Run("an identity without LDAP Auth is refused", func(t *testing.T) {
 		w := newWorld(t)
-		_, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusBadRequest, "The identity does not have ldap auth")
 	})
 
@@ -636,7 +636,7 @@ func TestClearLDAPLockouts(t *testing.T) {
 		locked := service.LockoutKey{IdentityID: w.identity.ID(), AuthMethod: auth.IdentityAuthMethodLDAP, Slug: "alice"}
 		w.lockouts.states[locked] = mi.LockoutState{LockedOut: true}
 		w.denyAccess = errutil.Forbidden("no")
-		_, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID().String())
+		_, err := w.svc.ClearLDAPLockouts(t.Context(), w.actor, w.identity.ID())
 		assertError(t, err, http.StatusForbidden, "no")
 		if !w.lockouts.states[locked].LockedOut {
 			t.Fatal("lockout cleared by a refused request")

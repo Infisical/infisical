@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/permission/picomatch"
 )
 
@@ -106,7 +106,7 @@ type KubernetesSettings struct {
 
 // KubernetesAuthRecord is an identity_kubernetes_auths row.
 type KubernetesAuthRecord struct {
-	mi.AuthMethodRecord
+	mi.AuthMethodConfigRecord
 	KubernetesSettings
 }
 
@@ -115,8 +115,8 @@ type KubernetesAuth struct {
 	rec KubernetesAuthRecord
 }
 
-func NewKubernetesAuth(identityID uuid.UUID, policy mi.AccessTokenPolicy, s *KubernetesSettings, now time.Time) *KubernetesAuth {
-	return &KubernetesAuth{rec: KubernetesAuthRecord{AuthMethodRecord: newBase(identityID, policy, now), KubernetesSettings: *s}}
+func NewKubernetesAuth(identityID string, policy mi.AccessTokenPolicy, s *KubernetesSettings, now time.Time) *KubernetesAuth {
+	return &KubernetesAuth{rec: KubernetesAuthRecord{AuthMethodConfigRecord: newBase(identityID, policy, now), KubernetesSettings: *s}}
 }
 
 func RestoreKubernetesAuth(rec *KubernetesAuthRecord) *KubernetesAuth {
@@ -124,8 +124,8 @@ func RestoreKubernetesAuth(rec *KubernetesAuthRecord) *KubernetesAuth {
 }
 
 func (a *KubernetesAuth) Record() KubernetesAuthRecord { return a.rec }
-func (a *KubernetesAuth) ID() uuid.UUID                { return a.rec.ID }
-func (a *KubernetesAuth) IdentityID() uuid.UUID        { return a.rec.IdentityID }
+func (a *KubernetesAuth) ID() string                   { return a.rec.ID }
+func (a *KubernetesAuth) IdentityID() string           { return a.rec.IdentityID }
 func (a *KubernetesAuth) Policy() mi.AccessTokenPolicy {
 	return mi.RestoreAccessTokenPolicy(a.rec.Policy)
 }

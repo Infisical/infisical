@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -253,7 +253,7 @@ type failedLoginMetadata struct {
 
 func (h *Handler) auditLogin(ctx context.Context, identity *mi.Identity, eventType auditlog.EventType, metadata any) {
 	h.loginAuditor.RecordLogin(ctx,
-		LoginIdentity{IdentityID: identity.ID().String(), Name: identity.Name(), OrgID: identity.OrgID().String()},
+		LoginIdentity{IdentityID: identity.ID(), Name: identity.Name(), OrgID: identity.OrgID()},
 		auditlog.Event{Type: eventType, Metadata: metadata})
 }
 

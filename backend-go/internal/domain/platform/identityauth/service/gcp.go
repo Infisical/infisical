@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/models"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentities/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -51,7 +51,7 @@ func (s *Service) LoginGCP(ctx context.Context, in GCPLoginInput) (*GCPLogin, er
 				return nil, err
 			}
 			if refusal := gcpAuth.CallerRefusal(caller); refusal != nil {
-				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode)
+				return nil, identity.LoginRefusal(refusal.Message, refusal.ReasonCode, "")
 			}
 			return &VerifiedLogin{}, nil
 		},
@@ -98,7 +98,7 @@ func (s *Service) AttachGCP(ctx context.Context, actor *auth.Identity, in *GCPAt
 	if err != nil {
 		return nil, err
 	}
-	return &GCPConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &GCPConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 type GCPUpdateInput struct {
@@ -140,7 +140,7 @@ func (s *Service) UpdateGCP(ctx context.Context, actor *auth.Identity, in *GCPUp
 	if err != nil {
 		return nil, err
 	}
-	return &GCPConfig{Auth: stored, OrgID: managed.OrgID.String()}, nil
+	return &GCPConfig{Auth: stored, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) GetGCP(ctx context.Context, actor *auth.Identity, identityID string) (*GCPConfig, error) {
@@ -157,7 +157,7 @@ func (s *Service) GetGCP(ctx context.Context, actor *auth.Identity, identityID s
 	if gcpAuth == nil {
 		return nil, errutil.BadRequest("The identity does not have GCP Auth attached")
 	}
-	return &GCPConfig{Auth: gcpAuth, OrgID: managed.OrgID.String()}, nil
+	return &GCPConfig{Auth: gcpAuth, OrgID: managed.OrgID}, nil
 }
 
 func (s *Service) RevokeGCP(ctx context.Context, actor *auth.Identity, identityID string) (*GCPConfig, error) {
@@ -181,5 +181,5 @@ func (s *Service) RevokeGCP(ctx context.Context, actor *auth.Identity, identityI
 	if err != nil {
 		return nil, err
 	}
-	return &GCPConfig{Auth: deleted, OrgID: managed.OrgID.String()}, nil
+	return &GCPConfig{Auth: deleted, OrgID: managed.OrgID}, nil
 }
