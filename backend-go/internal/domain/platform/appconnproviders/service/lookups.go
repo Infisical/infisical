@@ -207,3 +207,14 @@ func (l *Lookups) upstream(provider string, err error) error {
 	}
 	return upstreamFailure(provider, err)
 }
+
+// postForm sends a form-encoded POST and decodes a 2xx JSON body into out.
+func (l *Lookups) postForm(ctx context.Context, target string, form url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))
+	if err != nil {
+		return fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return l.send(req, out)
+}
