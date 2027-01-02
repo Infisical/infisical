@@ -57,3 +57,31 @@ func MeterFromKey(key string) (meter Meter, ok bool) {
 	}
 	return Meter{}, false
 }
+
+// UsageScope is what a usage count covers: one org (with its sub-orgs), or the whole instance,
+// which is what a self-hosted license is billed for.
+type UsageScope struct {
+	orgID string
+}
+
+// WholeInstance counts every org in the database.
+func WholeInstance() UsageScope { return UsageScope{orgID: ""} }
+
+func OrgUsage(orgID string) UsageScope { return UsageScope{orgID: orgID} }
+
+// OrgID is the org to count; ok is false for the whole instance.
+func (s UsageScope) OrgID() (orgID string, ok bool) { return s.orgID, s.orgID != "" }
+
+// UsageAttribution says where counted units live. ProjectID is nil for units held at the org.
+type UsageAttribution struct {
+	OrgID     string
+	ProjectID *string
+	Count     int
+}
+
+// UsageBreakdown explains a count: Rows add up to Total minus Users (users are counted but not attributed).
+type UsageBreakdown struct {
+	Total int
+	Users int
+	Rows  []UsageAttribution
+}
