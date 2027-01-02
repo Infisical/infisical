@@ -590,3 +590,28 @@ func TestSignIntermediateThenImport_AttachesTheParentInTheProject(t *testing.T) 
 		t.Fatalf("reimport under an internal parent: %v", err)
 	}
 }
+
+func TestRenew_RootExtendsValidityAndRejectsShorterNotAfter(t *testing.T) {
+	svc, st, _ := newService(t)
+	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Renew(t.Context(), actor, root.ID(), now.AddDate(5, 0, 0)); status(err) != 400 {
+		t.Fatalf("shorter renewal: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, root.ID()); *got.Internal().ActiveCaCertID != *root.Internal().ActiveCaCertID {
+		t.Fatal("rejected renewal changed the active certificate")
+	}
+	renewed, err := svc.Renew(t.Context(), actor, root.ID(), now.AddDate(20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renewed.CertID == *root.Internal().ActiveCaCertID || *renewed.CA.Internal().ActiveCaCertID != renewed.CertID || renewed.CertificateChain != "" {
+		t.Fatalf("renewed: %+v", renewed)
+	}
+	_, all, _ := svc.ListCerts(t.Context(), actor, root.ID())
+	if len(all) != 2 || all[1].Version != 2 {
+		t.Fatalf("versions: %d", len(all))
+	}
+}
