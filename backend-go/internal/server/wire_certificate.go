@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	certhandler "github.com/infisical/api/internal/domain/certificates/certificate/handler"
+	certmodels "github.com/infisical/api/internal/domain/certificates/certificate/models"
 	certservice "github.com/infisical/api/internal/domain/certificates/certificate/service"
 	certstore "github.com/infisical/api/internal/domain/certificates/certificate/store"
 	crhandler "github.com/infisical/api/internal/domain/certificates/certrequest/handler"
@@ -21,6 +23,7 @@ import (
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx"
@@ -55,6 +58,7 @@ func init() {
 				Crypto:       crypto,
 				CaChains:     certCaChains{db: db, crypto: crypto},
 				ActorNames:   certActorNames{db},
+				DeletedSyncs: certDeletedSyncs{db: db, queue: w.Infra.Queue, audit: w.Services.Platform.AuditLog, logger: w.Logger},
 			})
 			Provide(w, "certificates/certificate", svc)
 			certManagerProject := projectid.InjectCertManager(certManagerProjects{db}, httpx.NewErrorWriter(w.Logger).Write)
@@ -365,4 +369,59 @@ type certRequestJobs struct{ queue *queue.Service }
 
 func (j certRequestJobs) StopIssuance(ctx context.Context, requestID uuid.UUID) error {
 	return j.queue.StopJobByID(ctx, queue.QueueCertificateIssuance, "certificate-issuance-"+requestID.String())
+}
+
+// TODO(port): pki-sync-alerts-discovery owns PKI syncs; this reads them and queues their runs directly.
+type certDeletedSyncs struct {
+	db     pg.DB
+	queue  *queue.Service
+	audit  *auditlog.Service
+	logger *slog.Logger
+}
+
+// CertificateDeleted records the unlink on each sync and queues a run of the auto-sync ones, which remove the
+// certificate from their destination. Failures are logged: the delete already committed.
+func (s certDeletedSyncs) CertificateDeleted(ctx context.Context, actor *auth.Identity, cert *certmodels.Certificate, syncIDs []uuid.UUID) {
+	rows, err := s.db.Primary().Query(ctx, `
+		SELECT id, name, "isAutoSyncEnabled", COALESCE(("syncOptions"->>'canRemoveCertificates')::boolean, false)
+		FROM pki_syncs WHERE id = ANY(@ids)`, pgx.NamedArgs{"ids": syncIDs})
+	if err != nil {
+		s.logger.ErrorContext(ctx, "Failed to reconcile PKI syncs after deleting a certificate", "certificateId", cert.ID(), "error", err)
+		return
+	}
+	type syncRow struct {
+		ID        uuid.UUID
+		Name      string
+		AutoSync  bool
+		CanRemove bool
+	}
+	syncs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (syncRow, error) {
+		var r syncRow
+		err := row.Scan(&r.ID, &r.Name, &r.AutoSync, &r.CanRemove)
+		return r, err
+	})
+	if err != nil {
+		s.logger.ErrorContext(ctx, "Failed to reconcile PKI syncs after deleting a certificate", "certificateId", cert.ID(), "error", err)
+		return
+	}
+	for _, sync := range syncs {
+		removed := sync.CanRemove
+		s.audit.Record(ctx, actor, &auditlog.RecordInput{ProjectID: cert.ProjectID(), Event: auditlog.Event{
+			Type: auditlog.EventTypePkiSyncUnlinkCertificates,
+			Metadata: auditlog.PkiSyncUnlinkCertificatesEventMetadata{
+				PkiSyncID: sync.ID.String(), Name: sync.Name, Count: 1, RemovedFromDestination: &removed,
+				Certificates: []auditlog.PkiSyncUnlinkCertificatesEventMetadataCertificatesItem{{ID: cert.ID().String(), CommonName: cert.CommonName()}},
+			},
+		}})
+	}
+	for _, sync := range syncs {
+		if !sync.AutoSync {
+			continue
+		}
+		err := s.queue.Enqueue(ctx, queue.QueuePkiSync, queue.JobPkiSyncSyncCertificates, map[string]string{"syncId": sync.ID.String()},
+			queue.JobOptions{JobID: uuid.NewString(), Attempts: 5, Backoff: &queue.Backoff{Type: queue.BackoffExponential, Delay: 3 * time.Second}})
+		if err != nil {
+			s.logger.ErrorContext(ctx, "Failed to queue a PKI sync after deleting a certificate", "pkiSyncId", sync.ID, "error", err)
+		}
+	}
 }

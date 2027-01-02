@@ -22,6 +22,8 @@ type FakeStore struct {
 	metadata map[uuid.UUID][]models.MetadataEntry
 	orgs     map[string]uuid.UUID
 	requests map[uuid.UUID]models.Requester
+	signers  map[uuid.UUID]bool
+	syncs    map[uuid.UUID][]uuid.UUID
 }
 
 func NewFakeStore() *FakeStore {
@@ -34,6 +36,8 @@ func NewFakeStore() *FakeStore {
 		metadata: map[uuid.UUID][]models.MetadataEntry{},
 		orgs:     map[string]uuid.UUID{},
 		requests: map[uuid.UUID]models.Requester{},
+		signers:  map[uuid.UUID]bool{},
+		syncs:    map[uuid.UUID][]uuid.UUID{},
 	}
 }
 

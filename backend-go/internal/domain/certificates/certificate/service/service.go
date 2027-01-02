@@ -89,6 +89,7 @@ type Deps struct {
 	ActorNames   ActorNames
 	Tx           pgtx.Runner[Stores]
 	Syncs        Syncs
+	DeletedSyncs DeletedSyncs
 }
 
 // Stores are the stores a use case writes in one transaction.

@@ -169,4 +169,74 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 			t.Fatalf("FindRequester = %+v, %v", r, err)
 		}
 	})
+	t.Run("soft delete stamps attribution once and removes key material", func(t *testing.T) {
+		fx := newFixture(t)
+		cert, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, uuid.NewString()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateBody(ctx, cert.ID(), models.Body{EncryptedCertificate: []byte("cert")}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateSecret(ctx, cert.ID(), []byte("key")); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.LockSerialNumber(ctx, cert.SerialNumber()); err != nil {
+			t.Fatal(err)
+		}
+		if locked, err := s.FindByIDForUpdate(ctx, cert.ID()); err != nil || locked == nil {
+			t.Fatalf("FindByIDForUpdate = %v, %v", locked, err)
+		}
+		if used, err := s.IsUsedBySigner(ctx, cert.ID()); err != nil || used {
+			t.Fatalf("IsUsedBySigner = %v, %v", used, err)
+		}
+		actorID, name := uuid.New(), "Jane Doe"
+		change := models.NewChange("user", &actorID, &name, models.ViaAPI)
+		deleted, syncIDs, err := s.SoftDelete(ctx, cert.ID(), change)
+		if err != nil || deleted == nil || len(syncIDs) != 0 {
+			t.Fatalf("SoftDelete = %v, %v, %v", deleted, syncIDs, err)
+		}
+		rec := deleted.Record()
+		if rec.DeletedAt == nil || *rec.DeletedByActorID != actorID || *rec.DeletedByActorName != name || *rec.DeletedVia != "api" {
+			t.Fatalf("attribution = %+v", rec)
+		}
+		if body, err := s.FindBody(ctx, cert.ID()); body != nil || err != nil {
+			t.Fatalf("FindBody after delete = %+v, %v", body, err)
+		}
+		if key, err := s.FindEncryptedPrivateKey(ctx, cert.ID()); key != nil || err != nil {
+			t.Fatalf("FindEncryptedPrivateKey after delete = %q, %v", key, err)
+		}
+		if again, _, err := s.SoftDelete(ctx, cert.ID(), change); again != nil || err != nil {
+			t.Fatalf("second SoftDelete = %v, %v", again, err)
+		}
+		if missing, _, err := s.SoftDelete(ctx, uuid.New(), change); missing != nil || err != nil {
+			t.Fatalf("SoftDelete of a missing row = %v, %v", missing, err)
+		}
+	})
+
+	t.Run("renewal days and metadata replace what was stored", func(t *testing.T) {
+		fx := newFixture(t)
+		cert, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, uuid.NewString()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		days := 7
+		if err := s.SetRenewBeforeDays(ctx, cert.ID(), &days); err != nil {
+			t.Fatal(err)
+		}
+		shared, err := s.FindByIDForShare(ctx, cert.ID())
+		if err != nil || shared == nil || shared.Record().RenewBeforeDays == nil || *shared.Record().RenewBeforeDays != 7 {
+			t.Fatalf("FindByIDForShare = %v, %v", shared, err)
+		}
+		if err := s.ReplaceMetadata(ctx, cert.ID(), fx.OrgID, []models.MetadataEntry{{Key: "a", Value: "1"}, {Key: "b", Value: "2"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReplaceMetadata(ctx, cert.ID(), fx.OrgID, []models.MetadataEntry{{Key: "c", Value: "3"}}); err != nil {
+			t.Fatal(err)
+		}
+		meta, err := s.ListMetadata(ctx, cert.ID())
+		if err != nil || len(meta) != 1 || meta[0].Key != "c" || meta[0].Value != "3" {
+			t.Fatalf("ListMetadata = %v, %v", meta, err)
+		}
+	})
 }

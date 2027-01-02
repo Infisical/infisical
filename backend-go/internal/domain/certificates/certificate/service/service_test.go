@@ -92,7 +92,14 @@ type harness struct {
 	syncs      *fakeSyncs
 }
 
-type fakeSyncs struct{ reconciled []uuid.UUID }
+type fakeSyncs struct {
+	reconciled []uuid.UUID
+	unlinked   []uuid.UUID
+}
+
+func (f *fakeSyncs) CertificateDeleted(_ context.Context, _ *auth.Identity, _ *models.Certificate, syncIDs []uuid.UUID) {
+	f.unlinked = append(f.unlinked, syncIDs...)
+}
 
 func (f *fakeSyncs) ReconcileFilters(_ context.Context, certID, _ uuid.UUID) error {
 	f.reconciled = append(f.reconciled, certID)
@@ -111,7 +118,7 @@ func newHarness(t *testing.T) *harness {
 		Projects: fakeProjects{map[string]uuid.UUID{h.projectID: h.actor.OrgID}},
 		Crypto:   plainCrypto{}, CaChains: noChains{}, ActorNames: noNames{},
 		Tx:    pgtx.NewInMemoryRunner(Stores{Certificates: h.store}, h.store.Snapshot),
-		Syncs: h.syncs,
+		Syncs: h.syncs, DeletedSyncs: h.syncs,
 	})
 	return h
 }

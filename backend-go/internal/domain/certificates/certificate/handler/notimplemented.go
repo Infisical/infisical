@@ -32,7 +32,6 @@ var (
 		{http.MethodPost, "/{id}/renew", "renewCertificate", route.WriteLimit, jwtAndIdentity},
 		{http.MethodPost, "/import-certificate", "importCertificate", route.WriteLimit, allModes},
 		{http.MethodPost, "/{id}/revoke", "revokeCertificate", route.WriteLimit, allModes},
-		{http.MethodDelete, "/{id}", "deleteCertificate", route.WriteLimit, allModes},
 		{http.MethodPost, "/{id}/application", "assignCertificateToApplication", route.WriteLimit, jwtAndIdentity},
 		{http.MethodPost, "/{id}/pkcs12", "exportCertificatePkcs12", route.WriteLimit, allModes},
 	}
@@ -41,7 +40,6 @@ var (
 		{http.MethodPost, "/import-certificate", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/sign-certificate", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/{serialNumber}/revoke", "", route.WriteLimit, allModes},
-		{http.MethodDelete, "/{serialNumber}", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/{serialNumber}/pkcs12", "", route.WriteLimit, jwtAndOAuth},
 	}
 	pendingDeprecatedV3Routes = []pendingRoute{

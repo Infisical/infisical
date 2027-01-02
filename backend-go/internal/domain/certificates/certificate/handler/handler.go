@@ -130,6 +130,7 @@ func trimmedPtr(s *string) *string {
 func (h *Handler) Register(r *route.Router) {
 	registerPending(r, pendingV1Routes)
 	h.registerManage(r, h.certManagerProject)
+	h.registerDelete(r)
 
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: http.MethodGet, Path: "/{id}", OperationID: "getCertificate", Summary: "Get certificate", Tags: tags,

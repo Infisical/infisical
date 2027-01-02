@@ -44,4 +44,12 @@ type Store interface {
 	FindByIDForShare(ctx context.Context, id uuid.UUID) (*models.Certificate, error)
 	SetRenewBeforeDays(ctx context.Context, id uuid.UUID, days *int) error
 	ReplaceMetadata(ctx context.Context, certID, orgID uuid.UUID, entries []models.MetadataEntry) error
+
+	// LockSerialNumber holds a lock on the serial number until the transaction ends.
+	LockSerialNumber(ctx context.Context, serialNumber string) error
+	FindByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.Certificate, error)
+	IsUsedBySigner(ctx context.Context, certID uuid.UUID) (bool, error)
+	// SoftDelete marks a live certificate deleted and removes its key material; it returns nil for a missing or
+	// already deleted certificate, and the IDs of the PKI syncs that hold it.
+	SoftDelete(ctx context.Context, id uuid.UUID, change models.Change) (*models.Certificate, []uuid.UUID, error)
 }
