@@ -14,3 +14,10 @@ func TestFakeContract(t *testing.T) {
 	f := &FakeStore{User: &models.UserView{ID: user}, Link: ac.RestoreMembership(ac.MembershipRecord{ID: id, Scope: ac.OrgScope(org), Actor: ac.Actor{ID: group, Kind: ac.ActorGroup}})}
 	RunStoreContract(t, f, org, group, id, user)
 }
+
+func TestFakeGroupMembershipContract(t *testing.T) {
+	f := &FakeStore{}
+	fx := NewGroupMembershipFixture()
+	fx.Seed(f)
+	RunGroupMembershipContract(t, f, fx)
+}

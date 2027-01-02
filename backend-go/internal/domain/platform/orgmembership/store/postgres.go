@@ -22,6 +22,8 @@ type Store interface {
 	ListApproverPolicies(context.Context, uuid.UUID, uuid.UUID) ([]string, error)
 	NeedsLegacyCleanup(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	DeleteGroupLink(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, time.Time) (*models.GroupLink, error)
+	ListGroupMemberships(context.Context, uuid.UUID, models.GroupMembershipFilter) ([]models.GroupMembership, int, error)
+	FindGroupMembership(context.Context, uuid.UUID, uuid.UUID) (*models.GroupMembership, error)
 }
 
 type postgres struct{ conn pgtx.Conn }

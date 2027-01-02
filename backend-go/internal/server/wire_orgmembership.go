@@ -25,7 +25,7 @@ func init() {
 			svc := service.New(ctx, w.Logger, &service.Deps{Store: store.NewPostgres(conn), Groups: access.NewGroupsPostgres(conn),
 				Tx: pgtx.NewRunner(w.Infra.DB, store.NewPostgres), Permissions: orgMembershipPermissions{w}})
 			Provide(w, orgMembershipServiceName, svc)
-			h = handler.New(svc, w.Services.Platform.AuditLog)
+			h = handler.New(svc, svc, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) { w.Router.Route("/api/v1/organizations", h.Register) },

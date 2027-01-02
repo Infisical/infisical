@@ -2,6 +2,8 @@ package orgmembershiptest
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +19,8 @@ type FakeStore struct {
 	Link     *ac.Membership
 	Policies []string
 	Cleanup  bool
+	// GroupMemberships holds each org's group memberships, roles included.
+	GroupMemberships map[uuid.UUID][]models.GroupMembership
 }
 
 func (f *FakeStore) Snapshot() func() {
@@ -65,4 +69,46 @@ func (f *FakeStore) DeleteGroupLink(_ context.Context, org, group, id uuid.UUID,
 	}
 	f.Link = nil
 	return &models.GroupLink{ID: id, GroupID: group, OrgID: org, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+}
+
+// ListGroupMemberships pages GroupMemberships by name; it applies the search, roles and paging but not the other orders.
+func (f *FakeStore) ListGroupMemberships(_ context.Context, org uuid.UUID, filter models.GroupMembershipFilter) ([]models.GroupMembership, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var matched []models.GroupMembership
+	for _, m := range f.GroupMemberships[org] {
+		if filter.Search != "" && !strings.Contains(strings.ToLower(m.Group.Name), strings.ToLower(filter.Search)) {
+			continue
+		}
+		if len(filter.Roles) > 0 && !slices.ContainsFunc(m.Roles, func(r models.GroupRole) bool {
+			return slices.Contains(filter.Roles, r.Role) || (r.CustomRoleSlug != nil && slices.Contains(filter.Roles, *r.CustomRoleSlug))
+		}) {
+			continue
+		}
+		matched = append(matched, m)
+	}
+	slices.SortStableFunc(matched, func(a, b models.GroupMembership) int {
+		return strings.Compare(strings.ToLower(a.Group.Name), strings.ToLower(b.Group.Name))
+	})
+	if filter.Descending {
+		slices.Reverse(matched)
+	}
+	total := len(matched)
+	matched = matched[min(filter.Offset, total):]
+	if filter.Limit > 0 {
+		matched = matched[:min(filter.Limit, len(matched))]
+	}
+	return append([]models.GroupMembership{}, matched...), total, nil
+}
+
+func (f *FakeStore) FindGroupMembership(_ context.Context, org, group uuid.UUID) (*models.GroupMembership, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, m := range f.GroupMemberships[org] {
+		if m.Group.ID == group {
+			out := m
+			return &out, nil
+		}
+	}
+	return nil, nil
 }

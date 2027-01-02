@@ -22,11 +22,14 @@ type Audit interface {
 }
 
 type Handler struct {
-	groups Groups
-	audit  Audit
+	groups      Groups
+	memberships GroupMemberships
+	audit       Audit
 }
 
-func New(groups Groups, audits Audit) *Handler { return &Handler{groups: groups, audit: audits} }
+func New(groups Groups, memberships GroupMemberships, audits Audit) *Handler {
+	return &Handler{groups: groups, memberships: memberships, audit: audits}
+}
 
 type unlinkReq struct {
 	GroupID string `path:"groupId" validate:"uuid"`
@@ -43,6 +46,7 @@ type unlinkRes struct {
 }
 
 func (h *Handler) Register(r *route.Router) {
+	h.registerGroupMembershipReads(r)
 	route.Register(r, route.Route[unlinkReq, unlinkRes]{Method: http.MethodDelete, Path: "/memberships/groups/{groupId}",
 		OperationID: "deleteOrganizationGroupMembership", Tags: []string{"Groups"}, RateLimit: route.WriteLimit,
 		Description: "Unlink a group from the current organization. Only applicable in sub-organizations where the group is linked; cannot be used in the organization that owns the group.",
