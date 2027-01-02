@@ -14,6 +14,8 @@ import (
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
+	notificationsmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
+	notificationsservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	rotationhandler "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/handler"
@@ -21,6 +23,7 @@ import (
 	rotationservice "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/service"
 	rotationstore "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/store"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/limits"
@@ -36,6 +39,7 @@ const secretRotationServiceName = "secretsmanager/secretrotation"
 
 func init() {
 	var handler *rotationhandler.Handler
+	var rotationService *rotationservice.Service
 	RegisterDomain(Domain{
 		Name: secretRotationServiceName,
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -56,15 +60,23 @@ func init() {
 				Locks:       rotationLocks{w},
 				Queue:       rotationQueue{queue: w.Infra.Queue, developmentMode: w.Infra.Config.IsRotationDevelopmentMode},
 				Audit:       w.Services.Platform.AuditLog,
+				Notifier:    rotationNotifier{w},
 				Clock: rotationmodels.Clock{
 					Now: nil, DevelopmentMode: w.Infra.Config.IsRotationDevelopmentMode, TestMode: w.Infra.Config.IsTestMode,
 				},
 			})
+			rotationService = svc
 			Provide(w, secretRotationServiceName, svc)
+			if w.Infra.Queue != nil {
+				if err := startRotationWorkers(w.Infra.Queue, svc); err != nil {
+					return err
+				}
+			}
 			handler = rotationhandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {
+			registerRotationCron(w, rotationService)
 			w.Router.Route("/api/v2/secret-rotations", handler.Register)
 		},
 	})
@@ -155,16 +167,18 @@ func (f rotationFolders) FindByPath(ctx context.Context, projectID, environment,
 
 type rotationAlerts struct{ w *Wiring }
 
-func (a rotationAlerts) DeleteForRotations(ctx context.Context, tx *pgtx.Tx, rotationIDs []uuid.UUID) error {
-	ids := make([]string, len(rotationIDs))
-	for i, id := range rotationIDs {
-		ids[i] = id.String()
-	}
+func (a rotationAlerts) DeleteForResourceIDs(ctx context.Context, tx *pgtx.Tx, resourceIDs []string) error {
 	_, err := Resolve[*alertservice.Service](a.w, AlertingServiceName).DeleteForResources(ctx, tx, alertstore.Selector{
-		ResourceType: "secret.rotation", ResourceIDs: ids,
+		ResourceType: rotationAlertResourceType, ResourceIDs: resourceIDs,
 	})
 	return err
 }
+
+func (a rotationAlerts) ListRotationResourceIDs(ctx context.Context, after *string, limit int) ([]string, error) {
+	return Resolve[*alertservice.Service](a.w, AlertingServiceName).ListResourceIDs(ctx, rotationAlertResourceType, after, limit)
+}
+
+const rotationAlertResourceType = "secret.rotation"
 
 // TODO(port): secrets-crud — write rotation secrets through the secrets service (fnSecretBulkInsert,
 // fnSecretBulkUpdate, fnSecretBulkDelete: blind indexes, versions, folder commits, the secret sync queue).
@@ -316,4 +330,100 @@ func (q rotationQueue) EnqueueFailureNotification(ctx context.Context, rotation 
 			Attempts: 5,
 			Backoff:  &queue.Backoff{Type: queue.BackoffExponential, Delay: time.Second},
 		})
+}
+
+func startRotationWorkers(q *queue.Service, svc *rotationservice.Service) error {
+	err := q.StartWorker(queue.QueueSecretRotationV2RotateSecrets, func(ctx context.Context, job *queue.Job) error {
+		var payload rotationservice.RotationJob
+		if err := json.Unmarshal(job.Payload, &payload); err != nil {
+			return err
+		}
+		return svc.RunRotationJob(ctx, payload, rotationservice.JobAttempt{
+			JobID: job.ID, Number: job.AttemptsMade + 1, MaxAttempts: job.MaxAttempts,
+		})
+	}, queue.WorkerOptions{})
+	if err != nil {
+		return err
+	}
+	return q.StartWorker(queue.QueueSecretRotationV2, func(ctx context.Context, job *queue.Job) error {
+		switch job.Name {
+		case queue.JobSecretRotationV2QueueRotations:
+			return svc.QueueDueRotations(ctx)
+		case queue.JobSecretRotationV2SendNotification:
+			var payload struct {
+				SecretRotation rotationservice.FailedRotation `json:"secretRotation"`
+			}
+			if err := json.Unmarshal(job.Payload, &payload); err != nil {
+				return err
+			}
+			return svc.NotifyFailure(ctx, payload.SecretRotation)
+		}
+		return nil
+	}, queue.WorkerOptions{})
+}
+
+func registerRotationCron(w *Wiring, svc *rotationservice.Service) {
+	pattern := "0 0 * * *"
+	if w.Infra.Config.IsRotationDevelopmentMode {
+		pattern = "* * * * *"
+	}
+	job := cron.Job{
+		Name: cron.JobSecretRotationV2QueueRotations, Pattern: pattern, RunHashTTL: 72 * time.Hour,
+		Handler: func(ctx context.Context) error {
+			err := w.Infra.Queue.Enqueue(ctx, queue.QueueSecretRotationV2, queue.JobSecretRotationV2QueueRotations, nil,
+				queue.JobOptions{JobID: cron.JobSecretRotationV2QueueRotations})
+			if err != nil {
+				return err
+			}
+			if err := svc.ReapOrphanedAlerts(ctx); err != nil {
+				w.Logger.ErrorContext(ctx, "failed to reap orphaned secret rotation alerts", "error", err)
+			}
+			return nil
+		},
+	}
+	if err := Resolve[*cron.Manager](w, ProvidedCron).Register(job); err != nil {
+		panic("server: registering cron " + job.Name + ": " + err.Error())
+	}
+}
+
+// TODO(port): memberships-groups — read the project admins through the memberships service.
+type rotationNotifier struct{ w *Wiring }
+
+func (n rotationNotifier) ProjectAdmins(ctx context.Context, projectID string) (*rotationservice.ProjectAdmins, error) {
+	admins := &rotationservice.ProjectAdmins{}
+	err := n.w.Infra.DB.Replica().QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = @projectId`,
+		pgx.NamedArgs{"projectId": projectID}).Scan(&admins.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // a deleted project has nobody to notify
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project").WithErrf("rotationNotifier.ProjectAdmins(%s): %w", projectID, err)
+	}
+	rows, err := n.w.Infra.DB.Replica().Query(ctx, `
+		SELECT DISTINCT u.id
+		FROM memberships m
+		JOIN users u ON u.id = m."actorUserId"
+		JOIN membership_roles mr ON mr."membershipId" = m.id
+		WHERE m."scopeProjectId" = @projectId AND m.scope = 'project' AND mr.role = 'admin' AND u."isGhost" = false`,
+		pgx.NamedArgs{"projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project admins").WithErrf("rotationNotifier.ProjectAdmins(%s): %w", projectID, err)
+	}
+	admins.UserIDs, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project admins").WithErrf("rotationNotifier.ProjectAdmins(%s): %w", projectID, err)
+	}
+	return admins, nil
+}
+
+func (n rotationNotifier) NotifyRotationFailed(ctx context.Context, notifications []rotationservice.FailureNotification) error {
+	inputs := make([]notificationsservice.CreateInput, 0, len(notifications))
+	for _, notification := range notifications {
+		inputs = append(inputs, notificationsservice.CreateInput{
+			UserID: notification.UserID.String(), OrgID: notification.OrgID.String(),
+			Type:  notificationsmodels.TypeSecretRotationFailed,
+			Title: notification.Title, Body: notification.Body, Link: notification.Link,
+		})
+	}
+	return Resolve[*notificationsservice.Service](n.w, InAppNotificationsService).CreateUserNotifications(ctx, inputs)
 }

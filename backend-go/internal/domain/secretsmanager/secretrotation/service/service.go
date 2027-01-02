@@ -48,7 +48,8 @@ type Folders interface {
 
 // Alerts removes the alerts configured on deleted rotations.
 type Alerts interface {
-	DeleteForRotations(ctx context.Context, tx *pgtx.Tx, rotationIDs []uuid.UUID) error
+	DeleteForResourceIDs(ctx context.Context, tx *pgtx.Tx, resourceIDs []string) error
+	ListRotationResourceIDs(ctx context.Context, after *string, limit int) ([]string, error)
 }
 
 // Secrets writes the secrets a rotation maps. A nil tx reads outside a transaction.
@@ -123,6 +124,7 @@ type Deps struct {
 	Locks       Locks
 	Queue       Queue
 	Audit       AuditRecorder
+	Notifier    Notifier
 	Clock       models.Clock
 }
 
@@ -343,7 +345,7 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, in DeleteInp
 				return err
 			}
 		}
-		if err := s.deps.Alerts.DeleteForRotations(ctx, tx, []uuid.UUID{r.ID()}); err != nil {
+		if err := s.deps.Alerts.DeleteForResourceIDs(ctx, tx, []string{r.ID().String()}); err != nil {
 			return err
 		}
 		return rotations.Delete(ctx, r.ID())

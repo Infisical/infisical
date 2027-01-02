@@ -292,3 +292,22 @@ func (s *postgres) LockFolder(ctx context.Context, folderID uuid.UUID) error {
 	}
 	return nil
 }
+
+func (s *postgres) ExistingIDs(ctx context.Context, ids []uuid.UUID) (map[string]bool, error) {
+	existing := map[string]bool{}
+	if len(ids) == 0 {
+		return existing, nil
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT id FROM secret_rotations_v2 WHERE id = ANY(@ids)`, pgx.NamedArgs{"ids": ids})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secret rotations").WithErrf("secretrotation.ExistingIDs: %w", err)
+	}
+	ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secret rotations").WithErrf("secretrotation.ExistingIDs: %w", err)
+	}
+	for _, id := range ids {
+		existing[id.String()] = true
+	}
+	return existing, nil
+}

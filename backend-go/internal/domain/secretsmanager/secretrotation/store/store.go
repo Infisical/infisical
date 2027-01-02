@@ -37,5 +37,7 @@ type Store interface {
 	// MappedSecretIDs lists the secrets the rotation writes.
 	// LockFolder takes the transaction-scoped lock that serializes rotation creation in a folder.
 	LockFolder(ctx context.Context, folderID uuid.UUID) error
+	// ExistingIDs returns the lower-case IDs among ids that still have a rotation.
+	ExistingIDs(ctx context.Context, ids []uuid.UUID) (map[string]bool, error)
 	MappedSecretIDs(ctx context.Context, rotationID uuid.UUID) ([]uuid.UUID, error)
 }

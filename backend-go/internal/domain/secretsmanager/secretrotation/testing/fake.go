@@ -171,3 +171,15 @@ func (f *FakeStore) nameTaken(rec models.Record) bool {
 
 // LockFolder is a no-op: the fake runs one transaction at a time.
 func (f *FakeStore) LockFolder(context.Context, uuid.UUID) error { return nil }
+
+func (f *FakeStore) ExistingIDs(_ context.Context, ids []uuid.UUID) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	existing := map[string]bool{}
+	for _, id := range ids {
+		if _, ok := f.rotations[id]; ok {
+			existing[id.String()] = true
+		}
+	}
+	return existing, nil
+}
