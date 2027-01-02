@@ -1309,6 +1309,13 @@ domain, after its transaction commits, and never reads the plan, the project's r
 actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
 through the same recorder. Read `src/domains/platform/audit-log-core/AGENTS.md` before changing either.
 
+Before adding an audit event to a GET route (or a POST route that only reads), run `npm run lint:audited-polling` in
+`frontend/`: it fails when a page already polls that route, since every poll would record the event. It follows the
+handler into its services, but not into queue jobs or Fastify hooks, and it ignores an event recorded only in a
+`catch`. Give the page a small state route without an audit event to poll, and serve the read it then refetches from
+the same database node as the state route (the primary), or a lagging replica returns old data and nothing refetches
+again.
+
 An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
 already listed in `domains/certificates/cert-manager/ee/models/certificate-log-filter.ts` (`certId`, `certificateId`, `serialNumber`,
 `commonName`, `certificateRequestId`, ...), or adds the new key there. The audit log `certificate` filter matches only
