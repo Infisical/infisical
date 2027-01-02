@@ -13,6 +13,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
 )
 
 type Action string
@@ -44,6 +45,7 @@ type ProjectPermission interface {
 type Permission interface {
 	Project(ctx context.Context, actor *auth.Identity, projectID string) (ProjectPermission, error)
 	AllowedOnApplication(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action Action) (bool, error)
+	CertificateRead(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID) (CertificateRead, error)
 }
 
 // Stores are the stores a write use case uses inside its transaction.
@@ -56,6 +58,9 @@ type Deps struct {
 	Tx         pgtx.Runner[Stores]
 	Permission Permission
 	Alerts     Alerts
+	Audit      Audit
+	Queue      queue.Producer
+	FilterLock FilterLock
 }
 
 type Service struct {

@@ -36,6 +36,10 @@ func (perms) Project(context.Context, *auth.Identity, string) (service.ProjectPe
 	return readOnly{}, nil
 }
 
+func (perms) CertificateRead(context.Context, *auth.Identity, string, uuid.UUID) (service.CertificateRead, error) {
+	return service.CertificateRead{Unrestricted: true}, nil
+}
+
 func (perms) AllowedOnApplication(context.Context, *auth.Identity, string, uuid.UUID, service.Action) (bool, error) {
 	return false, nil
 }

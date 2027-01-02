@@ -113,3 +113,37 @@ type Application struct {
 	ProjectID string
 	Name      string
 }
+
+// UnlinkedAtDestination returns the certificates being unlinked whose destination targets no remaining
+// link also holds, so removing them at the destination removes only them.
+func UnlinkedAtDestination(links []CertificateLink, unlinking map[uuid.UUID]bool) []uuid.UUID {
+	if len(unlinking) == 0 {
+		return nil
+	}
+	stillHeld := map[string]bool{}
+	for _, l := range links {
+		if l.CertificateID != nil && !unlinking[*l.CertificateID] {
+			for _, target := range l.DestinationTargets() {
+				stillHeld[target] = true
+			}
+		}
+	}
+	var out []uuid.UUID
+	for _, l := range links {
+		if l.CertificateID == nil || !unlinking[*l.CertificateID] {
+			continue
+		}
+		targets := l.DestinationTargets()
+		if len(targets) == 0 {
+			continue
+		}
+		exclusive := true
+		for _, target := range targets {
+			exclusive = exclusive && !stillHeld[target]
+		}
+		if exclusive {
+			out = append(out, *l.CertificateID)
+		}
+	}
+	return out
+}

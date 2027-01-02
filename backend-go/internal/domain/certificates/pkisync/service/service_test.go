@@ -32,6 +32,11 @@ type perms struct {
 	rules      namedRules
 	calls      int
 	appAllowed bool
+	certRead   service.CertificateRead
+}
+
+func (p *perms) CertificateRead(context.Context, *auth.Identity, string, uuid.UUID) (service.CertificateRead, error) {
+	return p.certRead, nil
 }
 
 func (p *perms) Project(context.Context, *auth.Identity, string) (service.ProjectPermission, error) {

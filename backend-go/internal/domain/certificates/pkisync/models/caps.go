@@ -219,3 +219,18 @@ func plural(n int) string {
 	}
 	return "s"
 }
+
+// CertificateOrderFilter returns the sync's filters when its certificate order list is the only filter, so
+// certificates can be attached one at a time; otherwise reason says why not.
+func (s *Sync) CertificateOrderFilter() (filters Filters, reason string) {
+	switch {
+	case s.ApplicationID == nil:
+		return Filters{}, "This PKI sync is not attached to an Application, so its certificates cannot be changed. Create a sync inside an Application to select certificates by filter."
+	case s.Filters == nil:
+		return Filters{}, "This PKI sync has no filters, so certificates cannot be attached one at a time. Set its filters instead."
+	case !s.Filters.OnlyCertificateOrders():
+		return Filters{}, "This PKI sync selects certificates by another filter, so they cannot be attached one at a time. Edit its filters instead."
+	default:
+		return *s.Filters, ""
+	}
+}

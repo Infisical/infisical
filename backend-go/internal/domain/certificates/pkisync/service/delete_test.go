@@ -45,6 +45,10 @@ func (p deletePerms) Project(context.Context, *auth.Identity, string) (service.P
 	return deleteRules(p), nil
 }
 
+func (p deletePerms) CertificateRead(context.Context, *auth.Identity, string, uuid.UUID) (service.CertificateRead, error) {
+	return service.CertificateRead{Unrestricted: true}, nil
+}
+
 func (p deletePerms) AllowedOnApplication(context.Context, *auth.Identity, string, uuid.UUID, service.Action) (bool, error) {
 	return p.allowed, nil
 }
