@@ -29,6 +29,8 @@ type Server struct {
 
 	trustedProxies []netip.Prefix
 	writeError     func(http.ResponseWriter, *http.Request, error)
+	// forwardWrites is set on a secondary instance.
+	forwardWrites func(http.Handler) http.Handler
 }
 
 // NewServer creates a new HTTP server with chi routing.
@@ -36,6 +38,15 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 	trustedProxies, err := middlewares.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")) // TODO(port): config
 	if err != nil {
 		return nil, err
+	}
+
+	writeError := httpx.NewErrorWriter(logger).Write
+	var forwardWrites func(http.Handler) http.Handler
+	if cfg.InfisicalPrimaryInstanceURL != "" {
+		if forwardWrites, err = middlewares.ForwardWritesToPrimary(logger, cfg.InfisicalPrimaryInstanceURL, writeError); err != nil {
+			return nil, err
+		}
+		logger.Info("Infisical primary instance is configured: " + cfg.InfisicalPrimaryInstanceURL)
 	}
 
 	router := chi.NewRouter()
@@ -56,7 +67,8 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 		router:   router,
 
 		trustedProxies: trustedProxies,
-		writeError:     httpx.NewErrorWriter(logger).Write,
+		writeError:     writeError,
+		forwardWrites:  forwardWrites,
 	}, nil
 }
 
@@ -67,6 +79,9 @@ func (s *Server) Listen(ctx context.Context, addr string, wg *sync.WaitGroup, er
 	// Applied innermost first; a request passes through them bottom to top. The
 	// order follows the hook registration order of backend/src/server/app.ts.
 	handler = chimw.StripSlashes(handler)
+	if s.forwardWrites != nil {
+		handler = s.forwardWrites(handler)
+	}
 	handler = middlewares.Timeout(100 * time.Second)(handler)
 	handler = middlewares.RequestMemoizer(handler)
 	if s.config.MaintenanceMode {
