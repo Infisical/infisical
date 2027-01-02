@@ -47,6 +47,7 @@ func init() {
 				dsmodels.ProviderSSH:         dsproviders.SSH{},
 				dsmodels.ProviderSQLDatabase: dsproviders.SQLDatabase{Dial: dial},
 				dsmodels.ProviderRedis:       dsproviders.Redis{Dial: dial},
+				dsmodels.ProviderMongoDB:     dsproviders.MongoDB{Dial: dial},
 			})
 			svc = dsservice.New(ctx, w.Logger, &dsservice.Deps{
 				Store: dsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),

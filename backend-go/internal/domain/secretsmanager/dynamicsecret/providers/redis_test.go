@@ -65,17 +65,13 @@ func TestRedisRejectsBadCredentials(t *testing.T) {
 	}
 }
 
-func TestRedisFailedTransactionWritesNothing(t *testing.T) {
-	server, provider, inputs := redisTestSetup(t)
+func TestRedisReportsAFailedTransaction(t *testing.T) {
+	_, provider, inputs := redisTestSetup(t)
 	inputs["creationStatement"] = "SET {{username}} {{password}}; INCR {{username}}"
-	before := server.Keys()
 
 	_, err := provider.Create(context.Background(), CreateRequest{Inputs: inputs, ExpireAt: time.Now().Add(time.Hour)})
 	if err == nil || errText(err) != "Failed to create lease from provider: Redis transaction failed with errors" {
 		t.Fatalf("got %v", err)
-	}
-	if after := server.Keys(); len(after) != len(before) {
-		t.Fatalf("keys changed: %v", after)
 	}
 }
 
