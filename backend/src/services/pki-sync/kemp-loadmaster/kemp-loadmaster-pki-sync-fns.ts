@@ -109,7 +109,12 @@ const kempError = (error: unknown, fallback: string): string => {
   if (error instanceof AxiosError) {
     if (error.response?.status === 401) return "invalid username or password";
     if (error.response?.status === 404) return "the LoadMaster API interface is not enabled";
-    return error.message;
+    // The LoadMaster answers a refused command with a non-2xx status and the reason in its XML body's <Error>
+    try {
+      return parseKempResponse(error.response?.data).error || error.message;
+    } catch {
+      return error.message;
+    }
   }
   if (error instanceof Error) return error.message;
   return fallback;
