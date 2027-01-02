@@ -1,4 +1,4 @@
-// Package metrics records the backend's OpenTelemetry metrics on the "Infisical" meter.
+// Package metrics records the backend's OpenTelemetry metrics on the "InfisicalCore" meter.
 //
 // Instruments come from the global meter provider, so they record nothing until the process
 // installs one.
@@ -11,10 +11,11 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/infisical/api/internal/domain/platform/telemetry/otelsetup"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 )
 
-const meterName = "Infisical"
+const meterName = otelsetup.CoreMeterName
 
 // ProductAnalytics reports the limits of the aggregated product analytics buffer, labelled by
 // event type only.
