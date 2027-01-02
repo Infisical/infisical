@@ -141,6 +141,18 @@ func (s *postgres) FindCommit(ctx context.Context, id uuid.UUID) (*models.Commit
 	return s.findCommit(ctx, "FindCommit", `fc.id = @id`, pgx.NamedArgs{"id": id})
 }
 
+const inActiveProjectEnv = ` AND EXISTS (SELECT 1 FROM project_environments e
+	WHERE e.id = fc."envId" AND e."deleteAfter" IS NULL AND e."projectId" = @projectId)`
+
+func (s *postgres) FindProjectCommit(ctx context.Context, id uuid.UUID, projectID string) (*models.Commit, error) {
+	return s.findCommit(ctx, "FindProjectCommit", `fc.id = @id`+inActiveProjectEnv, pgx.NamedArgs{"id": id, "projectId": projectID})
+}
+
+func (s *postgres) LatestProjectCommit(ctx context.Context, folderID uuid.UUID, projectID string) (*models.Commit, error) {
+	return s.findCommit(ctx, "LatestProjectCommit", `fc."folderId" = @id`+inActiveProjectEnv+` ORDER BY fc."commitId" DESC LIMIT 1`,
+		pgx.NamedArgs{"id": folderID, "projectId": projectID})
+}
+
 func (s *postgres) LatestCommit(ctx context.Context, folderID uuid.UUID) (*models.Commit, error) {
 	return s.findCommit(ctx, "LatestCommit", `fc."folderId" = @id ORDER BY fc."commitId" DESC LIMIT 1`, pgx.NamedArgs{"id": folderID})
 }

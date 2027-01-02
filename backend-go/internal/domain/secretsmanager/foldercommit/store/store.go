@@ -72,6 +72,10 @@ type Store interface {
 	InsertCommit(ctx context.Context, commit NewCommit) (*models.Commit, error)
 	InsertChanges(ctx context.Context, commitID uuid.UUID, changes []models.Change) error
 	FindCommit(ctx context.Context, id uuid.UUID) (*models.Commit, error)
+	// FindProjectCommit finds the commit only when its environment belongs to the project and is not pending deletion.
+	FindProjectCommit(ctx context.Context, id uuid.UUID, projectID string) (*models.Commit, error)
+	// LatestProjectCommit is LatestCommit restricted the same way.
+	LatestProjectCommit(ctx context.Context, folderID uuid.UUID, projectID string) (*models.Commit, error)
 	LatestCommit(ctx context.Context, folderID uuid.UUID) (*models.Commit, error)
 	LatestEnvCommit(ctx context.Context, envID uuid.UUID) (*models.Commit, error)
 	// LatestCommitsOf returns the newest commit of each folder that has one.

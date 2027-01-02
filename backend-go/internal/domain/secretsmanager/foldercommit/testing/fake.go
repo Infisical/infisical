@@ -216,6 +216,27 @@ func (f *FakeStore) FindCommit(_ context.Context, id uuid.UUID) (*models.Commit,
 	return f.findCommit(func(c models.Commit) bool { return c.ID == id }), nil
 }
 
+func (f *FakeStore) inProject(c models.Commit, projectID string) bool {
+	for _, folder := range f.folders {
+		if folder.EnvID == c.EnvID {
+			return folder.ProjectID == projectID
+		}
+	}
+	return false
+}
+
+func (f *FakeStore) FindProjectCommit(_ context.Context, id uuid.UUID, projectID string) (*models.Commit, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.findCommit(func(c models.Commit) bool { return c.ID == id && f.inProject(c, projectID) }), nil
+}
+
+func (f *FakeStore) LatestProjectCommit(_ context.Context, folderID uuid.UUID, projectID string) (*models.Commit, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.findCommit(func(c models.Commit) bool { return c.FolderID == folderID && f.inProject(c, projectID) }), nil
+}
+
 func (f *FakeStore) LatestCommit(_ context.Context, folderID uuid.UUID) (*models.Commit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

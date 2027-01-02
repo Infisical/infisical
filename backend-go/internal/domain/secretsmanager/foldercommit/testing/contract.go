@@ -107,6 +107,16 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			ID: replay[0][0].Resource.ID, VersionID: secretV1, Name: "A", Version: 1}}, replay[0][0])
 		require.Equal(t, models.Resource{Kind: models.ResourceFolder, ID: child, VersionID: childV1, Name: "api", Version: 1}, replay[1][0].Resource)
 
+		scoped, err := s.FindProjectCommit(ctx, first.ID, env.ProjectID)
+		require.NoError(t, err)
+		require.Equal(t, first.ID, scoped.ID)
+		other, err := s.FindProjectCommit(ctx, first.ID, uuid.NewString())
+		require.NoError(t, err)
+		require.Nil(t, other)
+		latestScoped, err := s.LatestProjectCommit(ctx, env.RootID, env.ProjectID)
+		require.NoError(t, err)
+		require.Equal(t, third.ID, latestScoped.ID)
+
 		missing, err := s.FindCommit(ctx, uuid.New())
 		require.NoError(t, err)
 		require.Nil(t, missing)
