@@ -166,7 +166,7 @@ export type TInfraRunWait = {
 const RUNNER_WAIT: TInfraRunWait = {
   status: "Waiting for an available runner",
   title: "This run is waiting for an available runner",
-  description: "It starts once the project's gateway is online and has room for another run."
+  description: "It starts once a runner is free."
 };
 
 // What a run that is not executing waits for, or null when it is not waiting. Pull request plans ignore the lock.
@@ -179,8 +179,7 @@ export const getInfraRunWait = (
     return {
       status: "Waiting to apply",
       title: "This run is waiting to apply",
-      description:
-        "The apply starts once the project's gateway is online and has room for it, ahead of any waiting plans. The stack stays locked for this run until then."
+      description: "The apply starts once a runner is free."
     };
   }
   if (run.status !== InfraRunStatus.Pending) return null;
