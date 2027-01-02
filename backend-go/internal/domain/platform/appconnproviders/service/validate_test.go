@@ -36,5 +36,5 @@ func TestValidateCredentials(t *testing.T) {
 	_, err = lookups.ValidateCredentials(t.Context(), models.AppOpenAI, "api-key", fields)
 	require.ErrorContains(t, err, "invalid API key or insufficient permissions")
 	_, err = lookups.ValidateCredentials(t.Context(), models.AppLDAP, "simple-bind", nil)
-	require.ErrorContains(t, err, "Credential validation for LDAP requires a LDAP driver")
+	require.ErrorContains(t, err, "Required")
 }

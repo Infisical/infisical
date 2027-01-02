@@ -81,7 +81,7 @@ func TestValidateRedisCredentials(t *testing.T) {
 }
 
 func TestProtocolValidatorsRespectEgressPolicy(t *testing.T) {
-	for _, app := range []models.App{models.AppPostgres, models.AppRedis, models.AppSSH} {
+	for _, app := range []models.App{models.AppPostgres, models.AppMySql, models.AppMsSql, models.AppOracleDB, models.AppRedis, models.AppSSH} {
 		t.Run(string(app), func(t *testing.T) {
 			lookups := &Lookups{deps: &LookupsDeps{Dial: func(_ context.Context, network, addr string) (net.Conn, error) {
 				require.Equal(t, "tcp", network)

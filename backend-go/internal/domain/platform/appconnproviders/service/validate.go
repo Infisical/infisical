@@ -35,10 +35,14 @@ func (l *Lookups) ValidateCredentials(ctx context.Context, app models.App, metho
 		}
 	case models.AppOnePass, models.AppHCVault, models.AppHeroku, models.AppRailway, models.AppSupabase:
 		return l.validateHTTPCredentials(ctx, app, method, credentials)
-	case models.AppPostgres, models.AppRedis, models.AppSSH:
+	case models.AppPostgres, models.AppMySql, models.AppMsSql, models.AppOracleDB, models.AppRedis, models.AppSSH:
 		return l.validateProtocolCredentials(ctx, app, method, credentials)
+	case models.AppMongoDB:
+		return l.validateMongoCredentials(ctx, method, credentials)
+	case models.AppLDAP:
+		return l.validateLDAPCredentials(ctx, method, credentials)
 	default:
-		return nil, errutil.NotImplemented("Credential validation for %s requires a %s driver not available in this build", app.Name(), app.Name()).WithShownMessage()
+		return nil, errutil.BadRequest("%s is not supported in this version", app.Name())
 	}
 	if method != expected {
 		return nil, errutil.Invalid("Invalid discriminator value. Expected '"+expected+"'", "method")

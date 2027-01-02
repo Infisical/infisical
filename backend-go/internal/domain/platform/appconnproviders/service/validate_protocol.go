@@ -51,10 +51,13 @@ func (l *Lookups) validateProtocolCredentials(ctx context.Context, app models.Ap
 		if err != nil {
 			return nil, err
 		}
-		if app == models.AppPostgres {
+		switch app {
+		case models.AppPostgres:
 			err = l.validatePostgres(ctx, creds, tlsConfig, fields)
-		} else {
+		case models.AppRedis:
 			err = l.validateRedis(ctx, creds, tlsConfig)
+		default:
+			err = l.validateSQL(ctx, app, creds, tlsConfig, fields)
 		}
 	}
 	if err != nil {

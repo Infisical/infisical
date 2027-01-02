@@ -44,6 +44,7 @@ type LookupsDeps struct {
 	HTTP *http.Client
 	// Dial is the same policy's dialer, for providers that do not speak HTTP (LDAP).
 	Dial     func(ctx context.Context, network, address string) (net.Conn, error)
+	Cache    Cache
 	Settings Settings
 }
 
