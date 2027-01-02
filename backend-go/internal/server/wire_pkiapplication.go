@@ -17,6 +17,7 @@ import (
 	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
+	approvalsstore "github.com/infisical/api/internal/domain/platform/approvals/store"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
@@ -52,6 +53,7 @@ func init() {
 				Limits:             pkiAppLimits{w},
 				Approvals:          pkiAppApprovals{w},
 				Alerts:             pkiAppAlerts{w},
+				Members:            pkiAppMemberDirectory{db: w.Infra.DB},
 			})
 			Provide(w, PkiApplicationServiceName, svc)
 			resolver := certManagerProjects{db: w.Infra.DB}
@@ -192,6 +194,91 @@ type pkiAppApprovals struct{ w *Wiring }
 
 func (a pkiAppApprovals) PurgeApplication(ctx context.Context, tx *pgtx.Tx, applicationID uuid.UUID) error {
 	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").PurgeScope(ctx, tx, nil, "pki-application", applicationID.String())
+}
+
+func (a pkiAppApprovals) RemoveApplicationApprover(ctx context.Context, tx *pgtx.Tx, projectID string, applicationID uuid.UUID, userID, groupID *uuid.UUID) error {
+	scopeType, scopeID := "pki-application", applicationID.String()
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").RemoveApprover(ctx, tx, approvalsstore.ApproverSubjectFilter{
+		ProjectID: projectID, ScopeType: &scopeType, ScopeID: &scopeID, UserID: uuidString(userID), GroupID: uuidString(groupID),
+	})
+}
+
+func uuidString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	s := id.String()
+	return &s
+}
+
+// pkiAppMemberDirectory reads the users, machine identities and groups application members are.
+// TODO(port): user-accounts, machine-identities-core, memberships-groups.
+type pkiAppMemberDirectory struct{ db pg.DB }
+
+func (d pkiAppMemberDirectory) Details(ctx context.Context, kind pkiappmodels.MemberKind, ids []uuid.UUID) (map[uuid.UUID]pkiappmodels.MemberDetails, error) {
+	found := map[uuid.UUID]pkiappmodels.MemberDetails{}
+	var query string
+	switch kind {
+	case pkiappmodels.MemberUser:
+		query = `SELECT id, "firstName", "lastName", email, username FROM users WHERE id = ANY($1)`
+	case pkiappmodels.MemberIdentity:
+		query = `SELECT id, name, "authMethod" FROM identities WHERE id = ANY($1)`
+	case pkiappmodels.MemberGroup:
+		query = `SELECT id, name, slug FROM groups WHERE id = ANY($1)`
+	}
+	rows, err := d.db.Replica().Query(ctx, query, ids)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find members").WithErrf("pkiAppMemberDirectory.Details(kind=%s): %w", kind, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var details pkiappmodels.MemberDetails
+		switch kind {
+		case pkiappmodels.MemberUser:
+			var first, last, email *string
+			var username string
+			err = rows.Scan(&id, &first, &last, &email, &username)
+			details = pkiappmodels.UserDetails(first, last, email, username)
+		case pkiappmodels.MemberIdentity:
+			var name string
+			var authMethod *string
+			err = rows.Scan(&id, &name, &authMethod)
+			details = pkiappmodels.MemberDetails{Kind: kind, Name: &name, AuthMethod: authMethod}
+		case pkiappmodels.MemberGroup:
+			var name, slug string
+			err = rows.Scan(&id, &name, &slug)
+			details = pkiappmodels.MemberDetails{Kind: kind, Name: &name, Slug: slug}
+		}
+		if err != nil {
+			return nil, errutil.DatabaseErr("Failed to find members").WithErrf("pkiAppMemberDirectory.Details(kind=%s): %w", kind, err)
+		}
+		found[id] = details
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Failed to find members").WithErrf("pkiAppMemberDirectory.Details(kind=%s): %w", kind, err)
+	}
+	return found, nil
+}
+
+func (d pkiAppMemberDirectory) UserIDsByUsername(ctx context.Context, usernames []string) (map[string]uuid.UUID, error) {
+	rows, err := d.db.Replica().Query(ctx, `SELECT username, id FROM users WHERE username = ANY($1)`, usernames)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find users").WithErrf("pkiAppMemberDirectory.UserIDsByUsername: %w", err)
+	}
+	type user struct {
+		Username string    `db:"username"`
+		ID       uuid.UUID `db:"id"`
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByName[user])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find users").WithErrf("pkiAppMemberDirectory.UserIDsByUsername: %w", err)
+	}
+	found := make(map[string]uuid.UUID, len(users))
+	for _, u := range users {
+		found[u.Username] = u.ID
+	}
+	return found, nil
 }
 
 type pkiAppAlerts struct{ w *Wiring }

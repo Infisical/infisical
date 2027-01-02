@@ -62,7 +62,19 @@ func (f fakeLimits) ResourceLimits(context.Context, uuid.UUID) (license.Resource
 	return f.limits, nil
 }
 
-type fakeApprovals struct{ purged []uuid.UUID }
+type fakeApprovals struct {
+	purged           []uuid.UUID
+	removedApprovers []uuid.UUID
+}
+
+func (f *fakeApprovals) RemoveApplicationApprover(_ context.Context, _ *pgtx.Tx, _ string, _ uuid.UUID, userID, groupID *uuid.UUID) error {
+	for _, id := range []*uuid.UUID{userID, groupID} {
+		if id != nil {
+			f.removedApprovers = append(f.removedApprovers, *id)
+		}
+	}
+	return nil
+}
 
 func (f *fakeApprovals) PurgeApplication(_ context.Context, _ *pgtx.Tx, id uuid.UUID) error {
 	f.purged = append(f.purged, id)
@@ -92,6 +104,7 @@ type env struct {
 	grants     *fakeGrants
 	approvals  *fakeApprovals
 	alerts     *fakeAlerts
+	directory  *fakeDirectory
 	actor      *auth.Identity
 }
 
@@ -112,20 +125,26 @@ func newEnv(t *testing.T) *env {
 		grants:     &fakeGrants{byApp: map[uuid.UUID]models.Grants{}},
 		approvals:  &fakeApprovals{},
 		alerts:     &fakeAlerts{store: fake},
+		directory:  &fakeDirectory{details: map[uuid.UUID]models.MemberDetails{}, usernames: map[string]uuid.UUID{}},
 		actor:      &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()},
 	}
 	fake.AddProject(project, e.actor.OrgID)
-	e.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
-		Store:              fake,
-		Tx:                 pgtx.NewInMemoryRunner(service.Stores{Applications: fake}, fake.Snapshot),
+	e.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), e.deps(fakeLimits{limits: license.NoResourceLimits()}))
+	return e
+}
+
+func (e *env) deps(limits service.Limits) *service.Deps {
+	return &service.Deps{
+		Store:              e.store,
+		Tx:                 pgtx.NewInMemoryRunner(service.Stores{Applications: e.store}, e.store.Snapshot),
 		ProjectPermissions: e.project,
 		ProjectMembership:  e.membership,
 		ApplicationGrants:  e.grants,
-		Limits:             fakeLimits{limits: license.NoResourceLimits()},
+		Limits:             limits,
 		Approvals:          e.approvals,
 		Alerts:             e.alerts,
-	})
-	return e
+		Members:            e.directory,
+	}
 }
 
 func (e *env) grantRole(id uuid.UUID, role string) {

@@ -19,18 +19,6 @@ type (
 	appReq struct {
 		ApplicationID uuid.UUID `path:"applicationId"`
 	}
-	appGroupReq struct {
-		ApplicationID uuid.UUID `path:"applicationId"`
-		GroupID       uuid.UUID `path:"groupId"`
-	}
-	appIdentityReq struct {
-		ApplicationID uuid.UUID `path:"applicationId"`
-		IdentityID    uuid.UUID `path:"identityId"`
-	}
-	appUserReq struct {
-		ApplicationID uuid.UUID `path:"applicationId"`
-		UserID        uuid.UUID `path:"userId"`
-	}
 	appProfileReq struct {
 		ApplicationID uuid.UUID `path:"applicationId"`
 		ProfileID     uuid.UUID `path:"profileId"`
@@ -74,26 +62,8 @@ func (h *Handler) registerPending(r *route.Router, mw []func(http.Handler) http.
 	get, post, put, patch, del := http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete
 
 	registerPending[appReq](r, mw,
-		pendingRoute{get, "/{applicationId}/groups", "listPkiApplicationGroupMembers", read, authAll()},
-		pendingRoute{get, "/{applicationId}/identities", "listPkiApplicationIdentityMembers", read, authAll()},
-		pendingRoute{get, "/{applicationId}/users", "listPkiApplicationUserMembers", read, authAll()},
-		pendingRoute{post, "/{applicationId}/users", "addPkiApplicationUserMembers", write, authNoOAuth()},
 		pendingRoute{get, "/{applicationId}/alerts", "listPkiApplicationAlerts", read, authAll()},
 		pendingRoute{post, "/{applicationId}/alerts", "createPkiApplicationAlert", write, authAll()},
-	)
-	registerPending[appGroupReq](r, mw,
-		pendingRoute{post, "/{applicationId}/groups/{groupId}", "addPkiApplicationGroupMember", write, authNoOAuth()},
-		pendingRoute{patch, "/{applicationId}/groups/{groupId}", "updatePkiApplicationGroupMemberRole", write, authNoOAuth()},
-		pendingRoute{del, "/{applicationId}/groups/{groupId}", "removePkiApplicationGroupMember", write, authNoOAuth()},
-	)
-	registerPending[appIdentityReq](r, mw,
-		pendingRoute{post, "/{applicationId}/identities/{identityId}", "addPkiApplicationIdentityMember", write, authNoOAuth()},
-		pendingRoute{patch, "/{applicationId}/identities/{identityId}", "updatePkiApplicationIdentityMemberRole", write, authNoOAuth()},
-		pendingRoute{del, "/{applicationId}/identities/{identityId}", "removePkiApplicationIdentityMember", write, authNoOAuth()},
-	)
-	registerPending[appUserReq](r, mw,
-		pendingRoute{patch, "/{applicationId}/users/{userId}", "updatePkiApplicationUserMemberRole", write, authNoOAuth()},
-		pendingRoute{del, "/{applicationId}/users/{userId}", "removePkiApplicationUserMember", write, authNoOAuth()},
 	)
 	registerPending[appAlertReq](r, mw,
 		pendingRoute{patch, "/{applicationId}/alerts/{alertId}", "updatePkiApplicationAlert", write, authAll()},

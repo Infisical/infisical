@@ -61,6 +61,17 @@ type Limits interface {
 // ApprovalScopes removes the approval policies and requests of a deleted application, in its transaction.
 type ApprovalScopes interface {
 	PurgeApplication(ctx context.Context, tx *pgtx.Tx, applicationID uuid.UUID) error
+	// RemoveApplicationApprover drops a user or group from the approver steps of the application's
+	// policies, in the caller's transaction.
+	RemoveApplicationApprover(ctx context.Context, tx *pgtx.Tx, projectID string, applicationID uuid.UUID, userID, groupID *uuid.UUID) error
+}
+
+// MemberDirectory reads the users, machine identities and groups members are.
+type MemberDirectory interface {
+	// Details returns what identifies each actor found among ids.
+	Details(ctx context.Context, kind models.MemberKind, ids []uuid.UUID) (map[uuid.UUID]models.MemberDetails, error)
+	// UserIDsByUsername returns the users with the usernames, keyed by username.
+	UserIDsByUsername(ctx context.Context, usernames []string) (map[string]uuid.UUID, error)
 }
 
 // Alerts deletes alerts in the caller's transaction.
@@ -83,6 +94,7 @@ type Deps struct {
 	Limits             Limits
 	Approvals          ApprovalScopes
 	Alerts             Alerts
+	Members            MemberDirectory
 }
 
 type Service struct {

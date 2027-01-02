@@ -71,6 +71,29 @@ type Store interface {
 	// directly or through a group.
 	MemberApplicationIDs(ctx context.Context, projectID string, kind ActorKind, actorID uuid.UUID) ([]uuid.UUID, error)
 
+	// ListMembers returns the application's direct memberships with their role, of one kind when kind
+	// is set, oldest first.
+	ListMembers(ctx context.Context, projectID string, applicationID uuid.UUID, kind *models.MemberKind) ([]models.Member, error)
+	// FindMember returns the actor's membership on the application.
+	FindMember(ctx context.Context, projectID string, applicationID uuid.UUID, kind models.MemberKind, actorID uuid.UUID) (*models.Member, error)
+	// CountActiveMembers counts the application's memberships holding a permanent or unexpired role.
+	CountActiveMembers(ctx context.Context, applicationID uuid.UUID) (int, error)
+	AddMember(ctx context.Context, m models.NewMember) (*models.Member, error)
+	// SetMemberRole replaces the membership's role with a built-in one and returns the member.
+	SetMemberRole(ctx context.Context, membershipID uuid.UUID, role string) (*models.Member, error)
+	// RemoveMember deletes the membership with its roles.
+	RemoveMember(ctx context.Context, membershipID uuid.UUID) error
+
+	// OrgPresence reads the actor's organization membership: a direct one decides, else for a user or
+	// identity an active group's.
+	OrgPresence(ctx context.Context, orgID uuid.UUID, kind models.MemberKind, actorID uuid.UUID) (models.OrgPresence, error)
+	// LockOrgAccess holds the organization access locks of the actors until the transaction ends, so a
+	// concurrent removal from the organization waits for the grant (lockActorsForOrgAccess).
+	LockOrgAccess(ctx context.Context, orgID uuid.UUID, actorIDs []uuid.UUID) error
+	// ProjectMembers returns which of the actors hold a project membership, directly or, for users and
+	// identities, through a group that does.
+	ProjectMembers(ctx context.Context, projectID string, kind models.MemberKind, actorIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+
 	// ApplicationSyncs returns the certificate syncs of the application with their profile filters.
 	ApplicationSyncs(ctx context.Context, applicationID uuid.UUID) ([]models.CertificateSync, error)
 	// ProjectSyncs returns the project's certificate syncs, of one application when applicationID is

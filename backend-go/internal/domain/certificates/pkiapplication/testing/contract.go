@@ -16,6 +16,12 @@ type Fixtures struct {
 	NewProject func(t *testing.T) (projectID string, orgID uuid.UUID)
 	NewProfile func(t *testing.T, projectID, slug string) uuid.UUID
 	NewUser    func(t *testing.T) uuid.UUID
+	NewGroup   func(t *testing.T, orgID uuid.UUID) uuid.UUID
+	// AddOrgMember and AddProjectMember give the actor a direct membership; AddGroupMember puts a
+	// user or identity in a group.
+	AddOrgMember     func(t *testing.T, orgID uuid.UUID, kind models.MemberKind, actorID uuid.UUID, active bool)
+	AddProjectMember func(t *testing.T, orgID uuid.UUID, projectID string, kind models.MemberKind, actorID uuid.UUID)
+	AddGroupMember   func(t *testing.T, groupID uuid.UUID, kind models.MemberKind, actorID uuid.UUID)
 }
 
 func newApp(t *testing.T, project, name string, description *string) *models.Application {
@@ -241,6 +247,79 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 		if n, _ := s.CountInOrgTree(ctx, org); n != 0 {
 			t.Fatalf("CountInOrgTree after delete: %d", n)
+		}
+	})
+
+	t.Run("application members", func(t *testing.T) {
+		project, org := fx.NewProject(t)
+		app, err := s.Create(ctx, newApp(t, project, "members", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, viaGroup, outsider := fx.NewUser(t), fx.NewUser(t), fx.NewUser(t)
+		group := fx.NewGroup(t, org)
+		fx.AddOrgMember(t, org, models.MemberUser, user, true)
+		fx.AddOrgMember(t, org, models.MemberUser, outsider, false)
+		fx.AddOrgMember(t, org, models.MemberGroup, group, true)
+		fx.AddGroupMember(t, group, models.MemberUser, viaGroup)
+		fx.AddProjectMember(t, org, project, models.MemberUser, user)
+		fx.AddProjectMember(t, org, project, models.MemberGroup, group)
+
+		presence := map[uuid.UUID]models.OrgPresence{user: models.InOrg, viaGroup: models.InOrg, outsider: models.DeactivatedInOrg, uuid.New(): models.NotInOrg}
+		for id, want := range presence {
+			if got, err := s.OrgPresence(ctx, org, models.MemberUser, id); err != nil || got != want {
+				t.Fatalf("OrgPresence(%s): %v %v, want %v", id, got, err, want)
+			}
+		}
+		if got, err := s.OrgPresence(ctx, org, models.MemberGroup, group); err != nil || got != models.InOrg {
+			t.Fatalf("OrgPresence(group): %v %v", got, err)
+		}
+		inProject, err := s.ProjectMembers(ctx, project, models.MemberUser, []uuid.UUID{user, viaGroup, outsider})
+		if err != nil || !inProject[user] || !inProject[viaGroup] || inProject[outsider] {
+			t.Fatalf("ProjectMembers: %v %v", inProject, err)
+		}
+		if err := s.LockOrgAccess(ctx, org, []uuid.UUID{user}); err != nil {
+			t.Fatal(err)
+		}
+
+		added, err := s.AddMember(ctx, models.NewMember{OrgID: org, ProjectID: project, ApplicationID: app.ID(), Kind: models.MemberUser, ActorID: user, Role: models.RoleOperator})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added.Role != models.RoleOperator || added.Kind != models.MemberUser || added.ActorID != user || added.ApplicationID != app.ID() {
+			t.Fatalf("AddMember: %+v", added)
+		}
+		if _, err := s.AddMember(ctx, models.NewMember{OrgID: org, ProjectID: project, ApplicationID: app.ID(), Kind: models.MemberGroup, ActorID: group, Role: models.RoleAuditor}); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.CountActiveMembers(ctx, app.ID()); err != nil || n != 2 {
+			t.Fatalf("CountActiveMembers: %d %v", n, err)
+		}
+		userKind := models.MemberUser
+		if members, err := s.ListMembers(ctx, project, app.ID(), &userKind); err != nil || len(members) != 1 || members[0].MembershipID != added.MembershipID {
+			t.Fatalf("ListMembers(user): %+v %v", members, err)
+		}
+		if members, err := s.ListMembers(ctx, project, app.ID(), nil); err != nil || len(members) != 2 {
+			t.Fatalf("ListMembers: %+v %v", members, err)
+		}
+		if got, err := s.FindMember(ctx, project, app.ID(), models.MemberUser, outsider); got != nil || err != nil {
+			t.Fatalf("FindMember(missing): %+v %v", got, err)
+		}
+		updated, err := s.SetMemberRole(ctx, added.MembershipID, models.RoleAdmin)
+		if err != nil || updated.Role != models.RoleAdmin {
+			t.Fatalf("SetMemberRole: %+v %v", updated, err)
+		}
+		if got, err := s.FindMember(ctx, project, app.ID(), models.MemberUser, user); err != nil || got == nil || got.Role != models.RoleAdmin {
+			t.Fatalf("FindMember: %+v %v", got, err)
+		}
+		if err := s.RemoveMember(ctx, added.MembershipID); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.FindMember(ctx, project, app.ID(), models.MemberUser, user); got != nil {
+			t.Fatalf("removed member still found: %+v", got)
+		}
+		if n, _ := s.CountActiveMembers(ctx, app.ID()); n != 1 {
+			t.Fatalf("CountActiveMembers after remove: %d", n)
 		}
 	})
 }

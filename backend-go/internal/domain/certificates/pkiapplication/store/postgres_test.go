@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/domain/certificates/pkiapplication/models"
 	"github.com/infisical/api/internal/domain/certificates/pkiapplication/store"
 	pkiapplicationtest "github.com/infisical/api/internal/domain/certificates/pkiapplication/testing"
 	"github.com/infisical/api/internal/platform/pg/pgtest"
@@ -38,5 +39,31 @@ func TestPostgresStore_Contract(t *testing.T) {
 		NewUser: func(t *testing.T) uuid.UUID {
 			return uuid.MustParse(insert(t, `INSERT INTO users (username) VALUES ($1) RETURNING id::text`, "user-"+uuid.NewString()))
 		},
+		NewGroup: func(t *testing.T, org uuid.UUID) uuid.UUID {
+			slug := "group-" + uuid.NewString()
+			return uuid.MustParse(insert(t, `INSERT INTO groups ("orgId", name, slug) VALUES ($1, $2, $2) RETURNING id::text`, org, slug))
+		},
+		AddOrgMember: func(t *testing.T, org uuid.UUID, kind models.MemberKind, id uuid.UUID, active bool) {
+			insert(t, `INSERT INTO memberships (scope, "scopeOrgId", "actorUserId", "actorIdentityId", "actorGroupId", "isActive")
+				VALUES ('organization', $1, $2, $3, $4, $5) RETURNING id::text`, org, actorIf(kind, models.MemberUser, id), actorIf(kind, models.MemberIdentity, id), actorIf(kind, models.MemberGroup, id), active)
+		},
+		AddProjectMember: func(t *testing.T, org uuid.UUID, project string, kind models.MemberKind, id uuid.UUID) {
+			insert(t, `INSERT INTO memberships (scope, "scopeOrgId", "scopeProjectId", "actorUserId", "actorIdentityId", "actorGroupId")
+				VALUES ('project', $1, $2, $3, $4, $5) RETURNING id::text`, org, project, actorIf(kind, models.MemberUser, id), actorIf(kind, models.MemberIdentity, id), actorIf(kind, models.MemberGroup, id))
+		},
+		AddGroupMember: func(t *testing.T, group uuid.UUID, kind models.MemberKind, id uuid.UUID) {
+			table, column := "user_group_membership", `"userId"`
+			if kind == models.MemberIdentity {
+				table, column = "identity_group_membership", `"identityId"`
+			}
+			insert(t, `INSERT INTO `+table+` ("groupId", `+column+`) VALUES ($1, $2) RETURNING id::text`, group, id)
+		},
 	})
+}
+
+func actorIf(kind, want models.MemberKind, id uuid.UUID) *uuid.UUID {
+	if kind != want {
+		return nil
+	}
+	return &id
 }

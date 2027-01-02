@@ -20,6 +20,9 @@ type fakeMembership struct {
 	applicationID uuid.UUID
 	kind          store.ActorKind
 	actorID       uuid.UUID
+	role          string
+	createdAt     time.Time
+	updatedAt     time.Time
 }
 
 type fakeSync struct {
@@ -45,6 +48,9 @@ type fakeState struct {
 	alerts           []fakeAlert
 	projectOrgs      map[string]uuid.UUID
 	certificateCount map[uuid.UUID]int
+	orgMembers       []fakeActorMembership
+	projectMembers   []fakeActorMembership
+	groupMembers     []fakeGroupMember
 }
 
 type fakeProfile struct {
@@ -90,6 +96,9 @@ func (f *FakeStore) copyState() fakeState {
 		memberships: append([]fakeMembership(nil), f.state.memberships...),
 		syncs:       append([]fakeSync(nil), f.state.syncs...),
 		alerts:      append([]fakeAlert(nil), f.state.alerts...),
+		orgMembers:     append([]fakeActorMembership(nil), f.state.orgMembers...),
+		projectMembers: append([]fakeActorMembership(nil), f.state.projectMembers...),
+		groupMembers:   append([]fakeGroupMember(nil), f.state.groupMembers...),
 	}
 	for k, v := range f.state.apps {
 		s.apps[k] = v
@@ -454,6 +463,7 @@ func (f *FakeStore) AddCreatorMembership(_ context.Context, m store.CreatorMembe
 	defer f.mu.Unlock()
 	f.state.memberships = append(f.state.memberships, fakeMembership{
 		id: uuid.New(), projectID: m.ProjectID, applicationID: m.ApplicationID, kind: m.ActorKind, actorID: m.ActorID,
+		role: models.RoleAdmin, createdAt: f.tick(), updatedAt: f.tick(),
 	})
 	return nil
 }
