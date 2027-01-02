@@ -354,6 +354,32 @@ func (s *requestStore) ClosePendingByPolicy(ctx context.Context, policyID string
 		pgx.NamedArgs{"status": string(closure), "policyId": policyID})
 }
 
+func (s *requestStore) ClosePendingInScope(ctx context.Context, policyType, scopeType, scopeID string, closure models.RequestClosure) ([]*models.Request, error) {
+	return s.query(ctx, s.conn.Writer(), "RequestStore.ClosePendingInScope",
+		`UPDATE approval_requests SET status = @status
+		WHERE status = 'pending' AND type = @type AND "scopeType" = @scopeType AND "scopeId" = @scopeId::uuid RETURNING `+requestColumns,
+		pgx.NamedArgs{"status": string(closure), "type": policyType, "scopeType": scopeType, "scopeId": scopeID})
+}
+
+func (s *requestStore) ClosePendingByIDs(ctx context.Context, ids []string, closure models.RequestClosure) ([]*models.Request, error) {
+	if len(ids) == 0 {
+		return []*models.Request{}, nil
+	}
+	return s.query(ctx, s.conn.Writer(), "RequestStore.ClosePendingByIDs",
+		`UPDATE approval_requests SET status = @status WHERE status = 'pending' AND id = ANY(@ids::uuid[]) RETURNING `+requestColumns,
+		pgx.NamedArgs{"status": string(closure), "ids": ids})
+}
+
+func (s *requestStore) DeleteInScope(ctx context.Context, policyType *string, scopeType, scopeID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM approval_requests
+		WHERE "scopeType" = @scopeType AND "scopeId" = @scopeId::uuid AND (@type::text IS NULL OR type = @type::text)`,
+		pgx.NamedArgs{"type": policyType, "scopeType": scopeType, "scopeId": scopeID})
+	if err != nil {
+		return requestErr("RequestStore.DeleteInScope", err)
+	}
+	return nil
+}
+
 func (s *requestStore) CloseOpenByPolicy(ctx context.Context, policyID string) error {
 	_, err := s.conn.Writer().Exec(ctx, `UPDATE approval_requests SET status = 'close' WHERE "policyId" = @policyId::uuid AND status = 'open'`,
 		pgx.NamedArgs{"policyId": policyID})

@@ -21,6 +21,21 @@ type ScopeFilter struct {
 func AnyScope() ScopeFilter { return ScopeFilter{Any: true} }
 
 // PolicyFilter selects one type's policies in a project.
+// ApproverSubjectFilter names one user or group in a project's policies, in one scope type (and scope) when set.
+type ApproverSubjectFilter struct {
+	ProjectID string
+	ScopeType *string
+	ScopeID   *string
+	UserID    *string
+	GroupID   *string
+}
+
+// UsersInScopeTypes names users in the policies of some scope types.
+type UsersInScopeTypes struct {
+	UserIDs    []string
+	ScopeTypes []string
+}
+
 // RequestableScope is a scope a request can be raised in: its policy names approvers or has rules that can approve.
 type RequestableScope struct {
 	ScopeID      string
@@ -46,6 +61,15 @@ type PolicyStore interface {
 	ListByIDs(ctx context.Context, ids []string) ([]*models.Policy, error)
 	// ListInScopes returns the policies of one type governing any of scopeIDs.
 	ListInScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]*models.Policy, error)
+	// DeleteInScope deletes the scope's policies, of one type when policyType is set.
+	DeleteInScope(ctx context.Context, policyType *string, scopeType, scopeID string) error
+	// RemoveStepApprover and RemoveBypasser drop one user or group from a project's policies; naming neither matches nothing.
+	RemoveStepApprover(ctx context.Context, filter ApproverSubjectFilter) error
+	RemoveBypasser(ctx context.Context, filter ApproverSubjectFilter) error
+	// RemoveUserStepApprovers drops users from the steps of the projects' policies in scopeTypes.
+	RemoveUserStepApprovers(ctx context.Context, users UsersInScopeTypes, projectIDs []string) error
+	// RemoveUsersInOrgs drops users as approvers and bypassers from every policy in scopeTypes of the orgs' projects.
+	RemoveUsersInOrgs(ctx context.Context, users UsersInScopeTypes, orgIDs []string) error
 	// ListRequestableScopes returns which of scopeIDs hold a policy with approvers or auto-approval rules.
 	ListRequestableScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]RequestableScope, error)
 	// Create refuses (400) a second policy for a scope that allows one.
@@ -85,6 +109,12 @@ type RequestStore interface {
 	Save(ctx context.Context, request *models.Request) (*models.Request, error)
 	// ClosePendingByPolicy moves a policy's pending requests to the closure's status and returns them.
 	ClosePendingByPolicy(ctx context.Context, policyID string, closure models.RequestClosure) ([]*models.Request, error)
+	// ClosePendingInScope moves one type's pending requests in a scope to the closure's status and returns them.
+	ClosePendingInScope(ctx context.Context, policyType, scopeType, scopeID string, closure models.RequestClosure) ([]*models.Request, error)
+	// ClosePendingByIDs moves the listed requests that are still pending to the closure's status and returns them.
+	ClosePendingByIDs(ctx context.Context, ids []string, closure models.RequestClosure) ([]*models.Request, error)
+	// DeleteInScope deletes the scope's requests, of one type when policyType is set.
+	DeleteInScope(ctx context.Context, policyType *string, scopeType, scopeID string) error
 	// CloseOpenByPolicy closes a policy's open (revisable) requests.
 	CloseOpenByPolicy(ctx context.Context, policyID string) error
 	// CloseOverdue expires up to limit pending requests past their expiry and returns them.

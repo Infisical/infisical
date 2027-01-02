@@ -183,12 +183,96 @@ func (s fakePolicies) ListRequestableScopes(_ context.Context, policyType, scope
 		}
 		hasApprovers[*rec.ScopeID] = hasApprovers[*rec.ScopeID] || approvers
 	}
-	out := []store.RequestableScope{}
+	out := make([]store.RequestableScope, 0, len(hasApprovers))
 	for scopeID, approvers := range hasApprovers {
 		out = append(out, store.RequestableScope{ScopeID: scopeID, HasApprovers: approvers})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ScopeID < out[j].ScopeID })
 	return out, nil
+}
+
+func (s fakePolicies) DeleteInScope(_ context.Context, policyType *string, scopeType, scopeID string) error {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	for id, rec := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
+		if inScope(rec.ScopeType, rec.ScopeID, scopeType, scopeID) && (policyType == nil || rec.Type == *policyType) {
+			s.f.deletePolicy(id)
+		}
+	}
+	return nil
+}
+
+func (s fakePolicies) RemoveStepApprover(_ context.Context, filter store.ApproverSubjectFilter) error {
+	s.f.editPolicies(func(rec *models.PolicyRecord) bool { return subjectPolicy(rec, filter) }, subjectMatcher(filter), nil)
+	return nil
+}
+
+func (s fakePolicies) RemoveBypasser(_ context.Context, filter store.ApproverSubjectFilter) error {
+	s.f.editPolicies(func(rec *models.PolicyRecord) bool { return subjectPolicy(rec, filter) }, nil, subjectMatcher(filter))
+	return nil
+}
+
+func (s fakePolicies) RemoveUserStepApprovers(_ context.Context, users store.UsersInScopeTypes, projectIDs []string) error {
+	s.f.editPolicies(func(rec *models.PolicyRecord) bool {
+		return slices.Contains(projectIDs, rec.ProjectID) && rec.ScopeType != nil && slices.Contains(users.ScopeTypes, *rec.ScopeType)
+	}, usersMatcher(users.UserIDs), nil)
+	return nil
+}
+
+func (s fakePolicies) RemoveUsersInOrgs(_ context.Context, users store.UsersInScopeTypes, orgIDs []string) error {
+	s.f.editPolicies(func(rec *models.PolicyRecord) bool {
+		return slices.Contains(orgIDs, rec.OrganizationID) && rec.ScopeType != nil && slices.Contains(users.ScopeTypes, *rec.ScopeType)
+	}, usersMatcher(users.UserIDs), usersMatcher(users.UserIDs))
+	return nil
+}
+
+func subjectPolicy(rec *models.PolicyRecord, filter store.ApproverSubjectFilter) bool {
+	if rec.ProjectID != filter.ProjectID {
+		return false
+	}
+	if filter.ScopeType == nil {
+		return true
+	}
+	return rec.ScopeType != nil && *rec.ScopeType == *filter.ScopeType &&
+		(filter.ScopeID == nil || (rec.ScopeID != nil && *rec.ScopeID == *filter.ScopeID))
+}
+
+func subjectMatcher(filter store.ApproverSubjectFilter) func(models.Approver) bool {
+	return func(a models.Approver) bool {
+		if filter.UserID != nil {
+			return a.Type == models.ApproverTypeUser && a.ID == *filter.UserID
+		}
+		return filter.GroupID != nil && a.Type == models.ApproverTypeGroup && a.ID == *filter.GroupID
+	}
+}
+
+func usersMatcher(userIDs []string) func(models.Approver) bool {
+	return func(a models.Approver) bool {
+		return a.Type == models.ApproverTypeUser && slices.Contains(userIDs, a.ID)
+	}
+}
+
+// editPolicies drops the matching step approvers and bypassers of the selected policies.
+func (f *Fake) editPolicies(selected func(*models.PolicyRecord) bool, approver, bypasser func(models.Approver) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, rec := range f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
+		if !selected(&rec) {
+			continue
+		}
+		if approver != nil {
+			steps := make([]models.PolicyStep, len(rec.Steps))
+			for i, step := range rec.Steps {
+				step.Approvers = slices.DeleteFunc(slices.Clone(step.Approvers), approver)
+				steps[i] = step
+			}
+			rec.Steps = steps
+		}
+		if bypasser != nil {
+			rec.Bypassers = slices.DeleteFunc(slices.Clone(rec.Bypassers), bypasser)
+		}
+		f.policies[id] = rec
+	}
 }
 
 func inScopes(rec *models.PolicyRecord, scopeType string, scopeIDs []string) bool {
@@ -246,15 +330,20 @@ func (s fakePolicies) Save(_ context.Context, policy *models.Policy) (*models.Po
 func (s fakePolicies) DeleteByID(_ context.Context, id string) error {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
-	delete(s.f.policies, id)
+	s.f.deletePolicy(id)
+	return nil
+}
+
+func (f *Fake) deletePolicy(id string) {
+	delete(f.policies, id)
+	delete(f.autoApproval, id)
 	// The request's policyId foreign key is ON DELETE SET NULL.
-	for requestID, rec := range s.f.requests { //nolint:gocritic // Map entries are stored and snapshotted by value.
+	for requestID, rec := range f.requests { //nolint:gocritic // Map entries are stored and snapshotted by value.
 		if rec.PolicyID != nil && *rec.PolicyID == id {
 			rec.PolicyID = nil
-			s.f.requests[requestID] = rec
+			f.requests[requestID] = rec
 		}
 	}
-	return nil
 }
 
 type fakeRequests struct{ f *Fake }
@@ -376,6 +465,37 @@ func (s fakeRequests) ClosePendingByPolicy(_ context.Context, policyID string, c
 	return s.close(func(rec models.RequestRecord) bool {
 		return rec.PolicyID != nil && *rec.PolicyID == policyID && rec.Status == models.RequestStatusPending
 	}, models.RequestStatus(closure), 0), nil
+}
+
+func (s fakeRequests) ClosePendingInScope(_ context.Context, policyType, scopeType, scopeID string, closure models.RequestClosure) ([]*models.Request, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	return s.close(func(rec models.RequestRecord) bool {
+		return rec.Status == models.RequestStatusPending && rec.Type == policyType && inScope(rec.ScopeType, rec.ScopeID, scopeType, scopeID)
+	}, models.RequestStatus(closure), 0), nil
+}
+
+func (s fakeRequests) ClosePendingByIDs(_ context.Context, ids []string, closure models.RequestClosure) ([]*models.Request, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	return s.close(func(rec models.RequestRecord) bool {
+		return rec.Status == models.RequestStatusPending && slices.Contains(ids, rec.ID)
+	}, models.RequestStatus(closure), 0), nil
+}
+
+func (s fakeRequests) DeleteInScope(_ context.Context, policyType *string, scopeType, scopeID string) error {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	for id, rec := range s.f.requests { //nolint:gocritic // Map entries are stored and snapshotted by value.
+		if inScope(rec.ScopeType, rec.ScopeID, scopeType, scopeID) && (policyType == nil || rec.Type == *policyType) {
+			delete(s.f.requests, id)
+		}
+	}
+	return nil
+}
+
+func inScope(recScopeType, recScopeID *string, scopeType, scopeID string) bool {
+	return recScopeType != nil && *recScopeType == scopeType && recScopeID != nil && *recScopeID == scopeID
 }
 
 func (s fakeRequests) CloseOpenByPolicy(_ context.Context, policyID string) error {

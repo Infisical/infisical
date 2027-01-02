@@ -290,6 +290,92 @@ func (s *policyStore) ListRequestableScopes(ctx context.Context, policyType, sco
 	return out, nil
 }
 
+func (s *policyStore) DeleteInScope(ctx context.Context, policyType *string, scopeType, scopeID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM approval_policies
+		WHERE "scopeType" = @scopeType AND "scopeId" = @scopeId::uuid AND (@type::text IS NULL OR type = @type::text)`,
+		pgx.NamedArgs{"type": policyType, "scopeType": scopeType, "scopeId": scopeID})
+	if err != nil {
+		return policyErr("PolicyStore.DeleteInScope", err)
+	}
+	return nil
+}
+
+// subjectPolicies selects the ids of a project's policies, narrowed to a scope type and then a scope only when set.
+const subjectPolicies = `SELECT p.id FROM approval_policies p WHERE p."projectId" = @projectId::text
+	AND (@scopeType::text IS NULL OR (p."scopeType" = @scopeType::text AND (@scopeId::uuid IS NULL OR p."scopeId" = @scopeId::uuid)))`
+
+func subjectArgs(filter ApproverSubjectFilter) (string, pgx.NamedArgs) {
+	args := pgx.NamedArgs{"projectId": filter.ProjectID, "scopeType": filter.ScopeType, "scopeId": filter.ScopeID}
+	if filter.UserID != nil {
+		args["subjectId"] = *filter.UserID
+		return `"userId" = @subjectId::uuid`, args
+	}
+	args["subjectId"] = filter.GroupID
+	return `"groupId" = @subjectId::uuid`, args
+}
+
+func (s *policyStore) RemoveStepApprover(ctx context.Context, filter ApproverSubjectFilter) error {
+	if filter.UserID == nil && filter.GroupID == nil {
+		return nil
+	}
+	subject, args := subjectArgs(filter)
+	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM approval_policy_step_approvers WHERE `+subject+`
+		AND "policyStepId" IN (SELECT s.id FROM approval_policy_steps s WHERE s."policyId" IN (`+subjectPolicies+`))`, args)
+	if err != nil {
+		return policyErr("PolicyStore.RemoveStepApprover", err)
+	}
+	return nil
+}
+
+func (s *policyStore) RemoveBypasser(ctx context.Context, filter ApproverSubjectFilter) error {
+	if filter.UserID == nil && filter.GroupID == nil {
+		return nil
+	}
+	subject, args := subjectArgs(filter)
+	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM approval_policy_bypassers WHERE `+subject+`
+		AND "policyId" IN (`+subjectPolicies+`)`, args)
+	if err != nil {
+		return policyErr("PolicyStore.RemoveBypasser", err)
+	}
+	return nil
+}
+
+func (s *policyStore) RemoveUserStepApprovers(ctx context.Context, users UsersInScopeTypes, projectIDs []string) error {
+	if len(projectIDs) == 0 || len(users.UserIDs) == 0 || len(users.ScopeTypes) == 0 {
+		return nil
+	}
+	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM approval_policy_step_approvers
+		WHERE "userId" = ANY(@userIds::uuid[]) AND "policyStepId" IN (
+			SELECT s.id FROM approval_policies p INNER JOIN approval_policy_steps s ON s."policyId" = p.id
+			WHERE p."projectId" = ANY(@projectIds::text[]) AND p."scopeType" = ANY(@scopeTypes::text[]))`,
+		pgx.NamedArgs{"userIds": users.UserIDs, "projectIds": projectIDs, "scopeTypes": users.ScopeTypes})
+	if err != nil {
+		return policyErr("PolicyStore.RemoveUserStepApprovers", err)
+	}
+	return nil
+}
+
+func (s *policyStore) RemoveUsersInOrgs(ctx context.Context, users UsersInScopeTypes, orgIDs []string) error {
+	const op = "PolicyStore.RemoveUsersInOrgs"
+	if len(orgIDs) == 0 || len(users.UserIDs) == 0 || len(users.ScopeTypes) == 0 {
+		return nil
+	}
+	// The orgs' projects are selected in SQL, pending deletion included: a big org's project ids would not fit as binds.
+	const orgPolicies = `SELECT p.id FROM approval_policies p
+		WHERE p."projectId" IN (SELECT id FROM projects WHERE "orgId" = ANY(@orgIds::uuid[])) AND p."scopeType" = ANY(@scopeTypes::text[])`
+	args := pgx.NamedArgs{"userIds": users.UserIDs, "orgIds": orgIDs, "scopeTypes": users.ScopeTypes}
+	w := s.conn.Writer()
+	if _, err := w.Exec(ctx, `DELETE FROM approval_policy_step_approvers WHERE "userId" = ANY(@userIds::uuid[])
+		AND "policyStepId" IN (SELECT s.id FROM approval_policy_steps s WHERE s."policyId" IN (`+orgPolicies+`))`, args); err != nil {
+		return policyErr(op, err)
+	}
+	if _, err := w.Exec(ctx, `DELETE FROM approval_policy_bypassers WHERE "userId" = ANY(@userIds::uuid[])
+		AND "policyId" IN (`+orgPolicies+`)`, args); err != nil {
+		return policyErr(op, err)
+	}
+	return nil
+}
+
 func rowArgs(rec *models.PolicyRecord) (pgx.NamedArgs, error) {
 	conditions, err := wrap("conditions", rec.Conditions)
 	if err != nil {

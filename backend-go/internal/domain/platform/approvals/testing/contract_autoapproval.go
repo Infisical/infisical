@@ -98,3 +98,93 @@ func runScopeListContract(t *testing.T, s *store.Stores, newFixture func(t *test
 		require.Empty(t, requestable)
 	})
 }
+
+func runMaintenanceContract(t *testing.T, s *store.Stores, newFixture func(t *testing.T) Fixture) {
+	ctx := t.Context()
+	project := "project"
+
+	t.Run("approvers and bypassers are removed by subject", func(t *testing.T) {
+		fx := newFixture(t)
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
+		require.NoError(t, err)
+
+		require.NoError(t, s.Policies.RemoveStepApprover(ctx, store.ApproverSubjectFilter{ProjectID: fx.ProjectID}))
+		otherScope := uuid.NewString()
+		require.NoError(t, s.Policies.RemoveStepApprover(ctx, store.ApproverSubjectFilter{
+			ProjectID: fx.ProjectID, ScopeType: &project, ScopeID: &otherScope, UserID: &fx.UserIDs[0],
+		}))
+		require.NoError(t, s.Policies.RemoveStepApprover(ctx, store.ApproverSubjectFilter{
+			ProjectID: fx.ProjectID, ScopeType: &project, UserID: &fx.UserIDs[0],
+		}))
+		require.NoError(t, s.Policies.RemoveBypasser(ctx, store.ApproverSubjectFilter{ProjectID: fx.ProjectID, UserID: &fx.UserIDs[2]}))
+		found, err := s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Empty(t, found.Steps()[0].Approvers)
+		require.Len(t, found.Steps()[1].Approvers, 1)
+		require.Empty(t, found.Bypassers())
+
+		users := store.UsersInScopeTypes{UserIDs: []string{fx.UserIDs[1]}, ScopeTypes: []string{project}}
+		require.NoError(t, s.Policies.RemoveUserStepApprovers(ctx, users, []string{uuid.NewString()}))
+		found, err = s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Len(t, found.Steps()[1].Approvers, 1)
+		require.NoError(t, s.Policies.RemoveUserStepApprovers(ctx, users, []string{fx.ProjectID}))
+		found, err = s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Empty(t, found.Steps()[1].Approvers)
+	})
+
+	t.Run("users are removed from the orgs' policies", func(t *testing.T) {
+		fx := newFixture(t)
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
+		require.NoError(t, err)
+		users := store.UsersInScopeTypes{UserIDs: []string{fx.UserIDs[0], fx.UserIDs[2]}, ScopeTypes: []string{project}}
+		require.NoError(t, s.Policies.RemoveUsersInOrgs(ctx, users, []string{uuid.NewString()}))
+		found, err := s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Len(t, found.Bypassers(), 1)
+		require.NoError(t, s.Policies.RemoveUsersInOrgs(ctx, users, []string{fx.OrgID}))
+		found, err = s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Empty(t, found.Steps()[0].Approvers)
+		require.Len(t, found.Steps()[1].Approvers, 1)
+		require.Empty(t, found.Bypassers())
+	})
+
+	t.Run("a scope's pending requests close and its rows are deleted", func(t *testing.T) {
+		fx := newFixture(t)
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
+		require.NoError(t, err)
+		first, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
+		require.NoError(t, err)
+		second, err := s.Requests.Create(ctx, contractRequest(&fx, policy, nil))
+		require.NoError(t, err)
+
+		closed, err := s.Requests.ClosePendingByIDs(ctx, []string{first.ID()}, models.ClosureCancelled)
+		require.NoError(t, err)
+		require.Len(t, closed, 1)
+		require.Equal(t, models.RequestStatusCancelled, closed[0].Status())
+		closed, err = s.Requests.ClosePendingInScope(ctx, "cert-request", project, fx.ScopeID, models.ClosureCancelled)
+		require.NoError(t, err)
+		require.Empty(t, closed)
+		closed, err = s.Requests.ClosePendingInScope(ctx, "pam-access", project, fx.ScopeID, models.ClosureCancelled)
+		require.NoError(t, err)
+		require.Len(t, closed, 1)
+		require.Equal(t, second.ID(), closed[0].ID())
+
+		other := "cert-request"
+		require.NoError(t, s.Requests.DeleteInScope(ctx, &other, project, fx.ScopeID))
+		require.NoError(t, s.Policies.DeleteInScope(ctx, &other, project, fx.ScopeID))
+		found, err := s.Requests.FindByID(ctx, first.ID())
+		require.NoError(t, err)
+		require.NotNil(t, found)
+		require.NoError(t, s.Requests.DeleteInScope(ctx, nil, project, fx.ScopeID))
+		require.NoError(t, s.Policies.DeleteInScope(ctx, nil, project, fx.ScopeID))
+		found, err = s.Requests.FindByID(ctx, first.ID())
+		require.NoError(t, err)
+		require.Nil(t, found)
+		gone, err := s.Policies.FindByID(ctx, policy.ID())
+		require.NoError(t, err)
+		require.Nil(t, gone)
+	})
+}

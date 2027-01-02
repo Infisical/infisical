@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 	"time"
@@ -72,4 +73,79 @@ func TestCloseDeletedPrivilegeGrants(t *testing.T) {
 	stored, err = h.stores.Grants.FindByID(t.Context(), grant.ID())
 	require.NoError(t, err)
 	require.Equal(t, models.GrantStatusRevoked, stored.Status())
+}
+
+func TestLifecycleMaintenance(t *testing.T) {
+	h := newHarness(t)
+	var events []service.RequestEvent
+	h.svc.RegisterType(&service.Type{Name: fakeType, ProjectWide: true, SupportsBreakGlass: true,
+		MatchPolicy: func(ctx context.Context, projectID string, _ json.RawMessage) (*models.Policy, error) {
+			policies, err := h.stores.Policies.ListByScope(ctx, store.PolicyFilter{Type: fakeType, ProjectID: projectID})
+			if err != nil || len(policies) == 0 {
+				return nil, err
+			}
+			return policies[0], nil
+		},
+		PrepareGrant: prepareGrant,
+		MatchesGrant: func(attributes, inputs json.RawMessage) bool { return string(attributes) == string(inputs) },
+		EmitRequestEvent: func(_ context.Context, _ *pgtx.Tx, event service.RequestEvent, _ *models.Request) error {
+			events = append(events, event)
+			return nil
+		},
+	})
+	in := h.input()
+	in.Bypassers = []models.Approver{models.UserApprover(h.approver)}
+	policy, err := h.svc.CreatePolicy(t.Context(), h.admin, fakeType, in)
+	require.NoError(t, err)
+	ctx := t.Context()
+	run := func(fn func(tx *pgtx.Tx) error) {
+		t.Helper()
+		require.NoError(t, h.tx.Run(ctx, func(_ context.Context, _ store.Stores, tx *pgtx.Tx) error { return fn(tx) }))
+	}
+
+	run(func(tx *pgtx.Tx) error {
+		return h.svc.RemoveApprover(ctx, tx, store.ApproverSubjectFilter{ProjectID: h.projectID, UserID: &h.approver})
+	})
+	run(func(tx *pgtx.Tx) error {
+		return h.svc.RemoveBypasser(ctx, tx, store.ApproverSubjectFilter{ProjectID: h.projectID, UserID: &h.approver})
+	})
+	stored, err := h.stores.Policies.FindByID(ctx, policy.ID())
+	require.NoError(t, err)
+	require.Empty(t, stored.Steps()[0].Approvers)
+	require.Empty(t, stored.Bypassers())
+
+	request := createRequest(t, h)
+	var closed bool
+	run(func(tx *pgtx.Tx) (err error) {
+		closed, err = h.svc.ClosePendingRequest(ctx, tx, request.ID(), models.ClosureCancelled)
+		return err
+	})
+	require.True(t, closed)
+	require.Equal(t, service.RequestCancelled, events[len(events)-1])
+	run(func(tx *pgtx.Tx) (err error) {
+		closed, err = h.svc.ClosePendingRequest(ctx, tx, request.ID(), models.ClosureCancelled)
+		return err
+	})
+	require.False(t, closed)
+
+	stale := createRequest(t, h)
+	other := createRequest(t, h)
+	run(func(tx *pgtx.Tx) error {
+		return h.svc.ReapSubject(ctx, tx, fakeType, service.ReapSubjectInput{
+			ProjectID: h.projectID, Inputs: stale.Payload(), ActorID: h.admin.ActorID.String(), Reason: "deleted",
+		})
+	})
+	for _, id := range []string{stale.ID(), other.ID()} {
+		found, err := h.stores.Requests.FindByID(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, models.RequestStatusCancelled, found.Status())
+	}
+
+	canceled, err := h.svc.CancelPendingRequest(ctx, request.ID())
+	require.NoError(t, err)
+	require.Nil(t, canceled)
+	pending := createRequest(t, h)
+	canceled, err = h.svc.CancelPendingRequest(ctx, pending.ID())
+	require.NoError(t, err)
+	require.Equal(t, models.RequestStatusCancelled, canceled.Status())
 }
