@@ -1,0 +1,456 @@
+package service_test
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/certificates/certauthority/models"
+	"github.com/infisical/api/internal/domain/certificates/certauthority/service"
+	certauthoritytest "github.com/infisical/api/internal/domain/certificates/certauthority/testing"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/x509util"
+)
+
+const projectID = "project-1"
+
+var (
+	orgID = uuid.New()
+	actor = &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID}
+	now   = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+)
+
+type fakePlan struct {
+	features map[licensemodels.PlanFeature]bool
+	limits   map[licensemodels.PlanLimit]int
+}
+
+func (p *fakePlan) Has(f licensemodels.PlanFeature) bool { return p.features[f] }
+func (p *fakePlan) Limit(l licensemodels.PlanLimit) *int {
+	if v, ok := p.limits[l]; ok {
+		return &v
+	}
+	return nil
+}
+func (p *fakePlan) Exceeds(l licensemodels.PlanLimit, used, adding int) bool {
+	v, ok := p.limits[l]
+	return ok && used+adding > v
+}
+
+// fakeDeps stands in for every dependency owned by another domain.
+type fakeDeps struct {
+	deniedResource map[service.ResourceAction]bool
+	deniedProject  map[service.ProjectAction]bool
+	unreadable     map[string]bool
+	plan           *fakePlan
+	profiles       map[uuid.UUID][]string
+	revoked        []service.RevokedCertificate
+	granted        []uuid.UUID
+	grantsDeleted  []uuid.UUID
+	crlEvents      []models.CrlTrigger
+}
+
+func (f *fakeDeps) AssertCA(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ string, action service.ResourceAction) error {
+	if f.deniedResource[action] {
+		return errutil.Forbidden("You are not allowed to %s this certificate authority", action)
+	}
+	return nil
+}
+
+func (f *fakeDeps) GrantCreator(_ context.Context, _ *pgtx.Tx, _ *auth.Identity, _ string, caID uuid.UUID) error {
+	f.granted = append(f.granted, caID)
+	return nil
+}
+
+func (f *fakeDeps) DeleteGrants(_ context.Context, _ *pgtx.Tx, _ string, caID uuid.UUID) error {
+	f.grantsDeleted = append(f.grantsDeleted, caID)
+	return nil
+}
+
+type projectPermission struct{ *fakeDeps }
+
+func (p projectPermission) AssertCA(_ context.Context, _ *auth.Identity, _ string, action service.ProjectAction, _ string) error {
+	if p.deniedProject[action] {
+		return errutil.Forbidden("You are not allowed to %s certificate authorities", action)
+	}
+	return nil
+}
+
+func (p projectPermission) ReadableCAs(context.Context, *auth.Identity, string) (func(string) bool, error) {
+	if p.deniedProject[service.ProjectActionRead] {
+		return nil, errutil.Forbidden("You are not allowed to read certificate authorities")
+	}
+	return func(name string) bool { return !p.unreadable[name] }, nil
+}
+
+func (f *fakeDeps) OrgOf(_ context.Context, pid string) (*uuid.UUID, error) {
+	if pid != projectID {
+		return nil, nil
+	}
+	return &orgID, nil
+}
+
+func (f *fakeDeps) IDBySlug(_ context.Context, _ uuid.UUID, slug string) (string, error) {
+	if slug == "project-slug" {
+		return projectID, nil
+	}
+	return "", nil
+}
+
+func (f *fakeDeps) Plan(context.Context, uuid.UUID) (service.Plan, error) { return f.plan, nil }
+func (f *fakeDeps) InstanceWidePkiQuota() bool                           { return false }
+
+func (f *fakeDeps) Encrypt(_ context.Context, _ string, plaintext []byte) ([]byte, error) {
+	return append([]byte("enc:"), plaintext...), nil
+}
+
+func (f *fakeDeps) Decrypt(_ context.Context, _ string, ciphertext []byte) ([]byte, error) {
+	if !strings.HasPrefix(string(ciphertext), "enc:") {
+		return nil, errors.New("not encrypted by this key")
+	}
+	return ciphertext[4:], nil
+}
+
+func (f *fakeDeps) NamesUsingCA(_ context.Context, caID uuid.UUID) ([]string, error) {
+	return f.profiles[caID], nil
+}
+
+func (f *fakeDeps) RevokedBy(context.Context, pgtx.ReadFrom, uuid.UUID) ([]service.RevokedCertificate, error) {
+	return f.revoked, nil
+}
+
+func (f *fakeDeps) TryLock(context.Context, uuid.UUID) (func(), bool, error) { return func() {}, true, nil }
+
+func (f *fakeDeps) CrlRegenerated(_ context.Context, _ *models.CA, _ *models.Crl, trigger models.CrlTrigger) {
+	f.crlEvents = append(f.crlEvents, trigger)
+}
+
+func newService(t *testing.T) (*service.Service, *certauthoritytest.FakeStore, *fakeDeps) {
+	t.Helper()
+	st := certauthoritytest.NewFakeStore()
+	st.ProjectOrgs[projectID] = orgID
+	deps := &fakeDeps{
+		deniedResource: map[service.ResourceAction]bool{}, deniedProject: map[service.ProjectAction]bool{},
+		unreadable: map[string]bool{}, profiles: map[uuid.UUID][]string{},
+		plan: &fakePlan{features: map[licensemodels.PlanFeature]bool{}, limits: map[licensemodels.PlanLimit]int{}},
+	}
+	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
+		Store:      st,
+		Tx:         pgtx.NewInMemoryRunner(service.Stores{CAs: st}, st.Snapshot),
+		Access:     deps,
+		Permission: projectPermission{deps},
+		Projects:   deps, Licenses: deps, Keys: deps, Profiles: deps, Revocations: deps, CrlLock: deps, CrlEvents: deps,
+		Now: func() time.Time { return now },
+	})
+	return svc, st, deps
+}
+
+func status(err error) int {
+	var e *errutil.Error
+	if errors.As(err, &e) {
+		return e.Status
+	}
+	return 0
+}
+
+func message(err error) string {
+	var e *errutil.Error
+	if errors.As(err, &e) {
+		return e.Message
+	}
+	return ""
+}
+
+func rootInput(name string) service.CreateInternalInput {
+	notAfter := now.AddDate(10, 0, 0)
+	return service.CreateInternalInput{
+		ProjectID: projectID, Name: name, Type: models.InternalRoot, CommonName: "Root CA", Organization: "Acme",
+		Country: "US", NotAfter: &notAfter, KeyAlgorithm: x509util.KeyECDSAP256,
+	}
+}
+
+func projectCAs(t *testing.T, st *certauthoritytest.FakeStore) []*models.CA {
+	t.Helper()
+	cas, err := st.ListByProject(t.Context(), projectID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cas
+}
+
+func TestCreateInternal_RootGetsSelfSignedCertificateAndEmptyCrl(t *testing.T) {
+	svc, st, deps := newService(t)
+	ctx := t.Context()
+	ca, err := svc.CreateInternal(ctx, actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ca.Status() != models.StatusActive || ca.Internal().SerialNumber == nil || ca.Internal().ActiveCaCertID == nil {
+		t.Fatalf("root CA should be active with a certificate: %+v", ca.Internal())
+	}
+	if len(deps.granted) != 1 || deps.granted[0] != ca.ID() {
+		t.Fatalf("creator grant: %v", deps.granted)
+	}
+	row, err := st.FindCert(ctx, pgtx.Primary, *ca.Internal().ActiveCaCertID)
+	if err != nil || row == nil {
+		t.Fatalf("cert row: %v", err)
+	}
+	cert, err := x509.ParseCertificate(row.EncryptedCertificate[4:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cert.IsCA || cert.Subject.CommonName != "Root CA" || cert.CheckSignatureFrom(cert) != nil {
+		t.Fatalf("expected a self-signed CA certificate, got %+v", cert.Subject)
+	}
+	if cert.KeyUsage != x509.KeyUsageCertSign|x509.KeyUsageCRLSign || len(cert.SubjectKeyId) != 20 {
+		t.Fatalf("key usage %v, ski %x", cert.KeyUsage, cert.SubjectKeyId)
+	}
+	crl, err := st.FindCrl(ctx, pgtx.Primary, ca.ID())
+	if err != nil || crl == nil {
+		t.Fatalf("crl: %v", err)
+	}
+	parsed, err := x509.ParseRevocationList(crl.EncryptedCrl[4:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.CheckSignatureFrom(cert) != nil || parsed.Number.Int64() != now.Unix() || !parsed.NextUpdate.Equal(now.AddDate(0, 0, 7)) {
+		t.Fatalf("crl number %v next %v", parsed.Number, parsed.NextUpdate)
+	}
+}
+
+func TestCreateInternal_IntermediateIsPendingWithGeneratedName(t *testing.T) {
+	svc, _, _ := newService(t)
+	in := rootInput("")
+	in.Type, in.NotAfter, in.ProjectID, in.ProjectSlug, in.FriendlyName = models.InternalIntermediate, nil, "", "project-slug", "My Intermediate CA"
+	ca, err := svc.CreateInternal(t.Context(), actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ca.Status() != models.StatusPendingCertificate || ca.Internal().ActiveCaCertID != nil {
+		t.Fatalf("intermediate should wait for a certificate: %v", ca.Status())
+	}
+	if !strings.HasPrefix(ca.Name(), "my-intermediate-") || strings.ToLower(ca.Name()) != ca.Name() {
+		t.Fatalf("generated name %q", ca.Name())
+	}
+}
+
+func TestCreateInternal_RejectionsLeaveNoCA(t *testing.T) {
+	past := now.Add(-time.Hour)
+	longName := strings.Repeat("a", 250)
+	cases := []struct {
+		name   string
+		mutate func(*service.CreateInternalInput, *fakeDeps)
+		status int
+		msg    string
+	}{
+		{"project permission", func(_ *service.CreateInternalInput, d *fakeDeps) { d.deniedProject[service.ProjectActionCreate] = true }, 403, ""},
+		{"notAfter in the past", func(in *service.CreateInternalInput, _ *fakeDeps) { in.NotAfter = &past }, 400, "must be in the future"},
+		{"SLH-DSA", func(in *service.CreateInternalInput, _ *fakeDeps) { in.KeyAlgorithm = "SLH-DSA-SHA2-128S" }, 400, "SLH-DSA"},
+		{"post-quantum", func(in *service.CreateInternalInput, _ *fakeDeps) { in.KeyAlgorithm = "ML-DSA-65" }, 501, ""},
+		{"crl distribution points need the plan", func(in *service.CreateInternalInput, _ *fakeDeps) {
+			in.CrlDistributionPointUrls = []string{"https://crl.example.com/ca.crl"}
+		}, 400, "plan restriction"},
+		{"ocsp needs the plan", func(in *service.CreateInternalInput, _ *fakeDeps) { on := true; in.IsOcspEnabled = &on }, 400, "plan restriction"},
+		{"subject too long", func(in *service.CreateInternalInput, _ *fakeDeps) { in.Organization = longName }, 400, "cannot exceed 255 characters"},
+		{"CA quota", func(_ *service.CreateInternalInput, d *fakeDeps) {
+			d.plan.limits[licensemodels.LimitCertificateAuthorities] = 0
+		}, 400, "plan limit reached (0 of 0 certificate authorities)"},
+		{"internal CA quota", func(_ *service.CreateInternalInput, d *fakeDeps) {
+			d.plan.limits[licensemodels.LimitInternalCertificateAuthorities] = 0
+		}, 400, "internal certificate authorities"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, st, deps := newService(t)
+			in := rootInput("root")
+			tc.mutate(&in, deps)
+			_, err := svc.CreateInternal(t.Context(), actor, in)
+			if status(err) != tc.status || !strings.Contains(message(err), tc.msg) {
+				t.Fatalf("got %d %q, want %d containing %q", status(err), message(err), tc.status, tc.msg)
+			}
+			if len(projectCAs(t, st)) != 0 || len(deps.granted) != 0 {
+				t.Fatal("a rejected create must not store a CA or grant access")
+			}
+		})
+	}
+}
+
+func TestCreateInternal_DuplicateNameKeepsTheFirstCA(t *testing.T) {
+	svc, st, deps := newService(t)
+	first, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if status(err) != 400 || !strings.Contains(message(err), "already exists") {
+		t.Fatalf("duplicate: %v", err)
+	}
+	cas := projectCAs(t, st)
+	if len(cas) != 1 || cas[0].ID() != first.ID() || len(deps.granted) != 1 {
+		t.Fatalf("state changed after duplicate: %d CAs, %d grants", len(cas), len(deps.granted))
+	}
+}
+
+func TestFind_ForeignOrgIsNotFoundAndTypeMustMatch(t *testing.T) {
+	svc, _, _ := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := svc.Find(t.Context(), actor, models.TypeInternal, ca.ID())
+	if err != nil || v.KeySource != models.KeySourceInfisical {
+		t.Fatalf("find: %v", err)
+	}
+	stranger := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}
+	if _, err := svc.Find(t.Context(), stranger, models.TypeInternal, ca.ID()); status(err) != 404 {
+		t.Fatalf("foreign org: %v", err)
+	}
+	if _, err := svc.Find(t.Context(), actor, models.Type("acme"), ca.ID()); status(err) != 404 {
+		t.Fatalf("type mismatch: %v", err)
+	}
+	if _, err := svc.Find(t.Context(), actor, models.TypeInternal, uuid.New()); status(err) != 404 {
+		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestList_SkipsCAsTheActorCannotRead(t *testing.T) {
+	svc, _, deps := newService(t)
+	for _, name := range []string{"visible", "hidden"} {
+		if _, err := svc.CreateInternal(t.Context(), actor, rootInput(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deps.unreadable["hidden"] = true
+	views, err := svc.List(t.Context(), actor, projectID, models.TypeInternal)
+	if err != nil || len(views) != 1 || views[0].CA.Name() != "visible" {
+		t.Fatalf("list: %v %d", err, len(views))
+	}
+	deps.deniedProject[service.ProjectActionRead] = true
+	if _, err := svc.List(t.Context(), actor, projectID, models.TypeInternal); status(err) != 403 {
+		t.Fatalf("denied list: %v", err)
+	}
+}
+
+func TestUpdate_PermissionOrderAndStateUnchangedOnRejection(t *testing.T) {
+	svc, st, deps := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := "renamed"
+	protect := true
+
+	deps.deniedResource[service.ActionEdit] = true
+	if _, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{Name: &renamed}); status(err) != 403 {
+		t.Fatalf("edit denied: %v", err)
+	}
+	deps.deniedResource[service.ActionEdit] = false
+	deps.deniedResource[service.ActionManageDeleteProtection] = true
+	if _, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{Name: &renamed, HasDeleteProtection: &protect}); status(err) != 403 {
+		t.Fatalf("delete protection denied: %v", err)
+	}
+	unchanged, _ := st.FindByID(t.Context(), pgtx.Primary, ca.ID())
+	if unchanged.Name() != "root" || unchanged.HasDeleteProtection() {
+		t.Fatal("rejected update changed the CA")
+	}
+	// Same protection value: no ManageDeleteProtection check.
+	off := false
+	if _, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{Name: &renamed, HasDeleteProtection: &off}); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	saved, _ := st.FindByID(t.Context(), pgtx.Primary, ca.ID())
+	if saved.Name() != "renamed" {
+		t.Fatalf("name %q", saved.Name())
+	}
+}
+
+func TestUpdate_ValidityChangeRebuildsCrl(t *testing.T) {
+	svc, st, deps := newService(t)
+	deps.plan.features[licensemodels.FeatureCaCrl] = true
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := st.FindCrl(t.Context(), pgtx.Primary, ca.ID())
+	days := 30
+	out, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{Revocation: models.RevocationSettings{CrlValidityDays: &days}})
+	if err != nil || out.CrlWarning != "" {
+		t.Fatalf("update: %v %+v", err, out)
+	}
+	after, _ := st.FindCrl(t.Context(), pgtx.Primary, ca.ID())
+	if after.CrlNumber != before.CrlNumber+1 || !after.NextUpdate.Equal(now.AddDate(0, 0, 30)) {
+		t.Fatalf("crl number %d -> %d, next %v", before.CrlNumber, after.CrlNumber, after.NextUpdate)
+	}
+	if len(deps.crlEvents) != 1 || deps.crlEvents[0] != models.CrlTriggerValidityChange {
+		t.Fatalf("crl events %v", deps.crlEvents)
+	}
+
+	deps.plan.features[licensemodels.FeatureCaCrl] = false
+	days = 14
+	if _, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{Revocation: models.RevocationSettings{CrlValidityDays: &days}}); status(err) != 400 {
+		t.Fatalf("custom validity without plan: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, ca.ID()); got.Internal().CrlValidityDays != 30 {
+		t.Fatal("rejected update changed the CRL validity")
+	}
+}
+
+func TestDelete_ProtectionProfilesAndGrants(t *testing.T) {
+	svc, st, deps := newService(t)
+	in := rootInput("root")
+	in.HasDeleteProtection = true
+	ca, err := svc.CreateInternal(t.Context(), actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Delete(t.Context(), actor, models.TypeInternal, ca.ID(), service.DeleteFromGenericRoute); status(err) != 400 {
+		t.Fatalf("protected: %v", err)
+	}
+	off := false
+	if _, err := svc.Update(t.Context(), actor, models.TypeInternal, ca.ID(), service.UpdateInput{HasDeleteProtection: &off}); err != nil {
+		t.Fatal(err)
+	}
+	deps.profiles[ca.ID()] = []string{"web", "api"}
+	_, err = svc.Delete(t.Context(), actor, models.TypeInternal, ca.ID(), service.DeleteFromGenericRoute)
+	if status(err) != 400 || !strings.Contains(message(err), "certificate profiles: web, api") {
+		t.Fatalf("in use: %v", err)
+	}
+	deps.profiles[ca.ID()] = nil
+	deps.deniedResource[service.ActionDelete] = true
+	if _, err := svc.Delete(t.Context(), actor, models.TypeInternal, ca.ID(), service.DeleteFromLegacyRoute); status(err) != 403 {
+		t.Fatalf("delete denied: %v", err)
+	}
+	if len(projectCAs(t, st)) != 1 || len(deps.grantsDeleted) != 0 {
+		t.Fatal("rejected deletes changed state")
+	}
+	deps.deniedResource[service.ActionDelete] = false
+	deleted, err := svc.Delete(t.Context(), actor, models.TypeInternal, ca.ID(), service.DeleteFromLegacyRoute)
+	if err != nil || deleted.CA.ID() != ca.ID() {
+		t.Fatalf("delete: %v", err)
+	}
+	if len(projectCAs(t, st)) != 0 || len(deps.grantsDeleted) != 1 {
+		t.Fatal("delete should remove the CA and its grants")
+	}
+}
+
+func TestQuota_CountsBothCaps(t *testing.T) {
+	svc, _, deps := newService(t)
+	deps.plan.limits[licensemodels.LimitCertificateAuthorities] = 5
+	if _, err := svc.CreateInternal(t.Context(), actor, rootInput("root")); err != nil {
+		t.Fatal(err)
+	}
+	q, err := svc.Quota(t.Context(), actor, projectID)
+	if err != nil || q.CertificateAuthorities.Used != 1 || *q.CertificateAuthorities.Limit != 5 || q.InternalCertificateAuthorities.Limit != nil {
+		t.Fatalf("quota %+v %v", q, err)
+	}
+}
