@@ -34,7 +34,7 @@ func init() {
 			policy := egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.AlertWebhookAllowInternalIP || cfg.IsDevelopmentMode}
 			svc := pkialertservice.New(ctx, w.Logger, &pkialertservice.Deps{
 				Store:      pkialertstore.NewPostgres(pgtx.PoolConn(db)),
-				Permission: pkiAlertPermission{w.Services.Platform.Permission},
+				Permission: pkiAlertPermission{w.Services.Platform.Permission, certAppPermission{w, w.Services.Platform.Permission}},
 				Vault:      hsmCredentialVault{w},
 				Projects:   pkiAlertProjects{db},
 				Webhooks: pkialertservice.HTTPWebhooks{
@@ -59,7 +59,10 @@ func siteURLOrDefault(siteURL string) string {
 	return siteURL
 }
 
-type pkiAlertPermission struct{ permission *permission.Service }
+type pkiAlertPermission struct {
+	permission *permission.Service
+	app        certAppPermission
+}
 
 func (p pkiAlertPermission) AssertProject(ctx context.Context, actor *auth.Identity, projectID string, action pkialertservice.Action) error {
 	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
@@ -76,10 +79,12 @@ func (p pkiAlertPermission) AssertProject(ctx context.Context, actor *auth.Ident
 	return nil
 }
 
-// AssertApplication needs the application permission resolver.
-// TODO(port): pki-applications. Alerts scoped to an application answer 501 until that unit is ported.
-func (pkiAlertPermission) AssertApplication(context.Context, *auth.Identity, string, uuid.UUID, pkialertservice.Action) error {
-	return errutil.NotImplemented("Application-scoped PKI alerts are not available yet.")
+func (p pkiAlertPermission) AssertApplication(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action pkialertservice.Action) error {
+	ability, err := p.app.Ability(ctx, actor, projectID, applicationID)
+	if err != nil {
+		return err
+	}
+	return ability.Assert(string(action), "pki-alerts", nil)
 }
 
 // TODO(port): project / pki-applications. Reads the tables directly until those services expose lookups.

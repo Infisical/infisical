@@ -24,7 +24,7 @@ func init() {
 			db := w.Infra.DB
 			svc := pkisyncservice.New(ctx, w.Logger, &pkisyncservice.Deps{
 				Store:      pkisyncstore.NewPostgres(pgtx.PoolConn(db)),
-				Permission: pkiSyncPermission{w.Services.Platform.Permission},
+				Permission: pkiSyncPermission{w.Services.Platform.Permission, certAppPermission{w, w.Services.Platform.Permission}},
 			})
 			handler = pkisynchandler.New(svc, certManagerActiveProject{db}, pkiSyncAudit{w.Services.Platform.AuditLog}, w.Infra.Config.FipsEnabled)
 			return nil
@@ -36,7 +36,10 @@ func init() {
 	})
 }
 
-type pkiSyncPermission struct{ permission *permission.Service }
+type pkiSyncPermission struct {
+	permission *permission.Service
+	app        certAppPermission
+}
 
 type pkiSyncProjectRules struct{ rules *casl.Ability }
 
@@ -63,10 +66,12 @@ func (p pkiSyncPermission) Project(ctx context.Context, actor *auth.Identity, pr
 	return pkiSyncProjectRules{result.Permission.Rules}, nil
 }
 
-// AllowedOnApplication needs the application permission resolver.
-// TODO(port): pki-applications. Syncs scoped to an application answer 501 until that unit is ported.
-func (pkiSyncPermission) AllowedOnApplication(context.Context, *auth.Identity, string, uuid.UUID, pkisyncservice.Action) (bool, error) {
-	return false, errutil.NotImplemented("Application-scoped PKI syncs are not available yet.")
+func (p pkiSyncPermission) AllowedOnApplication(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action pkisyncservice.Action) (bool, error) {
+	ability, err := p.app.Ability(ctx, actor, projectID, applicationID)
+	if err != nil {
+		return false, err
+	}
+	return ability.Can(string(action), "pki-syncs", nil), nil
 }
 
 type pkiSyncAudit struct{ audit *auditlog.Service }
