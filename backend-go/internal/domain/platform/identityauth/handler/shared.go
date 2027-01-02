@@ -90,6 +90,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerJWT(r)
 	h.registerOIDC(r)
 	h.registerKubernetes(r)
+	h.registerLDAP(r)
 }
 
 // tokenRes is the body of every route that issues an identity access token.
