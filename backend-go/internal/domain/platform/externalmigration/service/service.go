@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/infisical/api/internal/domain/platform/externalmigration/models"
 	"github.com/infisical/api/internal/platform/auth"
@@ -17,6 +18,10 @@ type OrgRoles interface {
 
 type Deps struct {
 	OrgRoles OrgRoles
+	Doppler  DopplerConnections
+	// HTTP is an egress policy client; DopplerURL is DopplerAPIURL outside tests.
+	HTTP       *http.Client
+	DopplerURL string
 }
 
 type Service struct{ deps *Deps }

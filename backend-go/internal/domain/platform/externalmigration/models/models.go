@@ -18,3 +18,28 @@ var customVaultMigrationOrgIDs = map[string]bool{
 
 // HasCustomVaultMigration reports whether the organization's Vault import uses a custom transform.
 func HasCustomVaultMigration(orgID string) bool { return customVaultMigrationOrgIDs[orgID] }
+
+// DopplerProject, DopplerEnvironment and DopplerConfig are what Doppler's API lists, shown to the
+// user picking what to import.
+type DopplerProject struct {
+	ID          string
+	Slug        string
+	Name        string
+	Description *string
+}
+
+type DopplerEnvironment struct {
+	ID       string
+	Slug     string
+	Name     string
+	Project  string
+	ParentID *string
+}
+
+type DopplerConfig struct {
+	Name        string
+	Root        bool
+	Locked      bool
+	Environment string
+	Project     string
+}
