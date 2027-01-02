@@ -29,13 +29,14 @@ func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error
 }
 
 type fakePermissions struct {
+	denied  map[uuid.UUID]bool
 	allowed map[service.Action]bool
 	checked []service.Action
 }
 
-func (p *fakePermissions) AssertAccountAccess(_ context.Context, _ *auth.Identity, _ string, _ uuid.UUID, _ *uuid.UUID, a service.Action) error {
+func (p *fakePermissions) AssertAccountAccess(_ context.Context, _ *auth.Identity, _ string, id uuid.UUID, _ *uuid.UUID, a service.Action) error {
 	p.checked = append(p.checked, a)
-	if !p.allowed[a] {
+	if !p.allowed[a] || p.denied[id] {
 		return errutil.Forbidden("You are not allowed to %s on this account", a).WithName("PermissionDenied")
 	}
 	return nil

@@ -113,4 +113,15 @@ func RunStoreContract(t *testing.T, s store.Store, newTemplate func(t *testing.T
 			t.Fatalf("after set got %v %v", d, err)
 		}
 	})
+
+	t.Run("discovery lookups find nothing for an unknown fingerprint or project", func(t *testing.T) {
+		accounts, err := s.ListByDiscoveryFingerprint(ctx, "no-such-project", "no-such-fingerprint")
+		if err != nil || len(accounts) != 0 {
+			t.Fatalf("ListByDiscoveryFingerprint = %v %v", accounts, err)
+		}
+		creds, err := s.ListDiscoveryCredentials(ctx, "no-such-project")
+		if err != nil || len(creds) != 0 {
+			t.Fatalf("ListDiscoveryCredentials = %v %v", creds, err)
+		}
+	})
 }

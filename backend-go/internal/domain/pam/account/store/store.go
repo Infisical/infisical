@@ -3,7 +3,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -24,7 +26,33 @@ type Store interface {
 	ListDiscoverySourceNames(ctx context.Context, id uuid.UUID) ([]string, error)
 	// SetInternalMetadata replaces the account's encrypted internal metadata (an SSH account's CA key pair).
 	SetInternalMetadata(ctx context.Context, id uuid.UUID, blob []byte) error
+	ListByDiscoveryFingerprint(ctx context.Context, projectID, fingerprint string) ([]*models.Account, error)
+	ListDiscoveryCredentials(ctx context.Context, projectID string) ([]DiscoveryCredential, error)
 }
 
 // ErrStillReferenced is a delete refused by a foreign key.
 var ErrStillReferenced = errors.New("pam account is still referenced")
+
+// DiscoveryCredential is a discovery source in the project and the configuration naming the accounts it signs in
+// with.
+type DiscoveryCredential struct {
+	SourceName          string
+	CredentialAccountID uuid.UUID
+	Configuration       json.RawMessage
+}
+
+// AccountIDs lists the accounts the source signs in with: its main credential, then any extra ones it configures.
+func (c DiscoveryCredential) AccountIDs() []uuid.UUID {
+	ids := []uuid.UUID{c.CredentialAccountID}
+	var config struct {
+		CredentialAccountIDs []string `json:"credentialAccountIds"`
+	}
+	_ = json.Unmarshal(c.Configuration, &config)
+	for _, raw := range config.CredentialAccountIDs {
+		id, err := uuid.Parse(raw)
+		if err == nil && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}

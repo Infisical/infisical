@@ -23,14 +23,16 @@ const accountColumns = `a.id, a."projectId", a."folderId", a."templateId", a.nam
 	a."encryptedConnectionDetails", a."encryptedCredentials", a."gatewayId", a."gatewayPoolId",
 	a."recordingConnectionId", a."settingsOverrides", a."credentialConfigured", a."rotationAccountId",
 	a."heartbeatStatus", a."encryptedInternalMetadata",
-	a."lastHeartbeatAt", a."lastHeartbeatHealthyAt", a."nextHeartbeatAt", a."encryptedLastHeartbeatMessage", a."createdAt", a."updatedAt"`
+	a."lastHeartbeatAt", a."lastHeartbeatHealthyAt", a."nextHeartbeatAt", a."encryptedLastHeartbeatMessage",
+	a."lastRotatedAt", a."rotationStatus", a."encryptedLastRotationMessage", a."discoveryFingerprint", a."createdAt", a."updatedAt"`
 
 func scanTargets(r *models.Record) []any {
 	return []any{&r.ID, &r.ProjectID, &r.FolderID, &r.TemplateID, &r.Name, &r.Description,
 		&r.EncryptedConnectionDetails, &r.EncryptedCredentials, &r.GatewayID, &r.GatewayPoolID,
 		&r.RecordingConnectionID, &r.SettingsOverrides, &r.CredentialConfigured, &r.RotationAccountID,
 		&r.HeartbeatStatus, &r.EncryptedInternalMetadata,
-		&r.LastHeartbeatAt, &r.LastHeartbeatHealthyAt, &r.NextHeartbeatAt, &r.EncryptedHeartbeatMessage, &r.CreatedAt, &r.UpdatedAt}
+		&r.LastHeartbeatAt, &r.LastHeartbeatHealthyAt, &r.NextHeartbeatAt, &r.EncryptedHeartbeatMessage,
+		&r.LastRotatedAt, &r.RotationStatus, &r.EncryptedRotationMessage, &r.DiscoveryFingerprint, &r.CreatedAt, &r.UpdatedAt}
 }
 
 func (p *Postgres) Create(ctx context.Context, a *models.Account) (*models.Account, error) {
@@ -166,4 +168,50 @@ func (p *Postgres) SetInternalMetadata(ctx context.Context, id uuid.UUID, blob [
 		return errutil.DatabaseErr("Failed to update PAM account").WithErrf("account.Postgres.SetInternalMetadata(id=%s): %w", id, err)
 	}
 	return nil
+}
+
+func (p *Postgres) listAccounts(ctx context.Context, op, where string, args pgx.NamedArgs) ([]*models.Account, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+accountColumns+` FROM pam_accounts a WHERE `+where+` ORDER BY a."createdAt"`, args)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM accounts").WithErrf("account.Postgres.%s: %w", op, err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.Account, error) {
+		var r models.Record
+		if err := row.Scan(scanTargets(&r)...); err != nil {
+			return nil, err
+		}
+		return models.Restore(&r), nil
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM accounts").WithErrf("account.Postgres.%s: %w", op, err)
+	}
+	return out, nil
+}
+
+func (p *Postgres) ListByDiscoveryFingerprint(ctx context.Context, projectID, fingerprint string) ([]*models.Account, error) {
+	return p.listAccounts(ctx, "ListByDiscoveryFingerprint", `a."projectId" = @projectId AND a."discoveryFingerprint" = @fingerprint`,
+		pgx.NamedArgs{"projectId": projectID, "fingerprint": fingerprint})
+}
+
+func (p *Postgres) ListDiscoveryCredentials(ctx context.Context, projectID string) ([]DiscoveryCredential, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT name, "credentialAccountId", "discoveryConfiguration"
+		FROM pam_discovery_sources WHERE "projectId" = @projectId ORDER BY "createdAt"`, pgx.NamedArgs{"projectId": projectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM discovery sources").WithErrf("account.Postgres.ListDiscoveryCredentials: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (DiscoveryCredential, error) {
+		var (
+			c      DiscoveryCredential
+			config []byte
+		)
+		if err := row.Scan(&c.SourceName, &c.CredentialAccountID, &config); err != nil {
+			return c, err
+		}
+		c.Configuration = config
+		return c, nil
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list PAM discovery sources").WithErrf("account.Postgres.ListDiscoveryCredentials: %w", err)
+	}
+	return out, nil
 }

@@ -3,6 +3,7 @@ package accounttest
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ type FakeStore struct {
 	stale     map[uuid.UUID]bool
 	live      map[uuid.UUID]bool
 	sources   map[uuid.UUID][]string
+	discovery []store.DiscoveryCredential
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -181,4 +183,38 @@ func (f *FakeStore) SetHeartbeat(id uuid.UUID, status string, checkedAt time.Tim
 	r := f.accounts[id]
 	r.HeartbeatStatus, r.LastHeartbeatAt, r.EncryptedHeartbeatMessage = &status, &checkedAt, encryptedMessage
 	f.accounts[id] = r
+}
+
+// SetRotationState records a rotation outcome and the discovery fingerprint, which only rotation and discovery write.
+func (f *FakeStore) SetRotationState(id uuid.UUID, status string, rotatedAt time.Time, encryptedMessage []byte, fingerprint *string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.accounts[id]
+	r.RotationStatus, r.LastRotatedAt, r.EncryptedRotationMessage, r.DiscoveryFingerprint = &status, &rotatedAt, encryptedMessage, fingerprint
+	f.accounts[id] = r
+}
+
+func (f *FakeStore) AddDiscoveryCredential(c store.DiscoveryCredential) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discovery = append(f.discovery, c)
+}
+
+func (f *FakeStore) ListByDiscoveryFingerprint(_ context.Context, projectID, fingerprint string) ([]*models.Account, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*models.Account
+	for _, r := range f.accounts {
+		if r.ProjectID == projectID && r.DiscoveryFingerprint != nil && *r.DiscoveryFingerprint == fingerprint {
+			out = append(out, models.Restore(&r))
+		}
+	}
+	return out, nil
+}
+
+// ListDiscoveryCredentials ignores the project: the fake holds one project's sources.
+func (f *FakeStore) ListDiscoveryCredentials(context.Context, string) ([]store.DiscoveryCredential, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.discovery), nil
 }

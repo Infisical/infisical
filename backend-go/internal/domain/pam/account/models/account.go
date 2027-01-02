@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +38,10 @@ type Record struct {
 	LastHeartbeatHealthyAt     *time.Time
 	NextHeartbeatAt            *time.Time
 	EncryptedHeartbeatMessage  []byte
+	LastRotatedAt              *time.Time
+	RotationStatus             *string
+	EncryptedRotationMessage   []byte
+	DiscoveryFingerprint       *string
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
@@ -105,6 +111,28 @@ func (a *Account) Heartbeat() HeartbeatState {
 		LastHealthyAt: a.r.LastHeartbeatHealthyAt, NextCheckAt: a.r.NextHeartbeatAt,
 		EncryptedLastCheckMessage: a.r.EncryptedHeartbeatMessage}
 }
+
+// RotationState is the outcome of the account's last credential rotation.
+type RotationState struct {
+	AccountID                *uuid.UUID
+	LastRotatedAt            *time.Time
+	Status                   *string
+	EncryptedLastRotationMsg []byte
+}
+
+const RotationStatusFailed = "failed"
+
+func (a *Account) Rotation() RotationState {
+	return RotationState{AccountID: a.r.RotationAccountID, LastRotatedAt: a.r.LastRotatedAt, Status: a.r.RotationStatus,
+		EncryptedLastRotationMsg: a.r.EncryptedRotationMessage}
+}
+
+// RotatesItself is whether the account is its own rotation account.
+func (a *Account) RotatesItself() bool {
+	return a.r.RotationAccountID != nil && *a.r.RotationAccountID == a.r.ID
+}
+
+func (a *Account) DiscoveryFingerprint() *string { return a.r.DiscoveryFingerprint }
 
 // NotFoundMessage is the 404 every account lookup sends.
 func NotFoundMessage(id uuid.UUID) string { return fmt.Sprintf("Account with ID '%s' not found", id) }
@@ -188,3 +216,74 @@ func jsonObject(raw []byte) map[string]json.RawMessage {
 }
 
 func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+
+// RotationReady is whether a rotation can run: a rotatable type with a rotation account, and a stored credential
+// when the account rotates itself.
+func (d *Detail) RotationReady() bool {
+	if !d.Template.Type.Rotatable() || d.Account.r.RotationAccountID == nil {
+		return false
+	}
+	return !d.Account.RotatesItself() || d.Account.r.CredentialConfigured
+}
+
+// BareAccountName strips a DOMAIN\\ prefix or an @domain suffix from a login name.
+func BareAccountName(username string) string {
+	if i := strings.LastIndex(username, "\\"); i >= 0 {
+		return username[i+1:]
+	}
+	if before, _, found := strings.Cut(username, "@"); found {
+		return before
+	}
+	return username
+}
+
+// IdentityKey names the login an account authenticates as on its resource, so two accounts for one login compare
+// equal. It is empty for a type that cannot rotate or when the connection lacks the fields that identify it.
+func IdentityKey(t accounttype.Type, conn map[string]any, username string) string {
+	user := strings.ToLower(BareAccountName(username))
+	field := func(k string) string {
+		v, _ := conn[k].(string)
+		return strings.ToLower(v)
+	}
+	switch {
+	case t == accounttype.WindowsAd:
+		if d := field("domain"); d != "" {
+			return "ad|" + d + "|" + user
+		}
+	case t == accounttype.Windows:
+		if h := field("host"); h != "" {
+			return "win|" + h + "|" + user
+		}
+	case t.SQLRotatable():
+		host := field("host")
+		if host == "" {
+			return ""
+		}
+		port := jsString(conn["port"])
+		if t == accounttype.OracleDB {
+			if svc := field("database"); svc != "" {
+				return "sql|" + host + "|" + port + "|" + svc + "|" + user
+			}
+			return ""
+		}
+		return "sql|" + host + "|" + port + "|" + user
+	}
+	return ""
+}
+
+// jsString formats a decoded JSON value the way JavaScript's String() does.
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "undefined"
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(x)
+	default:
+		b, _ := json.Marshal(x)
+		return string(b)
+	}
+}
