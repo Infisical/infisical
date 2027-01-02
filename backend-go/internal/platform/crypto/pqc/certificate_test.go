@@ -106,18 +106,23 @@ func mustVerify(t *testing.T, certificateDER, spki []byte, want bool) {
 	}
 }
 
-// opensslVerifyChain checks the chain with the PQC OpenSSL binary, an
-// implementation independent of this package. Composite algorithms are not
-// in OpenSSL 3.5, so it only serves ML-DSA and SLH-DSA chains.
-func opensslVerifyChain(t *testing.T, root, leaf []byte) {
-	t.Helper()
-	bin, lib := os.Getenv("PQC_OPENSSL_BIN_PATH"), os.Getenv("PQC_OPENSSL_LIB_PATH")
+func pqcOpenSSLPaths() (bin, lib string) {
+	bin, lib = os.Getenv("PQC_OPENSSL_BIN_PATH"), os.Getenv("PQC_OPENSSL_LIB_PATH")
 	if bin == "" {
 		bin = "/opt/openssl-pqc/bin/openssl"
 	}
 	if lib == "" {
 		lib = "/opt/openssl-pqc/lib64:/opt/openssl-pqc/lib"
 	}
+	return bin, lib
+}
+
+// opensslVerifyChain checks the chain with the PQC OpenSSL binary, an
+// implementation independent of this package. Composite algorithms are not
+// in OpenSSL 3.5, so it only serves ML-DSA and SLH-DSA chains.
+func opensslVerifyChain(t *testing.T, root, leaf []byte) {
+	t.Helper()
+	bin, lib := pqcOpenSSLPaths()
 	dir := t.TempDir()
 	rootPath, leafPath := filepath.Join(dir, "root.pem"), filepath.Join(dir, "leaf.pem")
 	for path, der := range map[string][]byte{rootPath: root, leafPath: leaf} {
@@ -191,17 +196,41 @@ func TestCreateCertificate_IntermediateSignedByMLDSA87Root(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, mldsa65Public, err := GenerateKey(ctx, MLDSA65)
+	mldsa65Private, mldsa65Public, err := GenerateKey(ctx, MLDSA65)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for subjectKey, spki := range map[string][]byte{"RSA-2048": rsaSPKI, MLDSA65: mldsa65Public.DER} {
+	requesters := map[string]struct {
+		spki   []byte
+		signer Signer
+	}{
+		"RSA-2048": {rsaSPKI, ClassicalSigner{Key: rsaKey, Algorithm: x509.SHA256WithRSA}},
+		MLDSA65:    {mldsa65Public.DER, mldsa65Private},
+	}
+	for subjectKey, requester := range requesters {
 		t.Run(subjectKey, func(t *testing.T) {
+			requestDER, err := CreateCertificateRequest(ctx, &CertificateRequestTemplate{
+				RawSubject:    rawName(t, "ML-DSA Intermediate CA"),
+				PublicKeySPKI: requester.spki,
+				Extensions:    caExtensions(t, 0),
+			}, requester.signer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := VerifyCertificateRequestSignature(ctx, requestDER); err != nil || !ok {
+				t.Fatalf("VerifyCertificateRequestSignature = %v, %v", ok, err)
+			}
+			request, err := ParseCertificateRequest(requestDER)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spki := request.PublicKeySPKI
+
 			intermediate, err := CreateCertificate(ctx, &CertificateTemplate{
 				SerialNumber:  big.NewInt(2),
 				RawIssuer:     mustParse(t, root).RawSubject,
-				RawSubject:    rawName(t, "ML-DSA Intermediate CA"),
+				RawSubject:    request.RawSubject,
 				NotBefore:     time.Now(),
 				NotAfter:      time.Now().Add(5 * 365 * 24 * time.Hour),
 				PublicKeySPKI: spki,
@@ -222,13 +251,21 @@ func TestCreateCertificate_IntermediateSignedByMLDSA87Root(t *testing.T) {
 			if !bytes.Equal(cert.AuthorityKeyId, mustParse(t, root).SubjectKeyId) {
 				t.Error("authority key identifier does not name the root")
 			}
-			if !bytes.Equal(cert.RawSubjectPublicKeyInfo, spki) {
+			if !bytes.Equal(cert.RawSubjectPublicKeyInfo, requester.spki) {
 				t.Error("certificate does not carry the subject public key")
 			}
 
 			mustVerify(t, intermediate, mustParse(t, root).RawSubjectPublicKeyInfo, true)
 			mustVerify(t, intermediate, spki, false)
 			opensslVerifyChain(t, root, intermediate)
+
+			chain, err := BuildChain(ctx, intermediate, [][]byte{root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(chain) != 2 || !bytes.Equal(chain[0], intermediate) || !bytes.Equal(chain[1], root) {
+				t.Errorf("chain has %d certificates, want intermediate + root", len(chain))
+			}
 		})
 	}
 }
@@ -275,7 +312,7 @@ func TestCreateCertificate_Rejections(t *testing.T) {
 // presenting a signature under a different algorithm would.
 func relabel(t *testing.T, certificateDER []byte, algorithmName string) []byte {
 	t.Helper()
-	var cert certificate
+	var cert signedStructure
 	if _, err := asn1.Unmarshal(certificateDER, &cert); err != nil {
 		t.Fatal(err)
 	}
@@ -305,9 +342,7 @@ func TestVerifyCertificateSignature_RSASignatureRelabelledAsComposite(t *testing
 	if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil {
 		t.Fatalf("RSA certificate does not verify before relabelling: %v", err)
 	}
-	if _, err := VerifyCertificateSignature(context.Background(), der, cert.RawSubjectPublicKeyInfo); err == nil {
-		t.Error("classical signature algorithm was accepted as post-quantum")
-	}
+	mustVerify(t, der, cert.RawSubjectPublicKeyInfo, true)
 
 	mustVerify(t, relabel(t, der, "MLDSA65-RSA3072-PSS-SHA512"), cert.RawSubjectPublicKeyInfo, false)
 }

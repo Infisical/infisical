@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// CertificateTemplate is the content of an X.509 v3 certificate to be signed
-// with a post-quantum key, which crypto/x509 cannot do. Names and the public
-// key are DER so the issuer name is byte-identical to the issuing
-// certificate's subject.
+// CertificateTemplate is the content of an X.509 v3 certificate whose
+// signing key or subject key is post-quantum, which crypto/x509 cannot
+// encode. Names and the public key are DER so the issuer name is
+// byte-identical to the issuing certificate's subject.
 type CertificateTemplate struct {
 	SerialNumber *big.Int
 	RawIssuer    []byte
@@ -40,23 +40,17 @@ type tbsCertificate struct {
 	Extensions         []pkix.Extension `asn1:"omitempty,explicit,tag:3"`
 }
 
-type certificate struct {
-	TBSCertificate     asn1.RawValue
+type signedStructure struct {
+	ToBeSigned         asn1.RawValue
 	SignatureAlgorithm algorithmIdentifier
 	Signature          asn1.BitString
 }
 
-// CreateCertificate returns the DER of the certificate described by template,
-// signed by a PQC private key. The signature algorithm is the key's.
-func CreateCertificate(ctx context.Context, template *CertificateTemplate, signer Key) ([]byte, error) {
-	if !signer.Private {
-		return nil, errors.New("cannot sign a certificate with a PQC public key")
-	}
-	oid, ok := NameToOID(signer.Algorithm)
-	if !ok {
-		return nil, fmt.Errorf("Unknown PQC algorithm: %s", signer.Algorithm) //nolint:staticcheck // message matches the TS backend
-	}
-	algorithm, err := parseOID(oid)
+// CreateCertificate returns the DER of the certificate described by
+// template, signed by a post-quantum Key or a ClassicalSigner. The signature
+// algorithm is the signer's.
+func CreateCertificate(ctx context.Context, template *CertificateTemplate, signer Signer) ([]byte, error) {
+	signatureAlgorithm, err := signer.signatureAlgorithm()
 	if err != nil {
 		return nil, err
 	}
@@ -66,12 +60,11 @@ func CreateCertificate(ctx context.Context, template *CertificateTemplate, signe
 	for name, der := range map[string][]byte{
 		"issuer": template.RawIssuer, "subject": template.RawSubject, "public key": template.PublicKeySPKI,
 	} {
-		if rest, err := asn1.Unmarshal(der, new(asn1.RawValue)); err != nil || len(rest) != 0 {
+		if !isSingleDERValue(der) {
 			return nil, fmt.Errorf("certificate %s is not a single DER value", name)
 		}
 	}
 
-	signatureAlgorithm := algorithmIdentifier{Algorithm: algorithm}
 	tbs, err := asn1.Marshal(tbsCertificate{
 		Version:            2,
 		SerialNumber:       template.SerialNumber,
@@ -85,34 +78,36 @@ func CreateCertificate(ctx context.Context, template *CertificateTemplate, signe
 	if err != nil {
 		return nil, fmt.Errorf("encoding TBSCertificate: %w", err)
 	}
-	signature, err := signer.Sign(ctx, tbs)
+	return signAndWrap(ctx, tbs, signatureAlgorithm, signer)
+}
+
+func isSingleDERValue(der []byte) bool {
+	rest, err := asn1.Unmarshal(der, new(asn1.RawValue))
+	return err == nil && len(rest) == 0
+}
+
+// signAndWrap builds the SEQUENCE { toBeSigned, signatureAlgorithm, signature }
+// that certificates and certificate requests share.
+func signAndWrap(ctx context.Context, toBeSigned []byte, signatureAlgorithm algorithmIdentifier, signer Signer) ([]byte, error) {
+	signature, err := signer.Sign(ctx, toBeSigned)
 	if err != nil {
 		return nil, err
 	}
-	return asn1.Marshal(certificate{
-		TBSCertificate:     asn1.RawValue{FullBytes: tbs},
+	return asn1.Marshal(signedStructure{
+		ToBeSigned:         asn1.RawValue{FullBytes: toBeSigned},
 		SignatureAlgorithm: signatureAlgorithm,
 		Signature:          asn1.BitString{Bytes: signature, BitLength: len(signature) * 8},
 	})
 }
 
 // VerifyCertificateSignature reports whether the certificate was signed by
-// the private half of publicKeySPKI. The algorithm the certificate claims
-// must be the key's own: a signature relabelled as another algorithm, or
-// checked against a classical key, never verifies. Certificates with a
-// classical signature algorithm are an error; crypto/x509 verifies those.
+// the private half of publicKeySPKI, for post-quantum and classical
+// signatures alike. The algorithm the certificate claims must be the key's
+// own: a signature relabelled as another algorithm never verifies.
 func VerifyCertificateSignature(ctx context.Context, certificateDER, publicKeySPKI []byte) (bool, error) {
-	var cert certificate
+	var cert signedStructure
 	if rest, err := asn1.Unmarshal(certificateDER, &cert); err != nil || len(rest) != 0 {
 		return false, errors.New("parsing certificate: not a single DER certificate")
 	}
-	claimed, ok := OIDToName(cert.SignatureAlgorithm.Algorithm.String())
-	if !ok {
-		return false, fmt.Errorf("certificate signature algorithm %s is not post-quantum", cert.SignatureAlgorithm.Algorithm)
-	}
-	key, err := ImportPublicKey(publicKeySPKI, "")
-	if err != nil {
-		return false, err
-	}
-	return key.Verify(ctx, claimed, cert.Signature.RightAlign(), cert.TBSCertificate.FullBytes)
+	return verifySignature(ctx, cert.SignatureAlgorithm, cert.ToBeSigned.FullBytes, cert.Signature.RightAlign(), publicKeySPKI)
 }
