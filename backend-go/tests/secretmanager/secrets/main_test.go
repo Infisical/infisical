@@ -27,7 +27,7 @@ import (
 	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/services/project"
-	secretSvc "github.com/infisical/api/internal/services/secretmanager/secret"
+	secretSvc "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 	"github.com/infisical/api/internal/services/secretmanager/secretfolder"
 	"github.com/infisical/api/internal/services/secretmanager/secretimport"
 	"github.com/infisical/api/tests/infra"

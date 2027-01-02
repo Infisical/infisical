@@ -12,7 +12,7 @@ import (
 	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/platform/permission"
 	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
-	secretsvc "github.com/infisical/api/internal/services/secretmanager/secret"
+	secretsvc "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 )
 
 // PersonalOverridesBehavior controls how personal secret overrides are handled.

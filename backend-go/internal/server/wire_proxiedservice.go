@@ -20,7 +20,7 @@ import (
 	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	secretsvc "github.com/infisical/api/internal/services/secretmanager/secret"
+	secretsvc "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 )
 
 func init() {

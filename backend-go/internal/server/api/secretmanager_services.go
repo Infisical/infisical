@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/infisical/api/internal/services/secretmanager/environment"
-	"github.com/infisical/api/internal/services/secretmanager/secret"
+	secret "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 	"github.com/infisical/api/internal/services/secretmanager/secretfolder"
 	"github.com/infisical/api/internal/services/secretmanager/secretimport"
 )
