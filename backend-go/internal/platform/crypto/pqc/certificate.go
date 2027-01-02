@@ -48,7 +48,7 @@ type certificate struct {
 
 // CreateCertificate returns the DER of the certificate described by template,
 // signed by a PQC private key. The signature algorithm is the key's.
-func CreateCertificate(ctx context.Context, template CertificateTemplate, signer Key) ([]byte, error) {
+func CreateCertificate(ctx context.Context, template *CertificateTemplate, signer Key) ([]byte, error) {
 	if !signer.Private {
 		return nil, errors.New("cannot sign a certificate with a PQC public key")
 	}

@@ -34,8 +34,9 @@ func mustMarshal(t *testing.T, value any, params string) []byte {
 	return der
 }
 
-func rawName(t *testing.T, name pkix.Name) []byte {
-	return mustMarshal(t, name.ToRDNSequence(), "")
+func rawName(t *testing.T, commonName string) []byte {
+	t.Helper()
+	return mustMarshal(t, pkix.Name{CommonName: commonName}.ToRDNSequence(), "")
 }
 
 // caExtensions are BasicConstraints (CA, optional path length) and
@@ -71,12 +72,12 @@ func authorityKeyIdentifier(t *testing.T, issuerSPKI []byte) pkix.Extension {
 	return pkix.Extension{Id: oidAuthorityKeyIdentifier, Value: mustMarshal(t, authorityKeyID{ID: keyIdentifier(t, issuerSPKI)}, "")}
 }
 
-func selfSigned(t *testing.T, private, public Key, name pkix.Name, extensions []pkix.Extension) []byte {
+func selfSigned(t *testing.T, private, public Key, commonName string, extensions []pkix.Extension) []byte {
 	t.Helper()
-	der, err := CreateCertificate(context.Background(), CertificateTemplate{
+	der, err := CreateCertificate(context.Background(), &CertificateTemplate{
 		SerialNumber:  big.NewInt(1),
-		RawIssuer:     rawName(t, name),
-		RawSubject:    rawName(t, name),
+		RawIssuer:     rawName(t, commonName),
+		RawSubject:    rawName(t, commonName),
 		NotBefore:     time.Now(),
 		NotAfter:      time.Now().Add(365 * 24 * time.Hour),
 		PublicKeySPKI: public.DER,
@@ -124,7 +125,7 @@ func opensslVerifyChain(t *testing.T, root, leaf []byte) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command(bin, "verify", "-CAfile", rootPath, leafPath) //nolint:gosec // test-only, operator-configured binary
+	cmd := exec.CommandContext(context.Background(), bin, "verify", "-CAfile", rootPath, leafPath) //nolint:gosec // test-only, operator-configured binary
 	cmd.Env = []string{"LD_LIBRARY_PATH=" + lib}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("openssl verify: %v\n%s", err, out)
@@ -137,8 +138,7 @@ func TestCreateCertificate_SelfSignedMLDSA87(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := pkix.Name{CommonName: "Test Root CA", Organization: []string{"Test"}}
-	der := selfSigned(t, private, public, name, append(caExtensions(t, -1), subjectKeyIdentifier(t, public.DER)))
+	der := selfSigned(t, private, public, "Test Root CA", append(caExtensions(t, -1), subjectKeyIdentifier(t, public.DER)))
 
 	mustVerify(t, der, public.DER, true)
 
@@ -181,8 +181,7 @@ func TestCreateCertificate_IntermediateSignedByMLDSA87Root(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootName := pkix.Name{CommonName: "ML-DSA Root CA"}
-	root := selfSigned(t, rootPrivate, rootPublic, rootName, append(caExtensions(t, -1), subjectKeyIdentifier(t, rootPublic.DER)))
+	root := selfSigned(t, rootPrivate, rootPublic, "ML-DSA Root CA", append(caExtensions(t, -1), subjectKeyIdentifier(t, rootPublic.DER)))
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -199,10 +198,10 @@ func TestCreateCertificate_IntermediateSignedByMLDSA87Root(t *testing.T) {
 
 	for subjectKey, spki := range map[string][]byte{"RSA-2048": rsaSPKI, MLDSA65: mldsa65Public.DER} {
 		t.Run(subjectKey, func(t *testing.T) {
-			intermediate, err := CreateCertificate(ctx, CertificateTemplate{
+			intermediate, err := CreateCertificate(ctx, &CertificateTemplate{
 				SerialNumber:  big.NewInt(2),
 				RawIssuer:     mustParse(t, root).RawSubject,
-				RawSubject:    rawName(t, pkix.Name{CommonName: "ML-DSA Intermediate CA"}),
+				RawSubject:    rawName(t, "ML-DSA Intermediate CA"),
 				NotBefore:     time.Now(),
 				NotAfter:      time.Now().Add(5 * 365 * 24 * time.Hour),
 				PublicKeySPKI: spki,
@@ -241,18 +240,18 @@ func TestCreateCertificate_Rejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := mustMarshal(t, pkix.Name{CommonName: "Signer"}.ToRDNSequence(), "")
+	name := rawName(t, "Signer")
 	valid := CertificateTemplate{
 		SerialNumber: big.NewInt(1), RawIssuer: name, RawSubject: name,
 		NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), PublicKeySPKI: public.DER,
 	}
 
-	if _, err := CreateCertificate(ctx, valid, public); err == nil {
+	if _, err := CreateCertificate(ctx, &valid, public); err == nil {
 		t.Error("signed a certificate with a public key")
 	}
 	unknown := private
 	unknown.Algorithm = "ML-DSA-unknown"
-	if _, err := CreateCertificate(ctx, valid, unknown); err == nil || err.Error() != "Unknown PQC algorithm: ML-DSA-unknown" {
+	if _, err := CreateCertificate(ctx, &valid, unknown); err == nil || err.Error() != "Unknown PQC algorithm: ML-DSA-unknown" {
 		t.Errorf("unknown algorithm: %v", err)
 	}
 
@@ -266,7 +265,7 @@ func TestCreateCertificate_Rejections(t *testing.T) {
 	for scenario, breakIt := range broken {
 		template := valid
 		breakIt(&template)
-		if _, err := CreateCertificate(ctx, template, private); err == nil {
+		if _, err := CreateCertificate(ctx, &template, private); err == nil {
 			t.Errorf("%s: certificate created", scenario)
 		}
 	}
@@ -319,7 +318,7 @@ func TestVerifyCertificateSignature_CompositeRelabelledAsAnotherComposite(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	der := selfSigned(t, private, public, pkix.Name{CommonName: "Signer"}, nil)
+	der := selfSigned(t, private, public, "Signer", nil)
 	mustVerify(t, der, public.DER, true)
 	if len(mustParse(t, der).Extensions) != 0 {
 		t.Error("certificate without extensions carries an extensions field")
@@ -334,7 +333,7 @@ func TestVerifyCertificateSignature_Malformed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	der := selfSigned(t, private, public, pkix.Name{CommonName: "Signer"}, nil)
+	der := selfSigned(t, private, public, "Signer", nil)
 
 	for scenario, input := range map[string][]byte{
 		"empty": nil, "truncated": der[:len(der)/2], "trailing bytes": append(bytes.Clone(der), 0), "not DER": []byte("certificate"),
