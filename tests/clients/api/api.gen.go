@@ -58337,7 +58337,8 @@ type ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus string
 // CreateAwsIamPamAccountJSONBody defines parameters for CreateAwsIamPamAccount.
 type CreateAwsIamPamAccountJSONBody struct {
 	ConnectionDetails struct {
-		RoleArn string `json:"roleArn"`
+		RoleArn            string `json:"roleArn"`
+		SessionAttribution *bool  `json:"sessionAttribution,omitempty"`
 	} `json:"connectionDetails"`
 	Credentials map[string]interface{} `json:"credentials"`
 
@@ -58382,7 +58383,8 @@ type CreateAwsIamPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion stri
 // UpdateAwsIamPamAccountJSONBody defines parameters for UpdateAwsIamPamAccount.
 type UpdateAwsIamPamAccountJSONBody struct {
 	ConnectionDetails *struct {
-		RoleArn string `json:"roleArn"`
+		RoleArn            string `json:"roleArn"`
+		SessionAttribution *bool  `json:"sessionAttribution,omitempty"`
 	} `json:"connectionDetails,omitempty"`
 	Credentials *map[string]interface{} `json:"credentials,omitempty"`
 
@@ -61841,7 +61843,8 @@ type GetPamAccount200JSONResponseBodyAccount14 struct {
 	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues `json:"accessibilityIssues"`
 	AccountType         GetPamAccount200JSONResponseBodyAccount14AccountType           `json:"accountType"`
 	ConnectionDetails   struct {
-		RoleArn string `json:"roleArn"`
+		RoleArn            string `json:"roleArn"`
+		SessionAttribution *bool  `json:"sessionAttribution,omitempty"`
 	} `json:"connectionDetails"`
 	CreatedAt     time.Time              `json:"createdAt"`
 	Credentials   map[string]interface{} `json:"credentials"`
