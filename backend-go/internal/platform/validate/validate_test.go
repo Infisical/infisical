@@ -238,6 +238,19 @@ func TestMatchesAllowedEmailDomain(t *testing.T) {
 	assert.False(t, MatchesAllowedEmailDomain("a@b@acme.com", "acme.com"))
 }
 
+func TestPasswordPolicyCheck_ReportsOneIssuePerMissedRequirement(t *testing.T) {
+	require.NoError(t, UserPasswordPolicy.Check("Horse-Battery-7", "password"))
+
+	err := UserPasswordPolicy.Check("short", "body", "password")
+
+	var invalid *errutil.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, []errutil.Issue{
+		{Code: "custom", Message: "Password must contain at least 14 characters", Path: []any{"body", "password"}},
+		{Code: "custom", Message: "Password must contain at least 1 number or special character", Path: []any{"body", "password"}},
+	}, invalid.Issues)
+}
+
 func TestUserPasswordPolicy(t *testing.T) {
 	const strong = "Horse-Battery-7"
 	assert.Empty(t, UserPasswordPolicy.Problems(strong))

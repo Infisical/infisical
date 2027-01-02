@@ -1,6 +1,10 @@
 package validate
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/infisical/api/internal/platform/errutil"
+)
 
 // PasswordRequirement is one rule of a password policy. The policy is served to clients, which
 // evaluate the same patterns to show live feedback, so the JSON names are part of the API.
@@ -120,4 +124,22 @@ func (p PasswordPolicy) Problems(password string) []string {
 		}
 	}
 	return problems
+}
+
+// Check returns nil for a password that meets the policy, and otherwise the 422 validation error a
+// route reports: one issue per missed requirement, each at path (the field's place in the request,
+// such as "body", "password").
+func (p PasswordPolicy) Check(password string, path ...any) error {
+	problems := p.Problems(password)
+	if len(problems) == 0 {
+		return nil
+	}
+	if path == nil {
+		path = []any{}
+	}
+	issues := make([]errutil.Issue, len(problems))
+	for i, problem := range problems {
+		issues[i] = errutil.Issue{Code: "custom", Message: problem, Path: path}
+	}
+	return &errutil.ValidationError{Issues: issues}
 }
