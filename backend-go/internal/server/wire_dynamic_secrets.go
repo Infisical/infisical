@@ -40,10 +40,12 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
 			httpClient := URLEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).HTTPClient(dynamicSecretProviderTimeout)
+			dial := dsproviders.DialFunc(HostEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).DialContext)
 			registry := dsproviders.NewRegistry(map[dsmodels.ProviderType]dsproviders.Provider{
-				dsmodels.ProviderTotp:   dsproviders.Totp{},
-				dsmodels.ProviderGithub: dsproviders.Github{HTTP: httpClient},
-				dsmodels.ProviderSSH:    dsproviders.SSH{},
+				dsmodels.ProviderTotp:        dsproviders.Totp{},
+				dsmodels.ProviderGithub:      dsproviders.Github{HTTP: httpClient},
+				dsmodels.ProviderSSH:         dsproviders.SSH{},
+				dsmodels.ProviderSQLDatabase: dsproviders.SQLDatabase{Dial: dial},
 			})
 			svc = dsservice.New(ctx, w.Logger, &dsservice.Deps{
 				Store: dsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),

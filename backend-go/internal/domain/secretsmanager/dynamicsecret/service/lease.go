@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -36,19 +35,6 @@ type CreateLeaseInput struct {
 	Config *models.LeaseConfig
 }
 
-var unsafeUsernameChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-
-func safeUsername(raw string) string {
-	name := unsafeUsernameChars.ReplaceAllString(raw, "_")
-	if len(name) > 63 {
-		name = name[:63]
-	}
-	if name == "" {
-		return "inf_user"
-	}
-	return name
-}
-
 func (s *Service) leaseIdentity(ctx context.Context, actor *auth.Identity) (providers.Identity, error) {
 	if actor.Actor != auth.ActorTypeUser && actor.Actor != auth.ActorTypeIdentity {
 		return providers.Identity{}, nil
@@ -62,7 +48,7 @@ func (s *Service) leaseIdentity(ctx context.Context, actor *auth.Identity) (prov
 			name = local
 		}
 	}
-	return providers.Identity{Name: safeUsername(name)}, nil
+	return providers.Identity{Name: providers.SafeUsername(name)}, nil
 }
 
 // CreateLease issues credentials from a dynamic secret and schedules their revocation at expiry.
