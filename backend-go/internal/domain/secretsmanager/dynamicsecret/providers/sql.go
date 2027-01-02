@@ -351,9 +351,9 @@ func (p *sqlInputs) tlsConfig() (*tls.Config, error) {
 	if p.ca == "" {
 		return nil, nil
 	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM([]byte(p.ca)) {
-		return nil, errors.New("invalid CA certificate")
+	pool, err := caPool(p.ca)
+	if err != nil {
+		return nil, err
 	}
 	return &tls.Config{
 		RootCAs:            pool,
@@ -381,6 +381,8 @@ func (s SQLDatabase) open(p *sqlInputs) (*sql.DB, error) {
 		cfg.TLSConfig = tlsConfig
 		cfg.Fallbacks = nil
 		cfg.DialFunc = pgxDial(s.Dial)
+		// The egress dialer resolves the host and checks the address it connects to.
+		cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
 		cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 		db = stdlib.OpenDB(*cfg)
 	case SQLMySQL:
@@ -432,6 +434,14 @@ func (s SQLDatabase) open(p *sqlInputs) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	return db, nil
+}
+
+func caPool(ca string) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(ca)) {
+		return nil, errors.New("invalid CA certificate")
+	}
+	return pool, nil
 }
 
 func pgxDial(dial DialFunc) func(ctx context.Context, network, address string) (net.Conn, error) {
