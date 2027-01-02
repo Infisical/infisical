@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -244,6 +245,16 @@ func (a orgIdentityAccess) AssertOrgAccess(ctx context.Context, actor *auth.Iden
 	return nil
 }
 
+func (a orgIdentityAccess) usesNewPrivilegeSystem(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	var newPrivilegeSystem bool
+	err := a.permissions.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @id`,
+		pgx.NamedArgs{"id": orgID}).Scan(&newPrivilegeSystem)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, errutil.DatabaseErr("Find organization privilege system").WithErr(err)
+	}
+	return newPrivilegeSystem, nil
+}
+
 // AssertOutranks covers what needs no org role permission sets: an org admin outranks everyone, and the
 // new privilege system only asks for the action itself. The legacy comparison of held permissions is not ported.
 func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, _ string, action miservice.IdentityAction, message string) error {
@@ -256,11 +267,9 @@ func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Ident
 			return nil
 		}
 	}
-	var newPrivilegeSystem bool
-	err = a.permissions.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @id`,
-		pgx.NamedArgs{"id": actor.OrgID}).Scan(&newPrivilegeSystem)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return errutil.DatabaseErr("Find organization privilege system").WithErr(err)
+	newPrivilegeSystem, err := a.usesNewPrivilegeSystem(ctx, actor.OrgID)
+	if err != nil {
+		return err
 	}
 	if !newPrivilegeSystem {
 		return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this role")

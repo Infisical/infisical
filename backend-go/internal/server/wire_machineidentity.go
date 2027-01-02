@@ -82,15 +82,19 @@ func init() {
 			})
 			universalAuthAdmin = mihandler.NewUniversalAuthAdminHandler(universalAuthService, w.Services.Platform.AuditLog, identityTelemetry{w})
 			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
+			orgAccess := orgIdentityAccess{permissions: identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission}}
 			identities = mihandler.NewIdentityHandler(miservice.NewIdentities(miservice.IdentitiesDeps{
-				Identities:   mistore.NewIdentityPostgres(pool),
-				Memberships:  memberships,
-				Access:       orgIdentityAccess{permissions: identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission}},
-				Admins:       instanceAdminIdentities{db: w.Infra.DB},
-				RootOrgs:     identityRootOrgs{db: w.Infra.DB},
-				AccessTokens: tokens,
-				Tx:           pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
-			}), w.Services.Platform.AuditLog)
+				Identities:       mistore.NewIdentityPostgres(pool),
+				Memberships:      memberships,
+				Access:           orgAccess,
+				Roles:            identityRoleGrants{w: w, access: orgAccess},
+				Seats:            identitySeats{w},
+				MembershipWriter: newIdentityMembershipWriter(w.Infra.DB),
+				Admins:           instanceAdminIdentities{db: w.Infra.DB},
+				RootOrgs:         identityRootOrgs{db: w.Infra.DB},
+				AccessTokens:     tokens,
+				Tx:               pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
+			}), w.Services.Platform.AuditLog, identityTelemetry{w})
 			tokenAuth = newTokenAuthHandler(w, admin, tokens, login)
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 

@@ -31,14 +31,17 @@ type RootOrgs interface {
 }
 
 type IdentitiesDeps struct {
-	Identities   store.IdentityStore
-	Memberships  Memberships
-	Access       OrgIdentityAccess
-	Admins       InstanceAdmins
-	RootOrgs     RootOrgs
-	AccessTokens *AccessTokens
-	Tx           Tx
-	Now          func() time.Time
+	Identities       store.IdentityStore
+	Memberships      Memberships
+	Access           OrgIdentityAccess
+	Admins           InstanceAdmins
+	RootOrgs         RootOrgs
+	Roles            IdentityRoleGrants
+	Seats            IdentitySeats
+	MembershipWriter IdentityMembershipWriter
+	AccessTokens     *AccessTokens
+	Tx               Tx
+	Now              func() time.Time
 }
 
 // Identities creates, edits, disables and deletes machine identities.

@@ -1,0 +1,158 @@
+package server
+
+import (
+	"context"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	accesscontrolmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accesscontrolservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/permission/casl"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+var builtInOrgRoles = []string{"admin", "member", "no-access"}
+
+// identityRoleGrants answers the role questions of identity create and update.
+// TODO(port): organizations — replace with its org permission service (getOrgPermissionByRoles, assertBounds).
+type identityRoleGrants struct {
+	w      *Wiring
+	access orgIdentityAccess
+}
+
+func (g identityRoleGrants) ResolveOrgRole(ctx context.Context, orgID, slug string) (*string, error) {
+	if slices.Contains(builtInOrgRoles, slug) {
+		return nil, nil //nolint:nilnil // a built-in role has no row
+	}
+	owner, err := uuid.Parse(orgID)
+	if err != nil {
+		return nil, errutil.BadRequest("Invalid organization ID")
+	}
+	roles := Resolve[*accesscontrolservice.Roles](g.w, RolesServiceName)
+	resolved, err := roles.Resolve(ctx, accesscontrolmodels.OrgRoles(owner), []string{slug}, builtInOrgRoles, false)
+	if err != nil {
+		return nil, err
+	}
+	id := resolved[0].Role.ID().String()
+	return &id, nil
+}
+
+func (g identityRoleGrants) CustomRolesAllowed(ctx context.Context, orgID string) bool {
+	return Resolve[*licenseservice.Service](g.w, licenseServiceName).GetPlan(ctx, orgID).Has(licensemodels.FeatureRbac)
+}
+
+// AssertCanGrant covers what needs no role permission sets: an org admin may give any role, and on the new
+// privilege system the actor needs grant-privileges on identities. The legacy comparison is not ported.
+func (g identityRoleGrants) AssertCanGrant(ctx context.Context, actor *auth.Identity, _, message string) error {
+	roles, err := g.access.orgRoles(ctx, actor)
+	if err != nil {
+		return err
+	}
+	for _, role := range roles {
+		if role.Role == "admin" {
+			return nil
+		}
+	}
+	newPrivilegeSystem, err := g.access.usesNewPrivilegeSystem(ctx, actor.OrgID)
+	if err != nil {
+		return err
+	}
+	if !newPrivilegeSystem {
+		return errutil.NotImplemented("Granting a role to an identity is not available yet for this role")
+	}
+	const action = "grant-privileges"
+	if orgRolesCan(customOrgRoles(roles), action, identitySubject) {
+		return nil
+	}
+	return errutil.Forbidden("%s", casl.BoundsMessage(message, true, action, identitySubject)).
+		WithName(casl.PermissionBoundaryErrorName).
+		WithDetails(map[string]any{"missingPermissions": []casl.MissingPermission{{Action: action, Subject: identitySubject}}})
+}
+
+func customOrgRoles(roles []orgRole) []orgRole {
+	custom := make([]orgRole, 0, len(roles))
+	for _, role := range roles {
+		if !slices.Contains(builtInOrgRoles, role.Role) {
+			custom = append(custom, role)
+		}
+	}
+	return custom
+}
+
+// identitySeats applies the plan's identity limit.
+// TODO(port): organizations — count billable actors under its seat lock (lockAndCountBillableOrgActors).
+type identitySeats struct{ w *Wiring }
+
+func (s identitySeats) AssertRoomIn(ctx context.Context, _ *pgtx.Tx, orgID string) error {
+	plan := Resolve[*licenseservice.Service](s.w, licenseServiceName).GetPlan(ctx, orgID)
+	if !plan.IsLimited(licensemodels.LimitIdentities) {
+		return nil
+	}
+	return errutil.NotImplemented("Creating an identity on a plan with an identity limit is not available yet")
+}
+
+func (s identitySeats) Sync(ctx context.Context, orgID string) {
+	metering := Resolve[*licenseservice.Metering](s.w, licenseMeteringName)
+	metering.SyncSeats(ctx, orgID)
+	metering.Emit(ctx, orgID, licensemodels.MeterIdentities)
+}
+
+// identityMembershipWriter writes an identity's org membership and metadata.
+// TODO(port): access-control — replace with its membership service (addMembers, replaceAttributes).
+type identityMembershipWriter struct{ tx pgtx.Runner[pgtx.Conn] }
+
+func newIdentityMembershipWriter(db pg.DB) identityMembershipWriter {
+	return identityMembershipWriter{tx: pgtx.NewRunner(db, func(c pgtx.Conn) pgtx.Conn { return c })}
+}
+
+func (m identityMembershipWriter) AddOrgMemberIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID, role string, customRoleID *string) error {
+	return m.tx.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		storedRole := role
+		if customRoleID != nil {
+			storedRole = "custom"
+		}
+		_, err := c.Writer().Exec(ctx, `
+			WITH membership AS (
+				INSERT INTO memberships (scope, "actorIdentityId", "scopeOrgId", "isActive")
+				VALUES ('organization', @identityId::uuid, @orgId::uuid, true) RETURNING id
+			)
+			INSERT INTO membership_roles (role, "customRoleId", "membershipId")
+			SELECT @role, @customRoleId::uuid, id FROM membership`,
+			pgx.NamedArgs{"identityId": identityID, "orgId": orgID, "role": storedRole, "customRoleId": customRoleID})
+		if err != nil {
+			return errutil.DatabaseErr("Add identity org membership").WithErr(err)
+		}
+		return nil
+	})
+}
+
+func (m identityMembershipWriter) ReplaceMetadataIn(ctx context.Context, tx *pgtx.Tx, orgID, identityID string, metadata []miservice.MetadataEntry) ([]miservice.IdentityMetadata, error) {
+	stored := make([]miservice.IdentityMetadata, 0, len(metadata))
+	err := m.tx.Within(tx).Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		args := pgx.NamedArgs{"identityId": identityID, "orgId": orgID}
+		if _, err := c.Writer().Exec(ctx, `DELETE FROM identity_metadata WHERE "identityId" = @identityId::uuid AND "orgId" = @orgId::uuid`, args); err != nil {
+			return errutil.DatabaseErr("Delete identity metadata").WithErr(err)
+		}
+		for _, entry := range metadata {
+			row := miservice.IdentityMetadata{Key: entry.Key, Value: entry.Value}
+			err := c.Writer().QueryRow(ctx, `
+				INSERT INTO identity_metadata (key, value, "orgId", "identityId")
+				VALUES (@key, @value, @orgId::uuid, @identityId::uuid) RETURNING id::text`,
+				pgx.NamedArgs{"identityId": identityID, "orgId": orgID, "key": entry.Key, "value": entry.Value}).Scan(&row.ID)
+			if err != nil {
+				return errutil.DatabaseErr("Insert identity metadata").WithErr(err)
+			}
+			stored = append(stored, row)
+		}
+		return nil
+	})
+	return stored, err
+}

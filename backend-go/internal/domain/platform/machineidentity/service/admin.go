@@ -22,7 +22,9 @@ type IdentityAction string
 
 const (
 	IdentityActionRead        IdentityAction = "read"
+	IdentityActionCreate      IdentityAction = "create"
 	IdentityActionEdit        IdentityAction = "edit"
+	IdentityActionDelete      IdentityAction = "delete"
 	IdentityActionEditAuth    IdentityAction = "edit-auth"
 	IdentityActionRevokeAuth  IdentityAction = "revoke-auth"
 	IdentityActionCreateToken IdentityAction = "create-token"

@@ -2,15 +2,18 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	"github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/validate"
 
 	auditlog "github.com/infisical/api/internal/platform/audit"
 )
@@ -20,10 +23,11 @@ import (
 type IdentityHandler struct {
 	identities *service.Identities
 	audit      AuditRecorder
+	telemetry  Telemetry
 }
 
-func NewIdentityHandler(identities *service.Identities, audit AuditRecorder) *IdentityHandler {
-	return &IdentityHandler{identities: identities, audit: audit}
+func NewIdentityHandler(identities *service.Identities, audit AuditRecorder, telemetry Telemetry) *IdentityHandler {
+	return &IdentityHandler{identities: identities, audit: audit, telemetry: telemetry}
 }
 
 // Identity is the wire shape (IdentitiesSchema).
@@ -47,7 +51,70 @@ func toIdentity(identity *models.Identity) Identity {
 	}
 }
 
+// IdentityMetadata is a stored metadata entry on the wire.
+type IdentityMetadata struct {
+	ID    string `json:"id"`
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+func toIdentityMetadata(entries []service.IdentityMetadata) []IdentityMetadata {
+	out := make([]IdentityMetadata, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, IdentityMetadata{ID: entry.ID, Key: entry.Key, Value: entry.Value})
+	}
+	return out
+}
+
+type metadataInput struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// parseMetadata applies identityMetadataListInputSchema: trimmed, non-empty, bounded by the column widths in characters.
+func parseMetadata(entries []metadataInput) ([]service.MetadataEntry, error) {
+	if len(entries) > 50 {
+		return nil, errutil.Invalid("A machine identity can have at most 50 metadata entries", "metadata")
+	}
+	out := make([]service.MetadataEntry, 0, len(entries))
+	for i, entry := range entries {
+		fields := []struct {
+			name, text string
+			max        int
+		}{{"key", strings.TrimSpace(entry.Key), 255}, {"value", strings.TrimSpace(entry.Value), 1020}}
+		for _, field := range fields {
+			path := []any{"metadata", i, field.name}
+			if field.text == "" {
+				return nil, errutil.Invalid(fmt.Sprintf("Metadata %s cannot be empty", field.name), path...)
+			}
+			if utf8.RuneCountInString(field.text) > field.max {
+				return nil, errutil.Invalid(fmt.Sprintf("Metadata %s cannot exceed %d characters", field.name, field.max), path...)
+			}
+		}
+		out = append(out, service.MetadataEntry{Key: fields[0].text, Value: fields[1].text})
+	}
+	return out, nil
+}
+
 type (
+	createIdentityReq struct {
+		Body struct {
+			Name                string          `json:"name" validate:"required" doc:"The name of the machine identity to create."`
+			OrganizationID      string          `json:"organizationId" validate:"required" doc:"The organization ID to which the machine identity belongs."`
+			Role                *string         `json:"role" doc:"The role of the machine identity. Possible values are 'no-access', 'member', and 'admin'."`
+			HasDeleteProtection bool            `json:"hasDeleteProtection" doc:"Prevents deletion of the machine identity when enabled."`
+			IsDisabled          *bool           `json:"isDisabled" doc:"Whether the machine identity is disabled."`
+			Metadata            []metadataInput `json:"metadata"`
+		}
+	}
+	createdIdentity struct {
+		Identity
+		AuthMethods []string           `json:"authMethods"`
+		Metadata    []IdentityMetadata `json:"metadata"`
+	}
+	createIdentityRes struct {
+		Identity createdIdentity `json:"identity"`
+	}
 	identityStatusReq struct {
 		IdentityID string `path:"identityId" validate:"uuid" doc:"The ID of the machine identity to disable or enable."`
 		Body       struct {
@@ -72,6 +139,69 @@ type (
 // Register mounts the routes; the caller supplies the /api/v1/identities prefix.
 func (h *IdentityHandler) Register(r *route.Router) {
 	tags := []string{"Identities"}
+
+	route.Register(r, route.Route[createIdentityReq, createIdentityRes]{
+		Method: http.MethodPost, Path: "/",
+		OperationID: "createMachineIdentity", Tags: tags, Description: "Create machine identity",
+		RateLimit: route.IdentityCreationLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken),
+		Validate: func(_ context.Context, req *createIdentityReq) error {
+			body := &req.Body
+			body.Name, body.OrganizationID = strings.TrimSpace(body.Name), strings.TrimSpace(body.OrganizationID)
+			if utf8.RuneCountInString(body.Name) > 255 {
+				return errutil.Invalid("String must contain at most 255 character(s)", "name")
+			}
+			if validate.ContainsLogUnsafeCharacters(body.Name) {
+				return errutil.Invalid(validate.LogUnsafeTextMessage, "name")
+			}
+			if body.Role != nil {
+				role := strings.TrimSpace(*body.Role)
+				if role == "" {
+					return errutil.Invalid("String must contain at least 1 character(s)", "role")
+				}
+				body.Role = &role
+			}
+			return nil
+		},
+		Handler: func(ctx context.Context, req *createIdentityReq) (*createIdentityRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			metadata, err := parseMetadata(req.Body.Metadata)
+			if err != nil {
+				return nil, err
+			}
+			in := service.CreateIdentityInput{
+				OrgID: req.Body.OrganizationID, Name: req.Body.Name, Role: "no-access",
+				HasDeleteProtection: req.Body.HasDeleteProtection, Metadata: metadata,
+			}
+			if req.Body.Role != nil {
+				in.Role = *req.Body.Role
+			}
+			if req.Body.IsDisabled != nil {
+				in.IsDisabled = *req.Body.IsDisabled
+			}
+			created, err := h.identities.Create(ctx, actor, in)
+			if err != nil {
+				return nil, err
+			}
+			identity := created.Identity
+			disabled := identity.IsDisabled()
+			h.audit.Record(ctx, actor, &auditlog.RecordInput{Event: auditlog.Event{
+				Type: auditlog.EventTypeCreateIdentity,
+				Metadata: auditlog.CreateIdentityEventMetadata{
+					IdentityID: identity.ID(), Name: identity.Name(), HasDeleteProtection: identity.HasDeleteProtection(), IsDisabled: &disabled,
+				},
+			}})
+			h.telemetry.Record(ctx, "Machine Identity Created", actor.OrgID.String(), map[string]any{
+				"orgId": req.Body.OrganizationID, "name": identity.Name(),
+				"hasDeleteProtection": identity.HasDeleteProtection(), "identityId": identity.ID(),
+			})
+			return &createIdentityRes{Identity: createdIdentity{
+				Identity: toIdentity(identity), AuthMethods: []string{}, Metadata: toIdentityMetadata(created.Metadata),
+			}}, nil
+		},
+	})
 
 	route.Register(r, route.Route[identityStatusReq, identityRes]{
 		Method: http.MethodPatch, Path: "/{identityId}/status",
