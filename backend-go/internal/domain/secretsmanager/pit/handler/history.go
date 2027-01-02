@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	commitmodels "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/pit/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/pit/service"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
@@ -183,16 +184,20 @@ func toCommitChange(ch service.ChangeDetail) commitChange {
 		version := strconv.Itoa(ch.Folder.Version)
 		out.FolderName, out.FolderChangeID, out.FolderVersion = &ch.Folder.Name, &ch.Folder.FolderID, &version
 	}
-	versions := make([]folderVersion, 0, len(ch.FolderVersions))
-	for _, v := range ch.FolderVersions {
+	out.Versions = toFolderVersions(ch.FolderVersions)
+	return out
+}
+
+func toFolderVersions(in []models.FolderVersion) []folderVersion {
+	versions := make([]folderVersion, 0, len(in))
+	for _, v := range in {
 		fv := folderVersion{Version: "1", Name: v.Name, Description: v.Description}
 		if v.Version != nil && *v.Version != 0 {
 			fv.Version = strconv.Itoa(*v.Version)
 		}
 		versions = append(versions, fv)
 	}
-	out.Versions = versions
-	return out
+	return versions
 }
 
 func toSecretVersion(v service.SecretVersionView) secretVersion {

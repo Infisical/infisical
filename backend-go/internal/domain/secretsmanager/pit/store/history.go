@@ -111,7 +111,7 @@ func (s *postgres) SecretVersions(ctx context.Context, secretID uuid.UUID, versi
 	}
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT v.id, v."secretId", v.version, v.key, v."encryptedValue",
 		v."encryptedComment", v."skipMultilineEncoding", v.metadata, v."userId", v."isRedacted", v."redactedAt",
-		v."redactedByUserId", v."createdAt",
+		v."redactedByUserId", v."reminderNote", v."reminderRepeatDays", v."createdAt",
 		COALESCE((SELECT array_agg(t.slug ORDER BY j.id) FROM secret_version_v2_tag_junction j
 			JOIN secret_tags t ON t.id = j."secret_tagsId" WHERE j."secret_versions_v2Id" = v.id), '{}')
 		FROM secret_versions_v2 v
@@ -123,7 +123,8 @@ func (s *postgres) SecretVersions(ctx context.Context, secretID uuid.UUID, versi
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (models.SecretVersion, error) {
 		var v models.SecretVersion
 		err := r.Scan(&v.ID, &v.SecretID, &v.Version, &v.Key, &v.EncryptedValue, &v.EncryptedComment, &v.SkipMultilineEncoding,
-			&v.Metadata, &v.UserID, &v.IsRedacted, &v.RedactedAt, &v.RedactedByUserID, &v.CreatedAt, &v.TagSlugs)
+			&v.Metadata, &v.UserID, &v.IsRedacted, &v.RedactedAt, &v.RedactedByUserID, &v.ReminderNote, &v.ReminderRepeatDays,
+			&v.CreatedAt, &v.TagSlugs)
 		return v, err
 	})
 	if err != nil {

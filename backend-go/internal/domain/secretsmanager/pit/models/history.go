@@ -67,6 +67,8 @@ type SecretVersion struct {
 	IsRedacted            bool
 	RedactedAt            *time.Time
 	RedactedByUserID      *uuid.UUID
+	ReminderNote          *string
+	ReminderRepeatDays    *int
 	TagSlugs              []string
 	CreatedAt             time.Time
 }

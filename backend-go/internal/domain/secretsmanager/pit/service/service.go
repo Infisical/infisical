@@ -28,8 +28,9 @@ type Permission interface {
 
 // Location is where a folder sits: its environment's slug and its absolute path.
 type Location struct {
-	EnvSlug string
-	Path    string
+	EnvSlug    string
+	Path       string
+	FolderName string
 }
 
 type Folders interface {
@@ -50,6 +51,8 @@ type Ciphers interface {
 // States rebuilds a folder's resources as they were at a commit.
 type States interface {
 	StateAtCommit(ctx context.Context, commitID uuid.UUID, projectID string) ([]commitmodels.Resource, error)
+	// Compare lists what turns the folder's state at current into its state at target.
+	Compare(ctx context.Context, currentID, targetID uuid.UUID, projectID string) ([]commitmodels.Difference, error)
 }
 
 type Deps struct {

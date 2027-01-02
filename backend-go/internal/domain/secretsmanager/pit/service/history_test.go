@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	commitmodels "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/models"
+	pitmodels "github.com/infisical/api/internal/domain/secretsmanager/pit/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/pit/service"
 	pittest "github.com/infisical/api/internal/domain/secretsmanager/pit/testing"
 	"github.com/infisical/api/internal/platform/auth"
@@ -17,22 +18,33 @@ import (
 
 type plainCiphers struct{}
 
-func (plainCiphers) ProjectDecrypter(context.Context, string) (service.Decrypter, error) { return plainCiphers{}, nil }
-func (plainCiphers) Decrypt(b []byte) ([]byte, error)                                   { return b, nil }
+func (plainCiphers) ProjectDecrypter(context.Context, string) (service.Decrypter, error) {
+	return plainCiphers{}, nil
+}
+func (plainCiphers) Decrypt(b []byte) ([]byte, error) { return b, nil }
 
-type states struct{ calls int }
+type states struct {
+	calls int
+	diffs []commitmodels.Difference
+}
 
 func (s *states) StateAtCommit(context.Context, uuid.UUID, string) ([]commitmodels.Resource, error) {
 	s.calls++
 	return []commitmodels.Resource{{Kind: commitmodels.ResourceSecret, ID: uuid.New(), Name: "A", Version: 1}}, nil
 }
 
+func (s *states) Compare(context.Context, uuid.UUID, uuid.UUID, string) ([]commitmodels.Difference, error) {
+	return s.diffs, nil
+}
+
 type historyFixture struct {
-	svc    *service.Service
-	perm   *permission
-	states *states
-	seed   pittest.HistorySeed
-	actor  *auth.Identity
+	svc     *service.Service
+	perm    *permission
+	states  *states
+	seed    pittest.HistorySeed
+	commits *pittest.FakeStore
+	folders *folders
+	actor   *auth.Identity
 }
 
 func setupHistory(t *testing.T, allowed bool) *historyFixture {
@@ -43,7 +55,15 @@ func setupHistory(t *testing.T, allowed bool) *historyFixture {
 	st := &states{}
 	f := &folders{locs: map[uuid.UUID]service.Location{seed.FolderID: {EnvSlug: "dev", Path: "/app"}}}
 	svc := service.New(context.Background(), nil, &service.Deps{Commits: commits, Permission: perm, Folders: f, Ciphers: plainCiphers{}, States: st})
-	return &historyFixture{svc: svc, perm: perm, states: st, seed: seed, actor: &auth.Identity{ActorID: uuid.New()}}
+	return &historyFixture{svc: svc, perm: perm, states: st, seed: seed, commits: commits, folders: f, actor: &auth.Identity{ActorID: uuid.New()}}
+}
+
+// withFolder adds another folder of the same environment with a commit of its own.
+func (fx *historyFixture) withFolder(t *testing.T, folderID uuid.UUID) *service.Service {
+	t.Helper()
+	fx.folders.locs[folderID] = service.Location{EnvSlug: "dev", Path: "/other", FolderName: "other"}
+	fx.commits.SeedCommit(fx.seed.ProjectID, pitmodels.Commit{ID: uuid.New(), FolderID: folderID, ActorType: "user", ActorMetadata: []byte(`{}`)}, nil)
+	return service.New(context.Background(), nil, &service.Deps{Commits: fx.commits, Permission: fx.perm, Folders: fx.folders, Ciphers: plainCiphers{}, States: fx.states})
 }
 
 func requireStatusOnly(t *testing.T, err error, status int) {

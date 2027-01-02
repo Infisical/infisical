@@ -1,5 +1,5 @@
 // Package handler declares the point-in-time recovery and secret version routes. Commit count, list,
-// authors, changes and state-at-commit are served; compare, rollback, revert, batch commit and the
+// authors, changes, state-at-commit and shallow compare are served; deep compare, rollback, revert, batch commit and the
 // secret version routes are not ported yet and answer 501 with the TS method, path, auth modes, rate
 // limit and operationId in place.
 // Spec: backend/src/ee/routes/v1/pit-router.ts, v1/secret-version-router.ts, v2/secret-version-router.ts.
@@ -39,8 +39,8 @@ func register(r *route.Router, tags []string, err *errutil.Error, routes []pendi
 func (h *Handler) RegisterPIT(r *route.Router) {
 	h.registerCommitHistory(r)
 	h.registerCommitReads(r)
+	h.registerCompare(r)
 	register(r, pitTags, errPITNotImplemented, []pending{
-		{http.MethodGet, "/commits/{commitId}/compare", "compareFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/commits/{commitId}/rollback", "rollbackFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/commits/{commitId}/revert", "revertFolderCommit", route.ReadLimit},
 		{http.MethodPost, "/batch/commit", "createBatchFolderCommit", route.SecretsLimit},

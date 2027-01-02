@@ -100,6 +100,22 @@ func (s pitStates) StateAtCommit(ctx context.Context, commitID uuid.UUID, projec
 	return state.Resources(), nil
 }
 
+func (s pitStates) Compare(ctx context.Context, currentID, targetID uuid.UUID, projectID string) ([]commitmodels.Difference, error) {
+	commits := Resolve[*commitservice.Service](s.w, FolderCommitServiceName)
+	current, err := commits.FindProjectCommit(ctx, currentID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	target, err := commits.FindProjectCommit(ctx, targetID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, errutil.NotFound("Commit with ID %s not found", targetID)
+	}
+	return commits.Compare(ctx, current, target, commitmodels.DiffCreate)
+}
+
 // folderPaths mirrors folderDAL.findBySecretPath: the path is validated first and a deleted environment has no folders.
 type folderPaths struct {
 	db      pg.DB
@@ -144,10 +160,10 @@ func (f folderPaths) Locate(ctx context.Context, projectID string, folderID uuid
 		envID uuid.UUID
 		loc   pitservice.Location
 	)
-	err := f.db.Replica().QueryRow(ctx, `SELECT e.id, e.slug FROM secret_folders f
+	err := f.db.Replica().QueryRow(ctx, `SELECT e.id, e.slug, f.name FROM secret_folders f
 		JOIN project_environments e ON e.id = f."envId"
 		WHERE f.id = @folderId AND e."projectId" = @projectId`,
-		pgx.NamedArgs{"folderId": folderID, "projectId": projectID}).Scan(&envID, &loc.EnvSlug)
+		pgx.NamedArgs{"folderId": folderID, "projectId": projectID}).Scan(&envID, &loc.EnvSlug, &loc.FolderName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
