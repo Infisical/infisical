@@ -54,7 +54,7 @@ seed() {
   env -i "${go_env[@]}" DB_CONNECTION_URI="$base/$go_db" setsid nohup "$OUT/infisical-go" </dev/null >>"$OUT/go.log" 2>&1 &
   echo $! >"$OUT/go.pid"
   for _ in $(seq 1 60); do curl -sf http://127.0.0.1:4200/api/status >/dev/null && break; sleep 1; done
-  printf 'TOKEN=%s\nORG=%s\n' "$token" "$org" >"$STATE"
+  printf 'TOKEN=%s\nORG=%s\nTS_DB=%s\n' "$token" "$org" "$ts_db" >"$STATE"
 }
 
 [ -f "$STATE" ] || seed
@@ -214,6 +214,46 @@ for base in /api/v1/sso/ldap/config /api/v1/ldap/config; do
   call DELETE "$base"
   call GET "$base"
 done
+
+echo "== SCIM protocol"
+# A SCIM token issued through the proxy exists on the TS backend only (each backend stores its own
+# row under its own id), so the token is issued on TS and its row copied to the Go database.
+ts_db=$TS_DB
+go_db=$(proc_env "$(cat "$OUT/go.pid")" DB_CONNECTION_URI)
+scim_token=$(curl -sf -X POST "$TS/api/v1/scim/scim-tokens" -H "$AUTH" -H 'content-type: application/json' \
+  -d "{\"organizationId\":\"$ORG\",\"description\":\"parity protocol\"}" | json "['scimToken']")
+psql "$ts_db" -qAtc "COPY (SELECT * FROM scim_tokens WHERE description = 'parity protocol' ORDER BY \"createdAt\" DESC LIMIT 1) TO STDOUT" |
+  psql "$go_db" -qc "COPY scim_tokens FROM STDIN"
+scim() { AUTH="authorization: Bearer $scim_token" call "$@"; }
+scim_reads() {
+  scim GET /api/v1/scim/ServiceProviderConfig
+  scim GET /api/v1/scim/Users
+  scim GET "/api/v1/scim/Users?startIndex=1&count=1"
+  scim GET "/api/v1/scim/Users?startIndex=5&count=1"
+  scim GET "/api/v1/scim/Users?filter=userName%20eq%20%22nobody%22"
+  scim GET "/api/v1/scim/Users?filter=name.givenName%20eq%20%22Parity%22%20and%20active%20eq%20true"
+  scim GET "/api/v1/scim/Users?filter=bad(("
+  scim GET "/api/v1/scim/Users/$nobody"
+  scim GET /api/v1/scim/Users/not-a-uuid
+  scim GET /api/v1/scim/Groups
+  scim GET "/api/v1/scim/Groups?excludedAttributes=members"
+  scim GET "/api/v1/scim/Groups?filter=displayName%20eq%20%22nobody%22"
+  scim GET "/api/v1/scim/Groups?filter=id%20eq%20%22not-a-uuid%22"
+  scim GET "/api/v1/scim/Groups?filter=name%20eq%20%22x%22"
+  scim GET "/api/v1/scim/Groups/$nobody"
+  scim GET "/api/v1/scim/Groups/$nobody?excludedAttributes=members"
+}
+anonymous GET /api/v1/scim/Users
+call GET /api/v1/scim/Users
+scim_reads
+# Enabling SCIM through the API needs an active SAML or OIDC config; the reads only need the flag.
+for db in "$ts_db" "$go_db"; do psql "$db" -qc "UPDATE organizations SET \"scimEnabled\" = true WHERE id = '$ORG'"; done
+scim_reads
+scim GET /api/v1/scim/Users
+member=$(last "['Resources'][0]['id']")
+scim GET "/api/v1/scim/Users/$member"
+call GET "/api/v1/scim/scim-events?limit=5"
+for db in "$ts_db" "$go_db"; do psql "$db" -qc "UPDATE organizations SET \"scimEnabled\" = false WHERE id = '$ORG'"; done
 
 echo "== mismatches recorded for user-federation routes"
 python3 - "$OUT/diffs.jsonl" <<'PY'
