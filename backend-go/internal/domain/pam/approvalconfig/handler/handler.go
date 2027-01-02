@@ -231,11 +231,10 @@ func parseApprovers(value string) ([]approvalmodels.Approver, error) {
 func (h *Handler) Register(r *route.Router) {
 	auth := route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 	middleware := []func(http.Handler) http.Handler{h.pamProject}
-	tags := []string{"PAM Folders"}
 
 	route.Register(r, route.Route[folderReq, getRes]{
 		Method: http.MethodGet, Path: "/{folderId}/approval-configuration", OperationID: "getPamFolderApprovalConfiguration",
-		Tags: tags, Hidden: true, Auth: auth, RateLimit: route.ReadLimit, Middleware: middleware,
+		Hidden: true, Auth: auth, RateLimit: route.ReadLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *folderReq) (*getRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -275,7 +274,7 @@ func (h *Handler) Register(r *route.Router) {
 
 	route.Register(r, route.Route[putReq, putRes]{
 		Method: http.MethodPut, Path: "/{folderId}/approval-configuration", OperationID: "updatePamFolderApprovalConfiguration",
-		Tags: tags, Hidden: true, Auth: auth, RateLimit: route.WriteLimit, Middleware: middleware,
+		Hidden: true, Auth: auth, RateLimit: route.WriteLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *putReq) (*putRes, error) {
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
@@ -323,7 +322,7 @@ func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[matchesReq, matchesRes]{
 		Method: http.MethodGet, Path: "/{folderId}/approval-configuration/slack-matches", OperationID: "getPamFolderSlackApproverMatches",
 		Description: "Look up which of a folder's approvers have a Slack account in a Slack integration's workspace",
-		Tags:        tags, Hidden: true, Auth: auth, RateLimit: route.ReadLimit, Middleware: middleware,
+		Hidden:      true, Auth: auth, RateLimit: route.ReadLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *matchesReq) (*matchesRes, error) {
 			approvers, err := parseApprovers(req.Approvers)
 			if err != nil {
