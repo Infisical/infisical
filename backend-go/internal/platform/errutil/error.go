@@ -189,3 +189,8 @@ func PermissionDenied(action, subject string, matchedRules any) *Error {
 		Details: matchedRules,
 	}
 }
+
+// NotImplemented creates a 501 error for behavior that is not available yet.
+func NotImplemented(format string, args ...any) *Error {
+	return &Error{Name: "NotImplemented", Status: 501, Message: fmt.Sprintf(format, args...)}
+}
