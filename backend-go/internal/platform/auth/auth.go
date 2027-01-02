@@ -17,6 +17,12 @@ const (
 	ActorTypeUser     ActorType = "user"
 	ActorTypeIdentity ActorType = "identity"
 	ActorTypeService  ActorType = "service"
+
+	ActorTypeSCIMClient      ActorType = "scimClient"
+	ActorTypeGateway         ActorType = "gateway"
+	ActorTypeRelay           ActorType = "relay"
+	ActorTypeKmipServer      ActorType = "kmipServer"
+	ActorTypeAgentVaultProxy ActorType = "agentVaultProxy"
 )
 
 // ActorAuthMethod represents the authentication method used by the actor (e.g. "jwt", "api-key").
@@ -85,6 +91,14 @@ const (
 	AuthModeJWT                 AuthMode = "jwt"
 	AuthModeIdentityAccessToken AuthMode = "identity_access_token"
 	AuthModeServiceToken        AuthMode = "service_token"
+
+	AuthModeAPIKey                     AuthMode = "apiKey"
+	AuthModeSCIMToken                  AuthMode = "scimToken"
+	AuthModeOAuth                      AuthMode = "oauth"
+	AuthModeGatewayAccessToken         AuthMode = "gatewayAccessToken"
+	AuthModeRelayAccessToken           AuthMode = "relayAccessToken"
+	AuthModeKmipServerAccessToken      AuthMode = "kmipServerAccessToken"
+	AuthModeAgentVaultProxyAccessToken AuthMode = "agentVaultProxyAccessToken"
 )
 
 // AuthTokenType represents the token type claim embedded in JWTs.
@@ -102,6 +116,11 @@ const (
 	AuthTokenTypeServiceRefreshToken AuthTokenType = "serviceRefreshToken"
 	AuthTokenTypeIdentityAccessToken AuthTokenType = "identityAccessToken"
 	AuthTokenTypeSCIMToken           AuthTokenType = "scimToken"
+
+	AuthTokenTypeGatewayAccessToken         AuthTokenType = "gatewayAccessToken"
+	AuthTokenTypeRelayAccessToken           AuthTokenType = "relayAccessToken"
+	AuthTokenTypeKmipServerAccessToken      AuthTokenType = "kmipServerAccessToken"
+	AuthTokenTypeAgentVaultProxyAccessToken AuthTokenType = "agentVaultProxyAccessToken"
 )
 
 // UserAuthInfo holds the minimal user info stored in request context for audit logging.
@@ -145,6 +164,18 @@ type Identity struct {
 	Name     string // For identity/service actors
 	Email    string // For user actors
 	Username string // For user actors
+
+	// OAuth-delegated user tokens (AuthModeOAuth). OAuthScopes is nil for a
+	// full-delegation token, which is not restricted to scopes.
+	OAuthClientID string
+	OAuthScopes   []string
+
+	// TokenVersion is the resource's tokenVersion claim for gateway, relay,
+	// KMIP server and Agent Vault proxy tokens.
+	TokenVersion int
+
+	// ServiceTokenProjectID is the project a service token is bound to.
+	ServiceTokenProjectID string
 }
 
 type ctxKey struct{}
@@ -210,4 +241,13 @@ func AssumedPrivilegeFromContext(ctx context.Context) *AssumedPrivilegeDetails {
 		return nil
 	}
 	return details
+}
+
+// RequireSuperAdmin ports verifySuperAdmin (superAdmin.ts): a super admin
+// user or an instance admin identity passes.
+func RequireSuperAdmin(id *Identity) error {
+	if id != nil && (id.Actor == ActorTypeUser || id.Actor == ActorTypeIdentity) && id.IsSuperAdmin {
+		return nil
+	}
+	return errutil.Forbidden("Requires elevated super admin privileges")
 }

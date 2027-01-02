@@ -8,8 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/infisical/api/internal/ee/services/ratelimit"
-	"github.com/infisical/api/internal/platform/auth"
-	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/server/api"
@@ -85,11 +83,6 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 }
 
 var (
-	authModes = map[auth.AuthMode]apiauth.AuthMode{
-		auth.AuthModeJWT:                 apiauth.JWTAuth,
-		auth.AuthModeIdentityAccessToken: apiauth.IdentityAccessTokenAuth,
-		auth.AuthModeServiceToken:        apiauth.ServiceTokenAuth,
-	}
 	rateLimitPresets = map[route.RateLimit]ratelimit.Preset{
 		route.ReadLimit:             ratelimit.PresetRead,
 		route.WriteLimit:            ratelimit.PresetWrite,
@@ -106,15 +99,7 @@ var (
 func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
 	return &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
-			modes := make([]apiauth.AuthMode, 0, len(spec.Modes))
-			for _, mode := range spec.Modes {
-				mapped, ok := authModes[mode]
-				if !ok {
-					panic("server: no authenticator for auth mode " + string(mode))
-				}
-				modes = append(modes, mapped)
-			}
-			return platform.ApiAuthenticator.RequireAuth(apiauth.WithAuthModes(modes...))
+			return platform.ApiAuthenticator.RouteAuth(spec.Modes, spec.AllowNoOrg)
 		},
 		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
 			preset, ok := rateLimitPresets[limit]

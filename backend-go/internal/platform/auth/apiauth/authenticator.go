@@ -47,13 +47,21 @@ type ApiAuthenticator struct {
 	authSecret      []byte
 	assumePrivilege AssumePrivilegeVerifier
 	errorHandler    ErrorHandler
+
+	resourceTokens      ResourceTokenStore
+	serviceTokenUsage   ServiceTokenUsageRecorder
+	invalidSignatureMsg string
 }
 
 // NewApiAuthenticator creates an ApiAuthenticator with real validation backed by pg.DB.
 // keyStore can be nil for tests that don't need Redis-backed features.
 // assumePrivilege can be nil if assume privilege feature is not needed.
 func NewApiAuthenticator(logger *slog.Logger, db pg.DB, authSecret string, keyStore keystore.KeyStore, assumePrivilege AssumePrivilegeVerifier, errorHandler ErrorHandler) *ApiAuthenticator {
-	return &ApiAuthenticator{logger: logger, db: db, authSecret: []byte(authSecret), keyStore: keyStore, assumePrivilege: assumePrivilege, errorHandler: errorHandler}
+	return &ApiAuthenticator{
+		logger: logger, db: db, authSecret: []byte(authSecret), keyStore: keyStore, assumePrivilege: assumePrivilege, errorHandler: errorHandler,
+		resourceTokens:      NewPostgresResourceTokenStore(db),
+		invalidSignatureMsg: InvalidSignatureMessage(false, ""),
+	}
 }
 
 // AssumePrivilege returns the assume privilege verifier.
@@ -455,6 +463,8 @@ func (a *ApiAuthenticator) ValidateServiceToken(ctx context.Context, token strin
 		ParentOrgID: parentOrgID,
 		OrgName:     orgName,
 		Name:        serviceToken.Name,
+
+		ServiceTokenProjectID: serviceToken.ProjectID,
 	}, nil
 }
 

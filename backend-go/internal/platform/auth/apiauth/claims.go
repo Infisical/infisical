@@ -31,6 +31,18 @@ type UnifiedJWTClaims struct {
 	// object encodings of the claim.
 	MCP json.RawMessage `json:"mcp,omitempty"`
 
+	OAuthClientID     string   `json:"oauthClientId,omitempty"`
+	OAuthResourceKind string   `json:"oauthResourceKind,omitempty"`
+	Delegation        string   `json:"delegation,omitempty"`
+	Scopes            []string `json:"scopes,omitempty"`
+
+	ScimTokenID       string `json:"scimTokenId,omitempty"`
+	GatewayID         string `json:"gatewayId,omitempty"`
+	RelayID           string `json:"relayId,omitempty"`
+	KmipServerID      string `json:"kmipServerId,omitempty"`
+	AgentVaultProxyID string `json:"agentVaultProxyId,omitempty"`
+	TokenVersion      int    `json:"tokenVersion,omitempty"`
+
 	// Identity JWT fields
 	IdentityID            uuid.UUID     `json:"identityId,omitempty"`
 	ClientSecretID        string        `json:"clientSecretId,omitempty"`
