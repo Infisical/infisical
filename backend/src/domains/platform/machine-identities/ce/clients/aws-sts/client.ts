@@ -1,3 +1,4 @@
+import { withStsEndpointOverride } from "@app/lib/aws/endpoint";
 import { request } from "@app/lib/config/request";
 import { parseSignedGetCallerIdentityRequest } from "@app/lib/credential-checks/aws";
 
@@ -19,7 +20,9 @@ export class AwsStsClient implements TAwsStsClient {
     iamRequestBody: string;
     iamRequestHeaders: string;
   }): Promise<TAwsStsCaller> {
-    const { url, headers, body } = parseSignedGetCallerIdentityRequest(input);
+    // An operator-set endpoint (AWS_ENDPOINT_URL_STS / AWS_ENDPOINT_URL) replaces the AWS one; the caller's input
+    // never selects it
+    const { url, headers, body } = withStsEndpointOverride(parseSignedGetCallerIdentityRequest(input));
     const { data } = await request<TGetCallerIdentityResponse>({ method: "POST", url, headers, data: body });
     const { Account, Arn, UserId } = data.GetCallerIdentityResponse.GetCallerIdentityResult;
     return { accountId: Account, arn: Arn, userId: UserId };
