@@ -367,6 +367,8 @@ func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (f *FakeStore) LockForDelete(context.Context, string) error { return nil }
+
 func (f *FakeStore) LockByID(context.Context, uuid.UUID) error { return nil }
 
 func (f *FakeStore) FindLiveIDs(_ context.Context, projectID string, ids []string) ([]string, error) {

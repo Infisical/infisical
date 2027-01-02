@@ -46,6 +46,9 @@ type Store interface {
 	// Save writes the name and description and returns the application as stored.
 	Save(ctx context.Context, app *models.Application) (*models.Application, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	// LockForDelete takes the project's application and certificate sync deletion locks until the
+	// transaction ends, the advisory locks the TS backend takes for the same deletions.
+	LockForDelete(ctx context.Context, projectID string) error
 	// LockByID takes a row lock on the application until the transaction ends.
 	LockByID(ctx context.Context, id uuid.UUID) error
 	// FindLiveIDs returns which of ids are applications of the project.

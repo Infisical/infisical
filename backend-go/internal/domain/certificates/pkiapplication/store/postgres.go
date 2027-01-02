@@ -12,6 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/certificates/pkiapplication/models"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
@@ -195,6 +196,16 @@ func (s *postgres) Save(ctx context.Context, app *models.Application) (*models.A
 func (s *postgres) Delete(ctx context.Context, id uuid.UUID) error {
 	if _, err := s.conn.Writer().Exec(ctx, `DELETE FROM pki_applications WHERE id = @id`, pgx.NamedArgs{"id": id}); err != nil {
 		return dbErr("pkiapplication.Delete", err)
+	}
+	return nil
+}
+
+func (s *postgres) LockForDelete(ctx context.Context, projectID string) error {
+	if err := s.conn.LockID(ctx, keystore.PgLockDeletePkiApplication(projectID)); err != nil {
+		return dbErr("pkiapplication.LockForDelete", err)
+	}
+	if err := s.conn.LockID(ctx, keystore.PgLockDeletePkiSync(projectID)); err != nil {
+		return dbErr("pkiapplication.LockForDelete", err)
 	}
 	return nil
 }
