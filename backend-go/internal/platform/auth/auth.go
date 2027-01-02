@@ -23,6 +23,10 @@ const (
 	ActorTypeRelay           ActorType = "relay"
 	ActorTypeKmipServer      ActorType = "kmipServer"
 	ActorTypeAgentVaultProxy ActorType = "agentVaultProxy"
+
+	// ActorTypePlatform is Infisical itself, doing work on nobody's behalf (queues, crons, consumers).
+	// It never arrives in a request.
+	ActorTypePlatform ActorType = "platform"
 )
 
 // ActorAuthMethod represents the authentication method used by the actor (e.g. "jwt", "api-key").
@@ -256,4 +260,11 @@ func RequireSuperAdmin(id *Identity) error {
 		return nil
 	}
 	return errutil.Forbidden("Requires elevated super admin privileges")
+}
+
+// PlatformIdentity is the platform principal (platformPrincipal in
+// lib/auth/principal.ts). It has no id of its own, so ActorID stays uuid.Nil;
+// scope it to an organization with ApiAuthenticator.System.
+func PlatformIdentity() *Identity {
+	return &Identity{Actor: ActorTypePlatform, Name: "platform"}
 }

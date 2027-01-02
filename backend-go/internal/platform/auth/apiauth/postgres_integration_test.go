@@ -3,10 +3,12 @@
 package apiauth
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtest"
 )
@@ -127,5 +129,53 @@ func TestPostgresOrgPolicyStore(t *testing.T) {
 
 	if !canBypass(admin) || canBypass(member) || !canBypass(custom) || canBypass(outsider) {
 		t.Fatalf("bypass: admin=%v member=%v custom=%v outsider=%v; want true false true false", canBypass(admin), canBypass(member), canBypass(custom), canBypass(outsider))
+	}
+}
+
+func TestActorScope_OutsideARequest(t *testing.T) {
+	db := pgtest.New(t)
+	ctx := t.Context()
+	authenticator := NewApiAuthenticator(slog.New(slog.DiscardHandler), db, "secret", nil, nil, nil)
+
+	rootID, subID := uuid.MustParse(pgtest.NewOrg(t, db)), uuid.MustParse(pgtest.NewOrg(t, db))
+	if _, err := db.Primary().Exec(ctx, `UPDATE organizations SET "rootOrgId" = $1, "parentOrgId" = $1 WHERE id = $2`, rootID, subID); err != nil {
+		t.Fatal(err)
+	}
+	userID := uuid.MustParse(insertReturningID(t, db, `INSERT INTO users (username) VALUES ($1) RETURNING id::text`, "user-"+uuid.NewString()))
+	session := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: userID, AuthMethod: auth.AuthMethodEmail}
+
+	scoped, err := authenticator.ForPrincipal(ctx, session, subID)
+	if err != nil || scoped.OrgID != subID || scoped.RootOrgID != rootID || scoped.ParentOrgID != rootID || scoped.ActorID != userID {
+		t.Fatalf("ForPrincipal = %+v, %v; want the session scoped to the sub-organization", scoped, err)
+	}
+	if session.OrgID != uuid.Nil {
+		t.Fatal("ForPrincipal must not scope the principal it was given")
+	}
+
+	missing := uuid.New()
+	_, err = authenticator.ForPrincipal(ctx, session, missing)
+	wantAuthError(t, err, 404, "NotFound", "Organization with ID '"+missing.String()+"' not found")
+
+	system, err := authenticator.System(ctx, rootID)
+	if err != nil || system.Actor != auth.ActorTypePlatform || system.OrgID != rootID || system.RootOrgID != rootID {
+		t.Fatalf("System = %+v, %v; want the platform scoped to the organization", system, err)
+	}
+
+	if _, err := authenticator.ForSession(ctx, session, subID); err != nil {
+		t.Fatalf("ForSession without enforcement: %v", err)
+	}
+	if _, err := db.Primary().Exec(ctx, `UPDATE organizations SET "authEnforced" = true WHERE id = $1`, rootID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = authenticator.ForSession(ctx, session, subID)
+	wantAuthError(t, err, 403, "ForbiddenError", "Organization authentication is enforced. Cannot access org-scoped resource. Login with your organization's SSO to access this resource.")
+
+	foreign := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: userID, AuthMethod: auth.AuthMethodOidc, SessionRootOrgID: uuid.New()}
+	_, err = authenticator.ForSession(ctx, foreign, subID)
+	wantAuthError(t, err, 403, auth.ForeignSsoSessionErrorName, "")
+
+	// The sign-in policy is about user sessions; the platform and identities are never held to it.
+	if _, err := authenticator.ForSession(ctx, auth.PlatformIdentity(), subID); err != nil {
+		t.Fatalf("ForSession for a non-user: %v", err)
 	}
 }
