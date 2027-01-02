@@ -72,6 +72,11 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	router.Route("/api/v1/projects", memberHandler.Register)
 	router.Route("/api/v1/workspace", memberHandler.RegisterWorkspaceV1)
 	router.Route("/api/v2/workspace", memberHandler.RegisterWorkspaceV2)
+	router.Route("/api/v1/projects", memberHandler.RegisterIdentityMemberships)
+	router.Route("/api/v2/workspace", memberHandler.RegisterDeprecatedIdentityMemberships)
+	router.Route("/api/v1/organization", groupHandler.RegisterOrganization)
+	router.Route("/api/v1/organization", memberHandler.RegisterOrganizationIdentityMemberships)
+	router.Route("/api/v1/additional-privilege/identity", memberHandler.RegisterIdentityPrivileges)
 
 	projectID := members.NewProject(org)
 	alice := members.NewUser("alice@example.com")
@@ -189,6 +194,12 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	t.Run("unported routes answer 501", func(t *testing.T) {
 		for _, path := range []string{
 			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
+			"/api/v1/projects/" + projectID + "/memberships/identities/" + uuid.NewString() + "/permissions/audit",
+			"/api/v1/projects/" + projectID + "/identity-memberships",
+			"/api/v2/workspace/" + projectID + "/identity-memberships/" + uuid.NewString(),
+			"/api/v1/additional-privilege/identity/",
+			"/api/v1/additional-privilege/identity",
+			"/api/v1/additional-privilege/identity/some-slug",
 		} {
 			if code, body := get(t, path); code != http.StatusNotImplemented {
 				t.Errorf("%s: %d %s", path, code, body)
