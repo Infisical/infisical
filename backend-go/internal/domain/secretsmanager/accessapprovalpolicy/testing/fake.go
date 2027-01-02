@@ -108,6 +108,8 @@ func (f *FakeStore) FindConflict(_ context.Context, envIDs []uuid.UUID, secretPa
 	return nil, nil
 }
 
+func (f *FakeStore) LockEnvironments(context.Context, uuid.UUID) error { return nil }
+
 func (f *FakeStore) ReplaceEnvironments(_ context.Context, policyID uuid.UUID, envIDs []uuid.UUID, secretPath string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

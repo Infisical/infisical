@@ -86,6 +86,11 @@ type Privileges interface {
 	DeleteByGrantIDs(ctx context.Context, tx *pgtx.Tx, grantIDs []string) error
 }
 
+// PendingSteps re-snapshots the steps of the policy's pending requests after its reviewers or scope change.
+type PendingSteps interface {
+	Resnapshot(ctx context.Context, tx *pgtx.Tx, policyID string) error
+}
+
 type Alerts interface {
 	DeleteForPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) error
 }
@@ -115,6 +120,7 @@ type Deps struct {
 	Lifecycle    Lifecycle
 	Privileges   Privileges
 	Alerts       Alerts
+	PendingSteps PendingSteps
 	Permissions  Permissions
 	Projects     Projects
 	Environments Environments

@@ -51,3 +51,6 @@ func parseMs(val string) (ms float64, ok bool) {
 func msToSeconds(ms float64) int {
 	return int(math.Floor(ms / 1000))
 }
+
+// ParseMs reads a duration the way the npm `ms` package does; ok is false where `ms` returns undefined or throws.
+func ParseMs(val string) (ms float64, ok bool) { return parseMs(val) }

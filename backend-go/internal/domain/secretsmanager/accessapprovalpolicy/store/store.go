@@ -30,6 +30,8 @@ type Store interface {
 	Find(ctx context.Context, f Filter) ([]*models.Policy, error)
 	// FindConflict returns a secret access policy, other than excludeID, placed at exactly secretPath in one of envIDs.
 	FindConflict(ctx context.Context, envIDs []uuid.UUID, secretPath string, excludeID *uuid.UUID) (*Conflict, error)
+	// LockEnvironments locks the policy's placements so concurrent scope changes serialize.
+	LockEnvironments(ctx context.Context, policyID uuid.UUID) error
 	// ReplaceEnvironments sets the environments a policy governs, all at secretPath.
 	ReplaceEnvironments(ctx context.Context, policyID uuid.UUID, envIDs []uuid.UUID, secretPath string) error
 }

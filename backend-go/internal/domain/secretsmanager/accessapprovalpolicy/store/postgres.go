@@ -172,6 +172,14 @@ func (p *Postgres) FindConflict(ctx context.Context, envIDs []uuid.UUID, secretP
 	return &out, nil
 }
 
+func (p *Postgres) LockEnvironments(ctx context.Context, policyID uuid.UUID) error {
+	if _, err := p.conn.Writer().Exec(ctx, `SELECT 1 FROM approval_policy_secret_environments WHERE "policyId" = @id FOR UPDATE`,
+		pgx.NamedArgs{"id": policyID}); err != nil {
+		return errutil.DatabaseErr("Lock approval policy secret environments").WithErrf("accessapprovalpolicy.LockEnvironments: %w", err)
+	}
+	return nil
+}
+
 func (p *Postgres) ReplaceEnvironments(ctx context.Context, policyID uuid.UUID, envIDs []uuid.UUID, secretPath string) error {
 	w := p.conn.Writer()
 	if _, err := w.Exec(ctx, `DELETE FROM approval_policy_secret_environments WHERE "policyId" = @id`, pgx.NamedArgs{"id": policyID}); err != nil {
