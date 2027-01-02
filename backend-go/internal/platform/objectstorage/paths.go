@@ -212,3 +212,52 @@ func ObjectKey(folder, name string) (string, error) {
 	}
 	return key, nil
 }
+
+const bucketNameRule = "Must be 3 to 63 characters: lowercase letters, numbers, dots and hyphens, starting and ending with a letter or number"
+
+var (
+	bucketNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	keyPrefixPattern  = regexp.MustCompile(`^[A-Za-z0-9!\-_.'()/]*$`)
+)
+
+// InvalidInput is a bucket name or key prefix that breaks a rule. Message is the text shown next to
+// the field.
+type InvalidInput struct {
+	Message string
+}
+
+func (e *InvalidInput) Error() string { return e.Message }
+
+// ValidateBucketName checks an S3 bucket name typed by a user or set in OBJECT_STORAGE_S3_BUCKET.
+// It returns the trimmed name, or an *InvalidInput.
+func ValidateBucketName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if !bucketNamePattern.MatchString(name) {
+		return "", &InvalidInput{Message: bucketNameRule}
+	}
+	return name, nil
+}
+
+// ValidateKeyPrefix checks the folder an external bucket's files go under, and the instance's
+// OBJECT_STORAGE_S3_PREFIX. It returns the trimmed prefix (which may be empty), or an
+// *InvalidInput.
+func ValidateKeyPrefix(prefix string, maxLength int) (string, error) {
+	prefix = strings.TrimSpace(prefix)
+	if utf16Length(prefix) > maxLength {
+		return "", &InvalidInput{Message: fmt.Sprintf("May be at most %d characters", maxLength)}
+	}
+	if !keyPrefixPattern.MatchString(prefix) {
+		return "", &InvalidInput{Message: "May only contain letters, numbers and ! - _ . ' ( ) /"}
+	}
+	if prefix == "" {
+		return "", nil
+	}
+	folders := strings.Split(prefix, "/")
+	if slices.Contains(folders, "") {
+		return "", &InvalidInput{Message: "Must be folder names separated by single slashes, with no slash at the start or end, like 'logs/agent-vault'"}
+	}
+	if slices.Contains(folders, ".") || slices.Contains(folders, "..") {
+		return "", &InvalidInput{Message: "May not use '.' or '..' as a folder name"}
+	}
+	return prefix, nil
+}

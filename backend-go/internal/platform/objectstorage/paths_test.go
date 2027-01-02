@@ -100,3 +100,42 @@ func TestIsDirectoryBucket(t *testing.T) {
 	assert.True(t, objectstorage.IsDirectoryBucket("logs--use1-az4--x-s3"))
 	assert.False(t, objectstorage.IsDirectoryBucket("logs"))
 }
+
+func TestValidateBucketName(t *testing.T) {
+	for _, name := range []string{"abc", "infisical-logs", " my.bucket-1 ", strings.Repeat("a", 63), "logs--x-s3"} {
+		got, err := objectstorage.ValidateBucketName(name)
+		if err != nil || got != strings.TrimSpace(name) {
+			t.Errorf("objectstorage.ValidateBucketName(%q) = %q, %v", name, got, err)
+		}
+	}
+	for _, name := range []string{"", "ab", "Not_A_Bucket", "-abc", "abc-", "UPPER", strings.Repeat("a", 64), "a/b"} {
+		_, err := objectstorage.ValidateBucketName(name)
+		if err == nil || err.Error() != "Must be 3 to 63 characters: lowercase letters, numbers, dots and hyphens, starting and ending with a letter or number" {
+			t.Errorf("objectstorage.ValidateBucketName(%q) err = %v", name, err)
+		}
+	}
+}
+
+func TestValidateKeyPrefix(t *testing.T) {
+	for _, prefix := range []string{"", "logs", "logs/agent-vault", " a/b ", "it's_(ok)!/v1.2"} {
+		got, err := objectstorage.ValidateKeyPrefix(prefix, 256)
+		if err != nil || got != strings.TrimSpace(prefix) {
+			t.Errorf("objectstorage.ValidateKeyPrefix(%q) = %q, %v", prefix, got, err)
+		}
+	}
+	rejected := map[string]string{
+		strings.Repeat("a", 257): "May be at most 256 characters",
+		"a b":                    "May only contain letters, numbers and ! - _ . ' ( ) /",
+		"/logs":                  "Must be folder names separated by single slashes, with no slash at the start or end, like 'logs/agent-vault'",
+		"logs/":                  "Must be folder names separated by single slashes, with no slash at the start or end, like 'logs/agent-vault'",
+		"a//b":                   "Must be folder names separated by single slashes, with no slash at the start or end, like 'logs/agent-vault'",
+		"a/../b":                 "May not use '.' or '..' as a folder name",
+		".":                      "May not use '.' or '..' as a folder name",
+	}
+	for prefix, message := range rejected {
+		_, err := objectstorage.ValidateKeyPrefix(prefix, 256)
+		if err == nil || err.Error() != message {
+			t.Errorf("objectstorage.ValidateKeyPrefix(%q) err = %v, want %q", prefix, err, message)
+		}
+	}
+}
