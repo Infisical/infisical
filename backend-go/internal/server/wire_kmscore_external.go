@@ -92,12 +92,17 @@ func (p externalKmsPlan) HasExternalKms(ctx context.Context, orgID uuid.UUID) (b
 	return plan.ExternalKMS, nil
 }
 
-// MaxExternalKmsPerOrg reports no limit.
-//
-// TODO(port): license. The TS plan carries platformExternalKmsPerOrgLimit,
-// enforced on Infisical Cloud only; the Go feature set does not have it yet.
-func (externalKmsPlan) MaxExternalKmsPerOrg(context.Context, uuid.UUID) (*int, error) {
-	return nil, nil //nolint:nilnil // nil is "no limit"
+// MaxExternalKmsPerOrg is the plan's platformExternalKmsPerOrgLimit. Resource limits apply on Infisical Cloud
+// only: a self-hosted instance has none.
+func (p externalKmsPlan) MaxExternalKmsPerOrg(ctx context.Context, orgID uuid.UUID) (*int, error) {
+	if p.license.GetInstanceType() != license.InstanceTypeCloud {
+		return nil, nil //nolint:nilnil // nil is "no limit"
+	}
+	plan, err := p.license.GetPlan(ctx, orgID.String())
+	if err != nil {
+		return nil, err
+	}
+	return plan.PlatformExternalKmsPerOrgLimit, nil
 }
 
 type kmsAudit struct{ audit *auditlog.Service }
