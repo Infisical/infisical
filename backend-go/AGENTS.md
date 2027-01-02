@@ -105,14 +105,75 @@ message text must match the TS error (clients and tests assert on them). 5xx mes
 "Something went wrong". Wrap causes for the log, never for the client:
 `errutil.DatabaseErr("Failed to load").WithErrf("pkg.Func(arg=%s): %w", arg, err)`.
 
+## Domain modeling
+
+The TS backend is the spec for **behavior** (routes, wire shapes, status codes, messages, side effects, SQL
+effects). It is not the spec for how the Go code is shaped. Much of the TS code is legacy (`src/services/`,
+`*-fns.ts`, bare `T<Thing>` row types); `backend/src/domains/AGENTS.md` describes where it is heading, and the Go
+code starts there. There is no single right model: decide what makes the capability easiest to read and hardest to
+misuse, and write the reasoning in the capability's package doc comment when it is not obvious. For what a
+feature means to a user, read the product docs in `docs/` (published at https://infisical.com/docs).
+
+- **Model the concept, not the table.** One model per entity even when it spans several tables; several small
+  value types when one row mixes concepts (a secret's key, its value reference, its reminder). A read-only shape
+  with no rules (a count, a list row) stays a plain struct.
+- **Rich models.** The model is the only code that reads its own fields to decide something. Fields are
+  unexported; construct with `New<Entity>(...)` (validates, returns an error) and `Restore<Entity>(record)`
+  (trusts stored data, used only by stores). Expose getters for data with no rule attached and one method per
+  change named for the intent (`membership.Deactivate()`), never a setter or a generic `Update(patch)`.
+  A service that branches on a model's field is a missing model method.
+- **Where a rule goes.** Needs only the entity's own fields: a model method. Needs other rows of this domain:
+  the service loads them through the store, then asks the model. Needs another domain's value: the service reads
+  it first and passes it in.
+- **One owner for every rule, type and limit.** Import it from its owner; never restate a shape or a number.
+  Checks that always run together are one method.
+- **States are types.** A fixed set is a named string type with constants and an exhaustive `switch`; transitions
+  are model methods that refuse illegal moves.
+- Models never see a store, a cache, a transaction, `context.Context` or HTTP.
+
+## Data access
+
+- **Stores take a connection, not the database**: `NewPostgres(conn pgtx.Conn)`. Fetches (`Find*`, `List*`,
+  `Count*`) query `conn.Reader(pgtx.Replica)`; writes, deletes and lock-taking reads query `conn.Writer()`.
+  A read that must see a write just made, or that guards a write, uses `conn.Reader(pgtx.Primary)` or runs in
+  the transaction. Say why in a one-line comment.
+- **Stores return models** built with `Restore<Entity>`, never rows. Row structs stay private to the store.
+- **A store never opens a transaction and never returns an error for a missing row** (`(nil, nil)`); the service
+  turns that into `errutil.NotFound` naming the resource and id.
+- **The service decides the transaction.** A use case that writes more than one row takes a
+  `pgtx.Runner[Stores]` in its `Deps` and calls `Run` once; the work receives stores bound to that transaction.
+  Helpers shared between use cases take the stores, never the runner, so they cannot open a second transaction.
+
+  ```go
+  type Stores struct { Tags store.Store; Links store.LinkStore }
+
+  err := s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
+      if err := st.Tags.Delete(ctx, id); err != nil { return err }
+      tx.AfterCommit(func(ctx context.Context) { s.deps.Cache.Invalidate(ctx, projectID) })
+      return st.Links.DeleteByTag(ctx, id)
+  })
+  ```
+
+  The composition root builds it with `pgtx.NewRunner(db, func(c pgtx.Conn) Stores {...})`; unit tests use
+  `pgtx.NewInMemoryRunner` over the fakes, which restores their state when the work fails.
+- **Inside `Run`**: no call to another service's public method (it would take a second connection), no network
+  or HSM call, no call into another domain. Read what you need from other domains before `Run`; notify them, write
+  audit logs, and touch caches or process state in `tx.AfterCommit`.
+- **Across domains**: a domain writes only its own tables and reaches another domain only through that
+  domain's service interface. Domains do not share a transaction unless the TS spec does so for that exact case
+  (KMS key creation with a project, events, approvals); then pass the `*pgtx.Tx` and use `Within(tx)`.
+- Take locks in one order (org, project, then resource) and only inside `Run`.
+- Never bind a list that grows with an org one parameter per item: pass it as one array (`= ANY(@ids)`) or
+  select it in a subquery.
+- Replacing a value others may change: compare and swap (`UPDATE ... WHERE value = @expected`; no row is a
+  conflict). Create-on-first-use: `INSERT ... ON CONFLICT DO NOTHING`, and the loser reads the winner's row.
+
 ## Domain package rules
 
-- **models**: plain structs and invariant functions. No pgx, no HTTP, no JSON tags.
+- **models**: see "Domain modeling". No pgx, no HTTP, no JSON tags.
 - **store**: one `Store` interface per capability. Lookups return `(nil, nil)` when absent. The
-  Postgres implementation uses raw SQL with `pgx.NamedArgs` through `pg.DB` (`Primary()` for writes and
-  read-your-write checks, `Replica()` for reads); columns are the existing camelCase names, quoted.
+  Postgres implementation uses raw SQL with `pgx.NamedArgs` through a `pgtx.Conn` (see "Data access"); columns are the existing camelCase names, quoted.
   Wrap errors with `errutil.DatabaseErr`. No business rules in SQL beyond what the TS DAL does.
-  Multi-statement writes take a `pgx.Tx` via a `WithTx`-style method on the store.
 - **service**: `New(ctx, logger, *Deps)`. `Deps` lists every dependency; dependencies owned by another
   domain are small interfaces declared here (consumer-defined), so tests pass fakes and the composition
   root passes the real service. Every method takes `ctx` and the actor first. Permission checks live
