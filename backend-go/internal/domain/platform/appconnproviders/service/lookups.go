@@ -1,0 +1,143 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/appconnproviders/models"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+// Connector loads a connection as an actor, decrypted. Access implements it.
+type Connector interface {
+	Connect(ctx context.Context, actor *auth.Identity, allowed []models.App, connectionID uuid.UUID) (*models.Revealed, error)
+}
+
+type LookupsDeps struct {
+	Connector Connector
+	// HTTP is built from the app connection egress policy, so a host a user configured cannot reach
+	// an internal address.
+	HTTP *http.Client
+	// Dial is the same policy's dialer, for providers that do not speak HTTP (LDAP).
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+}
+
+// Lookups answers what a provider's routes look up as the actor (its projects, apps, zones, ...).
+// Each provider has one file in this package with its lookup methods and the requests they send.
+type Lookups struct {
+	logger *slog.Logger
+	deps   *LookupsDeps
+}
+
+func NewLookups(_ context.Context, logger *slog.Logger, deps *LookupsDeps) *Lookups {
+	return &Lookups{logger: logger, deps: deps}
+}
+
+// connect loads the connection and decodes its credentials into credentials.
+func (l *Lookups) connect(ctx context.Context, actor *auth.Identity, app models.App, connectionID uuid.UUID, credentials any) (*models.Revealed, error) {
+	connection, err := l.deps.Connector.Connect(ctx, actor, []models.App{app}, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(connection.Credentials, credentials); err != nil {
+		return nil, errutil.InternalServer("Failed to read app connection credentials").
+			WithErrf("appconnproviders.connect(app=%s, id=%s): %w", app, connectionID, err)
+	}
+	return connection, nil
+}
+
+// connectDirect is connect for providers whose requests cannot be tunneled yet: a connection routed
+// through a gateway or gateway pool is refused instead of being sent straight to the host.
+// TODO(port): gateway. Tunnel these requests once the gateway unit exposes its dialer.
+func (l *Lookups) connectDirect(ctx context.Context, actor *auth.Identity, app models.App, connectionID uuid.UUID, credentials any) (*models.Revealed, error) {
+	connection, err := l.connect(ctx, actor, app, connectionID, credentials)
+	if err != nil {
+		return nil, err
+	}
+	if connection.UsesGateway() {
+		return nil, errutil.NotImplemented("%s connections routed through a Gateway are not supported yet", app.Name())
+	}
+	return connection, nil
+}
+
+// statusError is a response outside 2xx. Its text is the message axios gives the same response,
+// which several TS error messages embed.
+type statusError struct {
+	Status int
+	Body   []byte
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("Request failed with status code %d", e.Status)
+}
+
+type httpCall struct {
+	Method  string // GET when empty
+	URL     string
+	Headers map[string]string
+	Body    any // JSON-encoded when set
+}
+
+// doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil).
+func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
+	method := call.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var body io.Reader
+	if call.Body != nil {
+		encoded, err := json.Marshal(call.Body)
+		if err != nil {
+			return fmt.Errorf("encoding request body: %w", err)
+		}
+		body = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, call.URL, body)
+	if err != nil {
+		return fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	if call.Body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for name, value := range call.Headers {
+		req.Header.Set(name, value)
+	}
+	res, err := l.deps.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close() //nolint:errcheck // nothing to do about a failed close of a read body
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return fmt.Errorf("reading response: %w", err)
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return &statusError{Status: res.StatusCode, Body: raw}
+	}
+	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("decoding response: %w", err)
+	}
+	return nil
+}
+
+// upstreamFailure is an unexpected provider error the TS backend lets reach the client as a 500.
+func upstreamFailure(provider string, err error) error {
+	return errutil.InternalServer("Something went wrong").WithErrf("%s request failed: %w", provider, err)
+}
+
+func bearer(token string) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + token}
+}
