@@ -175,3 +175,36 @@ func crlNextUpdate(now time.Time, validityDays int, caNotAfter *time.Time) (time
 	}
 	return next, nil
 }
+
+// issuedCACert is a CA certificate ready to store: sealed certificate and chain plus what the CA row records.
+type issuedCACert struct {
+	Cert                 *x509.Certificate
+	SerialNumber         string
+	EncryptedCertificate []byte
+	EncryptedChain       []byte
+}
+
+// sealCACert encrypts the certificate DER and its PEM chain (empty for a root) with the project key.
+func (s *Service) sealCACert(ctx context.Context, projectID string, der []byte, chainPEM []byte) (*issuedCACert, error) {
+	encCert, err := s.deps.Keys.Encrypt(ctx, projectID, der)
+	if err != nil {
+		return nil, err
+	}
+	if chainPEM == nil {
+		chainPEM = []byte{}
+	}
+	encChain, err := s.deps.Keys.Encrypt(ctx, projectID, chainPEM)
+	if err != nil {
+		return nil, err
+	}
+	return &issuedCACert{EncryptedCertificate: encCert, EncryptedChain: encChain}, nil
+}
+
+type crlIssuer struct{ Cert *x509.Certificate }
+
+func (c *crlIssuer) cert() *x509.Certificate {
+	if c == nil {
+		return nil
+	}
+	return c.Cert
+}
