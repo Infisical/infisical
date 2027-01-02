@@ -26,6 +26,8 @@ type Store interface {
 	FindByID(ctx context.Context, userID string, from pgtx.ReadFrom) (*models.User, error)
 	FindProfile(ctx context.Context, userID string) (*models.Profile, error)
 	FindByUsername(ctx context.Context, username string) (*models.User, error)
+	// HasAlias reports whether the user signed in through an identity provider of aliasType (saml, oidc, ldap).
+	HasAlias(ctx context.Context, userID, aliasType string) (bool, error)
 	// Create inserts a new account and returns it as stored.
 	Create(ctx context.Context, user *models.User) (*models.User, error)
 	// CreatePasswordKeys stores the user's password hash as version 2 key material (user_encryption_keys).

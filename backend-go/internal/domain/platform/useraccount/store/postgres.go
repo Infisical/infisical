@@ -60,6 +60,17 @@ func (s *postgres) FindByID(ctx context.Context, userID string, from pgtx.ReadFr
 	return oneUser(rows, err, "Find user by id")
 }
 
+func (s *postgres) HasAlias(ctx context.Context, userID, aliasType string) (bool, error) {
+	var found bool
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM user_aliases WHERE "userId" = @userId AND "aliasType" = @aliasType)`,
+		pgx.NamedArgs{"userId": userID, "aliasType": aliasType}).Scan(&found)
+	if err != nil {
+		return false, dbErr("Find user alias", err)
+	}
+	return found, nil
+}
+
 func (s *postgres) FindProfile(ctx context.Context, userID string) (*models.Profile, error) {
 	const operation = "Find user profile"
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `

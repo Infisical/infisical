@@ -23,6 +23,7 @@ type FakeStore struct {
 	srp   map[string]SrpState
 
 	passwordKeys map[string]string
+	aliases      map[string][]string
 }
 
 // SrpState is the part of a user's key material only the SRP handshake touches.
@@ -33,7 +34,7 @@ type SrpState struct {
 }
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}, passwordKeys: map[string]string{}}
+	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}, passwordKeys: map[string]string{}, aliases: map[string][]string{}}
 }
 
 // Seed stores a user as another writer (signup) would have.
@@ -325,4 +326,17 @@ func (f *FakeStore) ListServerAdminIDs(_ context.Context, _ pgtx.ReadFrom) ([]st
 func (f *FakeStore) SaveServerAdmin(_ context.Context, user *models.User) (*models.User, error) {
 	superAdmin := user.Record().SuperAdmin
 	return f.update(user.ID(), func(rec *models.Record) { rec.SuperAdmin = superAdmin }), nil
+}
+
+// SeedAlias records that the user signed in through an identity provider of aliasType.
+func (f *FakeStore) SeedAlias(userID, aliasType string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.aliases[userID] = append(f.aliases[userID], aliasType)
+}
+
+func (f *FakeStore) HasAlias(_ context.Context, userID, aliasType string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.aliases[userID], aliasType), nil
 }

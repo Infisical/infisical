@@ -18,7 +18,9 @@ import (
 	useraccountservice "github.com/infisical/api/internal/domain/platform/useraccount/service"
 	useraccountstore "github.com/infisical/api/internal/domain/platform/useraccount/store"
 	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
+	workflowintegrationservice "github.com/infisical/api/internal/domain/platform/workflowintegration/service"
 	"github.com/infisical/api/internal/platform/breachedpassword"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -47,7 +49,16 @@ func init() {
 			handler := serveradminhandler.NewSetup(setup, setupTelemetry{w}, serveradminhandler.Cookies{
 				Secure: cfg.HTTPSEnabled, IsCloud: cfg.IsCloud, SiteURL: cfg.SiteURL,
 			})
-			w.Router.Route("/api/v1/admin", handler.Register)
+			config := serveradminservice.NewConfig(&serveradminservice.ConfigDeps{
+				Config:   Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
+				Accounts: useraccountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Teams:    Resolve[*workflowintegrationservice.MicrosoftTeams](w, MicrosoftTeamsIntegrationServiceName),
+			})
+			configHandler := serveradminhandler.NewConfigUpdate(config)
+			w.Router.Route("/api/v1/admin", func(r *route.Router) {
+				handler.Register(r)
+				configHandler.Register(r)
+			})
 		},
 	})
 }
