@@ -29,6 +29,8 @@ type ListFilter struct {
 	Search   string
 	Limit    int
 	Offset   int
+	// ExcludeReplication leaves out replication imports; their secrets are read through the reserved import.
+	ExcludeReplication bool
 }
 
 type Store interface {
@@ -38,6 +40,11 @@ type Store interface {
 	FindReading(ctx context.Context, folderID, sourceEnv uuid.UUID, sourcePath string) (*models.Import, error)
 	// List leaves out imports whose source environment or project is being deleted.
 	List(ctx context.Context, filter ListFilter) ([]Listed, error)
+	// ListReadable returns the non-replication imports of the folders, in position order, whose source
+	// environment and project are live.
+	ListReadable(ctx context.Context, folderIDs []uuid.UUID) ([]Listed, error)
+	// FindManyWithSource returns the imports with the ids whose source environment is live.
+	FindManyWithSource(ctx context.Context, ids []uuid.UUID) ([]Listed, error)
 	// ListAllInFolder includes imports whose source is being deleted.
 	ListAllInFolder(ctx context.Context, folderID uuid.UUID) ([]*models.Import, error)
 	CountInFolder(ctx context.Context, folderID uuid.UUID) (int, error)

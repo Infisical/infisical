@@ -84,6 +84,18 @@ func RunStoreContract(t *testing.T, s store.Store, newFolder NewFolder) {
 		n, err := s.CountInFolder(ctx, folderID)
 		require.NoError(t, err)
 		require.Equal(t, 2, n)
+
+		readable, err := s.ListReadable(ctx, []uuid.UUID{folderID, uuid.New()})
+		require.NoError(t, err)
+		require.Len(t, readable, 2)
+		require.Equal(t, b.ID(), readable[0].Import.ID())
+		require.Equal(t, src.ID, readable[0].Source.ID)
+
+		many, err := s.FindManyWithSource(ctx, []uuid.UUID{a.ID(), uuid.New()})
+		require.NoError(t, err)
+		require.Len(t, many, 1)
+		require.Equal(t, "/a", many[0].Import.ImportPath())
+		require.Equal(t, src.Slug, many[0].Source.Slug)
 	})
 
 	t.Run("save and shift positions", func(t *testing.T) {

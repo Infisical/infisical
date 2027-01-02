@@ -78,6 +78,9 @@ func (s *postgres) List(ctx context.Context, f ListFilter) ([]Listed, error) {
 		sql += ` AND i."importPath" ILIKE '%' || @search || '%'`
 		args["search"] = escapeLike(f.Search)
 	}
+	if f.ExcludeReplication {
+		sql += ` AND i."isReplication" = false`
+	}
 	sql += ` ORDER BY i.position ASC`
 	if f.Limit > 0 {
 		sql += ` LIMIT @limit OFFSET @offset`
@@ -99,6 +102,42 @@ func (s *postgres) List(ctx context.Context, f ListFilter) ([]Listed, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errutil.DatabaseErr("Find secret imports").WithErrf("secretimport.List: %w", err)
+	}
+	return out, nil
+}
+
+func (s *postgres) ListReadable(ctx context.Context, folderIDs []uuid.UUID) ([]Listed, error) {
+	return s.listed(ctx, "ListReadable", `SELECT `+columns+`, e.id, e.slug, e.name, e."projectId", p.name FROM secret_imports i
+		JOIN project_environments e ON e.id = i."importEnv"
+		JOIN projects p ON p.id = e."projectId"
+		WHERE e."deleteAfter" IS NULL AND p."deleteAfter" IS NULL
+		AND i."folderId" = ANY(@ids) AND i."isReplication" = false
+		ORDER BY i.position ASC`, pgx.NamedArgs{"ids": folderIDs})
+}
+
+func (s *postgres) FindManyWithSource(ctx context.Context, ids []uuid.UUID) ([]Listed, error) {
+	return s.listed(ctx, "FindManyWithSource", `SELECT `+columns+`, e.id, e.slug, e.name, e."projectId", NULL::text FROM secret_imports i
+		JOIN project_environments e ON e.id = i."importEnv"
+		WHERE e."deleteAfter" IS NULL AND i.id = ANY(@ids)`, pgx.NamedArgs{"ids": ids})
+}
+
+func (s *postgres) listed(ctx context.Context, name, sql string, args pgx.NamedArgs) ([]Listed, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, sql, args)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find secret imports").WithErrf("secretimport.%s: %w", name, err)
+	}
+	defer rows.Close()
+	out := []Listed{}
+	for rows.Next() {
+		var src SourceEnv
+		imp, err := scanInto(rows, &src.ID, &src.Slug, &src.Name, &src.ProjectID, &src.ProjectName)
+		if err != nil {
+			return nil, errutil.DatabaseErr("Find secret imports").WithErrf("secretimport.%s: %w", name, err)
+		}
+		out = append(out, Listed{Import: imp, Source: src})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Find secret imports").WithErrf("secretimport.%s: %w", name, err)
 	}
 	return out, nil
 }

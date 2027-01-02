@@ -3,6 +3,7 @@ package secretimporttest
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -92,7 +93,8 @@ func (f *FakeStore) List(_ context.Context, filter store.ListFilter) ([]store.Li
 	out := []store.Listed{}
 	for _, r := range f.inFolder(filter.FolderID) {
 		src, ok := f.sources[r.ImportEnv]
-		if !ok || (filter.Search != "" && !strings.Contains(strings.ToLower(r.ImportPath), strings.ToLower(filter.Search))) {
+		if !ok || (filter.Search != "" && !strings.Contains(strings.ToLower(r.ImportPath), strings.ToLower(filter.Search))) ||
+			(filter.ExcludeReplication && models.Restore(r).IsReplication()) {
 			continue
 		}
 		out = append(out, store.Listed{Import: models.Restore(r), Source: src})
@@ -100,6 +102,35 @@ func (f *FakeStore) List(_ context.Context, filter store.ListFilter) ([]store.Li
 	if filter.Limit > 0 {
 		start := min(filter.Offset, len(out))
 		out = out[start:min(start+filter.Limit, len(out))]
+	}
+	return out, nil
+}
+
+func (f *FakeStore) ListReadable(_ context.Context, folderIDs []uuid.UUID) ([]store.Listed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []store.Listed{}
+	for _, r := range f.imports {
+		src, ok := f.sources[r.ImportEnv]
+		if ok && slices.Contains(folderIDs, r.FolderID) && !models.Restore(r).IsReplication() {
+			out = append(out, store.Listed{Import: models.Restore(r), Source: src})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Import.Position() < out[j].Import.Position() })
+	return out, nil
+}
+
+func (f *FakeStore) FindManyWithSource(_ context.Context, ids []uuid.UUID) ([]store.Listed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []store.Listed{}
+	for _, id := range ids {
+		r, found := f.imports[id]
+		src, live := f.sources[r.ImportEnv]
+		if found && live {
+			src.ProjectName = nil
+			out = append(out, store.Listed{Import: models.Restore(r), Source: src})
+		}
 	}
 	return out, nil
 }
