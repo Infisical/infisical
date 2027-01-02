@@ -23,6 +23,8 @@ type Fixtures interface {
 	AddToProject(t TB, orgID, projectID, actorID, role string)
 	// GrantOn gives the actor a grant on one of the project's resources.
 	GrantOn(t TB, orgID, projectID, resourceType, resourceID, actorID string)
+	// NameInDelegation gives a project-member identity a selected delegation naming a project member, and returns it.
+	NameInDelegation(t TB, orgID, projectID, identityID, subjectID string) string
 }
 
 // RunStoreContract checks behavior every Store must share.
@@ -76,6 +78,18 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		f.ExcludeGrantOn.ResourceID = "22222222-2222-4222-8222-222222222222"
 		if _, total, _ := s.ListMembers(ctx, f); total != 2 {
 			t.Fatalf("another resource's candidates = %d", total)
+		}
+	})
+
+	t.Run("a delegation's candidates leave out whom it names", func(t *testing.T) {
+		robot := fx.OrgActor(t, org, models.TypeMachineIdentity, "robot")
+		fx.AddToProject(t, org, project, robot, "member")
+		delegation := fx.NameInDelegation(t, org, project, robot, devs)
+		f := filter("", models.TypeUser, models.TypeGroup)
+		f.ExcludeDelegationID = delegation
+		members, total, err := s.ListMembers(ctx, f)
+		if err != nil || total != 1 || members[0].ID != alice {
+			t.Fatalf("candidates = %+v, %d, %v", members, total, err)
 		}
 	})
 

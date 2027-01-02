@@ -35,6 +35,8 @@ type FakeStore struct {
 	IdentityProject map[string]string
 	// ResourceGrants holds, per resource, the actors granted it themselves.
 	ResourceGrants map[string]map[string]bool
+	// DelegationSubjects holds, per delegation, the actors it names.
+	DelegationSubjects map[string]map[string]bool
 }
 
 var _ store.Store = (*FakeStore)(nil)
@@ -42,7 +44,8 @@ var _ store.Store = (*FakeStore)(nil)
 func NewFakeStore() *FakeStore {
 	return &FakeStore{orgActors: map[string][]models.Actor{}, Grants: map[string]map[string]int{},
 		PersonalValues: map[string]map[string]int{}, AccessRequests: map[string]map[string]bool{}, Deactivated: map[string]bool{},
-		IdentityProject: map[string]string{}, ResourceGrants: map[string]map[string]bool{}}
+		IdentityProject: map[string]string{}, ResourceGrants: map[string]map[string]bool{},
+		DelegationSubjects: map[string]map[string]bool{}}
 }
 
 func (f *FakeStore) Scope(TB) (string, string) { return uuid.NewString(), uuid.NewString() }
@@ -85,6 +88,15 @@ func (f *FakeStore) GrantOn(_ TB, _, _, _, resourceID, actorID string) {
 	f.ResourceGrants[resourceID][actorID] = true
 }
 
+// NameInDelegation gives the identity a selected delegation naming the subject, and returns the delegation.
+func (f *FakeStore) NameInDelegation(_ TB, _, _, _, subjectID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := uuid.NewString()
+	f.DelegationSubjects[id] = map[string]bool{subjectID: true}
+	return id
+}
+
 func displayName(a models.Actor) string {
 	if a.Type == models.TypeUser {
 		return a.Username
@@ -123,7 +135,8 @@ func (f *FakeStore) ListMembers(_ context.Context, filter store.ListFilter) ([]m
 	defer f.mu.Unlock()
 	out := []models.Member{}
 	for _, m := range f.members {
-		excluded := filter.ExcludeGrantOn != nil && f.ResourceGrants[filter.ExcludeGrantOn.ResourceID][m.member.ID]
+		excluded := (filter.ExcludeGrantOn != nil && f.ResourceGrants[filter.ExcludeGrantOn.ResourceID][m.member.ID]) ||
+			f.DelegationSubjects[filter.ExcludeDelegationID][m.member.ID]
 		if m.projectID == filter.ProjectID && !excluded && matches(m.member.Actor, filter.Types, filter.Search) {
 			out = append(out, m.member)
 		}

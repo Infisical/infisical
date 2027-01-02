@@ -70,6 +70,16 @@ func (s seeder) GrantOn(t membertest.TB, orgID, projectID, resourceType, resourc
 		orgID, projectID, resourceType, resourceID, actorID)
 }
 
+func (s seeder) NameInDelegation(t membertest.TB, orgID, projectID, identityID, subjectID string) string {
+	delegation := s.scan(t, `INSERT INTO agent_vault_delegations ("projectId", "identityId", "membershipId", scope)
+		SELECT $1::text, $2::uuid, id, 'selected' FROM memberships WHERE scope = 'project' AND "scopeProjectId" = $1::text AND "actorIdentityId" = $2::uuid
+		RETURNING id::text`, projectID, identityID)
+	s.scan(t, `INSERT INTO agent_vault_delegation_subjects ("delegationId", "membershipId")
+		SELECT $1, id FROM memberships WHERE scope = 'project' AND "scopeProjectId" = $2 AND $3 IN ("actorUserId", "actorGroupId")
+		RETURNING id::text`, delegation, projectID, subjectID)
+	return delegation
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	membertest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), seeder{t: t, db: db})

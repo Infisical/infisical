@@ -18,6 +18,8 @@ type ListFilter struct {
 	Offset int
 	// ExcludeGrantOn leaves out actors who hold a grant on that resource themselves.
 	ExcludeGrantOn *GrantOn
+	// ExcludeDelegationID leaves out members that delegation already names.
+	ExcludeDelegationID string
 }
 
 // GrantOn names one Agent Vault resource grants are held on.

@@ -44,6 +44,9 @@ func args(f ListFilter) pgx.NamedArgs {
 	if f.ExcludeGrantOn != nil {
 		a["grantType"], a["grantId"] = f.ExcludeGrantOn.ResourceType, f.ExcludeGrantOn.ResourceID
 	}
+	if f.ExcludeDelegationID != "" {
+		a["delegationId"] = f.ExcludeDelegationID
+	}
 	return a
 }
 
@@ -109,10 +112,18 @@ func notGranted(f ListFilter, t models.Type) string {
 		AND "scopeResourceType" = @grantType AND "scopeResourceId" = @grantId AND ` + col + ` IS NOT NULL)`
 }
 
+// notNamed needs no actor column: a delegation names a member by its membership row.
+func notNamed(f ListFilter) string {
+	if f.ExcludeDelegationID == "" {
+		return ""
+	}
+	return ` AND NOT EXISTS (SELECT 1 FROM agent_vault_delegation_subjects ds WHERE ds."delegationId" = @delegationId AND ds."membershipId" = m.id)`
+}
+
 func (s *postgres) ListMembers(ctx context.Context, f ListFilter) ([]models.Member, int, error) {
 	from := `FROM memberships m` + actorJoins + `
 		WHERE m.scope = 'project' AND m."scopeProjectId" = @projectId` +
-		typeFilter(f.Types, func(t models.Type) string { return notGranted(f, t) }) + searchWhere
+		typeFilter(f.Types, func(t models.Type) string { return notGranted(f, t) }) + notNamed(f) + searchWhere
 	a := args(f)
 	total, err := s.count(ctx, from, a, "find agent vault product members")
 	if err != nil {
