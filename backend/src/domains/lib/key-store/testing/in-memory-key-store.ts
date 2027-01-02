@@ -42,6 +42,19 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return Math.ceil((expiresAt - this.now()) / 1000);
   };
 
+  // SET without EX clears any TTL the key had.
+  setItem = async (key: string, value: string | number | Buffer, prefix?: string): Promise<"OK"> => {
+    this.entries.set(InMemoryKeyStore.key(key, prefix), { value: String(value), expiresAt: Infinity });
+    return "OK";
+  };
+
+  setExpiry = async (key: string, expiryInSeconds: number): Promise<number> => {
+    const entry = this.read(key) === null ? undefined : this.entries.get(key);
+    if (!entry) return 0;
+    this.entries.set(key, { ...entry, expiresAt: this.now() + expiryInSeconds * 1000 });
+    return 1;
+  };
+
   setItemWithExpiry = async (
     key: string,
     expiryInSeconds: number | string,
@@ -256,18 +269,42 @@ export class InMemoryKeyStore implements TDomainKeyStore {
 
   pgGetIntItem = async (key: string, prefix?: string) => this.counters.get(InMemoryKeyStore.key(key, prefix));
 
-  // Stream ids are "<ms>-<seq>" like Redis; here the seq counts up from one shared clock so order is total.
-  streamAdd = async (key: string, _id: string, fieldValue: Record<string, string>): Promise<string | null> => {
-    this.streamSeq += 1;
-    const id = `${this.streamSeq}-0`;
-    const stream = this.streams.get(key) ?? [];
+  // Ids are "<ms>-<seq>": two entries added in the same millisecond differ in the sequence, like XADD with "*".
+  streamAdd = async (
+    key: string,
+    _id: string,
+    fieldValue: Record<string, string>,
+    maxLen = 1_000_000,
+    expiryInSeconds?: number
+  ): Promise<string | null> => {
+    const stream = this.liveStream(key);
+    const last = stream.length ? InMemoryKeyStore.parseStreamId(stream[stream.length - 1][0]) : null;
+    const ms = Math.max(this.now(), last?.ms ?? 0);
+    const id = `${ms}-${last && last.ms === ms ? last.seq + 1 : 0}`;
     stream.push([id, Object.entries(fieldValue).flat()]);
-    this.streams.set(key, stream);
+    this.saveStream(key, stream.slice(-maxLen));
+    if (expiryInSeconds) await this.setExpiry(key, expiryInSeconds);
     return id;
   };
 
+  // XRANGE: "-" and "+" are the ends of the stream, and "(" excludes the id it prefixes.
+  streamRange = async (key: string, start: string, end: string, count?: number): Promise<[string, string[]][]> => {
+    const inRange = this.liveStream(key).filter(([id]) => {
+      const isAfterStart =
+        start === "-" ||
+        (start.startsWith("(")
+          ? InMemoryKeyStore.compareStreamIds(id, start.slice(1)) > 0
+          : InMemoryKeyStore.compareStreamIds(id, start) >= 0);
+      const isBeforeEnd = end === "+" || InMemoryKeyStore.compareStreamIds(id, end) <= 0;
+      return isAfterStart && isBeforeEnd;
+    });
+    return count ? inRange.slice(0, count) : inRange;
+  };
+
+  streamLength = async (key: string): Promise<number> => this.liveStream(key).length;
+
   streamCollect = async (key: string, batchSize: number, maxEntries: number) => {
-    const all = this.streams.get(key) ?? [];
+    const all = this.liveStream(key);
     const limit = Math.min(maxEntries, Math.ceil(maxEntries / batchSize) * batchSize);
     const entries = all.slice(0, limit);
     return { entries, lastId: entries.length ? entries[entries.length - 1][0] : null };
@@ -275,13 +312,12 @@ export class InMemoryKeyStore implements TDomainKeyStore {
 
   // MINID trimming: inclusive drops minId itself too.
   streamTrim = async (key: string, minId: string, inclusive = false): Promise<number> => {
-    const all = this.streams.get(key) ?? [];
-    const cut = InMemoryKeyStore.streamSeqOf(minId);
+    const all = this.liveStream(key);
     const kept = all.filter(([id]) => {
-      const seq = InMemoryKeyStore.streamSeqOf(id);
-      return inclusive ? seq > cut : seq >= cut;
+      const order = InMemoryKeyStore.compareStreamIds(id, minId);
+      return inclusive ? order > 0 : order >= 0;
     });
-    this.streams.set(key, kept);
+    if (all.length) this.saveStream(key, kept);
     return all.length - kept.length;
   };
 
@@ -298,9 +334,8 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     };
   };
 
+  // The stream's own TTL lives in `entries` under the same key, like a sorted set's.
   private readonly streams = new Map<string, [string, string[]][]>();
-
-  private streamSeq = 0;
 
   private readonly locks = new Set<string>();
 
@@ -320,7 +355,24 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return Number(bound);
   }
 
-  private static streamSeqOf(id: string): number {
-    return Number(id.split("-")[0]);
+  private liveStream(key: string): [string, string[]][] {
+    if (this.read(key) === null) this.streams.delete(key);
+    return this.streams.get(key) ?? [];
+  }
+
+  private saveStream(key: string, stream: [string, string[]][]) {
+    this.streams.set(key, stream);
+    this.entries.set(key, { value: "stream", expiresAt: this.entries.get(key)?.expiresAt ?? Infinity });
+  }
+
+  private static parseStreamId(id: string): { ms: number; seq: number } {
+    const [ms, seq = "0"] = id.split("-");
+    return { ms: Number(ms), seq: Number(seq) };
+  }
+
+  private static compareStreamIds(a: string, b: string): number {
+    const left = InMemoryKeyStore.parseStreamId(a);
+    const right = InMemoryKeyStore.parseStreamId(b);
+    return left.ms - right.ms || left.seq - right.seq;
   }
 }

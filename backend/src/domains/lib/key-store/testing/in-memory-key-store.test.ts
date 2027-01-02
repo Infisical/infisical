@@ -272,4 +272,73 @@ describe("InMemoryKeyStore", () => {
     expect(all).toEqual(["early", "late"]);
     expect(upToEarly).toEqual(["early"]);
   });
+
+  test("should give entries added in the same millisecond increasing stream ids", async () => {
+    // Setup
+    const store = new InMemoryKeyStore(clock().now);
+
+    // Action
+    const ids = [await store.streamAdd("s", "*", { data: "a" }), await store.streamAdd("s", "*", { data: "b" })];
+
+    // Assert
+    expect(ids).toEqual(["1000000-0", "1000000-1"]);
+  });
+
+  test("should page through a stream with an exclusive start and a count", async () => {
+    // Setup
+    const store = new InMemoryKeyStore(clock().now);
+    const first = await store.streamAdd("s", "*", { data: "a" });
+    await store.streamAdd("s", "*", { data: "b" });
+    await store.streamAdd("s", "*", { data: "c" });
+
+    // Action
+    const page = await store.streamRange("s", `(${first}`, "+", 1);
+
+    // Assert
+    expect(page.map(([, fields]) => fields)).toEqual([["data", "b"]]);
+  });
+
+  test("should trim stream entries older than an id and keep the id itself", async () => {
+    // Setup
+    const time = clock();
+    const store = new InMemoryKeyStore(time.now);
+    await store.streamAdd("s", "*", { data: "old" });
+    time.advance(1_000);
+    await store.streamAdd("s", "*", { data: "new" });
+
+    // Action
+    const trimmed = await store.streamTrim("s", `${time.now()}-0`);
+
+    // Assert
+    expect(trimmed).toBe(1);
+    expect(await store.streamLength("s")).toBe(1);
+  });
+
+  test("should drop a stream once its expiry passes and keep one whose expiry was refreshed", async () => {
+    // Setup
+    const time = clock();
+    const store = new InMemoryKeyStore(time.now);
+    await store.streamAdd("expired", "*", { data: "a" }, 100, 10);
+    await store.streamAdd("refreshed", "*", { data: "a" }, 100, 10);
+
+    // Action
+    time.advance(5_000);
+    await store.setExpiry("refreshed", 10);
+    time.advance(5_000);
+
+    // Assert
+    expect(await store.streamLength("expired")).toBe(0);
+    expect(await store.streamLength("refreshed")).toBe(1);
+  });
+
+  test("should report a missing key when setting its expiry", async () => {
+    // Setup
+    const store = new InMemoryKeyStore();
+
+    // Action
+    const result = await store.setExpiry("missing", 10);
+
+    // Assert
+    expect(result).toBe(0);
+  });
 });
