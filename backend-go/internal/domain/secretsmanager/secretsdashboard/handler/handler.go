@@ -11,17 +11,19 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strings"
 
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsdashboard/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/fn"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
 // Handler mounts the routes.
-type Handler struct{}
+type Handler struct{ svc *service.Service }
 
-// New returns the handler.
-func New() *Handler { return &Handler{} }
+func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
 
 // pending is what a route returns until the service it calls is ported.
 func pending(operationID, service string) error {
@@ -105,7 +107,10 @@ func (h *Handler) RegisterDashboard(r *route.Router) {
 	pendingRoute[projectBodyReq](r, http.MethodPost, "/secrets-deep-search", "deepSearchSecrets", route.SecretsLimit, jwtOrOAuth, false, secrets)
 	pendingRoute[secretsByKeysReq](r, http.MethodGet, "/secrets-by-keys", "getSecretsByKeys", route.SecretsLimit, jwtOrOAuth, false, secrets)
 	pendingRoute[keyExistsReq](r, http.MethodGet, "/secrets/key-exists", "getSecretKeyExists", route.ReadLimit, route.Auth(auth.AuthModeJWT), true, secrets)
-	pendingRoute[secretValueReq](r, http.MethodGet, "/secret-value", "getSecretValue", route.SecretsLimit, jwtOrOAuth, false, secrets)
+	route.Register(r, route.Route[secretValueReq, secretValueRes]{
+		Method: http.MethodGet, Path: "/secret-value", OperationID: "getSecretValue", RateLimit: route.SecretsLimit, Auth: jwtOrOAuth,
+		Handler: h.secretValue,
+	})
 	pendingRoute[secretImportsReq](r, http.MethodGet, "/secret-imports", "getSecretImports", route.SecretsLimit, jwtOrOAuth, false, folders)
 	pendingRoute[secretVersionsReq](r, http.MethodGet, "/secret-versions/{secretId}", "listSecretVersions", route.ReadLimit, jwtOrOAuth, false, secrets)
 	pendingRoute[secretVersionValueReq](r, http.MethodGet, "/secret-versions/{secretId}/value/{version}", "getSecretVersionValue", route.ReadLimit, jwtOrOAuth, false, secrets)
@@ -118,3 +123,27 @@ func (h *Handler) RegisterSecretAccessList(r *route.Router) {
 		route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), false, "secrets (secrets-crud)")
 }
 
+type secretValueRes struct {
+	ValueOverride *string `json:"valueOverride,omitempty"`
+	Value         *string `json:"value,omitempty"`
+}
+
+func (h *Handler) secretValue(ctx context.Context, req *secretValueReq) (*secretValueRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	personal := req.IsOverride != nil && *req.IsOverride == "true"
+	secret, err := h.svc.SecretValue(ctx, actor, service.SecretQuery{
+		ProjectID: strings.TrimSpace(req.ProjectID), Environment: strings.TrimSpace(req.Environment),
+		SecretPath: fn.RemoveTrailingSlash(strings.TrimSpace(req.SecretPath)), SecretKey: strings.TrimSpace(req.SecretKey),
+		Personal: personal,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if personal {
+		return &secretValueRes{ValueOverride: &secret.Value}, nil
+	}
+	return &secretValueRes{Value: &secret.Value}, nil
+}
