@@ -132,22 +132,34 @@ func (a *Ability) RulesFor(action, subject string) []Rule {
 	return rules
 }
 
-func (a *Ability) relevantRules(action, subject string) []compiledRule {
-	var relevant []compiledRule
+// possibleRulesFor returns every rule naming the action (or "manage") and the subject (or "all"),
+// last defined first.
+func (a *Ability) possibleRulesFor(action, subject string) []compiledRule {
+	var possible []compiledRule
 	for i := len(a.rules) - 1; i >= 0; i-- {
-		compiled := a.rules[i]
-		rule := compiled.rule
+		rule := a.rules[i].rule
 		if !slices.Contains(rule.Action, action) && !slices.Contains(rule.Action, ActionManage) {
 			continue
 		}
 		if !slices.Contains(rule.Subject, subject) && !slices.Contains(rule.Subject, SubjectAll) {
 			continue
 		}
-		// A check never names a field, so a rule limited to some fields only counts when it allows.
-		if a.hasPerFieldRules && len(rule.Fields) > 0 && rule.Inverted {
-			continue
+		possible = append(possible, a.rules[i])
+	}
+	return possible
+}
+
+func (a *Ability) relevantRules(action, subject string) []compiledRule {
+	possible := a.possibleRulesFor(action, subject)
+	if !a.hasPerFieldRules {
+		return possible
+	}
+	// A check never names a field, so a rule limited to some fields only counts when it allows.
+	var relevant []compiledRule
+	for _, compiled := range possible {
+		if len(compiled.rule.Fields) == 0 || !compiled.rule.Inverted {
+			relevant = append(relevant, compiled)
 		}
-		relevant = append(relevant, compiled)
 	}
 	return relevant
 }
