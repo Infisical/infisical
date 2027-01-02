@@ -1,10 +1,9 @@
-// Package handler declares the dashboard, secret access-list and secret request routes.
+// Package handler declares the dashboard and secret access-list routes.
 //
-// Specs: backend/src/server/routes/v1/dashboard-router.ts, backend/src/ee/routes/v1/secret-router.ts
-// and backend/src/server/routes/v1/secret-requests-router.ts.
+// Specs: backend/src/server/routes/v1/dashboard-router.ts and backend/src/ee/routes/v1/secret-router.ts.
 //
 // Every route here reads through a service another unit owns (secrets-crud for secrets and versions,
-// secret-folders-imports for imports and folder moves, secret-approvals-sharing for secret requests).
+// secret-folders-imports for imports and folder moves).
 // Until those services exist in Go, each route answers 501 with the service it waits for, so the
 // paths, methods, auth, rate limits and operation IDs are already those of the TS routes.
 package handler
@@ -85,30 +84,6 @@ type (
 		SecretPath         string `query:"secretPath" default:"/"`
 		IncludeAllEntities string `query:"includeAllEntities" default:"false" enum:"true,false"`
 	}
-	secretRequestIDReq struct {
-		ID string `path:"id"`
-	}
-	secretRequestAssetReq struct {
-		ID        string `path:"id"`
-		AssetType string `path:"assetType" enum:"brand-logo,brand-favicon"`
-	}
-	setSecretRequestValueReq struct {
-		ID   string `path:"id"`
-		Body struct {
-			SecretValue string `json:"secretValue"`
-		}
-	}
-	listSecretRequestsReq struct {
-		Offset int `query:"offset" default:"0" validate:"min=0,max=100"`
-		Limit  int `query:"limit" default:"25" validate:"min=1,max=100"`
-	}
-	createSecretRequestReq struct {
-		Body struct {
-			Name       *string `json:"name" validate:"omitempty,max=50"`
-			ExpiresIn  string  `json:"expiresIn"`
-			AccessType string  `json:"accessType"`
-		}
-	}
 )
 
 // pendingRoute declares a route that answers 501 until its service is ported.
@@ -143,15 +118,3 @@ func (h *Handler) RegisterSecretAccessList(r *route.Router) {
 		route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), false, "secrets (secrets-crud)")
 }
 
-// RegisterSecretRequests mounts the routes under /api/v1/shared-secrets/requests.
-func (h *Handler) RegisterSecretRequests(r *route.Router) {
-	const sharing = "secret sharing (secret-approvals-sharing)"
-	jwt := route.Auth(auth.AuthModeJWT)
-	pendingRoute[secretRequestIDReq](r, http.MethodGet, "/{id}", "getSecretRequest", route.ReadLimit, route.AuthSpec{}, false, sharing)
-	pendingRoute[secretRequestAssetReq](r, http.MethodGet, "/{id}/branding/{assetType}", "getSecretRequestBrandingAsset", route.PublicEndpointLimit, route.AuthSpec{}, false, sharing)
-	pendingRoute[setSecretRequestValueReq](r, http.MethodPost, "/{id}/set-value", "setSecretRequestValue", route.WriteLimit, route.AuthSpec{}, false, sharing)
-	pendingRoute[secretRequestIDReq](r, http.MethodPost, "/{id}/reveal-value", "revealSecretRequestValue", route.WriteLimit, jwt, false, sharing)
-	pendingRoute[secretRequestIDReq](r, http.MethodDelete, "/{id}", "deleteSecretRequest", route.WriteLimit, jwt, false, sharing)
-	pendingRoute[listSecretRequestsReq](r, http.MethodGet, "/", "listSecretRequests", route.ReadLimit, jwt, false, sharing)
-	pendingRoute[createSecretRequestReq](r, http.MethodPost, "/", "createSecretRequest", route.WriteLimit, jwt, false, sharing)
-}
