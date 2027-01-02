@@ -9,5 +9,12 @@ import (
 )
 
 func TestFakeStore_Contract(t *testing.T) {
-	externalcatest.RunStoreContract(t, externalcatest.NewFakeStore(), func(*testing.T) string { return uuid.NewString() })
+	s := externalcatest.NewFakeStore()
+	externalcatest.RunStoreContract(t, s, externalcatest.Fixtures{
+		NewProject: func(*testing.T) string { return uuid.NewString() },
+		SeedAlert: func(_ *testing.T, projectID string, caIDs ...string) uuid.UUID {
+			return s.SeedAlert(projectID, caIDs...)
+		},
+		AlertExists: func(_ *testing.T, id uuid.UUID) bool { return s.HasAlert(id) },
+	})
 }

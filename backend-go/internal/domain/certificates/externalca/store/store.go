@@ -32,6 +32,12 @@ type Store interface {
 	GrantAdmin(ctx context.Context, grant Grant) error
 	// DeleteGrants removes every grant on the CA.
 	DeleteGrants(ctx context.Context, orgID uuid.UUID, projectID string, caID uuid.UUID) error
+	// ListCAAlertsForUpdate locks the project's CA alerts for the rest of the transaction and returns them.
+	ListCAAlertsForUpdate(ctx context.Context, projectID string) ([]models.CAAlert, error)
+	// LiveCAIDs returns which of ids are CAs (of any type) still in the project.
+	LiveCAIDs(ctx context.Context, projectID string, ids []uuid.UUID) ([]uuid.UUID, error)
+	// DeleteAlerts removes the alerts and their channels.
+	DeleteAlerts(ctx context.Context, ids []uuid.UUID) error
 }
 
 // NameMatch identifies the CA holding a name; External is false for an internal CA.

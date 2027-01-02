@@ -562,12 +562,32 @@ func (s *Service) delete(ctx context.Context, actor *auth.Identity, ca *models.C
 		if !deleted {
 			return deleteProtected(ca.Name())
 		}
-		return st.CAs.DeleteGrants(ctx, actor.OrgID, ca.ProjectID(), ca.ID())
+		if err := st.CAs.DeleteGrants(ctx, actor.OrgID, ca.ProjectID(), ca.ID()); err != nil {
+			return err
+		}
+		return deleteAlertsLeftWithout(ctx, st, ca.ProjectID(), ca.ID())
 	})
 	if err != nil {
 		return nil, err
 	}
 	return ca, nil
+}
+
+// deleteAlertsLeftWithout removes, in the CA's delete transaction, the CA alerts whose last live CA it was.
+// The alerts stay locked until commit, so a concurrent edit of one commits first and its condition decides.
+func deleteAlertsLeftWithout(ctx context.Context, st Stores, projectID string, caID uuid.UUID) error {
+	alerts, err := st.CAs.ListCAAlertsForUpdate(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	naming := models.AlertsNaming(alerts, caID)
+	var live []uuid.UUID
+	if others := naming.OtherCAIDs(); len(others) > 0 {
+		if live, err = st.CAs.LiveCAIDs(ctx, projectID, others); err != nil {
+			return err
+		}
+	}
+	return st.CAs.DeleteAlerts(ctx, naming.LeftWithoutCA(live))
 }
 
 func deleteProtected(name string) error {

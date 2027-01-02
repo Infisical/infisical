@@ -2,6 +2,7 @@ package externalcatest
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,11 +25,22 @@ func NewACME(t *testing.T, projectID, name string) *models.CertificateAuthority 
 	return ca
 }
 
-// RunStoreContract checks the behavior every Store must share. newProject returns a fresh project id.
-// App connection ids are left unset because Postgres enforces their foreign keys.
-func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T) string) {
+// Fixtures stand in for the tables other domains own.
+type Fixtures struct {
+	// NewProject returns a fresh project id.
+	NewProject func(t *testing.T) string
+	// SeedAlert stores a CA alert of the project whose condition names caIDs and returns its id.
+	SeedAlert func(t *testing.T, projectID string, caIDs ...string) uuid.UUID
+	// AlertExists reports whether the alert is still stored.
+	AlertExists func(t *testing.T, id uuid.UUID) bool
+}
+
+// RunStoreContract checks the behavior every Store must share. App connection ids are left unset because
+// Postgres enforces their foreign keys.
+func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
+	newProject := fx.NewProject
 	withoutConnections := func(ca *models.CertificateAuthority) *models.CertificateAuthority {
 		ca.Reconfigure(models.Connection{}, ca.Configuration())
 		return ca
@@ -175,6 +187,42 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 		}
 		if err := s.DeleteGrants(ctx, uuid.New(), project, ca.ID()); err != nil {
 			t.Fatal(err)
+		}
+	})
+
+	t.Run("CA alerts: list, live CAs and delete", func(t *testing.T) {
+		project := newProject(t)
+		live := withoutConnections(NewACME(t, project, "alerted"))
+		if err := s.Create(ctx, live); err != nil {
+			t.Fatal(err)
+		}
+		gone := uuid.New()
+		upper := strings.ToUpper(live.ID().String())
+		first := fx.SeedAlert(t, project, upper, gone.String())
+		second := fx.SeedAlert(t, project, "not-a-uuid")
+		other := fx.SeedAlert(t, newProject(t), live.ID().String())
+
+		alerts, err := s.ListCAAlertsForUpdate(ctx, project)
+		if err != nil || len(alerts) != 2 {
+			t.Fatalf("ListCAAlertsForUpdate: %v %v", alerts, err)
+		}
+		for _, a := range alerts {
+			if a.ID == first && (len(a.CAIDs) != 2 || a.CAIDs[0] != live.ID().String()) {
+				t.Fatalf("caIds not read lowercased: %v", a.CAIDs)
+			}
+		}
+		ids, err := s.LiveCAIDs(ctx, project, []uuid.UUID{live.ID(), gone})
+		if err != nil || len(ids) != 1 || ids[0] != live.ID() {
+			t.Fatalf("LiveCAIDs: %v %v", ids, err)
+		}
+		if ids, err := s.LiveCAIDs(ctx, newProject(t), []uuid.UUID{live.ID()}); err != nil || len(ids) != 0 {
+			t.Fatalf("LiveCAIDs other project: %v %v", ids, err)
+		}
+		if err := s.DeleteAlerts(ctx, []uuid.UUID{first}); err != nil {
+			t.Fatal(err)
+		}
+		if fx.AlertExists(t, first) || !fx.AlertExists(t, second) || !fx.AlertExists(t, other) {
+			t.Fatal("DeleteAlerts removed the wrong alerts")
 		}
 	})
 }

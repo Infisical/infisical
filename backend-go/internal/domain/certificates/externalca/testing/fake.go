@@ -3,6 +3,7 @@ package externalcatest
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"sort"
 	"sync"
@@ -22,14 +23,20 @@ type FakeStore struct {
 	grants   []store.Grant
 	Profiles map[uuid.UUID][]string
 	// OrgOf maps a project to its org, for CountCAs.
-	OrgOf map[string]uuid.UUID
-	seq   int
+	OrgOf  map[string]uuid.UUID
+	seq    int
+	alerts map[uuid.UUID]fakeAlert
+}
+
+type fakeAlert struct {
+	projectID string
+	alert     models.CAAlert
 }
 
 var _ store.Store = (*FakeStore)(nil)
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{cas: map[uuid.UUID]models.Record{}, Profiles: map[uuid.UUID][]string{}, OrgOf: map[string]uuid.UUID{}}
+	return &FakeStore{cas: map[uuid.UUID]models.Record{}, Profiles: map[uuid.UUID][]string{}, OrgOf: map[string]uuid.UUID{}, alerts: map[uuid.UUID]fakeAlert{}}
 }
 
 // Snapshot captures the state and returns a function restoring it, for pgtx.NewInMemoryRunner.
@@ -38,10 +45,11 @@ func (f *FakeStore) Snapshot() func() {
 	defer f.mu.Unlock()
 	cas := maps.Clone(f.cas)
 	grants := append([]store.Grant(nil), f.grants...)
+	alerts := maps.Clone(f.alerts)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.cas, f.grants = cas, grants
+		f.cas, f.grants, f.alerts = cas, grants, alerts
 	}
 }
 
@@ -205,4 +213,59 @@ func equalID(a, b *uuid.UUID) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// SeedAlert stands in for a CA alert of the project naming caIDs; it returns the alert's id.
+func (f *FakeStore) SeedAlert(projectID string, caIDs ...string) uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := uuid.New()
+	condition, err := json.Marshal(map[string]any{"caIds": caIDs})
+	if err != nil {
+		panic(err)
+	}
+	f.alerts[id] = fakeAlert{projectID: projectID, alert: models.RestoreCAAlert(id, condition)}
+	return id
+}
+
+// HasAlert reports whether the alert is still stored.
+func (f *FakeStore) HasAlert(id uuid.UUID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.alerts[id]
+	return ok
+}
+
+func (f *FakeStore) ListCAAlertsForUpdate(_ context.Context, projectID string) ([]models.CAAlert, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.CAAlert
+	for _, a := range f.alerts {
+		if a.projectID == projectID {
+			out = append(out, a.alert)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() < out[j].ID.String() })
+	return out, nil
+}
+
+func (f *FakeStore) LiveCAIDs(_ context.Context, projectID string, ids []uuid.UUID) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var live []uuid.UUID
+	for _, id := range ids {
+		if rec, ok := f.cas[id]; ok && rec.ProjectID == projectID {
+			live = append(live, id)
+		}
+	}
+	return live, nil
+}
+
+func (f *FakeStore) DeleteAlerts(_ context.Context, ids []uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		delete(f.alerts, id)
+	}
+	return nil
 }

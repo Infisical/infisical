@@ -293,3 +293,76 @@ func (s *postgres) DeleteGrants(ctx context.Context, orgID uuid.UUID, projectID 
 	}
 	return nil
 }
+
+// TODO(port): alerting. CA alerts are removed in the CA's delete transaction, as in TS; move these queries
+// behind the alerting service once it can join a transaction for this.
+func (s *postgres) ListCAAlertsForUpdate(ctx context.Context, projectID string) ([]models.CAAlert, error) {
+	rows, err := s.conn.Writer().Query(ctx, `
+		SELECT id, condition FROM alerts WHERE "resourceType" = @resourceType AND "projectId" = @projectId
+		ORDER BY id ASC FOR UPDATE`,
+		pgx.NamedArgs{"resourceType": models.CAAlertResourceType, "projectId": projectID})
+	if err != nil {
+		return nil, dbErr("ListCAAlertsForUpdate", err)
+	}
+	alerts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CAAlert, error) {
+		var id uuid.UUID
+		var condition []byte
+		if err := row.Scan(&id, &condition); err != nil {
+			return models.CAAlert{}, err
+		}
+		return models.RestoreCAAlert(id, condition), nil
+	})
+	if err != nil {
+		return nil, dbErr("ListCAAlertsForUpdate", err)
+	}
+	return alerts, nil
+}
+
+func (s *postgres) LiveCAIDs(ctx context.Context, projectID string, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := s.conn.Writer().Query(ctx,
+		`SELECT id FROM certificate_authorities WHERE "projectId" = @projectId AND id = ANY(@ids)`,
+		pgx.NamedArgs{"projectId": projectID, "ids": ids})
+	if err != nil {
+		return nil, dbErr("LiveCAIDs", err)
+	}
+	live, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, dbErr("LiveCAIDs", err)
+	}
+	return live, nil
+}
+
+// DeleteAlerts locks the alerts in id order before their channels, the order an alert edit takes, so a delete
+// and an edit never deadlock.
+func (s *postgres) DeleteAlerts(ctx context.Context, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	w := s.conn.Writer()
+	args := pgx.NamedArgs{"ids": ids}
+	if _, err := w.Exec(ctx, `SELECT id FROM alerts WHERE id = ANY(@ids) ORDER BY id ASC FOR UPDATE`, args); err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	rows, err := w.Query(ctx, `SELECT DISTINCT "channelId" FROM alert_channel_memberships WHERE "alertId" = ANY(@ids)`, args)
+	if err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	channels, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	if _, err := w.Exec(ctx, `DELETE FROM alerts WHERE id = ANY(@ids)`, args); err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	if len(channels) == 0 {
+		return nil
+	}
+	channelArgs := pgx.NamedArgs{"ids": channels}
+	if _, err := w.Exec(ctx, `SELECT id FROM alert_channels WHERE id = ANY(@ids) ORDER BY id ASC FOR UPDATE`, channelArgs); err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	if _, err := w.Exec(ctx, `DELETE FROM alert_channels WHERE id = ANY(@ids)`, channelArgs); err != nil {
+		return dbErr("DeleteAlerts", err)
+	}
+	return nil
+}
