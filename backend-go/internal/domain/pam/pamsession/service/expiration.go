@@ -67,6 +67,6 @@ func (s *Service) Expire(ctx context.Context, id uuid.UUID) (*models.Session, er
 		}
 		s.deps.Gateways.CancelSession(ctx, in)
 	}
-	// TODO(port): telemetry. TS reports a PostHog "PAM session ended" event with endReason "expired".
+	s.deps.Telemetry.SessionEnded(ctx, ended, EndExpired)
 	return ended, nil
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	streamservice "github.com/infisical/api/internal/domain/platform/auditlogstream/service"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"io"
 	"strings"
 	"time"
@@ -59,6 +61,7 @@ func init() {
 				Events:           pamSessionEvents{w: w},
 				Gateways:         pamSessionGateways{w: w},
 				Users:            pamSessionUsers{conn: conn},
+				Telemetry:        pamSessionTelemetry{w: w, conn: conn},
 				Audit:            w.Services.Platform.AuditLog,
 
 				Chunks:           pamsessionstore.NewChunkPostgres(conn),
@@ -650,4 +653,66 @@ func (t pamWebAccessTickets) Consume(ctx context.Context, userID, code string) (
 		return nil, err
 	}
 	return []byte(*token.Record().Payload), nil
+}
+
+// pamSessionTelemetry reports the "PAM Session Ended" event under the session project's org.
+type pamSessionTelemetry struct {
+	w    *Wiring
+	conn pgtx.Conn
+}
+
+func (t pamSessionTelemetry) SessionEnded(ctx context.Context, session *pamsessionmodels.Session, reason pamsessionservice.EndReason) {
+	rec := session.Record()
+	var orgID uuid.UUID
+	if err := t.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = $1`, rec.ProjectID).Scan(&orgID); err != nil {
+		if err != pgx.ErrNoRows {
+			t.w.Logger.ErrorContext(ctx, "Failed to report PAM session ended telemetry", "error", err)
+		}
+		return
+	}
+	distinctID, err := t.distinctID(ctx, rec)
+	if err != nil {
+		t.w.Logger.ErrorContext(ctx, "Failed to report PAM session ended telemetry", "error", err)
+		return
+	}
+	properties := map[string]any{
+		"accountType":  rec.AccountType,
+		"orgId":        orgID.String(),
+		"endReason":    string(reason),
+		"accessMethod": string(pamsessionmodels.AccessMethodCLI),
+	}
+	if rec.AccessMethod != nil {
+		properties["accessMethod"] = *rec.AccessMethod
+	}
+	// Unstarted sessions have no meaningful length, so they report none.
+	if rec.StartedAt != nil {
+		end := time.Now()
+		if rec.EndedAt != nil {
+			end = *rec.EndedAt
+		}
+		properties["durationMs"] = max(0, end.Sub(*rec.StartedAt).Milliseconds())
+	}
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.EventPamSessionEnded, DistinctID: distinctID, OrganizationID: orgID.String(), Properties: properties,
+	})
+}
+
+// distinctID is the launching user's username, else the session's email or identity name.
+func (t pamSessionTelemetry) distinctID(ctx context.Context, rec pamsessionmodels.Record) (string, error) {
+	if rec.UserID != nil {
+		var username *string
+		err := t.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT username FROM users WHERE id = $1`, *rec.UserID).Scan(&username)
+		if err != nil && err != pgx.ErrNoRows {
+			return "", err
+		}
+		if username != nil && *username != "" {
+			return *username, nil
+		}
+	}
+	for _, candidate := range []string{rec.ActorEmail, rec.ActorName} {
+		if candidate != "" {
+			return candidate, nil
+		}
+	}
+	return "unknown", nil
 }

@@ -97,6 +97,7 @@ func (plainKeys) Decrypt(_ context.Context, _ string, b []byte) ([]byte, error) 
 }
 
 type recorder struct {
+	ended      []service.EndReason
 	terminated []uuid.UUID
 	cancelled  []service.CancelInput
 }
@@ -123,6 +124,10 @@ type env struct {
 	now      time.Time
 }
 
+func (r *recorder) SessionEnded(_ context.Context, _ *models.Session, reason service.EndReason) {
+	r.ended = append(r.ended, reason)
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{store: pamsessiontest.NewFakeStore(), perm: &fakePermission{}, rec: &recorder{},
@@ -135,7 +140,7 @@ func newEnv(t *testing.T) *env {
 	e.deps = &service.Deps{
 		Store: e.store, Projects: fixedProject{}, Permission: e.perm, Accounts: noFolder{},
 		AccountSecrets: e.accounts, GatewayDirectory: e.gateways,
-		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Audit: e.audit,
+		Keys: plainKeys{}, Events: e.rec, Gateways: e.rec, Users: e.rec, Audit: e.audit, Telemetry: e.rec,
 		Chunks: e.chunks, RecordingConfigs: postgresRecordings{}, Counter: e.counts, Now: func() time.Time { return e.now },
 	}
 	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), e.deps)
@@ -235,6 +240,9 @@ func TestEndOwn(t *testing.T) {
 	again, err := e.svc.EndOwn(context.Background(), owner, s.ID)
 	if err != nil || !again.AlreadyEnded {
 		t.Fatalf("second end: %v %+v", err, again)
+	}
+	if len(e.rec.ended) != 1 || e.rec.ended[0] != service.EndCompleted {
+		t.Fatalf("telemetry %v", e.rec.ended)
 	}
 }
 
@@ -384,5 +392,8 @@ func TestExpireEndsLiveSessionOnce(t *testing.T) {
 	again, err := e.svc.Expire(context.Background(), s.ID)
 	if err != nil || again != nil || len(e.rec.cancelled) != 1 {
 		t.Fatalf("second expire: %v %v", again, err)
+	}
+	if len(e.rec.ended) != 1 || e.rec.ended[0] != service.EndExpired {
+		t.Fatalf("telemetry %v", e.rec.ended)
 	}
 }

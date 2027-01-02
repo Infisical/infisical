@@ -87,6 +87,8 @@ type Deps struct {
 	Limits           LaunchLimits
 	Tickets          WebAccessTicketIssuer
 
+	Telemetry Telemetry
+
 	// ActivityExportEnabled is whether audit log streams and audit log generation are on.
 	ActivityExportEnabled bool
 	ActivityStreams       ActivityStreams
@@ -205,6 +207,9 @@ func (s *Service) EndFromGateway(ctx context.Context, gatewayID uuid.UUID, id uu
 	if err != nil {
 		return nil, err
 	}
+	if ended != nil {
+		s.deps.Telemetry.SessionEnded(ctx, ended, EndCompleted)
+	}
 	return &Ended{Session: found, AlreadyEnded: ended == nil}, nil
 }
 
@@ -228,6 +233,9 @@ func (s *Service) EndOwn(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	ended, err := s.deps.Store.End(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if ended != nil {
+		s.deps.Telemetry.SessionEnded(ctx, ended, EndCompleted)
 	}
 	return &Ended{Session: session, AlreadyEnded: ended == nil}, nil
 }
