@@ -22,6 +22,13 @@ func (s *Service) ListForInstanceAdmin(ctx context.Context, q models.InstanceAdm
 
 // DeleteOrganizationAsInstanceAdmin deletes any organization; the route has already checked the caller is a server admin.
 func (s *Service) DeleteOrganizationAsInstanceAdmin(ctx context.Context, id uuid.UUID) (*models.View, error) {
+	org, err := s.deps.Store.FindView(ctx, id, pgtx.Primary)
+	if err != nil {
+		return nil, err
+	}
+	if org == nil {
+		return nil, errutil.NotFound("Organization with ID '%s' not found", id)
+	}
 	if s.deps.DeletionEffects == nil {
 		return nil, errutil.NotImplemented("Organization deletion requires deletion cleanup").WithShownMessage()
 	}

@@ -56,7 +56,7 @@ type adminOrgProject struct {
 }
 
 type adminOrganization struct {
-	orghandler.Organization
+	createdOrganization
 	Members  []adminOrgMember  `json:"members"`
 	Projects []adminOrgProject `json:"projects"`
 }
@@ -118,9 +118,15 @@ func (h *OrganizationsHandler) list(ctx context.Context, req *listOrganizationsR
 	res := &listOrganizationsRes{Organizations: make([]adminOrganization, len(page.Organizations)), Total: page.Total}
 	for i, org := range page.Organizations {
 		listed := adminOrganization{
-			Organization: orghandler.ToOrganization(org.View),
-			Members:      make([]adminOrgMember, len(org.Members)),
-			Projects:     make([]adminOrgProject, len(org.Projects)),
+			createdOrganization: createdOrganization{
+				Organization: orghandler.ToOrganization(org.View), CreatedByUserID: org.Record.CreatedByUserID,
+				OrgWideSecretValueTrackingEnabled: org.Record.OrgWideSecretValueTrackingEnabled,
+				KmsEncryptedDataKey:               org.Record.KmsEncryptedDataKey, GoogleSsoAuthLastUsed: org.Record.GoogleSsoAuthLastUsed,
+				DefaultCertManagerProjectID: org.Record.DefaultCertManagerProjectID, AIConnectionID: org.Record.AIConnectionID,
+				AIModel: org.Record.AIModel,
+			},
+			Members:  make([]adminOrgMember, len(org.Members)),
+			Projects: make([]adminOrgProject, len(org.Projects)),
 		}
 		for j, m := range org.Members {
 			listed.Members[j] = adminOrgMember{

@@ -15,6 +15,7 @@ type InstanceAdminOrganizationsQuery struct {
 // members (ghost users excluded) and every project, whatever its type.
 type InstanceAdminOrganization struct {
 	View     View
+	Record   InstanceAdminOrgRecord
 	Members  []InstanceAdminOrgMember
 	Projects []InstanceAdminOrgProject
 }
@@ -55,4 +56,15 @@ type Membership struct {
 	LastLoginTime       *time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+// InstanceAdminOrgRecord is the rest of the organization row, which the admin console receives whole.
+type InstanceAdminOrgRecord struct {
+	CreatedByUserID                   *uuid.UUID
+	OrgWideSecretValueTrackingEnabled bool
+	KmsEncryptedDataKey               []byte
+	GoogleSsoAuthLastUsed             *time.Time
+	DefaultCertManagerProjectID       *string
+	AIConnectionID                    *string
+	AIModel                           *string
 }

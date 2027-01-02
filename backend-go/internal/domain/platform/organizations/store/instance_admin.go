@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -23,12 +24,13 @@ func (s *postgres) ListForInstanceAdmin(ctx context.Context, q models.InstanceAd
 	args := pgx.NamedArgs{"term": "%" + sqlfilter.EscapeLike(q.Search) + "%", "limit": q.Limit, "offset": q.Offset}
 
 	// The page is cut before sub-orgs and member-less orgs are dropped, as the TS DAL does, so a page can be short.
-	rows, err := db.Query(ctx, `SELECT `+viewColumns+` FROM organizations o WHERE `+
+	rows, err := db.Query(ctx, `SELECT `+viewColumns+`, "createdByUserId", "orgWideSecretValueTrackingEnabled", "kmsEncryptedDataKey",
+		"googleSsoAuthLastUsed", "defaultCertManagerProjectId"::text, "aiConnectionId"::text, "aiModel" FROM organizations o WHERE `+
 		sprintfFilter(`ORDER BY name LIMIT @limit OFFSET @offset`)+` ORDER BY o.name`, args)
 	if err != nil {
 		return page, queryFailed("organizations.ListForInstanceAdmin", err)
 	}
-	views, err := pgx.CollectRows(rows, pgx.RowToStructByName[viewRow])
+	views, err := pgx.CollectRows(rows, pgx.RowToStructByName[instanceAdminOrgRow])
 	if err != nil {
 		return page, queryFailed("organizations.ListForInstanceAdmin", err)
 	}
@@ -44,7 +46,7 @@ func (s *postgres) ListForInstanceAdmin(ctx context.Context, q models.InstanceAd
 	for i, v := range views {
 		ids[i] = v.ID
 		page.Organizations[i] = models.InstanceAdminOrganization{
-			View: models.View(v), Members: []models.InstanceAdminOrgMember{}, Projects: []models.InstanceAdminOrgProject{},
+			View: models.View(v.viewRow), Record: models.InstanceAdminOrgRecord(v.instanceAdminOrgRecord), Members: []models.InstanceAdminOrgMember{}, Projects: []models.InstanceAdminOrgProject{},
 		}
 		byID[v.ID] = &page.Organizations[i]
 	}
@@ -89,4 +91,19 @@ func (s *postgres) ListForInstanceAdmin(ctx context.Context, q models.InstanceAd
 
 func sprintfFilter(pageClause string) string {
 	return fmt.Sprintf(listedByInstanceAdmin, pageClause)
+}
+
+type instanceAdminOrgRecord struct {
+	CreatedByUserID                   *uuid.UUID `db:"createdByUserId"`
+	OrgWideSecretValueTrackingEnabled bool       `db:"orgWideSecretValueTrackingEnabled"`
+	KmsEncryptedDataKey               []byte     `db:"kmsEncryptedDataKey"`
+	GoogleSsoAuthLastUsed             *time.Time `db:"googleSsoAuthLastUsed"`
+	DefaultCertManagerProjectID       *string    `db:"defaultCertManagerProjectId"`
+	AIConnectionID                    *string    `db:"aiConnectionId"`
+	AIModel                           *string    `db:"aiModel"`
+}
+
+type instanceAdminOrgRow struct {
+	viewRow
+	instanceAdminOrgRecord
 }

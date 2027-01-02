@@ -15,3 +15,12 @@ req DELETE /api/v1/admin/encryption/root-key/staged '{"label":"missing"}' -H "$A
 req DELETE /api/v1/admin/encryption/root-key/expiring '{"label":"missing"}' -H "$AUTH" >/dev/null
 req PATCH /api/v1/admin/encryption/root-key/rotations/missing '{"name":"x"}' -H "$AUTH" >/dev/null
 req PATCH /api/v1/admin/encryption/root-key/rotations/missing '{}' -H "$AUTH" >/dev/null
+
+echo "== organizations"
+req GET /api/v1/admin/organization-management/organizations '' -H "$AUTH" >/dev/null
+req GET '/api/v1/admin/organization-management/organizations?searchTerm=parity&limit=1' '' -H "$AUTH" >/dev/null
+req GET '/api/v1/admin/organization-management/organizations?searchTerm=nomatch_' '' -H "$AUTH" >/dev/null
+req GET '/api/v1/admin/organization-management/organizations?limit=500' '' -H "$AUTH" >/dev/null
+req POST "/api/v1/admin/organization-management/organizations/$ORG_ID/access" '' -H "$AUTH" >/dev/null
+req POST /api/v1/admin/organization-management/organizations/00000000-0000-0000-0000-000000000000/access '' -H "$AUTH" >/dev/null
+req DELETE /api/v1/admin/organization-management/organizations/00000000-0000-0000-0000-000000000000 '' -H "$AUTH" >/dev/null

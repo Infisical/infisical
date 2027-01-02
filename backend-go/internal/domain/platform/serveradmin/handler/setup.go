@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -77,7 +78,7 @@ type createdOrganization struct {
 	orghandler.Organization
 	CreatedByUserID                   *uuid.UUID `json:"createdByUserId"`
 	OrgWideSecretValueTrackingEnabled bool       `json:"orgWideSecretValueTrackingEnabled"`
-	KmsEncryptedDataKey               *string    `json:"kmsEncryptedDataKey"`
+	KmsEncryptedDataKey               nodeBuffer `json:"kmsEncryptedDataKey"`
 	GoogleSsoAuthLastUsed             *time.Time `json:"googleSsoAuthLastUsed"`
 	DefaultCertManagerProjectID       *string    `json:"defaultCertManagerProjectId"`
 	AIConnectionID                    *string    `json:"aiConnectionId"`
@@ -275,4 +276,21 @@ func (h *SetupHandler) adminSignUp(ctx context.Context, req *adminSignUpReq) (*a
 		Token:        result.Tokens.Access,
 		New:          "123",
 	}, nil
+}
+
+// nodeBuffer encodes bytes the way Node's Buffer.toJSON does, which is what TS returns for bytea columns.
+type nodeBuffer []byte
+
+func (b nodeBuffer) MarshalJSON() ([]byte, error) {
+	if b == nil {
+		return []byte("null"), nil
+	}
+	data := make([]int, len(b))
+	for i, v := range b {
+		data[i] = int(v)
+	}
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		Data []int  `json:"data"`
+	}{"Buffer", data})
 }
