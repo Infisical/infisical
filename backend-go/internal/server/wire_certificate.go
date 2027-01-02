@@ -47,6 +47,7 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/cert-manager/certificates", handler.Register)
 			w.Router.Route("/api/v1/pki/certificates", handler.RegisterDeprecated)
+			w.Router.Route("/api/v3/pki/certificates", handler.RegisterDeprecatedV3)
 		},
 	})
 }

@@ -23,6 +23,8 @@ var allModes = route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, au
 
 // RegisterDeprecated mounts the serial-number routes under /api/v1/pki/certificates.
 func (h *Handler) RegisterDeprecated(r *route.Router) {
+	registerPending(r, pendingDeprecatedV1Routes)
+
 	route.Register(r, route.Route[bySerialReq, deprecatedGetRes]{
 		Method: http.MethodGet, Path: "/{serialNumber}", Summary: "Get certificate", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: allModes,

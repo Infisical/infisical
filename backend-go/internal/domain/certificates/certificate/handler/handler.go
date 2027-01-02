@@ -114,6 +114,8 @@ func trimmedPtr(s *string) *string {
 
 // Register mounts the routes under /api/v1/cert-manager/certificates.
 func (h *Handler) Register(r *route.Router) {
+	registerPending(r, pendingV1Routes)
+
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: http.MethodGet, Path: "/{id}", OperationID: "getCertificate", Summary: "Get certificate", Tags: tags,
 		RateLimit: route.ReadLimit,
