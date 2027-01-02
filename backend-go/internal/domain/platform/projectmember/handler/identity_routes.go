@@ -30,15 +30,3 @@ func (h *Handler) RegisterDeprecatedIdentityMemberships(r *route.Router) {
 	h.registerIdentityReads(r, false)
 	h.registerLegacyIdentityWrites(r)
 }
-
-// RegisterIdentityPrivileges mounts under /api/v1/additional-privilege/identity.
-func (h *Handler) RegisterIdentityPrivileges(r *route.Router) {
-	registerUnported(r, []unported{
-		{http.MethodPost, "/permanent", "createIdentityProjectPermanentPrivilegeV1", route.WriteLimit, identityWriteAuth, false},
-		{http.MethodPost, "/temporary", "createIdentityProjectTemporaryPrivilegeV1", route.WriteLimit, identityWriteAuth, false},
-		{http.MethodPatch, "/", "updateIdentityProjectAdditionalPrivilegeV1", route.WriteLimit, identityWriteAuth, false},
-		{http.MethodDelete, "/", "deleteIdentityProjectAdditionalPrivilegeV1", route.WriteLimit, identityWriteAuth, false},
-		{http.MethodGet, "/{privilegeSlug}", "getIdentityProjectAdditionalPrivilegeBySlugV1", route.ReadLimit, getAuth, false},
-		{http.MethodGet, "/", "listIdentityProjectAdditionalPrivilegesV1", route.ReadLimit, getAuth, false},
-	})
-}

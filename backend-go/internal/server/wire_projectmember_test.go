@@ -88,7 +88,6 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	router.Route("/api/v2/workspace", memberHandler.RegisterDeprecatedIdentityMemberships)
 	router.Route("/api/v1/organization", groupHandler.RegisterOrganization)
 	router.Route("/api/v1/organization", memberHandler.RegisterOrganizationIdentityMemberships)
-	router.Route("/api/v1/additional-privilege/identity", memberHandler.RegisterIdentityPrivileges)
 
 	projectID := members.NewProject(org)
 	alice := members.NewUser("alice@example.com")
@@ -233,9 +232,6 @@ func TestProjectMembershipRoutes(t *testing.T) {
 		for _, path := range []string{
 			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
 			"/api/v1/projects/" + projectID + "/memberships/identities/" + uuid.NewString() + "/permissions/audit",
-			"/api/v1/additional-privilege/identity/",
-			"/api/v1/additional-privilege/identity",
-			"/api/v1/additional-privilege/identity/some-slug",
 		} {
 			if code, body := get(t, path); code != http.StatusNotImplemented {
 				t.Errorf("%s: %d %s", path, code, body)

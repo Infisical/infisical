@@ -65,7 +65,6 @@ func init() {
 			w.Router.Route("/api/v1/projects", handler.RegisterIdentityMemberships)
 			w.Router.Route("/api/v2/workspace", handler.RegisterDeprecatedIdentityMemberships)
 			w.Router.Route("/api/v1/organization", handler.RegisterOrganizationIdentityMemberships)
-			w.Router.Route("/api/v1/additional-privilege/identity", handler.RegisterIdentityPrivileges)
 		},
 	})
 }
