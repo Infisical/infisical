@@ -76,6 +76,10 @@ type Config struct {
 	SiteURL string
 }
 
+// implicitTLSPort is the port on which TLS starts with the connection instead of with STARTTLS.
+// A variable so tests can serve implicit TLS on an unprivileged port.
+var implicitTLSPort = 465
+
 const (
 	connectTimeout = 2 * time.Minute
 	sessionTimeout = 10 * time.Minute
@@ -177,7 +181,7 @@ func (m *SMTPMailer) session(ctx context.Context, renewToken bool, work func(*sm
 	dialer := &net.Dialer{Timeout: connectTimeout}
 	var conn net.Conn
 	var err error
-	implicitTLS := m.cfg.Port == 465
+	implicitTLS := m.cfg.Port == implicitTLSPort
 	if implicitTLS {
 		conn, err = (&tls.Dialer{NetDialer: dialer, Config: tlsConfig}).DialContext(ctx, "tcp", address)
 	} else {
