@@ -12,6 +12,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // Cipher encrypts secret fields and derives the blind index of a value.
@@ -49,11 +50,6 @@ type Approvals interface {
 	PolicyApplies(ctx context.Context, actor *auth.Identity, projectID, environment, secretPath string) (bool, error)
 }
 
-// Transactor runs work against the store in one transaction.
-type Transactor interface {
-	Run(ctx context.Context, work func(ctx context.Context, secrets store.Store) error) error
-}
-
 // Changed is what a committed write tells the rest of the system.
 type Changed struct {
 	ProjectID   string
@@ -71,7 +67,7 @@ type WriteEffects interface {
 
 // WriteDeps are what the write use cases need on top of the read path.
 type WriteDeps struct {
-	Tx        Transactor
+	Tx        pgtx.Runner[store.Store]
 	Ciphers   Ciphers
 	Folders   Folders
 	Tags      Tags
@@ -194,7 +190,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 		return nil, err
 	}
 	var created *models.Secret
-	err = w.Tx.Run(ctx, func(ctx context.Context, secrets store.Store) error {
+	err = w.Tx.Run(ctx, func(ctx context.Context, secrets store.Store, _ *pgtx.Tx) error {
 		// TODO(port): secret-folders-imports (folder commit "Secret Created" for shared secrets)
 		created, err = secrets.Create(ctx, secret, versionActor(actor))
 		return err
@@ -214,7 +210,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 
 func (s *Service) findShared(ctx context.Context, folderID uuid.UUID, name string) (*models.Secret, error) {
 	var found *models.Secret
-	err := s.writes.Tx.Run(ctx, func(ctx context.Context, secrets store.Store) error {
+	err := s.writes.Tx.Run(ctx, func(ctx context.Context, secrets store.Store, _ *pgtx.Tx) error {
 		var err error
 		found, err = secrets.Find(ctx, store.Key{FolderID: folderID, Key: name, Type: models.TypeShared})
 		return err

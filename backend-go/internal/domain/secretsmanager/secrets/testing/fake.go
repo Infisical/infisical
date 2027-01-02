@@ -114,3 +114,20 @@ func (f *FakeStore) Versions(_ context.Context, secretID uuid.UUID) ([]models.Ve
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Secret.Version > out[j].Secret.Version })
 	return out, nil
 }
+
+// Snapshot captures the fake's state; the returned func puts it back. Pass it to pgtx.NewInMemoryRunner.
+func (f *FakeStore) Snapshot() func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	secrets := make(map[uuid.UUID]models.Record, len(f.secrets))
+	for id, rec := range f.secrets {
+		secrets[id] = rec
+	}
+	versions := append([]models.Version(nil), f.versions...)
+	now := f.now
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.secrets, f.versions, f.now = secrets, versions, now
+	}
+}
