@@ -102,7 +102,9 @@ func (f *fakeQueue) EnqueueChallengeValidation(_ context.Context, id uuid.UUID) 
 
 type fakeEAB struct{ secret []byte }
 
-func (f fakeEAB) DecryptEABSecret(context.Context, string, []byte) ([]byte, error) { return f.secret, nil }
+func (f fakeEAB) DecryptEABSecret(context.Context, string, []byte) ([]byte, error) {
+	return f.secret, nil
+}
 
 type fakeRequests struct{ request *service.CertificateRequest }
 
@@ -733,7 +735,9 @@ func TestDeactivateAccountIsNoOp(t *testing.T) {
 	}
 }
 
-func processing() store.OrderStatusChange { return store.OrderStatusChange{Status: models.OrderProcessing} }
+func processing() store.OrderStatusChange {
+	return store.OrderStatusChange{Status: models.OrderProcessing}
+}
 
 func valid(certID uuid.UUID) store.OrderStatusChange {
 	return store.OrderStatusChange{Status: models.OrderValid, CertificateID: &certID}

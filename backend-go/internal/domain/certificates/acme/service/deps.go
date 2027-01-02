@@ -149,4 +149,3 @@ type ChallengeQueue interface {
 type TXTResolver interface {
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
-

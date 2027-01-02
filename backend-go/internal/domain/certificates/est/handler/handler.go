@@ -78,7 +78,9 @@ func (unsupportedMediaRes) Respond(w http.ResponseWriter, _ *http.Request) error
 // estRes is whichever of the above a route answers with.
 type estRes struct{ route.Responder }
 
-func (e *estRes) Respond(w http.ResponseWriter, r *http.Request) error { return e.Responder.Respond(w, r) }
+func (e *estRes) Respond(w http.ResponseWriter, r *http.Request) error {
+	return e.Responder.Respond(w, r)
+}
 
 // readCSR enforces the content type and normalises base64 bodies the way the TS content-type parser does:
 // PEM is kept as sent, base64 loses its newlines and spaces.
