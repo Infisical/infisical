@@ -522,3 +522,5 @@ func rulesOf(c models.Change) models.Rules {
 	p.Apply(c)
 	return p.Rules()
 }
+
+func trimSpace(s string) string { return strings.TrimSpace(s) }
