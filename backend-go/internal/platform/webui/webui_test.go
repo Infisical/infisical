@@ -53,7 +53,7 @@ func newServer(t *testing.T, opts *Options) http.Handler {
 
 func do(h http.Handler, method, target string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody))
 	return rec
 }
 
@@ -144,7 +144,7 @@ func TestMount_StaticFiles(t *testing.T) {
 	require.Contains(t, asset.Header().Get("Content-Type"), "javascript")
 	require.NotEmpty(t, asset.Header().Get("ETag"))
 
-	revalidate := httptest.NewRequest(http.MethodGet, "/assets/index-abc.js", nil)
+	revalidate := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/assets/index-abc.js", http.NoBody)
 	revalidate.Header.Set("If-None-Match", asset.Header().Get("ETag"))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, revalidate)

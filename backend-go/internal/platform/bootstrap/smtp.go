@@ -42,9 +42,12 @@ func VerifySMTP(ctx context.Context, s *SMTPSettings) error {
 	if err != nil {
 		return fmt.Errorf("smtp: connecting to %s: %w", addr, err)
 	}
-	defer func() { _ = conn.Close() }()
+	// client.Quit closes the connection on success; this covers the failure paths.
+	defer conn.Close() //nolint:errcheck // already closed on success, and a failed verify reports its own error
 	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
+		if err := conn.SetDeadline(deadline); err != nil {
+			return fmt.Errorf("smtp: setting the deadline: %w", err)
+		}
 	}
 
 	implicitTLS := s.Port == 465

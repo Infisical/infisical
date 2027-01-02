@@ -18,10 +18,13 @@ import (
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/logutil"
 	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/migrate"
+	"github.com/infisical/api/internal/platform/pg/schema"
 	"github.com/infisical/api/internal/platform/queue"
 	redisdb "github.com/infisical/api/internal/platform/redis"
 	"github.com/infisical/api/internal/server"
 	"github.com/infisical/api/internal/server/api"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -64,6 +67,11 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 
 	dbReport := bootstrap.CheckDBConnection(ctx, db)
 	dbReport.PrintReport(logger)
+
+	if err := runMigrations(ctx, cfg, logger, db); err != nil {
+		logger.ErrorContext(ctx, "Boot up migration failed", slog.Any("error", err))
+		return err
+	}
 
 	// Connect to Redis.
 	redisClient, err := redisdb.NewClientFromEnvConfig(cfg)
@@ -115,10 +123,13 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		Config:   cfg,
 		DB:       db,
 		Redis:    redisClient,
-		HSM:      hsmSvc,
 		License:  licenseSvc,
 		KeyStore: ks,
 		Queue:    queueSvc,
+	}
+	// A nil *hsm.Service stored in the interface field would read as a configured HSM.
+	if hsmSvc != nil {
+		infra.HSM = hsmSvc
 	}
 	services, cleanup, err := api.NewServices(ctx, infra)
 	if err != nil {
@@ -131,8 +142,30 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	srv, err := server.NewServer(ctx, infra, services, cfg, logger)
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to build server", slog.Any("error", err))
-		os.Exit(1)
+		return err
 	}
+
+	welcome := bootstrap.Check(ctx, &bootstrap.CheckOptions{
+		Out:    os.Stdout,
+		Logger: logger,
+		DB:     db.Primary(),
+		Redis:  redisPinger{redisClient},
+		VerifySMTP: func(ctx context.Context) error {
+			return bootstrap.VerifySMTP(ctx, &bootstrap.SMTPSettings{
+				Host: cfg.SMTPHost, Port: cfg.SMTPPort,
+				Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+				IgnoreTLS: cfg.SMTPIgnoreTLS, RequireTLS: cfg.SMTPRequireTLS,
+				TLSRejectUnauthorized: cfg.SMTPTLSRejectUnauthorized,
+				CustomCACert:          cfg.SMTPCustomCACert,
+			})
+		},
+		DevelopmentMode:   cfg.IsDevelopmentMode,
+		RedisSentinelMode: cfg.IsRedisSentinelMode,
+		SMTPHost:          cfg.SMTPHost,
+		SMTPPort:          cfg.SMTPPort,
+		SiteURL:           cfg.SiteURL,
+		Port:              cfg.Port,
+	})
 
 	// Create error channel for signal handling and server errors.
 	// Buffered to prevent blocking if multiple senders (signal, queue, HTTP) fire after first receive.
@@ -156,6 +189,12 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		}
 	})
 
+	if err := welcome(ctx); err != nil {
+		logger.ErrorContext(ctx, "failed to read instance settings", slog.Any("error", err))
+		cancel()
+		return err
+	}
+
 	// Start HTTP server.
 	srv.Listen(ctx, cfg.Addr(), &wg, errc)
 
@@ -169,3 +208,31 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	logger.InfoContext(ctx, "server stopped")
 	return nil
 }
+
+// runMigrations brings the schema up to date before anything reads it, as
+// runMigrations does in backend/src/main.ts.
+func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger, db pg.DB) error {
+	opts := &migrate.Options{
+		Logger:                     logger,
+		Application:                db.Primary(),
+		Baseline:                   schema.Baseline(),
+		KnexMigrations:             schema.KnexMigrations(),
+		Production:                 cfg.NodeEnv == config.NodeEnvProduction,
+		PlatformVersion:            cfg.InfisicalPlatformVersion,
+		GenerateSanitizedSchema:    os.Getenv("GENERATE_SANITIZED_SCHEMA") == "true",
+		FailOnSanitizedSchemaError: os.Getenv("FAIL_ON_SANITIZED_SCHEMA_ERROR") == "true",
+	}
+	if cfg.AuditLogsDBConnectionURI != "" {
+		auditLogDB, err := pg.NewPostgresDB(ctx, cfg.AuditLogsDBConnectionURI, cfg.AuditLogsDBRootCert, nil)
+		if err != nil {
+			return fmt.Errorf("connecting to the audit log database: %w", err)
+		}
+		defer auditLogDB.Close()
+		opts.AuditLog = auditLogDB.Primary()
+	}
+	return migrate.Run(ctx, opts)
+}
+
+type redisPinger struct{ client redis.UniversalClient }
+
+func (p redisPinger) Ping(ctx context.Context) error { return p.client.Ping(ctx).Err() }

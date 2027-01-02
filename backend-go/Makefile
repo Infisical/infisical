@@ -1,4 +1,4 @@
-.PHONY: lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
+.PHONY: image frontend build-standalone lint lint-fix test test-unit test-integration dev build generate test-hsm-image test-hsm ensure-golangci-lint
 
 # golangci-lint version - keep in sync with .github/workflows/run-backend-go-tests.yml
 GOLANGCI_LINT_VERSION := v2.12.2
@@ -35,6 +35,21 @@ dev:
 # Build the server binary
 build:
 	go build -o infisical ./cmd/infisical/...
+
+# Build the frontend and copy it where the binary embeds it (internal/platform/webui/dist)
+frontend:
+	cd ../frontend && npm ci --ignore-scripts && npm run build
+	find internal/platform/webui/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R ../frontend/dist/. internal/platform/webui/dist/
+
+# Build the single binary that also serves the frontend (run with STANDALONE_MODE=true)
+build-standalone: frontend build
+
+# Build the production image (same contract as Dockerfile.standalone-infisical).
+# Run the blackbox suite against it with INFISICAL_TEST_IMAGE=$(IMAGE).
+IMAGE ?= infisical/infisical-go:local
+image:
+	docker build -f Dockerfile -t $(IMAGE) ..
 
 # Regenerate oapi-codegen-dd code from openapi.yml specs
 generate:

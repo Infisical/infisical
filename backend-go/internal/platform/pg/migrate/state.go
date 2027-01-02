@@ -3,7 +3,7 @@
 //
 // The schema is still authored as Knex migrations under backend/src/db/migrations.
 // This binary bundles their result (pg/schema/baseline.sql) and their names, so it
-// can create the schema in an empty database and recognise one the TypeScript
+// can create the schema in an empty database and recognize one the TypeScript
 // image migrated, but it cannot apply a single migration to a database that is
 // partly migrated: boot fails with ErrIncrementalMigration in that case.
 package migrate
@@ -66,8 +66,9 @@ var bundledMigrationRow = regexp.MustCompile(`(?m)^INSERT INTO public\.infisical
 // BundledNames lists the migrations in a knex bookkeeping dump, sorted, with the
 // file extension the TypeScript build records: ".mjs" in production, ".ts" otherwise.
 func BundledNames(knexMigrationsDump string, production bool) []string {
-	var names []string
-	for _, row := range bundledMigrationRow.FindAllStringSubmatch(knexMigrationsDump, -1) {
+	rows := bundledMigrationRow.FindAllStringSubmatch(knexMigrationsDump, -1)
+	names := make([]string, 0, len(rows))
+	for _, row := range rows {
 		names = append(names, migrationFileName(row[1], production))
 	}
 	slices.Sort(names)

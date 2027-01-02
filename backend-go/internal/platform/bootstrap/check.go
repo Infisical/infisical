@@ -40,7 +40,9 @@ type CheckOptions struct {
 // message and is called once the server is built, just before it listens.
 func Check(ctx context.Context, opts *CheckOptions) (welcome func(ctx context.Context) error) {
 	welcome = func(ctx context.Context) error { return printWelcome(ctx, opts) }
-	say := func(format string, args ...any) { fmt.Fprintf(opts.Out, format+"\n", args...) }
+	say := func(format string, args ...any) {
+		fmt.Fprintf(opts.Out, format+"\n", args...) //nolint:errcheck // a console that cannot be written to must not stop the boot
+	}
 
 	if opts.DevelopmentMode {
 		say("Development mode. Skipping initial check")
@@ -81,8 +83,8 @@ func printWelcome(ctx context.Context, opts *CheckOptions) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(opts.Out, WelcomeMessage(initialized, opts.SiteURL, opts.Port))
-	return nil
+	_, err = fmt.Fprint(opts.Out, WelcomeMessage(initialized, opts.SiteURL, opts.Port))
+	return err
 }
 
 // WelcomeMessage points the operator at admin signup on a new instance and at the admin panel afterwards.

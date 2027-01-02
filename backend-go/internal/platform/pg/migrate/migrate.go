@@ -18,7 +18,7 @@ const (
 	startupLockTable = migrationTable + "_startup_lock"
 
 	// bootUpMigrationLock is PgSqlLock.BootUpMigration, which the TypeScript backend
-	// also takes before it initialises the migration tables.
+	// also takes before it initializes the migration tables.
 	bootUpMigrationLock int64 = 2023
 )
 
@@ -128,7 +128,11 @@ func createSchema(ctx context.Context, opts *Options, bundled []string, imageVer
 	if err != nil {
 		return fmt.Errorf("migrate: connecting: %w", err)
 	}
-	defer func() { _ = conn.Close(ctx) }()
+	defer func() {
+		if err := conn.Close(ctx); err != nil {
+			opts.Logger.WarnContext(ctx, "migrate: closing the migration connection", slog.Any("error", err))
+		}
+	}()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {
@@ -186,7 +190,7 @@ func createSchema(ctx context.Context, opts *Options, bundled []string, imageVer
 	return nil
 }
 
-// createStartupLockTable creates the table the TypeScript backend serialises its
+// createStartupLockTable creates the table the TypeScript backend serializes its
 // startup migrations with, so a TypeScript instance started later finds it.
 func createStartupLockTable(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
@@ -204,7 +208,7 @@ func createStartupLockTable(ctx context.Context, tx pgx.Tx) error {
 		INSERT INTO public.infisical_migrations_startup_lock (is_locked)
 		SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM public.infisical_migrations_startup_lock)`)
 	if err != nil {
-		return fmt.Errorf("migrate: initialising startup lock table: %w", err)
+		return fmt.Errorf("migrate: initializing startup lock table: %w", err)
 	}
 	return nil
 }

@@ -42,7 +42,7 @@ const smtpTestPass = "fixture"
 // fakeSMTPServer speaks enough SMTP for a verify: greeting, EHLO, AUTH, QUIT.
 func fakeSMTPServer(t *testing.T, acceptPassword string) (host string, port int) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
 	go func() {
@@ -100,7 +100,7 @@ func TestVerifySMTP_AuthenticatesWithoutSendingMail(t *testing.T) {
 }
 
 func TestVerifySMTP_UnreachableServer(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	port := ln.Addr().(*net.TCPAddr).Port
 	require.NoError(t, ln.Close())
