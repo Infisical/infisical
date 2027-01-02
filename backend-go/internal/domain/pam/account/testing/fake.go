@@ -160,3 +160,16 @@ func (f *FakeStore) ListDiscoverySourceNames(_ context.Context, id uuid.UUID) ([
 	defer f.mu.Unlock()
 	return append([]string(nil), f.sources[id]...), nil
 }
+
+func (f *FakeStore) SetInternalMetadata(_ context.Context, id uuid.UUID, blob []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.accounts[id]
+	if !ok {
+		return nil
+	}
+	r.EncryptedInternalMetadata = blob
+	r.UpdatedAt = time.Now().UTC()
+	f.accounts[id] = r
+	return nil
+}

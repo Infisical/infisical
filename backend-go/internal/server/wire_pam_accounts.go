@@ -38,6 +38,14 @@ func init() {
 
 type pamAccountSecrets struct{ w *Wiring }
 
+func (s pamAccountSecrets) Encrypt(ctx context.Context, projectID string, plain []byte) ([]byte, error) {
+	cipher, err := Resolve[*kmsservice.DataKeys](s.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.Encrypt(plain)
+}
+
 func (s pamAccountSecrets) Decrypt(ctx context.Context, projectID string, blob []byte) ([]byte, error) {
 	cipher, err := Resolve[*kmsservice.DataKeys](s.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
 	if err != nil {

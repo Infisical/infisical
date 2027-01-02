@@ -22,13 +22,13 @@ func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 const accountColumns = `a.id, a."projectId", a."folderId", a."templateId", a.name, a.description,
 	a."encryptedConnectionDetails", a."encryptedCredentials", a."gatewayId", a."gatewayPoolId",
 	a."recordingConnectionId", a."settingsOverrides", a."credentialConfigured", a."rotationAccountId",
-	a."heartbeatStatus", a."createdAt", a."updatedAt"`
+	a."heartbeatStatus", a."encryptedInternalMetadata", a."createdAt", a."updatedAt"`
 
 func scanTargets(r *models.Record) []any {
 	return []any{&r.ID, &r.ProjectID, &r.FolderID, &r.TemplateID, &r.Name, &r.Description,
 		&r.EncryptedConnectionDetails, &r.EncryptedCredentials, &r.GatewayID, &r.GatewayPoolID,
 		&r.RecordingConnectionID, &r.SettingsOverrides, &r.CredentialConfigured, &r.RotationAccountID,
-		&r.HeartbeatStatus, &r.CreatedAt, &r.UpdatedAt}
+		&r.HeartbeatStatus, &r.EncryptedInternalMetadata, &r.CreatedAt, &r.UpdatedAt}
 }
 
 func (p *Postgres) Create(ctx context.Context, a *models.Account) (*models.Account, error) {
@@ -155,4 +155,13 @@ func (p *Postgres) ListDiscoverySourceNames(ctx context.Context, id uuid.UUID) (
 		return nil, errutil.DatabaseErr("Failed to list PAM discovery sources").WithErrf("account.Postgres.ListDiscoverySourceNames(%s): %w", id, err)
 	}
 	return names, nil
+}
+
+func (p *Postgres) SetInternalMetadata(ctx context.Context, id uuid.UUID, blob []byte) error {
+	_, err := p.conn.Writer().Exec(ctx, `UPDATE pam_accounts SET "encryptedInternalMetadata" = @blob, "updatedAt" = NOW() WHERE id = @id`,
+		pgx.NamedArgs{"id": id, "blob": blob})
+	if err != nil {
+		return errutil.DatabaseErr("Failed to update PAM account").WithErrf("account.Postgres.SetInternalMetadata(id=%s): %w", id, err)
+	}
+	return nil
 }

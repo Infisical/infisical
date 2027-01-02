@@ -98,4 +98,19 @@ func RunStoreContract(t *testing.T, s store.Store, newTemplate func(t *testing.T
 			t.Fatalf("after delete got %v %v", d, err)
 		}
 	})
+
+	t.Run("set internal metadata", func(t *testing.T) {
+		tpl := newTemplate(t, accounttype.SSH)
+		created, err := s.Create(ctx, NewAccount(t, tpl, "with-ca"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetInternalMetadata(ctx, created.ID(), []byte("ca-blob")); err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.FindDetail(ctx, created.ID())
+		if err != nil || d == nil || string(d.Account.EncryptedInternalMetadata()) != "ca-blob" {
+			t.Fatalf("after set got %v %v", d, err)
+		}
+	})
 }

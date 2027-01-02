@@ -22,6 +22,8 @@ type Store interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	ListRotationDependents(ctx context.Context, id uuid.UUID) ([]*models.Account, error)
 	ListDiscoverySourceNames(ctx context.Context, id uuid.UUID) ([]string, error)
+	// SetInternalMetadata replaces the account's encrypted internal metadata (an SSH account's CA key pair).
+	SetInternalMetadata(ctx context.Context, id uuid.UUID, blob []byte) error
 }
 
 // ErrStillReferenced is a delete refused by a foreign key.

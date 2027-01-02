@@ -61,6 +61,10 @@ func (m fakeMembership) IsProductAdmin(context.Context, *auth.Identity, string) 
 // plainSecrets stores secrets unencrypted so tests can write readable blobs.
 type plainSecrets struct{}
 
+func (plainSecrets) Encrypt(_ context.Context, _ string, plain []byte) ([]byte, error) {
+	return plain, nil
+}
+
 func (plainSecrets) Decrypt(_ context.Context, _ string, blob []byte) ([]byte, error) {
 	return blob, nil
 }

@@ -106,6 +106,22 @@ func (h *Handler) Register(r *route.Router) {
 		Handler: h.permissions,
 	})
 
+	route.Register(r, route.Route[idReq, sshCARes]{
+		Method: http.MethodPost, Path: "/{accountId}/ssh-ca", OperationID: "getOrCreatePamSshCa", Tags: tags,
+		Description: "Get or create an SSH certificate authority for an SSH PAM account", RateLimit: route.WriteLimit, Auth: auth3,
+		Handler: h.sshCA,
+	})
+	route.Register(r, route.Route[idReq, sshCARes]{
+		Method: http.MethodGet, Path: "/{accountId}/ssh-ca-public-key", OperationID: "getPamSshCaPublicKey", Tags: tags,
+		Description: "Get the SSH CA public key for an SSH PAM account", RateLimit: route.ReadLimit, Auth: auth3,
+		Handler: h.sshCA,
+	})
+	route.Register(r, route.Route[idReq, sshCASetupScript]{
+		Method: http.MethodGet, Path: "/{accountId}/ssh-ca-setup", OperationID: "getPamSshCaSetupScript", Tags: tags,
+		Description: "Get the SSH CA setup script for an SSH PAM account", RateLimit: route.ReadLimit, Auth: auth3,
+		Handler: h.sshCASetup,
+	})
+
 	route.Register(r, route.Route[route.Empty, typesRes]{
 		Method: http.MethodGet, Path: "/types", OperationID: "listPamAccountTypes", Tags: tags,
 		Description: "List supported PAM account types and their form field metadata", RateLimit: route.ReadLimit, Auth: auth3,
@@ -138,9 +154,6 @@ func (h *Handler) Register(r *route.Router) {
 		{http.MethodPost, "/{accountId}/rotation/rotate", "rotatePamAccountCredentials", "Rotate a PAM account's credentials now", route.WriteLimit, auth3},
 		{http.MethodGet, "/{accountId}/rotation/rotation-account-candidates", "listPamRotationAccountCandidates", "List accounts that can rotate this account", route.ReadLimit, auth3},
 		{http.MethodPost, "/{accountId}/credentials", "getPamAccountCredentials", "Reveal a PAM account's credentials", route.WriteLimit, auth2},
-		{http.MethodPost, "/{accountId}/ssh-ca", "getOrCreatePamSshCa", "Get or create the SSH CA of a PAM account", route.WriteLimit, auth3},
-		{http.MethodGet, "/{accountId}/ssh-ca-public-key", "getPamSshCaPublicKey", "Get the SSH CA public key of a PAM account", route.ReadLimit, auth3},
-		{http.MethodGet, "/{accountId}/ssh-ca-setup", "getPamSshCaSetupScript", "Get the SSH CA setup script of a PAM account", route.ReadLimit, auth3},
 	}
 	notPortedRoute := func(method, path, operationID, description string, limit route.RateLimit, authSpec route.AuthSpec) {
 		route.Register(r, route.Route[route.Empty, notPorted]{

@@ -49,6 +49,7 @@ type Permissions interface {
 
 // Secrets encrypts account secrets with the project data key.
 type Secrets interface {
+	Encrypt(ctx context.Context, projectID string, plain []byte) ([]byte, error)
 	Decrypt(ctx context.Context, projectID string, blob []byte) ([]byte, error)
 }
 
