@@ -72,6 +72,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer errutil.DeferErr(ctx, redisClient.Close, "closing redis")
+	redisdb.AttachConnectionLogging(redisClient, logger, "main")
 
 	// Initialize KeyStore and Queue.
 	ks := keystore.NewKeyStore(redisClient)
