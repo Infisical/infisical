@@ -29,40 +29,47 @@ func connectionID(raw string) uuid.UUID { return uuid.MustParse(raw) }
 // sessionAuth is verifyAuth([AuthMode.JWT, AuthMode.OAUTH]), what most lookup routes accept.
 func sessionAuth() route.AuthSpec { return route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth) }
 
+// machineAuth also admits machine identities, for the lookups certificate tooling calls.
+func machineAuth() route.AuthSpec {
+	return route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
+}
+
 // Register mounts every provider's lookup routes; r is rooted at /api/v1/app-connections.
 func (h *Handler) Register(r *route.Router) {
 	for prefix, register := range map[string]func(*route.Router){
-		"/hasura-cloud":    h.registerHasuraCloud,
-		"/heroku":          h.registerHeroku,
-		"/humanitec":       h.registerHumanitec,
-		"/jenkins":         h.registerJenkins,
-		"/keeper":          h.registerKeeper,
-		"/laravel-forge":   h.registerLaravelForge,
-		"/litellm":         h.registerLiteLLM,
-		"/netlify":         h.registerNetlify,
-		"/northflank":      h.registerNorthflank,
-		"/octopus-deploy":  h.registerOctopusDeploy,
-		"/powerdns":        h.registerPowerDNS,
-		"/okta":            h.registerOkta,
-		"/ona":             h.registerOna,
-		"/open-router":     h.registerOpenRouter,
-		"/openai":          h.registerOpenAI,
-		"/portainer":       h.registerPortainer,
-		"/qovery":          h.registerQovery,
-		"/railway":         h.registerRailway,
-		"/render":          h.registerRender,
-		"/rundeck":         h.registerRundeck,
-		"/salesforce":      h.registerSalesforce,
-		"/spacelift":       h.registerSpacelift,
-		"/supabase":        h.registerSupabase,
-		"/teamcity":        h.registerTeamCity,
-		"/terraform-cloud": h.registerTerraformCloud,
-		"/travis-ci":       h.registerTravisCI,
-		"/trigger-dev":     h.registerTriggerDev,
-		"/ultradns":        h.registerUltraDNS,
-		"/vercel":          h.registerVercel,
-		"/windmill":        h.registerWindmill,
-		"/zabbix":          h.registerZabbix,
+		"/hasura-cloud":          h.registerHasuraCloud,
+		"/heroku":                h.registerHeroku,
+		"/humanitec":             h.registerHumanitec,
+		"/jenkins":               h.registerJenkins,
+		"/keeper":                h.registerKeeper,
+		"/laravel-forge":         h.registerLaravelForge,
+		"/litellm":               h.registerLiteLLM,
+		"/netlify":               h.registerNetlify,
+		"/northflank":            h.registerNorthflank,
+		"/nutanix-prism-central": h.registerNutanixPrismCentral,
+		"/octopus-deploy":        h.registerOctopusDeploy,
+		"/powerdns":              h.registerPowerDNS,
+		"/okta":                  h.registerOkta,
+		"/ona":                   h.registerOna,
+		"/open-router":           h.registerOpenRouter,
+		"/openai":                h.registerOpenAI,
+		"/portainer":             h.registerPortainer,
+		"/qovery":                h.registerQovery,
+		"/railway":               h.registerRailway,
+		"/render":                h.registerRender,
+		"/rundeck":               h.registerRundeck,
+		"/salesforce":            h.registerSalesforce,
+		"/spacelift":             h.registerSpacelift,
+		"/supabase":              h.registerSupabase,
+		"/teamcity":              h.registerTeamCity,
+		"/terraform-cloud":       h.registerTerraformCloud,
+		"/travis-ci":             h.registerTravisCI,
+		"/trigger-dev":           h.registerTriggerDev,
+		"/ultradns":              h.registerUltraDNS,
+		"/venafi":                h.registerVenafi,
+		"/vercel":                h.registerVercel,
+		"/windmill":              h.registerWindmill,
+		"/zabbix":                h.registerZabbix,
 	} {
 		r.Route(prefix, register)
 	}

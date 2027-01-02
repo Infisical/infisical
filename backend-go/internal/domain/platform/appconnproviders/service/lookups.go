@@ -102,6 +102,8 @@ type httpCall struct {
 	// TLS overrides certificate verification for a host whose credentials carry their own CA or
 	// opt out of verification. Nil uses the system roots.
 	TLS *tls.Config
+	// NoRedirects makes a 3xx response fail the call instead of being followed.
+	NoRedirects bool
 }
 
 // doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil).
@@ -129,10 +131,13 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	for name, value := range call.Headers {
 		req.Header.Set(name, value)
 	}
-	if call.TLS != nil {
+	if call.TLS != nil || call.NoRedirects {
 		client := &http.Client{
 			Timeout:   l.deps.HTTP.Timeout,
 			Transport: &http.Transport{DialContext: l.deps.Dial, TLSClientConfig: call.TLS},
+		}
+		if call.NoRedirects {
+			client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
 		defer client.CloseIdleConnections()
 		return sendWith(client, req, out)
