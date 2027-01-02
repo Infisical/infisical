@@ -81,3 +81,4 @@ __pycache__
 # Local Codex design QA artifacts
 /.design-qa/
 /design-qa.md
+.shadow/
