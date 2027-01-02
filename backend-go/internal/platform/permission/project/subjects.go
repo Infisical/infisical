@@ -216,10 +216,22 @@ func (s SecretEventSubject) GetField(f string) any {
 const SubCommits = "commits"
 
 // CommitsSubject — "commits"
-type CommitsSubject struct{}
+type CommitsSubject struct {
+	Environment string
+	SecretPath  string
+}
 
 func (s CommitsSubject) SubjectType() string { return SubCommits }
-func (s CommitsSubject) GetField(string) any { return nil }
+func (s CommitsSubject) GetField(f string) any {
+	switch f {
+	case "environment":
+		return s.Environment
+	case "secretPath":
+		return s.SecretPath
+	default:
+		return nil
+	}
+}
 
 // ===========================
 // Project / Settings
