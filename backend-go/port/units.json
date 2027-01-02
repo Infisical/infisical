@@ -299,7 +299,7 @@
   "spec": [
    "backend/src/domains/platform/app-connections"
   ],
-  "note": "App connection framework: CRUD, credential encryption, validation pipeline, gateway support, usage lookups, generic routes, and the first half of providers alphabetically (A-G). Define a provider registry so each provider is one self-registering file/package."
+  "note": "App connection framework: CRUD, credential encryption, validation pipeline, gateway support, usage lookups, generic routes, and the first half of providers alphabetically (A-G). Define a provider registry so each provider is one self-registering file/package. Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
  },
  {
   "name": "app-connections-providers",
@@ -307,7 +307,7 @@
   "spec": [
    "backend/src/domains/platform/app-connections"
   ],
-  "note": "Second half of app connection providers alphabetically (H-Z) plus their provider-specific helper endpoints (list resources etc.). Build on app-connections-core registry; if it is not merged yet define a compatible minimal registry and note it."
+  "note": "Second half of app connection providers alphabetically (H-Z) plus their provider-specific helper endpoints (list resources etc.). Build on app-connections-core registry; if it is not merged yet define a compatible minimal registry and note it. Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
  },
  {
   "name": "gateway",
@@ -470,7 +470,7 @@
    "backend/src/server/routes/v1/secret-sync-routers",
    "backend/src/ee/routes/v1/secret-sync-routers"
   ],
-  "note": "Sync framework (CRUD, queue, import/remove, key schema, status) with a self-registering provider registry and the first half of destinations alphabetically (1password..gcp)."
+  "note": "Sync framework (CRUD, queue, import/remove, key schema, status) with a self-registering provider registry and the first half of destinations alphabetically (1password..gcp). Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
  },
  {
   "name": "secret-sync-providers",
@@ -479,7 +479,7 @@
    "backend/src/services/secret-sync",
    "backend/src/server/routes/v1/secret-sync-routers"
   ],
-  "note": "Second half of sync destinations alphabetically (github..zabbix), on the registry from secret-sync-core."
+  "note": "Second half of sync destinations alphabetically (github..zabbix), on the registry from secret-sync-core. Provider scope is limited: see backend-go/port/SCOPE.md (kept vs deferred lists override 'all providers')."
  },
  {
   "name": "legacy-integrations-migration",
