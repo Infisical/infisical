@@ -36,6 +36,16 @@ func Types() []TypeInfo {
 	}
 }
 
+// CredentialAccountType is the PAM account type a source of this type scans with, empty for an unknown type.
+func (t Type) CredentialAccountType() string {
+	for _, info := range Types() {
+		if info.Type == t {
+			return info.CredentialAccountType
+		}
+	}
+	return ""
+}
+
 // Schedule is how often a source scans on its own.
 type Schedule string
 

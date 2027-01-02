@@ -24,9 +24,12 @@ type AuditEvent struct {
 	ProjectID     string
 	SourceID      uuid.UUID
 	DiscoveryType models.Type
+	Name          string
 }
 
 type AuditLog interface {
+	RecordSourceCreated(ctx context.Context, actor *auth.Identity, event AuditEvent) error
+	RecordSourceUpdated(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 	RecordSourceDeleted(ctx context.Context, actor *auth.Identity, event AuditEvent) error
 }
 
@@ -170,8 +173,8 @@ type (
 		Body     struct {
 			Name                *string         `json:"name"`
 			CredentialAccountID *uuid.UUID      `json:"credentialAccountId"`
-			GatewayID           *uuid.UUID      `json:"gatewayId"`
-			GatewayPoolID       *uuid.UUID      `json:"gatewayPoolId"`
+			GatewayID           json.RawMessage `json:"gatewayId" doc:"A gateway ID, or null to detach the gateway"`
+			GatewayPoolID       json.RawMessage `json:"gatewayPoolId" doc:"A gateway pool ID, or null to detach the pool"`
 			Schedule            *string         `json:"schedule" enum:"manual,daily,weekly"`
 			Configuration       json.RawMessage `json:"configuration"`
 		}
@@ -424,13 +427,31 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 		Method: http.MethodPost, Path: prefix, OperationID: "create" + name + "PamDiscoverySource", Tags: tags, Hidden: true,
 		Description: "Create a new " + string(t) + " PAM discovery source",
 		Auth:        readAuth, RateLimit: route.WriteLimit, Middleware: middleware,
-		Handler: func(ctx context.Context, _ *createReq) (*sourceRes, error) {
+		Handler: func(ctx context.Context, req *createReq) (*sourceRes, error) {
+			name, err := validateCreate(t, req)
+			if err != nil {
+				return nil, err
+			}
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
 				return nil, err
 			}
-			_, err = h.svc.Create(ctx, actor, projectID, t)
-			return nil, err
+			schedule := models.ScheduleManual
+			if req.Body.Schedule != nil {
+				schedule = models.Schedule(*req.Body.Schedule)
+			}
+			created, err := h.svc.Create(ctx, actor, projectID, &service.CreateInput{
+				DiscoveryType: t, Name: name, CredentialAccountID: req.Body.CredentialAccountID, GatewayID: req.Body.GatewayID,
+				GatewayPoolID: req.Body.GatewayPoolID, Schedule: schedule, Configuration: req.Body.Configuration,
+			})
+			if err != nil {
+				return nil, err
+			}
+			event := AuditEvent{ProjectID: projectID, SourceID: created.ID(), DiscoveryType: t, Name: name}
+			if err := h.audit.RecordSourceCreated(ctx, actor, event); err != nil {
+				return nil, err
+			}
+			return &sourceRes{Source: toSource(created)}, nil
 		},
 	})
 
@@ -439,12 +460,23 @@ func (h *Handler) registerType(r *route.Router, t models.Type, middleware []func
 		Hidden: true, Description: "Update a " + string(t) + " PAM discovery source",
 		Auth: readAuth, RateLimit: route.WriteLimit, Middleware: middleware,
 		Handler: func(ctx context.Context, req *updateReq) (*sourceRes, error) {
+			in, err := validateUpdate(t, req)
+			if err != nil {
+				return nil, err
+			}
 			actor, projectID, err := pamRequest(ctx)
 			if err != nil {
 				return nil, err
 			}
-			_, err = h.svc.Update(ctx, actor, projectID, t, req.SourceID)
-			return nil, err
+			updated, err := h.svc.Update(ctx, actor, projectID, t, req.SourceID, in)
+			if err != nil {
+				return nil, err
+			}
+			event := AuditEvent{ProjectID: projectID, SourceID: updated.ID(), DiscoveryType: t}
+			if err := h.audit.RecordSourceUpdated(ctx, actor, event); err != nil {
+				return nil, err
+			}
+			return &sourceRes{Source: toSource(updated)}, nil
 		},
 	})
 

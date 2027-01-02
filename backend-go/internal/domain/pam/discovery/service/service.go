@@ -5,6 +5,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -21,9 +24,82 @@ type Permission interface {
 	IsProductAdmin(ctx context.Context, actor *auth.Identity, projectID string) (bool, error)
 }
 
+// CredentialAccount is a PAM account a source authenticates with. AuthMethod is read from its decrypted
+// credentials for the SSH, Postgres and SQL Server types, and empty otherwise.
+type CredentialAccount struct {
+	ID          uuid.UUID
+	Name        string
+	AccountType string
+	FolderID    *string
+	AuthMethod  string
+}
+
+const (
+	accountTypeSSH      = "ssh"
+	accountTypePostgres = "postgres"
+	accountTypeMsSQL    = "mssql"
+	authMethodPassword  = "password"
+	authMethodAWSIAM    = "aws-iam"
+	authMethodSQLLogin  = "sql-login"
+)
+
+// CredentialAccounts reads PAM accounts.
+type CredentialAccounts interface {
+	// FindCredentialAccount returns nil when the account does not exist in the project.
+	FindCredentialAccount(ctx context.Context, projectID string, id uuid.UUID) (*CredentialAccount, error)
+}
+
+// AccountAction is a PAM resource permission action on an account.
+type AccountAction string
+
+const (
+	ActionLaunchSessions  AccountAction = "launch-sessions"
+	ActionViewCredentials AccountAction = "view-credentials"
+)
+
+// AccountAccess checks the actor's resource permissions on an account.
+type AccountAccess interface {
+	AssertAccountAction(ctx context.Context, actor *auth.Identity, projectID string, account *CredentialAccount, action AccountAction) error
+}
+
+// Gateways checks that the actor may attach a gateway or gateway pool; previousGatewayID is the source's current one.
+type Gateways interface {
+	ValidateAttachment(ctx context.Context, actor *auth.Identity, gatewayID, gatewayPoolID, previousGatewayID *uuid.UUID) error
+}
+
+// Limits enforces the plan's cap on discovery sources across the organization tree.
+type Limits interface {
+	AssertDiscoverySourcesWithin(ctx context.Context, actor *auth.Identity) error
+}
+
 type Deps struct {
 	Store      store.Store
 	Permission Permission
+	Accounts   CredentialAccounts
+	Access     AccountAccess
+	Gateways   Gateways
+	Limits     Limits
+}
+
+// CreateInput is a new source; Configuration is the raw request value, validated for DiscoveryType.
+type CreateInput struct {
+	DiscoveryType       models.Type
+	Name                string
+	CredentialAccountID uuid.UUID
+	GatewayID           *uuid.UUID
+	GatewayPoolID       *uuid.UUID
+	Schedule            models.Schedule
+	Configuration       json.RawMessage
+}
+
+// UpdateInput lists the fields to change; nil fields keep their value.
+type UpdateInput struct {
+	Name                *string
+	CredentialAccountID *uuid.UUID
+	Gateway             *models.GatewayChange
+	GatewayPool         *models.GatewayChange
+	Schedule            *models.Schedule
+	Configuration       json.RawMessage
 }
 
 type Service struct {
@@ -139,23 +215,152 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, projectID st
 	return deleted, nil
 }
 
-// Create is not ported yet: it needs gateway attachment checks and decryption of the credential accounts.
-func (s *Service) Create(ctx context.Context, actor *auth.Identity, projectID string, _ models.Type) (*SourceStatus, error) {
+// Create validates the gateway, configuration and credential accounts, then stores the source.
+func (s *Service) Create(ctx context.Context, actor *auth.Identity, projectID string, in *CreateInput) (*models.Source, error) {
 	if err := s.verifyAdmin(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
-	return nil, errutil.NotImplemented("Creating PAM discovery sources is not supported yet")
+	if in.DiscoveryType.CredentialAccountType() == "" {
+		return nil, fmt.Errorf("discovery type '%s' is not supported", in.DiscoveryType)
+	}
+	if err := s.deps.Limits.AssertDiscoverySourcesWithin(ctx, actor); err != nil {
+		return nil, err
+	}
+	if in.GatewayID == nil && in.GatewayPoolID == nil {
+		return nil, errutil.BadRequest("A gateway or gateway pool is required")
+	}
+	if err := s.deps.Gateways.ValidateAttachment(ctx, actor, in.GatewayID, in.GatewayPoolID, nil); err != nil {
+		return nil, err
+	}
+	config, err := models.ParseConfiguration(in.DiscoveryType, in.Configuration)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.resolveCredentialAccounts(ctx, actor, projectID, in.DiscoveryType, config.CredentialAccountIDs(in.CredentialAccountID)); err != nil {
+		return nil, err
+	}
+	created, err := s.deps.Store.CreateSource(ctx, models.NewSource(models.NewSourceInput{
+		ProjectID: projectID, Name: in.Name, DiscoveryType: in.DiscoveryType, CredentialAccountID: in.CredentialAccountID,
+		GatewayID: in.GatewayID, GatewayPoolID: in.GatewayPoolID, Schedule: in.Schedule, Configuration: config,
+	}))
+	if err != nil {
+		return nil, writeError(err, in.Name)
+	}
+	return created, nil
 }
 
-// Update is not ported yet for the same reasons as Create.
-func (s *Service) Update(ctx context.Context, actor *auth.Identity, projectID string, discoveryType models.Type, id uuid.UUID) (*SourceStatus, error) {
+// Update re-validates whatever the changes touch, then stores them.
+func (s *Service) Update(ctx context.Context, actor *auth.Identity, projectID string, discoveryType models.Type, id uuid.UUID, in *UpdateInput) (*models.Source, error) {
 	if err := s.verifyAdmin(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
-	if _, err := s.findSource(ctx, projectID, id, &discoveryType); err != nil {
+	src, err := s.findSource(ctx, projectID, id, &discoveryType)
+	if err != nil {
 		return nil, err
 	}
-	return nil, errutil.NotImplemented("Updating PAM discovery sources is not supported yet")
+	changes := models.SourceChanges{
+		Name: in.Name, CredentialAccountID: in.CredentialAccountID, Gateway: in.Gateway, GatewayPool: in.GatewayPool,
+		Schedule: in.Schedule,
+	}
+	if changes.TouchesGateway() {
+		var gatewayID, poolID *uuid.UUID
+		if in.Gateway != nil {
+			gatewayID = in.Gateway.ID
+		}
+		if in.GatewayPool != nil {
+			poolID = in.GatewayPool.ID
+		}
+		if err := s.deps.Gateways.ValidateAttachment(ctx, actor, gatewayID, poolID, src.GatewayID()); err != nil {
+			return nil, err
+		}
+	}
+	config := src.Configuration()
+	if in.Configuration != nil {
+		parsed, err := models.ParseConfiguration(discoveryType, in.Configuration)
+		if err != nil {
+			return nil, err
+		}
+		config, changes.Configuration = parsed, &parsed
+	}
+	if changes.TouchesCredentials() {
+		primary := src.CredentialAccountID()
+		if in.CredentialAccountID != nil {
+			primary = *in.CredentialAccountID
+		}
+		if err := s.resolveCredentialAccounts(ctx, actor, projectID, discoveryType, config.CredentialAccountIDs(primary)); err != nil {
+			return nil, err
+		}
+	}
+	updated, err := s.deps.Store.UpdateSource(ctx, src.Apply(changes))
+	if err != nil {
+		name := src.Name()
+		if in.Name != nil {
+			name = *in.Name
+		}
+		return nil, writeError(err, name)
+	}
+	if updated == nil {
+		return nil, sourceNotFound(id)
+	}
+	return updated, nil
+}
+
+func writeError(err error, name string) error {
+	switch {
+	case errors.Is(err, store.ErrDuplicateName):
+		return errutil.BadRequest("A discovery source named \"%s\" already exists", name)
+	case errors.Is(err, store.ErrMissingReference):
+		return errutil.BadRequest("Invalid reference: the specified gateway, pool, or account does not exist")
+	}
+	return err
+}
+
+// resolveCredentialAccounts checks every account a source scans with, in order, stopping at the first refusal.
+func (s *Service) resolveCredentialAccounts(ctx context.Context, actor *auth.Identity, projectID string, discoveryType models.Type, ids []uuid.UUID) error {
+	for _, id := range ids {
+		if err := s.resolveCredentialAccount(ctx, actor, projectID, discoveryType, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resolveCredentialAccount checks one credential account. Discovery sends a password account's secret to every
+// scanned host, so using one also needs permission to view that secret.
+func (s *Service) resolveCredentialAccount(ctx context.Context, actor *auth.Identity, projectID string, discoveryType models.Type, id uuid.UUID) error {
+	account, err := s.deps.Accounts.FindCredentialAccount(ctx, projectID, id)
+	if err != nil {
+		return err
+	}
+	if account == nil {
+		return errutil.NotFound("Credential account with ID '%s' not found", id)
+	}
+	if err := s.deps.Access.AssertAccountAction(ctx, actor, projectID, account, ActionLaunchSessions); err != nil {
+		return err
+	}
+	expected := discoveryType.CredentialAccountType()
+	if account.AccountType != expected {
+		return errutil.BadRequest("Credential account must be of type '%s'", expected)
+	}
+	sendsPassword := false
+	switch account.AccountType {
+	case accountTypePostgres:
+		if account.AuthMethod == authMethodAWSIAM {
+			return errutil.BadRequest("PostgreSQL account '%s' uses AWS IAM authentication, which cannot scan. Its login token is minted for one host, port, and user, so it cannot be reused across the instances a source scans. Select an account that authenticates with a password.", account.Name)
+		}
+		sendsPassword = true
+	case accountTypeMsSQL:
+		if account.AuthMethod != authMethodSQLLogin {
+			return errutil.BadRequest("SQL Server account '%s' uses Windows authentication, which cannot scan. Select an account that uses SQL Server authentication.", account.Name)
+		}
+		sendsPassword = true
+	case accountTypeSSH:
+		sendsPassword = account.AuthMethod == authMethodPassword
+	}
+	if sendsPassword {
+		return s.deps.Access.AssertAccountAction(ctx, actor, projectID, account, ActionViewCredentials)
+	}
+	return nil
 }
 
 // TriggerScan validates the request like the TS service, then refuses: the scan worker is not ported, so
