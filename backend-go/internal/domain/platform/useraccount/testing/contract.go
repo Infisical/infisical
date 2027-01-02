@@ -2,6 +2,7 @@ package useraccounttest
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -77,5 +78,49 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		require.Equal(t, []models.AuthMethod{models.AuthMethodGitHub}, saved.Record().AuthMethods)
 		require.Nil(t, saved.Record().HashedPassword)
 		require.Equal(t, "Ada", *saved.Record().FirstName)
+	})
+
+	t.Run("finds a user by exact username and handshake keys by any case", func(t *testing.T) {
+		contractUser, _ := ContractUser(userID)
+		user, err := s.FindByUsername(ctx, contractUser.Username)
+		require.NoError(t, err)
+		require.Equal(t, userID, user.ID())
+		user, err = s.FindByUsername(ctx, strings.ToUpper(contractUser.Username))
+		require.NoError(t, err)
+		require.Nil(t, user)
+
+		keys, err := s.ListPasswordHandshakeKeys(ctx, strings.ToUpper(contractUser.Username))
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		require.Equal(t, userID, keys[0].UserID)
+		require.Equal(t, contractUser.Username, keys[0].Username)
+		require.False(t, keys[0].IsAccepted)
+		require.Nil(t, keys[0].Verifier)
+
+		keys, err = s.ListPasswordHandshakeKeys(ctx, "nobody@example.com")
+		require.NoError(t, err)
+		require.Empty(t, keys)
+	})
+
+	t.Run("saves the SRP handshake only for a user with key material", func(t *testing.T) {
+		_, found, err := s.SaveSrpHandshake(ctx, userID, "client-public", "server-private")
+		require.NoError(t, err)
+		require.True(t, found)
+		_, found, err = s.SaveSrpHandshake(ctx, uuid.NewString(), "client-public", "server-private")
+		require.NoError(t, err)
+		require.False(t, found)
+	})
+
+	t.Run("counts and resets failed password attempts", func(t *testing.T) {
+		require.NoError(t, s.IncrementFailedPasswordAttempts(ctx, userID))
+		require.NoError(t, s.IncrementFailedPasswordAttempts(ctx, userID))
+		user, err := s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, 2, user.FailedPasswordAttempts())
+
+		require.NoError(t, s.ResetFailedPasswordAttempts(ctx, userID))
+		user, err = s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, 0, user.FailedPasswordAttempts())
 	})
 }

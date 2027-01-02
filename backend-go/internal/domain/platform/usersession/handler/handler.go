@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -37,6 +38,29 @@ func SetRefreshTokenCookie(w http.ResponseWriter, refreshToken string, secure bo
 	http.SetCookie(w, &http.Cookie{
 		Name: refreshTokenCookie, Value: refreshToken, Path: "/api",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure,
+	})
+}
+
+// ClearAssumedPrivilegesCookie ends any project privilege assumption a previous session left behind.
+func ClearAssumedPrivilegesCookie(w http.ResponseWriter, secure bool) {
+	expireCookie(w, assumedPrivilegesCookie, true, http.SameSiteStrictMode, secure)
+}
+
+// SetAuthOriginDomainCookie records the site the user last signed in on, shared across its
+// subdomains so a cloud deployment can send the user back there. Cloud only: callers skip it otherwise.
+func SetAuthOriginDomainCookie(w http.ResponseWriter, siteURL string, secure bool) {
+	parsed, err := url.Parse(siteURL)
+	if err != nil || parsed.Hostname() == "" {
+		return
+	}
+	// app.infisical.com is shared as .infisical.com.
+	domain := "." + parsed.Hostname()
+	if parts := strings.Split(parsed.Hostname(), "."); len(parts) >= 2 {
+		domain = "." + strings.Join(parts[len(parts)-2:], ".")
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: authOriginDomainCookie, Value: siteURL, Domain: domain, Path: "/",
+		SameSite: http.SameSiteStrictMode, Secure: secure,
 	})
 }
 
@@ -116,7 +140,7 @@ func (h *Handler) RegisterAuth(r *route.Router) {
 				h.logger.WarnContext(ctx, "Logout token validation failed; proceeding to clear cookies", "error", err)
 			}
 			h.clearRefreshTokenCookie(w)
-			expireCookie(w, assumedPrivilegesCookie, true, http.SameSiteStrictMode, h.secureCookies)
+			ClearAssumedPrivilegesCookie(w, h.secureCookies)
 			expireCookie(w, authOriginDomainCookie, false, http.SameSiteLaxMode, h.secureCookies)
 			return &messageRes{Message: "Successfully logged out"}, nil
 		},

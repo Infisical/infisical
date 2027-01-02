@@ -5,6 +5,7 @@ package useraccounttest
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/infisical/api/internal/domain/platform/useraccount/models"
@@ -15,10 +16,18 @@ type FakeStore struct {
 	mu    sync.Mutex
 	users map[string]models.Record
 	keys  map[string]models.KeyMaterial
+	srp   map[string]SrpState
+}
+
+// SrpState is the part of a user's key material only the SRP handshake touches.
+type SrpState struct {
+	Verifier         *string
+	ClientPublicKey  string
+	ServerPrivateKey string
 }
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}}
+	return &FakeStore{users: map[string]models.Record{}, keys: map[string]models.KeyMaterial{}, srp: map[string]SrpState{}}
 }
 
 // Seed stores a user as another writer (signup) would have.
@@ -27,6 +36,20 @@ func (f *FakeStore) Seed(rec models.Record, keys models.KeyMaterial) {
 	defer f.mu.Unlock()
 	f.users[rec.ID] = rec
 	f.keys[rec.ID] = keys
+	f.srp[rec.ID] = SrpState{}
+}
+
+// SeedVerifier gives a seeded user the SRP verifier signup would have stored.
+func (f *FakeStore) SeedVerifier(userID, verifier string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.srp[userID] = SrpState{Verifier: &verifier}
+}
+
+func (f *FakeStore) Srp(userID string) SrpState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.srp[userID]
 }
 
 func (f *FakeStore) FindByID(_ context.Context, userID string, _ pgtx.ReadFrom) (*models.User, error) {
@@ -76,4 +99,71 @@ func (f *FakeStore) SaveAuthMethods(_ context.Context, user *models.User) (*mode
 			stored.HashedPassword = nil
 		}
 	})
+}
+
+func (f *FakeStore) FindByUsername(_ context.Context, username string) (*models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, rec := range f.users {
+		if rec.Username == username {
+			rec.AuthMethods = slices.Clone(rec.AuthMethods)
+			return models.Restore(rec), nil
+		}
+	}
+	return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+}
+
+func (f *FakeStore) ListPasswordHandshakeKeys(_ context.Context, username string) ([]models.PasswordHandshakeKeys, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var keys []models.PasswordHandshakeKeys
+	for id, rec := range f.users {
+		if rec.IsGhost || !strings.EqualFold(rec.Username, username) {
+			continue
+		}
+		keys = append(keys, models.PasswordHandshakeKeys{
+			UserID: id, Username: rec.Username, IsAccepted: rec.IsAccepted != nil && *rec.IsAccepted,
+			AuthMethods: slices.Clone(rec.AuthMethods), Salt: f.keys[id].Salt, Verifier: f.srp[id].Verifier,
+		})
+	}
+	slices.SortFunc(keys, func(a, b models.PasswordHandshakeKeys) int { return strings.Compare(a.UserID, b.UserID) })
+	return keys, nil
+}
+
+func (f *FakeStore) SaveSrpHandshake(_ context.Context, userID, clientPublicKey, serverPrivateKey string) (*string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	state, ok := f.srp[userID]
+	if !ok {
+		return nil, false, nil
+	}
+	state.ClientPublicKey, state.ServerPrivateKey = clientPublicKey, serverPrivateKey
+	f.srp[userID] = state
+	return f.keys[userID].Salt, true, nil
+}
+
+func (f *FakeStore) addFailedPasswordAttempts(userID string, next func(current int) int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec, ok := f.users[userID]
+	if !ok {
+		return
+	}
+	current := 0
+	if rec.ConsecutiveFailedPasswordAttempts != nil {
+		current = *rec.ConsecutiveFailedPasswordAttempts
+	}
+	current = next(current)
+	rec.ConsecutiveFailedPasswordAttempts = &current
+	f.users[userID] = rec
+}
+
+func (f *FakeStore) IncrementFailedPasswordAttempts(_ context.Context, userID string) error {
+	f.addFailedPasswordAttempts(userID, func(current int) int { return current + 1 })
+	return nil
+}
+
+func (f *FakeStore) ResetFailedPasswordAttempts(_ context.Context, userID string) error {
+	f.addFailedPasswordAttempts(userID, func(int) int { return 0 })
+	return nil
 }

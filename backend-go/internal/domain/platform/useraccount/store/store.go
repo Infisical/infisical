@@ -13,6 +13,13 @@ import (
 type Store interface {
 	FindByID(ctx context.Context, userID string, from pgtx.ReadFrom) (*models.User, error)
 	FindProfile(ctx context.Context, userID string) (*models.Profile, error)
+	FindByUsername(ctx context.Context, username string) (*models.User, error)
+	// ListPasswordHandshakeKeys matches the username whatever its case; ghost users are left out.
+	ListPasswordHandshakeKeys(ctx context.Context, username string) ([]models.PasswordHandshakeKeys, error)
+	// SaveSrpHandshake reports found=false when the user has no key material.
+	SaveSrpHandshake(ctx context.Context, userID, clientPublicKey, serverPrivateKey string) (salt *string, found bool, err error)
+	IncrementFailedPasswordAttempts(ctx context.Context, userID string) error
+	ResetFailedPasswordAttempts(ctx context.Context, userID string) error
 	SaveName(ctx context.Context, user *models.User) (*models.User, error)
 	SaveAuthMethods(ctx context.Context, user *models.User) (*models.User, error)
 }

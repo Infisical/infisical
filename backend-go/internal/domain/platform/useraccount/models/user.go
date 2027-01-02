@@ -4,8 +4,10 @@ package models
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/infisical/api/internal/platform/crypto/password"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -96,6 +98,28 @@ func (u *User) Record() Record { return u.rec }
 // PasswordCleared is true once a change dropped email sign-in, so the store clears the hash too.
 func (u *User) PasswordCleared() bool { return u.passwordCleared }
 
+func (u *User) UsesEmailAuth() bool { return slices.Contains(u.rec.AuthMethods, AuthMethodEmail) }
+func (u *User) HasPassword() bool   { return u.rec.HashedPassword != nil && *u.rec.HashedPassword != "" }
+func (u *User) IsEmailVerified() bool {
+	return u.rec.IsEmailVerified != nil && *u.rec.IsEmailVerified
+}
+
+// FailedPasswordAttempts counts the wrong passwords since the last right one.
+func (u *User) FailedPasswordAttempts() int {
+	if u.rec.ConsecutiveFailedPasswordAttempts == nil {
+		return 0
+	}
+	return *u.rec.ConsecutiveFailedPasswordAttempts
+}
+
+// MatchesPassword is false for an account with no password.
+func (u *User) MatchesPassword(candidate string) (bool, error) {
+	if !u.HasPassword() {
+		return false, nil
+	}
+	return password.Compare(candidate, *u.rec.HashedPassword)
+}
+
 func (u *User) Rename(firstName, lastName string) {
 	u.rec.FirstName, u.rec.LastName = &firstName, &lastName
 }
@@ -114,4 +138,17 @@ func (u *User) ChangeAuthMethods(methods []AuthMethod) error {
 		u.passwordCleared = true
 	}
 	return nil
+}
+
+// NormalizeEmail is how every email and username is compared and stored. It does not check it is an address.
+func NormalizeEmail(raw string) string { return strings.TrimSpace(strings.ToLower(raw)) }
+
+// PasswordHandshakeKeys is what the SRP handshake needs of an account.
+type PasswordHandshakeKeys struct {
+	UserID      string
+	Username    string
+	IsAccepted  bool
+	AuthMethods []AuthMethod
+	Salt        *string
+	Verifier    *string
 }

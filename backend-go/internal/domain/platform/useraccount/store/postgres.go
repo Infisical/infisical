@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -102,4 +103,64 @@ func (s *postgres) SaveAuthMethods(ctx context.Context, user *models.User) (*mod
 		WHERE u.id = @id RETURNING `+userColumns,
 		pgx.NamedArgs{"id": rec.ID, "authMethods": rec.AuthMethods, "clearPassword": user.PasswordCleared()})
 	return oneUser(rows, err, "Save user auth methods")
+}
+
+func (s *postgres) FindByUsername(ctx context.Context, username string) (*models.User, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+userColumns+` FROM users u WHERE u.username = @username LIMIT 1`,
+		pgx.NamedArgs{"username": username})
+	return oneUser(rows, err, "Find user by username")
+}
+
+func (s *postgres) ListPasswordHandshakeKeys(ctx context.Context, username string) ([]models.PasswordHandshakeKeys, error) {
+	const operation = "Find user enc by email"
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT k."userId"::text, u.username, COALESCE(u."isAccepted", false), u."authMethods", k.salt, k.verifier
+		FROM users u JOIN user_encryption_keys k ON k."userId" = u.id
+		WHERE lower(u.username) = lower(@username) AND u."isGhost" = false`, pgx.NamedArgs{"username": username})
+	if err != nil {
+		return nil, dbErr(operation, err)
+	}
+	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.PasswordHandshakeKeys, error) {
+		var k models.PasswordHandshakeKeys
+		err := row.Scan(&k.UserID, &k.Username, &k.IsAccepted, &k.AuthMethods, &k.Salt, &k.Verifier)
+		return k, err
+	})
+	if err != nil {
+		return nil, dbErr(operation, err)
+	}
+	return keys, nil
+}
+
+func (s *postgres) SaveSrpHandshake(ctx context.Context, userID, clientPublicKey, serverPrivateKey string) (*string, bool, error) {
+	var salt *string
+	err := s.conn.Writer().QueryRow(ctx, `
+		UPDATE user_encryption_keys SET "clientPublicKey" = @clientPublicKey, "serverPrivateKey" = @serverPrivateKey
+		WHERE "userId" = @userId RETURNING salt`,
+		pgx.NamedArgs{"userId": userID, "clientPublicKey": clientPublicKey, "serverPrivateKey": serverPrivateKey}).Scan(&salt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, dbErr("Update user enc by user id", err)
+	}
+	return salt, true, nil
+}
+
+func (s *postgres) IncrementFailedPasswordAttempts(ctx context.Context, userID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `
+		UPDATE users SET "consecutiveFailedPasswordAttempts" = "consecutiveFailedPasswordAttempts" + 1 WHERE id = @id`,
+		pgx.NamedArgs{"id": userID})
+	if err != nil {
+		return dbErr("Increment failed password attempts", err)
+	}
+	return nil
+}
+
+func (s *postgres) ResetFailedPasswordAttempts(ctx context.Context, userID string) error {
+	_, err := s.conn.Writer().Exec(ctx, `UPDATE users SET "consecutiveFailedPasswordAttempts" = 0 WHERE id = @id`,
+		pgx.NamedArgs{"id": userID})
+	if err != nil {
+		return dbErr("Reset failed password attempts", err)
+	}
+	return nil
 }
