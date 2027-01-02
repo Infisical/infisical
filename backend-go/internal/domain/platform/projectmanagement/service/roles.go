@@ -74,13 +74,22 @@ func (s *Service) includeRoles(ctx context.Context, actor *auth.Identity, listed
 type roleLabel struct{ slug, name, description string }
 
 func builtInRoles(p *models.Project, now time.Time) ([]ListedRole, error) {
+	return builtInRolesOf(p.Type(), p.ID(), now)
+}
+
+// TemplateBuiltInRoles are the built-in roles a project template of the type lists first.
+func TemplateBuiltInRoles(t models.Type) ([]ListedRole, error) {
+	return builtInRolesOf(t, "project-template", time.Now())
+}
+
+func builtInRolesOf(projectType models.Type, projectID string, now time.Time) ([]ListedRole, error) {
 	admin := roleLabel{"admin", "Admin", "Full administrative access over a project"}
 	member := roleLabel{"member", "Member", "Limited read/write role in a project"}
 	viewer := roleLabel{"viewer", "Viewer", "Only read role in a project"}
 	noAccess := roleLabel{"no-access", "No Access", "No access to any resources in the project"}
 	labels := []roleLabel{admin, member, viewer, noAccess}
 	table := rules.Generic
-	switch p.Type() {
+	switch projectType {
 	case models.TypeKMS:
 		labels = []roleLabel{admin, member, {"cryptographic-operator", "Cryptographic Operator", "Perform cryptographic operations, such as encryption and signing, in a project"}, viewer, noAccess}
 	case models.TypeSecretScanning:
@@ -105,7 +114,7 @@ func builtInRoles(p *models.Project, now time.Time) ([]ListedRole, error) {
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, ListedRole{ID: uuid.New(), ProjectID: p.ID(), Name: label.name, Slug: label.slug,
+		result = append(result, ListedRole{ID: uuid.New(), ProjectID: projectID, Name: label.name, Slug: label.slug,
 			Description: &label.description, Permissions: permissions, CreatedAt: now, UpdatedAt: now, Version: 1})
 	}
 	return result, nil
