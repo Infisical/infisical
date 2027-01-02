@@ -58,6 +58,7 @@ func init() {
 					Kubernetes: identityauthstore.NewKubernetes(conn),
 					LDAP:       identityauthstore.NewLDAP(conn),
 					TLSCert:    identityauthstore.NewTLSCert(conn),
+					SPIFFE:     identityauthstore.NewSPIFFE(conn),
 					Tokens:     identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
@@ -93,7 +94,11 @@ func init() {
 				},
 				LDAPTemplates: identityAuthLDAPTemplates{},
 				Lockouts:      &identityauthclients.Lockouts{Keys: w.Infra.KeyStore, Logger: w.Logger},
-				OrgCipher:     identityAuthOrgCipher{w},
+				SPIFFEBundles: &identityauthclients.SPIFFEBundles{
+					HTTP: providerHTTP, Dial: URLEgressPolicy(w.Infra.Config, false).DialContext,
+				},
+				SPIFFEKeyMisses: &identityauthclients.SPIFFEKeyMisses{Keys: w.Infra.KeyStore, Logger: w.Logger},
+				OrgCipher:       identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
