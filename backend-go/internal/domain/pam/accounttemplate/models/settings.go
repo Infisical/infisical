@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/infisical/api/internal/domain/pam/accounttype"
@@ -105,12 +106,9 @@ func ParseSettings(raw json.RawMessage) Settings {
 	return s
 }
 
-// ValidateSettings checks a settings input against the template's type: schedule bounds, rotation config
-// only on rotatable types, password symbols from an allowlist and Oracle's password length limit.
-func ValidateSettings(t accounttype.Type, raw json.RawMessage) error {
-	if len(raw) == 0 {
-		return nil
-	}
+// ValidateSettingsShape checks what PamTemplateSettingsInputSchema checks: the storage backend is known and
+// schedule intervals are whole numbers of seconds between an hour and a year.
+func ValidateSettingsShape(raw json.RawMessage) error {
 	var r rawSettings
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return errutil.Invalid("Expected object, received "+jsonKind(raw), "settings")
@@ -123,16 +121,32 @@ func ValidateSettings(t accounttype.Type, raw json.RawMessage) error {
 				*r.RecordingStorageBackend+"'", "settings", "recordingStorageBackend")
 		}
 	}
-	for name, sched := range map[string]*rawSchedule{"rotation": r.Rotation, "heartbeat": r.Heartbeat} {
-		if sched == nil || sched.IntervalSeconds == nil {
+	for _, sched := range []struct {
+		name string
+		s    *rawSchedule
+	}{{"rotation", r.Rotation}, {"heartbeat", r.Heartbeat}} {
+		if sched.s == nil || sched.s.IntervalSeconds == nil {
 			continue
 		}
-		if *sched.IntervalSeconds < minScheduleSeconds {
-			return errutil.Invalid("Number must be greater than or equal to 3600", "settings", name, "intervalSeconds")
+		if *sched.s.IntervalSeconds < minScheduleSeconds {
+			return errutil.Invalid("Number must be greater than or equal to 3600", "settings", sched.name, "intervalSeconds")
 		}
-		if *sched.IntervalSeconds > maxScheduleSeconds {
-			return errutil.Invalid("Number must be less than or equal to 31536000", "settings", name, "intervalSeconds")
+		if *sched.s.IntervalSeconds > maxScheduleSeconds {
+			return errutil.Invalid("Number must be less than or equal to 31536000", "settings", sched.name, "intervalSeconds")
 		}
+	}
+	return nil
+}
+
+// ValidateSettings checks a settings input against the template's type: rotation config only on rotatable
+// types, password symbols from an allowlist and Oracle's password length limit.
+func ValidateSettings(t accounttype.Type, raw json.RawMessage) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var r rawSettings
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return errutil.Invalid("Expected object, received "+jsonKind(raw), "settings")
 	}
 	if (r.Rotation != nil || r.PasswordRequirements != nil) && !t.Rotatable() {
 		return errutil.BadRequest("Credential rotation is only supported for %s accounts", rotatableNames())
@@ -187,4 +201,35 @@ func jsonKind(raw json.RawMessage) string {
 		return "boolean"
 	}
 	return "number"
+}
+
+// recordingConnectionApps are the app connection types each external backend can write to.
+var recordingConnectionApps = map[RecordingBackend][]string{
+	RecordingAwsS3:     {"aws", "s3-compatible"},
+	RecordingAzureBlob: {"azure-blob-storage"},
+}
+
+func (b RecordingBackend) displayName() string {
+	if b == RecordingAzureBlob {
+		return "Azure Blob Storage"
+	}
+	return "S3"
+}
+
+// AssertOverridesCompatible refuses switching to a backend that an account's own recording connection cannot
+// write to. It counts rather than names them: a product admin may not be allowed to read every account.
+func AssertOverridesCompatible(b RecordingBackend, overrideApps []string) error {
+	incompatible := 0
+	for _, app := range overrideApps {
+		if !slices.Contains(recordingConnectionApps[b], app) {
+			incompatible++
+		}
+	}
+	switch incompatible {
+	case 0:
+		return nil
+	case 1:
+		return errutil.BadRequest("1 account on this template uses its own recording connection, which can't store recordings in %s. Remove its recording connection override first.", b.displayName())
+	}
+	return errutil.BadRequest("%d accounts on this template use their own recording connection, which can't store recordings in %s. Remove their recording connection override first.", incompatible, b.displayName())
 }
