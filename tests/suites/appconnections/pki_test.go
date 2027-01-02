@@ -47,6 +47,8 @@ type refusedConnection struct {
 	body   func(t *testing.T, admin, credential string) map[string]any
 	create createConnection
 	want   string
+	// wantFor builds want for a refusal that names the credential.
+	wantFor func(credential string) string
 	// why records a refusal message that may not be the intended one.
 	why string
 }
@@ -161,7 +163,10 @@ func TestPkiAppConnection_Create(t *testing.T) {
 				}
 				return res.StatusCode(), res.Body, nil
 			},
-			want: "Failed to validate Chef credentials: Request failed with status code 401",
+			wantFor: func(credential string) string {
+				return "Failed to validate Chef credentials: Failed to authenticate as '" + credential +
+					"'. Ensure that your node_name and client key are correct."
+			},
 		},
 		{
 			kind: "Venafi TPP",
@@ -265,7 +270,8 @@ func TestPkiAppConnection_Create(t *testing.T) {
 			// Setup
 			tn := h.NewTenant(t)
 			name := "refused-" + id.Short()
-			body := c.body(t, fixture.FakenetAdmin(t, tn), id.Nonce())
+			credential := id.Nonce()
+			body := c.body(t, fixture.FakenetAdmin(t, tn), credential)
 			body["name"] = name
 			raw, err := json.Marshal(body)
 			require.NoError(t, err)
@@ -276,7 +282,11 @@ func TestPkiAppConnection_Create(t *testing.T) {
 			// Assert
 			require.NoError(t, err)
 			require.Equalf(t, http.StatusBadRequest, code, "answered: %s", apierr.Body(resBody))
-			require.Equal(t, c.want, apierr.Message(resBody))
+			want := c.want
+			if c.wantFor != nil {
+				want = c.wantFor(credential)
+			}
+			require.Equal(t, want, apierr.Message(resBody))
 			require.NotContains(t, connectionNames(t, tn), name)
 		})
 	}
