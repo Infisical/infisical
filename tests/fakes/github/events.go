@@ -25,5 +25,11 @@ type CommentPosted struct {
 	Comment
 }
 
+type CommentEdited struct {
+	Repo string `json:"repo"`
+	Comment
+}
+
 func (CommitStatusSet) EventName() string { return "github.commit-status-set" }
 func (CommentPosted) EventName() string   { return "github.comment-posted" }
+func (CommentEdited) EventName() string   { return "github.comment-edited" }

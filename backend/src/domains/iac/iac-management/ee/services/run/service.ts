@@ -65,6 +65,8 @@ const supersedePullRequestRuns = async (
 type TProjectInput = { actor: TActorContext; projectId: string; stackId: string };
 type TRunInput = TProjectInput & { runId: string };
 
+export type TIacPlannedResources = { resources: { address: string; actions: string[] }[]; omitted: number };
+
 export type TQueueRunInput = {
   projectId: string;
   stackId: string;
@@ -105,6 +107,10 @@ export type TIacRunService = {
   } | null>;
   // Without a permission check, for the caller that reports a run's outcome to the repository.
   findRunForReport(input: TIacStackRef & { runId: string }): Promise<IacRun | null>;
+  // Without a permission check, for the same caller: what the repository is told about a commit covers every stack.
+  listRunsForReport(input: { projectId: string; commitSha: string }): Promise<IacRun[]>;
+  // Without a permission check or values: only which resources a plan changes and how.
+  listPlannedResourcesForReport(run: IacRun): Promise<TIacPlannedResources | null>;
 };
 
 export class IacRunService implements TIacRunService {
@@ -395,6 +401,25 @@ export class IacRunService implements TIacRunService {
 
   findRunForReport({ runId, ...ref }: TIacStackRef & { runId: string }): Promise<IacRun | null> {
     return this.runStore.findById(ref, runId, { readFrom: ReadFrom.Primary });
+  }
+
+  listRunsForReport(input: { projectId: string; commitSha: string }): Promise<IacRun[]> {
+    return this.runStore.listLatestForCommit(input, { readFrom: ReadFrom.Primary });
+  }
+
+  async listPlannedResourcesForReport(run: IacRun): Promise<TIacPlannedResources | null> {
+    const encryptedReview = await this.runStore.findPlanReview(run.id, { readFrom: ReadFrom.Primary });
+    if (!encryptedReview) return null;
+    const review = IacPlanReview.parse(
+      await decryptWithProjectKey(this.kmsDataKeyService, run.projectId, encryptedReview)
+    );
+    return {
+      resources: review.resourceChanges.map((resource) => ({
+        address: resource.address,
+        actions: resource.change.actions
+      })),
+      omitted: review.resourceChangesOmitted
+    };
   }
 
   private async assertCanRead(actor: TActorContext, projectId: string): Promise<void> {

@@ -10,6 +10,8 @@ const GITHUB_API_URL = "https://api.github.com";
 const FILES_PER_PAGE = 100;
 // GitHub lists at most 3,000 of a pull request's files.
 const MAX_FILE_PAGES = 30;
+const COMMENTS_PER_PAGE = 100;
+const MAX_COMMENT_PAGES = 10;
 
 // Where GitHub sends an archive download. Anything else in a redirect is refused, so an executor is never pointed
 // at another address.
@@ -168,10 +170,35 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
       });
     },
 
-    commentOnPullRequest: async (repository: string, pullRequestNumber: number, body: string) => {
+    // Writes the pull request's comment that carries `marker`, so the pull request holds one such comment however
+    // often it is reported. Only a comment this app wrote counts: anyone can type the marker into their own.
+    upsertPullRequestComment: async (repository: string, pullRequestNumber: number, marker: string, body: string) => {
+      const findOwnComment = async (appId: string | undefined) => {
+        for (let page = 1; page <= MAX_COMMENT_PAGES; page += 1) {
+          // eslint-disable-next-line no-await-in-loop -- a page is asked for only when the one before it was full
+          const { data } = await request<
+            { id: number; body?: string; performed_via_github_app?: { id: number } | null }[]
+          >(repository, "list the pull request's comments", {
+            method: "GET",
+            path: `${repo(repository)}/issues/${pullRequestNumber}/comments`,
+            params: { per_page: COMMENTS_PER_PAGE, page }
+          });
+          const own = data.find(
+            (comment) => comment.body?.startsWith(marker) && String(comment.performed_via_github_app?.id) === appId
+          );
+          if (own) return own;
+          if (data.length < COMMENTS_PER_PAGE) return null;
+        }
+        return null;
+      };
+      const { INF_APP_CONNECTION_GITHUB_IAC_APP_ID: appId } = await instanceConfigService.getOverridableEnv();
+      const existing = await findOwnComment(appId);
+      if (existing?.body === body) return;
       await request(repository, "comment on the pull request", {
-        method: "POST",
-        path: `${repo(repository)}/issues/${pullRequestNumber}/comments`,
+        method: existing ? "PATCH" : "POST",
+        path: existing
+          ? `${repo(repository)}/issues/comments/${existing.id}`
+          : `${repo(repository)}/issues/${pullRequestNumber}/comments`,
         data: { body }
       });
     }

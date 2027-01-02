@@ -185,7 +185,9 @@ export class IacRun {
   }
 
   get isRetryable() {
-    return RETRYABLE_STATUSES.includes(this.record.status);
+    const isFinishedSpeculativePlan =
+      this.record.kind === IacRunKind.Speculative && this.record.status === IacRunStatus.PlannedAndFinished;
+    return RETRYABLE_STATUSES.includes(this.record.status) || isFinishedSpeculativePlan;
   }
 
   startPlanning(now: Date): void {

@@ -145,6 +145,24 @@ export class IacRunStore implements TIacRunStore {
     }
   }
 
+  async listLatestForCommit(
+    { projectId, commitSha }: { projectId: string; commitSha: string },
+    options?: TReadOptions
+  ): Promise<IacRun[]> {
+    try {
+      const rows = await this.connection
+        .reader(options)(TableName.IacRun)
+        .where({ projectId, commitSha })
+        .whereNot({ trigger: IacRunTrigger.Manual })
+        .distinctOn("stackId")
+        .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
+        .select<TRunRow[]>(...COLUMNS);
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRun: listLatestForCommit" });
+    }
+  }
+
   async findLastApplied({ projectId, stackId }: TIacStackRef, options?: TReadOptions): Promise<IacRun | null> {
     try {
       const row = await this.connection
