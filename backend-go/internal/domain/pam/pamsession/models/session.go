@@ -145,6 +145,11 @@ func (s *Session) IsGatewayAllowed(gatewayID uuid.UUID) bool {
 	return s.rec.GatewayID == nil || *s.rec.GatewayID == gatewayID
 }
 
+// IsServedBy reports whether gatewayID is the gateway the session runs through.
+func (s *Session) IsServedBy(gatewayID uuid.UUID) bool {
+	return s.rec.GatewayID != nil && *s.rec.GatewayID == gatewayID
+}
+
 // AssertLive refuses a session that may no longer carry traffic.
 func (s *Session) AssertLive(now time.Time) error {
 	if !s.IsLive(now) {
