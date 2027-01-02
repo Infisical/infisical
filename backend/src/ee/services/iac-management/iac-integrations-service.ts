@@ -209,10 +209,15 @@ export const iacIntegrationsServiceFactory = ({
         const { repository } = run.toJSON();
         return repository !== null && connection.tracks(repository);
       });
-      // The status of a pull request's head decides whether it can merge, so its plans alone set it: a push to the
-      // same commit may wait for a confirmation that has nothing to do with the pull request.
-      const pullRequestRuns = tracked.filter((run) => run.toJSON().trigger === IacRunTrigger.PullRequest);
-      const runs = pullRequestRuns.length > 0 ? pullRequestRuns : tracked;
+      // The status of a pull request's head decides whether it can merge, so a stack's plan of the pull request
+      // stands for that stack: a push of the same commit may wait for a confirmation the pull request does not need.
+      const stacksPlannedForPullRequest = new Set(
+        tracked.filter((run) => run.toJSON().trigger === IacRunTrigger.PullRequest).map((run) => run.toJSON().stackId)
+      );
+      const runs = tracked.filter((run) => {
+        const { trigger, stackId } = run.toJSON();
+        return trigger === IacRunTrigger.PullRequest || !stacksPlannedForPullRequest.has(stackId);
+      });
       if (runs.length === 0) {
         // A pull request no stack watches plans nothing. It still reports success, so a branch protection rule that
         // requires the status does not wait forever.
