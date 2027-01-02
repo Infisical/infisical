@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/egress"
 	"log/slog"
 	"os"
 
@@ -34,7 +35,7 @@ func init() {
 				},
 			}
 			if cfg.TelemetryEnabled && cfg.PosthogProjectAPIKey != "" {
-				deps.Publisher = posthog.New(ctx, w.Logger, cfg.PosthogHost, cfg.PosthogProjectAPIKey)
+				deps.Publisher = posthog.New(ctx, w.Logger, egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.IsDevelopmentMode}, cfg.PosthogHost, cfg.PosthogProjectAPIKey)
 			}
 			Provide(w, telemetryServiceName, telemetryservice.New(ctx, w.Logger, deps))
 			return nil

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/infisical/api/internal/platform/egress"
 	"io"
 	"log/slog"
 	"net/http"
@@ -39,7 +40,7 @@ func cloudClient(t *testing.T, handler http.HandlerFunc) (*Client, *rsa.PublicKe
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	key, publicKey := servicePEM(t)
-	return New(discardLogger, Config{ServerURL: server.URL, ServiceKey: key, Region: "us", IsDevelopment: true}), publicKey
+	return New(discardLogger, Config{Egress: egress.Policy{AllowInternal: true}, ServerURL: server.URL, ServiceKey: key, Region: "us", IsDevelopment: true}), publicKey
 }
 
 func selfHostedClient(t *testing.T, handler http.HandlerFunc) *Client {
@@ -47,7 +48,7 @@ func selfHostedClient(t *testing.T, handler http.HandlerFunc) *Client {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	return New(discardLogger, Config{
-		ServerURL: server.URL, LicenseKey: "license-key", IsDevelopment: true,
+		Egress: egress.Policy{AllowInternal: true}, ServerURL: server.URL, LicenseKey: "license-key", IsDevelopment: true,
 		InstanceOrgID: func(context.Context) (string, error) { return "org-oldest", nil },
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/infisical/api/internal/platform/egress"
 	"io"
 	"log/slog"
 	"net/http"
@@ -43,6 +44,8 @@ type Config struct {
 	// IsOffline keeps the client dormant: an offline license never reaches the License Server.
 	IsOffline     bool
 	IsDevelopment bool
+	// Egress decides whether the License Server may sit on an internal address.
+	Egress egress.Policy
 	// InstanceOrgID returns the instance's oldest root org, which a self-hosted license locks to.
 	InstanceOrgID func(ctx context.Context) (string, error)
 }
@@ -73,11 +76,9 @@ type Client struct {
 }
 
 func New(logger *slog.Logger, cfg Config) *Client {
+	httpClient := cfg.Egress.HTTPClient(defaultTimeout)
 	// A redirect is never followed: the token must not travel to another host.
-	httpClient := &http.Client{
-		Timeout:       defaultTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client := &Client{logger: logger, httpClient: httpClient}
 	if !cfg.IsOffline {
 		client.conn = connect(logger, httpClient, cfg)

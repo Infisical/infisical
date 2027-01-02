@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infisical/api/internal/platform/egress"
 	"io"
 	"log/slog"
 	"net/http"
@@ -50,9 +51,9 @@ type Client struct {
 }
 
 // New starts the sender; it flushes what is queued and stops when ctx ends.
-func New(ctx context.Context, logger *slog.Logger, host, apiKey string) *Client {
+func New(ctx context.Context, logger *slog.Logger, policy egress.Policy, host, apiKey string) *Client {
 	c := &Client{
-		logger: logger, http: &http.Client{Timeout: sendTimeout},
+		logger: logger, http: policy.HTTPClient(sendTimeout),
 		endpoint: strings.TrimRight(host, "/") + "/batch/", apiKey: apiKey, now: time.Now,
 		wake: make(chan struct{}, 1), closed: make(chan struct{}),
 	}

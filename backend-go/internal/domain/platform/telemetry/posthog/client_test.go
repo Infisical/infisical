@@ -3,6 +3,7 @@ package posthog
 import (
 	"context"
 	"encoding/json"
+	"github.com/infisical/api/internal/platform/egress"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,7 +29,7 @@ func TestClient_FlushSendsBatchesWithGroups(t *testing.T) {
 	defer server.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	client := New(ctx, slog.New(slog.DiscardHandler), server.URL+"/", "phc_test")
+	client := New(ctx, slog.New(slog.DiscardHandler), egress.Policy{AllowInternal: true}, server.URL+"/", "phc_test")
 	properties := map[string]any{"plan": "pro"}
 	client.Capture("Billing Plan Upgraded", "ada@example.com", properties, map[string]string{"organization": "org-1"})
 	client.GroupIdentify("organization", "org-1", "ada@example.com", map[string]any{"name": "Acme"})
@@ -59,7 +60,7 @@ func TestClient_FlushSendsBatchesWithGroups(t *testing.T) {
 func TestClient_FullQueueDropsOldest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	client := New(ctx, slog.New(slog.DiscardHandler), "http://127.0.0.1:0", "key")
+	client := New(ctx, slog.New(slog.DiscardHandler), egress.Policy{AllowInternal: true}, "http://127.0.0.1:0", "key")
 	<-client.Done()
 	for i := range maxQueueSize + 5 {
 		client.Capture("e", "d", map[string]any{"i": i}, nil)

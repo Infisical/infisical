@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/egress"
 	"os"
 	"time"
 
@@ -52,6 +53,7 @@ func init() {
 			client := licenseserver.New(w.Logger, licenseserver.Config{
 				ServerURL: cfg.LicenseServerURL, ServiceKey: serviceKey, LicenseKey: onlineKey,
 				Region: cfg.InternalRegion, IsOffline: keyConfig.IsOffline(), IsDevelopment: cfg.IsDevelopmentMode,
+				Egress:        egress.Policy{AllowInternal: cfg.AllowInternalIPConnections || cfg.IsDevelopmentMode},
 				InstanceOrgID: orgs.InstanceOrgID,
 			})
 			policy, err := licensepolicy.NewService(w.Logger, serviceKey != "", keyConfig, client)
