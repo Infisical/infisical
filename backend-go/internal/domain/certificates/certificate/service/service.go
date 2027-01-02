@@ -46,6 +46,8 @@ type CertificateAbility interface {
 	AssertAny(action Action) error
 	// ReadFilters are the row conditions of the actor's read rules, for searches filtered in SQL.
 	ReadFilters() sqlfilter.PermissionRules
+	// IsAdmin reports whether the actor holds the project's admin role.
+	IsAdmin() bool
 }
 
 type Permission interface {
@@ -58,6 +60,22 @@ type Permission interface {
 type Applications interface {
 	CanActOnCertificate(ctx context.Context, actor *auth.Identity, projectID string, applicationID uuid.UUID, action Action) (bool, error)
 	Name(ctx context.Context, applicationID uuid.UUID) (*string, error)
+	// Find returns the Application, or nil when it does not exist.
+	Find(ctx context.Context, applicationID uuid.UUID) (*Application, error)
+}
+
+// Application is the part of a PKI Application certificates refer to.
+type Application struct {
+	ID        uuid.UUID
+	Name      string
+	ProjectID string
+}
+
+// Limits holds the organization's plan caps on certificates.
+type Limits interface {
+	// AssertCertificatesPerApplication refuses one more live certificate in an Application; count is called
+	// only when the organization is capped.
+	AssertCertificatesPerApplication(ctx context.Context, orgID uuid.UUID, count func(ctx context.Context) (int, error)) error
 }
 
 type Projects interface {
@@ -90,6 +108,7 @@ type Deps struct {
 	Tx           pgtx.Runner[Stores]
 	Syncs        Syncs
 	DeletedSyncs DeletedSyncs
+	Limits       Limits
 }
 
 // Stores are the stores a use case writes in one transaction.

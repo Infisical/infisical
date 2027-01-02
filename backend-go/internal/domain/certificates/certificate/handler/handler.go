@@ -132,6 +132,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerManage(r, h.certManagerProject)
 	h.registerDelete(r)
 	h.registerPkcs12(r)
+	h.registerAssignApplication(r)
 
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: http.MethodGet, Path: "/{id}", OperationID: "getCertificate", Summary: "Get certificate", Tags: tags,

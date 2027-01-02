@@ -52,4 +52,8 @@ type Store interface {
 	// SoftDelete marks a live certificate deleted and removes its key material; it returns nil for a missing or
 	// already deleted certificate, and the IDs of the PKI syncs that hold it.
 	SoftDelete(ctx context.Context, id uuid.UUID, change models.Change) (*models.Certificate, []uuid.UUID, error)
+
+	// CountLiveInApplication counts the Application's certificates that count toward its quota.
+	CountLiveInApplication(ctx context.Context, projectID string, applicationID uuid.UUID) (int, error)
+	AssignApplication(ctx context.Context, id, applicationID uuid.UUID) (*models.Certificate, error)
 }

@@ -21,6 +21,8 @@ import (
 	crservice "github.com/infisical/api/internal/domain/certificates/certrequest/service"
 	crstore "github.com/infisical/api/internal/domain/certificates/certrequest/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -58,6 +60,7 @@ func init() {
 				Crypto:       crypto,
 				CaChains:     certCaChains{db: db, crypto: crypto},
 				ActorNames:   certActorNames{db},
+				Limits:       certLimits{w},
 				DeletedSyncs: certDeletedSyncs{db: db, queue: w.Infra.Queue, audit: w.Services.Platform.AuditLog, logger: w.Logger},
 			})
 			Provide(w, "certificates/certificate", svc)
@@ -88,7 +91,12 @@ func init() {
 
 type certPermission struct{ permission *permission.Service }
 
-type certAbility struct{ rules *casl.Ability }
+type certAbility struct {
+	rules *casl.Ability
+	admin bool
+}
+
+func (a certAbility) IsAdmin() bool { return a.admin }
 
 func certFields(s certservice.PermissionSubject) map[string]any {
 	fields := map[string]any{"commonName": s.CommonName, "serialNumber": s.SerialNumber}
@@ -147,7 +155,7 @@ func (p certPermission) Certificates(ctx context.Context, actor *auth.Identity, 
 	if err != nil {
 		return nil, err
 	}
-	return certAbility{result.Permission.Rules}, nil
+	return certAbility{rules: result.Permission.Rules, admin: result.HasRole(project.RoleAdmin)}, nil
 }
 
 // TODO(port): pki-applications — Application permissions are not resolved yet, so a certificate in an
@@ -168,6 +176,35 @@ func (a certApplications) Name(ctx context.Context, applicationID uuid.UUID) (*s
 		return nil, errutil.DatabaseErr("Failed to load the application").WithErrf("certApplications.Name(%s): %w", applicationID, err)
 	}
 	return &name, nil
+}
+
+func (a certApplications) Find(ctx context.Context, applicationID uuid.UUID) (*certservice.Application, error) {
+	app := certservice.Application{ID: applicationID}
+	err := a.db.Primary().QueryRow(ctx, `SELECT name, "projectId" FROM pki_applications WHERE id = @id`,
+		pgx.NamedArgs{"id": applicationID}).Scan(&app.Name, &app.ProjectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to load the application").WithErrf("certApplications.Find(%s): %w", applicationID, err)
+	}
+	return &app, nil
+}
+
+type certLimits struct{ w *Wiring }
+
+func (l certLimits) AssertCertificatesPerApplication(ctx context.Context, orgID uuid.UUID, count func(ctx context.Context) (int, error)) error {
+	limits := Resolve[*licenseservice.Service](l.w, licenseServiceName).GetResourceLimits(ctx, orgID.String())
+	if limits.Max(licensemodels.ResourcePkiCertificatesPerApplication) == nil {
+		return nil
+	}
+	used, err := count(ctx)
+	if err != nil {
+		return err
+	}
+	return limits.AssertWithin(licensemodels.ResourcePkiCertificatesPerApplication, used, 1, func(limitMax int) string {
+		return fmt.Sprintf("This application already holds the maximum of %d active certificates. Revoke or delete certificates it no longer needs before issuing another.", limitMax)
+	})
 }
 
 type certProjects struct{ db pg.DB }

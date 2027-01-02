@@ -28,6 +28,15 @@ func TestPostgresStore_Contract(t *testing.T) {
 			if _, err := db.Primary().Exec(t.Context(), `UPDATE certificates SET "deletedAt" = $2 WHERE id = $1`, id, at); err != nil {
 				t.Fatalf("mark deleted: %v", err)
 			}
+		}, NewApplication: func(t *testing.T) uuid.UUID {
+			t.Helper()
+			var id uuid.UUID
+			err := db.Primary().QueryRow(t.Context(), `INSERT INTO pki_applications ("projectId", name) VALUES ($1, $2) RETURNING id`,
+				project, "app-"+uuid.NewString()[:8]).Scan(&id)
+			if err != nil {
+				t.Fatalf("create application: %v", err)
+			}
+			return id
 		}}
 	})
 }

@@ -17,6 +17,8 @@ type Fixture struct {
 	ProjectID   string
 	OrgID       uuid.UUID
 	MarkDeleted func(t *testing.T, id uuid.UUID, at time.Time)
+	// NewApplication creates a PKI Application in the project.
+	NewApplication func(t *testing.T) uuid.UUID
 }
 
 func NewCertificate(t *testing.T, projectID, serialNumber string) *models.Certificate {
@@ -237,6 +239,27 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		meta, err := s.ListMetadata(ctx, cert.ID())
 		if err != nil || len(meta) != 1 || meta[0].Key != "c" || meta[0].Value != "3" {
 			t.Fatalf("ListMetadata = %v, %v", meta, err)
+		}
+	})
+	t.Run("assigning an application and counting its live certificates", func(t *testing.T) {
+		fx := newFixture(t)
+		if fx.NewApplication == nil {
+			t.Skip("fixture has no applications")
+		}
+		appID := fx.NewApplication(t)
+		cert, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, uuid.NewString()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.CountLiveInApplication(ctx, fx.ProjectID, appID); err != nil || n != 0 {
+			t.Fatalf("CountLiveInApplication before = %d, %v", n, err)
+		}
+		assigned, err := s.AssignApplication(ctx, cert.ID(), appID)
+		if err != nil || assigned == nil || assigned.ApplicationID() == nil || *assigned.ApplicationID() != appID {
+			t.Fatalf("AssignApplication = %v, %v", assigned, err)
+		}
+		if n, err := s.CountLiveInApplication(ctx, fx.ProjectID, appID); err != nil || n != 1 {
+			t.Fatalf("CountLiveInApplication after = %d, %v", n, err)
 		}
 	})
 }

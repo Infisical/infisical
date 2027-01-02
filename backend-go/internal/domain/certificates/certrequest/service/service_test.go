@@ -38,6 +38,8 @@ func (a fakeAbility) AssertAny(action certservice.Action) error {
 
 func (fakeAbility) ReadFilters() sqlfilter.PermissionRules { return sqlfilter.PermissionRules{} }
 
+func (fakeAbility) IsAdmin() bool { return false }
+
 type fakePermission struct{ denied map[certservice.Action]bool }
 
 func (p *fakePermission) Certificates(context.Context, *auth.Identity, string) (certservice.CertificateAbility, error) {
@@ -48,6 +50,10 @@ type fakeApplications struct{ allow bool }
 
 func (a *fakeApplications) CanActOnCertificate(context.Context, *auth.Identity, string, uuid.UUID, certservice.Action) (bool, error) {
 	return a.allow, nil
+}
+
+func (*fakeApplications) Find(context.Context, uuid.UUID) (*certservice.Application, error) {
+	return nil, nil
 }
 
 func (*fakeApplications) Name(context.Context, uuid.UUID) (*string, error) {

@@ -15,6 +15,6 @@ func TestFakeStore_Contract(t *testing.T) {
 		s.AddProject(projectID, orgID)
 		return Fixture{ProjectID: projectID, OrgID: orgID, MarkDeleted: func(_ *testing.T, id uuid.UUID, at time.Time) {
 			s.MarkDeleted(id, at)
-		}}
+		}, NewApplication: func(*testing.T) uuid.UUID { return uuid.New() }}
 	})
 }

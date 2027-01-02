@@ -32,7 +32,6 @@ var (
 		{http.MethodPost, "/{id}/renew", "renewCertificate", route.WriteLimit, jwtAndIdentity},
 		{http.MethodPost, "/import-certificate", "importCertificate", route.WriteLimit, allModes},
 		{http.MethodPost, "/{id}/revoke", "revokeCertificate", route.WriteLimit, allModes},
-		{http.MethodPost, "/{id}/application", "assignCertificateToApplication", route.WriteLimit, jwtAndIdentity},
 	}
 	pendingDeprecatedV1Routes = []pendingRoute{
 		{http.MethodPost, "/issue-certificate", "", route.WriteLimit, allModes},

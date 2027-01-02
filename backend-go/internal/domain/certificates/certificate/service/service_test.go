@@ -39,6 +39,8 @@ func (a fakeAbility) AssertAny(action Action) error { return a.Assert(action, Pe
 
 func (fakeAbility) ReadFilters() sqlfilter.PermissionRules { return sqlfilter.PermissionRules{} }
 
+func (a fakeAbility) IsAdmin() bool { return !a.denied["admin"] }
+
 type fakePermission struct {
 	denied   map[Action]bool
 	noAccess bool
@@ -51,10 +53,20 @@ func (p *fakePermission) Certificates(context.Context, *auth.Identity, string) (
 	return fakeAbility{p.denied}, nil
 }
 
-type fakeApplications struct{ allow bool }
+type fakeApplications struct {
+	allow bool
+	apps  map[uuid.UUID]Application
+}
 
 func (a fakeApplications) CanActOnCertificate(context.Context, *auth.Identity, string, uuid.UUID, Action) (bool, error) {
 	return a.allow, nil
+}
+
+func (a fakeApplications) Find(_ context.Context, id uuid.UUID) (*Application, error) {
+	if app, ok := a.apps[id]; ok {
+		return &app, nil
+	}
+	return nil, nil
 }
 
 func (fakeApplications) Name(context.Context, uuid.UUID) (*string, error) {
@@ -90,6 +102,24 @@ type harness struct {
 	actor      *auth.Identity
 	projectID  string
 	syncs      *fakeSyncs
+	limits     *fakeLimits
+}
+
+// fakeLimits caps every Application at max live certificates; nil is uncapped.
+type fakeLimits struct{ max *int }
+
+func (l *fakeLimits) AssertCertificatesPerApplication(ctx context.Context, _ uuid.UUID, count func(context.Context) (int, error)) error {
+	if l.max == nil {
+		return nil
+	}
+	used, err := count(ctx)
+	if err != nil {
+		return err
+	}
+	if used+1 > *l.max {
+		return errutil.BadRequest("This application already holds the maximum of %d active certificates.", *l.max).WithName("ResourceLimitExceeded")
+	}
+	return nil
 }
 
 type fakeSyncs struct {
@@ -109,16 +139,17 @@ func (f *fakeSyncs) ReconcileFilters(_ context.Context, certID, _ uuid.UUID) err
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{store: certificatetest.NewFakeStore(), permission: &fakePermission{denied: map[Action]bool{}},
-		apps: &fakeApplications{}, projectID: uuid.NewString()}
+		apps: &fakeApplications{apps: map[uuid.UUID]Application{}}, projectID: uuid.NewString()}
 	h.actor = &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()}
 	h.store.AddProject(h.projectID, h.actor.OrgID)
 	h.syncs = &fakeSyncs{}
+	h.limits = &fakeLimits{}
 	h.svc = New(t.Context(), slog.New(slog.DiscardHandler), &Deps{
 		Store: h.store, Permission: h.permission, Applications: h.apps,
 		Projects: fakeProjects{map[string]uuid.UUID{h.projectID: h.actor.OrgID}},
 		Crypto:   plainCrypto{}, CaChains: noChains{}, ActorNames: noNames{},
 		Tx:    pgtx.NewInMemoryRunner(Stores{Certificates: h.store}, h.store.Snapshot),
-		Syncs: h.syncs, DeletedSyncs: h.syncs,
+		Syncs: h.syncs, DeletedSyncs: h.syncs, Limits: h.limits,
 	})
 	return h
 }
