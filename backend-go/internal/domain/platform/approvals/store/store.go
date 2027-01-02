@@ -153,4 +153,5 @@ type Stores struct {
 	Grants            GrantStore
 	DelegatedPolicies DelegatedPolicyStore
 	DelegatedRequests DelegatedRequestStore
+	AutoApproval      AutoApprovalStore
 }

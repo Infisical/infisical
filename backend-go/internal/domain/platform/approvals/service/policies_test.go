@@ -29,6 +29,10 @@ func (p *fakeProject) HasProjectRole(_ context.Context, actor *auth.Identity, _,
 	return p.admins[actor.ActorID.String()], nil
 }
 
+func (p *fakeProject) ListProjectGroupIDs(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (p *fakeProject) ListProjectUserIDs(context.Context, string, string) ([]string, error) {
 	return p.members, nil
 }
@@ -48,24 +52,11 @@ func (p *fakeProject) AssertOrgMember(_ context.Context, actor *auth.Identity, o
 	return nil
 }
 
-type fakeAutoApproval map[string]bool
-
-func (f fakeAutoApproval) PoliciesWithConfig(_ context.Context, policyIDs []string) (map[string]bool, error) {
-	out := map[string]bool{}
-	for _, id := range policyIDs {
-		if f[id] {
-			out[id] = true
-		}
-	}
-	return out, nil
-}
-
 type harness struct {
 	svc       *service.Service
 	stores    store.Stores
 	tx        pgtx.Runner[store.Stores]
 	project   *fakeProject
-	auto      fakeAutoApproval
 	admin     *auth.Identity
 	outsider  *auth.Identity
 	projectID string
@@ -82,13 +73,12 @@ func newHarness(t *testing.T) *harness {
 		outsider:  &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()},
 		projectID: uuid.NewString(),
 		approver:  uuid.NewString(),
-		auto:      fakeAutoApproval{},
 	}
 	h.project = &fakeProject{admins: map[string]bool{h.admin.ActorID.String(): true}, members: []string{h.approver}}
 	h.tx = pgtx.NewInMemoryRunner(h.stores, fake.Snapshot)
 	h.svc = service.New(t.Context(), slog.Default(), &service.Deps{
 		Tx:     h.tx,
-		Stores: h.stores, ProjectRoles: h.project, ProjectMembers: h.project, AutoApproval: h.auto,
+		Stores: h.stores, ProjectRoles: h.project, ProjectMembers: h.project,
 		ProjectAccess: h.project, OrgAccess: h.project,
 	})
 	h.svc.RegisterType(&service.Type{
@@ -178,14 +168,10 @@ func TestCreatePolicy(t *testing.T) {
 		requireError(t, err, 400, "Unsupported scope: pam-folder")
 	})
 
-	t.Run("an unregistered type and auto-approval rules answer 501", func(t *testing.T) {
+	t.Run("an unregistered type answers 501", func(t *testing.T) {
 		h := newHarness(t)
 		_, err := h.svc.CreatePolicy(t.Context(), h.admin, "pam-access", h.input())
 		requireError(t, err, 501, "Approval policies of type pam-access are not available yet")
-		in := h.input()
-		in.ConfiguresAutoApproval = true
-		_, err = h.svc.CreatePolicy(t.Context(), h.admin, fakeType, in)
-		requireError(t, err, 501, "Auto-approval rules are not available yet")
 		require.Zero(t, h.policyCount(t))
 	})
 }
@@ -241,9 +227,6 @@ func TestGetAndListPolicies(t *testing.T) {
 	_, err = h.svc.GetPolicy(t.Context(), h.admin, "cert-deletion", created.ID())
 	requireError(t, err, 400, "Policy type mismatch: expected cert-deletion, got cert-request")
 
-	h.auto[created.ID()] = true
-	_, err = h.svc.GetPolicy(t.Context(), h.admin, fakeType, created.ID())
-	requireError(t, err, 501, "Approval policies with auto-approval rules are not available yet")
 }
 
 func TestUpdatePolicy(t *testing.T) {

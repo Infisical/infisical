@@ -84,6 +84,7 @@ func registerApprovalTypes(w *Wiring, svc *service.Service, policies store.Polic
 			t.GrantHasStarted = service.SigningGrantHasStarted
 			a.setEligibility(&t, "pki-signer", func(slug string) bool { return slug == "admin" || slug == "operator" })
 		case models.PolicyTypePamAccess:
+			t.AutoApproval = models.AutoApprovalFeatures{Enabled: true, DevicePosture: true}
 			t.Scopes = []service.Scope{folder}
 			t.OnePerScope, t.SupportsBreakGlass, t.RequireCurrentPolicy = true, true, true
 			t.NoMatchMessage = "No approval configuration found for this folder"

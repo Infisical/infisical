@@ -59,6 +59,8 @@ type Type struct {
 	// OnePerScope refuses a second policy for a scope that already has one.
 	OnePerScope   bool
 	RequiredScope *models.PolicyScope
+	// AutoApproval is what the type lets auto-approval rules check.
+	AutoApproval models.AutoApprovalFeatures
 	// SupportsBreakGlass allows soft enforcement and bypassers.
 	SupportsBreakGlass bool
 

@@ -22,6 +22,7 @@ type Fake struct {
 	// delegatedPolicies is keyed by approval policy id, delegatedRequests by delegated request id.
 	delegatedPolicies map[string]models.DelegatedPolicyRecord
 	delegatedRequests map[string]models.DelegatedRequestRecord
+	autoApproval      map[string]*models.AutoApprovalConfig
 	// Now stamps createdAt/updatedAt the way the database would.
 	Now func() time.Time
 }
@@ -34,6 +35,7 @@ func NewFake() *Fake {
 
 		delegatedPolicies: map[string]models.DelegatedPolicyRecord{},
 		delegatedRequests: map[string]models.DelegatedRequestRecord{},
+		autoApproval:      map[string]*models.AutoApprovalConfig{},
 		Now:               time.Now,
 	}
 }
@@ -43,6 +45,7 @@ func (f *Fake) Stores() store.Stores {
 	return store.Stores{
 		Policies: fakePolicies{f}, Requests: fakeRequests{f}, Grants: fakeGrants{f},
 		DelegatedPolicies: fakeDelegatedPolicies{f}, DelegatedRequests: fakeDelegatedRequests{f},
+		AutoApproval: fakeAutoApproval{f},
 	}
 }
 
@@ -52,11 +55,13 @@ func (f *Fake) Snapshot() (restore func()) {
 	defer f.mu.Unlock()
 	policies, requests, grants := copyMap(f.policies), copyMap(f.requests), copyMap(f.grants)
 	delegatedPolicies, delegatedRequests := copyMap(f.delegatedPolicies), copyMap(f.delegatedRequests)
+	autoApproval := copyMap(f.autoApproval)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.policies, f.requests, f.grants = policies, requests, grants
 		f.delegatedPolicies, f.delegatedRequests = delegatedPolicies, delegatedRequests
+		f.autoApproval = autoApproval
 	}
 }
 

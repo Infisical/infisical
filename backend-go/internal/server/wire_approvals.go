@@ -43,6 +43,7 @@ func init() {
 
 					DelegatedPolicies: approvalsstore.NewDelegatedPolicyStore(conn),
 					DelegatedRequests: approvalsstore.NewDelegatedRequestStore(conn),
+					AutoApproval:      approvalsstore.NewAutoApprovalStore(conn),
 				}
 			}
 			svc := approvalsservice.New(ctx, w.Logger, &approvalsservice.Deps{
@@ -50,7 +51,6 @@ func init() {
 				Stores:         newStores(conn),
 				ProjectRoles:   approvalProjectRoles{w.Services.Platform.Permission},
 				ProjectMembers: approvalProjectMembers{w.Infra.DB},
-				AutoApproval:   approvalAutoApprovalConfigs{w.Infra.DB},
 				ProjectCiphers: approvalProjectCiphers{w},
 				Outbox:         approvalOutbox{w},
 				ProjectAccess:  approvalProjectRoles{w.Services.Platform.Permission},
@@ -203,31 +203,19 @@ func (m approvalProjectMembers) ListProjectUserIDs(ctx context.Context, orgID, p
 	return ids, nil
 }
 
-// TODO(port): approvals auto-approval. Only reports which policies store rules, so they are refused rather
-// than presented without them.
-type approvalAutoApprovalConfigs struct{ db pg.DB }
-
-func (a approvalAutoApprovalConfigs) PoliciesWithConfig(ctx context.Context, policyIDs []string) (map[string]bool, error) {
-	configured := map[string]bool{}
-	if len(policyIDs) == 0 {
-		return configured, nil
-	}
-	rows, err := a.db.Replica().Query(ctx, `
-		SELECT "policyId"::text FROM approval_policy_auto_approval_rules WHERE "policyId" = ANY(@ids::uuid[])
-		UNION
-		SELECT "policyId"::text FROM approval_policy_auto_approval_inputs WHERE "policyId" = ANY(@ids::uuid[])`,
-		pgx.NamedArgs{"ids": policyIDs})
+func (m approvalProjectMembers) ListProjectGroupIDs(ctx context.Context, orgID, projectID string) ([]string, error) {
+	rows, err := m.db.Replica().Query(ctx, `
+		SELECT DISTINCT "actorGroupId"::text FROM memberships
+		WHERE scope = 'project' AND "scopeOrgId" = @orgId::uuid AND "scopeProjectId" = @projectId AND "actorGroupId" IS NOT NULL`,
+		pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
 	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to load auto-approval rules").WithErrf("approvalAutoApprovalConfigs: %w", err)
+		return nil, errutil.DatabaseErr("Failed to list project members").WithErrf("approvalProjectMembers.groups(project=%s): %w", projectID, err)
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to load auto-approval rules").WithErrf("approvalAutoApprovalConfigs: %w", err)
+		return nil, errutil.DatabaseErr("Failed to list project members").WithErrf("approvalProjectMembers.groups(project=%s): %w", projectID, err)
 	}
-	for _, id := range ids {
-		configured[id] = true
-	}
-	return configured, nil
+	return ids, nil
 }
 
 type approvalAudit struct {

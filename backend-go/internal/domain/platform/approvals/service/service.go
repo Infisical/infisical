@@ -20,14 +20,10 @@ type ProjectRoles interface {
 	HasProjectRole(ctx context.Context, actor *auth.Identity, projectID, role string) (bool, error)
 }
 
-// ProjectMembers lists the users who are members of a project.
+// ProjectMembers lists the users and groups that are members of a project.
 type ProjectMembers interface {
 	ListProjectUserIDs(ctx context.Context, orgID, projectID string) ([]string, error)
-}
-
-// AutoApprovalConfigs reports which policies store auto-approval inputs or rules.
-type AutoApprovalConfigs interface {
-	PoliciesWithConfig(ctx context.Context, policyIDs []string) (map[string]bool, error)
+	ListProjectGroupIDs(ctx context.Context, orgID, projectID string) ([]string, error)
 }
 
 type ProjectAccess interface {
@@ -75,7 +71,6 @@ type Deps struct {
 	ProjectAccess  ProjectAccess
 	OrgAccess      OrgAccess
 	UserGroups     UserGroups
-	AutoApproval   AutoApprovalConfigs
 	ProjectCiphers ProjectCiphers
 	Outbox         Outbox
 	Now            func() time.Time

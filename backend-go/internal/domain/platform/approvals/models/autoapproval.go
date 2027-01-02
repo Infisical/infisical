@@ -55,7 +55,9 @@ type AutoApprovalConfig struct {
 func (c *AutoApprovalConfig) HasRules() bool { return c != nil && len(c.Rules) > 0 }
 
 // IsEmpty reports whether the config stores nothing.
-func (c *AutoApprovalConfig) IsEmpty() bool { return c == nil || (len(c.Inputs) == 0 && len(c.Rules) == 0) }
+func (c *AutoApprovalConfig) IsEmpty() bool {
+	return c == nil || (len(c.Inputs) == 0 && len(c.Rules) == 0)
+}
 
 // AutoApprovalFeatures is what a policy type lets its rules use.
 type AutoApprovalFeatures struct {

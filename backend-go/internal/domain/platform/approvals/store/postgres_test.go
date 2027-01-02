@@ -29,6 +29,7 @@ func TestPostgresStores_Contract(t *testing.T) {
 	stores := store.Stores{
 		Policies: store.NewPolicyStore(conn), Requests: store.NewRequestStore(conn), Grants: store.NewGrantStore(conn),
 		DelegatedPolicies: store.NewDelegatedPolicyStore(conn), DelegatedRequests: store.NewDelegatedRequestStore(conn),
+		AutoApproval: store.NewAutoApprovalStore(conn),
 	}
 	approvalstest.RunStoreContract(t, &stores, func(t *testing.T) approvalstest.Fixture {
 		projectID := pgtest.NewProject(t, db)

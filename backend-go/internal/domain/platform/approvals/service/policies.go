@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"github.com/infisical/api/internal/domain/platform/approvals/models"
@@ -26,8 +27,8 @@ type CreatePolicyInput struct {
 	BypassForMachineIdentities bool
 	EnforcementLevel           models.EnforcementLevel
 	Bypassers                  []models.Approver
-	// ConfiguresAutoApproval is set when the caller sent auto-approval inputs or rules.
-	ConfiguresAutoApproval bool
+	// AutoApproval is nil when the caller sent none.
+	AutoApproval *models.AutoApprovalConfig
 }
 
 // UpdatePolicyInput changes the fields that are set.
@@ -41,7 +42,8 @@ type UpdatePolicyInput struct {
 	BypassForMachineIdentities *bool
 	EnforcementLevel           *models.EnforcementLevel
 	Bypassers                  *[]models.Approver
-	ConfiguresAutoApproval     bool
+	// AutoApproval replaces the stored inputs and rules when set.
+	AutoApproval *models.AutoApprovalConfig
 }
 
 func (s *Service) resolveScope(ctx context.Context, t *Type, scope models.PolicyScope, scopeID, orgID string) (ScopeTarget, error) {
@@ -85,31 +87,70 @@ func assertBypassSupported(t *Type, enforcement *models.EnforcementLevel, bypass
 	return nil
 }
 
-// assertAutoApprovalUntouched refuses a write that configures auto-approval: the rule engine is not ported,
-// so saving rules here would drop them silently.
-func assertAutoApprovalUntouched(configures bool) error {
-	if configures {
-		return errutil.NotImplemented("Auto-approval rules are not available yet")
+// validateAutoApproval returns the auto-approval config to store, or nil when the caller sent none.
+func (s *Service) validateAutoApproval(ctx context.Context, t *Type, orgID, projectID string, in *models.AutoApprovalConfig) (*models.AutoApprovalConfig, error) {
+	config, err := models.NewAutoApprovalConfig(t.Name, t.AutoApproval, in)
+	if err != nil || config == nil {
+		return config, err
 	}
-	return nil
+	users, groups := config.RequesterCheckMembers()
+	if len(users) > 0 {
+		members, err := s.deps.ProjectMembers.ListProjectUserIDs(ctx, orgID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if id, rule, missing := firstMissing(users, members); missing {
+			return nil, errutil.BadRequest("Rule '%s' checks for user '%s', who isn't a member of the policy's project", rule, id)
+		}
+	}
+	if len(groups) > 0 {
+		members, err := s.deps.ProjectMembers.ListProjectGroupIDs(ctx, orgID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if id, rule, missing := firstMissing(groups, members); missing {
+			return nil, errutil.BadRequest("Rule '%s' checks for group '%s', which isn't a member of the policy's project", rule, id)
+		}
+	}
+	return config, nil
 }
 
-// assertNoStoredAutoApproval refuses to present a policy whose stored auto-approval rules this service cannot
-// read yet, instead of answering as if it had none.
-func (s *Service) assertNoStoredAutoApproval(ctx context.Context, policies ...*models.Policy) error {
-	if s.deps.AutoApproval == nil {
-		return errutil.NotImplemented("Approval auto-approval configuration is not available yet")
+func firstMissing(ruleByID map[string]string, members []string) (id, rule string, missing bool) {
+	present := make(map[string]bool, len(members))
+	for _, m := range members {
+		present[m] = true
 	}
+	ids := make([]string, 0, len(ruleByID))
+	for id := range ruleByID {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if !present[id] {
+			return id, ruleByID[id], true
+		}
+	}
+	return "", "", false
+}
+
+// AutoApprovalConfigs returns the stored auto-approval config of each policy that has one.
+func (s *Service) AutoApprovalConfigs(ctx context.Context, policies ...*models.Policy) (map[string]*models.AutoApprovalConfig, error) {
 	ids := make([]string, len(policies))
 	for i, policy := range policies {
 		ids[i] = policy.ID()
 	}
-	configured, err := s.deps.AutoApproval.PoliciesWithConfig(ctx, ids)
+	return s.deps.Stores.AutoApproval.FindByPolicyIDs(ctx, ids)
+}
+
+// assertNoAutoApprovalRules refuses a request on a policy with auto-approval inputs or rules: the rule engine
+// that evaluates them is not ported, and creating the request without it would skip them silently.
+func (s *Service) assertNoAutoApprovalRules(ctx context.Context, policy *models.Policy) error {
+	configs, err := s.AutoApprovalConfigs(ctx, policy)
 	if err != nil {
 		return err
 	}
-	if len(configured) > 0 {
-		return errutil.NotImplemented("Approval policies with auto-approval rules are not available yet")
+	if !configs[policy.ID()].IsEmpty() {
+		return errutil.NotImplemented("Requests on approval policies with auto-approval rules are not available yet")
 	}
 	return nil
 }
@@ -154,7 +195,7 @@ func (s *Service) CheckPolicyMatch(ctx context.Context, actor *auth.Identity, po
 	if err != nil {
 		return PolicyMatch{}, err
 	}
-	if err := s.assertNoStoredAutoApproval(ctx, policy); err != nil {
+	if err := s.assertNoAutoApprovalRules(ctx, policy); err != nil {
 		return PolicyMatch{}, err
 	}
 	var constraints struct {
@@ -325,10 +366,22 @@ func (s *Service) CreatePolicy(ctx context.Context, actor *auth.Identity, policy
 	if err := s.assertCanBeNamed(ctx, t, target, allApprovers(in.Steps), in.Bypassers); err != nil {
 		return nil, err
 	}
-	if err := assertAutoApprovalUntouched(in.ConfiguresAutoApproval); err != nil {
+	autoApproval, err := s.validateAutoApproval(ctx, t, target.OrgID, target.ProjectID, in.AutoApproval)
+	if err != nil {
 		return nil, err
 	}
-	return s.deps.Stores.Policies.Create(ctx, policy)
+	var created *models.Policy
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
+		var err error
+		if created, err = st.Policies.Create(ctx, policy); err != nil || autoApproval == nil {
+			return err
+		}
+		return st.AutoApproval.Replace(ctx, created.ID(), autoApproval)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
 }
 
 // ListPolicies returns a scope's policies of one type and the project they belong to.
@@ -348,9 +401,6 @@ func (s *Service) ListPolicies(ctx context.Context, actor *auth.Identity, policy
 		Type: policyType, ProjectID: target.ProjectID, Scope: store.ScopeFilter{Type: target.ScopeType, ID: target.ScopeID},
 	})
 	if err != nil {
-		return nil, "", err
-	}
-	if err := s.assertNoStoredAutoApproval(ctx, policies...); err != nil {
 		return nil, "", err
 	}
 	return policies, target.ProjectID, nil
@@ -386,9 +436,6 @@ func (s *Service) GetPolicy(ctx context.Context, actor *auth.Identity, policyTyp
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertNoStoredAutoApproval(ctx, policy); err != nil {
-		return nil, err
-	}
 	return policy, nil
 }
 
@@ -416,10 +463,8 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor *auth.Identity, policy
 	if err := s.assertCanBeNamed(ctx, t, target, approvers, bypassers); err != nil {
 		return nil, err
 	}
-	if err := assertAutoApprovalUntouched(in.ConfiguresAutoApproval); err != nil {
-		return nil, err
-	}
-	if err := s.assertNoStoredAutoApproval(ctx, policy); err != nil {
+	autoApproval, err := s.validateAutoApproval(ctx, t, policy.OrganizationID(), policy.ProjectID(), in.AutoApproval)
+	if err != nil {
 		return nil, err
 	}
 	if t.ValidatePolicyInput != nil && (in.Conditions != nil || in.Constraints != nil) {
@@ -450,8 +495,10 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor *auth.Identity, policy
 		}); err != nil {
 			return err
 		}
-		updated, err = st.Policies.Save(ctx, locked)
-		return err
+		if updated, err = st.Policies.Save(ctx, locked); err != nil || autoApproval == nil {
+			return err
+		}
+		return st.AutoApproval.Replace(ctx, updated.ID(), autoApproval)
 	})
 	if err != nil {
 		return nil, err

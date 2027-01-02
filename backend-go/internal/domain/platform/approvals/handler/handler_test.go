@@ -29,6 +29,10 @@ type allowProject struct{ reviewer string }
 func (p allowProject) HasProjectRole(context.Context, *auth.Identity, string, string) (bool, error) {
 	return true, nil
 }
+func (p allowProject) ListProjectGroupIDs(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (p allowProject) ListProjectUserIDs(context.Context, string, string) ([]string, error) {
 	return []string{p.reviewer}, nil
 }
@@ -37,9 +41,6 @@ func (p allowProject) CanProject(context.Context, *auth.Identity, string, string
 	return true, nil
 }
 func (p allowProject) AssertOrgMember(context.Context, *auth.Identity, string) error { return nil }
-func (p allowProject) PoliciesWithConfig(context.Context, []string) (map[string]bool, error) {
-	return nil, nil
-}
 
 type auditEvents []AuditEvent
 
@@ -60,7 +61,7 @@ func TestApprovalHTTP(t *testing.T) {
 	stores := fake.Stores()
 	svc := service.New(ctx, slog.Default(), &service.Deps{
 		Tx: pgtx.NewInMemoryRunner(stores, fake.Snapshot), Stores: stores, ProjectRoles: access, ProjectMembers: access,
-		ProjectAccess: access, OrgAccess: access, AutoApproval: access,
+		ProjectAccess: access, OrgAccess: access,
 	})
 	var policyID string
 	svc.RegisterType(&service.Type{

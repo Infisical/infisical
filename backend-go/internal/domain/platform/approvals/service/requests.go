@@ -105,7 +105,7 @@ func (s *Service) CreateRequest(ctx context.Context, actor *auth.Identity, polic
 		}
 	}
 	if !in.SkipAutoApproval || t.AssertCanCreate != nil {
-		if err := s.assertNoStoredAutoApproval(ctx, policy); err != nil {
+		if err := s.assertNoAutoApprovalRules(ctx, policy); err != nil {
 			return nil, err
 		}
 	}

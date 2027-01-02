@@ -93,9 +93,28 @@ type (
 		Name              *string    `json:"name,omitempty"`
 		NotifyApprovers   *bool      `json:"notifyApprovers,omitempty"`
 	}
+	AutoApprovalInput struct {
+		ID           string `json:"id"`
+		ConnectionID string `json:"connectionId"`
+		Subject      string `json:"subject"`
+	}
+	AutoApprovalCondition struct {
+		ID                   string   `json:"id"`
+		ConnectionID         *string  `json:"connectionId"`
+		Subject              string   `json:"subject"`
+		Constraint           string   `json:"constraint"`
+		Values               []string `json:"values"`
+		Prompt               *string  `json:"prompt"`
+		ContextConnectionIDs []string `json:"contextConnectionIds"`
+	}
+	AutoApprovalRule struct {
+		ID         string                  `json:"id"`
+		Name       string                  `json:"name"`
+		Conditions []AutoApprovalCondition `json:"conditions"`
+	}
 	AutoApproval struct {
-		Inputs []json.RawMessage `json:"inputs"`
-		Rules  []json.RawMessage `json:"rules"`
+		Inputs []AutoApprovalInput `json:"inputs"`
+		Rules  []AutoApprovalRule  `json:"rules"`
 	}
 	// Policy is the wire shape of a policy. Steps is []Step, or the steps as sent on create.
 	Policy struct {
@@ -120,8 +139,21 @@ type (
 	}
 
 	autoApprovalBody struct {
-		Inputs []json.RawMessage `json:"inputs"`
-		Rules  []json.RawMessage `json:"rules"`
+		Inputs []struct {
+			ConnectionID string `json:"connectionId" validate:"required,uuid"`
+			Subject      string `json:"subject" validate:"required,max=64"`
+		} `json:"inputs" validate:"max=10,dive"`
+		Rules []struct {
+			Name       string `json:"name" validate:"required,max=128"`
+			Conditions []struct {
+				ConnectionID         *string  `json:"connectionId" validate:"omitempty,uuid"`
+				Subject              string   `json:"subject" validate:"required,max=64"`
+				Constraint           string   `json:"constraint" validate:"required,max=64"`
+				Values               []string `json:"values" validate:"max=50,dive,required,max=255"`
+				Prompt               *string  `json:"prompt" validate:"omitempty,max=4000"`
+				ContextConnectionIDs []string `json:"contextConnectionIds" validate:"max=5,dive,uuid"`
+			} `json:"conditions" validate:"min=1,max=20,dive"`
+		} `json:"rules" validate:"max=20,dive"`
 	}
 	createPolicyReq struct {
 		PolicyType string `path:"policyType"`
@@ -214,7 +246,7 @@ func envelope(key string, value json.RawMessage) json.RawMessage {
 	return out
 }
 
-func toPolicy(policy *models.Policy) Policy {
+func toPolicy(policy *models.Policy, autoApproval *models.AutoApprovalConfig) Policy {
 	rec := policy.Record()
 	steps := make([]Step, len(rec.Steps))
 	for i, step := range rec.Steps {
@@ -230,7 +262,7 @@ func toPolicy(policy *models.Policy) Policy {
 		BypassForMachineIdentities: rec.BypassForMachineIdentities, EnforcementLevel: string(rec.EnforcementLevel),
 		ScopeType: rec.ScopeType, ScopeID: rec.ScopeID, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 		Steps: steps, Bypassers: toApprovers(rec.Bypassers),
-		AutoApproval: AutoApproval{Inputs: []json.RawMessage{}, Rules: []json.RawMessage{}},
+		AutoApproval: toAutoApproval(autoApproval),
 	}
 }
 
@@ -250,8 +282,46 @@ func validateMaxRequestTTL(ttl *string) error {
 	return nil
 }
 
-func (b *autoApprovalBody) configures() bool {
-	return b != nil && (len(b.Inputs) > 0 || len(b.Rules) > 0)
+func (b *autoApprovalBody) toModel() *models.AutoApprovalConfig {
+	if b == nil {
+		return nil
+	}
+	config := &models.AutoApprovalConfig{}
+	for _, input := range b.Inputs {
+		config.Inputs = append(config.Inputs, models.AutoApprovalInput{ConnectionID: input.ConnectionID, Subject: input.Subject})
+	}
+	for _, rule := range b.Rules {
+		built := models.AutoApprovalRule{Name: rule.Name}
+		for _, c := range rule.Conditions {
+			built.Conditions = append(built.Conditions, models.AutoApprovalCondition{
+				ConnectionID: c.ConnectionID, Subject: c.Subject, Constraint: c.Constraint, Values: c.Values,
+				Prompt: c.Prompt, ContextConnectionIDs: c.ContextConnectionIDs,
+			})
+		}
+		config.Rules = append(config.Rules, built)
+	}
+	return config
+}
+
+func toAutoApproval(config *models.AutoApprovalConfig) AutoApproval {
+	out := AutoApproval{Inputs: []AutoApprovalInput{}, Rules: []AutoApprovalRule{}}
+	if config == nil {
+		return out
+	}
+	for _, input := range config.Inputs {
+		out.Inputs = append(out.Inputs, AutoApprovalInput{ID: input.ID, ConnectionID: input.ConnectionID, Subject: input.Subject})
+	}
+	for i := range config.Rules {
+		rule := AutoApprovalRule{ID: config.Rules[i].ID, Name: config.Rules[i].Name, Conditions: []AutoApprovalCondition{}}
+		for _, c := range config.Rules[i].Conditions {
+			rule.Conditions = append(rule.Conditions, AutoApprovalCondition{
+				ID: c.ID, ConnectionID: c.ConnectionID, Subject: c.Subject, Constraint: c.Constraint,
+				Values: c.Values, Prompt: c.Prompt, ContextConnectionIDs: c.ContextConnectionIDs,
+			})
+		}
+		out.Rules = append(out.Rules, rule)
+	}
+	return out
 }
 
 // routesFor returns the endpoints a policy type exposes, or the 404 an unmounted path gets.
@@ -339,7 +409,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 				Scope: models.PolicyScope(body.Scope), ScopeID: body.ScopeID, Name: body.Name, MaxRequestTTL: body.MaxRequestTTL,
 				Conditions: body.Conditions, Constraints: body.Constraints, Steps: fromSteps(body.Steps),
 				BypassForMachineIdentities: body.BypassForMachineIdentities, EnforcementLevel: enforcement,
-				Bypassers: fromApprovers(body.Bypassers), ConfiguresAutoApproval: body.AutoApproval.configures(),
+				Bypassers: fromApprovers(body.Bypassers), AutoApproval: body.AutoApproval.toModel(),
 			})
 			if err != nil {
 				return nil, err
@@ -347,7 +417,11 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditPolicyCreate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, Name: policy.Name()})
 
 			// The created policy answers with the steps and bypassers exactly as they were sent.
-			res := toPolicy(policy)
+			configs, err := h.svc.AutoApprovalConfigs(ctx, policy)
+			if err != nil {
+				return nil, err
+			}
+			res := toPolicy(policy, configs[policy.ID()])
 			res.Steps = body.Steps
 			res.Bypassers = body.Bypassers
 			if res.Bypassers == nil {
@@ -374,9 +448,13 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 				return nil, err
 			}
 			h.audit.Record(ctx, actor, &AuditEvent{Action: AuditPolicyList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(policies)})
+			configs, err := h.svc.AutoApprovalConfigs(ctx, policies...)
+			if err != nil {
+				return nil, err
+			}
 			res := &listPoliciesRes{Policies: make([]Policy, len(policies))}
 			for i, policy := range policies {
-				res.Policies[i] = toPolicy(policy)
+				res.Policies[i] = toPolicy(policy, configs[policy.ID()])
 			}
 			return res, nil
 		},
@@ -401,7 +479,11 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			h.audit.Record(ctx, actor, &AuditEvent{
 				Action: AuditPolicyGet, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
 			})
-			return &policyRes{Policy: toPolicy(policy)}, nil
+			configs, err := h.svc.AutoApprovalConfigs(ctx, policy)
+			if err != nil {
+				return nil, err
+			}
+			return &policyRes{Policy: toPolicy(policy, configs[policy.ID()])}, nil
 		},
 	})
 
@@ -420,7 +502,7 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			body := req.Body
 			in := service.UpdatePolicyInput{
 				Name: body.Name, Conditions: body.Conditions, Constraints: body.Constraints,
-				BypassForMachineIdentities: body.BypassForMachineIdentities, ConfiguresAutoApproval: body.AutoApproval.configures(),
+				BypassForMachineIdentities: body.BypassForMachineIdentities, AutoApproval: body.AutoApproval.toModel(),
 			}
 			switch {
 			case string(body.MaxRequestTTL) == "null":
@@ -454,7 +536,11 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 			h.audit.Record(ctx, actor, &AuditEvent{
 				Action: AuditPolicyUpdate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
 			})
-			return &policyRes{Policy: toPolicy(policy)}, nil
+			configs, err := h.svc.AutoApprovalConfigs(ctx, policy)
+			if err != nil {
+				return nil, err
+			}
+			return &policyRes{Policy: toPolicy(policy, configs[policy.ID()])}, nil
 		},
 	})
 
