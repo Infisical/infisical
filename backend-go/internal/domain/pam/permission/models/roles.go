@@ -42,6 +42,15 @@ var Actions = []Action{
 	ActionManageMembers, ActionViewAuditLogs,
 }
 
+// ActionNames are the actions as strings, for an enum validation issue.
+func ActionNames() []string {
+	out := make([]string, len(Actions))
+	for i, a := range Actions {
+		out[i] = string(a)
+	}
+	return out
+}
+
 func ParseAction(s string) (Action, bool) {
 	for _, a := range Actions {
 		if string(a) == s {
