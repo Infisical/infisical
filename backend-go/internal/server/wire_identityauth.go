@@ -31,6 +31,7 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -257,10 +258,7 @@ func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identi
 }
 
 // identityAuthPermissions checks the Identity subject at the organization, or at the project for
-// a project identity.
-// TODO(port): permission-engine - the legacy privilege boundary (assertBounds against the
-// identity's own grants) needs the engine's grant comparison; AssertManage refuses on
-// organizations still on the legacy privilege system until it is available.
+// a project identity, and on the legacy privilege system that the actor out-ranks the identity.
 type identityAuthPermissions struct {
 	permission *permission.Service
 	db         pg.DB
@@ -269,6 +267,12 @@ type identityAuthPermissions struct {
 const orgIdentitySubject = "identity"
 
 func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.Identity, check identityauthservice.AuthAccessCheck) error {
+	_, err := p.assertAction(ctx, actor, check)
+	return err
+}
+
+// assertAction checks the action and returns how to bound the change on the legacy privilege system.
+func (p identityAuthPermissions) assertAction(ctx context.Context, actor *auth.Identity, check identityauthservice.AuthAccessCheck) (legacyBoundary func() error, err error) {
 	action := string(check.Action)
 	if projectID := check.Identity.ProjectID(); projectID != nil {
 		result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
@@ -277,41 +281,66 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 			ActionProjectType: permission.ActionProjectTypeAny,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		subject := project.IdentitySubject{IdentityID: check.Identity.ID()}
 		if !gocasl.Can(result.Permission.Ability, gocasl.DefineAction[project.IdentitySubject](action), subject) {
-			return errutil.PermissionDenied(action, project.SubIdentity, []any{})
+			return nil, errutil.PermissionDenied(action, project.SubIdentity, []any{})
 		}
-		return nil
+		return func() error {
+			identityID, err := uuid.Parse(check.Identity.ID())
+			if err != nil {
+				return errutil.BadRequest("Invalid identity ID")
+			}
+			// TODO(port): access-control - the identity's additional privileges and folder grants are
+			// not part of the held permissions yet.
+			held, err := p.permission.HeldProjectRolePermissions(ctx, auth.ActorTypeIdentity, identityID, actor.OrgID, *projectID)
+			if err != nil {
+				return err
+			}
+			return casl.NewActorPermission(result.Permission.Rules, false).AssertOutranks(casl.BoundsCheck{
+				Actions: []string{action}, Subject: project.SubIdentity,
+				Fields: map[string]any{"identityId": check.Identity.ID()}, Message: check.BoundaryMessage,
+			}, held)
+		}, nil
 	}
 	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, actor.OrgID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !member {
-		return errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", check.OrgID, actor.Actor)
+		return nil, errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", check.OrgID, actor.Actor)
 	}
 	if !canOnOrgIdentity(grants, action) {
-		return errutil.PermissionDenied(action, orgIdentitySubject, []any{})
+		return nil, errutil.PermissionDenied(action, orgIdentitySubject, []any{})
 	}
-	return nil
+	return func() error {
+		for _, grant := range grants {
+			if grant.Role == orgRoleAdmin {
+				return nil
+			}
+		}
+		// TODO(port): permission-engine - comparing a custom org role with the identity's org roles
+		// needs org CASL abilities, which the engine does not build yet.
+		return errutil.NotImplemented("Managing identity auth on an organization that uses the legacy privilege system is not available on this server yet for this role")
+	}, nil
 }
 
 func (p identityAuthPermissions) AssertManage(ctx context.Context, actor *auth.Identity, check identityauthservice.AuthAccessCheck) error {
-	if err := p.AssertAccess(ctx, actor, check); err != nil {
+	legacyBoundary, err := p.assertAction(ctx, actor, check)
+	if err != nil {
 		return err
 	}
 	var usesNewPrivilegeSystem bool
-	err := p.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @orgId`,
-		pgx.NamedArgs{"orgId": check.OrgID}).Scan(&usesNewPrivilegeSystem)
+	err = p.db.Replica().QueryRow(ctx, `SELECT "shouldUseNewPrivilegeSystem" FROM organizations WHERE id = @orgId`,
+		pgx.NamedArgs{"orgId": actor.OrgID}).Scan(&usesNewPrivilegeSystem)
 	if err != nil {
-		return errutil.DatabaseErr("Failed to load organization").WithErrf("identityAuthPermissions.AssertManage(orgId=%s): %w", check.OrgID, err)
+		return errutil.DatabaseErr("Failed to load organization").WithErrf("identityAuthPermissions.AssertManage(orgId=%s): %w", actor.OrgID, err)
 	}
 	if usesNewPrivilegeSystem {
 		return nil
 	}
-	return errutil.NotImplemented("Managing identity auth on an organization that uses the legacy privilege system is not available on this server yet")
+	return legacyBoundary()
 }
 
 // canOnOrgIdentity evaluates the organization Identity subject over everything the actor holds.
