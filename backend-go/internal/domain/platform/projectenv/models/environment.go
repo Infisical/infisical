@@ -1,0 +1,87 @@
+// Package models holds a project's environment: a named slot (dev, staging, prod) that orders a
+// project's secrets. Spec: backend/src/services/project-env.
+//
+// A deleted environment waits out the same grace period as a deleted project. While it waits it
+// keeps its slug, so the slug stays taken until the environment is restored or removed for good.
+package models
+
+import (
+	"regexp"
+	"time"
+
+	"github.com/google/uuid"
+
+	projectmodels "github.com/infisical/api/internal/domain/platform/projects/models"
+	"github.com/infisical/api/internal/platform/errutil"
+)
+
+const softDeleteGrace = projectmodels.SoftDeleteGraceDays * 24 * time.Hour
+
+type Record struct {
+	ID                  uuid.UUID
+	Name                string
+	Slug                string
+	Position            int
+	ProjectID           string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeleteAfter         *time.Time
+	SoftDeletedAt       *time.Time
+	DeletedByUserID     *uuid.UUID
+	DeletedByIdentityID *uuid.UUID
+}
+
+type Environment struct{ rec Record }
+
+// Restore rebuilds an environment from stored data.
+func Restore(rec Record) *Environment { return &Environment{rec: rec} }
+
+func (e *Environment) Record() Record    { return e.rec }
+func (e *Environment) ID() uuid.UUID     { return e.rec.ID }
+func (e *Environment) Slug() string      { return e.rec.Slug }
+func (e *Environment) Name() string      { return e.rec.Name }
+func (e *Environment) Position() int     { return e.rec.Position }
+func (e *Environment) ProjectID() string { return e.rec.ProjectID }
+
+// IsDeleted reports whether the environment is waiting out its deletion grace period.
+func (e *Environment) IsDeleted() bool { return e.rec.DeleteAfter != nil }
+
+// DeleteAfterFrom is when an environment deleted at now is removed for good.
+func DeleteAfterFrom(now time.Time) time.Time { return now.Add(softDeleteGrace) }
+
+// AssertRestorable refuses an environment whose grace period has run out.
+func (e *Environment) AssertRestorable(now time.Time) error {
+	if e.rec.DeleteAfter != nil && !e.rec.DeleteAfter.After(now) {
+		return errutil.BadRequest("Cannot restore environment: its deletion grace period has already elapsed.").WithName("RestoreEnvironment")
+	}
+	return nil
+}
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// ValidateSlug is slugSchema({ max: 64 }) of the TS backend.
+func ValidateSlug(slug string) error {
+	switch {
+	case len(slug) < 1:
+		return errutil.Invalid("Slug field must be at least 1 lowercase character", "slug")
+	case len(slug) > 64:
+		return errutil.Invalid("Slug field must be at most 64 lowercase characters", "slug")
+	case !slugPattern.MatchString(slug):
+		return errutil.Invalid("Slug field can only contain lowercase letters, numbers, and hyphens", "slug")
+	}
+	return nil
+}
+
+// AssertSlugFree refuses a slug another environment of the project holds. holder is nil when
+// nobody does.
+func AssertSlugFree(slug string, holder *Environment, operation string) error {
+	if holder == nil {
+		return nil
+	}
+	if holder.IsDeleted() {
+		return errutil.BadRequest(
+			"Environment slug '%s' is held by a pending-deletion environment. Permanently delete that environment first, then retry.", slug).
+			WithName(operation)
+	}
+	return errutil.BadRequest("Environment with slug already exists").WithName(operation)
+}
