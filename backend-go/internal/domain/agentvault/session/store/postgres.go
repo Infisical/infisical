@@ -57,18 +57,18 @@ func (r sessionRow) record() models.Record {
 
 type listingRow struct {
 	sessionRow
-	UserUsername              *string    `db:"userUsername"`
-	UserEmail                 *string    `db:"userEmail"`
-	UserFirstName             *string    `db:"userFirstName"`
-	UserLastName              *string    `db:"userLastName"`
-	IdentityName              *string    `db:"identityName"`
-	OnBehalfOfLiveUsername    *string    `db:"onBehalfOfLiveUsername"`
-	OnBehalfOfLiveEmail       *string    `db:"onBehalfOfLiveEmail"`
-	OnBehalfOfLiveFirstName   *string    `db:"onBehalfOfLiveFirstName"`
-	OnBehalfOfLiveLastName    *string    `db:"onBehalfOfLiveLastName"`
-	AccessBundleID            *uuid.UUID `db:"accessBundleId"`
-	AccessBundleName          *string    `db:"accessBundleName"`
-	LiveAccessBundleName      *string    `db:"liveAccessBundleName"`
+	UserUsername            *string    `db:"userUsername"`
+	UserEmail               *string    `db:"userEmail"`
+	UserFirstName           *string    `db:"userFirstName"`
+	UserLastName            *string    `db:"userLastName"`
+	IdentityName            *string    `db:"identityName"`
+	OnBehalfOfLiveUsername  *string    `db:"onBehalfOfLiveUsername"`
+	OnBehalfOfLiveEmail     *string    `db:"onBehalfOfLiveEmail"`
+	OnBehalfOfLiveFirstName *string    `db:"onBehalfOfLiveFirstName"`
+	OnBehalfOfLiveLastName  *string    `db:"onBehalfOfLiveLastName"`
+	AccessBundleID          *uuid.UUID `db:"accessBundleId"`
+	AccessBundleName        *string    `db:"accessBundleName"`
+	LiveAccessBundleName    *string    `db:"liveAccessBundleName"`
 }
 
 func (r listingRow) listing() *models.Listing {

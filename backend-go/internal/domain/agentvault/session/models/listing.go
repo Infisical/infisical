@@ -147,3 +147,21 @@ func OnBehalfOfOf(r Record, live LiveUser) *Person {
 	person := PersonOf(live, *r.OnBehalfOfUserName, r.OnBehalfOfUserEmail)
 	return &person
 }
+
+// Refreshed is the listing with the revocation and owner links current holds, for a listing read before a write.
+func (l *Listing) Refreshed(current *Session) *Listing {
+	r := l.Session.r
+	r.RevokedAt = current.r.RevokedAt
+	r.UserID = current.r.UserID
+	r.IdentityID = current.r.IdentityID
+	r.OnBehalfOfUserID = current.r.OnBehalfOfUserID
+	r.OauthTokenSessionID = current.r.OauthTokenSessionID
+	refreshed := *l
+	refreshed.Session = RestoreSession(r)
+	if l.OnBehalfOf != nil {
+		onBehalfOf := *l.OnBehalfOf
+		onBehalfOf.ID = current.r.OnBehalfOfUserID
+		refreshed.OnBehalfOf = &onBehalfOf
+	}
+	return &refreshed
+}

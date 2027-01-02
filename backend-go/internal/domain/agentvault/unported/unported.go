@@ -68,7 +68,6 @@ func RegisterSessions(r *route.Router) {
 	register[sessionReq](r, spec{http.MethodGet, "/{sessionId}", "getAgentVaultSession", route.ReadLimit, readAuth, false})
 	register[route.Empty](r, spec{http.MethodPost, "/", "createAgentVaultSession", route.WriteLimit, userAuth, false})
 	register[sessionReq](r, spec{http.MethodPatch, "/{sessionId}", "updateAgentVaultSession", route.WriteLimit, readAuth, false})
-	register[sessionReq](r, spec{http.MethodPost, "/{sessionId}/revoke", "revokeAgentVaultSession", route.WriteLimit, readAuth, false})
 	register[sessionReq](r, spec{http.MethodGet, "/{sessionId}/logs", "listAgentVaultSessionLogs", route.ReadLimit, readAuth, false})
 	register[sessionReq](r, spec{http.MethodGet, "/{sessionId}/logs/tail", "tailAgentVaultSessionLogs", route.ReadLimit, readAuth, false})
 }
@@ -79,7 +78,6 @@ func RegisterSessionToken(r *route.Router) {
 	register[route.Empty](r, spec{http.MethodGet, "/skills", "listAgentVaultSessionSkills", route.ReadLimit, route.AuthSpec{}, false})
 	register[route.Empty](r, spec{http.MethodGet, "/services", "listAgentVaultSessionServices", route.ReadLimit, route.AuthSpec{}, false})
 	register[route.Empty](r, spec{http.MethodGet, "/proxy-ca-fingerprints", "listAgentVaultSessionProxyCaFingerprints", route.ReadLimit, route.AuthSpec{}, true})
-	register[route.Empty](r, spec{http.MethodPost, "/revoke", "revokeAgentVaultSessionByToken", route.WriteLimit, route.AuthSpec{}, false})
 }
 
 // RegisterProxyAgent is mounted at /api/v1/agent-vault/proxy.

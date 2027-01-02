@@ -35,9 +35,7 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	const id = "4f1c6a52-2b7e-4d8a-9d7a-3c0a8f0e2b11"
 	for _, tc := range []struct{ method, path, operationID string }{
 		{http.MethodGet, "/api/v1/agent-vault/sessions", "listAgentVaultSessions"},
-		{http.MethodPost, "/api/v1/agent-vault/sessions/" + id + "/revoke", "revokeAgentVaultSession"},
 		{http.MethodGet, "/api/v1/agent-vault/sessions/" + id + "/logs/tail", "tailAgentVaultSessionLogs"},
-		{http.MethodPost, "/api/v1/agent-vault/session/revoke", "revokeAgentVaultSessionByToken"},
 		{http.MethodPost, "/api/v1/agent-vault/proxy/heartbeat", "agentVaultProxyHeartbeat"},
 		{http.MethodPost, "/api/v1/agent-vault/proxy/services/" + id + "/credential-refresh", "refreshAgentVaultServiceCredential"},
 		{http.MethodDelete, "/api/v1/agent-vault/mcp-gateways/" + id, "deleteAgentVaultMcpGateway"},

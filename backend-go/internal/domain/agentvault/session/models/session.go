@@ -5,6 +5,7 @@ package models
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -132,4 +133,21 @@ func (s *Session) Client() *McpApp {
 	}
 	app := NewMcpApp(*s.r.OauthClientID, name)
 	return &app
+}
+
+const (
+	bearerPrefix   = "Bearer "
+	tokenMaxLength = 128
+)
+
+// ParseBearerToken reads a session token from an Authorization header, false when the header does not carry one.
+func ParseBearerToken(header string) (string, bool) {
+	if len(header) > len(bearerPrefix)+tokenMaxLength || !strings.HasPrefix(header, bearerPrefix) {
+		return "", false
+	}
+	token := strings.TrimSpace(header[len(bearerPrefix):])
+	if len(token) < len(TokenPrefix)+1 || len(token) > tokenMaxLength || !strings.HasPrefix(token, TokenPrefix) {
+		return "", false
+	}
+	return token, true
 }

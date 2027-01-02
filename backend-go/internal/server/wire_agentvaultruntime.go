@@ -12,8 +12,6 @@ func init() {
 		Name:  "agentvault/runtime-unported",
 		Build: func(context.Context, *Wiring) error { return nil },
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/agent-vault/sessions", unported.RegisterSessions)
-			w.Router.Route("/api/v1/agent-vault/session", unported.RegisterSessionToken)
 			w.Router.Route("/api/v1/agent-vault/proxy", unported.RegisterProxyAgent)
 			w.Router.Route("/api/v1/agent-vault/mcp-gateways", unported.RegisterMcpGateways)
 			w.Router.Route("/api/v1/agent-vault/oauth", unported.RegisterOauth)
