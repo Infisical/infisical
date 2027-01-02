@@ -4,6 +4,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strings"
@@ -39,15 +40,36 @@ type AiConfig struct {
 type (
 	getReq struct{}
 	putReq struct {
-		Body struct {
-			ConnectionID *uuid.UUID `json:"connectionId" doc:"The ID of the organization-level Anthropic App Connection the AI model runs on."`
-			Model        *string    `json:"model" doc:"The ID of the Anthropic model AI features use."`
-		}
+		Body putBody
 	}
 	aiConfigRes struct {
 		AiConfig *AiConfig `json:"aiConfig"`
 	}
 )
+
+type putBody struct {
+	ConnectionID *uuid.UUID `json:"connectionId" doc:"The ID of the organization-level Anthropic App Connection the AI model runs on."`
+	Model        *string    `json:"model" doc:"The ID of the Anthropic model AI features use."`
+	fields       map[string]json.RawMessage
+	invalidUUID  bool
+}
+
+func (b *putBody) UnmarshalJSON(raw []byte) error {
+	var wire struct {
+		ConnectionID *string `json:"connectionId"`
+		Model        *string `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return err
+	}
+	if wire.ConnectionID != nil {
+		id, err := uuid.Parse(*wire.ConnectionID)
+		b.invalidUUID = err != nil || len(*wire.ConnectionID) != 36
+		b.ConnectionID = &id
+	}
+	b.Model = wire.Model
+	return json.Unmarshal(raw, &b.fields)
+}
 
 func toResponse(config *models.OrgAiConfig) *aiConfigRes {
 	if config == nil {
@@ -62,6 +84,24 @@ var modelPattern = regexp.MustCompile(`^[a-zA-Z0-9._:@-]+$`)
 // required when a connection is chosen.
 func updateInput(req *putReq) (service.UpdateInput, error) {
 	var in service.UpdateInput
+	if req.Body.fields == nil {
+		return in, &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_type", Message: "Expected object, received null", Path: []any{}}}}
+	}
+	var missing []errutil.Issue
+	for _, field := range []string{"connectionId", "model"} {
+		if _, ok := req.Body.fields[field]; !ok {
+			missing = append(missing, errutil.Issue{Code: "invalid_type", Message: "Required", Path: []any{field}})
+		}
+	}
+	if len(missing) != 0 {
+		return in, &errutil.ValidationError{Issues: missing}
+	}
+	if req.Body.invalidUUID {
+		return in, &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_string", Message: "Invalid uuid", Path: []any{"connectionId"}}}}
+	}
+	if req.Body.ConnectionID != nil {
+		in.ConnectionID = req.Body.ConnectionID.String()
+	}
 	if req.Body.Model != nil {
 		in.Model = strings.TrimSpace(*req.Body.Model)
 		switch length := len(utf16.Encode([]rune(in.Model))); {
@@ -73,8 +113,7 @@ func updateInput(req *putReq) (service.UpdateInput, error) {
 			return in, errutil.Invalid("Model IDs can only contain letters, numbers and . _ : @ -", "model")
 		}
 	}
-	if req.Body.ConnectionID != nil {
-		in.ConnectionID = req.Body.ConnectionID.String()
+	if in.ConnectionID != "" {
 		if in.Model == "" {
 			return in, errutil.Invalid("Choose a model for the AI connection", "model")
 		}

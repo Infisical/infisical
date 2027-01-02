@@ -132,6 +132,24 @@ func TestParseFeed_SkipsEntriesItCannotRead(t *testing.T) {
 	}
 }
 
+func TestParseFeed_UsesLicenseServerExpiryFormat(t *testing.T) {
+	const raw = `{"entries":[
+		{"id":"compact","type":"user_id","value":"first","expires_at":"2026-12-01T01:30:00+0130"},
+		{"id":"minute","type":"user_id","value":"second","expires_at":"2026-12-01T01:30+01:30"},
+		{"id":"invalid","type":"user_id","value":"third","expires_at":"2026-12-01T1:30:00,5Z"}
+	]}`
+	entries, skipped, err := service.ParseFeed(json.RawMessage(raw))
+	if err != nil || skipped != 1 || len(entries) != 2 {
+		t.Fatalf("entries=%+v skipped=%d err=%v", entries, skipped, err)
+	}
+	want := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, entry := range entries {
+		if entry.ExpiresAt == nil || !entry.ExpiresAt.Equal(want) {
+			t.Fatalf("expiry for %s: got %v, want %v", entry.ID, entry.ExpiresAt, want)
+		}
+	}
+}
+
 type scheduledJob struct {
 	name     string
 	interval time.Duration
@@ -248,5 +266,19 @@ func TestStartBackgroundSync_DoesNothingWhenSelfHosted(t *testing.T) {
 
 	if len(scheduler.jobs) != 0 || svc.FindBlock(orgSubject()) != nil {
 		t.Fatalf("jobs=%d, list loaded on a self-hosted instance", len(scheduler.jobs))
+	}
+}
+
+func TestStartBackgroundSync_StopsBothJobsBeforeTheRetryRuns(t *testing.T) {
+	svc, scheduler := build(t, errUnavailable), &fakeScheduler{}
+	stop, err := svc.StartBackgroundSync(scheduler.start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	for _, name := range []string{"cloud-blocklist-sync", "cloud-blocklist-initial-load"} {
+		if job := scheduler.job(name); job == nil || !isStopped(job) {
+			t.Fatalf("%s was not scheduled and stopped", name)
+		}
 	}
 }
