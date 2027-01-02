@@ -65,7 +65,11 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err := s.deps.Permission.AssertTags(ctx, actor, in.ProjectID, ActionCreate); err != nil {
 		return nil, err
 	}
-	if err := models.ValidateSlug(in.Slug); err != nil {
+	tag, err := models.New(models.NewInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Color: in.Color,
+		CreatedBy: actor.ActorID, CreatedByActorType: string(actor.Actor),
+	})
+	if err != nil {
 		return nil, err
 	}
 	existing, err := s.deps.Store.FindBySlug(ctx, in.ProjectID, in.Slug)
@@ -85,19 +89,11 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		if err != nil {
 			return nil, err
 		}
-		if used+1 > *maxTags {
-			return nil, errutil.BadRequest(
-				"Project already has the maximum of %d tags. Delete tags you no longer use before creating another.", *maxTags).
-				WithName("ResourceLimitExceeded").
-				WithDetails(map[string]any{"limit": "tagsPerProject", "max": *maxTags, "used": used, "adding": 1})
+		if err := models.CheckRoomForOneMore(maxTags, used); err != nil {
+			return nil, err
 		}
 	}
-
-	actorID := actor.ActorID
-	return s.deps.Store.Create(ctx, &models.Tag{
-		ProjectID: in.ProjectID, Slug: in.Slug, Color: &in.Color,
-		CreatedBy: &actorID, CreatedByActorType: string(actor.Actor),
-	})
+	return s.deps.Store.Create(ctx, tag)
 }
 
 type UpdateInput struct {
@@ -112,25 +108,28 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		return nil, err
 	}
 	if in.Slug != nil {
-		if err := models.ValidateSlug(*in.Slug); err != nil {
+		if err := tag.Rename(*in.Slug); err != nil {
 			return nil, err
 		}
-		existing, err := s.deps.Store.FindBySlug(ctx, tag.ProjectID, *in.Slug)
+		existing, err := s.deps.Store.FindBySlug(ctx, tag.ProjectID(), *in.Slug)
 		if err != nil {
 			return nil, err
 		}
-		if existing != nil && existing.ID != tag.ID {
+		if existing != nil && existing.ID() != tag.ID() {
 			return nil, errutil.BadRequest("Tag already exists")
 		}
 	}
-	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID, ActionEdit); err != nil {
+	if in.Color != nil {
+		tag.Recolor(*in.Color)
+	}
+	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID(), ActionEdit); err != nil {
 		return nil, err
 	}
-	updated, err := s.deps.Store.Update(ctx, tag.ID, models.Patch{Slug: in.Slug, Color: in.Color})
+	updated, err := s.deps.Store.Save(ctx, tag)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deps.SecretCache.InvalidateProject(ctx, tag.ProjectID); err != nil {
+	if err := s.deps.SecretCache.InvalidateProject(ctx, tag.ProjectID()); err != nil {
 		return nil, err
 	}
 	return updated, nil
@@ -141,14 +140,14 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, id uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID, ActionDelete); err != nil {
+	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID(), ActionDelete); err != nil {
 		return nil, err
 	}
-	deleted, err := s.deps.Store.Delete(ctx, tag.ID)
+	deleted, err := s.deps.Store.Delete(ctx, tag.ID())
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deps.SecretCache.InvalidateProject(ctx, tag.ProjectID); err != nil {
+	if err := s.deps.SecretCache.InvalidateProject(ctx, tag.ProjectID()); err != nil {
 		return nil, err
 	}
 	return deleted, nil
@@ -159,7 +158,7 @@ func (s *Service) GetByID(ctx context.Context, actor *auth.Identity, id uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID, ActionRead); err != nil {
+	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID(), ActionRead); err != nil {
 		return nil, err
 	}
 	return tag, nil
@@ -173,7 +172,7 @@ func (s *Service) GetBySlug(ctx context.Context, actor *auth.Identity, projectID
 	if tag == nil {
 		return nil, errutil.NotFound("Tag with slug '%s' not found", slug)
 	}
-	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID, ActionRead); err != nil {
+	if err := s.deps.Permission.AssertTags(ctx, actor, tag.ProjectID(), ActionRead); err != nil {
 		return nil, err
 	}
 	return tag, nil
