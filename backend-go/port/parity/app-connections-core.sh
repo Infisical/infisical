@@ -17,6 +17,7 @@ identity_token = os.environ.get("SHADOW_IDENTITY_TOKEN")
 missing = "7e17d6f0-8f31-44ba-8793-a8a20f9fbb77"
 apps = "/api/v1/github-apps"
 connections = "/api/v1/app-connections"
+only_providers = set(os.environ.get("SHADOW_APP_CONNECTION_PROVIDERS", "").split())
 methods = {"get", "post", "put", "patch", "delete", "head", "options"}
 statuses = collections.Counter()
 
@@ -41,12 +42,13 @@ def callback(**query):
     return apps + "/manifest/callback?" + urlencode(query)
 
 # Run explicit callback probes first, before the route sweep consumes any rate-limit buckets.
-request("GET", apps + "/manifest/callback")
-request("GET", callback(code=" ", state=" "))
-request("GET", callback(code="invalid", state="invalid"))
-request("GET", apps + "/")
+if not only_providers:
+    request("GET", apps + "/manifest/callback")
+    request("GET", callback(code=" ", state=" "))
+    request("GET", callback(code="invalid", state="invalid"))
+    request("GET", apps + "/")
 
-if token:
+if token and not only_providers:
     request("GET", apps, auth=token)
     request("POST", apps + "/manifest/initiate", auth=token, body={})
     request("DELETE", apps + "/" + missing, auth=token)
@@ -73,10 +75,10 @@ if token:
         request("POST", f"{connections}/{provider}", auth=token, body={})
         request("GET", f"{connections}/{provider}/{missing}", auth=token)
         request("POST", f"{connections}/{provider}/{missing}/rotate-credentials", auth=token)
-else:
+elif not token:
     print("SHADOW_USER_TOKEN not set: authenticated scenarios skipped.", file=sys.stderr)
 
-if identity_token:
+if identity_token and not only_providers:
     request("GET", apps, auth=identity_token)
     request("POST", apps + "/manifest/initiate", auth=identity_token, body={})
     request("DELETE", apps + "/" + missing, auth=identity_token)
@@ -86,6 +88,10 @@ with open(sys.argv[1]) as doc:
     paths = json.load(doc)["paths"]
 for template, operations in paths.items():
     if not any(template == prefix or template.startswith(prefix + "/") for prefix in (apps, connections)):
+        continue
+    if only_providers and (
+        not template.startswith(connections + "/") or template[len(connections) + 1:].split("/")[0] not in only_providers
+    ):
         continue
     path = re.sub(r"{[^}]+}", missing, template)
     for method in operations:

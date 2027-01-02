@@ -17,10 +17,15 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/bitbucket"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/digitalocean"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/externalinfisical"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/fireworks"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/flyio"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/gitlab"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/onepassword"
 	"github.com/infisical/api/internal/domain/platform/appconnection/providers/rotationazure"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/service"
@@ -123,7 +128,8 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
 	logger := slog.New(slog.DiscardHandler)
 	writer := httpx.NewErrorWriter(logger)
 	providers := &registry.Deps{
-		Env: func(context.Context) (registry.Env, error) { return registry.Env{}, nil },
+		Env:                              func(context.Context) (registry.Env, error) { return registry.Env{}, nil },
+		LocalUniversalAuthClientIDExists: func(context.Context, string) (bool, error) { return false, nil },
 		HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			if upstream == nil {
 				t.Errorf("unexpected upstream request: %s", req.URL.Path)
@@ -144,7 +150,7 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
 			},
 		},
 	})
-	h := New(svc, f, &registry.RouteDeps{Deps: providers, Logger: logger, Connect: svc.Connect})
+	h := New(svc, f, &registry.RouteDeps{Deps: providers, Logger: logger, Connect: svc.Connect, SaveRefreshedCredentials: svc.SaveRefreshedCredentials})
 	mux := chi.NewRouter()
 	r := route.NewRouter(mux, &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {

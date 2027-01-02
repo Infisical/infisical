@@ -115,7 +115,9 @@ type Deps struct {
 	// Env reads the instance's overridable environment.
 	Env func(ctx context.Context) (Env, error)
 	// SiteURL is this instance's public URL.
-	SiteURL string
+	SiteURL                          string
+	Cloud                            bool
+	LocalUniversalAuthClientIDExists func(ctx context.Context, clientID string) (bool, error)
 }
 
 // RouteDeps is what a provider's lookup routes may use.
@@ -124,7 +126,8 @@ type RouteDeps struct {
 	Logger *slog.Logger
 	// Connect returns the connection decrypted after checking the actor may connect with it and
 	// that it is for one of the providers.
-	Connect func(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, providers ...models.Provider) (*models.Revealed, error)
+	Connect                  func(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, providers ...models.Provider) (*models.Revealed, error)
+	SaveRefreshedCredentials func(ctx context.Context, connectionID uuid.UUID, credentials models.Credentials, ifCurrentHash string) error
 }
 
 var (

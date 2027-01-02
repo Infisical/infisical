@@ -58,6 +58,13 @@ func init() {
 				HTTPClient: providerClient,
 				Env:        appConnectionEnv,
 				SiteURL:    w.Infra.Config.SiteURL,
+				Cloud:      w.Infra.Config.IsCloud,
+				LocalUniversalAuthClientIDExists: func(ctx context.Context, clientID string) (bool, error) {
+					var exists bool
+					err := pgtx.PoolConn(w.Infra.DB).Reader(pgtx.Primary).QueryRow(ctx,
+						`SELECT EXISTS (SELECT 1 FROM identity_universal_auths WHERE "clientId" = $1)`, clientID).Scan(&exists)
+					return exists, err
+				},
 			}
 			conn := pgtx.PoolConn(w.Infra.DB)
 			appStore := appconnstore.NewGitHubAppPostgres(conn)
@@ -108,6 +115,7 @@ func init() {
 			gitHubHandler = appconnhandler.NewGitHubAppsHandler(gitHubApps, w.Services.Platform.AuditLog)
 			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{
 				Deps: providers, Logger: w.Logger, Connect: svc.Connect,
+				SaveRefreshedCredentials: svc.SaveRefreshedCredentials,
 			})
 			if err := w.Infra.Queue.StartWorker(queue.QueueAppConnectionCredentialRotationRotate, svc.HandleRotationJob, queue.WorkerOptions{}); err != nil {
 				return err

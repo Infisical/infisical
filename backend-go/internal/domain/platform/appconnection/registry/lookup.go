@@ -17,9 +17,16 @@ type LookupRequest struct {
 	ConnectionID string `path:"connectionId"`
 }
 
+func ValidateLookupID(id string) error {
+	if !connectionIDPattern.MatchString(id) {
+		return &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_string", Message: "Invalid uuid", Path: []any{"connectionId"}}}}
+	}
+	return nil
+}
+
 func (r *LookupRequest) Connect(ctx context.Context, deps *RouteDeps, provider models.Provider) (*models.Revealed, error) {
-	if !connectionIDPattern.MatchString(r.ConnectionID) {
-		return nil, &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_string", Message: "Invalid uuid", Path: []any{"connectionId"}}}}
+	if err := ValidateLookupID(r.ConnectionID); err != nil {
+		return nil, err
 	}
 	actor, err := auth.IdentityFromContext(ctx)
 	if err != nil {
