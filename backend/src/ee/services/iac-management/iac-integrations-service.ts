@@ -183,7 +183,7 @@ export const iacIntegrationsServiceFactory = ({
   const disconnectRepository: TIacIntegrations["disconnectRepository"] = ({ actor, projectId }) =>
     iacVcsConnectionService.deleteConnection({ actor, projectId });
 
-  const reportRun: TIacIntegrations["reportRun"] = async (run) => {
+  const postRunStatus = async (run: IacRun) => {
     const record = run.toJSON();
     if (record.trigger === IacRunTrigger.Manual) return;
     try {
@@ -291,7 +291,7 @@ export const iacIntegrationsServiceFactory = ({
         return client.getPullRequestChangedPaths(connection.repository, pullRequestNumber);
       }
     });
-    await Promise.all([...[...started, ...superseded].map((run) => reportRun(run)), reportSkippedPlans(skipped)]);
+    await Promise.all([...[...started, ...superseded].map((run) => postRunStatus(run)), reportSkippedPlans(skipped)]);
     return started;
   };
 
@@ -316,18 +316,25 @@ export const iacIntegrationsServiceFactory = ({
     };
   };
 
-  // A slow "running" report can reach GitHub after the run's final one, which would leave the check pending. Once it
-  // lands, the run is read again and reported once more if it has moved on.
-  const reportClaimedRun = async (run: IacRun) => {
-    await reportRun(run);
+  // A slow report of a step a gateway is about to move past ("waiting to apply", "running") can reach GitHub after the
+  // next one, which would leave the check on the older step. Once it lands, the run is read again and reported once
+  // more if it has moved on.
+  const reportPassingStep = async (run: IacRun) => {
+    await postRunStatus(run);
     try {
       const { projectId, stackId, id } = run.toJSON();
       const latest = await iacRunService.findRunForReport({ projectId, stackId, runId: id });
-      if (latest && latest.toJSON().status !== run.toJSON().status) await reportRun(latest);
+      if (!latest) return;
+      const hasMovedOn =
+        latest.toJSON().status !== run.toJSON().status || latest.isWaitingToApply !== run.isWaitingToApply;
+      if (hasMovedOn) await postRunStatus(latest);
     } catch (error) {
       logger.warn(error, `iac: could not read the run again to report it [runId=${run.toJSON().id}]`);
     }
   };
+
+  const reportRun: TIacIntegrations["reportRun"] = (run) =>
+    run.isWaitingToApply ? reportPassingStep(run) : postRunStatus(run);
 
   const claimJob: TIacIntegrations["claimJob"] = async (scope) => {
     // A long poll claims with one scope for up to a minute, and a gateway taken out of a pool meanwhile must not
@@ -346,7 +353,7 @@ export const iacIntegrationsServiceFactory = ({
       // Waiting lets the "running" status reach GitHub before the run's result can. A slow GitHub must not hold
       // the answer past the gateway's 60-second claim timeout: the job is already claimed, and would sit unrun
       // until its lease ran out. The report goes on after the answer is sent.
-      if (run) await waitAtMost(reportClaimedRun(run), CLAIM_REPORT_WAIT_MS);
+      if (run) await waitAtMost(reportPassingStep(run), CLAIM_REPORT_WAIT_MS);
     }
     return job;
   };
