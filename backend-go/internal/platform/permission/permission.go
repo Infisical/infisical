@@ -28,6 +28,7 @@ const (
 	ActionProjectTypeCertificateManager ActionProjectType = "certificate-manager"
 	ActionProjectTypeKMS                ActionProjectType = "kms"
 	ActionProjectTypeSecretScanning     ActionProjectType = "secret-scanning"
+	ActionProjectTypePAM                ActionProjectType = "pam"
 	ActionProjectTypeAny                ActionProjectType = "any"
 )
 
