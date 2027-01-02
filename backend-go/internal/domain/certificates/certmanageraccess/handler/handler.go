@@ -109,6 +109,7 @@ func (h *Handler) rejectCustomRole(ctx context.Context) error {
 }
 
 func (h *Handler) Register(r *route.Router) {
+	h.registerMembers(r)
 	readAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 	writeAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 

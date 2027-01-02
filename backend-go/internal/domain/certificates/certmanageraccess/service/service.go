@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 
+	groupmodels "github.com/infisical/api/internal/domain/platform/group/models"
 	pmservice "github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -23,8 +24,14 @@ type Roles interface {
 	GetProjectRoleBySlug(ctx context.Context, actor *auth.Identity, projectID, slug string) (pmservice.ListedRole, error)
 }
 
+type Groups interface {
+	ListProjectMemberships(ctx context.Context, actor *auth.Identity, projectID string) ([]groupmodels.ProjectMembership, error)
+	GetProjectMembership(ctx context.Context, actor *auth.Identity, projectID, groupID string) (*groupmodels.ProjectMembership, error)
+}
+
 type Deps struct {
-	Roles Roles
+	Roles  Roles
+	Groups Groups
 }
 
 type Service struct {
@@ -69,4 +76,18 @@ func (s *Service) RoleBySlug(ctx context.Context, actor *auth.Identity, projectI
 // RejectCustomRole answers every custom-role write.
 func (s *Service) RejectCustomRole() error {
 	return errutil.BadRequest(customRoleError)
+}
+
+func (s *Service) ListGroups(ctx context.Context, actor *auth.Identity, projectID string) ([]groupmodels.ProjectMembership, error) {
+	return s.deps.Groups.ListProjectMemberships(ctx, actor, projectID)
+}
+
+func (s *Service) GetGroup(ctx context.Context, actor *auth.Identity, projectID, groupID string) (*groupmodels.ProjectMembership, error) {
+	return s.deps.Groups.GetProjectMembership(ctx, actor, projectID, groupID)
+}
+
+// MembershipWriteNotPorted answers the user, identity and group membership routes whose
+// Certificate Manager variants (invitations, cert-manager audit events) are not ported yet.
+func (s *Service) MembershipWriteNotPorted() error {
+	return errutil.NotImplemented("Managing Certificate Manager members is not supported yet.")
 }
