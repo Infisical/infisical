@@ -22,7 +22,7 @@ func mfaMessage(recipients ...string) mail.Message {
 	}
 }
 
-func newMailer(t *testing.T, cfg mail.Config) *mail.SMTPMailer {
+func newMailer(t *testing.T, cfg *mail.Config) *mail.SMTPMailer {
 	t.Helper()
 	if cfg.FromAddress == "" {
 		cfg.FromName, cfg.FromAddress = "Infisical", "noreply@example.com"
@@ -37,7 +37,7 @@ func newMailer(t *testing.T, cfg mail.Config) *mail.SMTPMailer {
 func TestSendMail_ReturnsTheAddressesTheServerRefused(t *testing.T) {
 	server := startSMTPServer(t)
 	server.rejectRecipients = []string{"gone@example.com"}
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), HeloHost: "infisical.example.com"})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), HeloHost: "infisical.example.com"})
 
 	result, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com", "gone@example.com"))
 	if err != nil {
@@ -74,7 +74,7 @@ func TestSendMail_ReturnsTheAddressesTheServerRefused(t *testing.T) {
 func TestSendMail_AllRecipientsRefused(t *testing.T) {
 	server := startSMTPServer(t)
 	server.rejectRecipients = []string{"gone@example.com"}
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port()})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port()})
 
 	_, err := mailer.SendMail(t.Context(), mfaMessage("gone@example.com"))
 	if !errors.Is(err, mail.ErrAllRecipientsRejected) {
@@ -86,7 +86,7 @@ func TestSendMail_AllRecipientsRefused(t *testing.T) {
 }
 
 func TestSendMail_SMTPNotConfigured(t *testing.T) {
-	mailer := newMailer(t, mail.Config{})
+	mailer := newMailer(t, &mail.Config{})
 	result, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com"))
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestSendMail_SMTPNotConfigured(t *testing.T) {
 }
 
 func TestSendMail_UnknownTemplate(t *testing.T) {
-	mailer := newMailer(t, mail.Config{})
+	mailer := newMailer(t, &mail.Config{})
 	_, err := mailer.SendMail(t.Context(), mail.Message{Template: "missing"})
 	if err == nil || err.Error() != "Email template missing not found" {
 		t.Fatalf("got %v", err)
@@ -106,7 +106,7 @@ func TestSendMail_UnknownTemplate(t *testing.T) {
 
 func TestSendMail_Attachments(t *testing.T) {
 	server := startSMTPServer(t)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port()})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port()})
 	message := mfaMessage("ada@example.com")
 	message.Attachments = []mail.Attachment{{Filename: "report.csv", Content: []byte("a,b\n1,2\n"), ContentType: "text/csv"}}
 
@@ -123,7 +123,7 @@ func TestSendMail_Attachments(t *testing.T) {
 
 func TestSendMail_PasswordLogin(t *testing.T) {
 	server := startSMTPServer(t)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "user", Password: "pass"})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "user", Password: "pass"})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestSendMail_PasswordLogin(t *testing.T) {
 
 func TestSendMail_UsernameWithoutPasswordSkipsLogin(t *testing.T) {
 	server := startSMTPServer(t)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "user"})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "user"})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestSendMail_UsernameWithoutPasswordSkipsLogin(t *testing.T) {
 
 func TestSendMail_RequireTLSWithoutSTARTTLS(t *testing.T) {
 	server := startSMTPServer(t)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), RequireTLS: true})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), RequireTLS: true})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err == nil {
 		t.Fatal("sent without TLS")
 	}
@@ -157,12 +157,12 @@ func TestSendMail_RequireTLSWithoutSTARTTLS(t *testing.T) {
 
 func TestVerify(t *testing.T) {
 	server := startSMTPServer(t)
-	if !newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port()}).Verify(t.Context()) {
+	if !newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port()}).Verify(t.Context()) {
 		t.Fatal("a reachable server did not verify")
 	}
 	port := server.port()
 	_ = server.listener.Close()
-	if newMailer(t, mail.Config{Host: "127.0.0.1", Port: port}).Verify(t.Context()) {
+	if newMailer(t, &mail.Config{Host: "127.0.0.1", Port: port}).Verify(t.Context()) {
 		t.Fatal("an unreachable server verified")
 	}
 }
@@ -189,7 +189,7 @@ func TestXOAUTH2_RenewsOnceWhenTheServerRejectsTheToken(t *testing.T) {
 	server := startSMTPServer(t)
 	server.acceptTokens = []string{"at-2"}
 	source := &tokenSource{tokens: []string{"at-1", "at-2"}}
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "mailer@example.com", OAuth: source})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "mailer@example.com", OAuth: source})
 
 	if !mailer.Verify(t.Context()) {
 		t.Fatal("verify failed")
@@ -210,7 +210,7 @@ func TestXOAUTH2_RenewsOnceWhenTheServerRejectsTheToken(t *testing.T) {
 func TestXOAUTH2_FailsWithTheTokenEndpointError(t *testing.T) {
 	server := startSMTPServer(t)
 	source := &tokenSource{err: errors.New("SMTP OAuth token request to idp.example.com failed with status 400: invalid_grant")}
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "mailer@example.com", OAuth: source})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), Username: "mailer@example.com", OAuth: source})
 
 	_, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com"))
 	if !errors.Is(err, source.err) {

@@ -65,8 +65,8 @@ type OAuthTokens struct {
 var _ AccessTokenSource = (*OAuthTokens)(nil)
 
 // NewOAuthTokens needs refreshTokens only when cfg has a RefreshToken.
-func NewOAuthTokens(cfg OAuthConfig, refreshTokens RefreshTokenExchanger) *OAuthTokens {
-	return &OAuthTokens{cfg: cfg, refreshTokens: refreshTokens, client: &http.Client{Timeout: tokenRequestTimeout}, now: time.Now}
+func NewOAuthTokens(cfg *OAuthConfig, refreshTokens RefreshTokenExchanger) *OAuthTokens {
+	return &OAuthTokens{cfg: *cfg, refreshTokens: refreshTokens, client: &http.Client{Timeout: tokenRequestTimeout}, now: time.Now}
 }
 
 // AccessToken returns the cached token while it is valid. Callers that arrive while a fetch is

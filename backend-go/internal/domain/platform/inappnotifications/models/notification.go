@@ -90,7 +90,7 @@ type NewInput struct {
 }
 
 // New builds an unread notification, refusing a title or link the column cannot hold.
-func New(in NewInput, now time.Time) (*Notification, error) {
+func New(in NewInput, now time.Time) (*Notification, error) { //nolint:gocritic // callers pass a struct literal; a pointer would let New alias their input
 	if utf8.RuneCountInString(in.Title) > maxTitleLength {
 		return nil, errutil.BadRequest("Notification title cannot be longer than %d characters", maxTitleLength)
 	}
@@ -104,7 +104,9 @@ func New(in NewInput, now time.Time) (*Notification, error) {
 }
 
 // Restore rebuilds a notification from stored data without validating it. Only stores call it.
-func Restore(rec Record) *Notification { return &Notification{rec: rec} }
+func Restore(rec Record) *Notification { //nolint:gocritic // the model owns its copy of the record
+	return &Notification{rec: rec}
+}
 
 // Record returns the notification as stores and handlers read it.
 func (n *Notification) Record() Record { return n.rec }

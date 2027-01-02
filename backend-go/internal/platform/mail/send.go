@@ -9,6 +9,8 @@ import (
 
 // SendOrFail sends a message for a request that cannot succeed without it, and turns any failure
 // into the SmtpError the TS backend answers with (sendMailOrThrow). The cause is only logged.
+//
+//nolint:gocritic // Message is passed by value, as in Mailer.SendMail
 func SendOrFail(ctx context.Context, logger *slog.Logger, mailer Mailer, message Message, isCloud bool) error {
 	_, err := mailer.SendMail(ctx, message)
 	if err == nil {

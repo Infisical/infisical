@@ -139,7 +139,7 @@ func (s *Service) PruneExpiredNotifications(ctx context.Context) {
 // shown, even when the prune job is behind.
 func (s *Service) ListNotifications(ctx context.Context, scope store.InboxScope) ([]*models.Notification, error) {
 	now := s.now()
-	return s.store.ListVisible(ctx, store.ListQuery{
+	return s.store.ListVisible(ctx, &store.ListQuery{
 		InboxScope: scope, CreatedFrom: models.RetentionCutoff(now), CreatedBefore: now, Limit: inboxPageSize,
 	})
 }

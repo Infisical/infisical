@@ -30,7 +30,7 @@ type Store interface {
 	// FindByID returns (nil, nil) when the row is absent.
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Notification, error)
 	// ListVisible returns newest first.
-	ListVisible(ctx context.Context, query ListQuery) ([]*models.Notification, error)
+	ListVisible(ctx context.Context, query *ListQuery) ([]*models.Notification, error)
 	// Save persists the read state and returns the stored row, or (nil, nil) when the row is gone.
 	Save(ctx context.Context, notification *models.Notification) (*models.Notification, error)
 	Delete(ctx context.Context, notification *models.Notification) error

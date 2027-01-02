@@ -23,7 +23,7 @@ func assertNothingSent(t *testing.T, server *smtpServer) {
 
 func TestSendMail_STARTTLSWithCustomCA(t *testing.T) {
 	server, certPEM := startTLSSMTPServer(t, false)
-	mailer := newMailer(t, mail.Config{
+	mailer := newMailer(t, &mail.Config{
 		Host: "127.0.0.1", Port: server.port(), RequireTLS: true, TLSRejectUnauthorized: true, CustomCACert: certPEM,
 		Username: "user", Password: "pass",
 	})
@@ -38,7 +38,7 @@ func TestSendMail_STARTTLSWithCustomCA(t *testing.T) {
 
 func TestSendMail_STARTTLSUntrustedCertificate(t *testing.T) {
 	server, _ := startTLSSMTPServer(t, false)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: true})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: true})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err == nil {
 		t.Fatal("sent to a server whose certificate is not trusted")
 	}
@@ -47,7 +47,7 @@ func TestSendMail_STARTTLSUntrustedCertificate(t *testing.T) {
 
 func TestSendMail_STARTTLSRejectUnauthorizedOff(t *testing.T) {
 	server, _ := startTLSSMTPServer(t, false)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: false})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: false})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSendMail_STARTTLSRejectUnauthorizedOff(t *testing.T) {
 
 func TestSendMail_IgnoreTLSSkipsSTARTTLS(t *testing.T) {
 	server, _ := startTLSSMTPServer(t, false)
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), IgnoreTLS: true, TLSRejectUnauthorized: true})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), IgnoreTLS: true, TLSRejectUnauthorized: true})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestSendMail_IgnoreTLSSkipsSTARTTLS(t *testing.T) {
 func TestSendMail_ImplicitTLS(t *testing.T) {
 	server, certPEM := startTLSSMTPServer(t, true)
 	mail.UseImplicitTLSPort(t, server.port())
-	mailer := newMailer(t, mail.Config{
+	mailer := newMailer(t, &mail.Config{
 		Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: true, CustomCACert: certPEM,
 		// Implicit TLS is used even when STARTTLS is turned off.
 		IgnoreTLS: true,
@@ -82,7 +82,7 @@ func TestSendMail_ImplicitTLS(t *testing.T) {
 func TestSendMail_ImplicitTLSUntrustedCertificate(t *testing.T) {
 	server, _ := startTLSSMTPServer(t, true)
 	mail.UseImplicitTLSPort(t, server.port())
-	mailer := newMailer(t, mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: true})
+	mailer := newMailer(t, &mail.Config{Host: "127.0.0.1", Port: server.port(), TLSRejectUnauthorized: true})
 	if _, err := mailer.SendMail(t.Context(), mfaMessage("ada@example.com")); err == nil {
 		t.Fatal("sent to a server whose certificate is not trusted")
 	}
@@ -90,7 +90,7 @@ func TestSendMail_ImplicitTLSUntrustedCertificate(t *testing.T) {
 }
 
 func TestNewSMTPMailer_CustomCAWithoutCertificate(t *testing.T) {
-	if _, err := mail.NewSMTPMailer(discard, mail.Config{CustomCACert: "not a certificate"}); err == nil {
+	if _, err := mail.NewSMTPMailer(discard, &mail.Config{CustomCACert: "not a certificate"}); err == nil {
 		t.Fatal("accepted a custom CA with no PEM certificate")
 	}
 }

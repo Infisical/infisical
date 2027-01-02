@@ -15,11 +15,11 @@ type Env struct {
 }
 
 // UsesOAuth reports whether SMTP signs in with XOAUTH2 instead of a password.
-func (e Env) UsesOAuth() bool { return e.OAuth.TokenURL != "" && e.OAuth.ClientID != "" }
+func (e *Env) UsesOAuth() bool { return e.OAuth.TokenURL != "" && e.OAuth.ClientID != "" }
 
 // Validate rejects a half-set SMTP_OAUTH_* group, which would otherwise only show up as emails
 // that never send. Setting any SMTP_OAUTH_* variable switches SMTP from password sign-in to OAuth.
-func (e Env) Validate() error {
+func (e *Env) Validate() error {
 	oauth := e.OAuth
 	var issues []error
 	fail := func(key, format string, args ...any) {

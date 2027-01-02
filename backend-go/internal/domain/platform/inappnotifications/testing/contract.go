@@ -67,13 +67,13 @@ func RunStoreContract(t *testing.T, s store.Store, tx pgtx.Runner[store.Store], 
 		}
 		return found
 	}
-	everything := func(userID, orgID string) store.ListQuery {
-		return store.ListQuery{
+	everything := func(userID, orgID string) *store.ListQuery {
+		return &store.ListQuery{
 			InboxScope: store.InboxScope{UserID: userID, OrgID: orgID}, CreatedFrom: time.Unix(0, 0),
 			CreatedBefore: time.Now().AddDate(0, 0, 1), Limit: 100,
 		}
 	}
-	list := func(t *testing.T, query store.ListQuery) []uuid.UUID {
+	list := func(t *testing.T, query *store.ListQuery) []uuid.UUID {
 		t.Helper()
 		listed, err := s.ListVisible(ctx, query)
 		if err != nil {
@@ -129,7 +129,7 @@ func RunStoreContract(t *testing.T, s store.Store, tx pgtx.Runner[store.Store], 
 		recent := notificationFor(t, user, notificationOpts{daysAgo: 1})
 		insert(t, old, middle, recent)
 
-		inWindow := list(t, store.ListQuery{
+		inWindow := list(t, &store.ListQuery{
 			InboxScope: store.InboxScope{UserID: user, OrgID: org}, CreatedFrom: middle.CreatedAt(), CreatedBefore: recent.CreatedAt(), Limit: 100,
 		})
 		limitedQuery := everything(user, org)

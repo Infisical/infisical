@@ -97,8 +97,8 @@ type SMTPMailer struct {
 	roots  *x509.CertPool
 }
 
-func NewSMTPMailer(logger *slog.Logger, cfg Config) (*SMTPMailer, error) {
-	mailer := &SMTPMailer{cfg: cfg, logger: logger}
+func NewSMTPMailer(logger *slog.Logger, cfg *Config) (*SMTPMailer, error) {
+	mailer := &SMTPMailer{cfg: *cfg, logger: logger}
 	if cfg.CustomCACert != "" {
 		mailer.roots = x509.NewCertPool()
 		if !mailer.roots.AppendCertsFromPEM([]byte(cfg.CustomCACert)) {
@@ -112,6 +112,7 @@ func (m *SMTPMailer) from() *mail.Address {
 	return &mail.Address{Name: m.cfg.FromName, Address: m.cfg.FromAddress}
 }
 
+//nolint:gocritic // Message is passed by value so callers write a struct literal, as every other unit does
 func (m *SMTPMailer) SendMail(ctx context.Context, message Message) (Result, error) {
 	page, err := Render(message.Template, message.Substitutions, m.cfg.IsCloud, m.cfg.SiteURL)
 	if err != nil {

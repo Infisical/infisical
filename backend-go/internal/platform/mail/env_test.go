@@ -81,10 +81,10 @@ func TestEnvValidate(t *testing.T) {
 }
 
 func TestEnvUsesOAuth(t *testing.T) {
-	if (mail.Env{Username: "user", Password: "pass"}).UsesOAuth() {
+	if (&mail.Env{Username: "user", Password: "pass"}).UsesOAuth() {
 		t.Fatal("password sign-in reported as OAuth")
 	}
-	if !(mail.Env{OAuth: mail.OAuthConfig{TokenURL: "https://login.example.com/token", ClientID: "client"}}).UsesOAuth() {
+	if !(&mail.Env{OAuth: mail.OAuthConfig{TokenURL: "https://login.example.com/token", ClientID: "client"}}).UsesOAuth() {
 		t.Fatal("token URL and client id did not select OAuth")
 	}
 }

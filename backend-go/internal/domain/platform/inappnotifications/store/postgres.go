@@ -103,7 +103,7 @@ func (s *postgres) FindByID(ctx context.Context, id uuid.UUID) (*models.Notifica
 	return one(rows, err, "findById")
 }
 
-func (s *postgres) ListVisible(ctx context.Context, query ListQuery) ([]*models.Notification, error) {
+func (s *postgres) ListVisible(ctx context.Context, query *ListQuery) ([]*models.Notification, error) {
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `

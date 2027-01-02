@@ -25,6 +25,7 @@ type FakeMailer struct {
 
 var _ mail.Mailer = (*FakeMailer)(nil)
 
+//nolint:gocritic // signature of mail.Mailer
 func (f *FakeMailer) SendMail(_ context.Context, message mail.Message) (mail.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

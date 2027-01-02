@@ -46,7 +46,7 @@ func (e *passThroughExchanger) Exchange(ctx context.Context, seed mail.RefreshTo
 
 func TestOAuthTokens_ClientCredentialsGrantWithoutRefreshToken(t *testing.T) {
 	endpoint := startTokenEndpoint(t, 200, `{"access_token":"at-1","expires_in":3600}`)
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{
 		TokenURL: endpoint.URL, ClientID: "client", ClientSecret: "secret", Scope: "https://outlook.office365.com/.default",
 	}, nil)
 
@@ -71,7 +71,7 @@ func TestOAuthTokens_ClientCredentialsGrantWithoutRefreshToken(t *testing.T) {
 func TestOAuthTokens_RefreshTokenGrantKeepsARotatedRefreshToken(t *testing.T) {
 	endpoint := startTokenEndpoint(t, 200, `{"access_token":"at-1","expires_in":"3600","refresh_token":"rt-2"}`)
 	exchanger := &passThroughExchanger{}
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", RefreshToken: "rt-1"}, exchanger)
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", RefreshToken: "rt-1"}, exchanger)
 
 	token, err := tokens.AccessToken(t.Context(), false)
 	if err != nil || token != "at-1" {
@@ -88,7 +88,7 @@ func TestOAuthTokens_RefreshTokenGrantKeepsARotatedRefreshToken(t *testing.T) {
 
 func TestOAuthTokens_RenewFetchesANewToken(t *testing.T) {
 	endpoint := startTokenEndpoint(t, 200, `{"access_token":"at-1"}`)
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client"}, nil)
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client"}, nil)
 	if _, err := tokens.AccessToken(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestOAuthTokens_RenewFetchesANewToken(t *testing.T) {
 
 func TestOAuthTokens_ReportsTheProviderErrorWithoutTheRequestBody(t *testing.T) {
 	endpoint := startTokenEndpoint(t, 400, `{"error":"invalid_grant","error_description":"Token has been expired or revoked."}`)
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", ClientSecret: "s3cret", RefreshToken: "rt-1"}, &passThroughExchanger{})
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", ClientSecret: "s3cret", RefreshToken: "rt-1"}, &passThroughExchanger{})
 
 	_, err := tokens.AccessToken(t.Context(), false)
 	host := strings.TrimPrefix(endpoint.URL, "http://")
@@ -115,7 +115,7 @@ func TestOAuthTokens_RedactsACredentialTheProviderEchoesBack(t *testing.T) {
 	secret := "s3cret/+ value"
 	echoed := secret + " " + url.QueryEscape(secret) + " " + url.PathEscape(secret) + strings.Repeat("x", 400)
 	endpoint := startTokenEndpoint(t, 401, `{"error":"invalid_client","error_description":"`+echoed+`"}`)
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", ClientSecret: secret}, nil)
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client", ClientSecret: secret}, nil)
 
 	_, err := tokens.AccessToken(t.Context(), false)
 	if err == nil {
@@ -132,7 +132,7 @@ func TestOAuthTokens_RedactsACredentialTheProviderEchoesBack(t *testing.T) {
 
 func TestOAuthTokens_RejectsAResponseWithNoAccessToken(t *testing.T) {
 	endpoint := startTokenEndpoint(t, 200, `{"token_type":"Bearer"}`)
-	tokens := mail.NewOAuthTokens(mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client"}, nil)
+	tokens := mail.NewOAuthTokens(&mail.OAuthConfig{TokenURL: endpoint.URL, ClientID: "client"}, nil)
 
 	_, err := tokens.AccessToken(t.Context(), false)
 	host := strings.TrimPrefix(endpoint.URL, "http://")

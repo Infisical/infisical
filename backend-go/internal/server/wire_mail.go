@@ -74,10 +74,10 @@ func init() {
 					// TODO(port): kms-core. Resolve the root key that unit provides instead of the legacy KMS service.
 					Cipher: legacyRootKeyCipher{w.Services.Platform.KMS},
 				})
-				smtp.OAuth = mail.NewOAuthTokens(env.OAuth, refreshTokens)
+				smtp.OAuth = mail.NewOAuthTokens(&env.OAuth, refreshTokens)
 			}
 
-			mailer, err := mail.NewSMTPMailer(w.Logger, smtp)
+			mailer, err := mail.NewSMTPMailer(w.Logger, &smtp)
 			if err != nil {
 				return err
 			}

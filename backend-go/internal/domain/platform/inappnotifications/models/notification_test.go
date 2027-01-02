@@ -10,9 +10,9 @@ import (
 
 var input = models.NewInput{UserID: "user-1", Type: models.TypeImportFailed, Title: "Import failed"}
 
-func mustNew(t *testing.T, in models.NewInput) *models.Notification {
+func mustNew(t *testing.T, in *models.NewInput) *models.Notification {
 	t.Helper()
-	notification, err := models.New(in, time.Now())
+	notification, err := models.New(*in, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func mustNew(t *testing.T, in models.NewInput) *models.Notification {
 }
 
 func TestNew_StartsUnreadTiedToNoOrgWithOptionalFieldsEmpty(t *testing.T) {
-	rec := mustNew(t, input).Record()
+	rec := mustNew(t, &input).Record()
 	if rec.UserID != "user-1" || rec.Type != models.TypeImportFailed || rec.Title != "Import failed" {
 		t.Fatalf("unexpected notification: %+v", rec)
 	}
@@ -48,27 +48,27 @@ func TestNew_RefusesTitleOrLinkTheColumnCannotHold(t *testing.T) {
 func TestNew_CountsTitleLengthInCharacters(t *testing.T) {
 	emoji := input
 	emoji.Title = strings.Repeat("🔔", 255)
-	mustNew(t, emoji)
+	mustNew(t, &emoji)
 }
 
 func TestIsVisibleIn_OrgNotificationOnlyInItsOrgAndUnscopedEverywhere(t *testing.T) {
 	scopedInput := input
 	scopedInput.OrgID = "org-1"
-	scoped, unscoped := mustNew(t, scopedInput), mustNew(t, input)
+	scoped, unscoped := mustNew(t, &scopedInput), mustNew(t, &input)
 	if !scoped.IsVisibleIn("org-1") || scoped.IsVisibleIn("org-2") || !unscoped.IsVisibleIn("org-2") {
 		t.Fatal("wrong visibility")
 	}
 }
 
 func TestBelongsTo_OnlyTheUserItWasSentTo(t *testing.T) {
-	n := mustNew(t, input)
+	n := mustNew(t, &input)
 	if !n.BelongsTo("user-1") || n.BelongsTo("user-2") {
 		t.Fatal("wrong owner")
 	}
 }
 
 func TestMarkAsRead_MovesBetweenReadAndUnread(t *testing.T) {
-	n := mustNew(t, input)
+	n := mustNew(t, &input)
 	n.MarkAsRead(time.Now())
 	if !n.IsRead() {
 		t.Fatal("expected read")

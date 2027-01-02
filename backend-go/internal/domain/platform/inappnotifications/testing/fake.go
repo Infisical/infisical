@@ -31,7 +31,8 @@ func (s *FakeStore) All() []*models.Notification {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := make([]*models.Notification, 0, len(s.rows))
-	for _, row := range s.rows {
+	for id := range s.rows {
+		row := s.rows[id]
 		all = append(all, models.Restore(row))
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt().Before(all[j].CreatedAt()) })
@@ -50,8 +51,8 @@ func (s *FakeStore) Snapshot() (restore func()) {
 	}
 }
 
-func isVisible(row models.Record, scope store.InboxScope) bool {
-	return models.Restore(row).IsVisibleTo(scope.UserID, scope.OrgID)
+func isVisible(row *models.Record, scope store.InboxScope) bool {
+	return models.Restore(*row).IsVisibleTo(scope.UserID, scope.OrgID)
 }
 
 func (s *FakeStore) Insert(_ context.Context, notifications []*models.Notification) error {
@@ -73,12 +74,13 @@ func (s *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Notificat
 	return models.Restore(row), nil
 }
 
-func (s *FakeStore) ListVisible(_ context.Context, query store.ListQuery) ([]*models.Notification, error) {
+func (s *FakeStore) ListVisible(_ context.Context, query *store.ListQuery) ([]*models.Notification, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	listed := []*models.Notification{}
-	for _, row := range s.rows {
-		if isVisible(row, query.InboxScope) && !row.CreatedAt.Before(query.CreatedFrom) && row.CreatedAt.Before(query.CreatedBefore) {
+	for id := range s.rows {
+		row := s.rows[id]
+		if isVisible(&row, query.InboxScope) && !row.CreatedAt.Before(query.CreatedFrom) && row.CreatedAt.Before(query.CreatedBefore) {
 			listed = append(listed, models.Restore(row))
 		}
 	}
@@ -111,8 +113,9 @@ func (s *FakeStore) Delete(_ context.Context, notification *models.Notification)
 func (s *FakeStore) MarkAllVisibleAsRead(_ context.Context, scope store.InboxScope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for id, row := range s.rows {
-		if isVisible(row, scope) {
+	for id := range s.rows {
+		row := s.rows[id]
+		if isVisible(&row, scope) {
 			row.IsRead = true
 			s.rows[id] = row
 		}
@@ -123,8 +126,9 @@ func (s *FakeStore) MarkAllVisibleAsRead(_ context.Context, scope store.InboxSco
 func (s *FakeStore) DeleteVisibleRead(_ context.Context, scope store.InboxScope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for id, row := range s.rows {
-		if isVisible(row, scope) && row.IsRead {
+	for id := range s.rows {
+		row := s.rows[id]
+		if isVisible(&row, scope) && row.IsRead {
 			delete(s.rows, id)
 		}
 	}
@@ -139,7 +143,8 @@ func (s *FakeStore) DeleteCreatedBefore(_ context.Context, cutoff time.Time, lim
 		return 0, s.FailDeleteCreatedBefore
 	}
 	expired := []models.Record{}
-	for _, row := range s.rows {
+	for id := range s.rows {
+		row := s.rows[id]
 		if row.CreatedAt.Before(cutoff) {
 			expired = append(expired, row)
 		}
@@ -148,8 +153,8 @@ func (s *FakeStore) DeleteCreatedBefore(_ context.Context, cutoff time.Time, lim
 	if len(expired) > limit {
 		expired = expired[:limit]
 	}
-	for _, row := range expired {
-		delete(s.rows, row.ID)
+	for i := range expired {
+		delete(s.rows, expired[i].ID)
 	}
 	return len(expired), nil
 }

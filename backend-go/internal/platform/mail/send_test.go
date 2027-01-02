@@ -44,7 +44,7 @@ func TestSendOrFail_Failure(t *testing.T) {
 				t.Fatalf("got %+v", domainErr)
 			}
 			response := httptest.NewRecorder()
-			httpx.NewErrorWriter(discard).Write(response, httptest.NewRequest(http.MethodPost, "/", http.NoBody), err)
+			httpx.NewErrorWriter(discard).Write(response, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody), err)
 			var body struct {
 				StatusCode int    `json:"statusCode"`
 				Message    string `json:"message"`

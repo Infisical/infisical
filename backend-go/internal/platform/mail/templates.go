@@ -284,8 +284,8 @@ func certificateAlertText(data map[string]any) certificateAlertWording {
 	if event == "" {
 		event = "Expiration"
 	}
-	alertName, _ := data["alertName"].(string)
-	items, _ := data["items"].([]any)
+	alertName, _ := data["alertName"].(string) //nolint:errcheck // a missing or non-string value renders as ""
+	items, _ := data["items"].([]any)          //nolint:errcheck // a missing list counts as no certificates
 	noun := "certificates"
 	if len(items) == 1 {
 		noun = "certificate"
