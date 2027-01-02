@@ -123,11 +123,16 @@ type errorBody struct {
 
 // scimResponse writes a SCIM resource, or the SCIM error body for a refusal the service marked.
 type scimResponse struct {
-	body    any
-	refusal *service.Refusal
+	body      any
+	refusal   *service.Refusal
+	noContent bool
 }
 
 func (s *scimResponse) Respond(w http.ResponseWriter, r *http.Request) error {
+	if s.noContent && s.refusal == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
 	status, body := http.StatusOK, s.body
 	if s.refusal != nil {
 		status = s.refusal.Status
@@ -355,9 +360,17 @@ func (h *Handler) Register(r *route.Router) {
 			Handler: func(ctx context.Context, _ *userWriteReq) (*scimResponse, error) { return refuse(ctx) },
 		})
 	}
-	refuseGroupDeletion := notPorted("group deletion")
 	route.Register(r, route.Route[groupWriteReq, scimResponse]{
 		Method: http.MethodDelete, Path: "/Groups/{groupId}", OperationID: "deleteScimGroup", Auth: scimToken,
-		Handler: func(ctx context.Context, _ *groupWriteReq) (*scimResponse, error) { return refuseGroupDeletion(ctx) },
+		Handler: func(ctx context.Context, req *groupWriteReq) (*scimResponse, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.svc.DeleteGroup(ctx, actor.OrgID, strings.TrimSpace(req.GroupID)); err != nil {
+				return answer(nil, err)
+			}
+			return &scimResponse{noContent: true}, nil
+		},
 	})
 }

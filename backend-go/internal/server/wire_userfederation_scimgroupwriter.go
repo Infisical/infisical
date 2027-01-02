@@ -277,3 +277,19 @@ func queryGroupMembers(ctx context.Context, tx pgx.Tx, sql string, args pgx.Name
 	}
 	return members, nil
 }
+
+// DeleteGroup deletes the group; its memberships, member rows and grants go with it through the foreign keys.
+// TODO(port): access-control — the TS deletion also reaps folder grants, clears agent-vault personal values,
+// cleans alert recipients, terminates PAM sessions that lose access and emits the group-removed outbox event.
+func (w scimGroupWriter) DeleteGroup(ctx context.Context, orgID, groupID uuid.UUID) (*scimmodels.Group, error) {
+	var group scimmodels.Group
+	err := w.db.Primary().QueryRow(ctx, `DELETE FROM groups WHERE id = @id AND "orgId" = @org RETURNING id, name, "createdAt", "updatedAt"`,
+		pgx.NamedArgs{"id": groupID, "org": orgID}).Scan(&group.ID, &group.Name, &group.CreatedAt, &group.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to delete group").WithErr(err)
+	}
+	return &group, nil
+}

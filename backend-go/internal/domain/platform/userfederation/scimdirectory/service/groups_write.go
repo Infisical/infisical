@@ -46,6 +46,8 @@ type GroupWriter interface {
 	// UpdateGroup takes the group's SCIM lock, reads it and its members in the org, and applies the state decide
 	// returns for them. It returns nil when the org owns no such group.
 	UpdateGroup(ctx context.Context, orgID, rootOrgID, groupID uuid.UUID, decide func(models.Group, []models.GroupMember) (GroupState, error)) (*GroupWrite, error)
+	// DeleteGroup returns the deleted group, or nil when the org owns no such group.
+	DeleteGroup(ctx context.Context, orgID, groupID uuid.UUID) (*models.Group, error)
 }
 
 func groupNotFound() error { return &Refusal{Status: http.StatusNotFound, Detail: "Group Not Found"} }
@@ -186,4 +188,24 @@ func patchGroupState(group models.Group, members []models.GroupMember, operation
 		}
 	}
 	return state, nil
+}
+
+// DeleteGroup deletes one of the org's groups. Identity providers retry deletes, so a group that is already gone
+// is a success the SCIM event log records as such.
+func (s *Service) DeleteGroup(ctx context.Context, orgID uuid.UUID, groupID string) error {
+	if _, err := s.findWritableGroupOrg(ctx, orgID); err != nil {
+		return err
+	}
+	var deleted *models.Group
+	if id, ok := parseUUIDv4(groupID); ok {
+		var err error
+		if deleted, err = s.deps.Groups.DeleteGroup(ctx, orgID, id); err != nil {
+			return err
+		}
+	}
+	event := map[string]any{"deleted": false, "groupId": groupID, "detail": "No matching group; nothing was deleted"}
+	if deleted != nil {
+		event = map[string]any{"deleted": true, "groupName": deleted.Name}
+	}
+	return s.deps.Events.RecordEvent(ctx, orgID, eventmodels.EventDeleteGroup, event)
 }

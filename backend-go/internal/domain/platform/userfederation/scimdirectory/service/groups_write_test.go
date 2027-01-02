@@ -266,3 +266,42 @@ func TestPatchGroupRefusalsLeaveTheGroup(t *testing.T) {
 	assertRefusal(t, err, http.StatusBadRequest, "displayName must be a string", "invalidValue")
 	g.assertUnchanged(t, before)
 }
+
+func (f *fakeGroupWriter) DeleteGroup(_ context.Context, _, groupID uuid.UUID) (*models.Group, error) {
+	current, ok := f.groups[groupID]
+	if !ok {
+		return nil, nil
+	}
+	delete(f.groups, groupID)
+	return &current.Group, nil
+}
+
+func TestDeleteGroup(t *testing.T) {
+	g := newGroupFixture(t, true)
+	id := g.seed(t, "Eng", g.alice)
+	if err := g.svc.DeleteGroup(t.Context(), g.orgID, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := g.writer.groups[id]; ok {
+		t.Fatal("group was not deleted")
+	}
+	if err := g.svc.DeleteGroup(t.Context(), g.orgID, "not-a-uuid"); err != nil {
+		t.Fatal(err)
+	}
+	want := []recordedEvent{
+		{eventmodels.EventDeleteGroup, map[string]any{"deleted": true, "groupName": "Eng"}},
+		{eventmodels.EventDeleteGroup, map[string]any{"deleted": false, "groupId": "not-a-uuid", "detail": "No matching group; nothing was deleted"}},
+	}
+	if !reflect.DeepEqual(g.events.recorded, want) {
+		t.Fatalf("events = %+v", g.events.recorded)
+	}
+}
+
+func TestDeleteGroupRefusalsLeaveTheGroup(t *testing.T) {
+	g := newGroupFixture(t, true)
+	id := g.seed(t, "Eng", g.alice)
+	before := g.snapshot()
+	assertRefusal(t, g.svc.DeleteGroup(t.Context(), g.off, id.String()), http.StatusForbidden, "SCIM is disabled for the organization", "")
+	assertRefusal(t, g.svc.DeleteGroup(t.Context(), uuid.New(), id.String()), http.StatusNotFound, "Organization Not Found", "")
+	g.assertUnchanged(t, before)
+}
