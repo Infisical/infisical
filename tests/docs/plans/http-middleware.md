@@ -9,11 +9,11 @@ marked; the rest are to be written. Nothing here needs Postgres or Redis access.
 | Test | Actor | Claim | Rejection / negative case |
 |---|---|---|---|
 | `TestResponseHeaders_BrowserPolicy` (exists) | anonymous | API and UI responses carry the browser policy headers | an API response carries no UI-only header |
-| `TestResponseHeaders_SecurityHeaders` | anonymous | `GET /api/status` carries the helmet set: `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Strict-Transport-Security` only when served over HTTPS, and the CSP the TS server sends | no `X-Powered-By` |
-| `TestResponseHeaders_RequestID` | anonymous | every response, including a 404, carries `x-request-id`, and an error body repeats it as `reqId` | a client-sent `x-request-id` is not echoed |
-| `TestCORS_AllowedOrigin` | browser on `SITE_URL` | preflight `OPTIONS /api/v1/auth/token` answers 204 with `Access-Control-Allow-Origin: <SITE_URL>`, `Access-Control-Allow-Credentials: true` and the allowed methods | a preflight from another origin gets no `Access-Control-Allow-Origin` |
-| `TestETag_ConditionalGet` | org member (JWT) | a GET with a JSON body returns a weak `ETag`; repeating it with `If-None-Match` returns 304 with an empty body | a changed resource returns 200 with a new `ETag`; a POST response has no `ETag` |
-| `TestTrailingSlash_Ignored` | org member | `GET /api/v1/organization/` answers exactly as `GET /api/v1/organization` | an unknown path returns the 404 error body (`error: "NotFound"`) |
+| `TestResponseHeaders_SecurityHeaders` (exists) | anonymous | `GET /api/status` carries the helmet set: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `X-DNS-Prefetch-Control: off` and `Strict-Transport-Security` (sent over plain HTTP too) | no `X-Powered-By` |
+| `TestResponseHeaders_RequestID` (exists) | anonymous | an error body carries a server-generated `reqId` (`req-` plus 14 alphanumerics); no `x-request-id` response header is sent | a client-sent `x-request-id` or `request-id` is not adopted |
+| `TestCORS_AllowedOrigin` (exists for simple requests; preflight to be written) | browser on `SITE_URL` | a response carries `Access-Control-Allow-Origin: <SITE_URL>` and `Access-Control-Allow-Credentials: true`; preflight `OPTIONS /api/v1/auth/token` answers 204 with `Access-Control-Allow-Methods: GET,HEAD,POST` | another origin is never named in `Access-Control-Allow-Origin` (the header stays `SITE_URL`) |
+| `TestETag_ConditionalGet` (exists) | org member (JWT) | a GET with a JSON body returns a strong `ETag`; repeating it with `If-None-Match` returns 304 with an empty body | a stale `If-None-Match` returns 200 with the body and an `ETag` |
+| `TestTrailingSlash_Ignored` | org member | `GET /api/v1/organization/` answers exactly as `GET /api/v1/organization` | an unknown path returns the 404 error body (`error: "Not Found"`, with `documentationUrl`) |
 
 ## `suites/apidocs` (harness.Shared, new)
 
