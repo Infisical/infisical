@@ -256,6 +256,8 @@ type Config struct {
 	GatewayRelayAuthSecret          string
 	RelayAuthSecret                 string
 
+	AuditLogStreamAllowInternalIP bool
+
 	// Dynamic Secrets
 	DynamicSecretAllowInternalIP    bool
 	DynamicSecretAWSAccessKeyID     string
@@ -621,7 +623,7 @@ func LoadConfig() (*Config, error) {
 		Optional(&cfg.GatewayRelayRealm, "GATEWAY_RELAY_REALM", "").
 		Optional(&cfg.GatewayRelayAuthSecret, "GATEWAY_RELAY_AUTH_SECRET", "").
 		Optional(&cfg.RelayAuthSecret, "RELAY_AUTH_SECRET", "").
-
+		OptionalBool(&cfg.AuditLogStreamAllowInternalIP, "AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP", false).
 		// Dynamic Secrets
 		OptionalBool(&cfg.DynamicSecretAllowInternalIP, "DYNAMIC_SECRET_ALLOW_INTERNAL_IP", false).
 		Optional(&cfg.DynamicSecretAWSAccessKeyID, "DYNAMIC_SECRET_AWS_ACCESS_KEY_ID", "").

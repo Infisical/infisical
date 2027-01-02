@@ -12,7 +12,6 @@ import (
 	settingshandler "github.com/infisical/api/internal/domain/platform/auditlogsettings/handler"
 	settingsservice "github.com/infisical/api/internal/domain/platform/auditlogsettings/service"
 	settingsstore "github.com/infisical/api/internal/domain/platform/auditlogsettings/store"
-	streamhandler "github.com/infisical/api/internal/domain/platform/auditlogstream/handler"
 	"github.com/infisical/api/internal/ee/services/license"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
@@ -95,7 +94,6 @@ func init() {
 			logsHandler.RegisterOrganization(w.Router, "/api/v1/organization")
 			settingsHandler.RegisterProject(w.Router, "/api/v1/projects")
 			logsHandler.RegisterDeprecatedProject(w.Router, "/api/v1/workspace")
-			streamhandler.Register(w.Router, "/api/v1/audit-log-streams")
 		},
 	})
 }
