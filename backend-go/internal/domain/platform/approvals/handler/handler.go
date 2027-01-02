@@ -1,0 +1,433 @@
+// Package handler serves /api/v1/approval-policies/{policyType} and /api/v1/delegated-approvals.
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/infisical/api/internal/domain/platform/approvals/models"
+	"github.com/infisical/api/internal/domain/platform/approvals/service"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
+)
+
+// AuditAction names the audit events the policy routes record.
+type AuditAction string
+
+const (
+	AuditPolicyCreate AuditAction = "create"
+	AuditPolicyList   AuditAction = "list"
+	AuditPolicyGet    AuditAction = "get"
+	AuditPolicyUpdate AuditAction = "update"
+	AuditPolicyDelete AuditAction = "delete"
+)
+
+// AuditEvent is one policy route's audit record. Only the fields the action's event carries are set.
+type AuditEvent struct {
+	Action     AuditAction
+	ProjectID  string
+	PolicyType string
+	PolicyID   string
+	Name       string
+	Count      int
+}
+
+// Audit records an audit event for the acting identity. It never fails the request.
+type Audit interface {
+	Record(ctx context.Context, actor *auth.Identity, event AuditEvent)
+}
+
+// TypeRoutes says which endpoints a policy type exposes.
+type TypeRoutes struct {
+	// AutoApprovalOnly is a type whose policies are managed on another product's routes.
+	AutoApprovalOnly bool
+	// AllowRequestCreation lets callers open a request directly.
+	AllowRequestCreation bool
+}
+
+type Handler struct {
+	svc   *service.Service
+	audit Audit
+	types map[string]TypeRoutes
+}
+
+func New(svc *service.Service, audit Audit, types map[string]TypeRoutes) *Handler {
+	return &Handler{svc: svc, audit: audit, types: types}
+}
+
+type (
+	Approver struct {
+		Type string `json:"type" validate:"required,oneof=user group"`
+		ID   string `json:"id" validate:"required,uuid"`
+	}
+	stepBody struct {
+		Name              *string    `json:"name" validate:"omitempty,min=1,max=128"`
+		RequiredApprovals int        `json:"requiredApprovals" validate:"min=1,max=100"`
+		NotifyApprovers   *bool      `json:"notifyApprovers"`
+		Approvers         []Approver `json:"approvers" validate:"required,dive"`
+	}
+	// Step is a stored policy step: a name that was never set and a null notify flag are left out.
+	Step struct {
+		RequiredApprovals int        `json:"requiredApprovals"`
+		Approvers         []Approver `json:"approvers"`
+		Name              *string    `json:"name,omitempty"`
+		NotifyApprovers   *bool      `json:"notifyApprovers,omitempty"`
+	}
+	AutoApproval struct {
+		Inputs []json.RawMessage `json:"inputs"`
+		Rules  []json.RawMessage `json:"rules"`
+	}
+	// Policy is the wire shape of a policy. Steps is []Step, or the steps as sent on create.
+	Policy struct {
+		ID                         string          `json:"id"`
+		ProjectID                  string          `json:"projectId"`
+		OrganizationID             string          `json:"organizationId"`
+		Type                       string          `json:"type"`
+		Name                       string          `json:"name"`
+		IsActive                   *bool           `json:"isActive"`
+		MaxRequestTTL              *string         `json:"maxRequestTtl"`
+		Conditions                 json.RawMessage `json:"conditions"`
+		Constraints                json.RawMessage `json:"constraints"`
+		BypassForMachineIdentities bool            `json:"bypassForMachineIdentities"`
+		EnforcementLevel           string          `json:"enforcementLevel"`
+		ScopeType                  *string         `json:"scopeType"`
+		ScopeID                    *string         `json:"scopeId"`
+		CreatedAt                  time.Time       `json:"createdAt"`
+		UpdatedAt                  time.Time       `json:"updatedAt"`
+		Steps                      any             `json:"steps"`
+		Bypassers                  []Approver      `json:"bypassers"`
+		AutoApproval               AutoApproval    `json:"autoApproval"`
+	}
+
+	autoApprovalBody struct {
+		Inputs []json.RawMessage `json:"inputs"`
+		Rules  []json.RawMessage `json:"rules"`
+	}
+	createPolicyReq struct {
+		PolicyType string `path:"policyType"`
+		Body       struct {
+			Scope                      string            `json:"scope" validate:"required,oneof=project pki-application pki-signer pam-folder"`
+			ScopeID                    string            `json:"scopeId" validate:"required,uuid"`
+			Name                       string            `json:"name" validate:"required,min=1,max=128"`
+			MaxRequestTTL              *string           `json:"maxRequestTtl"`
+			Conditions                 json.RawMessage   `json:"conditions"`
+			Constraints                json.RawMessage   `json:"constraints"`
+			Steps                      []stepBody        `json:"steps" validate:"required,dive"`
+			BypassForMachineIdentities bool              `json:"bypassForMachineIdentities"`
+			EnforcementLevel           string            `json:"enforcementLevel" validate:"omitempty,oneof=hard soft"`
+			Bypassers                  []Approver        `json:"bypassers" validate:"max=100,dive"`
+			AutoApproval               *autoApprovalBody `json:"autoApproval"`
+		}
+	}
+	updatePolicyReq struct {
+		PolicyType string `path:"policyType"`
+		PolicyID   string `path:"policyId" validate:"uuid"`
+		Body       struct {
+			Name *string `json:"name" validate:"omitempty,min=1,max=128"`
+			// MaxRequestTTL tells an absent key (keep) from null (clear).
+			MaxRequestTTL              json.RawMessage   `json:"maxRequestTtl"`
+			Conditions                 json.RawMessage   `json:"conditions"`
+			Constraints                json.RawMessage   `json:"constraints"`
+			Steps                      *[]stepBody       `json:"steps" validate:"omitempty,dive"`
+			BypassForMachineIdentities *bool             `json:"bypassForMachineIdentities"`
+			EnforcementLevel           *string           `json:"enforcementLevel" validate:"omitempty,oneof=hard soft"`
+			Bypassers                  *[]Approver       `json:"bypassers" validate:"omitempty,max=100,dive"`
+			AutoApproval               *autoApprovalBody `json:"autoApproval"`
+		}
+	}
+	listPoliciesReq struct {
+		PolicyType string `path:"policyType"`
+		Scope      string `query:"scope" validate:"required,oneof=project pki-application pki-signer pam-folder"`
+		ID         string `query:"id" validate:"required,uuid"`
+	}
+	policyIDReq struct {
+		PolicyType string `path:"policyType"`
+		PolicyID   string `path:"policyId" validate:"uuid"`
+	}
+	policyRes struct {
+		Policy Policy `json:"policy"`
+	}
+	listPoliciesRes struct {
+		Policies []Policy `json:"policies"`
+	}
+	deletePolicyRes struct {
+		PolicyID string `json:"policyId"`
+	}
+)
+
+func toApprovers(approvers []models.Approver) []Approver {
+	out := make([]Approver, len(approvers))
+	for i, approver := range approvers {
+		out[i] = Approver{Type: string(approver.Type), ID: approver.ID}
+	}
+	return out
+}
+
+func fromApprovers(approvers []Approver) []models.Approver {
+	out := make([]models.Approver, len(approvers))
+	for i, approver := range approvers {
+		out[i] = models.Approver{Type: models.ApproverType(approver.Type), ID: approver.ID}
+	}
+	return out
+}
+
+func fromSteps(steps []stepBody) []models.PolicyStep {
+	out := make([]models.PolicyStep, len(steps))
+	for i, step := range steps {
+		out[i] = models.PolicyStep{
+			Name: step.Name, RequiredApprovals: step.RequiredApprovals, NotifyApprovers: step.NotifyApprovers,
+			Approvers: fromApprovers(step.Approvers),
+		}
+	}
+	return out
+}
+
+// envelope is the versioned wrapper the API has always returned conditions and constraints in.
+func envelope(key string, value json.RawMessage) json.RawMessage {
+	if len(value) == 0 {
+		value = json.RawMessage("null")
+	}
+	out, _ := json.Marshal(map[string]any{"version": 1, key: value})
+	return out
+}
+
+func toPolicy(policy *models.Policy) Policy {
+	rec := policy.Record()
+	steps := make([]Step, len(rec.Steps))
+	for i, step := range rec.Steps {
+		steps[i] = Step{RequiredApprovals: step.RequiredApprovals, Approvers: toApprovers(step.Approvers), NotifyApprovers: step.NotifyApprovers}
+		if step.Name != nil && *step.Name != "" {
+			steps[i].Name = step.Name
+		}
+	}
+	return Policy{
+		ID: rec.ID, ProjectID: rec.ProjectID, OrganizationID: rec.OrganizationID, Type: rec.Type, Name: rec.Name,
+		IsActive: rec.IsActive, MaxRequestTTL: rec.MaxRequestTTL,
+		Conditions: envelope("conditions", rec.Conditions), Constraints: envelope("constraints", rec.Constraints),
+		BypassForMachineIdentities: rec.BypassForMachineIdentities, EnforcementLevel: string(rec.EnforcementLevel),
+		ScopeType: rec.ScopeType, ScopeID: rec.ScopeID, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+		Steps: steps, Bypassers: toApprovers(rec.Bypassers),
+		AutoApproval: AutoApproval{Inputs: []json.RawMessage{}, Rules: []json.RawMessage{}},
+	}
+}
+
+const (
+	minRequestTTL = time.Hour
+	maxRequestTTL = 30 * 24 * time.Hour
+)
+
+func validateMaxRequestTTL(ttl *string) error {
+	if ttl == nil {
+		return nil
+	}
+	duration, ok := models.ParseDuration(*ttl)
+	if !ok || duration < minRequestTTL || duration > maxRequestTTL {
+		return errutil.Invalid("Duration must be between 1 hour and 30 days", "maxRequestTtl")
+	}
+	return nil
+}
+
+func (b *autoApprovalBody) configures() bool {
+	return b != nil && (len(b.Inputs) > 0 || len(b.Rules) > 0)
+}
+
+// routesFor returns the endpoints a policy type exposes, or the 404 an unmounted path gets.
+func (h *Handler) routesFor(ctx context.Context, policyType string) (TypeRoutes, error) {
+	routes, ok := h.types[policyType]
+	if !ok {
+		return TypeRoutes{}, routeNotFound(ctx)
+	}
+	return routes, nil
+}
+
+func routeNotFound(ctx context.Context) error {
+	req := route.Request(ctx)
+	return errutil.NotFound("Route %s:%s not found", req.Method, req.URL.Path).WithName("Not Found")
+}
+
+// policyRoutes refuses a type that has no policy endpoints here.
+func (h *Handler) policyRoutes(ctx context.Context, policyType string) error {
+	routes, err := h.routesFor(ctx, policyType)
+	if err != nil {
+		return err
+	}
+	if routes.AutoApprovalOnly {
+		return routeNotFound(ctx)
+	}
+	return nil
+}
+
+// Register mounts the policy routes; the caller supplies the /api/v1/approval-policies prefix.
+func (h *Handler) Register(r *route.Router) {
+	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
+	tags := []string{"Approval Policies"}
+
+	route.Register(r, route.Route[createPolicyReq, policyRes]{
+		Method: http.MethodPost, Path: "/{policyType}",
+		OperationID: "createApprovalPolicy", Description: "Create approval policy", Tags: tags,
+		RateLimit: route.WriteLimit, Auth: manage,
+		Handler: func(ctx context.Context, req *createPolicyReq) (*policyRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.policyRoutes(ctx, req.PolicyType); err != nil {
+				return nil, err
+			}
+			body := req.Body
+			if err := validateMaxRequestTTL(body.MaxRequestTTL); err != nil {
+				return nil, err
+			}
+			enforcement := models.EnforcementHard
+			if body.EnforcementLevel != "" {
+				enforcement = models.EnforcementLevel(body.EnforcementLevel)
+			}
+			policy, err := h.svc.CreatePolicy(ctx, actor, req.PolicyType, service.CreatePolicyInput{
+				Scope: models.PolicyScope(body.Scope), ScopeID: body.ScopeID, Name: body.Name, MaxRequestTTL: body.MaxRequestTTL,
+				Conditions: body.Conditions, Constraints: body.Constraints, Steps: fromSteps(body.Steps),
+				BypassForMachineIdentities: body.BypassForMachineIdentities, EnforcementLevel: enforcement,
+				Bypassers: fromApprovers(body.Bypassers), ConfiguresAutoApproval: body.AutoApproval.configures(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyCreate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, Name: policy.Name()})
+
+			// The created policy answers with the steps and bypassers exactly as they were sent.
+			res := toPolicy(policy)
+			res.Steps = body.Steps
+			res.Bypassers = body.Bypassers
+			if res.Bypassers == nil {
+				res.Bypassers = []Approver{}
+			}
+			return &policyRes{Policy: res}, nil
+		},
+	})
+
+	route.Register(r, route.Route[listPoliciesReq, listPoliciesRes]{
+		Method: http.MethodGet, Path: "/{policyType}",
+		OperationID: "listApprovalPolicies", Description: "List approval policies", Tags: tags,
+		RateLimit: route.ReadLimit, Auth: manage,
+		Handler: func(ctx context.Context, req *listPoliciesReq) (*listPoliciesRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.policyRoutes(ctx, req.PolicyType); err != nil {
+				return nil, err
+			}
+			policies, projectID, err := h.svc.ListPolicies(ctx, actor, req.PolicyType, models.PolicyScope(req.Scope), req.ID)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyList, ProjectID: projectID, PolicyType: req.PolicyType, Count: len(policies)})
+			res := &listPoliciesRes{Policies: make([]Policy, len(policies))}
+			for i, policy := range policies {
+				res.Policies[i] = toPolicy(policy)
+			}
+			return res, nil
+		},
+	})
+
+	route.Register(r, route.Route[policyIDReq, policyRes]{
+		Method: http.MethodGet, Path: "/{policyType}/{policyId}",
+		OperationID: "getApprovalPolicy", Description: "Get approval policy", Tags: tags,
+		RateLimit: route.ReadLimit, Auth: manage,
+		Handler: func(ctx context.Context, req *policyIDReq) (*policyRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.policyRoutes(ctx, req.PolicyType); err != nil {
+				return nil, err
+			}
+			policy, err := h.svc.GetPolicy(ctx, actor, req.PolicyType, req.PolicyID)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, AuditEvent{
+				Action: AuditPolicyGet, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
+			})
+			return &policyRes{Policy: toPolicy(policy)}, nil
+		},
+	})
+
+	route.Register(r, route.Route[updatePolicyReq, policyRes]{
+		Method: http.MethodPatch, Path: "/{policyType}/{policyId}",
+		OperationID: "updateApprovalPolicy", Description: "Update approval policy", Tags: tags,
+		RateLimit: route.WriteLimit, Auth: manage,
+		Handler: func(ctx context.Context, req *updatePolicyReq) (*policyRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.policyRoutes(ctx, req.PolicyType); err != nil {
+				return nil, err
+			}
+			body := req.Body
+			in := service.UpdatePolicyInput{
+				Name: body.Name, Conditions: body.Conditions, Constraints: body.Constraints,
+				BypassForMachineIdentities: body.BypassForMachineIdentities, ConfiguresAutoApproval: body.AutoApproval.configures(),
+			}
+			switch {
+			case string(body.MaxRequestTTL) == "null":
+				in.ClearMaxRequestTTL = true
+			case body.MaxRequestTTL != nil:
+				var ttl string
+				if err := json.Unmarshal(body.MaxRequestTTL, &ttl); err != nil {
+					return nil, errutil.Invalid("Expected string", "maxRequestTtl")
+				}
+				if err := validateMaxRequestTTL(&ttl); err != nil {
+					return nil, err
+				}
+				in.MaxRequestTTL = &ttl
+			}
+			if body.Steps != nil {
+				steps := fromSteps(*body.Steps)
+				in.Steps = &steps
+			}
+			if body.EnforcementLevel != nil {
+				level := models.EnforcementLevel(*body.EnforcementLevel)
+				in.EnforcementLevel = &level
+			}
+			if body.Bypassers != nil {
+				bypassers := fromApprovers(*body.Bypassers)
+				in.Bypassers = &bypassers
+			}
+			policy, err := h.svc.UpdatePolicy(ctx, actor, req.PolicyType, req.PolicyID, in)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, AuditEvent{
+				Action: AuditPolicyUpdate, ProjectID: policy.ProjectID(), PolicyType: req.PolicyType, PolicyID: policy.ID(), Name: policy.Name(),
+			})
+			return &policyRes{Policy: toPolicy(policy)}, nil
+		},
+	})
+
+	route.Register(r, route.Route[policyIDReq, deletePolicyRes]{
+		Method: http.MethodDelete, Path: "/{policyType}/{policyId}",
+		OperationID: "deleteApprovalPolicy", Description: "Delete approval policy", Tags: tags,
+		RateLimit: route.WriteLimit, Auth: manage,
+		Handler: func(ctx context.Context, req *policyIDReq) (*deletePolicyRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.policyRoutes(ctx, req.PolicyType); err != nil {
+				return nil, err
+			}
+			projectID, err := h.svc.DeletePolicy(ctx, actor, req.PolicyType, req.PolicyID)
+			if err != nil {
+				return nil, err
+			}
+			h.audit.Record(ctx, actor, AuditEvent{Action: AuditPolicyDelete, ProjectID: projectID, PolicyType: req.PolicyType, PolicyID: req.PolicyID})
+			return &deletePolicyRes{PolicyID: req.PolicyID}, nil
+		},
+	})
+
+	h.registerUnported(r)
+}
