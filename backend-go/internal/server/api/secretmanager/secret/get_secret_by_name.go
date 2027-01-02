@@ -294,29 +294,29 @@ func (h *Handler) CreateGetSecretAuditLog(ctx context.Context, projectID, env, s
 		return errutil.NotFound("Identity not found in context").WithErr(err)
 	}
 
-	info := auditlog.BuildAuditLogInfo(identity)
-	if info == nil {
-		return nil
+	actor, err := auditlog.ActorFromIdentity(identity)
+	if err != nil {
+		return errutil.InternalServer("Failed to create audit log").WithErr(err)
 	}
 
-	var secretMetadata []auditlog.SecretMetadataEntry
+	var secretMetadata []auditlog.SecretMetadataItem
 	if sec.SecretMetadata != nil {
-		secretMetadata = make([]auditlog.SecretMetadataEntry, len(sec.SecretMetadata))
+		secretMetadata = make([]auditlog.SecretMetadataItem, len(sec.SecretMetadata))
 		for i, m := range sec.SecretMetadata {
 			value := m.Value
 			if m.IsEncrypted {
-				value = auditlog.AuditLogSensitiveValue
+				value = auditlog.SensitiveValue
 			}
-			secretMetadata[i] = auditlog.SecretMetadataEntry{
-				Key:         m.Key,
-				Value:       value,
-				IsEncrypted: m.IsEncrypted,
+			secretMetadata[i] = auditlog.SecretMetadataItem{
+				Key:   m.Key,
+				Value: value,
 			}
 		}
 	}
 
 	dto := &auditlog.CreateAuditLogDTO{
 		Event: auditlog.Event{
+			Type: auditlog.EventTypeGetSecret,
 			Metadata: auditlog.GetSecretEventMetadata{
 				Environment:    env,
 				SecretPath:     secretPath,
@@ -326,11 +326,11 @@ func (h *Handler) CreateGetSecretAuditLog(ctx context.Context, projectID, env, s
 				SecretMetadata: secretMetadata,
 			},
 		},
-		Actor:         info.Actor,
+		Actor:         actor,
 		ProjectID:     &projectID,
-		IPAddress:     info.IPAddress,
-		UserAgent:     info.UserAgent,
-		UserAgentType: info.UserAgentType,
+		IPAddress:     identity.IPAddress,
+		UserAgent:     identity.UserAgent,
+		UserAgentType: identity.UserAgentType,
 	}
 
 	if err := h.auditLog.CreateAuditLog(ctx, dto); err != nil {

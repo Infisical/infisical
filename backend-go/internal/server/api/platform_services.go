@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/infisical/api/internal/platform/audit/auditwire"
 	"context"
 	"fmt"
 
@@ -60,19 +61,10 @@ func newPlatformServices(ctx context.Context, infra *Infra) (*PlatformServices, 
 
 	apiAuthenticator := apiauth.NewApiAuthenticator(infra.Logger, infra.DB, infra.Config.AuthSecret, infra.KeyStore, assumePrivilegeSvc, shared.NewErrorHandler(infra.Logger))
 
-	auditLogSvc := auditlog.NewService(ctx, infra.Logger, &auditlog.Deps{
-		Queue:  infra.Queue,
-		Config: infra.Config,
+	auditLogSvc := auditwire.NewService(ctx, infra.Logger, &auditwire.Infra{
+		DB: infra.DB, Redis: infra.Redis, KeyStore: infra.KeyStore,
+		Queue: infra.Queue, License: infra.License, Config: infra.Config,
 	})
-
-	auditLogQueueHandler := auditlog.NewQueueHandler(ctx, infra.Logger, &auditlog.QueueHandlerDeps{
-		DB:       infra.DB,
-		Project:  projectSvc,
-		License:  infra.License,
-		Config:   infra.Config,
-		KeyStore: infra.KeyStore,
-	})
-	auditLogQueueHandler.Register(infra.Queue)
 
 	rateLimitSvc := ratelimit.NewService(ctx, infra.Logger, &ratelimit.Deps{
 		Redis:      infra.Redis,
