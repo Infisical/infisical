@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"github.com/infisical/api/internal/platform/permission"
 	"slices"
 
@@ -13,6 +14,7 @@ import (
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/casl"
@@ -224,14 +226,50 @@ func (m identityMembershipWriter) ReplaceMetadataIn(ctx context.Context, tx *pgt
 	return stored, err
 }
 
-// AssertCanManageIdentityOf passes an identity the actor's org owns. One linked from the root org needs the
-// actor's root org permission, which is not ported.
-func (g identityRoleGrants) AssertCanManageIdentityOf(_ context.Context, actor *auth.Identity, identityOrgID string) error {
+// AssertCanManageIdentityOf passes an identity the actor's org owns. One linked into a sub-org from its root
+// org needs the actor's root org permission to link identities.
+// TODO(port): organizations — replace with its orgIdentityMembershipService.assertCanManageIdentity.
+func (g identityRoleGrants) AssertCanManageIdentityOf(ctx context.Context, actor *auth.Identity, identityOrgID string) error {
 	if identityOrgID == actor.OrgID.String() {
 		return nil
 	}
-	return errutil.NotImplemented("Changing the role of an identity linked from a parent organization is not available yet")
+	var rootOrgID *string
+	err := g.access.permissions.db.Replica().QueryRow(ctx, `SELECT "rootOrgId"::text FROM organizations WHERE id = @id`,
+		pgx.NamedArgs{"id": actor.OrgID}).Scan(&rootOrgID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return errutil.DatabaseErr("Find organization").WithErr(err)
+	}
+	if rootOrgID == nil || *rootOrgID == actor.OrgID.String() {
+		return nil
+	}
+	rootID, err := uuid.Parse(*rootOrgID)
+	if err != nil {
+		return errutil.InternalServer("Invalid root organization ID").WithErr(err)
+	}
+	grants, _, err := g.access.permissions.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, rootID)
+	if err != nil {
+		return err
+	}
+	if len(grants) == 0 {
+		return errutil.Forbidden(
+			"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
+			rootID, actor.Actor)
+	}
+	rootPermission, err := actorOrgPermission(actor, grants)
+	if err != nil {
+		return err
+	}
+	if rootPermission.Can(linkIdentityAction, subOrganizationSubject, nil) {
+		return nil
+	}
+	refusal := errutil.PermissionDenied(linkIdentityAction, subOrganizationSubject, []any{})
+	return auditlog.Denied(refusal, auditlog.Denial{Action: linkIdentityAction, Subject: subOrganizationSubject})
 }
+
+const (
+	linkIdentityAction     = "link-identity"
+	subOrganizationSubject = "sub-organization"
+)
 
 func (s identitySeats) SyncAll(ctx context.Context, orgID string) {
 	metering := Resolve[*licenseservice.Metering](s.w, licenseMeteringName)
