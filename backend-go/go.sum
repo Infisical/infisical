@@ -61,6 +61,8 @@ github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.7.23 h1:bpd8vxhlQi2r1hiueO
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.7.23/go.mod h1:15DfR2nw+CRHIk0tqNyifu3G1YdAOy68RftkhMDDwYk=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.4.24 h1:OQqn11BtaYv1WLUowvcA30MpzIu8Ti4pcLPIIyoKZrA=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.4.24/go.mod h1:X5ZJyfwVrWA96GzPmUCWFQaEARPR7gCrpq2E92PJwAE=
+github.com/aws/aws-sdk-go-v2/service/elasticache v1.50.0 h1:Q/3Cwc1ndao38DgQgyQiIvxdrTxSUi8Bdo4qk4WGGBA=
+github.com/aws/aws-sdk-go-v2/service/elasticache v1.50.0/go.mod h1:XJKCh9tr2gv4EiSbh7v4QOacRLLjgv91+DvuNuvwOxM=
 github.com/aws/aws-sdk-go-v2/service/iam v1.47.0 h1:ni7WcJSR88TBcGsuhXCjp8brXJfijI55jb7wB6vFiJo=
 github.com/aws/aws-sdk-go-v2/service/iam v1.47.0/go.mod h1:WsQuuejKHNC3UWs+n4usF+nNy1DFGYgWRugqFf+gGD4=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.9 h1:FLudkZLt5ci0ozzgkVo8BJGwvqNaZbTWb3UcucAateA=
