@@ -14,6 +14,9 @@ const ActorGrantsServiceName = "platform/accesscontrol/actor-grants"
 // RolesServiceName is the name scope owners Resolve the custom-role service under.
 const RolesServiceName = "platform/accesscontrol/roles"
 
+// PrivilegesServiceName is the name scope owners Resolve the additional-privilege service under.
+const PrivilegesServiceName = "platform/accesscontrol/privileges"
+
 func init() {
 	RegisterDomain(Domain{
 		Name: "platform/accesscontrol",
@@ -24,6 +27,15 @@ func init() {
 				FingerprintCheckInterval: accesscontrolservice.DefaultFingerprintCheckInterval,
 			}))
 			Provide(w, RolesServiceName, accesscontrolservice.NewRoles(accesscontrolstore.NewRolesPostgres(pgtx.PoolConn(w.Infra.DB))))
+			// TODO(port): approvals — pass its DeletedGrantCloser; until then deleting a privilege an approval
+			// grant created is refused.
+			Provide(w, PrivilegesServiceName, accesscontrolservice.NewPrivileges(accesscontrolservice.PrivilegesDeps{
+				Privileges: accesscontrolstore.NewPrivilegesPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Runner: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) accesscontrolservice.PrivilegeStores {
+					return accesscontrolservice.PrivilegeStores{Privileges: accesscontrolstore.NewPrivilegesPostgres(conn)}
+				}),
+				DeletedGrants: nil,
+			}))
 			return nil
 		},
 	})
