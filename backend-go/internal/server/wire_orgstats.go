@@ -20,6 +20,6 @@ func init() {
 			}))
 			return nil
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v1/organizations", handler.Register) },
+		Mount: func(w *Wiring) { w.Router.Route("/api/v1/organization", handler.Register) },
 	})
 }
