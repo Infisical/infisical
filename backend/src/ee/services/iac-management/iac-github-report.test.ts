@@ -98,4 +98,24 @@ describe("renderPlanComment", () => {
     expect(body.length).toBeLessThan(65_536);
     expect(body).toContain("| `stack-19` |");
   });
+
+  test("leaves stacks out rather than exceed GitHub's comment limit", () => {
+    const runs = Array.from({ length: 400 }, (_, index) =>
+      run({
+        stackName: `stack-${String(index).padStart(3, "0")}`,
+        runUrl: `https://app.example.com/${"r".repeat(150)}`
+      })
+    );
+    const body = render(runs);
+    expect(body.length).toBeLessThan(65_536);
+    expect(body).toContain("| `stack-000` |");
+    expect(body).toMatch(/and \d+ more stacks in Infisical/);
+  });
+
+  test("says nothing was planned when no stack ran the commit", () => {
+    const body = render([]);
+    expect(body.startsWith(planCommentMarker("p1"))).toBe(true);
+    expect(body).toContain("nothing was planned");
+    expect(body).not.toContain("| Stack |");
+  });
 });

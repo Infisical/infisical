@@ -4,6 +4,7 @@ import { TIacCommitState } from "./iac-github-client";
 
 // GitHub refuses a comment longer than 65,536 characters.
 const MAX_COMMENT_CHARS = 60_000;
+const MAX_TABLE_CHARS = 30_000;
 const MAX_LISTED_RESOURCES_PER_STACK = 50;
 const MAX_DESCRIPTION_CHARS = 140;
 
@@ -133,20 +134,40 @@ export const renderPlanComment = ({
   commitSha: string;
   runs: TIacReportedRun[];
 }) => {
+  // GitHub turns a full commit SHA into a link to the commit.
+  if (runs.length === 0) {
+    return [
+      planCommentMarker(projectId),
+      "### Infisical plan",
+      "",
+      "No stack watches a path this pull request changes, so nothing was planned.",
+      "",
+      `<sub>Commit ${commitSha}.</sub>`
+    ].join("\n");
+  }
   const sorted = runs.toSorted((a, b) => a.stackName.localeCompare(b.stackName));
+  const rows: string[] = [];
+  let tableChars = 0;
+  for (const run of sorted) {
+    const row = stackRow(run);
+    if (tableChars + row.length > MAX_TABLE_CHARS) break;
+    rows.push(row);
+    tableChars += row.length;
+  }
+  const unlistedStacks = sorted.length - rows.length;
   const head = [
     planCommentMarker(projectId),
     "### Infisical plan",
     "",
     "| Stack | Status | Add | Change | Destroy | |",
     "|---|---|--:|--:|--:|---|",
-    ...sorted.map(stackRow)
+    ...rows,
+    ...(unlistedStacks > 0 ? ["", `and ${unlistedStacks} more stacks in Infisical`] : [])
   ].join("\n");
-  // GitHub turns a full commit SHA into a link to the commit.
   const footer = `<sub>Last planned commit ${commitSha}. Values, logs and errors are in Infisical.</sub>`;
 
   let details = "";
-  for (const run of sorted) {
+  for (const run of sorted.slice(0, rows.length)) {
     const section = resourceDetails(run);
     if (section && head.length + details.length + section.length + footer.length < MAX_COMMENT_CHARS) {
       details += `\n\n${section}`;
