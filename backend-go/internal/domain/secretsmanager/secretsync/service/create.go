@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -9,6 +10,7 @@ import (
 
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/provider"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/registry"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretsync/store"
 	"github.com/infisical/api/internal/platform/auth"
@@ -36,6 +38,10 @@ func nameTaken(name, projectID string) error {
 
 // validateOptions runs the generic and provider-specific sync option rules.
 func validateOptions(p registry.Provider, options map[string]any) (map[string]any, error) {
+	options, err := dropUnsupportedOptions(p.Destination, options)
+	if err != nil {
+		return nil, err
+	}
 	if problem := models.KeySchemaProblem(models.OptionString(options, "keySchema")); problem != "" {
 		return nil, errutil.Invalid(problem, "syncOptions", "keySchema")
 	}
@@ -46,6 +52,44 @@ func validateOptions(p registry.Provider, options map[string]any) (map[string]an
 		return options, nil
 	}
 	return p.ParseOptions(options)
+}
+
+// dropUnsupportedOptions mirrors the TS base sync-option schema: a keySchema the destination
+// cannot apply is accepted as a string and discarded, and disableSecretDeletion may only be false.
+func dropUnsupportedOptions(d models.Destination, options map[string]any) (map[string]any, error) {
+	info := d.Info()
+	def, _ := provider.Get(provider.Slug(d))
+	keySchemaUnsupported := !info.SupportsKeySchema || (def != nil && def.KeySchemaUnsupported)
+	deletionUnsupported := !info.SupportsDisableSecretDeletion || (def != nil && def.DisableSecretDeletionUnsupported)
+	out := make(map[string]any, len(options))
+	for k, v := range options {
+		out[k] = v
+	}
+	if v, ok := out["keySchema"]; ok && keySchemaUnsupported {
+		if _, isString := v.(string); !isString && v != nil {
+			return nil, errutil.Issues(errutil.InvalidType("string", jsonTypeName(v), "syncOptions", "keySchema"))
+		}
+		delete(out, "keySchema")
+	}
+	if v, ok := out["disableSecretDeletion"]; ok && deletionUnsupported && v != false && v != nil {
+		return nil, errutil.Invalid("Invalid input", "syncOptions", "disableSecretDeletion")
+	}
+	return out, nil
+}
+
+func jsonTypeName(v any) string {
+	switch v.(type) {
+	case bool:
+		return "boolean"
+	case float64, json.Number:
+		return "number"
+	case []any:
+		return "array"
+	case map[string]any:
+		return "object"
+	default:
+		return "string"
+	}
 }
 
 func (s *Service) assertDuplicateAllowed(ctx context.Context, actor *auth.Identity, in DuplicateInput) error {
@@ -144,6 +188,9 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	}
 	conn, err := s.deps.Connections.ConnectForProject(ctx, actor, in.ConnectionID, in.ProjectID, in.Destination.Info().Connection)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkConfig(ctx, in.Destination, config, in.ConnectionID); err != nil {
 		return nil, err
 	}
 	sync, err := models.New(models.NewInput{

@@ -162,6 +162,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 			}
 		}
 	}
+	if err := s.checkConfig(ctx, in.Destination, effectiveConfig, sync.ConnectionID()); err != nil {
+		return nil, err
+	}
 
 	if in.Name != nil {
 		if err := sync.Rename(*in.Name); err != nil {

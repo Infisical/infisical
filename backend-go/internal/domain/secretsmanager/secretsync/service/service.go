@@ -8,6 +8,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"log/slog"
 
@@ -164,6 +166,21 @@ func writable(d models.Destination) (registry.Provider, error) {
 		return registry.Provider{}, errutil.NotImplemented("%s syncs are not implemented yet", d.Name())
 	}
 	return p, nil
+}
+
+// checkConfig runs the destination's pre-save check against the config that will be stored.
+func (s *Service) checkConfig(ctx context.Context, d models.Destination, config map[string]any, connectionID uuid.UUID) error {
+	def, ok := provider.Get(provider.Slug(d))
+	if !ok || def.CheckConfig == nil {
+		return nil
+	}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("secretsync: encoding destination config: %w", err)
+	}
+	return def.CheckConfig(ctx, raw, func(ctx context.Context) (provider.Connection, error) {
+		return s.deps.Credentials.Reveal(ctx, connectionID)
+	})
 }
 
 func (s *Service) enterpriseCheck(ctx context.Context, d models.Destination, orgID uuid.UUID, message string) error {
