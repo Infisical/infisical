@@ -42,7 +42,8 @@ func init() {
 				Memberships: orgMembershipsReaching{db: w.Infra.DB},
 				Tx:          pgtx.NewRunner(w.Infra.DB, organizationsstore.NewPostgres),
 				Provisioner: lifecycle, Plans: lifecycle, SettingsRoles: lifecycle, Federation: lifecycle, SettingsCache: lifecycle,
-				IsCloud: w.Infra.Config.IsCloud, SMTPConfigured: w.Infra.Config.IsSmtpConfigured,
+				AdminAccess: lifecycle,
+				IsCloud:     w.Infra.Config.IsCloud, SMTPConfigured: w.Infra.Config.IsSmtpConfigured,
 				DefaultUserTokenExpiration: w.Infra.Config.JWTRefreshLifetime,
 			})
 			Provide(w, OrganizationsServiceName, svc)

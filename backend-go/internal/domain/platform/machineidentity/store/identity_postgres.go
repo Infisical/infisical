@@ -13,6 +13,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
 
 type identityPostgres struct{ conn pgtx.Conn }
@@ -94,6 +95,32 @@ func (s *identityPostgres) FindByIDs(ctx context.Context, identityIDs []string) 
 		identities[i] = found[i].model()
 	}
 	return identities, nil
+}
+
+func (s *identityPostgres) SearchByName(ctx context.Context, term string, offset, limit int) ([]*models.Identity, int, error) {
+	args := pgx.NamedArgs{"term": "%" + sqlfilter.EscapeLike(term) + "%", "offset": offset, "limit": limit}
+	where := ""
+	if term != "" {
+		where = ` WHERE name ILIKE @term`
+	}
+	reader := s.conn.Reader(pgtx.Replica)
+	rows, err := reader.Query(ctx, `SELECT `+identityColumns+` FROM identities`+where+` ORDER BY name LIMIT @limit OFFSET @offset`, args)
+	if err != nil {
+		return nil, 0, identityErr("Get identities by filter", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[identityRow])
+	if err != nil {
+		return nil, 0, identityErr("Get identities by filter", err)
+	}
+	var total int
+	if err := reader.QueryRow(ctx, `SELECT count(*) FROM identities`+where, args).Scan(&total); err != nil {
+		return nil, 0, identityErr("Get identities by filter", err)
+	}
+	identities := make([]*models.Identity, len(found))
+	for i := range found {
+		identities[i] = found[i].model()
+	}
+	return identities, total, nil
 }
 
 func (s *identityPostgres) ListOwned(ctx context.Context, filter OwnedFilter) ([]*models.Identity, int, error) {
