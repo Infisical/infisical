@@ -12,6 +12,26 @@ import {
   TOctopusDeployVariableSet
 } from "./octopus-deploy-sync-types";
 
+type TOctopusDeployScopeValues = TOctopusDeploySyncWithCredentials["destinationConfig"]["scopeValues"];
+
+const buildVariableScope = (scopeValues: TOctopusDeployScopeValues): TOctopusDeployVariable["Scope"] => ({
+  Environment: scopeValues?.environments,
+  Role: scopeValues?.roles,
+  Machine: scopeValues?.machines,
+  ProcessOwner: scopeValues?.processes,
+  Action: scopeValues?.actions,
+  Channel: scopeValues?.channels
+});
+
+// The order, case and repeats of scope values don't change which variable Octopus uses.
+const getScopeKey = (scope?: TOctopusDeployVariable["Scope"]) =>
+  JSON.stringify(
+    Object.entries(scope ?? {})
+      .filter(([, values]) => values?.length)
+      .map(([type, values]) => [type, [...new Set(values.map((value) => value.toLowerCase()))].sort()])
+      .sort()
+  );
+
 export const OctopusDeploySyncFns = {
   getAuthHeader(apiKey: string): Record<string, string> {
     return {
@@ -51,17 +71,19 @@ export const OctopusDeploySyncFns = {
       headers: this.getAuthHeader(apiKey)
     });
 
-    // Get scope values from destination config (if configured)
-    const scopeValues = secretSync.destinationConfig.scopeValues || {};
+    const variableScope = buildVariableScope(secretSync.destinationConfig.scopeValues);
+    const scopeKey = getScopeKey(variableScope);
 
-    const nonSensitiveVariables: TOctopusDeployVariable[] = [];
+    const unmanagedVariables: TOctopusDeployVariable[] = [];
     let sensitiveVariables: TOctopusDeployVariable[] = [];
 
     variableSet.Variables.forEach((variable) => {
-      if (!variable.IsSensitive && variable.Type !== "Sensitive") {
-        nonSensitiveVariables.push(variable);
+      const isSensitive = variable.IsSensitive || variable.Type === "Sensitive";
+
+      if (!isSensitive || getScopeKey(variable.Scope) !== scopeKey) {
+        unmanagedVariables.push(variable);
       } else {
-        // sensitive variables, this could contain infisical secrets
+        // sensitive variables in this sync's scope, this could contain infisical secrets
         sensitiveVariables.push(variable);
       }
     });
@@ -71,14 +93,7 @@ export const OctopusDeploySyncFns = {
       Name: key,
       Value: secret.value,
       Description: secret.comment || "",
-      Scope: {
-        Environment: scopeValues.environments,
-        Role: scopeValues.roles,
-        Machine: scopeValues.machines,
-        ProcessOwner: scopeValues.processes,
-        Action: scopeValues.actions,
-        Channel: scopeValues.channels
-      },
+      Scope: variableScope,
       IsEditable: false,
       Prompt: null,
       Type: "Sensitive",
@@ -107,7 +122,7 @@ export const OctopusDeploySyncFns = {
       url,
       {
         ...variableSet,
-        Variables: [...nonSensitiveVariables, ...sensitiveVariables, ...newVariables]
+        Variables: [...unmanagedVariables, ...sensitiveVariables, ...newVariables]
       },
       {
         headers: this.getAuthHeader(apiKey)
@@ -118,7 +133,7 @@ export const OctopusDeploySyncFns = {
     const secretMap = payload.flatten();
     const {
       connection,
-      destinationConfig: { spaceId, projectId, scope }
+      destinationConfig: { spaceId, projectId, scope, scopeValues }
     } = secretSync;
 
     const instanceUrl = await new OctopusDeployClient(connection).resolveInstanceUrl();
@@ -131,10 +146,14 @@ export const OctopusDeploySyncFns = {
     });
 
     const infisicalSecretKeys = Object.keys(secretMap);
+    const scopeKey = getScopeKey(buildVariableScope(scopeValues));
 
     const variablesToDelete = variableSet.Variables.filter(
       (variable) =>
-        infisicalSecretKeys.includes(variable.Name) && variable.IsSensitive === true && variable.Type === "Sensitive"
+        infisicalSecretKeys.includes(variable.Name) &&
+        variable.IsSensitive === true &&
+        variable.Type === "Sensitive" &&
+        getScopeKey(variable.Scope) === scopeKey
     ).map((variable) => variable.Id);
 
     await safeRequest.put(
