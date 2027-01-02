@@ -5,6 +5,7 @@ go 1.26.1
 require (
 	cloud.google.com/go/kms v1.31.0
 	github.com/ThalesGroup/crypto11 v1.6.0
+	github.com/andybalholm/brotli v1.3.0
 	github.com/aws/aws-sdk-go-v2 v1.41.7
 	github.com/aws/aws-sdk-go-v2/config v1.32.18
 	github.com/aws/aws-sdk-go-v2/credentials v1.19.17
@@ -31,6 +32,7 @@ require (
 	go.uber.org/goleak v1.3.0
 	golang.org/x/crypto v0.51.0
 	google.golang.org/api v0.281.0
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (
@@ -137,7 +139,6 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260523011958-0a33c5d7ca68 // indirect
 	google.golang.org/grpc v1.81.1 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
 tool github.com/doordash-oss/oapi-codegen-dd/v3/cmd/oapi-codegen

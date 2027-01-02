@@ -87,18 +87,15 @@ func (s *Spec) Document() map[string]any {
 	return obj{
 		"openapi": "3.0.3",
 		"info":    obj{"title": s.Title, "version": s.Version, "description": s.Description},
-		"paths":   paths,
+		"servers": []obj{
+			{"url": "https://us.infisical.com", "description": "Production server (US)"},
+			{"url": "https://eu.infisical.com", "description": "Production server (EU)"},
+			{"url": "http://localhost:8080", "description": "Local server"},
+		},
+		"paths": paths,
 		"components": obj{"securitySchemes": obj{
 			"bearerAuth": obj{"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "An access token in Infisical"},
 		}},
-	}
-}
-
-// Handler serves the document as JSON (mounted at /api/docs/json).
-func (s *Spec) Handler() http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(s.Document())
 	}
 }
 

@@ -83,7 +83,7 @@ func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logg
 			d.Mount(w)
 		}
 	}
-	mux.Get("/api/docs/json", spec.Handler())
+	spec.Mount(mux, httpx.NewErrorWriter(logger).Write)
 	return spec, nil
 }
 
