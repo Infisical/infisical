@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
 	"log/slog"
 	"time"
 
@@ -52,6 +53,14 @@ type Sessions interface {
 type Config struct {
 	SiteURL          string
 	IsSmtpConfigured bool
+	IsCloud          bool
+	AuthSecret       string
+	MfaTokenLifetime string
+}
+
+// SessionIssuer signs a user in once the sign-in MFA challenge is answered.
+type SessionIssuer interface {
+	IssueUserTokens(ctx context.Context, in *usersessionservice.IssueUserTokensInput) (*usersessionservice.UserTokens, error)
 }
 
 type Deps struct {
@@ -63,6 +72,7 @@ type Deps struct {
 	Cipher   models.Cipher
 	Orgs     Orgs
 	Sessions Sessions
+	Issuer   SessionIssuer
 	Config   Config
 	Now      func() time.Time
 }

@@ -157,6 +157,9 @@ func (h *Handler) selectOrganization(ctx context.Context, req *selectOrganizatio
 	if err != nil {
 		return nil, err
 	}
+	if selection.Mfa != "" {
+		return &selectOrganizationRes{Token: selection.Mfa, IsMfaEnabled: true, MfaMethod: string(selection.MfaMethod)}, nil
+	}
 	// TODO(port): user-federation syncs the user's GitHub organization teams from this cookie's
 	// token before it is cleared.
 	if _, err := r.Cookie(githubProviderAccessTokenCookie); err == nil {

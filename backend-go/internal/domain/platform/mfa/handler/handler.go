@@ -14,14 +14,21 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
+// Cookies says how the session cookies of a completed sign-in are written.
+type Cookies struct {
+	Secure  bool
+	IsCloud bool
+}
+
 type Handler struct {
 	svc     *service.Service
 	logger  *slog.Logger
 	siteURL string
+	cookies Cookies
 }
 
-func New(svc *service.Service, logger *slog.Logger, siteURL string) *Handler {
-	return &Handler{svc: svc, logger: logger, siteURL: siteURL}
+func New(svc *service.Service, logger *slog.Logger, siteURL string, cookies Cookies) *Handler {
+	return &Handler{svc: svc, logger: logger, siteURL: siteURL, cookies: cookies}
 }
 
 const methodEnum = "email,totp,webauthn"

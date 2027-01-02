@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	mfaservice "github.com/infisical/api/internal/domain/platform/mfa/service"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -45,6 +46,8 @@ func init() {
 						notifications: Resolve[*inappservice.Service](w, InAppNotificationsService),
 					},
 					Audits: selectionAudits{audit: w.Services.Platform.AuditLog, logger: w.Logger},
+					// wire_mfa.go mounts (and provides the MFA service) before this file: Mount runs in file order.
+					Mfa: Resolve[*mfaservice.Service](w, MfaServiceName),
 				},
 				Captcha: &signinservice.Captcha{
 					Verifier: signinclients.NewHCaptcha(URLEgressPolicy(cfg, false).HTTPClient(captchaTimeout), cfg.CaptchaSecret),

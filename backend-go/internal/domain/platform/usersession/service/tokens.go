@@ -68,7 +68,7 @@ func setIfPresent(claims jwt.MapClaims, key, value string) {
 }
 
 func (s *Service) signSessionToken(c TokenClaims, tokenType string, signing TokenSigning, extra jwt.MapClaims) (string, error) {
-	lifetime, ok := parseLifetime(signing.ExpiresIn)
+	lifetime, ok := ParseLifetime(signing.ExpiresIn)
 	if !ok {
 		return "", errutil.InternalServer("Failed to sign token").WithErrf("invalid token lifetime %q", signing.ExpiresIn)
 	}
@@ -145,14 +145,14 @@ func (s *Service) parseToken(token string) (*refreshTokenPayload, error) {
 		return []byte(s.deps.Config.AuthSecret), nil
 	}, jwt.WithTimeFunc(s.now))
 	if err != nil {
-		return nil, tokenError(err)
+		return nil, TokenError(err)
 	}
 	return payload, nil
 }
 
-// tokenError is the 403 TokenError every JWT verification failure becomes, with the messages the
+// TokenError is the 403 TokenError every JWT verification failure becomes, with the messages the
 // jsonwebtoken library gave the TS backend.
-func tokenError(err error) error {
+func TokenError(err error) error {
 	message := "invalid token"
 	switch {
 	case errors.Is(err, jwt.ErrTokenExpired):
@@ -169,9 +169,9 @@ func tokenError(err error) error {
 // a private copy).
 var lifetimePattern = regexp.MustCompile(`(?i)^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$`)
 
-// parseLifetime reads a duration the way the npm `ms` package does: "10d", "15m", "1.5h"; a bare
+// ParseLifetime reads a duration the way the npm `ms` package does: "10d", "15m", "1.5h"; a bare
 // number is milliseconds.
-func parseLifetime(value string) (time.Duration, bool) {
+func ParseLifetime(value string) (time.Duration, bool) {
 	if value == "" || len(value) > 100 {
 		return 0, false
 	}
@@ -204,8 +204,8 @@ func parseLifetime(value string) (time.Duration, bool) {
 
 // shorterLifetime returns whichever of the two lasts less, the first on a tie.
 func shorterLifetime(first, second string) string {
-	a, _ := parseLifetime(first)
-	b, _ := parseLifetime(second)
+	a, _ := ParseLifetime(first)
+	b, _ := ParseLifetime(second)
 	if a <= b {
 		return first
 	}

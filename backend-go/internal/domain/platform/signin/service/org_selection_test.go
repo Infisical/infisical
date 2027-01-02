@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"context"
-	mfamodels "github.com/infisical/api/internal/domain/platform/mfa/models"
 	"log/slog"
 	"testing"
 	"time"
@@ -10,6 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	mfamodels "github.com/infisical/api/internal/domain/platform/mfa/models"
+	mfaservice "github.com/infisical/api/internal/domain/platform/mfa/service"
 	"github.com/infisical/api/internal/domain/platform/signin/models"
 	"github.com/infisical/api/internal/domain/platform/signin/service"
 	usermodels "github.com/infisical/api/internal/domain/platform/useraccount/models"
@@ -117,6 +118,7 @@ type selectionHarness struct {
 	sessions *fakeSessions
 	notices  *fakeNotices
 	audits   *fakeAudits
+	mfa      *fakeMfa
 	userID   string
 	now      time.Time
 }
@@ -125,7 +127,7 @@ func newSelectionHarness(t *testing.T) *selectionHarness {
 	t.Helper()
 	active := service.OrgMembership{IsActive: true, IsAccepted: true}
 	h := &selectionHarness{
-		users: useraccounttest.NewFakeStore(), sessions: &fakeSessions{}, notices: &fakeNotices{}, audits: &fakeAudits{},
+		users: useraccounttest.NewFakeStore(), sessions: &fakeSessions{}, notices: &fakeNotices{}, audits: &fakeAudits{}, mfa: &fakeMfa{},
 		userID: uuid.NewString(), now: time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC),
 		orgs: &fakeSelectionOrgs{
 			orgs: map[string]service.SelectedOrg{
@@ -147,7 +149,7 @@ func newSelectionHarness(t *testing.T) *selectionHarness {
 		Users: h.users, Sessions: h.sessions, Orgs: fakeOrgs{}, InstanceConfig: &fakeInstanceConfig{},
 		Captcha: &service.Captcha{Verifier: &fakeCaptcha{}},
 		Selection: service.SelectionDeps{
-			Users: h.users, Orgs: h.orgs, Sessions: h.sessions, Notices: h.notices, Audits: h.audits,
+			Users: h.users, Orgs: h.orgs, Sessions: h.sessions, Notices: h.notices, Audits: h.audits, Mfa: h.mfa,
 			Now: func() time.Time { return h.now },
 		},
 	})
@@ -175,6 +177,33 @@ func (h *selectionHarness) user(t *testing.T) *usermodels.User {
 }
 
 // requireNothingHappened asserts a refused selection left no trace.
+type fakeMfa struct {
+	challenged []mfaservice.SignInChallengeInput
+}
+
+func (f *fakeMfa) IssueSignInChallenge(_ context.Context, in mfaservice.SignInChallengeInput) (string, mfamodels.Method, error) {
+	f.challenged = append(f.challenged, in)
+	return "mfa-token", mfamodels.MethodTOTP, nil
+}
+
+func TestSelectOrganizationAnswersWithAnMfaChallengeWhenRequired(t *testing.T) {
+	h := newSelectionHarness(t)
+	h.orgs.settings.Mfa.EnforceMfa = true
+	in := h.input(rootOrgID)
+	in.IssuingRootOrgID = "issuer"
+
+	selection, err := h.svc.SelectOrganization(context.Background(), in)
+	require.NoError(t, err)
+	require.Equal(t, "mfa-token", selection.Mfa)
+	require.Equal(t, mfamodels.MethodTOTP, selection.MfaMethod)
+	require.Empty(t, selection.Access)
+	require.Len(t, h.mfa.challenged, 1)
+	require.Equal(t, rootOrgID, h.mfa.challenged[0].RootOrgID)
+	require.Equal(t, "issuer", h.mfa.challenged[0].IssuingRootOrgID)
+	h.requireNothingHappened(t)
+	require.Empty(t, h.audits.recorded)
+}
+
 func (h *selectionHarness) requireNothingHappened(t *testing.T) {
 	t.Helper()
 	require.Empty(t, h.sessions.issued)
@@ -342,11 +371,6 @@ func TestSelectOrganization(t *testing.T) {
 			},
 			403, "UserLocked",
 			"User is temporary locked due to multiple failed login attempts. Try again after 2 minutes. You can also reset your password now to proceed.",
-		},
-		{
-			"a session that has to pass MFA, which is not ported yet",
-			func(h *selectionHarness, _ *service.SelectOrganizationInput) { h.orgs.settings.Mfa.EnforceMfa = true },
-			501, "NotImplemented", "Signing in to an organization that requires MFA is not implemented yet",
 		},
 	}
 	for _, tc := range refusals {

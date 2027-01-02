@@ -12,6 +12,7 @@ import (
 	mfastore "github.com/infisical/api/internal/domain/platform/mfa/store"
 	onetimetokenservice "github.com/infisical/api/internal/domain/platform/onetimetoken/service"
 	useraccountstore "github.com/infisical/api/internal/domain/platform/useraccount/store"
+	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/pg"
@@ -37,13 +38,18 @@ func init() {
 				Cipher:   w.Services.Platform.KMS,
 				Orgs:     mfaOrgs{db: w.Infra.DB},
 				Sessions: mfaSessions{db: w.Infra.DB},
-				Config:   mfaservice.Config{SiteURL: cfg.SiteURL, IsSmtpConfigured: cfg.IsSmtpConfigured},
+				Issuer:   Resolve[*usersessionservice.Service](w, UserSessionServiceName),
+				Config: mfaservice.Config{
+					SiteURL: cfg.SiteURL, IsSmtpConfigured: cfg.IsSmtpConfigured, IsCloud: cfg.IsCloud,
+					AuthSecret: cfg.AuthSecret, MfaTokenLifetime: cfg.JWTMfaLifetime,
+				},
 			})
 			Provide(w, MfaServiceName, svc)
-			handler := mfahandler.New(svc, w.Logger, cfg.SiteURL)
+			handler := mfahandler.New(svc, w.Logger, cfg.SiteURL, mfahandler.Cookies{Secure: cfg.HTTPSEnabled, IsCloud: cfg.IsCloud})
 			w.Router.Route("/api/v1/user", handler.RegisterV1)
 			w.Router.Route("/api/v2/users", handler.RegisterV2)
 			w.Router.Route("/api/v2/mfa-sessions", handler.RegisterSessions)
+			w.Router.Route("/api/v2/auth/mfa", handler.RegisterSignIn)
 		},
 	})
 }

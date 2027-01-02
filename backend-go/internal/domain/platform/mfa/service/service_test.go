@@ -18,6 +18,7 @@ import (
 	otservice "github.com/infisical/api/internal/domain/platform/onetimetoken/service"
 	usermodels "github.com/infisical/api/internal/domain/platform/useraccount/models"
 	usertest "github.com/infisical/api/internal/domain/platform/useraccount/testing"
+	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/mail"
@@ -51,7 +52,9 @@ func (m *fakeMailer) Verify(context.Context) bool { return true }
 
 type fakeOrgs struct{ enforcing []models.Policy }
 
-func (o *fakeOrgs) FindRootMfaPolicy(context.Context, string) (*models.Policy, error) { return nil, nil }
+func (o *fakeOrgs) FindRootMfaPolicy(context.Context, string) (*models.Policy, error) {
+	return nil, nil
+}
 func (o *fakeOrgs) ListMfaEnforcingPolicies(context.Context, string) ([]models.Policy, error) {
 	return o.enforcing, nil
 }
@@ -62,6 +65,15 @@ func (s fakeSessions) FindSessionUserAgent(context.Context, string, string) (str
 	return s.userAgent, nil
 }
 
+type fakeIssuer struct {
+	issued []*usersessionservice.IssueUserTokensInput
+}
+
+func (f *fakeIssuer) IssueUserTokens(_ context.Context, in *usersessionservice.IssueUserTokensInput) (*usersessionservice.UserTokens, error) {
+	f.issued = append(f.issued, in)
+	return &usersessionservice.UserTokens{Access: "access", Refresh: "refresh", TokenVersionID: "tv-signin"}, nil
+}
+
 type env struct {
 	svc     *service.Service
 	users   *usertest.FakeStore
@@ -70,6 +82,7 @@ type env struct {
 	tokens  *fakeTokens
 	mailer  *fakeMailer
 	orgs    *fakeOrgs
+	issuer  *fakeIssuer
 	now     time.Time
 }
 
@@ -78,7 +91,7 @@ func setup(t *testing.T, mfaEnabled bool) *env {
 	email := "user@example.com"
 	e := &env{
 		users: usertest.NewFakeStore(), factors: mfatest.NewFakeStore(), keys: keystore.NewMemoryKeyStore(),
-		tokens: &fakeTokens{issued: map[otmodels.TokenType]string{}}, mailer: &fakeMailer{}, orgs: &fakeOrgs{},
+		tokens: &fakeTokens{issued: map[otmodels.TokenType]string{}}, mailer: &fakeMailer{}, orgs: &fakeOrgs{}, issuer: &fakeIssuer{},
 		now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}
 	e.users.Seed(usermodels.Record{ID: userID, Email: &email, Username: email, IsMfaEnabled: &mfaEnabled}, usermodels.KeyMaterial{})
@@ -86,8 +99,9 @@ func setup(t *testing.T, mfaEnabled bool) *env {
 	e.svc = service.New(slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Stores: stores, Tx: pgtx.NewInMemoryRunner(stores, func() func() { return func() {} }),
 		Keys: e.keys, Tokens: e.tokens, Mailer: e.mailer, Cipher: mfatest.FakeCipher{}, Orgs: e.orgs,
-		Sessions: fakeSessions{}, Config: service.Config{SiteURL: "https://app.example.com", IsSmtpConfigured: true},
-		Now: func() time.Time { return e.now },
+		Sessions: fakeSessions{}, Issuer: e.issuer,
+		Config: service.Config{SiteURL: "https://app.example.com", IsSmtpConfigured: true, AuthSecret: "test-secret", MfaTokenLifetime: "5m"},
+		Now:    func() time.Time { return e.now },
 	})
 	return e
 }
@@ -311,4 +325,101 @@ func TestFailedSignInMfaEscalatesAndEmailsTheUnlockLinkOnce(t *testing.T) {
 	assert.True(t, e.user(t).IsPermanentlyLocked())
 	require.NoError(t, e.svc.UnlockUser(ctx, userID, "123456"))
 	assert.False(t, e.user(t).IsPermanentlyLocked())
+}
+
+func (e *env) challenge(t *testing.T, policy models.Policy) *service.SignInChallenge {
+	t.Helper()
+	token, _, err := e.svc.IssueSignInChallenge(context.Background(), service.SignInChallengeInput{
+		User: e.user(t), RootOrgID: "root-org", AuthMethod: "email", IssuingRootOrgID: "issuer", Policy: policy,
+	})
+	require.NoError(t, err)
+	challenge, err := e.svc.AuthenticateSignInChallenge(context.Background(), token)
+	require.NoError(t, err)
+	return challenge
+}
+
+func TestSignInChallengeEmailsACodeAndCarriesTheOrganization(t *testing.T) {
+	e := setup(t, true)
+	challenge := e.challenge(t, models.Policy{OrgID: "root-org"})
+	assert.Equal(t, "root-org", challenge.OrgID)
+	assert.Equal(t, "issuer", challenge.IssuingRootOrgID)
+	assert.Equal(t, []models.Method{models.MethodEmail}, challenge.Allowed)
+	require.Len(t, e.mailer.sent, 1)
+	assert.Equal(t, "sign-in", e.mailer.sent[0].Substitutions.(map[string]any)["challengeFor"])
+}
+
+func TestSignInChallengeAsksForTheStrongestEnrolledMethod(t *testing.T) {
+	e := setup(t, true)
+	e.registerVerifiedTotp(t)
+	_, method, err := e.svc.IssueSignInChallenge(context.Background(), service.SignInChallengeInput{
+		User: e.user(t), RootOrgID: "root-org", AuthMethod: "email",
+		Policy: models.Policy{OrgID: "root-org", EnforceMfa: true, AllowedMfaMethods: []string{"email", "totp"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, models.MethodTOTP, method)
+	assert.Empty(t, e.mailer.sent)
+}
+
+func TestAuthenticateSignInChallengeRefusesOtherTokens(t *testing.T) {
+	e := setup(t, true)
+	_, err := e.svc.AuthenticateSignInChallenge(context.Background(), "not-a-jwt")
+	assert.Equal(t, "TokenError", errName(err))
+}
+
+func TestVerifySignInWithTheEmailCodeIssuesTheSession(t *testing.T) {
+	e := setup(t, true)
+	challenge := e.challenge(t, models.Policy{OrgID: "root-org"})
+	signedIn, err := e.svc.VerifySignIn(context.Background(), service.VerifySignInInput{
+		Challenge: challenge, Code: "123456", Method: models.MethodEmail, IP: "10.0.0.1", UserAgent: "browser",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "access", signedIn.Tokens.Access)
+	require.Len(t, e.issuer.issued, 1)
+	assert.True(t, e.issuer.issued[0].IsMfaVerified)
+	assert.Equal(t, "root-org", e.issuer.issued[0].OrganizationID)
+	recent, _ := e.keys.GetItem(context.Background(), keystore.PrefixRecentMfaAuth(userID, "tv-signin"))
+	assert.Equal(t, "email", recent)
+}
+
+func TestVerifySignInWithAWrongCodeCountsTheFailureAndIssuesNothing(t *testing.T) {
+	e := setup(t, true)
+	challenge := e.challenge(t, models.Policy{OrgID: "root-org"})
+	_, err := e.svc.VerifySignIn(context.Background(), service.VerifySignInInput{
+		Challenge: challenge, Code: "000000", Method: models.MethodEmail, UserAgent: "browser",
+	})
+	require.Error(t, err)
+	assert.Equal(t, 1, *e.user(t).Record().ConsecutiveFailedMfaAttempts)
+	assert.Empty(t, e.issuer.issued)
+}
+
+func TestVerifySignInRefusesAMethodTheOrganizationDoesNotAllow(t *testing.T) {
+	e := setup(t, true)
+	challenge := e.challenge(t, models.Policy{OrgID: "root-org"})
+	_, err := e.svc.VerifySignIn(context.Background(), service.VerifySignInInput{
+		Challenge: challenge, Code: "123456", Method: models.MethodTOTP, UserAgent: "browser",
+	})
+	require.ErrorContains(t, err, "Invalid MFA method. Use one of: email.")
+	assert.Empty(t, e.issuer.issued)
+}
+
+func TestVerifySignInWithoutRecoveryCodesSaysSoWithoutCountingAFailure(t *testing.T) {
+	e := setup(t, true)
+	challenge := e.challenge(t, models.Policy{OrgID: "root-org"})
+	_, err := e.svc.VerifySignIn(context.Background(), service.VerifySignInInput{
+		Challenge: challenge, Code: "12345678", Method: models.MethodEmail, IsRecoveryCode: true, UserAgent: "browser",
+	})
+	require.ErrorContains(t, err, "No recovery codes are configured for this account. Please use another MFA method.")
+	assert.Nil(t, e.user(t).Record().ConsecutiveFailedMfaAttempts)
+}
+
+func TestSignInMethodsOffersEnrollmentWhenNothingIsUsable(t *testing.T) {
+	e := setup(t, false)
+	methods, err := e.svc.SignInMethods(context.Background(), &service.SignInChallenge{
+		User: e.user(t), Allowed: []models.Method{models.MethodTOTP, models.MethodWebAuthn},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, models.MethodTOTP, methods.Challenge)
+	assert.Empty(t, methods.Usable)
+	assert.Equal(t, []models.Method{models.MethodTOTP, models.MethodWebAuthn}, methods.Enrollable)
+	assert.False(t, methods.HasRecoveryCodes)
 }

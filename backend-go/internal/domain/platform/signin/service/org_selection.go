@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	mfamodels "github.com/infisical/api/internal/domain/platform/mfa/models"
+	mfaservice "github.com/infisical/api/internal/domain/platform/mfa/service"
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/signin/models"
@@ -97,12 +98,18 @@ type SelectionAudits interface {
 	Record(ctx context.Context, audit SelectionAudit)
 }
 
+// MfaChallenges signs the MFA token a selection answers with when the organization requires MFA.
+type MfaChallenges interface {
+	IssueSignInChallenge(ctx context.Context, in mfaservice.SignInChallengeInput) (string, mfamodels.Method, error)
+}
+
 type SelectionDeps struct {
 	Users    SelectionUsers
 	Orgs     SelectionOrgs
 	Sessions Sessions
 	Notices  Notices
 	Audits   SelectionAudits
+	Mfa      MfaChallenges
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -121,10 +128,13 @@ type SelectOrganizationInput struct {
 	IdpMfaOrgID      string
 }
 
+// OrganizationSelection is either a signed-in session or, when MFA is required, the MFA token.
 type OrganizationSelection struct {
-	Access  string
-	Refresh string
-	User    *usermodels.User
+	Access    string
+	Refresh   string
+	User      *usermodels.User
+	Mfa       string
+	MfaMethod mfamodels.Method
 }
 
 func membershipInactive() error { return errutil.Forbidden("User organization membership is inactive") }
@@ -232,8 +242,14 @@ func (s *Service) SelectOrganization(ctx context.Context, in SelectOrganizationI
 		if err := user.AssertNotLockedForSignIn(s.now()); err != nil {
 			return nil, err
 		}
-		// TODO(port): user-accounts sign-in MFA issues the challenge token here.
-		return nil, errutil.NotImplemented("Signing in to an organization that requires MFA is not implemented yet")
+		mfa, method, err := deps.Mfa.IssueSignInChallenge(ctx, mfaservice.SignInChallengeInput{
+			User: user, RootOrgID: rootOrgID, AuthMethod: string(in.AuthMethod),
+			IssuingRootOrgID: in.IssuingRootOrgID, IdpMfaOrgID: in.IdpMfaOrgID, Policy: settings.Mfa,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &OrganizationSelection{User: user, Mfa: mfa, MfaMethod: method}, nil
 	}
 
 	isNewDevice, err := user.RecordDevice(in.IP, in.UserAgent)
