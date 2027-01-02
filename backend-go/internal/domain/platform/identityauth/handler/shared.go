@@ -85,6 +85,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerAWS(r)
 	h.registerGCP(r)
 	h.registerAzure(r)
+	h.registerAliCloud(r)
 }
 
 // tokenRes is the body of every route that issues an identity access token.

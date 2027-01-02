@@ -46,10 +46,11 @@ func init() {
 			maxTokenAge := int64(w.Infra.Config.MaxMachineIdentityTokenAgeSeconds)
 			buildStores := func(conn pgtx.Conn) identityauthservice.Stores {
 				return identityauthservice.Stores{
-					AWS:    identityauthstore.NewAWS(conn),
-					GCP:    identityauthstore.NewGCP(conn),
-					Azure:  identityauthstore.NewAzure(conn),
-					Tokens: identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
+					AWS:      identityauthstore.NewAWS(conn),
+					GCP:      identityauthstore.NewGCP(conn),
+					Azure:    identityauthstore.NewAzure(conn),
+					AliCloud: identityauthstore.NewAliCloud(conn),
+					Tokens:   identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
 			providerHTTP := URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthProviderTimeout)
@@ -66,6 +67,7 @@ func init() {
 				AWSSTS:         &identityauthclients.AWSSTS{HTTP: providerHTTP},
 				GCP:            &identityauthclients.GCP{HTTP: providerHTTP},
 				Azure:          &identityauthclients.Azure{HTTP: providerHTTP},
+				AliCloudSTS:    &identityauthclients.AliCloudSTS{HTTP: providerHTTP, Logger: w.Logger},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -112,6 +114,7 @@ var identityAuthMethodTables = []struct {
 	{auth.IdentityAuthMethodAliCloud, "identity_alicloud_auths"},
 	{auth.IdentityAuthMethodAWS, "identity_aws_auths"},
 	{auth.IdentityAuthMethodAzure, "identity_azure_auths"},
+	{auth.IdentityAuthMethodAliCloud, "identity_alicloud_auths"},
 	{auth.IdentityAuthMethodTLSCert, "identity_tls_cert_auths"},
 	{auth.IdentityAuthMethodOCI, "identity_oci_auths"},
 	{auth.IdentityAuthMethodOIDC, "identity_oidc_auths"},

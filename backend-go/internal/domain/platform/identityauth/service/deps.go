@@ -101,10 +101,11 @@ type TokenCaches interface {
 
 // Stores are the stores one config change writes through, bound to one transaction.
 type Stores struct {
-	AWS    store.AWSStore
-	GCP    store.GCPStore
-	Azure  store.AzureStore
-	Tokens TokenRevoker
+	AWS      store.AWSStore
+	GCP      store.GCPStore
+	Azure    store.AzureStore
+	AliCloud store.AliCloudStore
+	Tokens   TokenRevoker
 }
 
 // LoginClient is where a login came from.
@@ -159,9 +160,10 @@ type Deps struct {
 	TokenCaches    TokenCaches
 	Login          LoginPipeline
 
-	AWSSTS AWSSTSClient
-	GCP    GCPTokenVerifier
-	Azure  AzureTokenVerifier
+	AWSSTS      AWSSTSClient
+	GCP         GCPTokenVerifier
+	Azure       AzureTokenVerifier
+	AliCloudSTS AliCloudSTSClient
 }
 
 type Service struct {

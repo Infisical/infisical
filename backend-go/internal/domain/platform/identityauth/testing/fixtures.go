@@ -69,3 +69,17 @@ var AzureFixture = Fixture[models.AzureAuth]{
 	Settings: func(a *models.AzureAuth) any { return a.Record().AzureSettings },
 	Base:     func(a *models.AzureAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+var AliCloudFixture = Fixture[models.AliCloudAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.AliCloudAuth {
+		return models.NewAliCloudAuth(identityID, NewPolicy(t), "acs:ram::1234567890123456:role/app", time.Now())
+	},
+	Change: func(t *testing.T, a *models.AliCloudAuth) {
+		a.Update("acs:ram::1234567890123456:role/app, acs:ram::1234567890123456:user/dev", ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.AliCloudAuth) any {
+		rec := a.Record()
+		return [2]string{rec.Type, rec.AllowedARNs}
+	},
+	Base: func(a *models.AliCloudAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}

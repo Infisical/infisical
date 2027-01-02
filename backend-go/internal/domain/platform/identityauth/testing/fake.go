@@ -168,3 +168,15 @@ func NewFakeAzureStore() *FakeStore[models.AzureAuth] {
 			return models.RestoreAzureAuth(rec)
 		})
 }
+
+var _ store.AliCloudStore = (*FakeStore[models.AliCloudAuth])(nil)
+
+func NewFakeAliCloudStore() *FakeStore[models.AliCloudAuth] {
+	return newFakeStore(
+		func(a *models.AliCloudAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.AliCloudAuth, base mi.AuthMethodRecord) *models.AliCloudAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreAliCloudAuth(rec)
+		})
+}
