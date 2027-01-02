@@ -121,10 +121,10 @@ func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 }
 
 type ListInput struct {
-	Offset    int
-	Limit     int
-	Search    string
-	Status    *models.Status
+	Offset int
+	Limit  int
+	Search string
+	Status *models.Status
 }
 
 func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) ([]models.Listed, int, error) {

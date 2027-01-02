@@ -12,7 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/pam/pamsession/models"
 	"github.com/infisical/api/internal/domain/pam/pamsession/service"
-	"github.com/infisical/api/internal/platform/audit"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
