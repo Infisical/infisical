@@ -56,18 +56,6 @@ func RegisterSecretApprovalRequests(r *route.Router) {
 	})
 }
 
-// RegisterAccessApprovalPolicies mounts under /api/v1/access-approvals/policies.
-func RegisterAccessApprovalPolicies(r *route.Router) {
-	register(r, []unportedRoute{
-		{http.MethodPost, "/", "createAccessApprovalPolicy", "Create access approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/", "listAccessApprovalPolicies", "List access approval policies", route.ReadLimit, jwtOAuth, false},
-		{http.MethodGet, "/count", "getAccessApprovalPolicyCount", "Count access approval policies", route.NoLimit, jwtOAuth, false},
-		{http.MethodPatch, "/{policyId}", "updateAccessApprovalPolicy", "Update access approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodDelete, "/{policyId}", "deleteAccessApprovalPolicy", "Delete access approval policy", route.WriteLimit, jwtIdentity, false},
-		{http.MethodGet, "/{policyId}", "getAccessApprovalPolicy", "Get access approval policy", route.ReadLimit, jwtIdentityOAu, false},
-	})
-}
-
 // RegisterAccessApprovalRequests mounts under /api/v1/access-approvals/requests.
 func RegisterAccessApprovalRequests(r *route.Router) {
 	register(r, []unportedRoute{
