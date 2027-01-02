@@ -10,6 +10,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/gateway/store"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -154,7 +155,7 @@ type poolIDReq struct {
 
 type createPoolReq struct {
 	Body struct {
-		Name string `json:"name" doc:"Name for the gateway pool"`
+		Name *string `json:"name" doc:"Name for the gateway pool"`
 	}
 }
 
@@ -266,10 +267,10 @@ func (h *PoolHandler) create(ctx context.Context, req *createPoolReq) (*poolRes,
 	if err != nil {
 		return nil, err
 	}
-	name, err := slugName(req.Body.Name)
-	if err != nil {
+	if err := errutil.Issues(slugIssues("name", req.Body.Name, 32)...); err != nil {
 		return nil, err
 	}
+	name := *req.Body.Name
 	pool, err := h.svc.Create(ctx, actor, name)
 	if err != nil {
 		return nil, err

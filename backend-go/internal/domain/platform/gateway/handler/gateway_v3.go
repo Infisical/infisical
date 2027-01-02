@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -105,7 +104,7 @@ type authMethodInput struct {
 
 func requiredString(value *string, field string) (string, error) {
 	if value == nil {
-		return "", errutil.Invalid("Required", "authMethod", field)
+		return "", errutil.Issues(errutil.Required("string", "authMethod", field))
 	}
 	return *value, nil
 }
@@ -145,7 +144,7 @@ func (in *authMethodInput) toSetMethodInput() (resourceauth.SetMethodInput, erro
 		if in.Type != nil {
 			gcpType = resourceauthmodels.GcpAuthType(*in.Type)
 			if gcpType != resourceauthmodels.GcpAuthGce && gcpType != resourceauthmodels.GcpAuthIam {
-				return out, errutil.Invalid("Invalid enum value. Expected 'gce' | 'iam', received '"+*in.Type+"'", "authMethod", "type")
+				return out, errutil.Issues(errutil.InvalidEnum([]string{"gce", "iam"}, *in.Type, "authMethod", "type"))
 			}
 		}
 		accounts, err := requiredString(in.AllowedServiceAccounts, "allowedServiceAccounts")
@@ -186,13 +185,13 @@ func (in *authMethodInput) toSetMethodInput() (resourceauth.SetMethodInput, erro
 	case resourceauthmodels.MethodToken:
 		return resourceauth.SetMethodInput{Method: resourceauthmodels.MethodToken}, nil
 	}
-	return out, errutil.Invalid("Invalid input", "authMethod")
+	return out, errutil.Issues(authMethodUnionIssues(in, gatewayAuthMethods)...)
 }
 
 type createGatewayV3Req struct {
 	Body struct {
-		Name       string          `json:"name" doc:"The name of the gateway."`
-		AuthMethod authMethodInput `json:"authMethod" doc:"How the gateway authenticates."`
+		Name       *string          `json:"name" doc:"The name of the gateway."`
+		AuthMethod *authMethodInput `json:"authMethod" doc:"How the gateway authenticates."`
 	}
 }
 
@@ -238,7 +237,7 @@ type loginGatewayRes struct {
 
 type enrollGatewayReq struct {
 	Body struct {
-		Token string `json:"token" validate:"min=1"`
+		Token *string `json:"token" validate:"required,min=1"`
 	}
 }
 
@@ -338,10 +337,12 @@ func (h *GatewayV3Handler) create(ctx context.Context, req *createGatewayV3Req) 
 	if err != nil {
 		return nil, err
 	}
-	name, err := slugName(req.Body.Name)
-	if err != nil {
+	issues := slugIssues("name", req.Body.Name, 32)
+	issues = append(issues, authMethodUnionIssues(req.Body.AuthMethod, gatewayAuthMethods)...)
+	if err := errutil.Issues(issues...); err != nil {
 		return nil, err
 	}
+	name := *req.Body.Name
 	authMethod, err := req.Body.AuthMethod.toSetMethodInput()
 	if err != nil {
 		return nil, err
@@ -495,25 +496,25 @@ func loginGatewayID(value *string) (string, error) {
 // loginResourceID reads the uuid a login body names its gateway or relay with.
 func loginResourceID(value *string, field string) (string, error) {
 	if value == nil {
-		return "", errutil.Invalid("Required", field)
+		return "", errutil.Issues(errutil.Required("string", field))
 	}
 	id := strings.TrimSpace(*value)
 	if _, err := uuid.Parse(id); err != nil || len(id) != 36 {
-		return "", errutil.Invalid("Invalid uuid", field)
+		return "", errutil.Issues(errutil.InvalidString("uuid", field))
 	}
 	return id, nil
 }
 
 func loginJwt(value *string) (string, error) {
 	if value == nil {
-		return "", errutil.Invalid("Required", "jwt")
+		return "", errutil.Issues(errutil.Required("string", "jwt"))
 	}
 	jwt := strings.TrimSpace(*value)
 	switch {
 	case jwt == "":
-		return "", errutil.Invalid("String must contain at least 1 character(s)", "jwt")
+		return "", errutil.Issues(errutil.TooSmall(errutil.SizeString, 1, "", "jwt"))
 	case utf8.RuneCountInString(jwt) > 8192:
-		return "", errutil.Invalid("String must contain at most 8192 character(s)", "jwt")
+		return "", errutil.Issues(errutil.TooBig(errutil.SizeString, 8192, "", "jwt"))
 	}
 	return jwt, nil
 }
@@ -582,10 +583,10 @@ func (h *GatewayV3Handler) loginRoute(ctx context.Context, req *loginGatewayReq)
 
 	case resourceauthmodels.MethodToken:
 		if body.Token == nil {
-			return nil, errutil.Invalid("Required", "token")
+			return nil, errutil.Issues(errutil.Required("string", "token"))
 		}
 		if *body.Token == "" {
-			return nil, errutil.Invalid("String must contain at least 1 character(s)", "token")
+			return nil, errutil.Issues(errutil.TooSmall(errutil.SizeString, 1, "", "token"))
 		}
 		result, err := h.loginWithToken(ctx, *body.Token)
 		if err != nil {
@@ -593,11 +594,11 @@ func (h *GatewayV3Handler) loginRoute(ctx context.Context, req *loginGatewayReq)
 		}
 		return bearer(result), nil
 	}
-	return nil, errutil.Invalid("Invalid discriminator value. Expected 'aws' | 'gcp' | 'kubernetes' | 'token'", "method")
+	return nil, errutil.Issues(errutil.InvalidDiscriminator(gatewayAuthMethods, "method"))
 }
 
 func (h *GatewayV3Handler) enroll(ctx context.Context, req *enrollGatewayReq) (*enrollGatewayRes, error) {
-	result, err := h.loginWithToken(ctx, req.Body.Token)
+	result, err := h.loginWithToken(ctx, *req.Body.Token)
 	if err != nil {
 		return nil, err
 	}
@@ -629,23 +630,23 @@ func awsSignedRequest(method, body, headers *string) (awssts.SignedRequest, erro
 	if method != nil {
 		signed.HTTPRequestMethod = strings.TrimSpace(*method)
 		if utf8.RuneCountInString(signed.HTTPRequestMethod) > 8 {
-			return signed, errutil.Invalid("String must contain at most 8 character(s)", "iamHttpRequestMethod")
+			return signed, errutil.Issues(errutil.TooBig(errutil.SizeString, 8, "", "iamHttpRequestMethod"))
 		}
 		if !strings.EqualFold(signed.HTTPRequestMethod, http.MethodPost) {
-			return signed, errutil.Invalid("Only POST is supported", "iamHttpRequestMethod")
+			return signed, errutil.Issues(errutil.Custom("Only POST is supported", "iamHttpRequestMethod"))
 		}
 	}
 	if body == nil {
-		return signed, errutil.Invalid("Required", "iamRequestBody")
+		return signed, errutil.Issues(errutil.Required("string", "iamRequestBody"))
 	}
 	if utf8.RuneCountInString(*body) > awsSignedRequestBodyMaxLength {
-		return signed, errutil.Invalid("String must contain at most 1024 character(s)", "iamRequestBody")
+		return signed, errutil.Issues(errutil.TooBig(errutil.SizeString, 1024, "", "iamRequestBody"))
 	}
 	if headers == nil {
-		return signed, errutil.Invalid("Required", "iamRequestHeaders")
+		return signed, errutil.Issues(errutil.Required("string", "iamRequestHeaders"))
 	}
 	if utf8.RuneCountInString(*headers) > awsSignedRequestHeadersMaxLength {
-		return signed, errutil.Invalid("String must contain at most 16384 character(s)", "iamRequestHeaders")
+		return signed, errutil.Issues(errutil.TooBig(errutil.SizeString, 16384, "", "iamRequestHeaders"))
 	}
 	signed.RequestBody, signed.RequestHeaders = *body, *headers
 	return signed, nil
@@ -722,9 +723,7 @@ func trimmedWithin(value *string, limit int, field string) (*string, error) {
 	}
 	trimmed := strings.TrimSpace(*value)
 	if utf8.RuneCountInString(trimmed) > limit {
-		return nil, &errutil.ValidationError{Issues: []errutil.Issue{{
-			Code: "too_big", Message: fmt.Sprintf("String must contain at most %d character(s)", limit), Path: []any{"authMethod", field},
-		}}}
+		return nil, errutil.Issues(errutil.TooBig(errutil.SizeString, limit, "", "authMethod", field))
 	}
 	return &trimmed, nil
 }
@@ -734,7 +733,7 @@ func optionalUUID(value *string, field string) (string, error) {
 		return "", nil
 	}
 	if _, err := uuid.Parse(*value); err != nil || len(*value) != 36 {
-		return "", &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_string", Message: "Invalid uuid", Path: []any{"authMethod", field}}}}
+		return "", errutil.Issues(errutil.InvalidString("uuid", "authMethod", field))
 	}
 	return *value, nil
 }
@@ -763,7 +762,7 @@ func (in *authMethodInput) toKubernetesInput() (resourceauth.SetMethodInput, err
 	if in.TokenReviewMode != nil {
 		mode = resourceauthmodels.KubernetesTokenReviewMode(*in.TokenReviewMode)
 		if mode != resourceauthmodels.TokenReviewModeAPI && mode != resourceauthmodels.TokenReviewModeGateway {
-			return out, errutil.Invalid("Invalid enum value. Expected 'api' | 'gateway', received '"+*in.TokenReviewMode+"'", "authMethod", "tokenReviewMode")
+			return out, errutil.Issues(errutil.InvalidEnum([]string{"api", "gateway"}, *in.TokenReviewMode, "authMethod", "tokenReviewMode"))
 		}
 	}
 	gatewayID, err := optionalUUID(in.GatewayID, "gatewayId")
@@ -799,7 +798,7 @@ func (in *authMethodInput) toKubernetesInput() (resourceauth.SetMethodInput, err
 	var issues []errutil.Issue
 	refine := func(ok bool, field, message string) {
 		if !ok {
-			issues = append(issues, errutil.Issue{Code: "custom", Message: message, Path: []any{"authMethod", field}})
+			issues = append(issues, errutil.Custom(message, "authMethod", field))
 		}
 	}
 	gatewayMode := mode == resourceauthmodels.TokenReviewModeGateway

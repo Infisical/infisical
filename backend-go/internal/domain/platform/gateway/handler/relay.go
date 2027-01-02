@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/infisical/api/internal/domain/platform/gateway/models"
 	"github.com/infisical/api/internal/domain/platform/gateway/service"
@@ -147,9 +146,9 @@ type relayIDReq struct {
 
 type createRelayReq struct {
 	Body struct {
-		Name       string          `json:"name"`
-		Host       string          `json:"host"`
-		AuthMethod authMethodInput `json:"authMethod"`
+		Name       *string          `json:"name"`
+		Host       *string          `json:"host"`
+		AuthMethod *authMethodInput `json:"authMethod"`
 	}
 }
 
@@ -290,29 +289,20 @@ func (h *RelayHandler) presentsAuthSecret(authorization string) bool {
 	return subtle.ConstantTimeCompare([]byte(authorization), []byte("Bearer "+h.authSecret)) == 1
 }
 
-func relayHostField(host *string) (string, error) {
-	if host == nil {
-		return "", errutil.Invalid("Required", "host")
-	}
-	if utf8.RuneCountInString(*host) > 255 {
-		return "", errutil.Invalid("String must contain at most 255 character(s)", "host")
-	}
-	return *host, nil
-}
-
 func relayNameField(name *string) (string, error) {
-	if name == nil {
-		return "", errutil.Invalid("Required", "name")
+	if err := errutil.Issues(slugIssues("name", name, 32)...); err != nil {
+		return "", err
 	}
-	return slugName(*name)
+	return *name, nil
 }
 
 func (req *registerRelayReq) fields() (host, name string, err error) {
-	if host, err = relayHostField(req.Body.Host); err != nil {
+	issues := stringLengthIssues("host", req.Body.Host, 0, 255)
+	issues = append(issues, slugIssues("name", req.Body.Name, 32)...)
+	if err := errutil.Issues(issues...); err != nil {
 		return "", "", err
 	}
-	name, err = relayNameField(req.Body.Name)
-	return host, name, err
+	return *req.Body.Host, *req.Body.Name, nil
 }
 
 func (h *RelayHandler) registerInstanceRelay(ctx context.Context, req *registerRelayReq) (*relayCredentialsRes, error) {
@@ -419,21 +409,18 @@ func (h *RelayHandler) heartbeatOrgRelay(ctx context.Context, req *heartbeatRela
 func relayAuthMethod(in *authMethodInput) (resourceauth.SetMethodInput, error) {
 	method := resourceauthmodels.MethodType(in.Method)
 	if method != resourceauthmodels.MethodAws && method != resourceauthmodels.MethodToken {
-		return resourceauth.SetMethodInput{}, errutil.Invalid("Invalid input", "authMethod")
+		return resourceauth.SetMethodInput{}, errutil.Issues(authMethodUnionIssues(in, relayAuthMethods)...)
 	}
 	return in.toSetMethodInput()
 }
 
-// relayHost applies z.string().trim().min(1).max(255).
-func relayHost(host string) (string, error) {
-	host = strings.TrimSpace(host)
-	switch {
-	case host == "":
-		return "", errutil.Invalid("String must contain at least 1 character(s)", "host")
-	case utf8.RuneCountInString(host) > 255:
-		return "", errutil.Invalid("String must contain at most 255 character(s)", "host")
+// relayHostIssues applies z.string().trim().min(1).max(255), trimming the value in place.
+func relayHostIssues(host *string) []errutil.Issue {
+	if host == nil {
+		return []errutil.Issue{errutil.Required("string", "host")}
 	}
-	return host, nil
+	*host = strings.TrimSpace(*host)
+	return stringLengthIssues("host", host, 1, 255)
 }
 
 func (h *RelayHandler) create(ctx context.Context, req *createRelayReq) (*relayV2Res, error) {
@@ -441,15 +428,14 @@ func (h *RelayHandler) create(ctx context.Context, req *createRelayReq) (*relayV
 	if err != nil {
 		return nil, err
 	}
-	name, err := slugName(req.Body.Name)
-	if err != nil {
+	issues := slugIssues("name", req.Body.Name, 32)
+	issues = append(issues, relayHostIssues(req.Body.Host)...)
+	issues = append(issues, authMethodUnionIssues(req.Body.AuthMethod, relayAuthMethods)...)
+	if err := errutil.Issues(issues...); err != nil {
 		return nil, err
 	}
-	host, err := relayHost(req.Body.Host)
-	if err != nil {
-		return nil, err
-	}
-	authMethod, err := relayAuthMethod(&req.Body.AuthMethod)
+	name, host := *req.Body.Name, *req.Body.Host
+	authMethod, err := relayAuthMethod(req.Body.AuthMethod)
 	if err != nil {
 		return nil, err
 	}
@@ -507,9 +493,10 @@ func (h *RelayHandler) update(ctx context.Context, req *updateRelayReq) (*relayV
 	}
 	host := ""
 	if req.Body.Host != nil {
-		if host, err = relayHost(*req.Body.Host); err != nil {
+		if err = errutil.Issues(relayHostIssues(req.Body.Host)...); err != nil {
 			return nil, err
 		}
+		host = *req.Body.Host
 	}
 	var authMethod *resourceauth.SetMethodInput
 	if req.Body.AuthMethod != nil {
@@ -633,10 +620,10 @@ func (h *RelayHandler) loginRoute(ctx context.Context, req *loginRelayReq) (*log
 
 	case resourceauthmodels.MethodToken:
 		if body.Token == nil {
-			return nil, errutil.Invalid("Required", "token")
+			return nil, errutil.Issues(errutil.Required("string", "token"))
 		}
 		if *body.Token == "" {
-			return nil, errutil.Invalid("String must contain at least 1 character(s)", "token")
+			return nil, errutil.Issues(errutil.TooSmall(errutil.SizeString, 1, "", "token"))
 		}
 		result, err := h.login.LoginWithToken(ctx, *body.Token, resourceauthmodels.ResourceRelay)
 		if err != nil {
@@ -647,7 +634,7 @@ func (h *RelayHandler) loginRoute(ctx context.Context, req *loginRelayReq) (*log
 		})
 		return relayBearer(&result.LoginResult), nil
 	}
-	return nil, errutil.Invalid("Invalid discriminator value. Expected 'aws' | 'token'", "method")
+	return nil, errutil.Issues(errutil.InvalidDiscriminator(relayAuthMethods, "method"))
 }
 
 func relayBearer(result *service.LoginResult) *loginRelayRes {

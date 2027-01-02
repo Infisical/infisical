@@ -131,33 +131,38 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // slugIssues applies slugSchema({ field: "name" }) and trims the value in place.
 func slugIssues(name *string, path ...any) []errutil.Issue {
+	if name == nil {
+		return []errutil.Issue{errutil.Required("string", path...)}
+	}
 	*name = strings.TrimSpace(*name)
 	var issues []errutil.Issue
 	if *name == "" {
-		issues = append(issues, errutil.Issue{Code: "too_small", Message: "name field must be at least 1 lowercase character", Path: path})
+		issues = append(issues, errutil.TooSmall(errutil.SizeString, 1, "name field must be at least 1 lowercase character", path...))
 	}
 	if utf8.RuneCountInString(*name) > 64 {
-		issues = append(issues, errutil.Issue{Code: "too_big", Message: "name field must be at most 64 lowercase characters", Path: path})
+		issues = append(issues, errutil.TooBig(errutil.SizeString, 64, "name field must be at most 64 lowercase characters", path...))
 	}
-	if !slugPattern.MatchString(*name) {
-		issues = append(issues, errutil.Issue{Code: "custom", Message: "name field can only contain lowercase letters, numbers, and hyphens", Path: path})
+	if *name != "" && !slugPattern.MatchString(*name) {
+		issues = append(issues, errutil.Custom("name field can only contain lowercase letters, numbers, and hyphens", path...))
 	}
 	return issues
 }
 
 // hostPatternIssues applies hostPatternSchema and trims the value in place.
 func hostPatternIssues(pattern *string) []errutil.Issue {
+	if pattern == nil {
+		return []errutil.Issue{errutil.Required("string", "hostPattern")}
+	}
 	*pattern = strings.TrimSpace(*pattern)
-	path := []any{"hostPattern"}
 	if *pattern == "" {
-		return []errutil.Issue{{Code: "too_small", Message: "Host pattern is required", Path: path}}
+		return []errutil.Issue{errutil.TooSmall(errutil.SizeString, 1, "Host pattern is required", "hostPattern")}
 	}
 	if utf8.RuneCountInString(*pattern) > 255 {
-		return []errutil.Issue{{Code: "too_big", Message: "String must contain at most 255 character(s)", Path: path}}
+		return []errutil.Issue{errutil.TooBig(errutil.SizeString, 255, "", "hostPattern")}
 	}
 	var issues []errutil.Issue
 	for _, message := range models.HostPatternIssues(*pattern) {
-		issues = append(issues, errutil.Issue{Code: "custom", Message: message, Path: path})
+		issues = append(issues, errutil.Custom(message, "hostPattern"))
 	}
 	return issues
 }
@@ -169,10 +174,10 @@ func text(value *string, allowEmpty bool, issues *[]errutil.Issue, path ...any) 
 	}
 	trimmed := strings.TrimSpace(*value)
 	if trimmed == "" && !allowEmpty {
-		*issues = append(*issues, errutil.Issue{Code: "too_small", Message: "String must contain at least 1 character(s)", Path: path})
+		*issues = append(*issues, errutil.TooSmall(errutil.SizeString, 1, "", path...))
 	}
 	if utf8.RuneCountInString(trimmed) > 255 {
-		*issues = append(*issues, errutil.Issue{Code: "too_big", Message: "String must contain at most 255 character(s)", Path: path})
+		*issues = append(*issues, errutil.TooBig(errutil.SizeString, 255, "", path...))
 	}
 	return trimmed
 }
@@ -181,7 +186,7 @@ func text(value *string, allowEmpty bool, issues *[]errutil.Issue, path ...any) 
 // the rules between their fields only once every shape is right, as Zod runs its refinements.
 func credentialsFromBody(body []credentialBody) ([]models.Credential, []errutil.Issue) {
 	if len(body) == 0 {
-		return nil, []errutil.Issue{{Code: "too_small", Message: "At least one credential is required", Path: []any{"credentials"}}}
+		return nil, []errutil.Issue{errutil.TooSmall(errutil.SizeArray, 1, "At least one credential is required", "credentials")}
 	}
 	var issues []errutil.Issue
 	credentials := make([]models.Credential, len(body))
@@ -203,19 +208,19 @@ func credentialsFromBody(body []credentialBody) ([]models.Credential, []errutil.
 		case models.RoleHeaderRewrite, models.RoleCredentialSubstitution:
 			c.Role = role
 		default:
-			issues = append(issues, errutil.Issue{Code: "invalid_enum_value", Message: "Invalid enum value. Expected 'header-rewrite' | 'credential-substitution', received '" + b.Role + "'", Path: at("role")})
+			issues = append(issues, errutil.InvalidEnum([]string{"header-rewrite", "credential-substitution"}, b.Role, at("role")...))
 		}
 		if b.HeaderPurpose != nil {
 			switch purpose := models.HeaderPurpose(*b.HeaderPurpose); purpose {
 			case models.HeaderPurposeUsername, models.HeaderPurposePassword:
 				c.HeaderPurpose = purpose
 			default:
-				issues = append(issues, errutil.Issue{Code: "invalid_enum_value", Message: "Invalid enum value. Expected 'username' | 'password', received '" + *b.HeaderPurpose + "'", Path: at("headerPurpose")})
+				issues = append(issues, errutil.InvalidEnum([]string{"username", "password"}, *b.HeaderPurpose, at("headerPurpose")...))
 			}
 		}
 		if b.SubstitutionSurfaces != nil {
 			if len(*b.SubstitutionSurfaces) == 0 {
-				issues = append(issues, errutil.Issue{Code: "too_small", Message: "Array must contain at least 1 element(s)", Path: at("substitutionSurfaces")})
+				issues = append(issues, errutil.TooSmall(errutil.SizeArray, 1, "", at("substitutionSurfaces")...))
 			}
 			c.SubstitutionSurfaces = []models.SubstitutionSurface{}
 			for j, raw := range *b.SubstitutionSurfaces {
@@ -223,7 +228,7 @@ func credentialsFromBody(body []credentialBody) ([]models.Credential, []errutil.
 				case models.SurfaceHeader, models.SurfacePath, models.SurfaceQuery, models.SurfaceBody:
 					c.SubstitutionSurfaces = append(c.SubstitutionSurfaces, surface)
 				default:
-					issues = append(issues, errutil.Issue{Code: "invalid_enum_value", Message: "Invalid enum value. Expected 'header' | 'path' | 'query' | 'body', received '" + raw + "'", Path: append(at("substitutionSurfaces"), j)})
+					issues = append(issues, errutil.InvalidEnum([]string{"header", "path", "query", "body"}, raw, append(at("substitutionSurfaces"), j)...))
 				}
 			}
 		}
@@ -233,7 +238,7 @@ func credentialsFromBody(body []credentialBody) ([]models.Credential, []errutil.
 		return nil, issues
 	}
 	for _, issue := range models.CredentialIssues(credentials) {
-		issues = append(issues, errutil.Issue{Code: "custom", Message: issue.Message, Path: append([]any{"credentials"}, issue.Path...)})
+		issues = append(issues, errutil.Custom(issue.Message, append([]any{"credentials"}, issue.Path...)...))
 	}
 	return credentials, issues
 }
@@ -247,13 +252,13 @@ func invalid(issues []errutil.Issue) error {
 
 type createReq struct {
 	Body struct {
-		ProjectID   string           `json:"projectId" validate:"required" doc:"The ID of the project to create the proxied service in."`
-		Environment string           `json:"environment" validate:"required" doc:"The slug of the environment to create the proxied service in."`
-		SecretPath  *string          `json:"secretPath" doc:"The secret path of the folder to create the proxied service in."`
-		Name        string           `json:"name" doc:"The name of the proxied service."`
-		HostPattern string           `json:"hostPattern" doc:"The comma-separated hosts the service brokers."`
-		IsEnabled   *bool            `json:"isEnabled" doc:"Whether the proxied service is enabled."`
-		Credentials []credentialBody `json:"credentials" doc:"The credentials the proxy applies to requests for the service."`
+		ProjectID   *string           `json:"projectId" doc:"The ID of the project to create the proxied service in."`
+		Environment *string           `json:"environment" doc:"The slug of the environment to create the proxied service in."`
+		SecretPath  *string           `json:"secretPath" doc:"The secret path of the folder to create the proxied service in."`
+		Name        *string           `json:"name" doc:"The name of the proxied service."`
+		HostPattern *string           `json:"hostPattern" doc:"The comma-separated hosts the service brokers."`
+		IsEnabled   *bool             `json:"isEnabled" doc:"Whether the proxied service is enabled."`
+		Credentials *[]credentialBody `json:"credentials" doc:"The credentials the proxy applies to requests for the service."`
 	}
 }
 
@@ -310,9 +315,19 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPost, Path: "/", OperationID: "createProxiedService", Tags: tags, Deprecated: true,
 		RateLimit: route.WriteLimit, Auth: authModes,
 		Validate: func(_ context.Context, req *createReq) error {
-			issues := slugIssues(&req.Body.Name, "name")
-			issues = append(issues, hostPatternIssues(&req.Body.HostPattern)...)
-			_, credentialIssues := credentialsFromBody(req.Body.Credentials)
+			var issues []errutil.Issue
+			if req.Body.ProjectID == nil {
+				issues = append(issues, errutil.Required("string", "projectId"))
+			}
+			if req.Body.Environment == nil {
+				issues = append(issues, errutil.Required("string", "environment"))
+			}
+			issues = append(issues, slugIssues(req.Body.Name, "name")...)
+			issues = append(issues, hostPatternIssues(req.Body.HostPattern)...)
+			if req.Body.Credentials == nil {
+				return invalid(append(issues, errutil.Required("array", "credentials")))
+			}
+			_, credentialIssues := credentialsFromBody(*req.Body.Credentials)
 			return invalid(append(issues, credentialIssues...))
 		},
 		Handler: func(ctx context.Context, _ *createReq) (*serviceRes, error) {

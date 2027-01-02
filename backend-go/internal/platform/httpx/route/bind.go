@@ -163,9 +163,9 @@ func decodeBody(r *http.Request, w http.ResponseWriter, maxBody int64, dst any) 
 	if err := json.Unmarshal(raw, dst); err != nil {
 		var typeErr *json.UnmarshalTypeError
 		if errors.As(err, &typeErr) {
-			return &errutil.ValidationError{Issues: []errutil.Issue{{
-				Code: "invalid_type", Message: "Expected " + jsonTypeName(typeErr.Type) + ", received " + typeErr.Value, Path: splitPath(typeErr.Field),
-			}}}
+			return &errutil.ValidationError{Issues: []errutil.Issue{
+				errutil.InvalidType(jsonTypeName(typeErr.Type), zodTypeName(typeErr.Value), splitPath(typeErr.Field)...),
+			}}
 		}
 		return errutil.BadRequest("Body is not valid JSON").WithErr(err)
 	}
@@ -279,18 +279,7 @@ func validateStruct(in any) error {
 			ns = ns[i+1:]
 		}
 		ns = strings.TrimPrefix(ns, "body.")
-		code, msg := "custom", "Invalid value ("+fe.Tag()+")"
-		switch fe.Tag() {
-		case "required":
-			code, msg = "invalid_type", "Required"
-		case "min", "gte", "gt":
-			code, msg = "too_small", "Must be at least "+fe.Param()
-		case "max", "lte", "lt":
-			code, msg = "too_big", "Must be at most "+fe.Param()
-		case "oneof":
-			code, msg = "invalid_enum_value", "Expected one of: "+fe.Param()
-		}
-		issues = append(issues, errutil.Issue{Code: code, Message: msg, Path: splitPath(ns)})
+		issues = append(issues, fieldIssue(fe, splitPath(ns)))
 	}
 	return &errutil.ValidationError{Issues: issues}
 }
@@ -332,4 +321,43 @@ func jsonTypeName(t reflect.Type) string {
 	default:
 		return "number"
 	}
+}
+
+// fieldIssue renders a validator failure as the issue Zod reports for the equivalent schema.
+func fieldIssue(fe validator.FieldError, path []any) errutil.Issue {
+	kind := jsonTypeName(fe.Type())
+	size := errutil.SizeKind(kind)
+	if kind != "string" && kind != "array" {
+		size = errutil.SizeNumber
+	}
+	bound, _ := strconv.Atoi(fe.Param())
+	switch fe.Tag() {
+	case "required":
+		return errutil.Required(kind, path...)
+	case "min", "gte":
+		return errutil.TooSmall(size, bound, "", path...)
+	case "max", "lte":
+		return errutil.TooBig(size, bound, "", path...)
+	case "gt":
+		issue := errutil.TooSmall(size, bound, fmt.Sprintf("Number must be greater than %d", bound), path...)
+		*issue.Inclusive = false
+		return issue
+	case "lt":
+		issue := errutil.TooBig(size, bound, fmt.Sprintf("Number must be less than %d", bound), path...)
+		*issue.Inclusive = false
+		return issue
+	case "oneof":
+		return errutil.InvalidEnum(strings.Fields(fe.Param()), fmt.Sprint(fe.Value()), path...)
+	case "uuid", "uuid4", "email", "url", "datetime":
+		return errutil.InvalidString(strings.TrimSuffix(fe.Tag(), "4"), path...)
+	}
+	return errutil.Custom("Invalid value ("+fe.Tag()+")", path...)
+}
+
+// zodTypeName maps encoding/json's name for a JSON value type to Zod's.
+func zodTypeName(jsonType string) string {
+	if jsonType == "bool" {
+		return "boolean"
+	}
+	return jsonType
 }

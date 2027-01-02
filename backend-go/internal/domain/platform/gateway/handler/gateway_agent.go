@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -16,20 +15,6 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-// slugField applies slugSchema({ min: 1, max, field }).
-func slugField(field, value string, max int) (string, error) {
-	value = strings.TrimSpace(value)
-	switch {
-	case value == "":
-		return "", errutil.Invalid(field+" field must be at least 1 lowercase character", field)
-	case utf8.RuneCountInString(value) > max:
-		return "", errutil.Invalid(fmt.Sprintf("%s field must be at most %d lowercase characters", field, max), field)
-	case !slugPattern.MatchString(value):
-		return "", errutil.Invalid(field+" field can only contain lowercase letters, numbers, and hyphens", field)
-	}
-	return value, nil
-}
-
 // trimmedLength applies z.string().trim().min(min).max(max) to an optional field.
 func trimmedLength(field string, value *string, min, max int) (*string, error) {
 	if value == nil {
@@ -37,14 +22,11 @@ func trimmedLength(field string, value *string, min, max int) (*string, error) {
 	}
 	trimmed := strings.TrimSpace(*value)
 	length := utf8.RuneCountInString(trimmed)
-	issue := func(code, message string) error {
-		return &errutil.ValidationError{Issues: []errutil.Issue{{Code: code, Message: message, Path: []any{field}}}}
-	}
 	if length < min {
-		return nil, issue("too_small", fmt.Sprintf("String must contain at least %d character(s)", min))
+		return nil, errutil.Issues(errutil.TooSmall(errutil.SizeString, min, "", field))
 	}
 	if length > max {
-		return nil, issue("too_big", fmt.Sprintf("String must contain at most %d character(s)", max))
+		return nil, errutil.Issues(errutil.TooBig(errutil.SizeString, max, "", field))
 	}
 	return &trimmed, nil
 }
@@ -121,28 +103,24 @@ type registerGatewayReq struct {
 	Body struct {
 		RelayName     *string `json:"relayName"`
 		DirectAddress *string `json:"directAddress"`
-		Name          string  `json:"name"`
+		Name          *string `json:"name"`
 	}
 }
 
 func validateRegisterGateway(_ context.Context, req *registerGatewayReq) error {
+	var issues []errutil.Issue
 	if req.Body.RelayName != nil {
-		relayName, err := slugField("relayName", *req.Body.RelayName, 32)
-		if err != nil {
-			return err
-		}
-		req.Body.RelayName = &relayName
+		issues = append(issues, slugIssues("relayName", req.Body.RelayName, 32)...)
 	}
 	directAddress, err := trimmedLength("directAddress", req.Body.DirectAddress, 3, 255)
-	if err != nil {
-		return err
+	if validation, ok := err.(*errutil.ValidationError); ok {
+		issues = append(issues, validation.Issues...)
 	}
 	req.Body.DirectAddress = directAddress
-	name, err := slugField("name", req.Body.Name, 64)
-	if err != nil {
+	issues = append(issues, slugIssues("name", req.Body.Name, 64)...)
+	if err := errutil.Issues(issues...); err != nil {
 		return err
 	}
-	req.Body.Name = name
 	if isBlank(req.Body.RelayName) && isBlank(req.Body.DirectAddress) {
 		return errutil.Invalid("Either relayName or directAddress is required")
 	}
@@ -156,7 +134,7 @@ func (h *GatewayV2Handler) register(ctx context.Context, req *registerGatewayReq
 	if err != nil {
 		return nil, err
 	}
-	registered, err := h.svc.Register(ctx, actor, req.Body.Name, agentConnect(ctx, actor, req.Body.RelayName, req.Body.DirectAddress))
+	registered, err := h.svc.Register(ctx, actor, *req.Body.Name, agentConnect(ctx, actor, req.Body.RelayName, req.Body.DirectAddress))
 	if err != nil {
 		return nil, err
 	}
