@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
@@ -245,7 +246,12 @@ func (res *webAccessRes) Respond(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	ctx := context.WithoutCancel(r.Context())
-	if !res.ticketValid(ctx) {
+	buffer := bufferPreAuthMessages(ctx, conn)
+	valid := res.ticketValid(ctx)
+	if buffer.overflowed() {
+		return nil
+	}
+	if !valid {
 		return conn.Close(closeInvalidTicket, "Invalid or expired ticket")
 	}
 	// TODO(port): pam-sessions. The per-protocol session handlers (SSH, databases, RDP, data explorer)
@@ -269,4 +275,60 @@ func (res *webAccessRes) ticketValid(ctx context.Context) bool {
 		return false
 	}
 	return ticket.AccountID == res.accountID.String()
+}
+
+const (
+	preAuthMaxMessages                      = 10
+	preAuthMaxBytes                         = 64 * 1024
+	closePreAuthFull   websocket.StatusCode = 4008
+)
+
+// preAuthBuffer holds what a client sends before its ticket is checked, so a session handler can
+// replay it, and closes the socket when the client sends more than the server is willing to hold.
+type preAuthBuffer struct {
+	mu       sync.Mutex
+	messages []preAuthMessage
+	bytes    int
+	full     bool
+}
+
+type preAuthMessage struct {
+	kind websocket.MessageType
+	data []byte
+}
+
+// bufferPreAuthMessages reads the socket until it closes; the reader ends with the connection.
+func bufferPreAuthMessages(ctx context.Context, conn *websocket.Conn) *preAuthBuffer {
+	b := &preAuthBuffer{}
+	go func() {
+		for {
+			kind, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			if !b.add(kind, data) {
+				_ = conn.Close(closePreAuthFull, "Pre-auth buffer exceeded")
+				return
+			}
+		}
+	}()
+	return b
+}
+
+func (b *preAuthBuffer) add(kind websocket.MessageType, data []byte) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.bytes += len(data)
+	if len(b.messages) >= preAuthMaxMessages || b.bytes > preAuthMaxBytes {
+		b.full = true
+		return false
+	}
+	b.messages = append(b.messages, preAuthMessage{kind: kind, data: data})
+	return true
+}
+
+func (b *preAuthBuffer) overflowed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.full
 }

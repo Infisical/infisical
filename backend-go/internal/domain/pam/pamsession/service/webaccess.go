@@ -59,9 +59,15 @@ type webAccessTicketPayload struct {
 }
 
 type ticketAuditInfo struct {
-	IPAddress     string `json:"ipAddress"`
-	UserAgent     string `json:"userAgent"`
-	UserAgentType string `json:"userAgentType"`
+	IPAddress     string           `json:"ipAddress"`
+	UserAgent     string           `json:"userAgent"`
+	UserAgentType string           `json:"userAgentType"`
+	Actor         ticketAuditActor `json:"actor"`
+}
+
+type ticketAuditActor struct {
+	Type     string         `json:"type"`
+	Metadata map[string]any `json:"metadata"`
 }
 
 // IssueWebAccessTicket runs the launch checks for a browser session and returns its one-time ticket.
@@ -145,8 +151,11 @@ func (s *Service) IssueWebAccessTicket(ctx context.Context, actor *auth.Identity
 	payload, err := json.Marshal(webAccessTicketPayload{
 		AccountID: account.ID, ProjectID: projectID, OrgID: actor.OrgID, AccountName: account.Name, AccountType: account.AccountType,
 		ActorEmail: actorEmail, ActorName: actorName, TokenVersionID: actor.TokenVersionID,
-		AuditLogInfo: ticketAuditInfo{IPAddress: actor.IPAddress, UserAgent: actor.UserAgent, UserAgentType: actor.UserAgentType},
-		Reason:       reason, MaxSessionDurationMs: policy.MaxSessionDurationOrDefault().Milliseconds(), SelectedHost: selectedHost,
+		AuditLogInfo: ticketAuditInfo{
+			IPAddress: actor.IPAddress, UserAgent: actor.UserAgent, UserAgentType: actor.UserAgentType,
+			Actor: ticketAuditActor{Type: "user", Metadata: map[string]any{"email": actorEmail, "userId": actor.ActorID}},
+		},
+		Reason: reason, MaxSessionDurationMs: policy.MaxSessionDurationOrDefault().Milliseconds(), SelectedHost: selectedHost,
 		AIAccess: aiAccessNoModel,
 	})
 	if err != nil {
