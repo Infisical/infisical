@@ -557,6 +557,7 @@ export type TFindSecretsByFolderIdsFilter = {
   orderBy?: SecretsOrderBy | SecretSortField;
   orderDirection?: OrderByDirection;
   sortFolderIds?: string[];
+  sortExcludedSecretIds?: string[];
   search?: string;
   tagSlugs?: string[];
   metadataFilter?: { key?: string; value?: string }[];

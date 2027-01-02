@@ -780,6 +780,34 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     }
   };
 
+  const findSharedKeysWithTags = async (folderIds: string[]) => {
+    try {
+      const conn = db.replicaNode();
+      return await conn(TableName.SecretV2)
+        .whereIn(`${TableName.SecretV2}.folderId`, folderIds)
+        .where(`${TableName.SecretV2}.type`, SecretType.Shared)
+        .leftJoin(
+          TableName.SecretV2JnTag,
+          `${TableName.SecretV2}.id`,
+          `${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`
+        )
+        .leftJoin(
+          TableName.SecretTag,
+          `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`,
+          `${TableName.SecretTag}.id`
+        )
+        .groupBy(`${TableName.SecretV2}.id`)
+        .select<{ id: string; key: string; folderId: string; tagSlugs: string[] }[]>(
+          db.ref("id").withSchema(TableName.SecretV2),
+          db.ref("key").withSchema(TableName.SecretV2),
+          db.ref("folderId").withSchema(TableName.SecretV2),
+          conn.raw(`array_remove(array_agg(??), NULL) as "tagSlugs"`, [`${TableName.SecretTag}.slug`])
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find shared secret keys with tags" });
+    }
+  };
+
   const findFolderIdsWithSecrets = async (folderIds: string[], tx?: Knex) => {
     try {
       if (!folderIds.length) return [];
@@ -918,11 +946,14 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
           sortFolderIds.map((folderId, index) => [`sortFolderId${index}`, folderId])
         );
         const sortFolderPlaceholders = sortFolderIds.map((_, index) => `:sortFolderId${index}`).join(", ");
+        const exclusion = filters?.sortExcludedSecretIds?.length
+          ? "AND NOT (:idColumn: = ANY(CAST(:excludedSecretIds AS uuid[])))"
+          : "";
         const timestampValue = sortFolderIds.length
           ? db.raw(
               `COALESCE(
-                MAX(:timestampColumn:) FILTER (WHERE :folderColumn: IN (${sortFolderPlaceholders}) AND :typeColumn: = :sharedType) OVER (PARTITION BY :keyColumn:),
-                MAX(:timestampColumn:) FILTER (WHERE :folderColumn: IN (${sortFolderPlaceholders}) AND :typeColumn: = :personalType) OVER (PARTITION BY :keyColumn:)
+                MAX(:timestampColumn:) FILTER (WHERE :folderColumn: IN (${sortFolderPlaceholders}) AND :typeColumn: = :sharedType ${exclusion}) OVER (PARTITION BY :keyColumn:),
+                MAX(:timestampColumn:) FILTER (WHERE :folderColumn: IN (${sortFolderPlaceholders}) AND :typeColumn: = :personalType ${exclusion}) OVER (PARTITION BY :keyColumn:)
               ) AS "sortValue"`,
               {
                 timestampColumn: `${TableName.SecretV2}.${timestampOrderBy}`,
@@ -931,6 +962,10 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
                 keyColumn: `${TableName.SecretV2}.key`,
                 sharedType: SecretType.Shared,
                 personalType: SecretType.Personal,
+                ...(filters?.sortExcludedSecretIds?.length && {
+                  idColumn: `${TableName.SecretV2}.id`,
+                  excludedSecretIds: filters.sortExcludedSecretIds
+                }),
                 ...sortFolderBindings
               }
             )
@@ -2022,6 +2057,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     findFolderIdsWithSecrets,
     findExistingIds,
     findMetadataByFolderIds,
+    findSharedKeysWithTags,
     findBySecretKeys,
     findSharedKeyInFolders,
     upsertSecretReferences,

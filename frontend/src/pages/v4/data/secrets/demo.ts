@@ -206,64 +206,38 @@ const overviewOf = (
   const ordered = <T>(
     items: T[],
     name: (item: T) => string,
-    environment: (item: T) => string,
-    stamps: (item: T) => { createdAt: string; updatedAt: string }
+    dated?: (item: T) => { env: string; createdAt: string; updatedAt: string }
   ) => {
     const groups = new Map<string, T[]>();
     items.forEach((item) => groups.set(name(item), [...(groups.get(name(item)) ?? []), item]));
-    const sortValue = (key: string) => {
-      if (field === DashboardSecretsOrderBy.Name) return key;
-      const entries = groups.get(key)!;
-      const pick =
-        entries.find((entry) => environment(entry) === dto.sortEnvironment) ?? entries[0];
-      return stamps(pick)[field];
-    };
-    return [...groups.keys()].sort((a, b) => sortValue(a).localeCompare(sortValue(b)) * direction);
+    const names = [...groups.keys()];
+    if (field === DashboardSecretsOrderBy.Name)
+      return names.sort((a, b) => a.localeCompare(b) * direction);
+    names.sort((a, b) => a.localeCompare(b));
+    if (!dated) return names;
+    const latest = (key: string) =>
+      (groups.get(key) ?? [])
+        .map(dated)
+        .filter((entry) => !dto.sortEnvironment || entry.env === dto.sortEnvironment)
+        .map((entry) => entry[field])
+        .sort()
+        .at(-1);
+    return names.sort((a, b) => {
+      const [first, second] = [latest(a), latest(b)];
+      if (!first || !second) return Number(!first) - Number(!second);
+      return first.localeCompare(second) * direction;
+    });
   };
   const kinds = [
-    ordered(
-      imports,
-      (entry) => `${entry.importEnv.slug}:${entry.importPath}`,
-      (entry) => entry.environment,
-      (entry) => entry
-    ),
-    ordered(
-      folders,
-      (entry) => entry.name,
-      (entry) => entry.environment,
-      () => ({
-        createdAt: "",
-        updatedAt: ""
-      })
-    ),
-    ordered(
-      dynamicSecrets,
-      (entry) => entry.name,
-      (entry) => entry.environment,
-      (entry) => entry
-    ),
-    ordered(
-      rotations,
-      (entry) => entry.name,
-      (entry) => entry.environment.slug,
-      (entry) => entry
-    ),
-    ordered(
-      honeyTokens,
-      (entry) => entry.name,
-      (entry) => entry.environment.slug,
-      (entry) => entry
-    ),
-    ordered(
-      proxiedServices,
-      (entry) => entry.name,
-      (entry) => entry.environment.slug,
-      (entry) => entry
-    ),
+    ordered(imports, (entry) => `${entry.importEnv.slug}:${entry.importPath}`),
+    ordered(folders, (entry) => entry.name),
+    ordered(dynamicSecrets, (entry) => entry.name),
+    ordered(rotations, (entry) => entry.name),
+    ordered(honeyTokens, (entry) => entry.name),
+    ordered(proxiedServices, (entry) => entry.name),
     ordered(
       secrets,
       (entry) => entry.key,
-      (entry) => entry.env,
       (entry) => entry
     )
   ];
