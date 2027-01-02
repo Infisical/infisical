@@ -332,4 +332,3 @@ func TestScheduledScansQueueOnlyDueSources(t *testing.T) {
 		t.Fatalf("queued: %v", queued)
 	}
 }
-

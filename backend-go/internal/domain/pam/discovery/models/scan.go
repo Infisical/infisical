@@ -88,7 +88,9 @@ type StoredDependency struct {
 	DiscoveredAccountID *uuid.UUID
 }
 
-func (d StoredDependency) key() string { return dependencyKey(d.Fingerprint, d.Machine, d.Type, d.Name) }
+func (d StoredDependency) key() string {
+	return dependencyKey(d.Fingerprint, d.Machine, d.Type, d.Name)
+}
 
 func (d StoredDependency) owner() *uuid.UUID {
 	if d.AccountID != nil {
