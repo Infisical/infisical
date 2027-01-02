@@ -30,6 +30,7 @@ import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
+import { getOAuthCallbackUrl } from "./oauth-callback-url";
 import { TSocialSignInRouterDeps } from "./types";
 
 const passport = new Authenticator({ key: "sso", userProperty: "passportUser" });
@@ -47,42 +48,6 @@ type TOauthLoginConfig = Pick<
 
 let registeredOauthConfig: TOauthLoginConfig | null = null;
 let registeredOauthServer: FastifyZodProvider | null = null;
-
-// Build a set of trusted hosts from SITE_URL and CORS_ALLOWED_ORIGINS to prevent
-// open-redirect attacks via Host header injection on OAuth callback endpoints.
-const getTrustedHosts = (): Set<string> => {
-  const appCfg = getConfig();
-  const hosts = new Set<string>();
-  if (appCfg.SITE_URL) {
-    try {
-      hosts.add(new URL(appCfg.SITE_URL).host);
-    } catch {
-      // ignore malformed SITE_URL
-    }
-  }
-  if (appCfg.CORS_ALLOWED_ORIGINS) {
-    for (const origin of appCfg.CORS_ALLOWED_ORIGINS) {
-      try {
-        hosts.add(new URL(origin).host);
-      } catch {
-        // ignore malformed origins
-      }
-    }
-  }
-  return hosts;
-};
-
-// Derive the OAuth callback URL from the incoming request so that the session cookie domain
-// matches the callback domain. Uses req.host (includes port) to support non-default ports.
-// Returns null if the request host is not in the trusted set, allowing callers to fall back
-// to SITE_URL.
-const getOAuthCallbackUrl = (req: { protocol: string; host: string }, path: string): string | null => {
-  const trustedHosts = getTrustedHosts();
-  if (!req.host || !trustedHosts.has(req.host)) {
-    return null;
-  }
-  return `${req.protocol}://${req.host}${path}`;
-};
 
 const registerOauthMiddlewares = (
   server: FastifyZodProvider,
