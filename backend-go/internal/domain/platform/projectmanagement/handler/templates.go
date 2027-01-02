@@ -121,7 +121,11 @@ func toProjectTemplate(v *tmplservice.View) (projectTemplate, error) {
 		if err != nil {
 			return out, errutil.InternalServer("Failed to read project template role").WithErrf("toProjectTemplate(%s): %w", t.ID(), err)
 		}
-		permissions, err := json.Marshal(rules)
+		marshaled, err := json.Marshal(rules)
+		if err != nil {
+			return out, err
+		}
+		permissions, err := unpackedRuleShape(marshaled)
 		if err != nil {
 			return out, err
 		}
@@ -180,6 +184,48 @@ func templateRuleShape(listed json.RawMessage) (json.RawMessage, error) {
 				buf.Write(v)
 			}
 		}
+		buf.WriteByte('}')
+	}
+	buf.WriteByte(']')
+	return buf.Bytes(), nil
+}
+
+// unpackedRuleShape writes stored rules as the TS unpackRules returns them:
+// {subject, action[], conditions?, inverted}, the subject a single string.
+func unpackedRuleShape(marshaled json.RawMessage) (json.RawMessage, error) {
+	var rules []map[string]json.RawMessage
+	if err := json.Unmarshal(marshaled, &rules); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	buf.WriteByte('[')
+	for i, rule := range rules {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		subject := rule["subject"]
+		var subjects []json.RawMessage
+		if json.Unmarshal(subject, &subjects) == nil && len(subjects) == 1 {
+			subject = subjects[0]
+		}
+		action := rule["action"]
+		if len(action) > 0 && action[0] != '[' {
+			action = append(append([]byte{'['}, action...), ']')
+		}
+		buf.WriteString(`{"subject":`)
+		buf.Write(subject)
+		buf.WriteString(`,"action":`)
+		buf.Write(action)
+		if v, ok := rule["conditions"]; ok && string(v) != "null" {
+			buf.WriteString(`,"conditions":`)
+			buf.Write(v)
+		}
+		inverted := rule["inverted"]
+		if len(inverted) == 0 {
+			inverted = json.RawMessage("false")
+		}
+		buf.WriteString(`,"inverted":`)
+		buf.Write(inverted)
 		buf.WriteByte('}')
 	}
 	buf.WriteByte(']')
