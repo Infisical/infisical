@@ -3,6 +3,10 @@
 # The writer is a project admin, the viewer is a project viewer, and the receiver has direct membership.
 set -euo pipefail
 
+if [[ ${1:-} == org-admin ]]; then
+  exec bash "$(dirname "$0")/projects-org-admin.sh"
+fi
+
 : "${PROJECT_ID:?fixture project ID}"
 : "${RECEIVER_ID:?direct project member ID}"
 : "${WRITER_JWT:?fixture admin JWT}"

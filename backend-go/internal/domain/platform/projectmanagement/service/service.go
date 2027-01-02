@@ -84,6 +84,7 @@ type Environments interface {
 }
 
 type Deps struct {
+	OrgAdmin           *OrgAdminDeps
 	ListingRoles       ListingRoles
 	ProjectPermissions ProjectPermissions
 	AssumedActors      AssumedActors

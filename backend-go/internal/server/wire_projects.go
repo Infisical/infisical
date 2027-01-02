@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	accessservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
+	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
+	notificationmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
+	notificationservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	kmsstore "github.com/infisical/api/internal/domain/platform/kmscore/store"
 	license "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
@@ -24,7 +28,9 @@ import (
 	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/pg"
@@ -48,6 +54,12 @@ func init() {
 			Provide(w, ProvidedProjects, projects)
 
 			management := pmservice.New(ctx, w.Logger, &pmservice.Deps{
+				OrgAdmin: &pmservice.OrgAdminDeps{
+					Projects: projects, Permission: projectOrgAdminPermission{w},
+					Memberships: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) pmservice.AdminMemberships {
+						return projectAdminStores{conn, accessstore.NewLocksPostgres(conn), accessstore.NewMembershipsPostgres(conn)}
+					}),
+				},
 				Projects:           projects,
 				OrgPermission:      projectOrgPermission{orgAuditLogRules{w.Services.Platform.Permission}},
 				ProjectAccess:      projectAccess{w.Services.Platform.Permission},
@@ -74,19 +86,159 @@ func init() {
 			handler = pmhandler.New(management, w.Services.Platform.AuditLog)
 			return nil
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v1/projects", handler.Register) },
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/projects", handler.Register)
+			w.Router.Route("/api/v1/organization-admin", func(r *route.Router) {
+				handler.RegisterOrgAdmin(r, projectAdminNotifier{w})
+			})
+		},
 	})
 }
 
 type projectListingRoles struct{ w *Wiring }
 
+type projectAdminStores struct {
+	conn        pgtx.Conn
+	locks       accessstore.Locks
+	memberships accessstore.Memberships
+}
+
+// TODO(port): access-control — use the transaction-bound membership service when available.
+func (st projectAdminStores) AssertActiveOrgAccess(ctx context.Context, actor *auth.Identity) error {
+	root := actor.RootOrgID
+	if root == uuid.Nil {
+		root = actor.OrgID
+	}
+	if err := st.locks.OrgAccess(ctx, root, []uuid.UUID{actor.ActorID}); err != nil {
+		return err
+	}
+	var active bool
+	err := st.conn.Reader(pgtx.Primary).QueryRow(ctx, `
+SELECT coalesce(
+  (SELECT m."isActive" FROM memberships m WHERE m.scope = 'organization' AND m."scopeOrgId" = $1 AND m."actorUserId" = $2),
+  EXISTS (SELECT 1 FROM memberships m JOIN user_group_membership g ON g."groupId" = m."actorGroupId"
+          WHERE m.scope = 'organization' AND m."scopeOrgId" = $1 AND m."isActive" AND g."userId" = $2)
+)`, actor.OrgID, actor.ActorID).Scan(&active)
+	if err != nil {
+		return errutil.DatabaseErr("Find actors with active org access").WithErr(err)
+	}
+	if !active {
+		return errutil.BadRequest("'%s' is no longer an active member of this organization, so access was not granted.", actor.ActorID)
+	}
+	return nil
+}
+
+func (st projectAdminStores) FindMember(ctx context.Context, scope accessmodels.Scope, actor accessmodels.Actor) (*accessmodels.Membership, error) {
+	found, err := st.memberships.FindByActors(ctx, scope, []accessmodels.Actor{actor}, pgtx.Primary)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return found[0], nil
+}
+
+func (st projectAdminStores) Insert(ctx context.Context, member *accessmodels.Membership) error {
+	return st.memberships.Insert(ctx, member)
+}
+
+func (st projectAdminStores) ReplaceRoles(ctx context.Context, id uuid.UUID, roles []accessmodels.RoleInput, now time.Time) error {
+	if _, err := st.memberships.LockByIDs(ctx, []uuid.UUID{id}); err != nil {
+		return err
+	}
+	current, err := st.memberships.FindByID(ctx, id, pgtx.Primary)
+	if err != nil {
+		return err
+	}
+	if current == nil {
+		return errutil.NotFound("Membership with ID '%s' not found", id)
+	}
+	if err := current.ChangeRoles(roles, nil, now); err != nil {
+		return err
+	}
+	_, err = st.memberships.Save(ctx, current)
+	return err
+}
+
+type projectAdminNotifier struct{ w *Wiring }
+
+// TODO(port): access-control — use the direct project-member directory when available.
+func (n projectAdminNotifier) NotifyOrgAdminSelfGrant(ctx context.Context, project *projectmodels.Project, userID uuid.UUID) error {
+	rows, err := n.w.Infra.DB.Replica().Query(ctx, `
+SELECT u.id, u.username, coalesce(u.email, '')
+FROM memberships m JOIN users u ON u.id = m."actorUserId"
+WHERE m.scope = 'project' AND m."scopeProjectId" = $1 AND NOT u."isGhost"
+  AND EXISTS (SELECT 1 FROM membership_roles r WHERE r."membershipId" = m.id AND (u.id = $2 OR r.role = 'admin'))
+ORDER BY u.username`, project.ID(), userID)
+	if err != nil {
+		return errutil.DatabaseErr("Find project members").WithErr(err)
+	}
+	defer rows.Close()
+	type recipient struct {
+		id    uuid.UUID
+		email string
+	}
+	var actorName string
+	var recipients []recipient
+	for rows.Next() {
+		var r recipient
+		var name string
+		if err := rows.Scan(&r.id, &name, &r.email); err != nil {
+			return errutil.DatabaseErr("Find project members").WithErr(err)
+		}
+		if r.id == userID {
+			actorName = name
+		} else {
+			recipients = append(recipients, r)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return errutil.DatabaseErr("Find project members").WithErr(err)
+	}
+	if actorName == "" {
+		return nil
+	}
+	notifications := make([]notificationservice.CreateInput, 0, len(recipients))
+	var emails []string
+	for _, r := range recipients {
+		notifications = append(notifications, notificationservice.CreateInput{
+			UserID: r.id.String(), OrgID: project.OrgID().String(), Type: notificationmodels.TypeDirectProjectAccessIssuedToAdmin,
+			Title: "Direct Project Access Issued",
+			Body:  fmt.Sprintf("The organization admin **%s** has self-issued direct access to the project **%s**.", actorName, project.Name()),
+		})
+		if r.email != "" {
+			emails = append(emails, r.email)
+		}
+	}
+	if err := Resolve[*notificationservice.Service](n.w, InAppNotificationsService).CreateUserNotifications(ctx, notifications); err != nil {
+		return err
+	}
+	if len(emails) == 0 {
+		return nil
+	}
+	_, err = Resolve[mail.Mailer](n.w, Mailer).SendMail(ctx, mail.Message{
+		Template: mail.TemplateOrgAdminProjectDirectAccess, Recipients: emails,
+		SubjectLine:   "Organization Admin Project Direct Access Issued",
+		Substitutions: map[string]string{"projectName": project.Name(), "email": actorName},
+	})
+	return err
+}
+
 func (a projectListingRoles) AssertCreateOrgMember(ctx context.Context, actor *auth.Identity) error {
+	return assertProjectOrgAction(ctx, a.w, actor, "create", "member")
+}
+
+type projectOrgAdminPermission struct{ w *Wiring }
+
+func (a projectOrgAdminPermission) AssertAccessAllProjects(ctx context.Context, actor *auth.Identity) error {
+	return assertProjectOrgAction(ctx, a.w, actor, "access-all-projects", "organization-admin-console")
+}
+
+func assertProjectOrgAction(ctx context.Context, w *Wiring, actor *auth.Identity, action, subject string) error {
 	effective, err := auth.EffectiveActor(ctx, actor, "")
 	if err != nil {
 		return err
 	}
 	holder := accessmodels.Actor{ID: actor.ActorID, Kind: accessmodels.ActorKind(effective.Kind)}
-	grants, err := Resolve[*accessservice.ActorGrants](a.w, ActorGrantsServiceName).Get(ctx, holder, accessmodels.OrgScope(actor.OrgID))
+	grants, err := Resolve[*accessservice.ActorGrants](w, ActorGrantsServiceName).Get(ctx, holder, accessmodels.OrgScope(actor.OrgID))
 	if err != nil {
 		return err
 	}
@@ -104,7 +256,7 @@ func (a projectListingRoles) AssertCreateOrgMember(ctx context.Context, actor *a
 			}
 			sets = append(sets, rules)
 		case slug == "admin":
-			sets = append(sets, []casl.Rule{{Subject: casl.StringList{"member"}, Action: casl.StringList{"create"}}})
+			sets = append(sets, []casl.Rule{{Subject: casl.StringList{subject}, Action: casl.StringList{action}}})
 		case slug == "member", slug == "no-access":
 		default:
 			return errutil.NotFound("Organization role '%s' not found", slug).WithName("OrgRoleInvalid")
@@ -118,10 +270,10 @@ func (a projectListingRoles) AssertCreateOrgMember(ctx context.Context, actor *a
 	if err != nil {
 		return err
 	}
-	if err := ability.Assert("create", "member", nil); err != nil {
+	if err := ability.Assert(action, subject, nil); err != nil {
 		var refusal *errutil.Error
 		if errors.As(err, &refusal) {
-			return auditlog.Denied(refusal, auditlog.Denial{Action: "create", Subject: "member"})
+			return auditlog.Denied(refusal, auditlog.Denial{Action: action, Subject: subject})
 		}
 		return err
 	}
