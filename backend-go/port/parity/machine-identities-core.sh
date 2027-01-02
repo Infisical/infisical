@@ -43,6 +43,19 @@ SELF_ID=$(call "$TS" POST /api/v1/identities "{\"name\":\"parity-self\",\"organi
 call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID" '{}' >/dev/null
 SELF_TOKEN=$(call "$TS" POST "/api/v1/auth/token-auth/identities/$SELF_ID/tokens" '{}' | field accessToken)
 
+# Service tokens are created by users only, so the admin user signs in for a JWT.
+IDENTITY_TOKEN=$TOKEN
+TOKEN= login=$(call "$TS" POST /api/v3/auth/login "{\"email\":\"parity@example.com\",\"password\":\"$ADMIN_PASSWORD\"}")
+TOKEN=$(echo "$login" | field accessToken)
+USER_TOKEN=$(call "$TS" POST /api/v3/auth/select-organization "{\"organizationId\":\"$ORG_ID\"}" | field token)
+TOKEN=$USER_TOKEN
+PROJECT_ID=$(call "$TS" POST /api/v2/workspace '{"projectName":"parity-project","slug":"parity-project"}' | field project.id)
+st_body() { echo "{\"name\":\"$1\",\"workspaceId\":\"$PROJECT_ID\",\"scopes\":[{\"environment\":\"dev\",\"secretPath\":\"/app/\"}],\"encryptedKey\":\"k\",\"iv\":\"i\",\"tag\":\"t\",\"expiresIn\":${2:-null},\"permissions\":$3}"; }
+seeded_st=$(call "$TS" POST /api/v2/service-token "$(st_body seeded 3600 '["read"]')")
+SERVICE_TOKEN=$(echo "$seeded_st" | field serviceToken)
+SERVICE_TOKEN_ID=$(echo "$seeded_st" | field serviceTokenData.id)
+TOKEN=$IDENTITY_TOKEN
+
 pg psql -U "$PG_USER" -qc "DROP DATABASE $GO_DB WITH (FORCE)" -c "CREATE DATABASE $GO_DB" >/dev/null
 pg sh -c "pg_dump -U $PG_USER $TS_DB | psql -q -U $PG_USER -d $GO_DB" >/dev/null
 
@@ -207,5 +220,35 @@ step DELETE "$ids/$PROTECTED_ID"
 step DELETE "$ids/$DELETE_ID"
 step DELETE "$ids/$DELETE_ID"
 step PATCH "$ids/$DELETE_ID" '{"name":"x"}'
+
+# Service tokens. The bearer and id of a created token are random on each side, so only seeded tokens are read back.
+st=/api/v2/service-token
+TOKEN=$USER_TOKEN
+step POST "$st" "$(st_body parity-rw null '["read","write"]')"
+step POST "$st" "$(st_body parity-expiring 60 '["read"]')"
+step POST "$st" "$(st_body parity-none 0 '[]')"
+step POST "$st" "{\"name\":\"x\",\"workspaceId\":\"$PROJECT_ID\",\"scopes\":[],\"encryptedKey\":\"k\",\"iv\":\"i\",\"tag\":\"t\",\"expiresIn\":null,\"permissions\":[\"read\"]}"
+step POST "$st" "{\"name\":\"x\",\"workspaceId\":\"$PROJECT_ID\",\"scopes\":[{\"environment\":\"nope\",\"secretPath\":\"/\"}],\"encryptedKey\":\"k\",\"iv\":\"i\",\"tag\":\"t\",\"expiresIn\":null,\"permissions\":[\"read\"]}"
+step POST "$st" "{\"name\":\"x\",\"workspaceId\":\"$MISSING\",\"scopes\":[{\"environment\":\"dev\",\"secretPath\":\"/\"}],\"encryptedKey\":\"k\",\"iv\":\"i\",\"tag\":\"t\",\"expiresIn\":null,\"permissions\":[\"read\"]}"
+step POST "$st" "$(st_body bad-permission null '["admin"]')"
+step POST "$st" '{"name":"x"}'
+step GET "$st"
+TOKEN=$SELF_TOKEN
+step POST "$st" "$(st_body as-identity null '["read"]')"
+step DELETE "$st/$SERVICE_TOKEN_ID"
+TOKEN=
+step GET "$st"
+step POST "$st" "$(st_body anonymous null '["read"]')"
+step DELETE "$st/$SERVICE_TOKEN_ID"
+TOKEN=$SERVICE_TOKEN
+step GET "$st"
+step DELETE "$st/$SERVICE_TOKEN_ID"
+TOKEN=$USER_TOKEN
+step DELETE "$st/$MISSING"
+step DELETE "$st/$SERVICE_TOKEN_ID"
+step DELETE "$st/$SERVICE_TOKEN_ID"
+TOKEN=$SERVICE_TOKEN
+step GET "$st"
+TOKEN=$ADMIN_TOKEN
 
 curl -s "$PROXY/__shadow/summary"

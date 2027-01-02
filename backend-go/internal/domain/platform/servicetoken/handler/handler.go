@@ -95,6 +95,8 @@ type (
 		LastName     *string   `json:"lastName"`
 		MongoVersion int       `json:"__v"`
 		MongoID      string    `json:"_id"`
+		// MFAMethods is deprecated and always null.
+		MFAMethods []string `json:"mfaMethods"`
 	}
 
 	createReq struct {
