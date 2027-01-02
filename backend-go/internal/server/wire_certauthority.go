@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +24,7 @@ import (
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/redlock"
 	"github.com/infisical/gocasl"
 )
 
@@ -49,7 +49,7 @@ func init() {
 				Keys:               caKeys{w},
 				Profiles:           caProfiles{db},
 				Revocations:        caRevocations{db},
-				CrlLock:            &caCrlLock{held: map[uuid.UUID]bool{}},
+				CrlLock:            caCrlLock{w},
 				CrlEvents:          caCrlEvents{audit: w.Services.Platform.AuditLog, projects: caProjects{db}},
 				SigningConnections: caSigningConnections{w},
 				OcspCache:          caOcspCache{w.Infra.KeyStore},
@@ -280,25 +280,26 @@ func (r caRevocations) RevokedBy(ctx context.Context, from pgtx.ReadFrom, caID u
 	return out, nil
 }
 
-// caCrlLock serializes CRL rebuilds per CA within this process; the CRL's compare-and-swap write
-// keeps rebuilds on different pods from overwriting each other.
-type caCrlLock struct {
-	mu   sync.Mutex
-	held map[uuid.UUID]bool
-}
+// caCrlLock keeps one CRL rebuild per CA at a time across pods with the Redis lock TS takes.
+type caCrlLock struct{ w *Wiring }
 
-func (l *caCrlLock) TryLock(_ context.Context, caID uuid.UUID) (func(), bool, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.held[caID] {
+const (
+	caCrlRebuildLockTTL   = 4 * time.Minute
+	caCrlRebuildLockRetry = 20
+)
+
+func (l caCrlLock) TryLock(ctx context.Context, caID uuid.UUID) (func(), bool, error) {
+	locks := Resolve[*redlock.Redlock](l.w, ProvidedRedlock)
+	settings := redlock.DefaultSettings()
+	settings.RetryCount, settings.RetryDelay, settings.RetryJitter = caCrlRebuildLockRetry, 500*time.Millisecond, 100*time.Millisecond
+	lock, err := locks.AcquireWith(ctx, []string{"ca-crl-rebuild-lock-" + caID.String()}, caCrlRebuildLockTTL, settings)
+	if redlock.IsLockHeldByAnotherOwner(err) {
 		return nil, false, nil
 	}
-	l.held[caID] = true
-	return func() {
-		l.mu.Lock()
-		delete(l.held, caID)
-		l.mu.Unlock()
-	}, true, nil
+	if err != nil {
+		return nil, false, errutil.InternalServer("Failed to update the CRL because a required service is unavailable. Try again shortly.").WithErrf("caCrlLock.TryLock(%s): %w", caID, err)
+	}
+	return func() { _ = lock.Release(context.WithoutCancel(ctx)) }, true, nil
 }
 
 type caCrlEvents struct {
