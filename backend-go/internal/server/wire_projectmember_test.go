@@ -228,16 +228,6 @@ func TestProjectMembershipRoutes(t *testing.T) {
 		}
 	})
 
-	t.Run("unported routes answer 501", func(t *testing.T) {
-		for _, path := range []string{
-			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
-			"/api/v1/projects/" + projectID + "/memberships/identities/" + uuid.NewString() + "/permissions/audit",
-		} {
-			if code, body := get(t, path); code != http.StatusNotImplemented {
-				t.Errorf("%s: %d %s", path, code, body)
-			}
-		}
-	})
 	t.Run("deprecated identity reads are wired on both mounts", func(t *testing.T) {
 		for _, prefix := range []string{"/api/v1/projects/", "/api/v2/workspace/"} {
 			list := prefix + projectID + "/identity-memberships"

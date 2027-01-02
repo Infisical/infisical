@@ -194,27 +194,6 @@ var (
 	browserAuth = route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
 )
 
-// unported is one route of the TS routers that this server does not serve yet.
-type unported struct {
-	method, path, operationID string
-	limit                     route.RateLimit
-	auth                      route.AuthSpec
-	hidden                    bool
-}
-
-// registerUnported declares the routes so that clients get a 501 naming the gap instead of a 404.
-func registerUnported(r *route.Router, routes []unported) {
-	for _, u := range routes {
-		route.Register(r, route.Route[route.Empty, route.Empty]{
-			Method: u.method, Path: u.path, OperationID: u.operationID, Tags: tags, Hidden: u.hidden,
-			RateLimit: u.limit, Auth: u.auth,
-			Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-				return nil, errutil.NotImplemented("This project membership operation is not available on this server yet")
-			},
-		})
-	}
-}
-
 // Register mounts the routes under /api/v1/projects.
 func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[listReq, listRes]{
@@ -277,18 +256,6 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerRoleUpdate(r)
 	h.registerRemoval(r)
 	h.registerInvitations(r, "inviteProjectMembers")
-
-	// TODO(port): memberships-groups — the permission audit.
-	// TODO(port): folder-permission — user folder access.
-	const member, folderAccess = "/{projectId}/memberships/{membershipId}", "/{projectId}/users/{userId}/secret-folder-access"
-	registerUnported(r, []unported{
-		{http.MethodGet, member + "/permissions/audit", "getProjectMembershipPermissionAudit", route.ReadLimit, getAuth, true},
-		{http.MethodPost, folderAccess, "createUserFolderAccess", route.WriteLimit, sessionAuth, true},
-		{http.MethodPatch, folderAccess, "updateUserFolderAccess", route.WriteLimit, sessionAuth, true},
-		{http.MethodDelete, folderAccess, "deleteUserFolderAccess", route.WriteLimit, sessionAuth, true},
-		{http.MethodGet, folderAccess, "listUserFolderAccess", route.ReadLimit, sessionAuth, true},
-		{http.MethodGet, "/{projectId}/secret-folder-access/users", "listFolderAccessUsers", route.ReadLimit, sessionAuth, true},
-	})
 }
 
 // RegisterWorkspaceV1 mounts the deprecated aliases under /api/v1/workspace. They declare no

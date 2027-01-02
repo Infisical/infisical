@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import sys
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 out = Path(sys.argv[1])
@@ -102,6 +103,41 @@ if all(os.environ.get(key) for key in keys):
     expect("get", "/api/v1/organization/available-groups", {200})
 else:
     bad.append("Authenticated Task 1 scenarios skipped; set " + ", ".join(keys))
+
+folder_keys = ("PARITY_TOKEN", "PARITY_PROJECT_ID", "PARITY_FOLDER_ENVIRONMENT", "PARITY_FOLDER_PATH",
+               "PARITY_FOLDER_USER_ID", "PARITY_FOLDER_MEMBERSHIP_ID", "PARITY_FOLDER_IDENTITY_ID")
+if all(os.environ.get(key) for key in folder_keys):
+    token, project, environment, folder, user, membership, identity = (os.environ[key] for key in folder_keys)
+    project_url = f"/api/v1/projects/{project}"
+    location = dict(environmentSlug=environment, secretPath=folder)
+    query = urlencode(location)
+    for actor_path, roster, audit_path in (
+        (f"/users/{user}", "/secret-folder-access/users", f"/memberships/{membership}/permissions/audit"),
+        (f"/memberships/identities/{identity}", "/memberships/secret-folder-access/identities",
+         f"/memberships/identities/{identity}/permissions/audit"),
+    ):
+        item = project_url + actor_path + "/secret-folder-access"
+        expect_task5 = (
+            ("get", item, 200, None),
+            ("get", project_url + roster + "?" + query, 200, None),
+            ("post", item, 200, dict(location, permission="read")),
+            ("post", item, 400, dict(location, permission="read")),
+            ("patch", item, 422, location),
+            ("get", item, 200, None),
+            ("patch", item, 200, dict(location, permission="manage")),
+            ("get", project_url + audit_path, 200, None),
+            ("get", project_url + audit_path + "?includeFolderPermissions=false", 200, None),
+            ("get", project_url + roster + "?" + query, 200, None),
+            ("delete", item, 200, location),
+            ("delete", item, 404, location),
+            ("get", item, 200, None),
+        )
+        for method, path, expected, body in expect_task5:
+            status = request(method, path, body, token)
+            if status != expected:
+                bad.append(f"{method.upper()} {path}: got {status}, expected {expected}")
+else:
+    bad.append("Authenticated Task 5 scenarios skipped; set " + ", ".join(folder_keys))
 
 with urlopen(base + "/__shadow/summary", timeout=10) as response:
     summary = json.load(response)
