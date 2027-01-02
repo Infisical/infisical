@@ -161,6 +161,7 @@ type KMSService interface {
 
 // Deps holds the dependencies for the secrets service.
 type Deps struct {
+	Permission          Permission
 	DB                  pg.DB
 	SecretFolderService SecretFolderService
 	SecretImportService SecretImportService
@@ -169,6 +170,7 @@ type Deps struct {
 
 // Service handles secret retrieval with decryption and expansion.
 type Service struct {
+	permission          Permission
 	logger              *slog.Logger
 	db                  pg.DB
 	secretFolderService SecretFolderService
@@ -184,6 +186,7 @@ func NewService(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 		secretFolderService: deps.SecretFolderService,
 		secretImportService: deps.SecretImportService,
 		kmsService:          deps.KMSService,
+		permission:          deps.Permission,
 	}
 }
 
