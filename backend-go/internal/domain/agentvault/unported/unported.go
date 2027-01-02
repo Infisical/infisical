@@ -22,10 +22,6 @@ type serviceReq struct {
 	ServiceID string `path:"serviceId"`
 }
 
-type mcpGatewayReq struct {
-	McpGatewayID string `path:"mcpGatewayId"`
-}
-
 type authorizationReq struct {
 	AuthorizationID string `path:"authorizationId"`
 }
@@ -89,16 +85,6 @@ func RegisterProxyAgent(r *route.Router) {
 	register[serviceReq](r, spec{http.MethodPost, "/services/{serviceId}/credential-refresh", "refreshAgentVaultServiceCredential", ratelimit.AgentVaultCredentialRefreshSelectorLimit, proxyAuth, true})
 	register[serviceReq](r, spec{http.MethodPost, "/services/{serviceId}/missing-scopes", "reportAgentVaultServiceMissingScopes", ratelimit.AgentVaultCredentialRefreshSelectorLimit, proxyAuth, true})
 	register[sessionReq](r, spec{http.MethodPost, "/sessions/{sessionId}/logs/chunks", "createAgentVaultSessionLogChunkUploadUrl", ratelimit.AgentVaultSessionLogChunkLimit, proxyAuth, true})
-}
-
-// RegisterMcpGateways is mounted at /api/v1/agent-vault/mcp-gateways.
-func RegisterMcpGateways(r *route.Router) {
-	register[route.Empty](r, spec{http.MethodGet, "/", "listAgentVaultMcpGateways", route.ReadLimit, readAuth, false})
-	register[route.Empty](r, spec{http.MethodPost, "/", "createAgentVaultMcpGateway", route.WriteLimit, userAuth, false})
-	register[mcpGatewayReq](r, spec{http.MethodPatch, "/{mcpGatewayId}", "updateAgentVaultMcpGateway", route.WriteLimit, userAuth, false})
-	register[mcpGatewayReq](r, spec{http.MethodDelete, "/{mcpGatewayId}", "deleteAgentVaultMcpGateway", route.WriteLimit, userAuth, false})
-	register[mcpGatewayReq](r, spec{http.MethodPost, "/{mcpGatewayId}/token-auth/mcp-gateway-token", "rotateAgentVaultMcpGatewayToken", route.WriteLimit, userAuth, false})
-	register[mcpGatewayReq](r, spec{http.MethodPost, "/{mcpGatewayId}/revoke", "revokeAgentVaultMcpGatewayAccess", route.WriteLimit, userAuth, false})
 }
 
 // RegisterOauth is mounted at /api/v1/agent-vault/oauth.

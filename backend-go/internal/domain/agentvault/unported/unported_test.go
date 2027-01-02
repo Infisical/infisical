@@ -26,7 +26,6 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	r.Route("/api/v1/agent-vault/sessions", unported.RegisterSessions)
 	r.Route("/api/v1/agent-vault/session", unported.RegisterSessionToken)
 	r.Route("/api/v1/agent-vault/proxy", unported.RegisterProxyAgent)
-	r.Route("/api/v1/agent-vault/mcp-gateways", unported.RegisterMcpGateways)
 	r.Route("/api/v1/agent-vault/oauth", unported.RegisterOauth)
 	r.Route("/api/v1/agent-vault/mcp", unported.RegisterMcp)
 	unported.RegisterRoot(r)
@@ -38,7 +37,6 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 		{http.MethodGet, "/api/v1/agent-vault/sessions/" + id + "/logs/tail", "tailAgentVaultSessionLogs"},
 		{http.MethodPost, "/api/v1/agent-vault/proxy/heartbeat", "agentVaultProxyHeartbeat"},
 		{http.MethodPost, "/api/v1/agent-vault/proxy/services/" + id + "/credential-refresh", "refreshAgentVaultServiceCredential"},
-		{http.MethodDelete, "/api/v1/agent-vault/mcp-gateways/" + id, "deleteAgentVaultMcpGateway"},
 		{http.MethodGet, "/api/v1/agent-vault/oauth/authorizations/" + id, "getAgentVaultOauthAuthorization"},
 		{http.MethodPost, "/api/v1/agent-vault/mcp/authorizations/deny", "denyAgentVaultMcpAuthorization"},
 		{http.MethodGet, "/api/v1/agent-vault/mcp/oauth/authorize", "authorizeAgentVaultMcp"},
