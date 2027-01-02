@@ -365,3 +365,8 @@ func folderGrantRules(grants []FolderGrant) ([]casl.Rule, error) {
 	}
 	return result, nil
 }
+
+// ProjectAbility returns the project and what the actor may do in it, built from the rules of the project's type.
+func (s *Service) ProjectAbility(ctx context.Context, actor *auth.Identity, projectID string) (*models.Project, *casl.Ability, error) {
+	return s.identityProjectAbility(ctx, actor, projectID, false)
+}
