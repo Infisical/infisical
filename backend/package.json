@@ -95,9 +95,12 @@
     "find-my-way": "^9.7.0",
     "body-parser": "^1.20.6",
     "shell-quote": "^1.9.0",
-    "websocket-driver": "^0.7.5",
+    "websocket-driver": "^0.8.3",
     "botbuilder": {
       "uuid": "^11.1.1"
+    },
+    "bullmq": {
+      "semver": "^7.8.6"
     },
     "google-auth-library": {
       "uuid": "^11.1.1"
@@ -221,7 +224,7 @@
     "acme-client": "^5.4.0",
     "argon2": "^0.45.1",
     "asn1js": "^3.0.6",
-    "axios": "~1.20.0",
+    "axios": "~1.22.0",
     "axios-ntlm": "^1.4.4",
     "axios-retry": "^4.0.0",
     "bcrypt": "^6.0.0",
@@ -300,7 +303,7 @@
     "smee-client": "^2.0.0",
     "snowflake-sdk": "^3.4.0",
     "ssh2": "^1.17.0",
-    "tedious": "~20.2.3",
+    "tedious": "~20.4.4",
     "tsyringe": "^4.10.0",
     "tweetnacl": "^1.0.3",
     "tweetnacl-util": "^0.15.1",
