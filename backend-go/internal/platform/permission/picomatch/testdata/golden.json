@@ -1,0 +1,1679 @@
+{
+ "paths": [
+  "/",
+  "",
+  "/svc-001",
+  "/svc-001/cmp-1",
+  "/svc-001/a/b",
+  "/app",
+  "/app/",
+  "/app/api",
+  "/app/api/",
+  "/app/api/x",
+  "/app/web/x/y",
+  "/app/db",
+  "/exact",
+  "/exact/",
+  "/exact//",
+  "a",
+  "a/",
+  "a/b",
+  "/a",
+  "/a/b",
+  "/a/x/b",
+  "/a/x/y/b",
+  "x/a",
+  "x/y/a",
+  "/a/b/c",
+  "/a/bc",
+  "/a/bd",
+  "/a/c",
+  "/a/d",
+  "/a/ax",
+  "/a/dx",
+  "dev",
+  "dev-1",
+  "dev/x",
+  "us-prod",
+  "/app/ab",
+  "/app/abab",
+  "/app/c",
+  "/app/abd",
+  "/app/d",
+  "/app/xy",
+  "/app/y",
+  "/a*b",
+  "/aXb",
+  "/a/c",
+  "/b/d",
+  "/a/e",
+  "/a/b/",
+  "f.txt",
+  "d/f.txt",
+  "/d/e/f.txt",
+  "/.hidden/x",
+  "/.hidden/.y",
+  "/a/.b",
+  "/a/b.c",
+  "prod",
+  "staging-1",
+  "/app/api/x",
+  "/b",
+  "/a/c/d",
+  "/a/x/c",
+  "/a/x/c/d/e",
+  "/foo/barbaz",
+  "/foo/barXbaz",
+  "/foo/bar/baz",
+  "abc",
+  "axc",
+  "b",
+  "/x/y/z",
+  "/x/q/y/z",
+  "/team-a/svc-1",
+  "/team-a/svc-1/x/y",
+  "/team-a/svc-12/x",
+  "/a/b/e",
+  "/a/c/d/e",
+  "/a.b/c",
+  "/a/b/x.env",
+  "/a/b/c/d/.env",
+  "/a/b/c/d/p.env",
+  "ab",
+  "/a/c",
+  "/a/bc",
+  "/.a",
+  "/a/.b/c",
+  ".a",
+  "a.b"
+ ],
+ "cases": [
+  {
+   "pattern": "/svc-*/**",
+   "isGlob": true,
+   "matches": [
+    "/svc-001/cmp-1",
+    "/svc-001/a/b"
+   ],
+   "dotMatches": [
+    "/svc-001/cmp-1",
+    "/svc-001/a/b"
+   ]
+  },
+  {
+   "pattern": "/**",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "/d/e/f.txt",
+    "/a/b.c",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/p.env",
+    "/a/c",
+    "/a/bc"
+   ],
+   "dotMatches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "/a/c",
+    "/a/bc",
+    "/.a",
+    "/a/.b/c"
+   ]
+  },
+  {
+   "pattern": "/app/*",
+   "isGlob": true,
+   "matches": [
+    "/app/api",
+    "/app/api/",
+    "/app/db",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y"
+   ],
+   "dotMatches": [
+    "/app/api",
+    "/app/api/",
+    "/app/db",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y"
+   ]
+  },
+  {
+   "pattern": "/app/{api,web}/**",
+   "isGlob": true,
+   "matches": [
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/api/x"
+   ],
+   "dotMatches": [
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/api/x"
+   ]
+  },
+  {
+   "pattern": "/exact",
+   "isGlob": false,
+   "matches": [
+    "/exact"
+   ],
+   "dotMatches": [
+    "/exact"
+   ]
+  },
+  {
+   "pattern": "/exact/",
+   "isGlob": false,
+   "matches": [
+    "/exact/"
+   ],
+   "dotMatches": [
+    "/exact/"
+   ]
+  },
+  {
+   "pattern": "*",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "a",
+    "a/",
+    "dev",
+    "dev-1",
+    "us-prod",
+    "f.txt",
+    "prod",
+    "staging-1",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    "a.b"
+   ],
+   "dotMatches": [
+    "/",
+    "a",
+    "a/",
+    "dev",
+    "dev-1",
+    "us-prod",
+    "f.txt",
+    "prod",
+    "staging-1",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "**",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "a.b"
+   ],
+   "dotMatches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "/.a",
+    "/a/.b/c",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "/*",
+   "isGlob": true,
+   "matches": [
+    "/svc-001",
+    "/app",
+    "/app/",
+    "/exact",
+    "/exact/",
+    "/a",
+    "/a*b",
+    "/aXb",
+    "/b"
+   ],
+   "dotMatches": [
+    "/svc-001",
+    "/app",
+    "/app/",
+    "/exact",
+    "/exact/",
+    "/a",
+    "/a*b",
+    "/aXb",
+    "/b",
+    "/.a"
+   ]
+  },
+  {
+   "pattern": "/*/",
+   "isGlob": true,
+   "matches": [
+    "/app/",
+    "/exact/"
+   ],
+   "dotMatches": [
+    "/app/",
+    "/exact/"
+   ]
+  },
+  {
+   "pattern": "/a/**/b",
+   "isGlob": true,
+   "matches": [
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b"
+   ],
+   "dotMatches": [
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b"
+   ]
+  },
+  {
+   "pattern": "**/a",
+   "isGlob": true,
+   "matches": [
+    "a",
+    "/a",
+    "x/a",
+    "x/y/a"
+   ],
+   "dotMatches": [
+    "a",
+    "/a",
+    "x/a",
+    "x/y/a"
+   ]
+  },
+  {
+   "pattern": "a/**",
+   "isGlob": true,
+   "matches": [
+    "a",
+    "a/",
+    "a/b"
+   ],
+   "dotMatches": [
+    "a",
+    "a/",
+    "a/b"
+   ]
+  },
+  {
+   "pattern": "/a/*/c",
+   "isGlob": true,
+   "matches": [
+    "/a/b/c",
+    "/a/x/c"
+   ],
+   "dotMatches": [
+    "/a/b/c",
+    "/a/x/c",
+    "/a/.b/c"
+   ]
+  },
+  {
+   "pattern": "/a/b?",
+   "isGlob": true,
+   "matches": [
+    "/a/bc",
+    "/a/bd",
+    "/a/bc"
+   ],
+   "dotMatches": [
+    "/a/bc",
+    "/a/bd",
+    "/a/bc"
+   ]
+  },
+  {
+   "pattern": "/a/[bc]",
+   "isGlob": true,
+   "matches": [
+    "/a/b",
+    "/a/c",
+    "/a/c",
+    "/a/b/",
+    "/a/c"
+   ],
+   "dotMatches": [
+    "/a/b",
+    "/a/c",
+    "/a/c",
+    "/a/b/",
+    "/a/c"
+   ]
+  },
+  {
+   "pattern": "/a/[!bc]",
+   "isGlob": true,
+   "matches": [
+    "/a/b",
+    "/a/c",
+    "/a/c",
+    "/a/b/",
+    "/a/c"
+   ],
+   "dotMatches": [
+    "/a/b",
+    "/a/c",
+    "/a/c",
+    "/a/b/",
+    "/a/c"
+   ]
+  },
+  {
+   "pattern": "/a/[a-c]x",
+   "isGlob": true,
+   "matches": [
+    "/a/ax"
+   ],
+   "dotMatches": [
+    "/a/ax"
+   ]
+  },
+  {
+   "pattern": "dev*",
+   "isGlob": true,
+   "matches": [
+    "dev",
+    "dev-1"
+   ],
+   "dotMatches": [
+    "dev",
+    "dev-1"
+   ]
+  },
+  {
+   "pattern": "dev**",
+   "isGlob": true,
+   "matches": [
+    "dev",
+    "dev-1"
+   ],
+   "dotMatches": [
+    "dev",
+    "dev-1"
+   ]
+  },
+  {
+   "pattern": "*-prod",
+   "isGlob": true,
+   "matches": [
+    "us-prod"
+   ],
+   "dotMatches": [
+    "us-prod"
+   ]
+  },
+  {
+   "pattern": "/app/@(api|web)",
+   "isGlob": true,
+   "matches": [
+    "/app/api"
+   ],
+   "dotMatches": [
+    "/app/api"
+   ]
+  },
+  {
+   "pattern": "/app/!(api|web)",
+   "isGlob": true,
+   "matches": [
+    "/app/",
+    "/app/db",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y"
+   ],
+   "dotMatches": [
+    "/app/",
+    "/app/db",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y"
+   ]
+  },
+  {
+   "pattern": "/app/+(ab|c)",
+   "isGlob": true,
+   "matches": [
+    "/app/ab",
+    "/app/abab",
+    "/app/c"
+   ],
+   "dotMatches": [
+    "/app/ab",
+    "/app/abab",
+    "/app/c"
+   ]
+  },
+  {
+   "pattern": "/app/*(ab|c)d",
+   "isGlob": true,
+   "matches": [
+    "/app/abd",
+    "/app/d"
+   ],
+   "dotMatches": [
+    "/app/abd",
+    "/app/d"
+   ]
+  },
+  {
+   "pattern": "/app/?(x)y",
+   "isGlob": true,
+   "matches": [
+    "/app/xy",
+    "/app/y"
+   ],
+   "dotMatches": [
+    "/app/xy",
+    "/app/y"
+   ]
+  },
+  {
+   "pattern": "!/app/**",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "/.a",
+    "/a/.b/c",
+    ".a",
+    "a.b"
+   ],
+   "dotMatches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "/.a",
+    "/a/.b/c",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "/a\\*b",
+   "isGlob": false,
+   "matches": [
+    "/a*b"
+   ],
+   "dotMatches": [
+    "/a*b"
+   ]
+  },
+  {
+   "pattern": "/{a,b}/{c,d}",
+   "isGlob": true,
+   "matches": [
+    "/a/c",
+    "/a/d",
+    "/a/c",
+    "/b/d",
+    "/a/c"
+   ],
+   "dotMatches": [
+    "/a/c",
+    "/a/d",
+    "/a/c",
+    "/b/d",
+    "/a/c"
+   ]
+  },
+  {
+   "pattern": "/a/**/",
+   "isGlob": true,
+   "matches": [
+    "/a/b/"
+   ],
+   "dotMatches": [
+    "/a/b/"
+   ]
+  },
+  {
+   "pattern": "**/*.txt",
+   "isGlob": true,
+   "matches": [
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt"
+   ],
+   "dotMatches": [
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt"
+   ]
+  },
+  {
+   "pattern": "/.hidden/*",
+   "isGlob": true,
+   "matches": [
+    "/.hidden/x"
+   ],
+   "dotMatches": [
+    "/.hidden/x",
+    "/.hidden/.y"
+   ]
+  },
+  {
+   "pattern": "/a/.*",
+   "isGlob": true,
+   "matches": [
+    "/a/.b"
+   ],
+   "dotMatches": [
+    "/a/.b"
+   ]
+  },
+  {
+   "pattern": "/a/*.*",
+   "isGlob": true,
+   "matches": [
+    "/a/b.c"
+   ],
+   "dotMatches": [
+    "/a/.b",
+    "/a/b.c"
+   ]
+  },
+  {
+   "pattern": "",
+   "isGlob": false,
+   "matches": [],
+   "dotMatches": []
+  },
+  {
+   "pattern": "/",
+   "isGlob": false,
+   "matches": [
+    "/"
+   ],
+   "dotMatches": [
+    "/"
+   ]
+  },
+  {
+   "pattern": "prod",
+   "isGlob": false,
+   "matches": [
+    "prod"
+   ],
+   "dotMatches": [
+    "prod"
+   ]
+  },
+  {
+   "pattern": "staging-*",
+   "isGlob": true,
+   "matches": [
+    "staging-1"
+   ],
+   "dotMatches": [
+    "staging-1"
+   ]
+  },
+  {
+   "pattern": "/app/(api|web)/x",
+   "isGlob": true,
+   "matches": [
+    "/app/api/x",
+    "/app/api/x"
+   ],
+   "dotMatches": [
+    "/app/api/x",
+    "/app/api/x"
+   ]
+  },
+  {
+   "pattern": "{/a,/b}",
+   "isGlob": true,
+   "matches": [
+    "/a",
+    "/b"
+   ],
+   "dotMatches": [
+    "/a",
+    "/b"
+   ]
+  },
+  {
+   "pattern": "/a/**/c/**",
+   "isGlob": true,
+   "matches": [
+    "/a/b/c",
+    "/a/c",
+    "/a/c",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/a/c/d/e",
+    "/a/b/c/d/p.env",
+    "/a/c"
+   ],
+   "dotMatches": [
+    "/a/b/c",
+    "/a/c",
+    "/a/c",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/a/c/d/e",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "/a/c",
+    "/a/.b/c"
+   ]
+  },
+  {
+   "pattern": "/foo/bar*baz",
+   "isGlob": true,
+   "matches": [
+    "/foo/barbaz",
+    "/foo/barXbaz"
+   ],
+   "dotMatches": [
+    "/foo/barbaz",
+    "/foo/barXbaz"
+   ]
+  },
+  {
+   "pattern": "*/*",
+   "isGlob": true,
+   "matches": [
+    "/svc-001",
+    "/app",
+    "/app/",
+    "/exact",
+    "/exact/",
+    "a/b",
+    "/a",
+    "x/a",
+    "dev/x",
+    "/a*b",
+    "/aXb",
+    "d/f.txt",
+    "/b"
+   ],
+   "dotMatches": [
+    "/svc-001",
+    "/app",
+    "/app/",
+    "/exact",
+    "/exact/",
+    "a/b",
+    "/a",
+    "x/a",
+    "dev/x",
+    "/a*b",
+    "/aXb",
+    "d/f.txt",
+    "/b",
+    "/.a"
+   ]
+  },
+  {
+   "pattern": "**/**",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "a.b"
+   ],
+   "dotMatches": [
+    "/",
+    "/svc-001",
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app",
+    "/app/",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact",
+    "/exact/",
+    "/exact//",
+    "a",
+    "a/",
+    "a/b",
+    "/a",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "x/a",
+    "x/y/a",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "dev",
+    "dev-1",
+    "dev/x",
+    "us-prod",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a*b",
+    "/aXb",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "f.txt",
+    "d/f.txt",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "prod",
+    "staging-1",
+    "/app/api/x",
+    "/b",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "abc",
+    "axc",
+    "b",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "ab",
+    "/a/c",
+    "/a/bc",
+    "/.a",
+    "/a/.b/c",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "/a/*/**",
+   "isGlob": true,
+   "matches": [
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/b/",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a/b/x.env",
+    "/a/b/c/d/p.env"
+   ],
+   "dotMatches": [
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/b/",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "/a/.b/c"
+   ]
+  },
+  {
+   "pattern": "abc",
+   "isGlob": false,
+   "matches": [
+    "abc"
+   ],
+   "dotMatches": [
+    "abc"
+   ]
+  },
+  {
+   "pattern": "a?c",
+   "isGlob": true,
+   "matches": [
+    "abc",
+    "axc"
+   ],
+   "dotMatches": [
+    "abc",
+    "axc"
+   ]
+  },
+  {
+   "pattern": "[abc]",
+   "isGlob": true,
+   "matches": [
+    "a",
+    "a/",
+    "b"
+   ],
+   "dotMatches": [
+    "a",
+    "a/",
+    "b"
+   ]
+  },
+  {
+   "pattern": "/x/**/y/*",
+   "isGlob": true,
+   "matches": [
+    "/x/y/z",
+    "/x/q/y/z"
+   ],
+   "dotMatches": [
+    "/x/y/z",
+    "/x/q/y/z"
+   ]
+  },
+  {
+   "pattern": "/team-*/svc-?/**",
+   "isGlob": true,
+   "matches": [
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y"
+   ],
+   "dotMatches": [
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y"
+   ]
+  },
+  {
+   "pattern": "/a/{b,c/d}/e",
+   "isGlob": true,
+   "matches": [
+    "/a/b/e",
+    "/a/c/d/e"
+   ],
+   "dotMatches": [
+    "/a/b/e",
+    "/a/c/d/e"
+   ]
+  },
+  {
+   "pattern": "**/",
+   "isGlob": true,
+   "matches": [
+    "/",
+    "/app/",
+    "/app/api/",
+    "/exact/",
+    "/exact//",
+    "a/",
+    "/a/b/"
+   ],
+   "dotMatches": [
+    "/",
+    "/app/",
+    "/app/api/",
+    "/exact/",
+    "/exact//",
+    "a/",
+    "/a/b/"
+   ]
+  },
+  {
+   "pattern": "/**/*",
+   "isGlob": true,
+   "matches": [
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact//",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "/d/e/f.txt",
+    "/a/b.c",
+    "/app/api/x",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/p.env",
+    "/a/c",
+    "/a/bc"
+   ],
+   "dotMatches": [
+    "/svc-001/cmp-1",
+    "/svc-001/a/b",
+    "/app/api",
+    "/app/api/",
+    "/app/api/x",
+    "/app/web/x/y",
+    "/app/db",
+    "/exact//",
+    "/a/b",
+    "/a/x/b",
+    "/a/x/y/b",
+    "/a/b/c",
+    "/a/bc",
+    "/a/bd",
+    "/a/c",
+    "/a/d",
+    "/a/ax",
+    "/a/dx",
+    "/app/ab",
+    "/app/abab",
+    "/app/c",
+    "/app/abd",
+    "/app/d",
+    "/app/xy",
+    "/app/y",
+    "/a/c",
+    "/b/d",
+    "/a/e",
+    "/a/b/",
+    "/d/e/f.txt",
+    "/.hidden/x",
+    "/.hidden/.y",
+    "/a/.b",
+    "/a/b.c",
+    "/app/api/x",
+    "/a/c/d",
+    "/a/x/c",
+    "/a/x/c/d/e",
+    "/foo/barbaz",
+    "/foo/barXbaz",
+    "/foo/bar/baz",
+    "/x/y/z",
+    "/x/q/y/z",
+    "/team-a/svc-1",
+    "/team-a/svc-1/x/y",
+    "/team-a/svc-12/x",
+    "/a/b/e",
+    "/a/c/d/e",
+    "/a.b/c",
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env",
+    "/a/c",
+    "/a/bc",
+    "/a/.b/c"
+   ]
+  },
+  {
+   "pattern": "/**/",
+   "isGlob": true,
+   "matches": [
+    "/app/",
+    "/app/api/",
+    "/exact/",
+    "/exact//",
+    "/a/b/"
+   ],
+   "dotMatches": [
+    "/app/",
+    "/app/api/",
+    "/exact/",
+    "/exact//",
+    "/a/b/"
+   ]
+  },
+  {
+   "pattern": "/a.b/*",
+   "isGlob": true,
+   "matches": [
+    "/a.b/c"
+   ],
+   "dotMatches": [
+    "/a.b/c"
+   ]
+  },
+  {
+   "pattern": "*.*",
+   "isGlob": true,
+   "matches": [
+    "f.txt",
+    "a.b"
+   ],
+   "dotMatches": [
+    "f.txt",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "/a/b/**/*.env",
+   "isGlob": true,
+   "matches": [
+    "/a/b/x.env",
+    "/a/b/c/d/p.env"
+   ],
+   "dotMatches": [
+    "/a/b/x.env",
+    "/a/b/c/d/.env",
+    "/a/b/c/d/p.env"
+   ]
+  },
+  {
+   "pattern": "!(a)",
+   "isGlob": true,
+   "matches": [
+    "dev",
+    "dev-1",
+    "us-prod",
+    "f.txt",
+    "prod",
+    "staging-1",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    ".a",
+    "a.b"
+   ],
+   "dotMatches": [
+    "dev",
+    "dev-1",
+    "us-prod",
+    "f.txt",
+    "prod",
+    "staging-1",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    ".a",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "@(a|b)*",
+   "isGlob": true,
+   "matches": [
+    "a",
+    "a/",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    "a.b"
+   ],
+   "dotMatches": [
+    "a",
+    "a/",
+    "abc",
+    "axc",
+    "b",
+    "ab",
+    "a.b"
+   ]
+  },
+  {
+   "pattern": "/a/{b,}c",
+   "isGlob": true,
+   "matches": [
+    "/a/bc",
+    "/a/c",
+    "/a/c",
+    "/a/c",
+    "/a/bc"
+   ],
+   "dotMatches": [
+    "/a/bc",
+    "/a/c",
+    "/a/c",
+    "/a/c",
+    "/a/bc"
+   ]
+  }
+ ]
+}
