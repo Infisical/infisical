@@ -43,7 +43,9 @@ func (f *fixture) GetResourceLimits(context.Context, string) license.ResourceLim
 	return license.ResourceLimits{}
 }
 
-func (f *fixture) IsRoleMapped(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return f.mapped, nil }
+func (f *fixture) IsRoleMapped(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.mapped, nil
+}
 
 func newService(t *testing.T, f *fixture) (*service.Service, *accesscontroltest.FakeRoles, *auth.Identity) {
 	t.Helper()

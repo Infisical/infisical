@@ -60,6 +60,7 @@ type Deps struct {
 	SettingsCache    SettingsCache
 	DeletionSessions DeletionSessions
 	DeletionEffects  DeletionEffects
+	AdminAccess      InstanceAdminAccess
 	IsCloud          bool
 	SMTPConfigured   bool
 	// DefaultUserTokenExpiration is JWT_REFRESH_LIFETIME, used when the organization sets no session lifetime.

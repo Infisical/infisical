@@ -17,6 +17,7 @@ type FakeStore struct {
 	orgs          map[uuid.UUID]models.View
 	ai            map[uuid.UUID]models.AiSettings
 	billingActors []BillingActor
+	adminMembers  map[uuid.UUID][]models.InstanceAdminOrgMember
 }
 
 func NewFakeStore() *FakeStore {
