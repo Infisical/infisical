@@ -134,3 +134,55 @@ func (s projectServiceTokens) ListByProject(ctx context.Context, projectID strin
 	}
 	return tokens, nil
 }
+
+// TODO(port): integrations — integrationDAL.findByProjectId and integrationAuthDAL.find({ projectId }),
+// read directly until the native integrations capability is ported.
+type projectIntegrations struct{ db pg.DB }
+
+func (s projectIntegrations) ListByProject(ctx context.Context, projectID string) ([]pmservice.Integration, error) {
+	rows, err := s.db.Replica().Query(ctx, `
+		SELECT i.id, i."isActive", i.url, i.app, i."appId", i."targetEnvironment", i."targetEnvironmentId",
+			i."targetService", i."targetServiceId", i.owner, i.path, i.region, i.scope, i.integration, i.metadata,
+			i."integrationAuthId", e.id, i."secretPath", i."createdAt", i."updatedAt", i."lastUsed", i."isSynced",
+			i."syncMessage", i."lastSyncJobId", e.name, e.slug
+		FROM integrations i JOIN project_environments e ON i."envId" = e.id
+		WHERE e."projectId" = $1 AND e."deleteAfter" IS NULL`, projectID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find integrations").WithErrf("projectIntegrations.ListByProject: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pmservice.Integration, error) {
+		var i pmservice.Integration
+		var metadata []byte
+		err := r.Scan(&i.ID, &i.IsActive, &i.URL, &i.App, &i.AppID, &i.TargetEnvironment, &i.TargetEnvironmentID,
+			&i.TargetService, &i.TargetServiceID, &i.Owner, &i.Path, &i.Region, &i.Scope, &i.Integration, &metadata,
+			&i.IntegrationAuthID, &i.EnvID, &i.SecretPath, &i.CreatedAt, &i.UpdatedAt, &i.LastUsed, &i.IsSynced,
+			&i.SyncMessage, &i.LastSyncJobID, &i.EnvName, &i.EnvSlug)
+		i.Metadata = metadata
+		return i, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find integrations").WithErrf("projectIntegrations.ListByProject: %w", err)
+	}
+	return list, nil
+}
+
+func (s projectIntegrations) ListAuthsByProject(ctx context.Context, projectID string) ([]pmservice.IntegrationAuth, error) {
+	rows, err := s.db.Replica().Query(ctx, `
+		SELECT id, "projectId", integration, "teamId", url, namespace, "accountId", metadata, "createdAt", "updatedAt"
+		FROM integration_auths WHERE "projectId" = $1`, projectID)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find integration auths").WithErrf("projectIntegrations.ListAuthsByProject: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pmservice.IntegrationAuth, error) {
+		var a pmservice.IntegrationAuth
+		var metadata []byte
+		err := r.Scan(&a.ID, &a.ProjectID, &a.Integration, &a.TeamID, &a.URL, &a.Namespace, &a.AccountID, &metadata,
+			&a.CreatedAt, &a.UpdatedAt)
+		a.Metadata = metadata
+		return a, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find integration auths").WithErrf("projectIntegrations.ListAuthsByProject: %w", err)
+	}
+	return list, nil
+}

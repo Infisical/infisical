@@ -19,7 +19,7 @@ type serviceTokensReq struct {
 type serviceToken struct {
 	ID                     string          `json:"id"`
 	Name                   string          `json:"name"`
-	Scopes                 json.RawMessage `json:"scopes,omitempty"`
+	Scopes                 json.RawMessage `json:"scopes"`
 	Permissions            []string        `json:"permissions"`
 	LastUsed               *time.Time      `json:"lastUsed"`
 	ExpiresAt              *time.Time      `json:"expiresAt"`

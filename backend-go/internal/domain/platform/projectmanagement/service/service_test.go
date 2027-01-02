@@ -133,7 +133,7 @@ func newFixture(t *testing.T) *fixture {
 	envs := environments{live: map[string][]service.Environment{}, deleted: map[string][]service.DeletedEnvironment{}}
 	svc := service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Projects: projects, OrgPermission: acc, ProjectAccess: acc, Memberships: acc, Environments: envs,
-		ListingRoles: acc, ProjectPermissions: acc, ServiceTokens: serviceTokens{},
+		ListingRoles: acc, ProjectPermissions: acc, ServiceTokens: serviceTokens{}, Integrations: integrations{},
 	})
 	return &fixture{
 		svc: svc, projects: projects, access: acc, envs: envs,

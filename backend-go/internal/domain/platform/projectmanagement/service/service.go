@@ -100,6 +100,7 @@ type Deps struct {
 	ProjectUsers       ProjectUsers
 	BlindIndex         SecretBlindIndex
 	ServiceTokens      ServiceTokens
+	Integrations       Integrations
 }
 
 type Service struct {
