@@ -60,6 +60,11 @@ func honeyTokenConfigRoutes(typeID string) []unportedRoute {
 	}
 }
 
+var honeyTokenTypeRoutes = map[string][]unportedRoute{
+	"aws":    {{http.MethodGet, "/deployment-options", "listAwsHoneyTokenDeploymentOptions", route.ReadLimit, jwtOAuth}},
+	"openai": {{http.MethodGet, "/projects", "listOpenAIHoneyTokenProjects", route.ReadLimit, jwtOAuth}},
+}
+
 var secretScanningWebhookRoutes = []unportedRoute{
 	{http.MethodPost, "/github", "", route.WriteLimit, nil},
 	{http.MethodPost, "/bitbucket", "", route.WriteLimit, nil},
