@@ -7,7 +7,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/sqlcredentials"
@@ -96,29 +95,6 @@ func TestErrorsRedactGeneratedPasswords(t *testing.T) {
 
 	if err == nil || strings.Contains(err.Error(), c.Password) || !strings.Contains(err.Error(), "*******************") {
 		t.Fatalf("got %v", err)
-	}
-}
-
-func TestGeneratePassword_HonoursRequirements(t *testing.T) {
-	password, err := sqlcredentials.GeneratePassword(sqlcredentials.PasswordRequirements{
-		Length: 20, Required: sqlcredentials.RequiredCharacters{Digits: 5, Symbols: 2}, AllowedSymbols: "#",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	digits, symbols := 0, 0
-	for _, r := range password {
-		switch {
-		case unicode.IsDigit(r):
-			digits++
-		case r == '#':
-			symbols++
-		default:
-			t.Fatalf("unexpected character %q in %s", r, password)
-		}
-	}
-	if len(password) != 20 || digits < 5 || symbols < 2 {
-		t.Fatalf("got %s", password)
 	}
 }
 

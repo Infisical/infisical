@@ -1,4 +1,5 @@
-package sqlcredentials
+// Package password generates the passwords secret rotations set, under a rotation's password requirements.
+package password
 
 import (
 	"crypto/rand"
@@ -14,7 +15,7 @@ type RequiredCharacters struct {
 	Symbols   int `json:"symbols"`
 }
 
-type PasswordRequirements struct {
+type Requirements struct {
 	Length         int                `json:"length"`
 	Required       RequiredCharacters `json:"required"`
 	AllowedSymbols string             `json:"allowedSymbols,omitempty"`
@@ -23,13 +24,13 @@ type PasswordRequirements struct {
 const defaultSymbols = "-_.~!*"
 
 var (
-	DefaultPasswordRequirements = PasswordRequirements{
+	Default = Requirements{
 		Length:         48,
 		Required:       RequiredCharacters{Lowercase: 1, Uppercase: 1, Digits: 1},
 		AllowedSymbols: defaultSymbols,
 	}
 	// OracleDB passwords are at most 30 characters.
-	OraclePasswordRequirements = PasswordRequirements{
+	Oracle = Requirements{
 		Length:         30,
 		Required:       RequiredCharacters{Lowercase: 1, Uppercase: 1, Digits: 1},
 		AllowedSymbols: defaultSymbols,
@@ -38,7 +39,7 @@ var (
 
 // GeneratePassword returns the required characters of each class, fills the rest of the length from
 // the required classes, and shuffles the result.
-func GeneratePassword(req PasswordRequirements) (string, error) {
+func Generate(req Requirements) (string, error) {
 	symbols := req.AllowedSymbols
 	if symbols == "" {
 		symbols = defaultSymbols

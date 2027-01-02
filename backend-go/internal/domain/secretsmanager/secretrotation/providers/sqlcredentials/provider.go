@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/password"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -43,13 +44,13 @@ type parameters struct {
 	Username1            string                `json:"username1"`
 	Username2            string                `json:"username2"`
 	RotationStatement    *string               `json:"rotationStatement"`
-	PasswordRequirements *PasswordRequirements `json:"passwordRequirements"`
+	PasswordRequirements *password.Requirements `json:"passwordRequirements"`
 }
 
 type Provider struct {
 	runner       Runner
 	params       parameters
-	requirements PasswordRequirements
+	requirements password.Requirements
 }
 
 // New validates the rotation's usernames against the connection's user, whose password must never change.
@@ -62,9 +63,9 @@ func New(runner Runner, rawParameters json.RawMessage, oracle bool) (*Provider, 
 	if runner.RoleUsername(params.Username1) == connectionRole || runner.RoleUsername(params.Username2) == connectionRole {
 		return nil, errutil.BadRequest("Rotation username cannot be the same as the connection username. The connection credentials are used to execute rotation operations and changing their password would break the connection.")
 	}
-	requirements := DefaultPasswordRequirements
+	requirements := password.Default
 	if oracle {
-		requirements = OraclePasswordRequirements
+		requirements = password.Oracle
 	}
 	if params.PasswordRequirements != nil {
 		requirements = *params.PasswordRequirements
@@ -160,11 +161,11 @@ type SecretValue struct {
 }
 
 func (p *Provider) newCredential(username string) (Credential, error) {
-	password, err := GeneratePassword(p.requirements)
+	generated, err := password.Generate(p.requirements)
 	if err != nil {
 		return Credential{}, err
 	}
-	return Credential{Username: username, Password: password}, nil
+	return Credential{Username: username, Password: generated}, nil
 }
 
 func (p *Provider) setPasswords(ctx context.Context, set []Credential) error {
