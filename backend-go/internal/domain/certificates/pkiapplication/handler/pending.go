@@ -64,8 +64,6 @@ func (h *Handler) registerPending(r *route.Router, mw []func(http.Handler) http.
 	const enrollment = "/{applicationId}/profiles/{profileId}/enrollment"
 	registerPending[appProfileReq](r, mw,
 		pendingRoute{get, enrollment, "getPkiApplicationEnrollment", read, authAll()},
-		pendingRoute{put, enrollment + "/scep", "setPkiApplicationScepEnrollment", write, authAll()},
-		pendingRoute{del, enrollment + "/scep", "clearPkiApplicationScepEnrollment", write, authAll()},
 		pendingRoute{put, enrollment + "/microsoft-autoenrollment", "setPkiApplicationMicrosoftAutoenrollmentEnrollment", write, authNoOAuth()},
 		pendingRoute{del, enrollment + "/microsoft-autoenrollment", "clearPkiApplicationMicrosoftAutoenrollmentEnrollment", write, authAll()},
 		pendingRoute{post, enrollment + "/microsoft-autoenrollment/reenroll", "reenrollPkiApplicationMicrosoftAutoenrollmentComputers", write, authAll()},

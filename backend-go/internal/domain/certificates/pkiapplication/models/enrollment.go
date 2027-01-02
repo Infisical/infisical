@@ -99,6 +99,8 @@ func EabSecretUnavailable() error { return errutil.NotFound("ACME EAB secret is 
 // CAType is the kind of certificate authority a profile issues from; internal when the profile has none.
 type CAType string
 
+const CATypeInternal CAType = "internal"
+
 var caTypeLabels = map[CAType]string{
 	"internal": "Internal", "acme": "ACME-compatible CA", "azure-ad-cs": "Active Directory Certificate Service",
 	"adcs": "Microsoft ADCS", "aws-pca": "AWS Private Certificate Authority", "digicert": "DigiCert",
@@ -114,11 +116,15 @@ func (t CAType) CheckAllowsEnrollment(enrollmentName string) error {
 	if !requiresAPIEnrollment[t] {
 		return nil
 	}
-	label, ok := caTypeLabels[t]
-	if !ok {
-		label = string(t)
+	return errutil.BadRequest("%s certificate authorities only support API enrollment, so %s can't be enabled for this profile. Use API enrollment instead.", t.Label(), enrollmentName)
+}
+
+// Label is the CA type's display name (CERTIFICATE_AUTHORITIES_TYPE_MAP).
+func (t CAType) Label() string {
+	if label, ok := caTypeLabels[t]; ok {
+		return label
 	}
-	return errutil.BadRequest("%s certificate authorities only support API enrollment, so %s can't be enabled for this profile. Use API enrollment instead.", label, enrollmentName)
+	return string(t)
 }
 
 // CheckCAChain refuses a PEM bundle that holds no certificate or whose certificates do not form one chain

@@ -13,18 +13,20 @@ type fakeEnrollment struct {
 	api     map[uuid.UUID]models.APIEnrollment
 	est     map[uuid.UUID]models.ESTEnrollment
 	acme    map[uuid.UUID]models.ACMEEnrollment
+	scep    map[uuid.UUID]models.SCEPEnrollment
 	caTypes map[uuid.UUID]models.CAType
 }
 
 func newFakeEnrollment() fakeEnrollment {
 	return fakeEnrollment{
 		api: map[uuid.UUID]models.APIEnrollment{}, est: map[uuid.UUID]models.ESTEnrollment{},
-		acme: map[uuid.UUID]models.ACMEEnrollment{}, caTypes: map[uuid.UUID]models.CAType{},
+		acme: map[uuid.UUID]models.ACMEEnrollment{}, scep: map[uuid.UUID]models.SCEPEnrollment{},
+		caTypes: map[uuid.UUID]models.CAType{},
 	}
 }
 
 func (e fakeEnrollment) copy() fakeEnrollment {
-	return fakeEnrollment{api: maps.Clone(e.api), est: maps.Clone(e.est), acme: maps.Clone(e.acme), caTypes: maps.Clone(e.caTypes)}
+	return fakeEnrollment{api: maps.Clone(e.api), est: maps.Clone(e.est), acme: maps.Clone(e.acme), scep: maps.Clone(e.scep), caTypes: maps.Clone(e.caTypes)}
 }
 
 // SetProfileCAType records the type of the certificate authority a profile issues from.
@@ -79,6 +81,8 @@ func (f *FakeStore) SetProfileEnrollment(_ context.Context, linkID uuid.UUID, me
 				links[i].EstConfigID = configID
 			case models.EnrollmentMethodACME:
 				links[i].AcmeConfigID = configID
+			case models.EnrollmentMethodSCEP:
+				links[i].ScepConfigID = configID
 			}
 			f.state.links[appID] = links
 		}
@@ -96,6 +100,8 @@ func (f *FakeStore) DeleteEnrollment(_ context.Context, method string, configID 
 		delete(f.state.enrollment.est, configID)
 	case models.EnrollmentMethodACME:
 		delete(f.state.enrollment.acme, configID)
+	case models.EnrollmentMethodSCEP:
+		delete(f.state.enrollment.scep, configID)
 	}
 	return nil
 }
@@ -183,5 +189,35 @@ func (f *FakeStore) SetACMEEabSecret(_ context.Context, id uuid.UUID, encryptedE
 		stored.EncryptedEabSecret = encryptedEabSecret
 		f.state.enrollment.acme[id] = stored
 	}
+	return nil
+}
+
+func (f *FakeStore) FindSCEPEnrollment(_ context.Context, id uuid.UUID) (*models.SCEPEnrollment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e, ok := f.state.enrollment.scep[id]
+	if !ok {
+		return nil, nil
+	}
+	return &e, nil
+}
+
+func (f *FakeStore) CreateSCEPEnrollment(_ context.Context, _ uuid.UUID, e models.SCEPEnrollment) (uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e.ID = uuid.New()
+	f.state.enrollment.scep[e.ID] = e
+	return e.ID, nil
+}
+
+func (f *FakeStore) UpdateSCEPEnrollment(_ context.Context, e models.SCEPEnrollment) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	stored, ok := f.state.enrollment.scep[e.ID]
+	if !ok {
+		return nil
+	}
+	e.RACertificate, e.RACertExpiresAt, e.EncryptedRAPrivateKey = stored.RACertificate, stored.RACertExpiresAt, stored.EncryptedRAPrivateKey
+	f.state.enrollment.scep[e.ID] = e
 	return nil
 }

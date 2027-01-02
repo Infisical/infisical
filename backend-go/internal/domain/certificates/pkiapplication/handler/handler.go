@@ -465,6 +465,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerProfiles(r, mw)
 	h.registerMembers(r, mw)
 	h.registerEnrollment(r, mw)
+	h.registerSCEPEnrollment(r, mw)
 	h.registerPending(r, mw)
 }
 

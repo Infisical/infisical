@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"time"
 
@@ -57,6 +58,7 @@ func init() {
 				Members:            pkiAppMemberDirectory{db: w.Infra.DB},
 				CertificateKeys:    pkiAppCertificateKeys{w},
 				Plans:              pkiAppPlans{w},
+				SCEPCAs:            pkiAppSCEPCAs{db: w.Infra.DB, keys: pkiAppCertificateKeys{w}},
 				SaltRounds:         w.Infra.Config.SaltRounds,
 			})
 			Provide(w, PkiApplicationServiceName, svc)
@@ -197,6 +199,51 @@ type pkiAppPlans struct{ w *Wiring }
 
 func (p pkiAppPlans) HasFeature(ctx context.Context, orgID uuid.UUID, feature licensemodels.PlanFeature) bool {
 	return Resolve[*licenseservice.Service](p.w, licenseServiceName).GetPlan(ctx, orgID.String()).Has(feature)
+}
+
+// pkiAppSCEPCAs reads the profile's internal CA and decrypts its active certificate and chain.
+// TODO(port): certificate-authorities — use the CA service's certificate chain loader once it is ported.
+type pkiAppSCEPCAs struct {
+	db   pg.DB
+	keys pkiAppCertificateKeys
+}
+
+func (c pkiAppSCEPCAs) ProfileSCEPCA(ctx context.Context, projectID string, profileID uuid.UUID) (*pkiappservice.SCEPCA, error) {
+	var (
+		caID                          *uuid.UUID
+		keyAlgorithm                  *string
+		encryptedCert, encryptedChain []byte
+	)
+	err := c.db.Replica().QueryRow(ctx, `
+		SELECT p."caId", ica."keyAlgorithm", cac."encryptedCertificate", cac."encryptedCertificateChain"
+		FROM pki_certificate_profiles p
+		LEFT JOIN internal_certificate_authorities ica ON ica."caId" = p."caId"
+		LEFT JOIN certificate_authority_certs cac ON cac.id = ica."activeCaCertId"
+		WHERE p.id = $1`, profileID).Scan(&caID, &keyAlgorithm, &encryptedCert, &encryptedChain)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && caID == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find certificate authority").WithErrf("pkiAppSCEPCAs.ProfileSCEPCA: %w", err)
+	}
+	ca := &pkiappservice.SCEPCA{}
+	if keyAlgorithm != nil {
+		ca.KeyAlgorithm = *keyAlgorithm
+	}
+	if encryptedCert == nil {
+		return ca, nil
+	}
+	certDER, err := c.keys.Decrypt(ctx, projectID, encryptedCert)
+	if err != nil {
+		return nil, err
+	}
+	chain, err := c.keys.Decrypt(ctx, projectID, encryptedChain)
+	if err != nil {
+		return nil, err
+	}
+	ca.ActiveCertificate = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}))
+	ca.ActiveChain = string(chain)
+	return ca, nil
 }
 
 // pkiAppCertificateKeys encrypts enrollment secrets with the project's certificate KMS key.

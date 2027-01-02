@@ -151,6 +151,7 @@ func (s *Service) ClearEnrollment(ctx context.Context, actor *auth.Identity, ref
 	}
 	configID := map[string]*uuid.UUID{
 		models.EnrollmentMethodAPI: link.APIConfigID, models.EnrollmentMethodEST: link.EstConfigID, models.EnrollmentMethodACME: link.AcmeConfigID,
+		models.EnrollmentMethodSCEP: link.ScepConfigID,
 	}[method]
 	if configID == nil {
 		return app.Name(), nil

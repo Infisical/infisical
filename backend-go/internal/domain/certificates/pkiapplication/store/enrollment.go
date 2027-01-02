@@ -34,4 +34,9 @@ type EnrollmentStore interface {
 	// UpdateACMEEnrollment changes the verification flags, keeping the EAB secret.
 	UpdateACMEEnrollment(ctx context.Context, e models.ACMEEnrollment) error
 	SetACMEEabSecret(ctx context.Context, id uuid.UUID, encryptedEabSecret []byte) error
+
+	FindSCEPEnrollment(ctx context.Context, id uuid.UUID) (*models.SCEPEnrollment, error)
+	CreateSCEPEnrollment(ctx context.Context, linkID uuid.UUID, e models.SCEPEnrollment) (uuid.UUID, error)
+	// UpdateSCEPEnrollment changes the settings, keeping the RA certificate and its key.
+	UpdateSCEPEnrollment(ctx context.Context, e models.SCEPEnrollment) error
 }

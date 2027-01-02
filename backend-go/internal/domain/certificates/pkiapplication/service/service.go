@@ -97,6 +97,7 @@ type Deps struct {
 	Members            MemberDirectory
 	CertificateKeys    CertificateKeys
 	Plans              Plans
+	SCEPCAs            SCEPCAs
 	// SaltRounds is the bcrypt cost for EST passphrases and ACME EAB secrets.
 	SaltRounds int
 }

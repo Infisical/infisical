@@ -25,10 +25,22 @@ func (fakeKeys) Decrypt(_ context.Context, projectID string, cipher []byte) ([]b
 	return bytes.TrimPrefix(cipher, []byte(projectID+":")), nil
 }
 
-type fakePlans struct{ est bool }
+type fakePlans struct{ est, scep bool }
 
 func (f *fakePlans) HasFeature(_ context.Context, _ uuid.UUID, feature license.PlanFeature) bool {
-	return feature == license.FeaturePkiEst && f.est
+	switch feature {
+	case license.FeaturePkiEst:
+		return f.est
+	case license.FeaturePkiScep:
+		return f.scep
+	}
+	return false
+}
+
+type fakeSCEPCAs struct{ byProfile map[uuid.UUID]*service.SCEPCA }
+
+func (f *fakeSCEPCAs) ProfileSCEPCA(_ context.Context, _ string, profileID uuid.UUID) (*service.SCEPCA, error) {
+	return f.byProfile[profileID], nil
 }
 
 // enrollmentEnv has an application with one attached profile, on which the actor holds role.

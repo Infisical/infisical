@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,12 +17,14 @@ var enrollmentColumns = map[string]string{
 	models.EnrollmentMethodAPI:  `"apiConfigId"`,
 	models.EnrollmentMethodEST:  `"estConfigId"`,
 	models.EnrollmentMethodACME: `"acmeConfigId"`,
+	models.EnrollmentMethodSCEP: `"scepConfigId"`,
 }
 
 var enrollmentTables = map[string]string{
 	models.EnrollmentMethodAPI:  "pki_api_enrollment_configs",
 	models.EnrollmentMethodEST:  "pki_est_enrollment_configs",
 	models.EnrollmentMethodACME: "pki_acme_enrollment_configs",
+	models.EnrollmentMethodSCEP: "pki_scep_enrollment_configs",
 }
 
 func enrollmentName(method string, names map[string]string) (string, error) {
@@ -184,4 +187,73 @@ func (s *postgres) SetACMEEabSecret(ctx context.Context, id uuid.UUID, encrypted
 	return s.exec(ctx, "pkiapplication.SetACMEEabSecret", `
 		UPDATE pki_acme_enrollment_configs SET "encryptedEabSecret" = @secret, "updatedAt" = now() WHERE id = @id`,
 		pgx.NamedArgs{"id": id, "secret": encryptedEabSecret})
+}
+
+type scepRow struct {
+	ID                            uuid.UUID  `db:"id"`
+	ChallengeType                 string     `db:"challengeType"`
+	HashedChallengePassword       *string    `db:"hashedChallengePassword"`
+	IncludeCACertInResponse       bool       `db:"includeCaCertInResponse"`
+	AllowCertBasedRenewal         bool       `db:"allowCertBasedRenewal"`
+	SignRAWithCA                  bool       `db:"signRaWithCa"`
+	DynamicChallengeExpiryMinutes *int       `db:"dynamicChallengeExpiryMinutes"`
+	DynamicChallengeMaxPending    *int       `db:"dynamicChallengeMaxPending"`
+	ValidationConnectionID        *uuid.UUID `db:"validationConnectionId"`
+	RACertificate                 string     `db:"raCertificate"`
+	RACertExpiresAt               time.Time  `db:"raCertExpiresAt"`
+	EncryptedRAPrivateKey         []byte     `db:"encryptedRaPrivateKey"`
+}
+
+func (s *postgres) FindSCEPEnrollment(ctx context.Context, id uuid.UUID) (*models.SCEPEnrollment, error) {
+	rows, err := s.conn.Reader(pgtx.Primary).Query(ctx, `
+		SELECT id, "challengeType", "hashedChallengePassword", "includeCaCertInResponse", "allowCertBasedRenewal",
+			"signRaWithCa", "dynamicChallengeExpiryMinutes", "dynamicChallengeMaxPending", "validationConnectionId",
+			"raCertificate", "raCertExpiresAt", "encryptedRaPrivateKey"
+		FROM pki_scep_enrollment_configs WHERE id = @id`, pgx.NamedArgs{"id": id})
+	if err != nil {
+		return nil, dbErr("pkiapplication.FindSCEPEnrollment", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[scepRow])
+	if err != nil {
+		return nil, dbErr("pkiapplication.FindSCEPEnrollment", err)
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+	r := found[0]
+	return &models.SCEPEnrollment{
+		ID: r.ID, ChallengeType: models.ScepChallengeType(r.ChallengeType), HashedChallengePassword: r.HashedChallengePassword,
+		IncludeCACertInResponse: r.IncludeCACertInResponse, AllowCertBasedRenewal: r.AllowCertBasedRenewal, SignRAWithCA: r.SignRAWithCA,
+		DynamicChallengeExpiryMinutes: r.DynamicChallengeExpiryMinutes, DynamicChallengeMaxPending: r.DynamicChallengeMaxPending,
+		ValidationConnectionID: r.ValidationConnectionID, RACertificate: r.RACertificate, RACertExpiresAt: r.RACertExpiresAt,
+		EncryptedRAPrivateKey: r.EncryptedRAPrivateKey,
+	}, nil
+}
+
+func scepArgs(e models.SCEPEnrollment) pgx.NamedArgs {
+	return pgx.NamedArgs{
+		"id": e.ID, "challengeType": string(e.ChallengeType), "hashed": e.HashedChallengePassword,
+		"includeCaCert": e.IncludeCACertInResponse, "certRenewal": e.AllowCertBasedRenewal, "signRa": e.SignRAWithCA,
+		"expiry": e.DynamicChallengeExpiryMinutes, "maxPending": e.DynamicChallengeMaxPending, "connectionId": e.ValidationConnectionID,
+	}
+}
+
+func (s *postgres) CreateSCEPEnrollment(ctx context.Context, linkID uuid.UUID, e models.SCEPEnrollment) (uuid.UUID, error) {
+	args := scepArgs(e)
+	args["linkId"], args["raCert"], args["raExpiresAt"], args["raKey"] = linkID, e.RACertificate, e.RACertExpiresAt, e.EncryptedRAPrivateKey
+	return s.insertID(ctx, "pkiapplication.CreateSCEPEnrollment", `
+		INSERT INTO pki_scep_enrollment_configs ("encryptedRaPrivateKey", "raCertificate", "raCertExpiresAt", "hashedChallengePassword",
+			"challengeType", "includeCaCertInResponse", "allowCertBasedRenewal", "signRaWithCa", "dynamicChallengeExpiryMinutes",
+			"dynamicChallengeMaxPending", "validationConnectionId", "applicationProfileId")
+		VALUES (@raKey, @raCert, @raExpiresAt, @hashed, @challengeType, @includeCaCert, @certRenewal, @signRa, @expiry,
+			@maxPending, @connectionId, @linkId) RETURNING id`, args)
+}
+
+func (s *postgres) UpdateSCEPEnrollment(ctx context.Context, e models.SCEPEnrollment) error {
+	return s.exec(ctx, "pkiapplication.UpdateSCEPEnrollment", `
+		UPDATE pki_scep_enrollment_configs SET "hashedChallengePassword" = @hashed, "challengeType" = @challengeType,
+			"includeCaCertInResponse" = @includeCaCert, "allowCertBasedRenewal" = @certRenewal, "signRaWithCa" = @signRa,
+			"dynamicChallengeExpiryMinutes" = @expiry, "dynamicChallengeMaxPending" = @maxPending,
+			"validationConnectionId" = @connectionId, "updatedAt" = now()
+		WHERE id = @id`, scepArgs(e))
 }

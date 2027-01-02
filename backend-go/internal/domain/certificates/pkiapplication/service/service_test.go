@@ -106,6 +106,7 @@ type env struct {
 	alerts     *fakeAlerts
 	directory  *fakeDirectory
 	plans      *fakePlans
+	scepCAs    *fakeSCEPCAs
 	actor      *auth.Identity
 }
 
@@ -127,7 +128,8 @@ func newEnv(t *testing.T) *env {
 		approvals:  &fakeApprovals{},
 		alerts:     &fakeAlerts{store: fake},
 		directory:  &fakeDirectory{details: map[uuid.UUID]models.MemberDetails{}, usernames: map[string]uuid.UUID{}},
-		plans:      &fakePlans{est: true},
+		plans:      &fakePlans{est: true, scep: true},
+		scepCAs:    &fakeSCEPCAs{byProfile: map[uuid.UUID]*service.SCEPCA{}},
 		actor:      &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.New()},
 	}
 	fake.AddProject(project, e.actor.OrgID)
@@ -148,6 +150,7 @@ func (e *env) deps(limits service.Limits) *service.Deps {
 		Members:            e.directory,
 		CertificateKeys:    fakeKeys{},
 		Plans:              e.plans,
+		SCEPCAs:            e.scepCAs,
 		SaltRounds:         4,
 	}
 }
