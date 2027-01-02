@@ -3,11 +3,14 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
@@ -15,21 +18,26 @@ import (
 	envmodels "github.com/infisical/api/internal/domain/platform/projectenv/models"
 	envservice "github.com/infisical/api/internal/domain/platform/projectenv/service"
 	envstore "github.com/infisical/api/internal/domain/platform/projectenv/store"
+	projectstore "github.com/infisical/api/internal/domain/platform/projects/store"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/limits"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
 	"github.com/infisical/gocasl"
 )
 
 func init() {
 	var handler *envhandler.Handler
+	var gauge metric.Registration
+	var logger *slog.Logger
 	RegisterDomain(Domain{
 		Name: "platform/projectenv",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -51,6 +59,46 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/projects", handler.Register)
 			w.Router.Route("/api/v1/workspace", handler.RegisterDeprecated)
+		},
+		Start: func(ctx context.Context, w *Wiring) error {
+			logger = w.Logger
+			cfg := w.Infra.Config
+			jobs := Resolve[queue.Queue](w, ProvidedQueue)
+			cleanup := envservice.NewCleanup(w.Logger, envservice.CleanupDeps{
+				Environments: envstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) envservice.CleanupStores {
+					st := envstore.NewPostgres(conn)
+					return envservice.CleanupStores{Environments: st, Secrets: st}
+				}),
+				Queue: jobs, Locks: envLocks{keyStore: w.Infra.KeyStore, logger: w.Logger},
+				Projects: envCleanupProjects{projectstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))},
+				Audit:    envAudit{w.Services.Platform.AuditLog},
+			})
+			if cfg.OTELTelemetryCollectionEnabled {
+				meter := otel.Meter("infisical.project-env")
+				discovered, err := meter.Int64ObservableGauge("infisical.project_env_cleanup.discovered",
+					metric.WithDescription("Expired environments found on last discovery tick (capped at discovery batch). Sustained value at the cap = backlog remains."),
+					metric.WithUnit("{environment}"))
+				if err != nil {
+					return err
+				}
+				gauge, err = meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
+					observer.ObserveInt64(discovered, cleanup.LastDiscoveryCount())
+					return nil
+				}, discovered)
+				if err != nil {
+					return err
+				}
+			}
+			crons := Resolve[*cron.Manager](w, ProvidedCron)
+			return cleanup.Register(ctx, crons, jobs, cfg.IsDailyResourceCleanUpDevelopmentMode, cfg.IsSecondaryInstance)
+		},
+		Stop: func(ctx context.Context) {
+			if gauge != nil {
+				if err := gauge.Unregister(); err != nil {
+					logger.WarnContext(ctx, "Failed to unregister project environment cleanup gauge", slog.Any("error", err))
+				}
+			}
 		},
 	})
 }
@@ -104,6 +152,19 @@ func (l envResourceLimits) ResourceLimit(limit string) (int, bool) {
 type envLocks struct {
 	keyStore keystore.KeyStore
 	logger   *slog.Logger
+}
+
+func (l envLocks) AcquireDeleteLock(ctx context.Context, projectID string) (func(context.Context) error, error) {
+	lock, err := l.keyStore.AcquireLock(ctx, []string{keystore.PrefixProjectEnvironmentLock(projectID)}, envservice.DeleteLockTTL, nil)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error {
+		if err := lock.Release(ctx); err != nil {
+			return fmt.Errorf("releasing project environment cleanup lock: %w", err)
+		}
+		return nil
+	}, nil
 }
 
 func (l envLocks) Acquire(ctx context.Context, projectID string) (func(context.Context), bool) {
@@ -247,6 +308,25 @@ func (r envOtherDomainRows) Invalidate(ctx context.Context, projectID string) er
 }
 
 type envAudit struct{ audit *auditlog.Service }
+
+type envCleanupProjects struct{ projects projectstore.Store }
+
+func (p envCleanupProjects) FindProjectOrg(ctx context.Context, projectID string) (uuid.UUID, error) {
+	project, err := p.projects.FindIncludingDeleted(ctx, projectID)
+	if err != nil || project == nil {
+		return uuid.Nil, err
+	}
+	return project.OrgID(), nil
+}
+
+func (a envAudit) EnvironmentHardDeleted(ctx context.Context, orgID uuid.UUID, env *envmodels.Environment) error {
+	projectID := env.ProjectID()
+	return a.audit.CreateAuditLog(ctx, &auditlog.CreateAuditLogDTO{
+		OrgID: &orgID, ProjectID: &projectID, Actor: auditlog.PlatformActor(),
+		Event: auditlog.Event{Type: auditlog.EventTypeDeleteEnvironment,
+			Metadata: auditlog.DeleteEnvironmentEventMetadata{Name: env.Name(), Slug: env.Slug(), HardDelete: true}},
+	})
+}
 
 func (a envAudit) record(ctx context.Context, actor *auth.Identity, env *envmodels.Environment, eventType auditlog.EventType, metadata any) {
 	a.audit.Record(ctx, actor, &auditlog.RecordInput{

@@ -20,17 +20,25 @@ type Postgres struct{ conn pgtx.Conn }
 
 func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 
-func (s *Postgres) one(ctx context.Context, q pg.Querier, op, sql string, args pgx.NamedArgs) (*models.Environment, error) {
+func scanEnvironment(row pgx.Row) (*models.Environment, error) {
 	var rec models.Record
-	err := q.QueryRow(ctx, sql, args).Scan(&rec.ID, &rec.Name, &rec.Slug, &rec.Position, &rec.ProjectID, &rec.CreatedAt,
+	err := row.Scan(&rec.ID, &rec.Name, &rec.Slug, &rec.Position, &rec.ProjectID, &rec.CreatedAt,
 		&rec.UpdatedAt, &rec.DeleteAfter, &rec.SoftDeletedAt, &rec.DeletedByUserID, &rec.DeletedByIdentityID)
+	if err != nil {
+		return nil, err
+	}
+	return models.Restore(rec), nil
+}
+
+func (s *Postgres) one(ctx context.Context, q pg.Querier, op, sql string, args pgx.NamedArgs) (*models.Environment, error) {
+	env, err := scanEnvironment(q.QueryRow(ctx, sql, args))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, errutil.DatabaseErr("%s", op).WithErrf("projectenv.store: %s: %w", op, err)
 	}
-	return models.Restore(rec), nil
+	return env, nil
 }
 
 func (s *Postgres) exec(ctx context.Context, op, sql string, args pgx.NamedArgs) error {
@@ -162,4 +170,25 @@ func (s *Postgres) Delete(ctx context.Context, id uuid.UUID, projectID string) (
 	return s.one(ctx, s.conn.Writer(), "Delete",
 		`DELETE FROM project_environments WHERE id = @id AND "projectId" = @projectId RETURNING `+columns,
 		pgx.NamedArgs{"id": id, "projectId": projectID})
+}
+
+func (s *Postgres) ListExpired(ctx context.Context, now time.Time, limit int) ([]*models.Environment, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT `+columns+` FROM project_environments WHERE "deleteAfter" <= $1 ORDER BY "deleteAfter" LIMIT $2`, now, limit)
+	if err == nil {
+		var environments []*models.Environment
+		environments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.Environment, error) {
+			return scanEnvironment(row)
+		})
+		if err == nil {
+			return environments, nil
+		}
+	}
+	return nil, errutil.DatabaseErr("Find expired for hard delete").WithErr(err)
+}
+
+func (s *Postgres) DeleteIfExpired(ctx context.Context, id uuid.UUID, projectID string, now time.Time) (*models.Environment, error) {
+	return s.one(ctx, s.conn.Writer(), "Hard delete environment if expired", `
+		DELETE FROM project_environments WHERE id = @id AND "projectId" = @projectId AND "deleteAfter" <= @now
+		RETURNING `+columns, pgx.NamedArgs{"id": id, "projectId": projectID, "now": now})
 }

@@ -3,6 +3,7 @@ package projectenvtest
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -207,12 +208,39 @@ func (f *FakeStore) Restore(_ context.Context, id uuid.UUID, projectID string, p
 }
 
 func (f *FakeStore) Delete(_ context.Context, id uuid.UUID, projectID string) (*models.Environment, error) {
+	return f.delete(id, projectID, func(*models.Environment) bool { return true })
+}
+
+func (f *FakeStore) DeleteIfExpired(_ context.Context, id uuid.UUID, projectID string, now time.Time) (*models.Environment, error) {
+	return f.delete(id, projectID, func(env *models.Environment) bool { return env.IsExpired(now) })
+}
+
+func (f *FakeStore) delete(id uuid.UUID, projectID string, canDelete func(*models.Environment) bool) (*models.Environment, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec, ok := f.rows[id]
 	if !ok || rec.ProjectID != projectID {
 		return nil, nil
 	}
+	env := models.Restore(rec)
+	if !canDelete(env) {
+		return nil, nil
+	}
 	delete(f.rows, id)
-	return models.Restore(rec), nil
+	return env, nil
+}
+
+func (f *FakeStore) ListExpired(_ context.Context, now time.Time, limit int) ([]*models.Environment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var expired []*models.Environment
+	for _, rec := range f.rows {
+		if env := models.Restore(rec); env.IsExpired(now) {
+			expired = append(expired, env)
+		}
+	}
+	slices.SortFunc(expired, func(a, b *models.Environment) int {
+		return a.Record().DeleteAfter.Compare(*b.Record().DeleteAfter)
+	})
+	return expired[:min(limit, len(expired))], nil
 }

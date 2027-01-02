@@ -40,6 +40,7 @@ type Store interface {
 	// FindIncludingDeleted and FindSlugHolder also see environments scheduled for deletion.
 	FindIncludingDeleted(ctx context.Context, id uuid.UUID) (*models.Environment, error)
 	FindSlugHolder(ctx context.Context, projectID, slug string) (*models.Environment, error)
+	ListExpired(ctx context.Context, now time.Time, limit int) ([]*models.Environment, error)
 	CountLive(ctx context.Context, projectID string) (int, error)
 	// LastPosition locks the project's environments and returns the highest position, deleted
 	// ones included, or 0.
@@ -59,4 +60,5 @@ type Store interface {
 	Restore(ctx context.Context, id uuid.UUID, projectID string, position int, now time.Time) (*models.Environment, error)
 	// Delete removes the row, live or not.
 	Delete(ctx context.Context, id uuid.UUID, projectID string) (*models.Environment, error)
+	DeleteIfExpired(ctx context.Context, id uuid.UUID, projectID string, now time.Time) (*models.Environment, error)
 }

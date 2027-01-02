@@ -184,4 +184,41 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("second Delete: %+v %v", again, err)
 		}
 	})
+
+	t.Run("discovers and deletes expired environments only", func(t *testing.T) {
+		projectID := fx.NewProject(t)
+		oldest := insert(t, projectID, "oldest", 1)
+		due := insert(t, projectID, "due", 2)
+		future := insert(t, projectID, "future", 3)
+		live := insert(t, projectID, "live", 4)
+		now := time.Now().Truncate(time.Second)
+		for i, id := range []uuid.UUID{oldest, due, future} {
+			deadline := now.Add(time.Duration(i-1) * time.Hour)
+			if env, err := s.SoftDelete(ctx, id, projectID, deadline, now.Add(-2*time.Hour), store.DeletedBy{}, i+1); err != nil || env == nil {
+				t.Fatalf("SoftDelete: %v %v", env, err)
+			}
+		}
+		expired, err := s.ListExpired(ctx, now, 1)
+		if err != nil || len(expired) != 1 || expired[0].ID() != oldest {
+			t.Fatalf("oldest expired: %v %v", expired, err)
+		}
+		expired, err = s.ListExpired(ctx, now, 3)
+		if err != nil || len(expired) != 2 || expired[1].ID() != due {
+			t.Fatalf("all expired: %v %v", expired, err)
+		}
+		if env, err := s.DeleteIfExpired(ctx, due, fx.NewProject(t), now); err != nil || env != nil {
+			t.Fatalf("another project: %v %v", env, err)
+		}
+		for _, id := range []uuid.UUID{future, live, uuid.New()} {
+			if env, err := s.DeleteIfExpired(ctx, id, projectID, now); err != nil || env != nil {
+				t.Fatalf("not expired: %v %v", env, err)
+			}
+		}
+		if env, err := s.DeleteIfExpired(ctx, due, projectID, now); err != nil || env == nil || env.ID() != due {
+			t.Fatalf("delete due: %v %v", env, err)
+		}
+		if env, err := s.FindIncludingDeleted(ctx, due); err != nil || env != nil {
+			t.Fatalf("deleted row still present: %v %v", env, err)
+		}
+	})
 }

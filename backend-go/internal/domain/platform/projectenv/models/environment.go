@@ -46,12 +46,16 @@ func (e *Environment) ProjectID() string { return e.rec.ProjectID }
 // IsDeleted reports whether the environment is waiting out its deletion grace period.
 func (e *Environment) IsDeleted() bool { return e.rec.DeleteAfter != nil }
 
+func (e *Environment) IsExpired(now time.Time) bool {
+	return e.IsDeleted() && !e.rec.DeleteAfter.After(now)
+}
+
 // DeleteAfterFrom is when an environment deleted at now is removed for good.
 func DeleteAfterFrom(now time.Time) time.Time { return now.Add(softDeleteGrace) }
 
 // AssertRestorable refuses an environment whose grace period has run out.
 func (e *Environment) AssertRestorable(now time.Time) error {
-	if e.rec.DeleteAfter != nil && !e.rec.DeleteAfter.After(now) {
+	if e.IsExpired(now) {
 		return errutil.BadRequest("Cannot restore environment: its deletion grace period has already elapsed.").WithName("RestoreEnvironment")
 	}
 	return nil
