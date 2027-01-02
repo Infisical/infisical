@@ -128,6 +128,9 @@ type LoginClient struct {
 // permission templates ({{identity.auth.<method>.<claim>}}).
 type VerifiedLogin struct {
 	IdentityAuth map[string]any
+	// Confirmation is the token's cnf claim, binding it to the credential that logged in (TLS
+	// Certificate Auth: x5t#S256); nil leaves the token unbound.
+	Confirmation map[string]string
 }
 
 // LoginInput is one login through an auth method. Verify runs after the identity and its

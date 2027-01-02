@@ -218,7 +218,7 @@ func (a *TLSCertAuth) VerifyClientCertificate(caCertificate, presented string, n
 
 	// IsCA covers certificates marked CA:TRUE; the raw comparison also covers a self-signed CA
 	// that omits basic constraints.
-	if leaf.IsCA || bytes.Equal(leaf.Raw, ca.Raw) {
+	if mayIssue(leaf) || bytes.Equal(leaf.Raw, ca.Raw) {
 		return nil, &TLSCertificateRefusal{"ca_certificate_not_allowed", "Access denied: a CA certificate cannot be used as a client certificate."}, nil
 	}
 	if !permitsClientAuth(leaf) {
@@ -251,6 +251,12 @@ func permitsClientAuth(cert *x509.Certificate) bool {
 		return true
 	}
 	return slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageClientAuth) || slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageAny)
+}
+
+// mayIssue is RFC 5280 6.1.4 (k) and (n): basic constraints assert CA, and a key usage extension,
+// when present, includes certificate signing.
+func mayIssue(cert *x509.Certificate) bool {
+	return cert.BasicConstraintsValid && cert.IsCA && (cert.KeyUsage == 0 || cert.KeyUsage&x509.KeyUsageCertSign != 0)
 }
 
 func issuedBy(child, issuer *x509.Certificate) bool {
@@ -329,7 +335,7 @@ func verifyChainToAnchor(leaf *x509.Certificate, presented []*x509.Certificate, 
 			complete = append(complete, path)
 			return
 		}
-		if anchor.IsCA && issuedBy(current, anchor) {
+		if mayIssue(anchor) && issuedBy(current, anchor) {
 			if reason := issuerFailure(anchor, now); reason != "" {
 				if pruned == "" {
 					pruned = reason
@@ -339,7 +345,7 @@ func verifyChainToAnchor(leaf *x509.Certificate, presented []*x509.Certificate, 
 			}
 		}
 		for _, candidate := range candidates {
-			if slices.Contains(path, candidate) || !candidate.IsCA || !issuedBy(current, candidate) {
+			if slices.Contains(path, candidate) || !mayIssue(candidate) || !issuedBy(current, candidate) {
 				continue
 			}
 			if reason := issuerFailure(candidate, now); reason != "" {
