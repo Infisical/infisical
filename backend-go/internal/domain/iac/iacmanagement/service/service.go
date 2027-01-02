@@ -131,6 +131,17 @@ func lockOrCreateProjectSettings(ctx context.Context, st *store.Stores, projectI
 
 // endRun is every way a run ends, so the stack's lock is given back exactly when the run stops being able to write
 // state: its unfinished jobs end first, which is what makes their tokens stop working.
+func findRun(ctx context.Context, st *store.Stores, ref store.StackRef, runID string) (*models.Run, error) {
+	run, err := st.Runs.FindByID(ctx, ref, runID)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		return nil, errutil.NotFound("Run '%s' not found", runID)
+	}
+	return run, nil
+}
+
 func endRun(ctx context.Context, st *store.Stores, stack *models.Stack, run *models.Run, now time.Time, cancel bool) error {
 	jobs, err := st.RunJobs.ListByRunID(ctx, run.ID())
 	if err != nil {

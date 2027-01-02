@@ -2,6 +2,7 @@ package models
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +86,26 @@ func (v *Variable) EncryptedValue() []byte     { return v.rec.EncryptedValue }
 // key.
 func (v *Variable) Overrides(other *Variable) bool {
 	return v.rec.Category == other.rec.Category && v.rec.Key == other.rec.Key
+}
+
+// EffectiveVariables is what a run of the stack receives: the project's variables, each replaced by the stack's own
+// variable of the same category and key.
+func EffectiveVariables(variables []*Variable) []*Variable {
+	var own, out []*Variable
+	for _, v := range variables {
+		if v.rec.StackID != nil {
+			own = append(own, v)
+		}
+	}
+	for _, v := range variables {
+		if v.rec.StackID != nil {
+			continue
+		}
+		if !slices.ContainsFunc(own, func(stackVariable *Variable) bool { return stackVariable.Overrides(v) }) {
+			out = append(out, v)
+		}
+	}
+	return append(out, own...)
 }
 
 // VariableChange names what to change; nil fields keep their value.
