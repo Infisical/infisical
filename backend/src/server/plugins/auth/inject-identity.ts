@@ -267,6 +267,7 @@ export const injectIdentity = fp(
     }
   ) => {
     server.decorateRequest("auth");
+    server.decorateRequest("isAuthVerified", false);
     server.decorateRequest("shouldForwardWritesToPrimaryInstance", Boolean(opt.shouldForwardWritesToPrimaryInstance));
 
     // Hoisted outside onRequest hook to avoid per-request function allocation on this hot path

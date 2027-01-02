@@ -122,9 +122,10 @@ export const getDefaultOnPremFeatures = (): TDefaultOnPremFeatures => ({
   secretRotation: false,
   externalKms: false,
   rateLimits: {
-    readLimit: 60,
+    readLimit: 120,
     writeLimit: 200,
-    secretsLimit: 40
+    secretsLimit: 80,
+    orgLimit: null
   },
   kmsPqc: false,
   enforceMfa: false,

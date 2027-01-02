@@ -81,9 +81,8 @@ func (t *Tenant) NewUser(tt *testing.T, opts ...PrincipalOption) *Principal {
 	ctx := tt.Context()
 	addr := t.Email(cfg.name)
 
-	// The new user's own bucket, not the tenant's: the invite goes through
-	// smtpRateLimit, which is a hardcoded two per forty seconds keyed on the source
-	// address and is not raisable through the plan.
+	// The new user's own address, not the tenant's, for its token-less sign-up calls
+	// (see infisical.ForwardedFor).
 	ip := newIP()
 	inviter := t.stack.client(tt, t.Admin.Token, ip)
 

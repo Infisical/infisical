@@ -125,7 +125,7 @@ func TestOrganizationPlan_Read(t *testing.T) {
 		// Assert
 		require.Nil(t, plan["slug"])
 		require.Equal(t, false, plan["rbac"])
-		require.EqualValues(t, 60, plan["rateLimits"].(map[string]any)["readLimit"])
+		require.EqualValues(t, 120, plan["rateLimits"].(map[string]any)["readLimit"])
 	})
 
 	t.Run("should return the root org's plan to a sub-org, fetched under the root only", func(t *testing.T) {

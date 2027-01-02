@@ -5,7 +5,7 @@ import { entitlementsResponseSchema, TEntitlementsResponse } from "../../../ce/s
 import { applyEntitlements, cloudPlanFeatures } from "./entitlement-projection";
 
 const makeBase = (overrides: Partial<Record<keyof TInstanceFeatures, unknown>>): TInstanceFeatures =>
-  ({ rateLimits: { readLimit: 0, writeLimit: 0, secretsLimit: 0 }, ...overrides }) as TInstanceFeatures;
+  ({ rateLimits: { readLimit: 0, writeLimit: 0, secretsLimit: 0, orgLimit: null }, ...overrides }) as TInstanceFeatures;
 
 const makeEntitlements = (features: TEntitlementsResponse["features"]): TEntitlementsResponse =>
   ({ features }) as TEntitlementsResponse;
@@ -24,6 +24,12 @@ describe("applyEntitlements", () => {
   test("projects a nested rateLimits field via its dotted v1Field", () => {
     const plan = applyEntitlements(makeBase({}), makeEntitlements({ read_rate_limit: { value: 500 } }));
     expect(plan.rateLimits.readLimit).toBe(500);
+  });
+
+  test("projects the org rate limit, and leaves it null when the license has none", () => {
+    const withLimit = applyEntitlements(makeBase({}), makeEntitlements({ org_rate_limit: { value: 2000 } }));
+    expect(withLimit.rateLimits.orgLimit).toBe(2000);
+    expect(applyEntitlements(makeBase({}), makeEntitlements({})).rateLimits.orgLimit).toBeNull();
   });
 
   test("turns a feature on through a legacy registry key the current key leaves off", () => {

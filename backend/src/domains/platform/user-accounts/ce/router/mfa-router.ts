@@ -495,7 +495,7 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       await ensureStepUpMfa(stepUp, {
         userId: req.actor.id,
@@ -546,7 +546,7 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT], { requireOrg: false }),
+    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const tokenVersionId = getStepUpSessionId(req);
       await ensureFactorEnrollmentStepUpMfa(stepUp, {
@@ -599,7 +599,7 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       if (req.auth.authMode !== AuthMode.JWT) {
         throw new AuthenticationRefusedError({ message: "Invalid auth mode" });
@@ -651,7 +651,7 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         })
       }
     },
-    preHandler: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       // Before the challenge, so a user in an MFA-enforcing org is refused cleanly instead of completing a challenge
       // only to be denied. deactivateMfa checks it again.

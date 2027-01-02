@@ -154,7 +154,7 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
     });
 
     // Rate limiters and security headers
-    if (appCfg.isProductionMode && appCfg.isCloud) {
+    if (appCfg.isRateLimitEnabled) {
       await server.register<FastifyRateLimitOptions>(ratelimiter, globalRateLimiterCfg());
     }
 

@@ -137,7 +137,7 @@ func (t *Tenant) signUpAdmin(tt *testing.T, orgName string) *Principal {
 	ctx := tt.Context()
 	addr := t.Email("admin")
 
-	// Its own bucket: the signup mail goes through smtpRateLimit.
+	// Its own address, for its token-less sign-up calls (see infisical.ForwardedFor).
 	ip := newIP()
 	anon, err := infisical.NewClient(t.stack.app.BaseURL(infra.External), infisical.ForwardedFor(ip))
 	if err != nil {
@@ -371,9 +371,8 @@ func (s *Stack) client(t *testing.T, token, ip string, opts ...api.ClientOption)
 	return c
 }
 
-// newIP is a source address for one caller, so nobody's requests can exhaust anyone
-// else's rate-limit budget. Tenants get one; so does every principal, because the
-// invite that creates a user runs into smtpRateLimit's two per forty seconds.
+// newIP is a source address for one caller, so where rate limits are on nobody's
+// token-less requests can exhaust anyone else's count (see infisical.ForwardedFor).
 //
 // RFC 1918 space, so a value can never collide with a real address.
 func newIP() string {
