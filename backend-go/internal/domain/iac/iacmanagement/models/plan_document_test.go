@@ -201,3 +201,81 @@ func TestPlanReview_LeavesUnchangedOutBeforeTheLimit(t *testing.T) {
 		t.Fatalf("omitted after parse: %v", err)
 	}
 }
+
+func reviewChanges(t *testing.T, doc string, secrets ...string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range parsedPlan(t, doc).Review(secrets).ResourceChanges {
+		out = append(out, string(StringifyJSON(c)))
+	}
+	return out
+}
+
+func TestPlanReview_ActionReasonsAndReplacePaths(t *testing.T) {
+	c := reviewChanges(t, `{"resource_changes":[
+		{"address":"terraform_data.gone","action_reason":"delete_because_no_resource_config","change":{"actions":["delete"]}},
+		{"address":"terraform_data.trig","action_reason":"replace_because_cannot_update","change":{"actions":["delete","create"],
+			"replace_paths":[["triggers_replace"],["tags","tenant-4829-key",0],"not a path",[]]}},
+		{"address":"terraform_data.new","change":{"actions":["create"]}},
+		{"address":"terraform_data.odd","action_reason":"<b>Not a reason</b>","change":{"actions":["delete"]}}]}`, "tenant-4829-key")
+	if !strings.Contains(c[0], `"action_reason":"delete_because_no_resource_config"`) || strings.Contains(c[0], "replace_paths") {
+		t.Errorf("removed = %s", c[0])
+	}
+	if !strings.Contains(c[1], `"action_reason":"replace_because_cannot_update"`) ||
+		!strings.Contains(c[1], `"replace_paths":[["triggers_replace"],["tags","(sensitive value)",0]]`) {
+		t.Errorf("replaced = %s", c[1])
+	}
+	if strings.Contains(c[2], "action_reason") || strings.Contains(c[3], "action_reason") {
+		t.Errorf("created = %s, odd = %s", c[2], c[3])
+	}
+}
+
+func TestPlanReview_ReplacePathsEndAtSensitiveValues(t *testing.T) {
+	c := reviewChanges(t, `{"resource_changes":[{"address":"terraform_data.replaced","change":{"actions":["delete","create"],
+		"before":{"credentials":{"provider-token":"a"},"tags":{"team":"x"}},"after":{"credentials":{"provider-token":"b"},"tags":{"team":"y"}},
+		"before_sensitive":{"credentials":true},"after_sensitive":{"tags":{"team":true}},
+		"replace_paths":[["credentials","provider-token"],["tags","team","inner"],["tags","other"]]}}]}`)
+	if !strings.Contains(c[0], `"replace_paths":[["credentials"],["tags","team"],["tags","other"]]`) {
+		t.Errorf("change = %s", c[0])
+	}
+}
+
+func TestPlanReview_MasksVariablesInAddressesKeysMarksAndNumbers(t *testing.T) {
+	c := reviewChanges(t, `{"resource_changes":[{"address":"aws_s3_bucket.b[\"tenant-4829-key\"]",
+		"previous_address":"aws_s3_bucket.a[\"tenant-4829-key\"]","change":{"actions":["update"],"before":null,
+		"after":{"tags":{"tenant-4829-key":"x"},"pin":4829137},"after_unknown":{"tags":{"tenant-4829-key":false}},
+		"after_sensitive":{"tags":{"tenant-4829-key":false}}}}]}`, "tenant-4829-key", "4829137")
+	R := RedactedValue
+	for _, want := range []string{`"address":"aws_s3_bucket.b[\"` + R + `\"]"`,
+		`"after":{"tags":{"` + R + `":"x"},"pin":"` + R + `"}`, `"after_sensitive":{"tags":{"` + R + `":false}}`} {
+		if !strings.Contains(c[0], want) {
+			t.Errorf("%s missing %s", c[0], want)
+		}
+	}
+	if regexp.MustCompile(`tenant-4829-key|4829137`).MatchString(c[0]) {
+		t.Errorf("leaks: %s", c[0])
+	}
+
+	secret := "pa\"ss\\word\nline"
+	quoted := string(StringifyJSON(string(StringifyJSON(secret))))
+	quoted = quoted[1 : len(quoted)-1]
+	c = reviewChanges(t, `{"resource_changes":[{"address":"aws_s3_bucket.b[`+quoted+`]","previous_address":"aws_s3_bucket.a[`+quoted+
+		`]","change":{"actions":["update"],"before":null,"after":{}}}]}`, secret)
+	if !strings.Contains(c[0], `"address":"aws_s3_bucket.b[\"`+R+`\"]"`) || !strings.Contains(c[0], `"previous_address":"aws_s3_bucket.a[\"`+R+`\"]"`) {
+		t.Errorf("escaped = %s", c[0])
+	}
+}
+
+func TestPlanReview_KeepsProtoEntry(t *testing.T) {
+	c := reviewChanges(t, `{"resource_changes":[{"address":"aws_s3_bucket.b","change":{"actions":["create"],"before":null,
+		"after":{"__proto__":{"owner":"team-4829"},"name":"b"}}}]}`, "team-4829")
+	if !strings.Contains(c[0], `"after":{"__proto__":{"owner":"`+RedactedValue+`"},"name":"b"}`) {
+		t.Errorf("change = %s", c[0])
+	}
+}
+
+func TestPlanDocument_CountsOnlyContainersOutsideStrings(t *testing.T) {
+	if _, err := ParsePlanDocument([]byte(`{"output_changes":{"banner":{"actions":["create"],"after":"` + strings.Repeat("[", 200_000) + `"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+}
