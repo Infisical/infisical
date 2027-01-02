@@ -127,6 +127,11 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
+	if p.CheckRequest != nil {
+		if err := p.CheckRequest(config, options); err != nil {
+			return nil, err
+		}
+	}
 	orgID := actor.OrgID.String()
 	if err := s.enterpriseCheck(ctx, in.Destination, actor.OrgID, "Failed to create secret sync due to plan restriction. Upgrade plan to access enterprise secret syncs."); err != nil {
 		return nil, err

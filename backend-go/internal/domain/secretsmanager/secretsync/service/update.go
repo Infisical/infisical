@@ -44,6 +44,11 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 			return nil, err
 		}
 	}
+	if p.CheckRequest != nil && config != nil && requested != nil {
+		if err := p.CheckRequest(config, requested); err != nil {
+			return nil, err
+		}
+	}
 	sync, err := s.deps.Store.FindByID(ctx, in.ID)
 	if err != nil {
 		return nil, err

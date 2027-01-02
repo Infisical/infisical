@@ -22,6 +22,9 @@ type Provider struct {
 	ParseConfig func(config map[string]any) (map[string]any, error)
 	// ParseOptions validates the destination-specific sync options; nil when there are none.
 	ParseOptions func(options map[string]any) (map[string]any, error)
+	// CheckRequest validates a request's config against its sync options; an update runs it only
+	// when the request carries both.
+	CheckRequest func(config, options map[string]any) error
 	// DuplicateSkipFields are config fields that do not change where secrets land.
 	DuplicateSkipFields []string
 	// PreserveFolderStructureProblem returns why this config cannot keep folder structure, or "".

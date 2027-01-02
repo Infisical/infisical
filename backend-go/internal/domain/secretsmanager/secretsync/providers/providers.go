@@ -90,7 +90,10 @@ func parseAzureKeyVault(config map[string]any) (map[string]any, error) {
 
 func init() {
 	register(models.DestinationAWSParameterStore, parseParameterStore)
-	register(models.DestinationAWSSecretsManager, parseSecretsManager)
+	registry.Register(registry.Provider{
+		Destination: models.DestinationAWSSecretsManager, ParseConfig: parseSecretsManager,
+		ParseOptions: parseSecretsManagerOptions, CheckRequest: checkSecretsManagerRequest,
+	})
 	register(models.DestinationAzureAppConfiguration, fields(
 		field{name: "configurationUrl", emptyMessage: "App Configuration URL required"},
 		field{name: "label", optional: true},
@@ -99,7 +102,7 @@ func init() {
 		field{name: "devopsProjectId", emptyMessage: "Project ID required"},
 		field{name: "devopsProjectName", optional: true},
 	))
-	register(models.DestinationAzureKeyVault, parseAzureKeyVault)
+	registry.Register(registry.Provider{Destination: models.DestinationAzureKeyVault, ParseConfig: parseAzureKeyVault, ParseOptions: parseAzureKeyVaultOptions})
 	register(models.DestinationBitbucket, fields(
 		field{name: "repositorySlug"},
 		field{name: "environmentId", optional: true},
