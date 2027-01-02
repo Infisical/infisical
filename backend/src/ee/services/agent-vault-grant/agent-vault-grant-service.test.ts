@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { AccessScope, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { AccessScope, RESOURCE_SCOPE, ResourceType, TemporaryPermissionMode } from "@app/db/schemas";
 import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TProjectRule } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { NotFoundError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
 import { AgentVaultMemberType, AgentVaultResourceRole } from "../agent-vault/agent-vault-enums";
 import { agentVaultGrantServiceFactory } from "./agent-vault-grant-service";
@@ -29,11 +29,13 @@ type TMembershipFilter = { scope: string; scopeResourceType?: string; $in?: { ac
 
 const buildService = ({
   rules = adminRules,
-  heldBy = []
+  heldBy = [],
+  expiresAt
 }: {
   rules?: { action: string | string[]; subject: string }[];
   // The users who already hold the grant being changed.
   heldBy?: string[];
+  expiresAt?: Date;
 } = {}) => {
   const tx = { raw: vi.fn() };
   const membershipDAL = {
@@ -45,7 +47,7 @@ const buildService = ({
       }
       return heldBy
         .filter((actorUserId) => !asked || asked.includes(actorUserId))
-        .map((actorUserId) => ({ id: `grant-${actorUserId}`, actorUserId, createdAt: new Date() }));
+        .map((actorUserId) => ({ id: `grant-${actorUserId}`, actorUserId, createdAt: new Date(), isActive: true }));
     }),
     findOne: vi.fn(),
     insertMany: vi.fn(async (rows: Record<string, unknown>[]) =>
@@ -57,7 +59,12 @@ const buildService = ({
       userIds.map((actorUserId) => ({ id: `project-${actorUserId}`, actorUserId }))
     )
   };
-  const membershipRoleDAL = { insertMany: vi.fn(async () => []) };
+  const membershipRoleDAL = {
+    insertMany: vi.fn(async () => []),
+    findRolesByMembershipIds: vi.fn(async (ids: string[]) =>
+      ids.map((membershipId) => ({ membershipId, isTemporary: Boolean(expiresAt), temporaryAccessEndTime: expiresAt }))
+    )
+  };
   const agentVaultServiceDAL = {
     findByIdInProject: vi.fn(async ({ id }: { id: string }) =>
       id.toLowerCase() === SERVICE.id ? { ...SERVICE, projectId: PROJECT_ID } : undefined
@@ -168,12 +175,91 @@ describe("agentVaultGrantService", () => {
       [{ membershipId: "new-grant-0", role: AgentVaultResourceRole.Consumer }],
       expect.anything()
     );
+    expect(outcome.members[0]).not.toHaveProperty("expiresAt");
     expect(outcome).toMatchObject({
       members: [{ type: AgentVaultMemberType.User, id: USER_ID, actorName: { name: "ana" } }],
       skipped: [],
       resource: SERVICE
     });
   });
+
+  test("a wait for the project membership lock does not shorten a temporary grant", async () => {
+    const { service, membershipDAL } = buildService();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      membershipDAL.lockProjectMembershipsForActors.mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 120_000);
+        return [{ id: "project-member", actorUserId: USER_ID }];
+      });
+
+      const result = await service.addMembers({ ...change(AgentVaultGrantResource.Service, SERVICE.id), expiry: "1m" });
+
+      expect(result.members[0].expiresAt).toEqual(new Date(Date.now() + 60_000));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("replacing one of two expired grants deletes and cleans up only the requested actor", async () => {
+    const previousEnd = new Date(Date.now() - 1000);
+    const unrelatedUserId = "66666666-6666-4666-8666-666666666666";
+    const { service, membershipDAL, membershipRoleDAL, agentVaultPersonalValueDAL } = buildService({
+      heldBy: [USER_ID, unrelatedUserId],
+      expiresAt: previousEnd
+    });
+    const result = await service.addMembers({ ...change(AgentVaultGrantResource.Service, SERVICE.id), expiry: "15m" });
+    expect(membershipDAL.find).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: RESOURCE_SCOPE, scopeResourceId: SERVICE.id, $in: { actorUserId: [USER_ID] } }),
+      expect.anything()
+    );
+    const end = result.members[0].expiresAt;
+    expect(end).toBeInstanceOf(Date);
+    expect(membershipDAL.delete).toHaveBeenCalledExactlyOnceWith(
+      { $in: { id: [`grant-${USER_ID}`] } },
+      expect.anything()
+    );
+    expect(agentVaultPersonalValueDAL.deleteForActorsWithoutGrant).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ serviceIds: [SERVICE.id], userIds: [USER_ID] }),
+      expect.anything()
+    );
+    expect(membershipRoleDAL.insertMany).toHaveBeenCalledWith(
+      [
+        {
+          membershipId: "new-grant-0",
+          role: AgentVaultResourceRole.Consumer,
+          isTemporary: true,
+          temporaryMode: TemporaryPermissionMode.Relative,
+          temporaryRange: "15m",
+          temporaryAccessStartTime: new Date(end!.getTime() - 15 * 60 * 1000),
+          temporaryAccessEndTime: end
+        }
+      ],
+      expect.anything()
+    );
+  });
+
+  test("keeps a duplicate active grant at its original expiry", async () => {
+    const { service, membershipDAL } = buildService({
+      heldBy: [USER_ID],
+      expiresAt: new Date(Date.now() + 60_000)
+    });
+    await expect(
+      service.addMembers({ ...change(AgentVaultGrantResource.Service, SERVICE.id), expiry: "30d" })
+    ).resolves.toMatchObject({ members: [], skipped: [{ id: USER_ID }] });
+    expect(membershipDAL.delete).not.toHaveBeenCalled();
+    expect(membershipDAL.insertMany).not.toHaveBeenCalled();
+  });
+
+  test.each(["", "tomorrow", "0m", "-15m", "999999999999999999999d"])(
+    "rejects invalid grant expiry %j",
+    async (expiry) => {
+      const { service, membershipDAL } = buildService();
+      await expect(
+        service.addMembers({ ...change(AgentVaultGrantResource.Service, SERVICE.id), expiry })
+      ).rejects.toBeInstanceOf(BadRequestError);
+      expect(membershipDAL.insertMany).not.toHaveBeenCalled();
+    }
+  );
 
   test("someone who already holds the skill is skipped rather than granted it twice", async () => {
     const { service, membershipDAL } = buildService({ heldBy: [USER_ID] });

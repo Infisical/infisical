@@ -5511,6 +5511,8 @@ export const AGENT_VAULT = {
   },
   MEMBER: {
     grantedAt: "When the grant was made.",
+    expiry: "How long to grant access, for example 15m, 90m or 7d.",
+    expiresAt: "When this grant expires. Omitted for permanent access.",
     userId: "The ID of the user whose Agent Vault membership this is.",
     identityId: "The ID of the machine identity whose Agent Vault membership this is.",
     groupId: "The ID of the group whose Agent Vault membership this is.",

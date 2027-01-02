@@ -31,7 +31,6 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Link } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
-import ms from "ms";
 import { z } from "zod";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
@@ -63,6 +62,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { isNoUniversalAuthError } from "../../data/agent-vault/contract";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
+import { CUSTOM_TTL, NEVER_TTL, TTL_PRESETS, customTtlError } from "../resources/expiry";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { NameList, ServiceIcon } from "../resources/shared";
 import { useIdentityCreation } from "./create-identity-dialog";
@@ -139,32 +139,6 @@ const SCRIPT_LANGUAGES: Partial<Record<TCreateTab, ScriptLanguage>> = {
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
 const FORM_ID = "agent-vault-create-session-form";
-
-const NEVER_TTL = "never";
-const CUSTOM_TTL = "custom";
-const TTL_PRESETS = [
-  { value: "1h", label: "1 hour" },
-  { value: "8h", label: "8 hours" },
-  { value: "24h", label: "24 hours" },
-  { value: "7d", label: "7 days" },
-  { value: NEVER_TTL, label: "Never" },
-  { value: CUSTOM_TTL, label: "Custom" }
-];
-const MIN_TTL_MS = 60 * 1000;
-const MAX_TTL_MS = 100 * 365 * 24 * 60 * 60 * 1000;
-
-const customTtlError = (value: string) => {
-  let parsed: number | undefined;
-  try {
-    parsed = ms(value.trim() as Parameters<typeof ms>[0]);
-  } catch {
-    parsed = undefined;
-  }
-  if (typeof parsed !== "number" || Number.isNaN(parsed)) return "Not a valid duration.";
-  if (parsed < MIN_TTL_MS) return "At least 1 minute.";
-  if (parsed > MAX_TTL_MS) return "At most 100 years. Pick Never for no expiry.";
-  return undefined;
-};
 
 const isCreateTab = (value: unknown): value is TCreateTab =>
   value === CREATE_NOW || Object.values(SnippetLanguage).includes(value as SnippetLanguage);
@@ -824,11 +798,11 @@ const GrantAccessAlert = ({
       title={`${identity.name} can't use ${accessBundle.name}`}
       actions={
         <Button variant="outline" size="sm" loading={grant.isPending} onClick={onGrant}>
-          Grant access
+          Grant permanent access
         </Button>
       }
     >
-      Creating a session fails until the access bundle is granted to it.
+      For temporary access, choose Manage access on the bundle.
     </Alert>
   );
 };

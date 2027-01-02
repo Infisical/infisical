@@ -1,10 +1,19 @@
 import { Knex } from "knex";
 
-import { AccessScope, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import {
+  AccessScope,
+  RESOURCE_SCOPE,
+  ResourceType,
+  TableName,
+  TemporaryPermissionMode,
+  TMemberships
+} from "@app/db/schemas";
 import { TAgentVaultGrantResourceType } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { ms } from "@app/lib/ms";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
@@ -66,10 +75,24 @@ export const toGrantActorRef = (row: TMemberships): TAgentVaultAccessBundleActor
   return { type: AgentVaultMemberType.User, id: row.actorUserId ?? "" };
 };
 
-export const toGrantMember = (row: TMemberships) => ({
+const toGrantMember = (row: TMemberships, expiresAt?: Date) => ({
   ...toGrantActorRef(row),
-  grantedAt: row.createdAt
+  grantedAt: row.createdAt,
+  ...(expiresAt === undefined ? {} : { expiresAt })
 });
+
+export const liveAgentVaultGrantRoles = (conn: Knex, membership: string = TableName.Membership, now = new Date()) =>
+  conn(TableName.MembershipRole)
+    .whereRaw("?? = ??", [`${TableName.MembershipRole}.membershipId`, `${membership}.id`])
+    .where((role) => {
+      void role.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", now);
+    })
+    .select("membershipId");
+
+export const liveAgentVaultGrantIds = (
+  roles: Awaited<ReturnType<TMembershipRoleDALFactory["findRolesByMembershipIds"]>>,
+  now = new Date()
+) => new Set(roles.filter((role) => TemporaryAccess.restore(role).isActive(now)).map((role) => role.membershipId));
 
 // actorName is for the audit body; the response schemas do not select it.
 export const withGrantActorNames = <T extends TAgentVaultAccessBundleActorRef>(
@@ -117,7 +140,7 @@ export type TAgentVaultGrantFnsDeps = {
     TMembershipDALFactory,
     "find" | "findOne" | "insertMany" | "delete" | "transaction" | "lockProjectMembershipsForActors"
   >;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
+  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "findRolesByMembershipIds">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
 } & TAgentVaultActorNameDALs;
@@ -132,7 +155,10 @@ export type TAgentVaultGrantTarget = {
   // Takes the resource's row lock, which serializes grants on it, and returns nothing once it is gone.
   lockResource: (tx: Knex) => Promise<unknown>;
   notFoundMessage: string;
+  afterRemove?: TGrantCleanup;
 };
+
+type TGrantCleanup = (rows: TMemberships[], tx: Knex) => Promise<unknown>;
 
 export const agentVaultGrantFnsFactory = ({
   membershipDAL,
@@ -148,19 +174,30 @@ export const agentVaultGrantFnsFactory = ({
   const resolveActorNames = (actors: TAgentVaultGrantActor[]) =>
     resolveAgentVaultActorNames({ userDAL, groupDAL, machineIdentityService }, actors.map(grantActorRefOf));
 
+  const removeGrants = async (rows: TMemberships[], afterRemove: TGrantCleanup | undefined, tx: Knex) => {
+    await membershipDAL.delete({ $in: { id: rows.map(({ id }) => id) } }, tx);
+    await afterRemove?.(rows, tx);
+  };
+
   const writeGrants = async (
     {
       projectId,
       orgId,
       resourceType,
       resourceId,
-      actors
+      actors,
+      expiry,
+      replace,
+      afterRemove
     }: {
       projectId: string;
       orgId: string;
       resourceType: TAgentVaultGrantResourceType;
       resourceId: string;
       actors: TAgentVaultGrantActor[];
+      expiry?: { range: string; milliseconds: number };
+      replace?: TMemberships[];
+      afterRemove?: TGrantCleanup;
     },
     tx: Knex
   ) => {
@@ -190,6 +227,9 @@ export const agentVaultGrantFnsFactory = ({
       });
     }
 
+    if (replace?.length) {
+      await removeGrants(replace, afterRemove, tx);
+    }
     const memberships = await membershipDAL.insertMany(
       actors.map(({ actorColumn, actorId }) => ({
         ...agentVaultGrantScope(projectId, resourceType, resourceId),
@@ -199,11 +239,26 @@ export const agentVaultGrantFnsFactory = ({
       })),
       tx
     );
+    const start = new Date();
+    const end = expiry && new Date(start.getTime() + expiry.milliseconds);
+    if (end && Number.isNaN(end.getTime())) {
+      throw new BadRequestError({ message: "Grant expiry is outside the supported date range." });
+    }
     await membershipRoleDAL.insertMany(
-      memberships.map((membership) => ({ membershipId: membership.id, role: AgentVaultResourceRole.Consumer })),
+      memberships.map((membership) => ({
+        membershipId: membership.id,
+        role: AgentVaultResourceRole.Consumer,
+        ...(expiry && {
+          isTemporary: true,
+          temporaryMode: TemporaryPermissionMode.Relative,
+          temporaryRange: expiry.range,
+          temporaryAccessStartTime: start,
+          temporaryAccessEndTime: end
+        })
+      })),
       tx
     );
-    return memberships;
+    return memberships.map((row) => toGrantMember(row, end));
   };
 
   const isInProjectThroughGroup = async ({
@@ -307,13 +362,48 @@ export const agentVaultGrantFnsFactory = ({
     }
   };
 
+  const findGrantsByActor = async (
+    { projectId, resourceType, resourceId }: TAgentVaultGrantTarget,
+    actorIds: TAgentVaultGrantActorIds,
+    tx: Knex
+  ) => {
+    const heldByKey = new Map<string, TMemberships>();
+    await Promise.all(
+      byActorColumn(actorIds).map(async ([actorColumn, ids]) => {
+        if (!ids.length) return;
+        const rows = await membershipDAL.find(
+          { ...agentVaultGrantScope(projectId, resourceType, resourceId), $in: { [actorColumn]: ids } },
+          { tx }
+        );
+        rows.forEach((row) => {
+          const actorId = row[actorColumn];
+          if (actorId) heldByKey.set(grantActorKey({ actorColumn, actorId }), row);
+        });
+      })
+    );
+    return heldByKey;
+  };
+
   // Actors who already hold the resource are skipped rather than refused.
   const addGrants = async ({
     orgId,
     actorIds,
+    expiry,
     ...target
-  }: TAgentVaultGrantTarget & { orgId: string; actorIds: TAgentVaultGrantActorIds }) => {
+  }: TAgentVaultGrantTarget & {
+    orgId: string;
+    actorIds: TAgentVaultGrantActorIds;
+    expiry?: string;
+  }) => {
     const { projectId, resourceType, resourceId, resourceNoun } = target;
+    const supportsExpiry = resourceType !== ResourceType.AgentVaultSkill;
+    const relativeMs = expiry === undefined ? undefined : ms(expiry);
+    if (expiry !== undefined && (!supportsExpiry || !relativeMs || relativeMs < 1 || !Number.isFinite(relativeMs))) {
+      throw new BadRequestError({ message: "Grant expiry must be a positive duration on a service or access bundle." });
+    }
+    if (relativeMs && Number.isNaN(new Date(Date.now() + relativeMs).getTime())) {
+      throw new BadRequestError({ message: "Grant expiry is outside the supported date range." });
+    }
     const actors = requestedGrantActors(actorIds);
     await assertActorsInProject({ projectId, resourceNoun, actors });
     const nameByKey = await resolveActorNames(actors);
@@ -325,25 +415,40 @@ export const agentVaultGrantFnsFactory = ({
       membershipDAL.transaction(async (tx) => {
         if (!(await target.lockResource(tx))) throw new NotFoundError({ message: target.notFoundMessage });
 
-        const existing = await membershipDAL.find(agentVaultGrantScope(projectId, resourceType, resourceId), { tx });
-        const alreadyGranted = new Set(
-          existing.flatMap((row) => {
-            const actor = grantActorOf(row);
-            return actor ? [grantActorKey(actor)] : [];
-          })
+        const heldByKey = await findGrantsByActor(target, actorIds, tx);
+        const replace: TMemberships[] = [];
+        if (supportsExpiry && heldByKey.size) {
+          const ids = [...heldByKey.values()].map(({ id }) => id);
+          const live = liveAgentVaultGrantIds(await membershipRoleDAL.findRolesByMembershipIds(ids, tx));
+          for (const [key, row] of heldByKey) {
+            if (row.isActive && live.has(row.id)) continue;
+            replace.push(row);
+            heldByKey.delete(key);
+          }
+        }
+
+        const skipped = actors.filter((actor) => heldByKey.has(grantActorKey(actor))).map(grantActorRefOf);
+        const toGrant = actors.filter((actor) => !heldByKey.has(grantActorKey(actor)));
+        if (!toGrant.length) return { members: [], skipped };
+
+        const created = await writeGrants(
+          {
+            projectId,
+            orgId,
+            resourceType,
+            resourceId,
+            actors: toGrant,
+            expiry: expiry && relativeMs ? { range: expiry, milliseconds: relativeMs } : undefined,
+            replace,
+            afterRemove: target.afterRemove
+          },
+          tx
         );
-
-        const skipped = actors.filter((actor) => alreadyGranted.has(grantActorKey(actor))).map(grantActorRefOf);
-        const toGrant = actors.filter((actor) => !alreadyGranted.has(grantActorKey(actor)));
-        if (!toGrant.length) return { created: [] as TMemberships[], skipped };
-
-        const created = await writeGrants({ projectId, orgId, resourceType, resourceId, actors: toGrant }, tx);
-        return { created, skipped };
+        return { members: withGrantActorNames(created, nameByKey), skipped };
       });
 
-    let outcome: { created: TMemberships[]; skipped: TAgentVaultAccessBundleActorRef[] };
     try {
-      outcome = await grant();
+      return await grant();
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new BadRequestError({
@@ -352,21 +457,15 @@ export const agentVaultGrantFnsFactory = ({
       }
       throw err;
     }
-
-    return { members: withGrantActorNames(outcome.created.map(toGrantMember), nameByKey), skipped: outcome.skipped };
   };
 
-  // Actors who don't hold the resource are skipped. `afterRevoke` runs in the revoke's transaction with the rows it
-  // deleted, for the cleanup losing the resource needs.
+  // Actors who don't hold the resource are skipped.
   const revokeGrants = async ({
     actorIds,
-    afterRevoke,
     ...target
   }: TAgentVaultGrantTarget & {
     actorIds: TAgentVaultGrantActorIds;
-    afterRevoke?: (revoked: TMemberships[], tx: Knex) => Promise<unknown>;
   }) => {
-    const { projectId, resourceType, resourceId } = target;
     const actors = requestedGrantActors(actorIds);
     const nameByKey = await resolveActorNames(actors);
 
@@ -374,28 +473,14 @@ export const agentVaultGrantFnsFactory = ({
     const outcome = await membershipDAL.transaction(async (tx) => {
       if (!(await target.lockResource(tx))) throw new NotFoundError({ message: target.notFoundMessage });
 
-      const heldByKey = new Map<string, TMemberships>();
-      await Promise.all(
-        byActorColumn(actorIds).map(async ([actorColumn, ids]) => {
-          if (!ids.length) return;
-          const rows = await membershipDAL.find(
-            { ...agentVaultGrantScope(projectId, resourceType, resourceId), $in: { [actorColumn]: ids } },
-            { tx }
-          );
-          rows.forEach((row) => {
-            const actorId = row[actorColumn];
-            if (actorId) heldByKey.set(grantActorKey({ actorColumn, actorId }), row);
-          });
-        })
-      );
+      const heldByKey = await findGrantsByActor(target, actorIds, tx);
 
       const skipped = actors.filter((actor) => !heldByKey.has(grantActorKey(actor))).map(grantActorRefOf);
       const held = actors.filter((actor) => heldByKey.has(grantActorKey(actor)));
       if (!held.length) return { removed: [] as TMemberships[], skipped };
 
       const rows = held.map((actor) => heldByKey.get(grantActorKey(actor))!);
-      await membershipDAL.delete({ $in: { id: rows.map((row) => row.id) } }, tx);
-      if (afterRevoke) await afterRevoke(rows, tx);
+      await removeGrants(rows, target.afterRemove, tx);
       return { removed: rows, skipped };
     });
 
@@ -468,7 +553,7 @@ export const otherAccessOf = <T extends TAgentVaultAccessBundleActorRef>(
 };
 
 // The actors whose grants these rows were, by kind, for the cleanup a revoke runs.
-export const revokedActorIdsOf = (rows: TMemberships[]) => ({
+export const revokedActorIdsOf = (rows: Pick<TMemberships, "actorUserId" | "actorGroupId" | "actorIdentityId">[]) => ({
   userIds: rows.flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])),
   identityIds: rows.flatMap((row) => (row.actorIdentityId ? [row.actorIdentityId] : [])),
   groupIds: rows.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : []))

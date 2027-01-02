@@ -154,6 +154,10 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   and name actors for the audit log. Bundle grants are `/access-bundles/:id/members`; service and skill grants are
   `/services/:id/members` and `/skills/:id/members` (`agentVaultGrantService`, routes registered by
   `registerAgentVaultGrantEndpoints`). All of them take `manage-members` on access bundles; there is no separate action.
+- Services and bundles also take `POST /members/temporary` with a required `expiry`. Never retry it on
+  `POST /members`: that route ignores extra fields and grants permanent access. Direct skill grants stay permanent.
+  Temporary grants store the deadline on the membership role and return it as `expiresAt`. Expired rows stay in
+  storage until revoked or replaced, so exclude them from member lists and counts but keep them revocable.
 - `scopeResourceId` has no FK, so deleting a bundle, a service or a skill deletes its grants itself, in its own
   transaction under the resource's row lock, and a grant takes that same lock before inserting. Every path takes these
   rows in one order, bundle, services, grants, values, and a new one must too: the bundle delete locks the bundle row

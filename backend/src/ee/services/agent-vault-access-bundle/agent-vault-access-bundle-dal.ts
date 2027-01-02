@@ -19,6 +19,8 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
+import { liveAgentVaultGrantRoles } from "../agent-vault-grant/agent-vault-grant-fns";
+
 export type TAgentVaultAccessBundleDALFactory = ReturnType<typeof agentVaultAccessBundleDALFactory>;
 
 export type TAgentVaultAccessBundleListRow = {
@@ -54,7 +56,7 @@ export type TAgentVaultAccessBundleActor =
 export type TAgentVaultAccessBundleMemberDetail = (
   | (Extract<TAgentVaultAccessBundleActor, { type: AgentVaultMemberType.User }> & { isOrgMembershipPending: boolean })
   | Exclude<TAgentVaultAccessBundleActor, { type: AgentVaultMemberType.User }>
-) & { grantedAt: Date };
+) & { grantedAt: Date; expiresAt?: Date };
 
 export type TAgentVaultAccessBundleOrderBy = "name" | "serviceCount" | "createdAt";
 
@@ -148,6 +150,7 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
       const memberCounts = conn(TableName.Membership)
         .select("scopeResourceId")
         .where({ ...grantScope(projectId), isActive: true })
+        .whereExists(liveAgentVaultGrantRoles(conn))
         .count("* as count")
         .groupBy("scopeResourceId")
         .as("mc");
@@ -277,6 +280,8 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
   ): Promise<{ members: TAgentVaultAccessBundleMemberDetail[]; totalCount: number }> => {
     try {
       const conn = tx || db.replicaNode();
+      const supportsExpiry = resourceType !== ResourceType.AgentVaultSkill;
+      const liveRoles = liveAgentVaultGrantRoles(conn);
 
       const applyFilters = (query: Knex.QueryBuilder) => {
         void query
@@ -284,6 +289,8 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
           .leftJoin(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
           .leftJoin(TableName.Identity, `${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`)
           .leftJoin(TableName.Groups, `${TableName.Membership}.actorGroupId`, `${TableName.Groups}.id`);
+
+        if (supportsExpiry) void query.whereExists(liveRoles);
 
         if (actorType) {
           void query.whereNotNull(`${TableName.Membership}.${AGENT_VAULT_ACTOR_COLUMN[actorType]}`);
@@ -318,6 +325,18 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
           db.ref("actorIdentityId").withSchema(TableName.Membership).as("identityId"),
           db.ref("actorGroupId").withSchema(TableName.Membership).as("groupId"),
           db.ref("createdAt").withSchema(TableName.Membership),
+          ...(supportsExpiry
+            ? [
+                conn.raw('(?) as "expiresAt"', [
+                  liveRoles
+                    .clone()
+                    .clearSelect()
+                    .select(
+                      conn.raw('CASE WHEN bool_or(NOT "isTemporary") THEN NULL ELSE max("temporaryAccessEndTime") END')
+                    )
+                ])
+              ]
+            : []),
           db.ref("username").withSchema(TableName.Users).as("userUsername"),
           db.ref("firstName").withSchema(TableName.Users).as("userFirstName"),
           db.ref("lastName").withSchema(TableName.Users).as("userLastName"),
@@ -341,6 +360,7 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
         identityId: string | null;
         groupId: string | null;
         createdAt: Date;
+        expiresAt?: Date | null;
         userUsername: string | null;
         userFirstName: string | null;
         userLastName: string | null;
@@ -351,17 +371,17 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
       }[];
 
       const memberOf = (row: (typeof rows)[number]): TAgentVaultAccessBundleMemberDetail => {
-        const grantedAt = row.createdAt;
+        const grant = { grantedAt: row.createdAt, ...(row.expiresAt && { expiresAt: row.expiresAt }) };
         if (row.identityId) {
           return {
             type: AgentVaultMemberType.MachineIdentity,
             id: row.identityId,
             name: row.identityName ?? "",
-            grantedAt
+            ...grant
           };
         }
         if (row.groupId) {
-          return { type: AgentVaultMemberType.Group, id: row.groupId, name: row.groupName ?? "", grantedAt };
+          return { type: AgentVaultMemberType.Group, id: row.groupId, name: row.groupName ?? "", ...grant };
         }
         return {
           type: AgentVaultMemberType.User,
@@ -371,7 +391,7 @@ export const agentVaultAccessBundleDALFactory = (db: TDbClient) => {
           firstName: row.userFirstName,
           lastName: row.userLastName,
           isOrgMembershipPending: row.isOrgMembershipPending,
-          grantedAt
+          ...grant
         };
       };
 

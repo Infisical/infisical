@@ -6,6 +6,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
+import { liveAgentVaultGrantRoles } from "../agent-vault-grant/agent-vault-grant-fns";
 import {
   addOauthRequiredScopes,
   compareAndSwapOauthTokens,
@@ -246,7 +247,8 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     const byService = new Map<string, TAgentVaultServiceGrantCounts>();
     if (!serviceIds.length) return byService;
     try {
-      const rows = (await (tx || db)(TableName.Membership)
+      const conn = tx || db;
+      const rows = (await conn(TableName.Membership)
         .where({
           scope: RESOURCE_SCOPE,
           scopeProjectId: projectId,
@@ -254,6 +256,7 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
           isActive: true
         })
         .whereIn("scopeResourceId", serviceIds)
+        .whereExists(liveAgentVaultGrantRoles(conn))
         .groupBy("scopeResourceId")
         .select(
           "scopeResourceId",
@@ -283,7 +286,9 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     const byService = new Map<string, TAgentVaultServiceGrantCounts>();
     if (!serviceIds.length) return byService;
     try {
-      const { rows } = (await (tx || db).raw(
+      const conn = tx || db;
+      const liveRoles = liveAgentVaultGrantRoles(conn, "m");
+      const { rows } = (await conn.raw(
         `SELECT "serviceId",
                 COUNT(DISTINCT "actorUserId")::int AS "users",
                 COUNT(DISTINCT "actorGroupId")::int AS "groups",
@@ -293,12 +298,14 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
                FROM ?? m
               WHERE m."scope" = ? AND m."scopeProjectId" = ? AND m."scopeResourceType" = ? AND m."isActive" = true
                 AND m."scopeResourceId"::text = ANY(?::text[])
+                AND EXISTS (?)
              UNION ALL
              SELECT l."serviceId"::text, m."actorUserId", m."actorGroupId", m."actorIdentityId"
                FROM ?? m
                JOIN ?? l ON l."accessBundleId"::text = m."scopeResourceId"::text
               WHERE m."scope" = ? AND m."scopeProjectId" = ? AND m."scopeResourceType" = ? AND m."isActive" = true
                 AND l."serviceId"::text = ANY(?::text[])
+                AND EXISTS (?)
            ) grants
           GROUP BY "serviceId"`,
         [
@@ -307,12 +314,14 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
           projectId,
           ResourceType.AgentVaultService,
           serviceIds,
+          liveRoles,
           TableName.Membership,
           LINK,
           RESOURCE_SCOPE,
           projectId,
           ResourceType.AgentVaultAccessBundle,
-          serviceIds
+          serviceIds,
+          liveRoles
         ]
       )) as { rows: ({ serviceId: string } & TAgentVaultServiceGrantCounts)[] };
       rows.forEach(({ serviceId, users, groups, machineIdentities }) =>

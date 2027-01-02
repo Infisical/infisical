@@ -330,7 +330,7 @@ export type TAgentVaultMember = (
       isOrgMembershipPending: boolean;
     })
   | Exclude<TAgentVaultActor, { type: AgentVaultMemberType.User }>
-) & { grantedAt: string };
+) & { grantedAt: string; expiresAt?: string | null };
 
 export type TAgentVaultProductActor =
   | (Extract<TAgentVaultActor, { type: AgentVaultMemberType.User }> & {
@@ -417,7 +417,10 @@ export type TUpdateAgentVaultMemberRolesDTO = TAgentVaultActorIdsDTO & { role: s
 
 export type TAgentVaultWrittenMember = TAgentVaultActorRef & { role: string; addedAt: string };
 
-export type TAgentVaultGrantedMember = TAgentVaultActorRef & { grantedAt: string };
+export type TAgentVaultGrantedMember = TAgentVaultActorRef & {
+  grantedAt: string;
+  expiresAt?: string | null;
+};
 
 export type TAgentVaultMemberWriteResult<TMember, TSkipped = TAgentVaultActorRef> = {
   members: TMember[];
@@ -944,6 +947,8 @@ export type TAgentVaultGrantTarget = { type: AgentVaultGrantTargetType; id: stri
 export type TChangeAgentVaultGrantsDTO = TAgentVaultActorIdsDTO & {
   target: TAgentVaultGrantTarget;
 };
+
+export type TAddAgentVaultGrantsDTO = TChangeAgentVaultGrantsDTO & { expiry?: string };
 
 // Needs an access bundle, or at least one service or skill. Each is named rather than referenced by ID. The API also
 // takes services and skills defined inline, which this UI doesn't send.

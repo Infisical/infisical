@@ -419,6 +419,15 @@ describe("mintSession, services listed by name", () => {
     await expect(mintWith(service, ["github"])).rejects.toThrow("You can't use a service called 'github'.");
   });
 
+  test("rejects a fresh session after the requested service falls out of live reach", async () => {
+    const grantedServiceIds = [LINEAR.id];
+    const { service } = buildMintWithServices({ isAdmin: false, grantedServiceIds });
+
+    await expect(mintWith(service, ["linear"])).resolves.toBeDefined();
+    grantedServiceIds.length = 0;
+    await expect(mintWith(service, ["linear"])).rejects.toThrow("You can't use a service called 'linear'.");
+  });
+
   test("an unknown name is refused like one out of reach, so it doesn't confirm what exists", async () => {
     const { service } = buildMintWithServices({ isAdmin: true });
 

@@ -15,7 +15,7 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { actorContext } from "./agent-vault-router-fns";
 import {
   AgentVaultActorRefSchema,
-  AgentVaultCreatedMemberSchema,
+  agentVaultCreatedMemberSchema,
   agentVaultGrantIdsSchema,
   agentVaultGrantMemberSchemas,
   agentVaultListQuery
@@ -23,7 +23,12 @@ import {
 
 type TGrantChange = "add" | "remove";
 
-type TGrantedMember = { type: AgentVaultMemberType; id: string; actorName?: TAgentVaultActorName };
+type TGrantedMember = {
+  type: AgentVaultMemberType;
+  id: string;
+  actorName?: TAgentVaultActorName;
+  expiresAt?: Date | null;
+};
 
 type TGrantedResource = { id: string; name: string };
 
@@ -57,7 +62,12 @@ const auditEventOf = (
   if (resource === AgentVaultGrantResource.Service) {
     return {
       type: change === "add" ? EventType.AGENT_VAULT_SERVICE_MEMBER_ADD : EventType.AGENT_VAULT_SERVICE_MEMBER_REMOVE,
-      metadata: { serviceId: granted.id, serviceName: granted.name, ...auditActorFields(member) }
+      metadata: {
+        serviceId: granted.id,
+        serviceName: granted.name,
+        ...auditActorFields(member),
+        ...(member.expiresAt && { expiresAt: member.expiresAt.toISOString() })
+      }
     };
   }
   return {
@@ -94,7 +104,8 @@ export const registerAgentVaultGrantEndpoints = (server: FastifyZodProvider, res
   const { idParam, noun, operationNoun, tag, idDescription, docs, revokeNote } = GRANT_ENDPOINTS[resource];
   const paramsSchema = z.object({ [idParam]: z.string().uuid().describe(idDescription) });
   const resourceIdOf = (params: unknown) => (params as Record<string, string>)[idParam];
-  const memberSchemas = agentVaultGrantMemberSchemas(docs);
+  const supportsExpiry = resource === AgentVaultGrantResource.Service;
+  const memberSchemas = agentVaultGrantMemberSchemas(docs, supportsExpiry);
 
   const resolveProjectId = (req: Parameters<typeof actorContext>[0], resourceId: string) =>
     resource === AgentVaultGrantResource.Service
@@ -166,58 +177,66 @@ export const registerAgentVaultGrantEndpoints = (server: FastifyZodProvider, res
     }
   });
 
-  server.route({
-    method: "POST",
-    url: `/:${idParam}/members`,
-    config: { rateLimit: writeLimit },
-    schema: {
-      hide: false,
-      operationId: `addAgentVault${operationNoun}Members`,
-      description: `Grant an Agent Vault ${noun} to users, machine identities or groups directly, without an access bundle`,
-      tags: [tag],
-      params: paramsSchema,
-      body: agentVaultGrantIdsSchema(docs, `Grant a ${noun} to`),
-      response: {
-        200: z.object({
-          members: AgentVaultCreatedMemberSchema.array(),
-          skipped: AgentVaultActorRefSchema.array().describe(docs.skipped)
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const resourceId = resourceIdOf(req.params);
-      const projectId = await resolveProjectId(req, resourceId);
-      const {
-        members,
-        skipped,
-        resource: granted
-      } = await server.services.agentVaultGrant.addMembers({
-        projectId,
-        ctx: actorContext(req),
-        resource,
-        resourceId,
-        ...req.body
-      });
-
-      await Promise.all(
-        members.map((member) =>
-          server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            orgId: req.actor.orgId,
-            projectId,
-            event: auditEventOf(resource, "add", granted, member)
+  const registerAddMembers = (kind: "permanent" | "temporary") => {
+    const temporary = kind === "temporary";
+    server.route({
+      method: "POST",
+      url: temporary ? `/:${idParam}/members/temporary` : `/:${idParam}/members`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        hide: false,
+        operationId: temporary ? "addTemporaryAgentVaultServiceMembers" : `addAgentVault${operationNoun}Members`,
+        description: temporary
+          ? "Grant an Agent Vault service directly to users, machine identities or groups for a limited time"
+          : `Grant an Agent Vault ${noun} to users, machine identities or groups directly, without an access bundle`,
+        tags: [tag],
+        params: paramsSchema,
+        body: agentVaultGrantIdsSchema(docs, `Grant a ${noun} to`, temporary),
+        response: {
+          200: z.object({
+            members: agentVaultCreatedMemberSchema(temporary).array(),
+            skipped: AgentVaultActorRefSchema.array().describe(docs.skipped)
           })
-        )
-      );
+        }
+      },
+      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+      handler: async (req) => {
+        const resourceId = resourceIdOf(req.params);
+        const projectId = await resolveProjectId(req, resourceId);
+        const {
+          members,
+          skipped,
+          resource: granted
+        } = await server.services.agentVaultGrant.addMembers({
+          ...req.body,
+          projectId,
+          ctx: actorContext(req),
+          resource,
+          resourceId
+        });
 
-      members.forEach((member) =>
-        emitAgentVaultTelemetry(server.services.telemetry, req, telemetryEventOf(resource, "add", granted, member))
-      );
+        await Promise.all(
+          members.map((member) =>
+            server.services.auditLog.createAuditLog({
+              ...req.auditLogInfo,
+              orgId: req.actor.orgId,
+              projectId,
+              event: auditEventOf(resource, "add", granted, member)
+            })
+          )
+        );
 
-      return { members, skipped };
-    }
-  });
+        members.forEach((member) =>
+          emitAgentVaultTelemetry(server.services.telemetry, req, telemetryEventOf(resource, "add", granted, member))
+        );
+
+        return { members, skipped };
+      }
+    });
+  };
+
+  registerAddMembers("permanent");
+  if (supportsExpiry) registerAddMembers("temporary");
 
   server.route({
     method: "DELETE",

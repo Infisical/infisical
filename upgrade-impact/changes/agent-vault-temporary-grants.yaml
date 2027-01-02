@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: high
+title: The previous version ignores temporary Agent Vault grant expiry
+description: The previous version treats temporary grants on services and access bundles as permanent. This includes expired grants that no longer appear in member lists.
+action: Wait until all instances finish upgrading before granting temporary access. Before rolling back, pause grant changes, find all Agent Vault service and bundle grants with isTemporary set in membership_roles, revoke them through the upgraded API and verify that none remain.

@@ -18,10 +18,10 @@ import {
   AGENT_VAULT_MAX_ADDS_PER_BUNDLE_REQUEST,
   AgentVaultActorRefSchema,
   AgentVaultBundleSkillSchema,
-  AgentVaultCreatedMemberSchema,
+  agentVaultCreatedMemberSchema,
   AgentVaultDescriptionSchema,
+  agentVaultGrantIdsSchema,
   agentVaultListQuery,
-  AgentVaultMemberIdsSchema,
   AgentVaultMemberRevokeIdsSchema,
   AgentVaultMemberSchema,
   AgentVaultNameSchema,
@@ -680,67 +680,76 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
     }
   });
 
-  server.route({
-    method: "POST",
-    url: "/:accessBundleId/members",
-    config: { rateLimit: writeLimit },
-    schema: {
-      hide: false,
-      operationId: "addAgentVaultAccessBundleMembers",
-      description: "Grant an Agent Vault access bundle to users, machine identities or groups",
-      tags: [ApiDocsTags.AgentVaultAccessBundles],
-      params: z.object({
-        accessBundleId: z.string().uuid().describe(AGENT_VAULT.ACCESS_BUNDLE.accessBundleId)
-      }),
-      body: AgentVaultMemberIdsSchema,
-      response: {
-        200: z.object({
-          members: AgentVaultCreatedMemberSchema.array(),
-          skipped: AgentVaultActorRefSchema.array().describe(AGENT_VAULT.MEMBER.skipped)
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const projectId = await server.services.agentVaultProjectResolver.resolveFromAccessBundle(
-        actorContext(req),
-        req.params.accessBundleId
-      );
-      const { members, skipped, accessBundleName } = await server.services.agentVaultAccessBundle.addMembers({
-        projectId,
-        ctx: actorContext(req),
-        accessBundleId: req.params.accessBundleId,
-        ...req.body
-      });
-
-      await Promise.all(
-        members.map((member) =>
-          server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            orgId: req.actor.orgId,
-            projectId,
-            event: {
-              type: EventType.AGENT_VAULT_ACCESS_BUNDLE_MEMBER_ADD,
-              metadata: {
-                accessBundleId: req.params.accessBundleId,
-                accessBundleName,
-                ...auditActorFields(member)
-              }
-            }
+  const registerAddMembers = (kind: "permanent" | "temporary") => {
+    const temporary = kind === "temporary";
+    server.route({
+      method: "POST",
+      url: temporary ? "/:accessBundleId/members/temporary" : "/:accessBundleId/members",
+      config: { rateLimit: writeLimit },
+      schema: {
+        hide: false,
+        operationId: temporary ? "addTemporaryAgentVaultAccessBundleMembers" : "addAgentVaultAccessBundleMembers",
+        description: temporary
+          ? "Grant an Agent Vault access bundle to users, machine identities or groups for a limited time"
+          : "Grant an Agent Vault access bundle to users, machine identities or groups",
+        tags: [ApiDocsTags.AgentVaultAccessBundles],
+        params: z.object({
+          accessBundleId: z.string().uuid().describe(AGENT_VAULT.ACCESS_BUNDLE.accessBundleId)
+        }),
+        body: agentVaultGrantIdsSchema(AGENT_VAULT.MEMBER, "Grant an access bundle to", temporary),
+        response: {
+          200: z.object({
+            members: agentVaultCreatedMemberSchema(temporary).array(),
+            skipped: AgentVaultActorRefSchema.array().describe(AGENT_VAULT.MEMBER.skipped)
           })
-        )
-      );
+        }
+      },
+      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+      handler: async (req) => {
+        const projectId = await server.services.agentVaultProjectResolver.resolveFromAccessBundle(
+          actorContext(req),
+          req.params.accessBundleId
+        );
+        const { members, skipped, accessBundleName } = await server.services.agentVaultAccessBundle.addMembers({
+          projectId,
+          ctx: actorContext(req),
+          accessBundleId: req.params.accessBundleId,
+          ...req.body
+        });
 
-      members.forEach((member) =>
-        emitAgentVaultTelemetry(server.services.telemetry, req, {
-          event: PostHogEventTypes.AgentVaultAccessBundleMemberAdded,
-          properties: { accessBundleId: req.params.accessBundleId, memberType: member.type }
-        })
-      );
+        await Promise.all(
+          members.map((member) =>
+            server.services.auditLog.createAuditLog({
+              ...req.auditLogInfo,
+              orgId: req.actor.orgId,
+              projectId,
+              event: {
+                type: EventType.AGENT_VAULT_ACCESS_BUNDLE_MEMBER_ADD,
+                metadata: {
+                  accessBundleId: req.params.accessBundleId,
+                  accessBundleName,
+                  ...auditActorFields(member),
+                  ...(member.expiresAt && { expiresAt: member.expiresAt.toISOString() })
+                }
+              }
+            })
+          )
+        );
 
-      return { members, skipped };
-    }
-  });
+        members.forEach((member) =>
+          emitAgentVaultTelemetry(server.services.telemetry, req, {
+            event: PostHogEventTypes.AgentVaultAccessBundleMemberAdded,
+            properties: { accessBundleId: req.params.accessBundleId, memberType: member.type }
+          })
+        );
+
+        return { members, skipped };
+      }
+    });
+  };
+
+  registerAddMembers("permanent");
+  registerAddMembers("temporary");
 
   server.route({
     method: "DELETE",

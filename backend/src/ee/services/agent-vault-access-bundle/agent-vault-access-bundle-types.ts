@@ -347,6 +347,7 @@ export type TListMembersDTO = TAgentVaultProjectScoped & {
 
 export type TAddMembersDTO = TAgentVaultProjectScoped & {
   accessBundleId: string;
+  expiry?: string;
   userIds: string[];
   groupIds: string[];
   machineIdentityIds: string[];

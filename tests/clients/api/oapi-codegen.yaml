@@ -217,6 +217,17 @@ output-options:
     - agentVaultProxyHeartbeat
     - revokeAgentVaultProxyAccess
     - rotateAgentVaultProxyToken
+    - createAgentVaultService
+    - getAgentVaultService
+    - addAgentVaultServiceMembers
+    - addTemporaryAgentVaultServiceMembers
+    - listAgentVaultServiceMembers
+    - createAgentVaultAccessBundle
+    - addAgentVaultAccessBundleMembers
+    - addTemporaryAgentVaultAccessBundleMembers
+    - listAgentVaultAccessBundleMembers
+    - revokeAgentVaultAccessBundleMembers
+    - createAgentVaultSession
     - listBillableOrganizations
     - getBillingUsageBreakdown
     - getBillingOverview

@@ -12,6 +12,7 @@ import {
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault/enums";
 import {
+  addAgentVaultGrants,
   isAgentVaultAccessBundleDetailKey,
   SkillVersionConflictError
 } from "@app/hooks/api/agentVault/mutations";
@@ -33,7 +34,6 @@ import type {
   TAgentVaultAccessBundleListItem,
   TAgentVaultActorRef,
   TAgentVaultBundleSkill,
-  TAgentVaultGrantedMember,
   TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultHookPage,
@@ -117,20 +117,45 @@ const keepPreviousInProject =
   <T>(prev: T | undefined, prevQuery?: { queryKey: readonly unknown[] }) =>
     prevQuery?.queryKey[2] === projectId ? prev : undefined;
 
+// Manage Access mounts both lists together. A grant outside the visible page or search can expire too.
+const grantRefreshInterval = (target: TAgentVaultGrantTarget) =>
+  target.type === AgentVaultGrantTargetType.Skill ? false : 30_000;
+
 const useListAgentVaultGrantMembers = (
   projectId: string,
   target: TAgentVaultGrantTarget,
   params: TListAgentVaultMembersDTO = {}
 ) => {
   const orgId = useOrgId();
+  const queryClient = useQueryClient();
 
   return useQuery({
     queryKey: agentVaultKeys.grantMemberList(orgId, projectId, target, params),
-    queryFn: async () => {
+    refetchInterval: grantRefreshInterval(target),
+    queryFn: async ({ queryKey }) => {
       const { data } = await apiRequest.get<{
         members: TAgentVaultGrantMember[];
         totalCount: number;
       }>(agentVaultGrantMembersPath(target), { params });
+      // Expiry changes the counts beside the resource without a grant mutation to refresh them.
+      const previous = queryClient.getQueryData<typeof data>(queryKey);
+      if (
+        previous &&
+        (params.search || params.actorType || previous.totalCount !== data.totalCount) &&
+        target.type !== AgentVaultGrantTargetType.Skill
+      ) {
+        queryClient.invalidateQueries({
+          queryKey: agentVaultKeys.serviceList(orgId, projectId, {})
+        });
+        queryClient.invalidateQueries({
+          predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
+        });
+        if (target.type === AgentVaultGrantTargetType.AccessBundle) {
+          queryClient.invalidateQueries({
+            queryKey: agentVaultKeys.accessBundleList(orgId, projectId, {})
+          });
+        }
+      }
       return data;
     },
     enabled: Boolean(target.id),
@@ -153,6 +178,7 @@ const useListAvailableAgentVaultGrantMembers = (
 
   return useQuery({
     queryKey: agentVaultKeys.availableGrantMemberList(orgId, projectId, target, params),
+    refetchInterval: grantRefreshInterval(target),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         members: TAgentVaultGrantCandidate[];
@@ -817,13 +843,8 @@ const useAddAgentVaultGrants = (projectId: string) => {
   const orgId = useOrgId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
-      const { data } = await apiRequest.post<
-        TAgentVaultMemberWriteResult<TAgentVaultGrantedMember>
-      >(agentVaultGrantMembersPath(target), params);
-      return data;
-    },
-    onSuccess: (_, { target }) => invalidateGrants(queryClient, orgId, projectId, target)
+    mutationFn: addAgentVaultGrants,
+    onSettled: (_, __, { target }) => invalidateGrants(queryClient, orgId, projectId, target)
   });
 };
 
