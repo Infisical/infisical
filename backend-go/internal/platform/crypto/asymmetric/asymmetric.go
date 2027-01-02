@@ -13,13 +13,14 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
-	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/nacl/box"
 
 	"github.com/infisical/api/internal/platform/crypto/b64"
 	"github.com/infisical/api/internal/platform/crypto/cryptoerr"
 	"github.com/infisical/api/internal/platform/crypto/fips"
+	"github.com/infisical/api/internal/platform/crypto/internal/nodeutf8"
 )
 
 const (
@@ -133,6 +134,11 @@ func DecryptNaCl(in DecryptInput) (string, error) {
 	if !ok {
 		return "", errors.New("Invalid ciphertext or keys") //nolint:staticcheck // message matches the TS backend
 	}
+	// tweetnacl-util turns the bytes into text with decodeURIComponent, which
+	// throws on anything that is not UTF-8 instead of substituting U+FFFD.
+	if !utf8.Valid(plaintext) {
+		return "", errors.New("URI malformed")
+	}
 	return string(plaintext), nil
 }
 
@@ -207,7 +213,7 @@ func DecryptFIPS(in DecryptInput) (string, error) {
 	if err != nil {
 		return "", cryptoerr.New("Invalid ciphertext or keys")
 	}
-	return strings.ToValidUTF8(string(plaintext), "\uFFFD"), nil
+	return nodeutf8.Decode(plaintext), nil
 }
 
 // fipsSharedCipher derives the AES-256-GCM key as SHA-256 of the X25519 shared secret.

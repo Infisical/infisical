@@ -109,18 +109,21 @@ func TestTempFilesAreRemoved(t *testing.T) {
 	requireBinary(t)
 	ctx := context.Background()
 
+	// A private root: other packages' tests use the shared one at the same time.
+	root, shared := t.TempDir(), tempRoot
+	tempRoot = func() string { return root }
+	t.Cleanup(func() { tempRoot = shared })
+
 	private, _ := GenerateKey(ctx, "ML-DSA-44")
 	if _, err := Sign(ctx, private, []byte("m"), ""); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(tempRoot())
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "pqc-") {
-			t.Errorf("left %s behind", entry.Name())
-		}
+		t.Errorf("left %s behind", entry.Name())
 	}
 }
 

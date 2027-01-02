@@ -8,9 +8,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -29,6 +31,7 @@ const (
 	// bcrypt reads at most 72 bytes of password. node-bcrypt silently ignores
 	// the rest, where x/crypto/bcrypt refuses longer input.
 	bcryptMaxPasswordBytes = 72
+	bcryptHashLength       = 60
 )
 
 // Hash hashes password with the scheme the instance's FIPS mode selects.
@@ -67,7 +70,13 @@ func HashBcrypt(password string, saltRounds int) (string, error) {
 	return "$2b$" + strings.TrimPrefix(string(hash), "$2a$"), nil
 }
 
+// CompareBcrypt accepts what node-bcrypt accepts: a 60-character "$2a$" or
+// "$2b$" hash. x/crypto alone would also take "$2x$"/"$2y$" and ignore
+// trailing characters.
 func CompareBcrypt(password, hash string) bool {
+	if len(hash) != bcryptHashLength || (!strings.HasPrefix(hash, "$2a$") && !strings.HasPrefix(hash, "$2b$")) {
+		return false
+	}
 	return bcrypt.CompareHashAndPassword([]byte(hash), bcryptInput(password)) == nil
 }
 
@@ -108,8 +117,8 @@ func CompareFIPS(password, hash string) bool {
 		return false
 	}
 
-	costFactor, err := strconv.Atoi(parts[2])
-	if err != nil || costFactor < fipsMinCostFactor || costFactor > fipsMaxCostFactor {
+	costFactor, ok := jsInteger(parts[2])
+	if !ok || costFactor < fipsMinCostFactor || costFactor > fipsMaxCostFactor {
 		return false
 	}
 
@@ -132,4 +141,30 @@ func fipsIterations(costFactor int) int {
 		iterations *= costFactor
 	}
 	return iterations
+}
+
+// jsInteger reads a stored cost factor as the TS backend's Number() does:
+// surrounding whitespace, a leading sign, a fraction of zero, an exponent and
+// the 0x/0o/0b prefixes are all accepted, so " 10", "+10", "10.0", "1e1" and
+// "0xa" are the cost factor 10.
+func jsInteger(text string) (int, bool) {
+	text = strings.TrimFunc(text, func(r rune) bool { return (unicode.IsSpace(r) && r != '\u0085') || r == '\uFEFF' })
+	if len(text) > 2 && text[0] == '0' {
+		base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[text[1]]
+		if base != 0 {
+			value, err := strconv.ParseUint(text[2:], base, 31)
+			return int(value), err == nil && !strings.Contains(text, "_")
+		}
+	}
+	// ParseFloat also reads hex floats, underscores, "inf" and "nan", none of which Number() takes as an integer.
+	if strings.ContainsFunc(text, func(r rune) bool {
+		return (r < '0' || r > '9') && !strings.ContainsRune("+-.eE", r)
+	}) {
+		return 0, false
+	}
+	value, err := strconv.ParseFloat(text, 64)
+	if err != nil || value != math.Trunc(value) || math.Abs(value) > 1<<31 {
+		return 0, false
+	}
+	return int(value), true
 }

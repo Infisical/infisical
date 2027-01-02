@@ -9,9 +9,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/infisical/api/internal/platform/crypto/b64"
+	"github.com/infisical/api/internal/platform/crypto/internal/nodeutf8"
 )
 
 const (
@@ -91,6 +91,9 @@ func decrypt(enc Encrypted, key []byte) (string, error) {
 	tag := b64.DecodeLenient(enc.Tag)
 	ciphertext := b64.DecodeLenient(enc.Ciphertext)
 
+	// Node also accepts tags truncated to 4, 8 or 12-15 bytes, a deprecated
+	// weakness (DEP0182) that is not carried over: encrypt only ever writes
+	// 16-byte tags.
 	if len(tag) != tagSize {
 		return "", fmt.Errorf("Invalid authentication tag length: %d", len(tag)) //nolint:staticcheck // message matches the TS backend
 	}
@@ -103,7 +106,7 @@ func decrypt(enc Encrypted, key []byte) (string, error) {
 	if err != nil {
 		return "", errors.New("Unsupported state or unable to authenticate data") //nolint:staticcheck // message matches the TS backend
 	}
-	return strings.ToValidUTF8(string(plaintext), "\uFFFD"), nil
+	return nodeutf8.Decode(plaintext), nil
 }
 
 func newGCM(key []byte, ivSize int) (cipher.AEAD, error) {
