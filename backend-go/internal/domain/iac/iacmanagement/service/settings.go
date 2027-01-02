@@ -37,7 +37,7 @@ func (s *Service) SetExecutor(ctx context.Context, actor *auth.Identity, project
 	}
 	var saved *models.ProjectSettings
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
-		settings, err := lockOrCreateProjectSettings(ctx, st, projectID, permission.OrgID())
+		settings, err := lockOrCreateProjectSettings(ctx, &st, projectID, permission.OrgID())
 		if err != nil {
 			return err
 		}

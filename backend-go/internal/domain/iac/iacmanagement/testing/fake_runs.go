@@ -418,9 +418,9 @@ func (s fakeVersions) FindEncryptedSummary(_ context.Context, id string) ([]byte
 	return s.f.versions[id].summary, nil
 }
 
-func (s fakeVersions) Insert(_ context.Context, v models.StateVersionRecord, state, summary []byte) error {
+func (s fakeVersions) Insert(_ context.Context, v *models.StateVersionRecord, state, summary []byte) error {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
-	s.f.versions[v.ID] = fakeVersion{rec: v, state: slices.Clone(state), summary: slices.Clone(summary)}
+	s.f.versions[v.ID] = fakeVersion{rec: *v, state: slices.Clone(state), summary: slices.Clone(summary)}
 	return nil
 }

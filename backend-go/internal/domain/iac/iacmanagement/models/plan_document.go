@@ -180,7 +180,7 @@ func redact(value, marks any) any {
 		}
 		out := NewJSONObject()
 		for _, key := range obj.keys {
-			mark, _ := jsIndex(marks, key)
+			mark := jsIndex(marks, key)
 			out.Set(key, redact(obj.values[key], mark))
 		}
 		return out
@@ -189,7 +189,7 @@ func redact(value, marks any) any {
 }
 
 // jsIndex reads value[step] the way JavaScript does for an object or an array, with a string or number step.
-func jsIndex(value, step any) (any, bool) {
+func jsIndex(value, step any) any {
 	key := ""
 	switch s := step.(type) {
 	case string:
@@ -199,13 +199,14 @@ func jsIndex(value, step any) (any, bool) {
 	}
 	switch v := value.(type) {
 	case *JSONObject:
-		return v.Get(key)
+		found, _ := v.Get(key)
+		return found
 	case []any:
 		if i, ok := arrayIndex(key); ok && int(i) < len(v) {
-			return v[i], true
+			return v[i]
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // toReplacePaths keeps each path: the attribute, then the keys and indexes into it, that forces the replacement.
@@ -240,14 +241,14 @@ func toReplacePaths(paths any) []any {
 
 // withoutSensitiveSteps ends a path at a value the engine marked sensitive: a step below it is a key or an index
 // inside that value.
-func withoutSensitiveSteps(path []any, marks []any) []any {
+func withoutSensitiveSteps(path, marks []any) []any {
 	cursors := slices.Clone(marks)
 	kept := []any{}
 	for _, step := range path {
 		kept = append(kept, step)
 		hit := false
 		for i, mark := range cursors {
-			next, _ := jsIndex(mark, step)
+			next := jsIndex(mark, step)
 			cursors[i] = next
 			if next == true {
 				hit = true
@@ -317,7 +318,10 @@ func (d *PlanDocument) Review(secrets []string) *PlanReview {
 				marks := []any{change.values["before_sensitive"], change.values["after_sensitive"]}
 				trimmed := make([]any, len(paths))
 				for i, p := range paths {
-					trimmed[i] = withoutSensitiveSteps(p.([]any), marks)
+					trimmed[i] = p
+					if path, ok := p.([]any); ok {
+						trimmed[i] = withoutSensitiveSteps(path, marks)
+					}
 				}
 				// Map keys can hold a secret the same way values do.
 				out.Set("replace_paths", mask(trimmed))

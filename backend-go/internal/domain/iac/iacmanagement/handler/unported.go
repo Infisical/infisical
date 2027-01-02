@@ -9,7 +9,7 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-// The routes below are declared so the API surface and its operation IDs match the TS backend, but their behaviour is
+// The routes below are declared so the API surface and its operation IDs match the TS backend, but their behavior is
 // not ported yet: each answers 501.
 
 type (

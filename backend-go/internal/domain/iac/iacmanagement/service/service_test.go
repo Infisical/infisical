@@ -64,7 +64,9 @@ func (p projectPermission) OrgID() string { return orgID.String() }
 
 type nopReporter struct{ reported []string }
 
-func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) { r.reported = append(r.reported, run.ID()) }
+func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) {
+	r.reported = append(r.reported, run.ID())
+}
 
 type env struct {
 	fake *iactest.Fake

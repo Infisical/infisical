@@ -53,8 +53,8 @@ func decodeHclQuoted(inner string) (string, bool) {
 				if !isHexDigits(hex) {
 					return "", false
 				}
-				codePoint, _ := strconv.ParseUint(hex, 16, 32)
-				if codePoint > 0x10ffff {
+				codePoint, err := strconv.ParseUint(hex, 16, 32)
+				if err != nil || codePoint > 0x10ffff {
 					return "", false
 				}
 				decoded.WriteRune(rune(codePoint))
@@ -240,9 +240,10 @@ func AssertEngineDocumentDensity(raw []byte, documentName string) error {
 		b := raw[index]
 		switch {
 		case inString:
-			if b == '\\' {
+			switch b {
+			case '\\':
 				index++
-			} else if b == '"' {
+			case '"':
 				inString = false
 			}
 		case b == '"':

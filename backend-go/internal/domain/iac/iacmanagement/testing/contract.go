@@ -78,7 +78,7 @@ func isConflict(err error) bool {
 	return errors.As(err, &e) && e.Status == 409
 }
 
-// RunStoreContract is the behaviour every implementation of store.Stores must have.
+// RunStoreContract is the behavior every implementation of store.Stores must have.
 func RunStoreContract(t *testing.T, s store.Stores, fx Fixtures) {
 	t.Helper()
 
@@ -367,7 +367,7 @@ func RunStoreContract(t *testing.T, s store.Stores, fx Fixtures) {
 		for i := range 3 {
 			last = models.NewStateVersion(models.NewStateVersionInput{ProjectID: projectID, StackID: stack.ID(),
 				PreviousVersion: i, Checksum: "sum", Lineage: "lineage", ResourceCount: i, SizeBytes: 10, Now: now()})
-			noErr(t, s.StateVersions.Insert(ctx, last, []byte("state"), []byte("summary")))
+			noErr(t, s.StateVersions.Insert(ctx, &last, []byte("state"), []byte("summary")))
 		}
 		if v := must(s.StateVersions.FindLatestVersionNumber(ctx, stack.ID())); v != 3 {
 			t.Fatalf("latest = %d", v)

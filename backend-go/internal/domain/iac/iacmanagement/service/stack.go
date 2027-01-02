@@ -70,7 +70,7 @@ func (s *Service) FindStackForProject(ctx context.Context, ref store.StackRef) (
 	return s.deps.Stores.Stacks.FindByID(ctx, ref)
 }
 
-func (s *Service) CreateStack(ctx context.Context, actor *auth.Identity, projectID string, name string, attrs StackAttributes) (*models.Stack, error) {
+func (s *Service) CreateStack(ctx context.Context, actor *auth.Identity, projectID, name string, attrs StackAttributes) (*models.Stack, error) {
 	if err := s.assertCanEditSettings(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) UpdateStack(ctx context.Context, actor *auth.Identity, ref sto
 	}
 	var updated *models.Stack
 	err := s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
-		stack, err := lockStack(ctx, st, ref)
+		stack, err := lockStack(ctx, &st, ref)
 		if err != nil {
 			return err
 		}
@@ -157,7 +157,7 @@ func (s *Service) DeleteStack(ctx context.Context, actor *auth.Identity, ref sto
 	}
 	var deleted *DeletedStack
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
-		stack, err := lockStack(ctx, st, ref)
+		stack, err := lockStack(ctx, &st, ref)
 		if err != nil {
 			return err
 		}
@@ -258,7 +258,7 @@ func (s *Service) changeUserLock(ctx context.Context, actor *auth.Identity, ref 
 	}
 	var changed *models.Stack
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
-		stack, err := lockStack(ctx, st, ref)
+		stack, err := lockStack(ctx, &st, ref)
 		if err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func (s *Service) ForceUnlockStack(ctx context.Context, actor *auth.Identity, re
 		return nil, nil, err
 	}
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st store.Stores, _ *pgtx.Tx) error {
-		locked, err := lockStack(ctx, st, ref)
+		locked, err := lockStack(ctx, &st, ref)
 		if err != nil {
 			return err
 		}
@@ -303,7 +303,7 @@ func (s *Service) ForceUnlockStack(ctx context.Context, actor *auth.Identity, re
 		}
 		run.Fail("The stack was force-unlocked while this run held the lock", now)
 		endedRun = run
-		return endRun(ctx, st, locked, run, now, false)
+		return endRun(ctx, &st, locked, run, now, false)
 	})
 	if err != nil {
 		return nil, nil, err

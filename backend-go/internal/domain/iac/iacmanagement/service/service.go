@@ -88,7 +88,7 @@ func userIDOf(actor *auth.Identity) string {
 
 // lockStack takes the stack's lock, then reads the stack. Reading first would let another transaction change the
 // lock holder between the read and the write.
-func lockStack(ctx context.Context, st store.Stores, ref store.StackRef) (*models.Stack, error) {
+func lockStack(ctx context.Context, st *store.Stores, ref store.StackRef) (*models.Stack, error) {
 	if err := st.Locks.Lock(ctx, store.StackLockKey(ref.StackID)); err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func lockStack(ctx context.Context, st store.Stores, ref store.StackRef) (*model
 }
 
 // lockOrCreateProjectSettings stores a project's settings on their first write, so that reading them never writes.
-func lockOrCreateProjectSettings(ctx context.Context, st store.Stores, projectID, orgID string) (*models.ProjectSettings, error) {
+func lockOrCreateProjectSettings(ctx context.Context, st *store.Stores, projectID, orgID string) (*models.ProjectSettings, error) {
 	if err := st.Locks.Lock(ctx, store.ProjectLockKey(projectID)); err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func lockOrCreateProjectSettings(ctx context.Context, st store.Stores, projectID
 
 // endRun is every way a run ends, so the stack's lock is given back exactly when the run stops being able to write
 // state: its unfinished jobs end first, which is what makes their tokens stop working.
-func endRun(ctx context.Context, st store.Stores, stack *models.Stack, run *models.Run, now time.Time, cancel bool) error {
+func endRun(ctx context.Context, st *store.Stores, stack *models.Stack, run *models.Run, now time.Time, cancel bool) error {
 	jobs, err := st.RunJobs.ListByRunID(ctx, run.ID())
 	if err != nil {
 		return err

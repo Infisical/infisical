@@ -96,7 +96,7 @@ func TestPlanReview_OutputChanges(t *testing.T) {
 	}
 }
 
-func resourceChangesJSON(n int, actions string, extra string) string {
+func resourceChangesJSON(n int, actions, extra string) string {
 	parts := make([]string, n)
 	for i := range parts {
 		parts[i] = `{"address":"null_resource.r` + itoa(i) + `","mode":"managed"` + extra +

@@ -174,7 +174,7 @@ type StateVersionStore interface {
 	List(ctx context.Context, ref StackRef, limit, offset int) (versions []models.StateVersionRecord, totalCount int, err error)
 	FindEncryptedState(ctx context.Context, id string) ([]byte, error)
 	FindEncryptedSummary(ctx context.Context, id string) ([]byte, error)
-	Insert(ctx context.Context, version models.StateVersionRecord, encryptedState, encryptedSummary []byte) error
+	Insert(ctx context.Context, version *models.StateVersionRecord, encryptedState, encryptedSummary []byte) error
 }
 
 type VcsConnectionStore interface {

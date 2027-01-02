@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -200,7 +201,7 @@ func (s runPG) FindPlan(ctx context.Context, runID string) (*RunPlan, error) {
 	var plan RunPlan
 	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "encryptedPlanFile", "encryptedPlanReview" FROM iac_runs
 		WHERE id::text = @id`, pgx.NamedArgs{"id": runID}).Scan(&plan.EncryptedPlanFile, &plan.EncryptedPlanReview)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // see Store
 	}
 	if err != nil {
@@ -216,7 +217,7 @@ func (s runPG) FindPlanReview(ctx context.Context, runID string) ([]byte, error)
 	var review []byte
 	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "encryptedPlanReview" FROM iac_runs WHERE id::text = @id`,
 		pgx.NamedArgs{"id": runID}).Scan(&review)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -456,7 +457,7 @@ func (s stateVersionPG) findBlob(ctx context.Context, column, id, op string) ([]
 	var blob []byte
 	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "`+column+`" FROM iac_state_versions WHERE id::text = @id`,
 		pgx.NamedArgs{"id": id}).Scan(&blob)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -473,7 +474,7 @@ func (s stateVersionPG) FindEncryptedSummary(ctx context.Context, id string) ([]
 	return s.findBlob(ctx, "encryptedSummary", id, "iac.StateVersion.FindEncryptedSummary")
 }
 
-func (s stateVersionPG) Insert(ctx context.Context, v models.StateVersionRecord, encryptedState, encryptedSummary []byte) error {
+func (s stateVersionPG) Insert(ctx context.Context, v *models.StateVersionRecord, encryptedState, encryptedSummary []byte) error {
 	return exec(ctx, s.conn, "iac.StateVersion.Insert", `INSERT INTO iac_state_versions (id, "projectId", "stackId",
 		version, "runId", "createdByUserId", "encryptedState", "encryptedSummary", checksum, lineage, "resourceCount",
 		"sizeBytes", "createdAt") VALUES (@id, @projectId, @stackId, @version, @runId, @createdByUserId, @state, @summary,
