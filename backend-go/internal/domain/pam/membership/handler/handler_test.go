@@ -229,7 +229,13 @@ func TestAddProductUsers_RejectsInvalidBodiesWithoutChanges(t *testing.T) {
 		assert.Equal(t, "ValidationFailure", body["error"])
 		assert.Contains(t, mustJSON(t, body["message"]), tc.message)
 	}
-	_, body := s.do(http.MethodGet, "/api/v1/pam/memberships/users", "")
+	// The "at least one" refine is object-level, so Zod skips it while a field is invalid.
+	code, body := s.do(http.MethodPost, "/api/v1/pam/memberships/users", `{"userIds":[],"role":"owner"}`)
+	require.Equal(t, http.StatusUnprocessableEntity, code, body)
+	assert.Len(t, body["message"], 1)
+	assert.Contains(t, mustJSON(t, body["message"]), "Invalid enum value. Expected 'admin' | 'member', received 'owner'")
+
+	_, body = s.do(http.MethodGet, "/api/v1/pam/memberships/users", "")
 	assert.Equal(t, []any{}, body["members"])
 }
 

@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/platform/keystore"
+
 	"github.com/infisical/api/internal/domain/pam/project/models"
 	"github.com/infisical/api/internal/domain/pam/project/service"
 	pamprojecttest "github.com/infisical/api/internal/domain/pam/project/testing"
@@ -111,6 +113,30 @@ func TestResolve_FailedBootstrapLeavesNothing(t *testing.T) {
 	}
 	if id, _ := e.svc.FindDefaultProjectID(t.Context(), orgID); id != "" || len(e.cache.items) != 0 || len(e.meter.orgs) != 0 {
 		t.Fatalf("state changed: project %q cache %v meter %v", id, e.cache.items, e.meter.orgs)
+	}
+}
+
+func TestResolve_SharesTheTSCacheEncoding(t *testing.T) {
+	e := newEnv()
+	orgID := uuid.New()
+	key := keystore.PrefixPamDefaultProject(orgID.String())
+
+	id, err := e.svc.Resolve(t.Context(), orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.cache.items[key]; got != `"`+id+`"` {
+		t.Fatalf("cached %q, want the JSON string of %q", got, id)
+	}
+
+	e.cache.items[key] = `"cached-by-ts"`
+	if got, _ := e.svc.Resolve(t.Context(), orgID); got != "cached-by-ts" {
+		t.Fatalf("Resolve() = %q, want the cached TS value", got)
+	}
+
+	e.cache.items[key] = "not json"
+	if got, _ := e.svc.Resolve(t.Context(), orgID); got != id {
+		t.Fatalf("Resolve() = %q, want %q from the store after an unreadable cache entry", got, id)
 	}
 }
 

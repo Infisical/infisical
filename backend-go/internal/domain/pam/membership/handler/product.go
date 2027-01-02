@@ -82,7 +82,8 @@ func validateAddUsers(_ context.Context, req *addUsersReq) error {
 	if err := validateProductRole(req.Body.Role); err != nil {
 		issues = append(issues, errutil.InvalidEnum(productRoleNames(), req.Body.Role, "role"))
 	}
-	if len(req.Body.UserIDs)+len(req.Body.Emails) == 0 {
+	// Zod runs the object-level refine only once every field parsed.
+	if len(issues) == 0 && len(req.Body.UserIDs)+len(req.Body.Emails) == 0 {
 		issues = append(issues, errutil.Custom("Provide at least one userId or email."))
 	}
 	if len(issues) > 0 {

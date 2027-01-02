@@ -5,6 +5,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -68,17 +70,26 @@ func (s *Service) FindDefaultProjectID(ctx context.Context, orgID uuid.UUID) (st
 	return id, err
 }
 
-// Resolve returns the org's PAM project, creating it on first use. The ID is cached per org.
+// Resolve returns the org's PAM project, creating it on first use. The ID is cached per org as a JSON string,
+// the encoding the TS withCache helper reads and writes under the same key.
 func (s *Service) Resolve(ctx context.Context, orgID uuid.UUID) (string, error) {
 	key := keystore.PrefixPamDefaultProject(orgID.String())
-	if cached, ok, err := s.deps.Cache.LookupItem(ctx, key); err == nil && ok {
-		return cached, nil
+	if raw, ok, err := s.deps.Cache.LookupItem(ctx, key); err == nil && ok {
+		var cached string
+		if err := json.Unmarshal([]byte(raw), &cached); err == nil && cached != "" {
+			return cached, nil
+		}
+		s.deps.Logger.WarnContext(ctx, "Ignoring an unreadable cached PAM project", slog.String("key", key))
 	}
 	id, err := s.resolve(ctx, orgID)
 	if err != nil {
 		return "", err
 	}
-	if err := s.deps.Cache.SetItemWithExpiry(ctx, key, keystore.TTLPamDefaultProject, id); err != nil {
+	encoded, err := json.Marshal(id)
+	if err != nil {
+		return "", fmt.Errorf("pamproject.Resolve: encode project id: %w", err)
+	}
+	if err := s.deps.Cache.SetItemWithExpiry(ctx, key, keystore.TTLPamDefaultProject, string(encoded)); err != nil {
 		s.deps.Logger.WarnContext(ctx, "Failed to cache the PAM project", slog.Any("error", err))
 	}
 	return id, nil
