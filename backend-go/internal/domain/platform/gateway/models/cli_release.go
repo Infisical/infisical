@@ -126,3 +126,30 @@ func OldestAndNewestRelease(versions []string) (oldest, newest *string) {
 	}
 	return oldest, newest
 }
+
+const (
+	cliUserAgentName      = "cli"
+	cliDevelopmentVersion = "devel"
+)
+
+var reportedCLIVersion = regexp.MustCompile(`^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-devel|-SNAPSHOT-[0-9a-f]{7,40})?$`)
+
+// CLIVersionReport is what a gateway's user agent says about the CLI it runs. It is written on every
+// connect, register and heartbeat, nulls included, so a downgrade or a non-CLI caller clears a stale version.
+type CLIVersionReport struct {
+	Version    *string
+	ReportedAt *time.Time
+}
+
+// ReportCLIVersion reads the user agent "cli/<version>". A CLI that sends no version is still a CLI,
+// so ReportedAt is set without a version.
+func ReportCLIVersion(userAgent string, now time.Time) CLIVersionReport {
+	if userAgent == cliUserAgentName {
+		return CLIVersionReport{ReportedAt: &now}
+	}
+	segment, isCLI := strings.CutPrefix(userAgent, cliUserAgentName+"/")
+	if !isCLI || segment == "" || (segment != cliDevelopmentVersion && !reportedCLIVersion.MatchString(segment)) {
+		return CLIVersionReport{}
+	}
+	return CLIVersionReport{Version: &segment, ReportedAt: &now}
+}

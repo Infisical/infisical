@@ -162,7 +162,7 @@ func TestGatewayV3Routes_Contract(t *testing.T) {
 		{http.MethodPost, "/" + id + "/token-auth/generate-enrollment-token", "/{gatewayId}/token-auth/generate-enrollment-token", "mintGatewayEnrollmentToken", "", route.WriteLimit, manage, 200, true},
 		{http.MethodPost, "/login", "/login", "loginGateway", `{"method":"token","token":"t"}`, ratelimit.ResourceLoginLimit, nil, 200, false},
 		{http.MethodPost, "/token-auth/enroll", "/token-auth/enroll", "enrollGatewayWithToken", `{"token":"t"}`, ratelimit.ResourceLoginLimit, nil, 200, false},
-		{http.MethodPost, "/connect", "/connect", "connectGateway", `{}`, route.WriteLimit, []auth.AuthMode{auth.AuthModeGatewayAccessToken}, 501, false},
+		{http.MethodPost, "/connect", "/connect", "connectGateway", `{"relayName":" "}`, route.WriteLimit, []auth.AuthMode{auth.AuthModeGatewayAccessToken}, 422, false},
 		{http.MethodPost, "/" + id + "/revoke", "/{gatewayId}/revoke", "revokeGatewayAccess", "", route.WriteLimit, manage, 200, false},
 	}
 	document, err := json.Marshal(h.spec.Document())

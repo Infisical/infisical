@@ -9,6 +9,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/gateway/models"
 	"github.com/infisical/api/internal/domain/platform/gateway/pki"
 	"github.com/infisical/api/internal/domain/platform/gateway/store"
+	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -210,4 +211,16 @@ func allowedPorts(targetPort int, additional []int) []int {
 		allowed = append(allowed, port)
 	}
 	return allowed
+}
+
+// Target is the tunnel these details open.
+func (d *ConnectionDetails) Target() tunnel.Target {
+	target := tunnel.Target{GatewayID: d.GatewayID, DirectAddress: d.DirectAddress, RelayHost: d.RelayHost, Gateway: d.Gateway}
+	if d.Relay != nil {
+		target.Relay = &tunnel.RelayCredentials{
+			ClientCertificate: d.Relay.ClientCertificate, ClientPrivateKey: d.Relay.ClientPrivateKey,
+			ServerCertificateChain: d.Relay.ServerCertificateChain,
+		}
+	}
+	return target
 }

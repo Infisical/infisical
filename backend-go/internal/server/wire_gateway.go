@@ -3,14 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"time"
+	"net"
 
 	"github.com/google/uuid"
 	gatewayhandler "github.com/infisical/api/internal/domain/platform/gateway/handler"
 	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaystore "github.com/infisical/api/internal/domain/platform/gateway/store"
+	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/domain/platform/resourceauth/clients/awssts"
@@ -20,9 +20,10 @@ import (
 	updatecheckservice "github.com/infisical/api/internal/domain/platform/updatecheck/service"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/config"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/reqctx"
-	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/gocasl"
@@ -31,6 +32,13 @@ import (
 // gatewayReadServiceName is what other domains resolve to read gateways, pools and relays:
 // Resolve[*gatewayservice.ReadService](w, gatewayReadServiceName).
 const gatewayReadServiceName = "platform/gateway/read"
+
+// GatewayConnectionServiceName resolves to *gatewayservice.ConnectionService: the tunnel credentials
+// a consumer needs to reach a private resource through a gateway.
+const GatewayConnectionServiceName = "platform/gateway/connection"
+
+// GatewayTunnelClientName resolves to *tunnel.Client, which opens those tunnels.
+const GatewayTunnelClientName = "platform/gateway/tunnel"
 
 func init() {
 	var pools *gatewayhandler.PoolHandler
@@ -56,6 +64,33 @@ func init() {
 			})
 			pools = gatewayhandler.NewPoolHandler(poolService, w.Services.Platform.AuditLog)
 
+			cfg := w.Infra.Config
+			relayHosts := gatewayRelayHosts{policy: HostEgressPolicy(cfg, false), isCloud: cfg.IsCloud, resolver: net.DefaultResolver}
+			directHosts := gatewayRelayHosts{policy: gatewayDirectPolicy(cfg), isCloud: cfg.IsCloud, resolver: net.DefaultResolver}
+			relayCAs := newGatewayRelayCAs(ctx, w, relayHosts)
+			orgCAs := gatewayservice.NewOrgGatewayCAService(ctx, w.Logger, &gatewayservice.OrgGatewayCADeps{
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.OrgGatewayCAStores {
+					return gatewayservice.OrgGatewayCAStores{OrgGatewayCAs: gatewaystore.NewPostgresOrgGatewayCAs(c), Locks: gatewaystore.NewPostgresLocks(c)}
+				}),
+				OrgGatewayCAs: gatewaystore.NewPostgresOrgGatewayCAs(conn),
+				OrgCiphers:    gatewayOrgCiphers{w},
+			})
+			connections := gatewayservice.NewConnectionService(ctx, w.Logger, &gatewayservice.ConnectionDeps{
+				Gateways: gatewaystore.NewPostgresGateways(conn),
+				CAs:      orgCAs,
+				Relays:   relayCAs,
+			})
+			loadCache := tunnel.NewLoadCache(w.Logger, w.Infra.KeyStore)
+			tunnels := tunnel.NewClient(w.Logger, &tunnel.Deps{
+				Direct:          gatewayDirectPolicy(cfg),
+				Relay:           HostEgressPolicy(cfg, false),
+				Load:            loadCache,
+				DevelopmentMode: cfg.IsDevelopmentMode,
+				IsCloud:         cfg.IsCloud,
+			})
+			Provide(w, GatewayConnectionServiceName, connections)
+			Provide(w, GatewayTunnelClientName, tunnels)
+
 			gatewayService := gatewayservice.NewGatewayService(ctx, w.Logger, &gatewayservice.GatewayDeps{
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.GatewayStores {
 					return gatewayservice.GatewayStores{Gateways: gatewaystore.NewPostgresGateways(c), Locks: gatewaystore.NewPostgresLocks(c)}
@@ -69,7 +104,15 @@ func init() {
 				Permission:  gatewayPermission{w.Services.Platform.Permission},
 				Reviewers:   gatewayReviewers{w},
 				AuthMethods: gatewayAuthMethods{w},
-				Load:        gatewayReportedLoad{w.Infra.KeyStore},
+				Load:        loadCache,
+				Relays:      gatewaystore.NewPostgresRelays(conn),
+				OrgCAs:      orgCAs,
+				RelayCreds:  relayCAs,
+				Hosts:       directHosts,
+				Connections: connections,
+				Probe:       tunnels,
+				OrgCiphers:  gatewayOrgCiphers{w},
+				IsCloud:     cfg.IsCloud,
 			})
 			gatewaysV2 = gatewayhandler.NewGatewayV2Handler(gatewayService, gatewayCLIReleases{w}, w.Services.Platform.AuditLog)
 
@@ -88,7 +131,7 @@ func init() {
 			})
 			gatewaysV3 = gatewayhandler.NewGatewayV3Handler(gatewayService, loginService, gatewayCLIReleases{w},
 				w.Services.Platform.AuditLog, gatewayLoginAudit{w})
-			relays = newGatewayRelayHandler(ctx, w, loginService)
+			relays = newGatewayRelayHandler(ctx, w, loginService, relayHosts, relayCAs, tunnels)
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -283,15 +326,13 @@ func (a gatewayLoginAudit) RecordGatewayLogin(ctx context.Context, orgID, gatewa
 	}
 }
 
-// gatewayReportedLoadTTL bounds how long pool selection trusts a report (gateway-load-cache.ts).
-const gatewayReportedLoadTTL = 60 * time.Second
-
-type gatewayReportedLoad struct{ keys keystore.KeyStore }
-
-// Record writes "<channels>:<unix ms>", the value pods of the TS backend read and write.
-func (l gatewayReportedLoad) Record(ctx context.Context, gatewayID string, activeChannels int) error {
-	value := fmt.Sprintf("%d:%d", activeChannels, time.Now().UnixMilli())
-	return l.keys.SetItemWithExpiry(ctx, keystore.PrefixGatewayReportedLoad(gatewayID), gatewayReportedLoadTTL, value)
+// gatewayDirectPolicy dials a gateway's direct address: a gateway sits on a private network, so only
+// Infisical's own infrastructure is refused (assertHostNotInfisicalInfrastructure).
+func gatewayDirectPolicy(cfg *config.Config) egress.Policy {
+	if cfg.IsDevelopmentMode || cfg.IsTestMode {
+		return egress.Policy{AllowInternal: true}
+	}
+	return egress.Policy{AllowInternal: true, Reserved: egress.NewReservedHosts(infisicalServiceHosts(cfg), net.DefaultResolver)}
 }
 
 type gatewayCLIReleases struct{ w *Wiring }

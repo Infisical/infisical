@@ -53,7 +53,7 @@ func (tokenAuthMethod) Find(context.Context, *models.Gateway, pgtx.ReadFrom) (*s
 
 type recordedLoad map[string]int
 
-func (l recordedLoad) Record(_ context.Context, gatewayID string, activeChannels int) error {
+func (l recordedLoad) RecordReportedLoad(_ context.Context, gatewayID string, activeChannels int) error {
 	l[gatewayID] = activeChannels
 	return nil
 }
@@ -96,6 +96,8 @@ var gatewayKeys = []string{
 func TestGatewayV2Routes_Contract(t *testing.T) {
 	h := buildGateways(t)
 	id := h.seedGateway(t, "gw-1")
+	// Refused before the agent routes reach the CA, probe and KMS dependencies the service tests cover.
+	h.denied[service.ActionCreateGateways] = true
 	agent := []auth.AuthMode{auth.AuthModeIdentityAccessToken, auth.AuthModeGatewayAccessToken}
 	read := []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth}
 
@@ -105,12 +107,12 @@ func TestGatewayV2Routes_Contract(t *testing.T) {
 		modes                                    []auth.AuthMode
 		status                                   int
 	}{
-		{http.MethodPost, "/", "/", "registerGateway", `{"name":"gw","relayName":"r"}`, route.WriteLimit, agent, 501},
-		{http.MethodPost, "/metrics", "/metrics", "gatewayMetricsReport", `{"activeChannels":1}`, ratelimit.GatewayMetricsReportLimit, agent, 404},
-		{http.MethodPost, "/heartbeat", "/heartbeat", "gatewayHeartbeat", "", route.WriteLimit, agent, 501},
+		{http.MethodPost, "/", "/", "registerGateway", `{"name":"gw"}`, route.WriteLimit, agent, 422},
+		{http.MethodPost, "/metrics", "/metrics", "gatewayMetricsReport", `{"activeChannels":1}`, ratelimit.GatewayMetricsReportLimit, agent, 403},
+		{http.MethodPost, "/heartbeat", "/heartbeat", "gatewayHeartbeat", "", route.WriteLimit, agent, 403},
 		{http.MethodGet, "/", "/", "listGateways", "", route.ReadLimit, read, 200},
-		{http.MethodGet, "/pam-session-key", "/pam-session-key", "getGatewayPamSessionKey", "", route.ReadLimit, agent, 501},
-		{http.MethodPost, "/" + id + "/heartbeat", "/{id}/heartbeat", "triggerGatewayHeartbeat", "", route.WriteLimit, []auth.AuthMode{auth.AuthModeJWT}, 501},
+		{http.MethodGet, "/pam-session-key", "/pam-session-key", "getGatewayPamSessionKey", "", route.ReadLimit, agent, 403},
+		{http.MethodPost, "/" + id + "/heartbeat", "/{id}/heartbeat", "triggerGatewayHeartbeat", "", route.WriteLimit, []auth.AuthMode{auth.AuthModeJWT}, 400},
 		{http.MethodGet, "/" + id + "/resources", "/{id}/resources", "getGatewayConnectedResources", "", route.ReadLimit, read, 200},
 		{http.MethodDelete, "/" + id, "/{id}", "deleteGateway", "", route.WriteLimit, []auth.AuthMode{auth.AuthModeIdentityAccessToken, auth.AuthModeJWT}, 200},
 	}
@@ -123,9 +125,6 @@ func TestGatewayV2Routes_Contract(t *testing.T) {
 			status, body, _ := h.do(t, tc.method, "/api/v2/gateways"+tc.path, tc.body)
 			if status != tc.status {
 				t.Fatalf("status = %d, want %d (%v)", status, tc.status, body)
-			}
-			if tc.status == 501 && body["error"] != "NotImplemented" {
-				t.Fatalf("body = %v", body)
 			}
 			pattern := "/api/v2/gateways" + tc.pattern
 			if tc.pattern == "/" {

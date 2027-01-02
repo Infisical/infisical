@@ -52,7 +52,7 @@ func (a fakeAuthMethods) Find(context.Context, *models.Gateway, pgtx.ReadFrom) (
 
 type fakeLoad struct{ reported map[string]int }
 
-func (l *fakeLoad) Record(_ context.Context, gatewayID string, activeChannels int) error {
+func (l *fakeLoad) RecordReportedLoad(_ context.Context, gatewayID string, activeChannels int) error {
 	l.reported[gatewayID] = activeChannels
 	return nil
 }

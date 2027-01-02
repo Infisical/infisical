@@ -48,7 +48,7 @@ type GatewayStores struct {
 
 // ReportedLoad keeps the channel count a gateway last reported, which pool selection reads.
 type ReportedLoad interface {
-	Record(ctx context.Context, gatewayID string, activeChannels int) error
+	RecordReportedLoad(ctx context.Context, gatewayID string, activeChannels int) error
 }
 
 type GatewayDeps struct {
@@ -61,6 +61,14 @@ type GatewayDeps struct {
 	Reviewers   KubernetesReviewers
 	AuthMethods GatewayAuthMethods
 	Load        ReportedLoad
+	Relays      store.Relays
+	OrgCAs      GatewayCAs
+	RelayCreds  GatewayRelayCredentials
+	Hosts       DirectAddressHosts
+	Connections PlatformConnections
+	Probe       GatewayProbe
+	OrgCiphers  OrgCiphers
+	IsCloud     bool
 }
 
 // GatewayService manages an org's gateways. Spec: ee/services/gateways/service.ts.
@@ -307,7 +315,7 @@ func (s *GatewayService) ReportMetrics(ctx context.Context, actor *auth.Identity
 	if gateway == nil || !gateway.InOrg(actor.OrgID.String()) {
 		return nil, errutil.NotFound("Gateway with ID '%s' not found", actor.ActorID)
 	}
-	if err := s.deps.Load.Record(ctx, gateway.ID(), activeChannels); err != nil {
+	if err := s.deps.Load.RecordReportedLoad(ctx, gateway.ID(), activeChannels); err != nil {
 		return nil, err
 	}
 	return &ReportedMetrics{GatewayID: gateway.ID(), ActiveChannels: activeChannels}, nil

@@ -11,6 +11,7 @@ import (
 	gatewaymodels "github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	gatewaystore "github.com/infisical/api/internal/domain/platform/gateway/store"
+	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
 	resourceauthservice "github.com/infisical/api/internal/domain/platform/resourceauth/service"
@@ -22,11 +23,9 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservice.LoginService) *gatewayhandler.RelayHandler {
+func newGatewayRelayCAs(ctx context.Context, w *Wiring, hosts gatewayRelayHosts) *gatewayservice.RelayCAService {
 	conn := pgtx.PoolConn(w.Infra.DB)
-	cfg := w.Infra.Config
-	hosts := gatewayRelayHosts{policy: HostEgressPolicy(cfg, false), isCloud: cfg.IsCloud, resolver: net.DefaultResolver}
-	relayCAs := gatewayservice.NewRelayCAService(ctx, w.Logger, &gatewayservice.RelayCADeps{
+	return gatewayservice.NewRelayCAService(ctx, w.Logger, &gatewayservice.RelayCADeps{
 		Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.RelayCAStores {
 			return gatewayservice.RelayCAStores{
 				InstanceRelayCAs: gatewaystore.NewPostgresInstanceRelayCAs(c),
@@ -41,6 +40,11 @@ func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservic
 		OrgCiphers:       gatewayOrgCiphers{w},
 		Hosts:            hosts,
 	})
+}
+
+func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservice.LoginService, hosts gatewayRelayHosts, relayCAs *gatewayservice.RelayCAService, tunnels *tunnel.Client) *gatewayhandler.RelayHandler {
+	conn := pgtx.PoolConn(w.Infra.DB)
+	cfg := w.Infra.Config
 	relayService := gatewayservice.NewRelayService(ctx, w.Logger, &gatewayservice.RelayDeps{
 		Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.RelayStores {
 			return gatewayservice.RelayStores{Relays: gatewaystore.NewPostgresRelays(c)}
@@ -51,7 +55,7 @@ func newGatewayRelayHandler(ctx context.Context, w *Wiring, login *gatewayservic
 		License:     gatewayLicense{w},
 		Hosts:       hosts,
 		Credentials: relayCAs,
-		Probe:       gatewayRelayProbe{},
+		Probe:       gatewayRelayProbe{tunnels},
 		AuthMethods: gatewayRelayAuthMethods{w},
 		AuthBinder: func(tx *pgtx.Tx) gatewayservice.RelayAuthBinder {
 			return gatewayResourceAuth{w}.service().Within(tx)
@@ -66,6 +70,11 @@ type gatewayRelayHosts struct {
 	policy   egress.Policy
 	isCloud  bool
 	resolver *net.Resolver
+}
+
+// AssertDirectAddressDialable is assertHostNotInfisicalInfrastructure for a direct gateway address.
+func (h gatewayRelayHosts) AssertDirectAddressDialable(ctx context.Context, host string) error {
+	return h.AssertRelayHostValid(ctx, host)
 }
 
 func (h gatewayRelayHosts) AssertRelayHostValid(ctx context.Context, host string) error {
@@ -106,11 +115,14 @@ func (c gatewayOrgCiphers) OrganizationCipher(ctx context.Context, orgID string)
 	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).OrganizationCipher(ctx, id)
 }
 
-// gatewayRelayProbe refuses until the relay tunnel client is ported.
-type gatewayRelayProbe struct{}
+// gatewayRelayProbe opens an mTLS connection to the relay, as the relay heartbeat does.
+type gatewayRelayProbe struct{ tunnels *tunnel.Client }
 
-func (gatewayRelayProbe) Probe(context.Context, *gatewayservice.RelayClientCredentials, time.Duration) error {
-	return errutil.NotImplemented("Probing a relay is not available on this server yet")
+func (p gatewayRelayProbe) Probe(ctx context.Context, credentials *gatewayservice.RelayClientCredentials, timeout time.Duration) error {
+	return p.tunnels.ProbeRelay(ctx, credentials.RelayHost, tunnel.RelayCredentials{
+		ClientCertificate: credentials.ClientCertificate, ClientPrivateKey: credentials.ClientPrivateKey,
+		ServerCertificateChain: credentials.ServerCertificateChain,
+	}, timeout)
 }
 
 type gatewayRelayAuthMethods struct{ w *Wiring }

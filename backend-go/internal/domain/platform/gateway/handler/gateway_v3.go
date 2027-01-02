@@ -320,7 +320,7 @@ func (h *GatewayV3Handler) Register(r *route.Router) {
 		RateLimit:   ratelimit.ResourceLoginLimit,
 		Handler:     h.enroll,
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[connectGatewayReq, agentConnectRes]{
 		Method:      http.MethodPost,
 		Path:        "/connect",
 		OperationID: "connectGateway",
@@ -328,9 +328,8 @@ func (h *GatewayV3Handler) Register(r *route.Router) {
 		Tags:        []string{"Gateways"},
 		RateLimit:   route.WriteLimit,
 		Auth:        route.Auth(auth.AuthModeGatewayAccessToken),
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("Connecting a gateway is not available on this server yet")
-		},
+		Validate:    validateConnectGateway,
+		Handler:     h.connect,
 	})
 }
 

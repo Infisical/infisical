@@ -10,7 +10,6 @@ import (
 	"github.com/infisical/api/internal/domain/platform/gateway/service"
 	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
-	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
@@ -144,30 +143,6 @@ func toGatewayConnectedResourcesRes(in *models.ConnectedResources) *gatewayConne
 	return res
 }
 
-type registerGatewayReq struct {
-	Body struct {
-		RelayName     *string `json:"relayName"`
-		DirectAddress *string `json:"directAddress"`
-		Name          string  `json:"name"`
-	}
-}
-
-type registerGatewayRes struct {
-	GatewayID     string  `json:"gatewayId"`
-	DirectAddress *string `json:"directAddress,omitempty"`
-	RelayHost     *string `json:"relayHost,omitempty"`
-	PKI           struct {
-		ServerCertificate      string `json:"serverCertificate"`
-		ServerPrivateKey       string `json:"serverPrivateKey"`
-		ClientCertificateChain string `json:"clientCertificateChain"`
-	} `json:"pki"`
-	SSH *struct {
-		ClientCertificate string `json:"clientCertificate"`
-		ClientPrivateKey  string `json:"clientPrivateKey"`
-		ServerCAPublicKey string `json:"serverCAPublicKey"`
-	} `json:"ssh,omitempty"`
-}
-
 type reportMetricsReq struct {
 	Body struct {
 		ActiveChannels *int `json:"activeChannels" validate:"required,min=0,max=1000000"`
@@ -177,10 +152,6 @@ type reportMetricsReq struct {
 type reportMetricsRes struct {
 	GatewayID      string `json:"gatewayId"`
 	ActiveChannels int    `json:"activeChannels"`
-}
-
-type heartbeatReq struct {
-	Body json.RawMessage
 }
 
 type messageRes struct {
@@ -201,16 +172,15 @@ var (
 )
 
 func (h *GatewayV2Handler) Register(r *route.Router) {
-	route.Register(r, route.Route[registerGatewayReq, registerGatewayRes]{
+	route.Register(r, route.Route[registerGatewayReq, agentConnectRes]{
 		Method:      http.MethodPost,
 		Path:        "/",
 		OperationID: "registerGateway",
 		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        gatewayAgentAuth,
-		Handler: func(context.Context, *registerGatewayReq) (*registerGatewayRes, error) {
-			return nil, errutil.NotImplemented("Gateway registration is not available on this server yet")
-		},
+		Validate:    validateRegisterGateway,
+		Handler:     h.register,
 	})
 	route.Register(r, route.Route[reportMetricsReq, reportMetricsRes]{
 		Method:      http.MethodPost,
@@ -228,9 +198,8 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        gatewayAgentAuth,
-		Handler: func(context.Context, *heartbeatReq) (*messageRes, error) {
-			return nil, errutil.NotImplemented("Gateway heartbeats are not available on this server yet")
-		},
+		Validate:    validateHeartbeat,
+		Handler:     h.heartbeat,
 	})
 	route.Register(r, route.Route[route.Empty, []gatewayListItemRes]{
 		Method:      http.MethodGet,
@@ -241,16 +210,14 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Auth:        gatewayReadAuth,
 		Handler:     h.list,
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[route.Empty, pamSessionKeyRes]{
 		Method:      http.MethodGet,
 		Path:        "/pam-session-key",
 		OperationID: "getGatewayPamSessionKey",
 		Hidden:      true,
 		RateLimit:   route.ReadLimit,
 		Auth:        gatewayAgentAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, errutil.NotImplemented("The gateway PAM session key is not available on this server yet")
-		},
+		Handler:     h.pamSessionKey,
 	})
 	route.Register(r, route.Route[gatewayIDReq, gatewayRes]{
 		Method:      http.MethodDelete,
@@ -268,9 +235,7 @@ func (h *GatewayV2Handler) Register(r *route.Router) {
 		Hidden:      true,
 		RateLimit:   route.WriteLimit,
 		Auth:        route.Auth(auth.AuthModeJWT),
-		Handler: func(context.Context, *gatewayIDReq) (*messageRes, error) {
-			return nil, errutil.NotImplemented("Triggering a gateway heartbeat is not available on this server yet")
-		},
+		Handler:     h.triggerHeartbeat,
 	})
 	route.Register(r, route.Route[gatewayUUIDReq, gatewayConnectedResourcesRes]{
 		Method:      http.MethodGet,
