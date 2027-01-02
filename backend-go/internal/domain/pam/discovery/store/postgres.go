@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/infisical/api/internal/domain/pam/discovery/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -308,4 +309,58 @@ func (s *postgres) DependenciesOf(ctx context.Context, discoveredAccountIDs []uu
 		deps = append(deps, models.Dependency(r))
 	}
 	return deps, nil
+}
+
+// writeSource runs an INSERT or UPDATE returning the source; pgx reports constraint violations while rows are read.
+func writeSource(rows pgx.Rows, queryErr error, op string) (*models.Source, error) {
+	err := queryErr
+	var src *models.Source
+	if err == nil {
+		var r sourceRow
+		r, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[sourceRow])
+		if err == nil {
+			src = r.model()
+		}
+	}
+	var pgErr *pgconn.PgError
+	switch {
+	case err == nil:
+		return src, nil
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	case errors.As(err, &pgErr) && pgErr.Code == "23505":
+		return nil, ErrDuplicateName
+	case errors.As(err, &pgErr) && pgErr.Code == "23503":
+		return nil, ErrMissingReference
+	}
+	return nil, errutil.DatabaseErr("Failed to save discovery source").WithErrf("%s: %w", op, err)
+}
+
+func (s *postgres) CreateSource(ctx context.Context, src *models.Source) (*models.Source, error) {
+	r := src.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		INSERT INTO pam_discovery_sources
+			(id, "projectId", name, "discoveryType", "gatewayId", "gatewayPoolId", "credentialAccountId", "discoveryConfiguration", schedule)
+		VALUES (@id, @projectId, @name, @discoveryType, @gatewayId, @gatewayPoolId, @credentialAccountId, @configuration, @schedule)
+		RETURNING `+sourceColumns, pgx.NamedArgs{
+		"id": r.ID, "projectId": r.ProjectID, "name": r.Name, "discoveryType": string(r.DiscoveryType),
+		"gatewayId": r.GatewayID, "gatewayPoolId": r.GatewayPoolID, "credentialAccountId": r.CredentialAccountID,
+		"configuration": []byte(r.DiscoveryConfiguration), "schedule": string(r.Schedule),
+	})
+	return writeSource(rows, err, "discovery.CreateSource")
+}
+
+func (s *postgres) UpdateSource(ctx context.Context, src *models.Source) (*models.Source, error) {
+	r := src.Record()
+	rows, err := s.conn.Writer().Query(ctx, `
+		UPDATE pam_discovery_sources SET name = @name, "gatewayId" = @gatewayId, "gatewayPoolId" = @gatewayPoolId,
+			"credentialAccountId" = @credentialAccountId, "discoveryConfiguration" = @configuration, schedule = @schedule,
+			"updatedAt" = NOW()
+		WHERE id = @id
+		RETURNING `+sourceColumns, pgx.NamedArgs{
+		"id": r.ID, "name": r.Name, "gatewayId": r.GatewayID, "gatewayPoolId": r.GatewayPoolID,
+		"credentialAccountId": r.CredentialAccountID, "configuration": []byte(r.DiscoveryConfiguration),
+		"schedule": string(r.Schedule),
+	})
+	return writeSource(rows, err, "discovery.UpdateSource")
 }

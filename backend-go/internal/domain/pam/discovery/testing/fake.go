@@ -253,3 +253,42 @@ func (f *FakeStore) DependenciesOf(_ context.Context, discoveredAccountIDs []uui
 	}
 	return deps, nil
 }
+
+func (f *FakeStore) nameTaken(rec models.SourceRecord) bool {
+	for id, other := range f.sources {
+		if id != rec.ID && other.ProjectID == rec.ProjectID && other.Name == rec.Name {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *FakeStore) CreateSource(_ context.Context, src *models.Source) (*models.Source, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := src.Record()
+	if f.nameTaken(rec) {
+		return nil, store.ErrDuplicateName
+	}
+	now := f.tick()
+	rec.CreatedAt, rec.UpdatedAt = now, now
+	f.sources[rec.ID] = rec
+	return models.RestoreSource(rec), nil
+}
+
+func (f *FakeStore) UpdateSource(_ context.Context, src *models.Source) (*models.Source, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rec := src.Record()
+	stored, ok := f.sources[rec.ID]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	if f.nameTaken(rec) {
+		return nil, store.ErrDuplicateName
+	}
+	rec.ProjectID, rec.DiscoveryType, rec.LastRunAt, rec.CreatedAt = stored.ProjectID, stored.DiscoveryType, stored.LastRunAt, stored.CreatedAt
+	rec.UpdatedAt = f.tick()
+	f.sources[rec.ID] = rec
+	return models.RestoreSource(rec), nil
+}

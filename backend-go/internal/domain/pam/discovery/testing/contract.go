@@ -1,6 +1,7 @@
 package discoverytest
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -174,6 +175,54 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 		if again, err := s.DeleteSource(ctx, src.ID()); err != nil || again != nil {
 			t.Fatalf("second delete: %+v, %v", again, err)
+		}
+	})
+
+	t.Run("create stores a source and refuses a duplicate name in the project", func(t *testing.T) {
+		project := fx.NewProject(t)
+		existing := fx.AddSource(t, project, "existing", models.TypePostgres)
+		config, err := models.ParseConfiguration(models.TypePostgres,
+			[]byte(`{"hosts":["db.internal"],"credentialAccountIds":["`+existing.CredentialAccountID().String()+`"]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := models.NewSourceInput{
+			ProjectID: project, Name: "fresh", DiscoveryType: models.TypePostgres,
+			CredentialAccountID: existing.CredentialAccountID(), Schedule: models.ScheduleDaily, Configuration: config,
+		}
+		created, err := s.CreateSource(ctx, models.NewSource(in))
+		if err != nil || created == nil || created.Name() != "fresh" || created.Record().Schedule != models.ScheduleDaily {
+			t.Fatalf("create: %+v, %v", created, err)
+		}
+		found, _ := s.FindSource(ctx, created.ID())
+		if found == nil || len(found.Configuration().CredentialAccountIDs(uuid.Nil)) != 2 {
+			t.Fatalf("stored configuration lost: %+v", found)
+		}
+		in.Name = "existing"
+		if _, err := s.CreateSource(ctx, models.NewSource(in)); !errors.Is(err, store.ErrDuplicateName) {
+			t.Fatalf("duplicate create: %v", err)
+		}
+	})
+
+	t.Run("update stores changes, refuses a taken name and reports a missing source", func(t *testing.T) {
+		project := fx.NewProject(t)
+		src := fx.AddSource(t, project, "first", models.TypeUnix)
+		fx.AddSource(t, project, "second", models.TypeUnix)
+		renamed, schedule := "renamed", models.ScheduleWeekly
+		updated, err := s.UpdateSource(ctx, src.Apply(models.SourceChanges{Name: &renamed, Schedule: &schedule}))
+		if err != nil || updated == nil || updated.Name() != "renamed" || updated.Record().Schedule != models.ScheduleWeekly {
+			t.Fatalf("update: %+v, %v", updated, err)
+		}
+		taken := "second"
+		if _, err := s.UpdateSource(ctx, src.Apply(models.SourceChanges{Name: &taken})); !errors.Is(err, store.ErrDuplicateName) {
+			t.Fatalf("duplicate update: %v", err)
+		}
+		if found, _ := s.FindSource(ctx, src.ID()); found == nil || found.Name() != "renamed" {
+			t.Fatalf("refused update changed the source: %+v", found)
+		}
+		missing := models.RestoreSource(models.SourceRecord{ID: uuid.New(), ProjectID: project, Name: "x"})
+		if got, err := s.UpdateSource(ctx, missing); err != nil || got != nil {
+			t.Fatalf("missing update: %+v, %v", got, err)
 		}
 	})
 }

@@ -153,3 +153,88 @@ type Page struct {
 	Offset int
 	Limit  int
 }
+
+// NewSourceInput is what creating a source takes; the configuration has already been parsed for DiscoveryType.
+type NewSourceInput struct {
+	ProjectID           string
+	Name                string
+	DiscoveryType       Type
+	CredentialAccountID uuid.UUID
+	GatewayID           *uuid.UUID
+	GatewayPoolID       *uuid.UUID
+	Schedule            Schedule
+	Configuration       Configuration
+}
+
+// NewSource builds a source that has not been stored yet; a missing schedule means manual.
+func NewSource(in NewSourceInput) *Source {
+	schedule := in.Schedule
+	if schedule == "" {
+		schedule = ScheduleManual
+	}
+	return &Source{rec: SourceRecord{
+		ID: uuid.New(), ProjectID: in.ProjectID, Name: in.Name, DiscoveryType: in.DiscoveryType,
+		GatewayID: in.GatewayID, GatewayPoolID: in.GatewayPoolID, CredentialAccountID: in.CredentialAccountID,
+		DiscoveryConfiguration: in.Configuration.JSON(), Schedule: schedule,
+	}}
+}
+
+func (s *Source) Name() string                   { return s.rec.Name }
+func (s *Source) Type() Type                     { return s.rec.DiscoveryType }
+func (s *Source) GatewayID() *uuid.UUID          { return s.rec.GatewayID }
+func (s *Source) CredentialAccountID() uuid.UUID { return s.rec.CredentialAccountID }
+
+// Configuration returns the stored configuration; a source stored without one has an empty configuration.
+func (s *Source) Configuration() Configuration {
+	if len(s.rec.DiscoveryConfiguration) == 0 {
+		return RestoreConfiguration(json.RawMessage(`{}`))
+	}
+	return RestoreConfiguration(s.rec.DiscoveryConfiguration)
+}
+
+// GatewayChange sets or clears a source's gateway or gateway pool.
+type GatewayChange struct {
+	ID *uuid.UUID
+}
+
+// SourceChanges lists the fields an update sets; nil fields keep their value.
+type SourceChanges struct {
+	Name                *string
+	CredentialAccountID *uuid.UUID
+	Gateway             *GatewayChange
+	GatewayPool         *GatewayChange
+	Schedule            *Schedule
+	Configuration       *Configuration
+}
+
+// TouchesCredentials reports whether the update changes which credential accounts the source scans with.
+func (c SourceChanges) TouchesCredentials() bool {
+	return c.CredentialAccountID != nil || c.Configuration != nil
+}
+
+// TouchesGateway reports whether the update sets or clears the gateway or the gateway pool.
+func (c SourceChanges) TouchesGateway() bool { return c.Gateway != nil || c.GatewayPool != nil }
+
+// Apply returns the source with the changes applied.
+func (s *Source) Apply(c SourceChanges) *Source {
+	rec := s.rec
+	if c.Name != nil {
+		rec.Name = *c.Name
+	}
+	if c.CredentialAccountID != nil {
+		rec.CredentialAccountID = *c.CredentialAccountID
+	}
+	if c.Gateway != nil {
+		rec.GatewayID = c.Gateway.ID
+	}
+	if c.GatewayPool != nil {
+		rec.GatewayPoolID = c.GatewayPool.ID
+	}
+	if c.Schedule != nil {
+		rec.Schedule = *c.Schedule
+	}
+	if c.Configuration != nil {
+		rec.DiscoveryConfiguration = c.Configuration.JSON()
+	}
+	return &Source{rec: rec}
+}
