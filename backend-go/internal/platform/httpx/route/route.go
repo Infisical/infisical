@@ -89,6 +89,9 @@ type Hooks struct {
 	// Auth returns the middleware enforcing spec. Required if any route is not public.
 	Auth func(spec AuthSpec) func(http.Handler) http.Handler
 	// RateLimit returns the middleware for a bucket; nil disables rate limiting.
+	// A bucket runs after authentication, because its limit and key may depend on
+	// the actor. Routes without a bucket get the NoLimit middleware (the global
+	// per-IP limit) before authentication.
 	RateLimit func(limit RateLimit) func(http.Handler) http.Handler
 	// WriteError renders err in the Infisical error format.
 	WriteError func(w http.ResponseWriter, r *http.Request, err error)
@@ -172,14 +175,18 @@ func Register[Req, Res any](r *Router, rt Route[Req, Res]) {
 	})
 
 	mws := make([]func(http.Handler) http.Handler, 0, len(rt.Middleware)+2)
-	if rt.RateLimit != NoLimit && r.hooks.RateLimit != nil {
-		mws = append(mws, r.hooks.RateLimit(rt.RateLimit))
+	limited := r.hooks.RateLimit != nil
+	if limited && rt.RateLimit == NoLimit {
+		mws = append(mws, r.hooks.RateLimit(NoLimit))
 	}
 	if len(rt.Auth.Modes) > 0 {
 		if r.hooks.Auth == nil {
 			panic("route: Hooks.Auth is required for authenticated route " + rt.Method + " " + r.prefix + rt.Path)
 		}
 		mws = append(mws, r.hooks.Auth(rt.Auth))
+	}
+	if limited && rt.RateLimit != NoLimit {
+		mws = append(mws, r.hooks.RateLimit(rt.RateLimit))
 	}
 	mws = append(mws, rt.Middleware...)
 	for i := len(mws) - 1; i >= 0; i-- {

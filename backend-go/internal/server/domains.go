@@ -7,10 +7,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/infisical/api/internal/ee/services/ratelimit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
+	middlewares "github.com/infisical/api/internal/platform/httpx/middleware"
+	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/server/api"
 )
@@ -62,9 +63,11 @@ func Resolve[T any](w *Wiring, name string) T {
 
 func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*route.Spec, error) {
 	spec := route.NewSpec()
+	limiter := newRateLimiter(logger, infra)
+	mux.NotFound(limiter.Global(http.HandlerFunc(middlewares.NotFound)).ServeHTTP)
 	w := &Wiring{
 		Logger: logger, Infra: infra, Services: svc,
-		Router: route.NewRouter(mux, newRouteHooks(logger, svc.Platform), spec),
+		Router: route.NewRouter(mux, newRouteHooks(logger, svc.Platform, limiter), spec),
 		shared: map[string]any{},
 	}
 	for _, d := range domains {
@@ -90,20 +93,9 @@ var (
 		auth.AuthModeIdentityAccessToken: apiauth.IdentityAccessTokenAuth,
 		auth.AuthModeServiceToken:        apiauth.ServiceTokenAuth,
 	}
-	rateLimitPresets = map[route.RateLimit]ratelimit.Preset{
-		route.ReadLimit:             ratelimit.PresetRead,
-		route.WriteLimit:            ratelimit.PresetWrite,
-		route.SecretsLimit:          ratelimit.PresetSecrets,
-		route.AuthLimit:             ratelimit.PresetAuth,
-		route.MfaLimit:              ratelimit.PresetMfa,
-		route.PublicEndpointLimit:   ratelimit.PresetPublicEndpoint,
-		route.InviteUserLimit:       ratelimit.PresetInviteUser,
-		route.IdentityCreationLimit: ratelimit.PresetIdentityCreation,
-		route.ProjectCreationLimit:  ratelimit.PresetProjectCreation,
-	}
 )
 
-func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
+func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices, limiter *ratelimit.Limiter) *route.Hooks {
 	return &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
 			modes := make([]apiauth.AuthMode, 0, len(spec.Modes))
@@ -116,13 +108,7 @@ func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.H
 			}
 			return platform.ApiAuthenticator.RequireAuth(apiauth.WithAuthModes(modes...))
 		},
-		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
-			preset, ok := rateLimitPresets[limit]
-			if !ok {
-				panic("server: no rate limit preset for " + string(limit))
-			}
-			return platform.RateLimit.Middleware(preset)
-		},
+		RateLimit:  rateLimitHook(limiter),
 		WriteError: httpx.NewErrorWriter(logger).Write,
 	}
 }
