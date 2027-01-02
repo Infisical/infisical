@@ -120,7 +120,7 @@ func (c Config) Validate(t Type) error {
 	return nil
 }
 
-func (c Config) covers(p Provider) bool {
+func (c Config) Covers(p Provider) bool {
 	for _, own := range c.Providers {
 		if own == p {
 			return true
@@ -134,7 +134,7 @@ func (c Config) sharesProvider(t Type, other Config) bool {
 		return true
 	}
 	for _, p := range c.Providers {
-		if other.covers(p) {
+		if other.Covers(p) {
 			return true
 		}
 	}
