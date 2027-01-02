@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"strings"
 
 	"github.com/google/uuid"
@@ -37,7 +38,7 @@ func init() {
 				Projects:      billingProjects{db: w.Infra.DB},
 				Config:        billingservice.Config{IsCloud: cfg.IsCloud, SiteURL: cfg.SiteURL},
 			})
-			handler = billinghandler.New(svc, billingTelemetry{logger: w.Logger})
+			handler = billinghandler.New(svc, billingTelemetry{w})
 			return nil
 		},
 		Mount: func(w *Wiring) { w.Router.Route("/api/v1/organizations", handler.Register) },
@@ -276,11 +277,16 @@ func ruleCovers(values []string, want, wildcard string) bool {
 	return false
 }
 
-// billingTelemetry logs accepted billing commands.
-// TODO(port): license-telemetry. Send these through the PostHog recorder once it is ported.
-type billingTelemetry struct{ logger *slog.Logger }
+// billingTelemetry records accepted billing commands under the actor who made them.
+type billingTelemetry struct{ w *Wiring }
 
 func (t billingTelemetry) Record(ctx context.Context, event, organizationID string, properties map[string]any) {
-	t.logger.InfoContext(ctx, "product analytics event not sent: PostHog recorder not ported",
-		slog.String("event", event), slog.String("organizationId", organizationID), slog.Any("properties", properties))
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return
+	}
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: telemetrymodels.Event(event), DistinctID: telemetryservice.DistinctID(actor),
+		OrganizationID: organizationID, OrganizationName: actor.OrgName, Properties: properties,
+	})
 }
