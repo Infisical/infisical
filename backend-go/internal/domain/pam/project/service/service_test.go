@@ -45,7 +45,9 @@ func (c *fakeCache) SetItemWithExpiry(_ context.Context, key string, _ time.Dura
 
 type fakeMeter struct{ orgs []uuid.UUID }
 
-func (m *fakeMeter) PamIdentitiesChanged(_ context.Context, orgID uuid.UUID) { m.orgs = append(m.orgs, orgID) }
+func (m *fakeMeter) PamIdentitiesChanged(_ context.Context, orgID uuid.UUID) {
+	m.orgs = append(m.orgs, orgID)
+}
 
 type env struct {
 	store    *pamprojecttest.FakeStore
