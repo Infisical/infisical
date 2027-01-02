@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -38,7 +39,7 @@ func newMux(t *testing.T) http.Handler {
 			}
 		},
 	}, nil)
-	h := handler.New(nil, nil)
+	h := handler.New(nil, nil, nil)
 	r.Route("/api/v1/pki/ca", h.RegisterLegacy)
 	r.Route("/api/v1/pki/ca/internal", h.RegisterDeprecatedInternal)
 	r.Route("/api/v2/pki/ca", h.RegisterV2)
@@ -66,9 +67,7 @@ func TestUnportedRoutesAnswerNotImplemented(t *testing.T) {
 	mux := newMux(t)
 	id := uuid.NewString()
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/pki/ca/"},
 		{http.MethodPost, "/api/v1/pki/ca/" + id + "/issue-certificate"},
-		{http.MethodGet, "/api/v1/pki/ca/internal/my-ca"},
 	} {
 		status, body := call(t, mux, tc.method, tc.path, true)
 		require.Equal(t, http.StatusNotImplemented, status, "%s %s: %v", tc.method, tc.path, body)
@@ -100,4 +99,41 @@ func TestGenericCreateRejectsReadOnlyConfiguration(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+}
+
+type recordingProjects struct{ explicit, cookie string }
+
+func (p *recordingProjects) Resolve(_ context.Context, _ *auth.Identity, explicit, cookie string) (string, error) {
+	p.explicit, p.cookie = explicit, cookie
+	return "", errutil.BadRequest("Invalid Certificate Manager project.")
+}
+
+func TestGenericListResolvesTheCertManagerProject(t *testing.T) {
+	ew := httpx.NewErrorWriter(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	mux := chi.NewRouter()
+	orgID := uuid.New()
+	r := route.NewRouter(mux, &route.Hooks{
+		WriteError: ew.Write,
+		Auth: func(route.AuthSpec) func(http.Handler) http.Handler {
+			return func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					next.ServeHTTP(w, req.WithContext(auth.WithIdentity(req.Context(), &auth.Identity{ActorID: uuid.New(), OrgID: orgID})))
+				})
+			}
+		},
+	}, nil)
+	projects := &recordingProjects{}
+	r.Route("/api/v1/cert-manager/ca", handler.New(nil, projects, nil).RegisterGeneric)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/cert-manager/ca/internal/", nil)
+	req.AddCookie(&http.Cookie{Name: "infisical-cm-active-project-" + orgID.String(), Value: "from-cookie"})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Equal(t, "", projects.explicit)
+	require.Equal(t, "from-cookie", projects.cookie)
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cert-manager/ca/internal/?projectId=p-1", nil))
+	require.Equal(t, "p-1", projects.explicit)
 }

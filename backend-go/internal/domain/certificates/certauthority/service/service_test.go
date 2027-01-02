@@ -760,3 +760,59 @@ func TestGenerateIntermediateCert_SignsUnderTheParent(t *testing.T) {
 		t.Fatalf("root under itself: %v", err)
 	}
 }
+
+func TestNamedInternalCA_FindUpdateDelete(t *testing.T) {
+	svc, st, deps := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("named"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.FindInternalByName(t.Context(), actor, projectID, "missing"); status(err) != 404 || message(err) != `Could not find certificate authority with name "missing" in project "project-1"` {
+		t.Fatalf("missing: %v", err)
+	}
+	deps.deniedProject[service.ProjectActionRead] = true
+	if _, err := svc.FindInternalByName(t.Context(), actor, projectID, "named"); status(err) != 403 {
+		t.Fatalf("without read: %v", err)
+	}
+	deps.deniedProject[service.ProjectActionRead] = false
+	v, err := svc.FindInternalByName(t.Context(), actor, projectID, "named")
+	if err != nil || v.CA.ID() != ca.ID() {
+		t.Fatalf("find: %v", err)
+	}
+
+	renamed, disabled := "renamed", models.StatusDisabled
+	deps.deniedResource[service.ActionEdit] = true
+	if _, err := svc.UpdateInternalByName(t.Context(), actor, projectID, "named", &renamed, &disabled); status(err) != 403 {
+		t.Fatalf("update without edit: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, ca.ID()); got.Name() != "named" {
+		t.Fatal("rejected update renamed the CA")
+	}
+	deps.deniedResource[service.ActionEdit] = false
+	v, err = svc.UpdateInternalByName(t.Context(), actor, projectID, "named", &renamed, &disabled)
+	if err != nil || v.CA.Name() != "renamed" || v.CA.Status() != models.StatusDisabled {
+		t.Fatalf("update: %+v, %v", v, err)
+	}
+
+	deps.deniedResource[service.ActionDelete] = true
+	if _, err := svc.DeleteInternalByName(t.Context(), actor, projectID, "renamed"); status(err) != 403 {
+		t.Fatalf("delete without delete: %v", err)
+	}
+	deps.deniedResource[service.ActionDelete] = false
+	if _, err := svc.DeleteInternalByName(t.Context(), actor, projectID, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, ca.ID()); got != nil {
+		t.Fatal("CA still there after delete")
+	}
+}
+
+func TestListAllTypes_InternalFirst(t *testing.T) {
+	svc, _, _ := newService(t)
+	a, _ := svc.CreateInternal(t.Context(), actor, rootInput("a"))
+	b, _ := svc.CreateInternal(t.Context(), actor, rootInput("b"))
+	views, err := svc.ListAllTypes(t.Context(), actor, projectID)
+	if err != nil || len(views) != 2 || views[0].CA.ID() != a.ID() || views[1].CA.ID() != b.ID() {
+		t.Fatalf("list %v, %v", views, err)
+	}
+}

@@ -16,6 +16,7 @@ import (
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
 // Audit records a CA route's audit log event in the CA's project.
@@ -23,12 +24,37 @@ type Audit interface {
 	Record(ctx context.Context, actor *auth.Identity, projectID string, event auditlog.Event)
 }
 
-type Handler struct {
-	svc   *service.Service
-	audit Audit
+// ActiveProject resolves the Certificate Manager project a request acts on, as the TS
+// inject-cert-manager-project-id plugin does: the project the request names (which must be a Certificate
+// Manager project of the organization), else the organization's active-project cookie, else its only or
+// default project.
+type ActiveProject interface {
+	Resolve(ctx context.Context, actor *auth.Identity, explicitProjectID, cookieProjectID string) (string, error)
 }
 
-func New(svc *service.Service, audit Audit) *Handler { return &Handler{svc: svc, audit: audit} }
+type Handler struct {
+	svc      *service.Service
+	projects ActiveProject
+	audit    Audit
+}
+
+func New(svc *service.Service, projects ActiveProject, audit Audit) *Handler {
+	return &Handler{svc: svc, projects: projects, audit: audit}
+}
+
+const activeProjectCookiePrefix = "infisical-cm-active-project-"
+
+func (h *Handler) activeProject(ctx context.Context, actor *auth.Identity, explicit *string) (string, error) {
+	named := ""
+	if explicit != nil {
+		named = *explicit
+	}
+	fromCookie := ""
+	if cookie, err := route.Request(ctx).Cookie(activeProjectCookiePrefix + actor.OrgID.String()); err == nil {
+		fromCookie = cookie.Value
+	}
+	return h.projects.Resolve(ctx, actor, named, fromCookie)
+}
 
 // InternalCA is InternalCertificateAuthorityResponseSchema: the CA row merged with its internal row,
 // whose id is replaced by the CA id.

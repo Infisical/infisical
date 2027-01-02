@@ -54,7 +54,7 @@ func init() {
 				Now:            time.Now,
 			})
 			Provide(w, certAuthorityServiceName, svc)
-			handler = cahandler.New(svc, caAudit{w.Services.Platform.AuditLog})
+			handler = cahandler.New(svc, certManagerActiveProject{db}, caAudit{w.Services.Platform.AuditLog})
 			return nil
 		},
 		Mount: func(w *Wiring) {

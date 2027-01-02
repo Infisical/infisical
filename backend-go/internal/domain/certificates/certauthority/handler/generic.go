@@ -88,37 +88,38 @@ type (
 	genericIDReq struct {
 		ID uuid.UUID `path:"id"`
 	}
+	genericCreateBody struct {
+		ProjectID            *string `json:"projectId"`
+		Name                 string  `json:"name" validate:"required,max=255"`
+		Status               string  `json:"status" validate:"required,oneof=active disabled pending-certificate" enum:"active,disabled,pending-certificate"`
+		HasDeleteProtection  *bool   `json:"hasDeleteProtection"`
+		EnableDirectIssuance *bool   `json:"enableDirectIssuance"`
+		Configuration        struct {
+			Type                                  string   `json:"type" validate:"required,oneof=root intermediate" enum:"root,intermediate"`
+			FriendlyName                          *string  `json:"friendlyName" validate:"omitempty,max=255"`
+			CommonName                            string   `json:"commonName"`
+			Organization                          string   `json:"organization"`
+			OU                                    string   `json:"ou"`
+			Country                               string   `json:"country"`
+			Province                              string   `json:"province"`
+			Locality                              string   `json:"locality"`
+			NotBefore                             *string  `json:"notBefore"`
+			NotAfter                              *string  `json:"notAfter"`
+			MaxPathLength                         *int     `json:"maxPathLength" validate:"omitempty,min=-1"`
+			KeyAlgorithm                          *string  `json:"keyAlgorithm"`
+			KeySource                             *string  `json:"keySource"`
+			CrlDistributionPointUrls              []string `json:"crlDistributionPointUrls"`
+			DisableManagedCrlDistributionPointUrl *bool    `json:"disableManagedCrlDistributionPointUrl"`
+			IsOcspEnabled                         *bool    `json:"isOcspEnabled"`
+			CrlValidityDays                       *int     `json:"crlValidityDays" validate:"omitempty,min=1,max=365"`
+			ExternalKeyID                         *string  `json:"externalKeyId"`
+			PostQuantumExternalKeyID              *string  `json:"postQuantumExternalKeyId"`
+			AppConnectionName                     *string  `json:"appConnectionName"`
+			HsmConnectorName                      *string  `json:"hsmConnectorName"`
+		} `json:"configuration"`
+	}
 	genericCreateReq struct {
-		Body struct {
-			ProjectID            *string `json:"projectId"`
-			Name                 string  `json:"name" validate:"required,max=255"`
-			Status               string  `json:"status" validate:"required,oneof=active disabled pending-certificate" enum:"active,disabled,pending-certificate"`
-			HasDeleteProtection  *bool   `json:"hasDeleteProtection"`
-			EnableDirectIssuance *bool   `json:"enableDirectIssuance"`
-			Configuration        struct {
-				Type                                  string   `json:"type" validate:"required,oneof=root intermediate" enum:"root,intermediate"`
-				FriendlyName                          *string  `json:"friendlyName" validate:"omitempty,max=255"`
-				CommonName                            string   `json:"commonName"`
-				Organization                          string   `json:"organization"`
-				OU                                    string   `json:"ou"`
-				Country                               string   `json:"country"`
-				Province                              string   `json:"province"`
-				Locality                              string   `json:"locality"`
-				NotBefore                             *string  `json:"notBefore"`
-				NotAfter                              *string  `json:"notAfter"`
-				MaxPathLength                         *int     `json:"maxPathLength" validate:"omitempty,min=-1"`
-				KeyAlgorithm                          *string  `json:"keyAlgorithm"`
-				KeySource                             *string  `json:"keySource"`
-				CrlDistributionPointUrls              []string `json:"crlDistributionPointUrls"`
-				DisableManagedCrlDistributionPointUrl *bool    `json:"disableManagedCrlDistributionPointUrl"`
-				IsOcspEnabled                         *bool    `json:"isOcspEnabled"`
-				CrlValidityDays                       *int     `json:"crlValidityDays" validate:"omitempty,min=1,max=365"`
-				ExternalKeyID                         *string  `json:"externalKeyId"`
-				PostQuantumExternalKeyID              *string  `json:"postQuantumExternalKeyId"`
-				AppConnectionName                     *string  `json:"appConnectionName"`
-				HsmConnectorName                      *string  `json:"hsmConnectorName"`
-			} `json:"configuration"`
-		}
+		Body genericCreateBody
 	}
 	genericUpdateReq struct {
 		ID   uuid.UUID `path:"id"`
@@ -169,10 +170,11 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 			if err != nil {
 				return nil, err
 			}
-			if req.ProjectID == nil {
-				return nil, notPorted("Resolving the organization's certificate-manager project without projectId")
+			projectID, err := h.activeProject(ctx, actor, req.ProjectID)
+			if err != nil {
+				return nil, err
 			}
-			views, err := h.svc.List(ctx, actor, *req.ProjectID, models.TypeInternal)
+			views, err := h.svc.List(ctx, actor, projectID, models.TypeInternal)
 			if err != nil {
 				return nil, err
 			}
@@ -218,45 +220,11 @@ func (h *Handler) registerGenericInternal(r *route.Router, authed route.AuthSpec
 			if err != nil {
 				return nil, err
 			}
-			b, c := req.Body, req.Body.Configuration
-			if b.ProjectID == nil {
-				return nil, notPorted("Resolving the organization's certificate-manager project without projectId")
-			}
-			notBefore, err := parseOptionalCaDate(c.NotBefore, "configuration.notBefore")
+			projectID, err := h.activeProject(ctx, actor, req.Body.ProjectID)
 			if err != nil {
 				return nil, err
 			}
-			notAfter, err := parseOptionalCaDate(c.NotAfter, "configuration.notAfter")
-			if err != nil {
-				return nil, err
-			}
-			keyAlgorithm := x509util.KeyRSA2048
-			if c.KeyAlgorithm != nil {
-				keyAlgorithm = x509util.KeyAlgorithm(*c.KeyAlgorithm)
-			}
-			keySource := models.KeySourceInfisical
-			if c.KeySource != nil {
-				keySource = models.KeySource(*c.KeySource)
-			}
-			maxPathLength := -1
-			if c.MaxPathLength != nil {
-				maxPathLength = *c.MaxPathLength
-			}
-			in := service.CreateInternalInput{
-				ProjectID: *b.ProjectID, Name: b.Name, HasDeleteProtection: b.HasDeleteProtection != nil && *b.HasDeleteProtection,
-				Type: models.InternalType(c.Type), CommonName: c.CommonName, Organization: c.Organization, OU: c.OU,
-				Country: c.Country, Province: c.Province, Locality: c.Locality, NotBefore: notBefore, NotAfter: notAfter,
-				MaxPathLength: &maxPathLength, KeyAlgorithm: keyAlgorithm, KeySource: keySource,
-				CrlDistributionPointUrls: c.CrlDistributionPointUrls,
-				IsOcspEnabled:            c.IsOcspEnabled, CrlValidityDays: c.CrlValidityDays, FromGenericRoute: true,
-			}
-			if c.FriendlyName != nil {
-				in.FriendlyName = *c.FriendlyName
-			}
-			if c.DisableManagedCrlDistributionPointUrl != nil {
-				in.DisableManagedCrlDistributionPointUrl = *c.DisableManagedCrlDistributionPointUrl
-			}
-			ca, err := h.svc.CreateInternal(ctx, actor, in)
+			ca, keySource, err := h.createInternal(ctx, actor, projectID, &req.Body)
 			if err != nil {
 				return nil, err
 			}
@@ -418,4 +386,47 @@ type regenerateCrlRes struct {
 func toRegeneratedCrl(r *service.RebuiltCrl) regeneratedCrl {
 	out := regeneratedCrl{ID: r.Crl.ID, Crl: r.PEM, ThisUpdate: jsDate(r.Crl.ThisUpdate), NextUpdate: jsDate(r.Crl.NextUpdate), CrlNumber: r.Crl.CrlNumber}
 	return out
+}
+
+func (h *Handler) createInternal(ctx context.Context, actor *auth.Identity, projectID string, b *genericCreateBody) (*models.CA, models.KeySource, error) {
+	c := b.Configuration
+	notBefore, err := parseOptionalCaDate(c.NotBefore, "configuration.notBefore")
+	if err != nil {
+		return nil, "", err
+	}
+	notAfter, err := parseOptionalCaDate(c.NotAfter, "configuration.notAfter")
+	if err != nil {
+		return nil, "", err
+	}
+	keyAlgorithm := x509util.KeyRSA2048
+	if c.KeyAlgorithm != nil {
+		keyAlgorithm = x509util.KeyAlgorithm(*c.KeyAlgorithm)
+	}
+	keySource := models.KeySourceInfisical
+	if c.KeySource != nil {
+		keySource = models.KeySource(*c.KeySource)
+	}
+	maxPathLength := -1
+	if c.MaxPathLength != nil {
+		maxPathLength = *c.MaxPathLength
+	}
+	in := service.CreateInternalInput{
+		ProjectID: projectID, Name: b.Name, HasDeleteProtection: b.HasDeleteProtection != nil && *b.HasDeleteProtection,
+		Type: models.InternalType(c.Type), CommonName: c.CommonName, Organization: c.Organization, OU: c.OU,
+		Country: c.Country, Province: c.Province, Locality: c.Locality, NotBefore: notBefore, NotAfter: notAfter,
+		MaxPathLength: &maxPathLength, KeyAlgorithm: keyAlgorithm, KeySource: keySource,
+		CrlDistributionPointUrls: c.CrlDistributionPointUrls,
+		IsOcspEnabled:            c.IsOcspEnabled, CrlValidityDays: c.CrlValidityDays, FromGenericRoute: true,
+	}
+	if c.FriendlyName != nil {
+		in.FriendlyName = *c.FriendlyName
+	}
+	if c.DisableManagedCrlDistributionPointUrl != nil {
+		in.DisableManagedCrlDistributionPointUrl = *c.DisableManagedCrlDistributionPointUrl
+	}
+	ca, err := h.svc.CreateInternal(ctx, actor, in)
+	if err != nil {
+		return nil, "", err
+	}
+	return ca, keySource, nil
 }
