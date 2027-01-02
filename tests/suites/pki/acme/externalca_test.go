@@ -176,6 +176,37 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 		require.Equal(t, pki.ParseLeaf(t, issued[0].PEM).Raw, cert.Raw)
 	})
 
+	t.Run("should relay every certificate of the upstream CA's chain", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Clients build a path to a trusted root from the intermediates the upstream CA
+			issued; keeping only the leaf and the first intermediate leaves them without one.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
+		p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
+		site := siteName{newSite(t, tn)}
+		name := site.Name("www")
+		c, o := readyOrder(t, p, site, name)
+
+		// Action
+		var finalized orderBody
+		c.Finalize(t, o.Finalize, newCSR(t, name, name)).Decode(t, http.StatusOK, &finalized)
+		valid := waitOrder(t, c, o.URL, "valid", upstreamIssuance)
+		got := parseChain(t, c.Certificate(t, valid.Certificate))
+
+		// Assert
+		issued := up.State(t).Issued
+		require.Len(t, issued, 1)
+		want := parseChain(t, issued[0].PEM)
+		require.Len(t, want, 3, "the upstream CA issues a leaf, an intermediate and a root")
+		require.Len(t, got, len(want), "the profile relays the upstream CA's full chain")
+		for i := range want {
+			require.Equal(t, want[i].Raw, got[i].Raw, "certificate %d of the chain", i)
+		}
+	})
+
 	t.Run("should issue from a Google Cloud CA Service pool for the CSR's key", func(t *testing.T) {
 		t.Parallel()
 

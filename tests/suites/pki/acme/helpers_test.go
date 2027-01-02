@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"net/http"
@@ -112,6 +113,24 @@ func issue(t *testing.T, c *acmeClient, o Order, csr []byte, opts ...wait.Option
 	c.Finalize(t, o.Finalize, csr).Decode(t, http.StatusOK, &finalized)
 	valid := waitOrder(t, c, o.URL, "valid", opts...)
 	return pki.ParseLeaf(t, c.Certificate(t, valid.Certificate))
+}
+
+// parseChain parses every certificate of a PEM bundle, in order.
+func parseChain(t *testing.T, bundle string) []*x509.Certificate {
+	t.Helper()
+	var certs []*x509.Certificate
+	rest := []byte(bundle)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		require.NoError(t, err)
+		certs = append(certs, cert)
+	}
+	return certs
 }
 
 // siteName names hosts under one test's site by label.

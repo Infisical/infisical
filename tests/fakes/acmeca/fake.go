@@ -36,9 +36,11 @@ func DirectoryURL(scope string) string {
 }
 
 func (service) New(events fakenet.Emitter) fakenet.Fake {
+	root := issuer.New("Fake ACME Root CA")
 	c := &CA{
-		Orders: []Order{}, Issued: []Issued{}, events: events, root: issuer.New("Fake ACME Root CA"),
-		nonces: map[string]bool{}, accounts: map[string]*account{}, orders: map[string]*order{},
+		Orders: []Order{}, Issued: []Issued{}, events: events, root: root,
+		intermediate: issuer.NewIntermediate(root, "Fake ACME Intermediate CA"),
+		nonces:       map[string]bool{}, accounts: map[string]*account{}, orders: map[string]*order{},
 		authzs: map[string]*authorization{}, challenges: map[string]*challenge{},
 	}
 	c.mux = http.NewServeMux()
@@ -374,11 +376,11 @@ func (c *CA) sign(orderID string, names []string, csr *x509.CertificateRequest) 
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	der, err := c.root.Create(tmpl, csr.PublicKey)
+	der, err := c.intermediate.Create(tmpl, csr.PublicKey)
 	if err != nil {
 		return Issued{}, err
 	}
-	chain := issuer.PEM(der) + c.root.RootPEM()
+	chain := issuer.PEM(der) + issuer.PEM(c.intermediate.Cert.Raw) + c.root.RootPEM()
 	return Issued{OrderID: orderID, Names: names, Serial: hex.EncodeToString(serial.Bytes()), PEM: chain, IssuedAt: time.Now().UTC()}, nil
 }
 

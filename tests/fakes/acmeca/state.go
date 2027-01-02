@@ -28,15 +28,16 @@ type CA struct {
 	// Issued is every certificate the CA signed, oldest first.
 	Issued []Issued `json:"issued"`
 
-	mu         sync.Mutex
-	mux        *http.ServeMux
-	events     fakenet.Emitter
-	root       *issuer.CA
-	nonces     map[string]bool
-	accounts   map[string]*account
-	orders     map[string]*order
-	authzs     map[string]*authorization
-	challenges map[string]*challenge
+	mu           sync.Mutex
+	mux          *http.ServeMux
+	events       fakenet.Emitter
+	root         *issuer.CA
+	intermediate *issuer.CA
+	nonces       map[string]bool
+	accounts     map[string]*account
+	orders       map[string]*order
+	authzs       map[string]*authorization
+	challenges   map[string]*challenge
 }
 
 // Order is one order an account placed.
