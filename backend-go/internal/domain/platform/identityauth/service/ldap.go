@@ -527,7 +527,7 @@ func (s *Service) ClearLDAPLockouts(ctx context.Context, actor *auth.Identity, i
 	return &LDAPLockoutsCleared{Deleted: deleted, IdentityID: identityID, OrgID: managed.OrgID}, nil
 }
 
-func (s *Service) assertPlanHasLDAP(ctx context.Context, orgID string, message string) error {
+func (s *Service) assertPlanHasLDAP(ctx context.Context, orgID, message string) error {
 	allowed, err := s.deps.Plan.AllowsLDAP(ctx, orgID)
 	if err != nil {
 		return err

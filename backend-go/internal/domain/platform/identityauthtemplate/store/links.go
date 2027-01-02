@@ -28,7 +28,7 @@ type LDAPPatch struct {
 	EncryptedLDAPCACertificate []byte
 }
 
-func (p LDAPPatch) IsEmpty() bool {
+func (p *LDAPPatch) IsEmpty() bool {
 	return p.URL == nil && p.SearchBase == nil && p.EncryptedBindDN == nil && p.EncryptedBindPass == nil && p.EncryptedLDAPCACertificate == nil
 }
 
@@ -55,9 +55,9 @@ type OIDCPatch struct {
 // LinkStore writes the template link columns on the LDAP, OIDC and Kubernetes auth configs. Each
 // write answers the identities whose config it changed.
 type LinkStore interface {
-	ApplyLDAP(ctx context.Context, link Link, patch LDAPPatch) ([]string, error)
-	ApplyKubernetes(ctx context.Context, link Link, patch KubernetesPatch) ([]string, error)
-	ApplyOIDC(ctx context.Context, link Link, patch OIDCPatch) ([]string, error)
+	ApplyLDAP(ctx context.Context, link Link, patch *LDAPPatch) ([]string, error)
+	ApplyKubernetes(ctx context.Context, link Link, patch *KubernetesPatch) ([]string, error)
+	ApplyOIDC(ctx context.Context, link Link, patch *OIDCPatch) ([]string, error)
 	Unlink(ctx context.Context, authMethod string, link Link) ([]string, error)
 }
 
@@ -65,7 +65,7 @@ type PostgresLinks struct{ conn pgtx.Conn }
 
 func NewPostgresLinks(conn pgtx.Conn) *PostgresLinks { return &PostgresLinks{conn: conn} }
 
-func (s *PostgresLinks) ApplyLDAP(ctx context.Context, link Link, p LDAPPatch) ([]string, error) {
+func (s *PostgresLinks) ApplyLDAP(ctx context.Context, link Link, p *LDAPPatch) ([]string, error) {
 	columns := map[string]any{}
 	if p.URL != nil {
 		columns["url"] = *p.URL
@@ -85,7 +85,7 @@ func (s *PostgresLinks) ApplyLDAP(ctx context.Context, link Link, p LDAPPatch) (
 	return s.update(ctx, "identity_ldap_auths", link, columns)
 }
 
-func (s *PostgresLinks) ApplyKubernetes(ctx context.Context, link Link, p KubernetesPatch) ([]string, error) {
+func (s *PostgresLinks) ApplyKubernetes(ctx context.Context, link Link, p *KubernetesPatch) ([]string, error) {
 	return s.update(ctx, "identity_kubernetes_auths", link, map[string]any{
 		"kubernetesHost": p.KubernetesHost, "tokenReviewMode": p.TokenReviewMode, "allowedAudience": p.AllowedAudience,
 		"verifyTlsCertificate": p.VerifyTLSCertificate, "encryptedKubernetesCaCertificate": p.EncryptedKubernetesCACertificate,
@@ -95,7 +95,7 @@ func (s *PostgresLinks) ApplyKubernetes(ctx context.Context, link Link, p Kubern
 	})
 }
 
-func (s *PostgresLinks) ApplyOIDC(ctx context.Context, link Link, p OIDCPatch) ([]string, error) {
+func (s *PostgresLinks) ApplyOIDC(ctx context.Context, link Link, p *OIDCPatch) ([]string, error) {
 	return s.update(ctx, "identity_oidc_auths", link, map[string]any{
 		"oidcDiscoveryUrl": p.DiscoveryURL, "boundIssuer": p.BoundIssuer, "boundAudiences": p.BoundAudiences,
 		"encryptedCaCertificate": p.EncryptedCACertificate,
@@ -117,7 +117,7 @@ func (s *PostgresLinks) update(ctx context.Context, table string, link Link, col
 	i := 0
 	for column, value := range columns {
 		name := fmt.Sprintf("c%d", i)
-		sets = append(sets, fmt.Sprintf(`"%s" = @%s`, column, name))
+		sets = append(sets, `"`+column+`" = @`+name)
 		args[name] = value
 		i++
 	}

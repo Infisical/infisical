@@ -20,7 +20,6 @@ import (
 	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthstore "github.com/infisical/api/internal/domain/platform/identityauth/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
-	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
@@ -185,12 +184,11 @@ var identityAuthMethodTables = []struct {
 	{auth.IdentityAuthMethodSPIFFE, "identity_spiffe_auths"},
 }
 
-func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (string, bool, error) {
-	id, err := uuid.Parse(identityID)
-	if err != nil {
+func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID string) (orgID string, found bool, err error) {
+	id, parseErr := uuid.Parse(identityID)
+	if parseErr != nil {
 		return "", false, nil //nolint:nilerr // the failure is the answer, not an error
 	}
-	var orgID string
 	err = d.db.Replica().QueryRow(ctx, `SELECT "orgId" FROM identities WHERE id = @id`, pgx.NamedArgs{"id": id}).Scan(&orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
@@ -201,7 +199,7 @@ func (d identityAuthDirectory) FindIdentityOrg(ctx context.Context, identityID s
 	return orgID, true, nil
 }
 
-func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID string, orgID string) (*identityauthservice.ManagedIdentity, error) {
+func (d identityAuthDirectory) FindOrgMemberIdentity(ctx context.Context, identityID, orgID string) (*identityauthservice.ManagedIdentity, error) {
 	id, err := uuid.Parse(identityID)
 	if err != nil {
 		return nil, nil //nolint:nilnil,nilerr // an id that is not a UUID names no identity
@@ -411,7 +409,7 @@ func (t identityAuthTokens) DeleteForAuthMethod(ctx context.Context, identityID 
 }
 
 func (t identityAuthTokens) InsertAuthMethodRevocation(ctx context.Context, identityID string, method auth.IdentityAuthMethod) error {
-	marker := coremodels.NewScopedRevocation(identityID, string(method), t.maxTokenAgeSeconds, time.Now())
+	marker := mi.NewScopedRevocation(identityID, string(method), t.maxTokenAgeSeconds, time.Now())
 	return corestore.NewRevocationPostgres(t.conn).Insert(ctx, marker)
 }
 

@@ -489,11 +489,11 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		link := store.Link{TemplateID: template.ID(), IdentityIDs: checked}
 		switch {
 		case ldapPatch != nil && !ldapPatch.IsEmpty():
-			propagated, err = st.Links.ApplyLDAP(ctx, link, *ldapPatch)
+			propagated, err = st.Links.ApplyLDAP(ctx, link, ldapPatch)
 		case k8sPatch != nil:
-			propagated, err = st.Links.ApplyKubernetes(ctx, link, *k8sPatch)
+			propagated, err = st.Links.ApplyKubernetes(ctx, link, k8sPatch)
 		case oidcPatch != nil:
-			propagated, err = st.Links.ApplyOIDC(ctx, link, *oidcPatch)
+			propagated, err = st.Links.ApplyOIDC(ctx, link, oidcPatch)
 		}
 		return err
 	})
@@ -827,8 +827,10 @@ func optional(s string) *string {
 }
 
 func str(fields map[string]any, key string) string {
-	v, _ := fields[key].(string)
-	return v
+	if v, ok := fields[key].(string); ok {
+		return v
+	}
+	return ""
 }
 
 func isDirectDial(fields map[string]any) bool {

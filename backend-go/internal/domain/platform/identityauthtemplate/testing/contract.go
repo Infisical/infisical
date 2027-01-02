@@ -23,7 +23,7 @@ func newTemplate(orgID, name string, method models.Method) *models.Template {
 	return models.NewTemplate(orgID, name, string(method), []byte("cipher"), nil, nil, time.Now().UTC())
 }
 
-// RunStoreContract is the behaviour every store.Store and store.LinkStore pair must have.
+// RunStoreContract is the behavior every store.Store and store.LinkStore pair must have.
 func RunStoreContract(t *testing.T, s store.Store, links store.LinkStore, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
@@ -102,7 +102,7 @@ func RunStoreContract(t *testing.T, s store.Store, links store.LinkStore, fx Fix
 			t.Fatal("FindUsages accepted an unsupported method")
 		}
 		applied, err := links.ApplyOIDC(ctx, store.Link{TemplateID: tpl.ID(), IdentityIDs: []string{first}},
-			store.OIDCPatch{DiscoveryURL: "https://idp.example.com", BoundIssuer: "iss"})
+			&store.OIDCPatch{DiscoveryURL: "https://idp.example.com", BoundIssuer: "iss"})
 		if err != nil || !slices.Equal(applied, []string{first}) {
 			t.Fatalf("ApplyOIDC: %v %v", applied, err)
 		}

@@ -73,7 +73,7 @@ func NewTemplate(orgID, name, authMethod string, encryptedFields []byte, gateway
 	}}
 }
 
-func RestoreTemplate(r Record) *Template { return &Template{r: r} }
+func RestoreTemplate(r *Record) *Template { return &Template{r: *r} }
 
 func (t *Template) ID() string                     { return t.r.ID }
 func (t *Template) OrgID() string                  { return t.r.OrgID }
@@ -151,9 +151,9 @@ func (t *Template) RedactedFields(fields map[string]any) map[string]any {
 		out[k] = v
 	}
 	for _, key := range secretFieldKeys[Method(t.r.AuthMethod)] {
-		value, _ := out[key].(string)
+		value, isString := out[key].(string)
 		delete(out, key)
-		out["has"+strings.ToUpper(key[:1])+key[1:]] = value != ""
+		out["has"+strings.ToUpper(key[:1])+key[1:]] = isString && value != ""
 	}
 	return out
 }

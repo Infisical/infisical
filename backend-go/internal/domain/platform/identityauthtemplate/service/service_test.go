@@ -110,7 +110,7 @@ func (w *world) AssertResolvable(ctx context.Context, rawURL, label string) erro
 func (w *world) AssertIndividualGatewayAllowed(context.Context, string, *string, *string) error {
 	return nil
 }
-func (w *world) GatewayExists(_ context.Context, _ string, id string) (bool, error) {
+func (w *world) GatewayExists(_ context.Context, _, id string) (bool, error) {
 	for _, g := range w.gateways {
 		if g == id {
 			return true, nil
@@ -145,7 +145,7 @@ func oidcFields() map[string]any {
 	return map[string]any{"oidcDiscoveryUrl": "https://issuer.example.com", "boundIssuer": "https://issuer.example.com", "boundAudiences": "a", "caCert": "CA"}
 }
 
-func (w *world) link(method models.Method, templateID string, identityID string) {
+func (w *world) link(method models.Method, templateID, identityID string) {
 	w.store.AddConfig(&identityauthtemplatetest.FakeConfig{
 		AuthMethod: string(method), OrgID: w.orgID, TemplateID: &templateID,
 		Usage: store.Usage{IdentityID: identityID, IdentityName: "id-" + identityID[:4]}, Columns: map[string]any{},

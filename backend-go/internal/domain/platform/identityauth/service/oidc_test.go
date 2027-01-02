@@ -2,11 +2,12 @@ package service_test
 
 import (
 	"context"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
-	"github.com/infisical/api/internal/platform/auth"
 	"net/http"
 	"reflect"
 	"testing"
+
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	"github.com/infisical/api/internal/platform/auth"
 
 	"github.com/google/uuid"
 

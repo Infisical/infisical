@@ -86,7 +86,7 @@ type world struct {
 	checks         []service.AuthAccessCheck
 }
 
-func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ string) (*service.ManagedIdentity, error) {
+func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID, _ string) (*service.ManagedIdentity, error) {
 	if !w.inOrg || identityID != w.identity.ID() {
 		return nil, nil //nolint:nilnil // see service.IdentityDirectory
 	}
@@ -147,7 +147,7 @@ func (w *world) AllowsIPAllowlisting(context.Context, string) (bool, error) {
 
 func (w *world) AllowsLDAP(context.Context, string) (bool, error) { return w.ldapPlan, nil }
 
-func (w *world) FindIdentityOrg(_ context.Context, identityID string) (string, bool, error) {
+func (w *world) FindIdentityOrg(_ context.Context, identityID string) (orgID string, found bool, err error) {
 	if identityID != w.identity.ID() {
 		return "", false, nil
 	}

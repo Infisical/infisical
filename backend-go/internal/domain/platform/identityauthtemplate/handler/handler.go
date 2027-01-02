@@ -136,7 +136,7 @@ func parseName(name *string) (*string, error) {
 	return &trimmed, nil
 }
 
-func parseMethod(method string, path string) (models.Method, error) {
+func parseMethod(method, path string) (models.Method, error) {
 	switch models.Method(method) {
 	case models.MethodLDAP, models.MethodKubernetes, models.MethodOIDC:
 		return models.Method(method), nil
@@ -362,8 +362,10 @@ func (h *Handler) auditPropagation(ctx context.Context, actor *auth.Identity, p 
 	if p == nil {
 		return
 	}
-	eventType := auditlog.EventTypeUpdateIdentityKubenetesAuth
+	var eventType auditlog.EventType
 	switch models.Method(p.AuthMethod) {
+	case models.MethodKubernetes:
+		eventType = auditlog.EventTypeUpdateIdentityKubenetesAuth
 	case models.MethodLDAP:
 		eventType = auditlog.EventTypeUpdateIdentityLdapAuth
 	case models.MethodOIDC:

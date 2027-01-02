@@ -93,7 +93,7 @@ func (f *FakeStore) Insert(_ context.Context, t *models.Template) (*models.Templ
 	now := f.tick()
 	r.CreatedAt, r.UpdatedAt = now, now
 	f.templates[r.ID] = r
-	return models.RestoreTemplate(r), nil
+	return models.RestoreTemplate(&r), nil
 }
 
 func (f *FakeStore) Update(_ context.Context, id string, c store.Change) (*models.Template, error) {
@@ -104,7 +104,7 @@ func (f *FakeStore) Update(_ context.Context, id string, c store.Change) (*model
 		return nil, nil //nolint:nilnil // a missing row is not an error
 	}
 	if c.Name == nil && c.EncryptedFields == nil && c.Gateway == nil {
-		return models.RestoreTemplate(r), nil
+		return models.RestoreTemplate(&r), nil
 	}
 	if c.Name != nil {
 		r.Name = *c.Name
@@ -117,7 +117,7 @@ func (f *FakeStore) Update(_ context.Context, id string, c store.Change) (*model
 	}
 	r.UpdatedAt = f.tick()
 	f.templates[id] = r
-	return models.RestoreTemplate(r), nil
+	return models.RestoreTemplate(&r), nil
 }
 
 func (f *FakeStore) DeleteByID(_ context.Context, id string) (*models.Template, error) {
@@ -128,7 +128,7 @@ func (f *FakeStore) DeleteByID(_ context.Context, id string) (*models.Template, 
 		return nil, nil //nolint:nilnil // a missing row is not an error
 	}
 	delete(f.templates, id)
-	return models.RestoreTemplate(r), nil
+	return models.RestoreTemplate(&r), nil
 }
 
 func (f *FakeStore) FindInOrg(_ context.Context, id, orgID string, _ pgtx.ReadFrom) (*models.Template, error) {
@@ -138,7 +138,7 @@ func (f *FakeStore) FindInOrg(_ context.Context, id, orgID string, _ pgtx.ReadFr
 	if !ok || r.OrgID != orgID {
 		return nil, nil //nolint:nilnil // a missing row is not an error
 	}
-	return models.RestoreTemplate(r), nil
+	return models.RestoreTemplate(&r), nil
 }
 
 func (f *FakeStore) FindByIDForUpdate(_ context.Context, id string) (*models.Template, error) {
@@ -148,20 +148,20 @@ func (f *FakeStore) FindByIDForUpdate(_ context.Context, id string) (*models.Tem
 	if !ok {
 		return nil, nil //nolint:nilnil // a missing row is not an error
 	}
-	return models.RestoreTemplate(r), nil
+	return models.RestoreTemplate(&r), nil
 }
 
 func (f *FakeStore) newestFirst(keep func(models.Record) bool) []*models.Template {
 	var recs []models.Record
-	for _, r := range f.templates {
-		if keep(r) {
-			recs = append(recs, r)
+	for id := range f.templates {
+		if keep(f.templates[id]) {
+			recs = append(recs, f.templates[id])
 		}
 	}
 	sort.Slice(recs, func(i, j int) bool { return recs[i].CreatedAt.After(recs[j].CreatedAt) })
 	out := make([]*models.Template, len(recs))
-	for i, r := range recs {
-		out[i] = models.RestoreTemplate(r)
+	for i := range recs {
+		out[i] = models.RestoreTemplate(&recs[i])
 	}
 	return out
 }
@@ -186,8 +186,8 @@ func (f *FakeStore) CountInOrgTree(_ context.Context, rootOrgID string) (int, er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := 0
-	for _, r := range f.templates {
-		if r.OrgID == rootOrgID || f.OrgTree[r.OrgID] == rootOrgID {
+	for id := range f.templates {
+		if orgID := f.templates[id].OrgID; orgID == rootOrgID || f.OrgTree[orgID] == rootOrgID {
 			n++
 		}
 	}
@@ -238,7 +238,7 @@ func (f *FakeStore) apply(authMethod string, link store.Link, columns map[string
 	return ids
 }
 
-func (f *FakeStore) ApplyLDAP(_ context.Context, link store.Link, p store.LDAPPatch) ([]string, error) {
+func (f *FakeStore) ApplyLDAP(_ context.Context, link store.Link, p *store.LDAPPatch) ([]string, error) {
 	columns := map[string]any{}
 	if p.URL != nil {
 		columns["url"] = *p.URL
@@ -258,7 +258,7 @@ func (f *FakeStore) ApplyLDAP(_ context.Context, link store.Link, p store.LDAPPa
 	return f.apply(string(models.MethodLDAP), link, columns), nil
 }
 
-func (f *FakeStore) ApplyKubernetes(_ context.Context, link store.Link, p store.KubernetesPatch) ([]string, error) {
+func (f *FakeStore) ApplyKubernetes(_ context.Context, link store.Link, p *store.KubernetesPatch) ([]string, error) {
 	return f.apply(string(models.MethodKubernetes), link, map[string]any{
 		"kubernetesHost": p.KubernetesHost, "tokenReviewMode": p.TokenReviewMode, "allowedAudience": p.AllowedAudience,
 		"verifyTlsCertificate": p.VerifyTLSCertificate, "encryptedKubernetesCaCertificate": p.EncryptedKubernetesCACertificate,
@@ -268,7 +268,7 @@ func (f *FakeStore) ApplyKubernetes(_ context.Context, link store.Link, p store.
 	}), nil
 }
 
-func (f *FakeStore) ApplyOIDC(_ context.Context, link store.Link, p store.OIDCPatch) ([]string, error) {
+func (f *FakeStore) ApplyOIDC(_ context.Context, link store.Link, p *store.OIDCPatch) ([]string, error) {
 	return f.apply(string(models.MethodOIDC), link, map[string]any{
 		"oidcDiscoveryUrl": p.DiscoveryURL, "boundIssuer": p.BoundIssuer, "boundAudiences": p.BoundAudiences,
 		"encryptedCaCertificate": p.EncryptedCACertificate,

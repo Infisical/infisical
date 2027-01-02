@@ -87,8 +87,8 @@ func uuidString(id *uuid.UUID) *string {
 	return &s
 }
 
-func (r row) restore() *models.Template {
-	return models.RestoreTemplate(models.Record{
+func (r *row) restore() *models.Template {
+	return models.RestoreTemplate(&models.Record{
 		ID: r.ID.String(), OrgID: r.OrgID.String(), Name: r.Name, AuthMethod: r.AuthMethod, EncryptedFields: r.TemplateFields,
 		Gateway:   models.GatewayColumns{GatewayID: uuidString(r.GatewayID), GatewayV2ID: uuidString(r.GatewayV2ID), GatewayPoolID: uuidString(r.GatewayPoolID)},
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -124,8 +124,8 @@ func (s *Postgres) many(ctx context.Context, q pg.Querier, op, sql string, args 
 		return nil, errutil.DatabaseErr("%s", op).WithErrf("identityauthtemplate: %w", err)
 	}
 	out := make([]*models.Template, len(found))
-	for i, r := range found {
-		out[i] = r.restore()
+	for i := range found {
+		out[i] = found[i].restore()
 	}
 	return out, nil
 }

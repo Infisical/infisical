@@ -148,7 +148,11 @@ func audiences(path string, value any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return identityauthmodels.FormatPolicyValues(s.(string)), nil
+	formatted, ok := s.(string)
+	if !ok {
+		return s, nil
+	}
+	return identityauthmodels.FormatPolicyValues(formatted), nil
 }
 
 // fieldRules is every template field's rule; a method's shape picks its keys from here.
@@ -226,7 +230,12 @@ func parseCreateFields(method models.Method, raw map[string]any) (map[string]any
 }
 
 func validateKubernetesConnection(fields map[string]any) error {
-	str := func(key string) string { s, _ := fields[key].(string); return s }
+	str := func(key string) string {
+		if s, ok := fields[key].(string); ok {
+			return s
+		}
+		return ""
+	}
 	conn := identityauthmodels.KubernetesConnectionFields{
 		TokenReviewMode: identityauthmodels.KubernetesTokenReviewMode(str("tokenReviewMode")),
 		KubernetesHost:  str("kubernetesHost"), CACert: str("caCert"),

@@ -14,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/gocasl"
+
 	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
 	templatehandler "github.com/infisical/api/internal/domain/platform/identityauthtemplate/handler"
 	templatemodels "github.com/infisical/api/internal/domain/platform/identityauthtemplate/models"
@@ -29,7 +31,6 @@ import (
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	"github.com/infisical/gocasl"
 )
 
 const identityAuthTemplateServiceName = "platform/identityauthtemplate"
@@ -296,8 +297,10 @@ func resolveTemplate(ctx context.Context, w *Wiring, actor *auth.Identity, in te
 }
 
 func templateString(fields map[string]any, key string) string {
-	s, _ := fields[key].(string)
-	return s
+	if s, ok := fields[key].(string); ok {
+		return s
+	}
+	return ""
 }
 
 func templateUUID(id *string) *uuid.UUID {
