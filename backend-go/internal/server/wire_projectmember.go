@@ -172,13 +172,16 @@ func (e projectMemberRemovalEffects) AssertNotApprovers(ctx context.Context, pro
 
 func (e projectMemberRemovalEffects) CleanRemovedMembers(ctx context.Context, tx *pgtx.Tx, members []*access.Membership, kind projectmemberservice.RemovalKind) error {
 	return e.runner.Within(tx).Run(ctx, func(ctx context.Context, cleanup *projectmemberstore.RemovalCleanup, _ *pgtx.Tx) error {
-		// TODO(port): agent-vault, approvals, alerting — clear personal values, application approvers and out-of-scope recipients.
+		// TODO(port): approvals, alerting — clear application approvers and out-of-scope recipients.
 		ids := make([]uuid.UUID, 0, len(members))
 		for _, member := range members {
 			ids = append(ids, member.Actor().ID)
 		}
 		projectID := members[0].ProjectID()
 		if err := cleanup.DeleteResourceMemberships(ctx, projectID, ids); err != nil {
+			return err
+		}
+		if err := cleanup.ClearAgentVaultPersonalValues(ctx, projectID, ids, nil); err != nil {
 			return err
 		}
 		if kind == projectmemberservice.RemoveOne {
@@ -246,15 +249,8 @@ func (e projectMemberIdentityEffects) CleanProjectIdentity(ctx context.Context, 
 		if _, err := c.Writer().Exec(ctx, `DELETE FROM memberships WHERE scope='resource' AND "scopeOrgId"=$1 AND "scopeProjectId"=$2 AND "actorIdentityId"=$3`, orgID, projectID, identityID); err != nil {
 			return errutil.DatabaseErr("remove identity resource memberships").WithErr(err)
 		}
-		// TODO(port): agent-vault — clear personal values without surviving application grants.
-		var hasPersonalValues bool
-		if err := c.Reader(pgtx.Primary).QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM agent_vault_personal_values v JOIN agent_vault_services s ON s.id=v."serviceId"
-			WHERE s."projectId"=$1 AND v."identityId"=$2)`, projectID, identityID).Scan(&hasPersonalValues); err != nil {
-			return errutil.DatabaseErr("check identity personal values").WithErr(err)
-		}
-		if hasPersonalValues {
-			return errutil.NotImplemented("Agent Vault identity personal value cleanup is not implemented")
+		if err := projectmemberstore.NewRemovalCleanup(c).ClearAgentVaultPersonalValues(ctx, projectID, nil, []uuid.UUID{identityID}); err != nil {
+			return err
 		}
 		// TODO(port): alerting — delegate transactional alert lifecycle cleanup.
 		if _, err := c.Writer().Exec(ctx, `DELETE FROM alerts WHERE "orgId"=$1 AND "projectId"=$2 AND "resourceType"='identity.authentication' AND "resourceId"=$3`, orgID, projectID, identityID.String()); err != nil {
