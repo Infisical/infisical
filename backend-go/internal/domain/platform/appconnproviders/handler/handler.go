@@ -43,6 +43,9 @@ func (h *Handler) Register(r *route.Router) {
 		"/okta":          h.registerOkta,
 		"/ona":           h.registerOna,
 		"/open-router":   h.registerOpenRouter,
+		"/openai":        h.registerOpenAI,
+		"/railway":       h.registerRailway,
+		"/supabase":      h.registerSupabase,
 		"/windmill":      h.registerWindmill,
 	} {
 		r.Route(prefix, register)
