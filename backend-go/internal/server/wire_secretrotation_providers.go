@@ -17,6 +17,7 @@ import (
 	providersmodels "github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 	rotationmodels "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/awsiamusersecret"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/ldappassword"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/mongocredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/rediscredentials"
@@ -57,6 +58,20 @@ func (p rotationProviders) provider(ctx context.Context, t *rotationservice.Targ
 			return nil, err
 		}
 		return mongocredentials.New(&rotationMongoServer{lookups: p.lookups(), credentials: credentials}, t.Parameters, t.ActiveIndex)
+	case rotationmodels.TypeAwsIamUserSecret:
+		connection, _, err := p.connection(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		var params struct {
+			Region string `json:"region"`
+		}
+		_ = json.Unmarshal(t.Parameters, &params)
+		if params.Region == "" {
+			params.Region = awsDefaultRegion
+		}
+		deps := Resolve[*appconnservice.Service](p.w, AppConnections).ProviderDeps()
+		return awsiamusersecret.New(&rotationAWSIAM{deps: deps, connection: connection, region: params.Region}, t.Parameters)
 	case rotationmodels.TypeLdapPassword:
 		connection, credentials, err := p.connection(ctx, t)
 		if err != nil {
@@ -151,6 +166,14 @@ func (p rotationProviders) Check(ctx context.Context, t *rotationservice.Target,
 // rotation stores its credential as {username, password}.
 func (p rotationProviders) SecretsPayload(t *rotationservice.Target, credentials json.RawMessage) ([]rotationservice.SecretValue, error) {
 	switch t.Type {
+	case rotationmodels.TypeAwsIamUserSecret:
+		var c awsiamusersecret.Credential
+		if err := json.Unmarshal(credentials, &c); err != nil {
+			return nil, errutil.InternalServer("Failed to read secret rotation credentials").WithErr(err)
+		}
+		idKey, _ := t.SecretsMapping.Key("accessKeyId")
+		secretKey, _ := t.SecretsMapping.Key("secretAccessKey")
+		return []rotationservice.SecretValue{{Key: idKey, Value: c.AccessKeyID}, {Key: secretKey, Value: c.SecretAccessKey}}, nil
 	case rotationmodels.TypeLdapPassword:
 		var c ldappassword.Credential
 		if err := json.Unmarshal(credentials, &c); err != nil {

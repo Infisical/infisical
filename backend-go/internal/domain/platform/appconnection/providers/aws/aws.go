@@ -339,3 +339,8 @@ func readUsersPage(deps *registry.Deps, req *http.Request, page any) error {
 	}
 	return xml.NewDecoder(res.Body).Decode(page)
 }
+
+// ClientConfig signs in with a revealed AWS connection, assuming its role when it has one.
+func ClientConfig(ctx context.Context, deps *registry.Deps, c *models.Revealed, region string) (aws.Config, error) {
+	return clientConfig(ctx, deps, connectionConfig(c), region)
+}

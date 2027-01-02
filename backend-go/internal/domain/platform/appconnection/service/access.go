@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
+	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -263,3 +264,6 @@ func (s *Service) ReleaseJobSlot(ctx context.Context, connectionID uuid.UUID, ta
 	}
 	return s.deps.JobSlots.DecrementOrDelete(ctx, jobSlotKey(connectionID, ""))
 }
+
+// ProviderDeps is what provider code uses to reach a connection's external system.
+func (s *Service) ProviderDeps() *registry.Deps { return s.deps.Providers }
