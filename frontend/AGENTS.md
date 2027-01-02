@@ -99,7 +99,7 @@ CASL-based (`@casl/ability`). Contexts: `OrgPermissionContext` and `ProjectPermi
 
 ### Styling
 
-Tailwind CSS v4 with PostCSS. Pages take type, color and spacing from Cipher's tokens (see **Cipher** below). `src/index.css` (`@theme` directive) holds the tokens the remaining `components/v3` modules use: custom breakpoint `dashboard: 1100px`, IBM Plex Sans (`font-sans`), Alliance No. 2 Regular (`font-alliance`), JetBrains Mono (`font-mono`), and semantic color roles for surfaces, content, structure, status, scope, and product/resource accents. See the root `DESIGN.md` for those modules.
+Tailwind CSS v4 with PostCSS. Pages take type, color and spacing from Cipher's tokens (see **Cipher** below). `src/index.css` (`@theme` directive) holds the tokens the remaining `components/v3` modules use: custom breakpoint `dashboard: 1400px`, IBM Plex Sans (`font-sans`), Alliance No. 2 Regular (`font-alliance`), JetBrains Mono (`font-mono`), and semantic color roles for surfaces, content, structure, status, scope, and product/resource accents. See the root `DESIGN.md` for those modules.
 
 ### Org-scoped products
 
