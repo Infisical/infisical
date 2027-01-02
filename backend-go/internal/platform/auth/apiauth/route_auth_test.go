@@ -87,7 +87,7 @@ func runRouteAuth(a *ApiAuthenticator, modes []auth.AuthMode, allowNoOrg bool, t
 		result.identity, _ = auth.IdentityFromContext(r.Context())
 		w.WriteHeader(http.StatusOK)
 	}))
-	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, http.NoBody)
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}

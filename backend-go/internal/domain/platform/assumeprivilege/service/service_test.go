@@ -55,14 +55,14 @@ type fakeActors struct {
 	emails, usernames, identityNames map[uuid.UUID]string
 }
 
-func (a fakeActors) FindUser(_ context.Context, id uuid.UUID) (string, string, bool, error) {
-	username, ok := a.usernames[id]
-	return a.emails[id], username, ok, nil
+func (a fakeActors) FindUser(_ context.Context, id uuid.UUID) (email, username string, found bool, err error) {
+	username, found = a.usernames[id]
+	return a.emails[id], username, found, nil
 }
 
-func (a fakeActors) FindIdentityName(_ context.Context, id uuid.UUID) (string, bool, error) {
-	name, ok := a.identityNames[id]
-	return name, ok, nil
+func (a fakeActors) FindIdentityName(_ context.Context, id uuid.UUID) (name string, found bool, err error) {
+	name, found = a.identityNames[id]
+	return name, found, nil
 }
 
 type fixture struct {

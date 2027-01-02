@@ -391,11 +391,21 @@ func (a *ApiAuthenticator) authenticateAgentVaultProxyToken(ctx context.Context,
 // resourceIdentity builds the actor for a token bound to one organization:
 // the root and parent organization are that same organization.
 func resourceIdentity(mode auth.AuthMode, actor auth.ActorType, id, orgID string, tokenVersion int) *auth.Identity {
-	actorID, _ := uuid.Parse(id)
-	org, _ := uuid.Parse(orgID)
+	actorID := uuidOrNil(id)
+	org := uuidOrNil(orgID)
 	return &auth.Identity{
 		AuthMode: mode, Actor: actor, ActorID: actorID,
 		OrgID: org, RootOrgID: org, ParentOrgID: org,
 		TokenVersion: tokenVersion,
 	}
+}
+
+// uuidOrNil parses an ID read from a database row; a row whose ID is not a
+// UUID yields the nil UUID rather than failing the request.
+func uuidOrNil(s string) uuid.UUID {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return uuid.Nil
+	}
+	return id
 }

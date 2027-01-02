@@ -9,7 +9,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/assumeprivilege/models"
 	"github.com/infisical/api/internal/domain/platform/assumeprivilege/service"
-	"github.com/infisical/api/internal/platform/audit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"

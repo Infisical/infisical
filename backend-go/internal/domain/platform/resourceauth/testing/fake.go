@@ -57,8 +57,8 @@ func (f *FakeStore) Tokens() []models.EnrollmentTokenRecord {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	records := make([]models.EnrollmentTokenRecord, 0, len(f.tokens))
-	for _, rec := range f.tokens {
-		records = append(records, rec)
+	for id := range f.tokens {
+		records = append(records, f.tokens[id])
 	}
 	return records
 }
@@ -75,9 +75,9 @@ func (f *FakeStore) FindByResource(_ context.Context, resource models.ResourceRe
 func (f *FakeStore) FindByHash(_ context.Context, tokenHash string) (*models.EnrollmentToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, rec := range f.tokens {
-		if rec.TokenHash == tokenHash {
-			return models.RestoreEnrollmentToken(rec), nil
+	for id := range f.tokens {
+		if rec := f.tokens[id]; rec.TokenHash == tokenHash {
+			return models.RestoreEnrollmentToken(&rec), nil
 		}
 	}
 	return nil, nil //nolint:nilnil // see store.EnrollmentTokens
@@ -86,8 +86,8 @@ func (f *FakeStore) FindByHash(_ context.Context, tokenHash string) (*models.Enr
 func (f *FakeStore) HasPending(_ context.Context, bindingID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, rec := range f.tokens {
-		if rec.BindingID == bindingID {
+	for id := range f.tokens {
+		if f.tokens[id].BindingID == bindingID {
 			return true, nil
 		}
 	}
@@ -113,8 +113,8 @@ func (f *FakeStore) DeleteForBinding(_ context.Context, bindingID string) (int, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	deleted := 0
-	for id, rec := range f.tokens {
-		if rec.BindingID == bindingID {
+	for id := range f.tokens {
+		if f.tokens[id].BindingID == bindingID {
 			delete(f.tokens, id)
 			deleted++
 		}

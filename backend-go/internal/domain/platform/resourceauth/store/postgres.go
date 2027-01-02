@@ -87,7 +87,7 @@ func (s *enrollmentTokens) FindByHash(ctx context.Context, tokenHash string) (*m
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to find enrollment token").WithErrf("FindByHash: %w", err)
 	}
-	return models.RestoreEnrollmentToken(models.EnrollmentTokenRecord{
+	return models.RestoreEnrollmentToken(&models.EnrollmentTokenRecord{
 		ID: r.ID, OrgID: r.OrgID, BindingID: r.BindingID, TokenHash: r.TokenHash, TTL: r.TTL,
 		ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}), nil

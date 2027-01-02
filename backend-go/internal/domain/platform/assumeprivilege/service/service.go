@@ -185,7 +185,7 @@ func (s *Service) VerifyAssumePrivilegeToken(ctx context.Context, token string, 
 	}
 
 	actorType := auth.ActorType(claims.ActorType)
-	actorName := ""
+	var actorName string
 	if actorType == auth.ActorTypeUser {
 		email, username, _, err := s.actors.FindUser(ctx, actorID)
 		if err != nil {

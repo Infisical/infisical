@@ -45,8 +45,8 @@ func IssueEnrollmentToken(orgID, bindingID string, resourceType ResourceType, no
 	}}, plain, nil
 }
 
-func RestoreEnrollmentToken(rec EnrollmentTokenRecord) *EnrollmentToken {
-	return &EnrollmentToken{rec: rec}
+func RestoreEnrollmentToken(rec *EnrollmentTokenRecord) *EnrollmentToken {
+	return &EnrollmentToken{rec: *rec}
 }
 
 // HashEnrollmentToken is the lookup key of a presented token.

@@ -7,13 +7,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/gocasl"
+
 	assumehandler "github.com/infisical/api/internal/domain/platform/assumeprivilege/handler"
 	assumeservice "github.com/infisical/api/internal/domain/platform/assumeprivilege/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg"
-	"github.com/infisical/gocasl"
 )
 
 func init() {
