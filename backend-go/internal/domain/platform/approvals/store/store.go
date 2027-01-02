@@ -21,6 +21,12 @@ type ScopeFilter struct {
 func AnyScope() ScopeFilter { return ScopeFilter{Any: true} }
 
 // PolicyFilter selects one type's policies in a project.
+// RequestableScope is a scope a request can be raised in: its policy names approvers or has rules that can approve.
+type RequestableScope struct {
+	ScopeID      string
+	HasApprovers bool
+}
+
 type PolicyFilter struct {
 	Type      string
 	ProjectID string
@@ -38,6 +44,10 @@ type PolicyStore interface {
 	ListByScope(ctx context.Context, filter PolicyFilter) ([]*models.Policy, error)
 	FindOneInScope(ctx context.Context, policyType string, scopeType, scopeID *string) (*models.Policy, error)
 	ListByIDs(ctx context.Context, ids []string) ([]*models.Policy, error)
+	// ListInScopes returns the policies of one type governing any of scopeIDs.
+	ListInScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]*models.Policy, error)
+	// ListRequestableScopes returns which of scopeIDs hold a policy with approvers or auto-approval rules.
+	ListRequestableScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]RequestableScope, error)
 	// Create refuses (400) a second policy for a scope that allows one.
 	Create(ctx context.Context, policy *models.Policy) (*models.Policy, error)
 	// Save writes only the parts the policy reports as changed.

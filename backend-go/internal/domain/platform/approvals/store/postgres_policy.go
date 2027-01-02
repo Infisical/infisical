@@ -241,6 +241,55 @@ func (s *policyStore) ListByIDs(ctx context.Context, ids []string) ([]*models.Po
 	return s.query(ctx, s.conn.Reader(pgtx.Replica), "PolicyStore.ListByIDs", `WHERE id = ANY(@ids::uuid[])`, pgx.NamedArgs{"ids": ids})
 }
 
+func (s *policyStore) ListInScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]*models.Policy, error) {
+	if len(scopeIDs) == 0 {
+		return []*models.Policy{}, nil
+	}
+	return s.query(ctx, s.conn.Reader(pgtx.Replica), "PolicyStore.ListInScopes",
+		`WHERE type = @type AND "scopeType" = @scopeType AND "scopeId" = ANY(@scopeIds::uuid[]) ORDER BY id ASC`,
+		pgx.NamedArgs{"type": policyType, "scopeType": scopeType, "scopeIds": scopeIDs})
+}
+
+func (s *policyStore) ListRequestableScopes(ctx context.Context, policyType, scopeType string, scopeIDs []string) ([]RequestableScope, error) {
+	const op = "PolicyStore.ListRequestableScopes"
+	out := []RequestableScope{}
+	if len(scopeIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT p."scopeId", bool_or(EXISTS (
+			SELECT 1 FROM approval_policy_steps s
+			INNER JOIN approval_policy_step_approvers sa ON sa."policyStepId" = s.id
+			WHERE s."policyId" = p.id))
+		FROM approval_policies p
+		WHERE p.type = @type AND p."scopeType" = @scopeType AND p."scopeId" = ANY(@scopeIds::uuid[])
+		  AND (EXISTS (
+			SELECT 1 FROM approval_policy_steps s
+			INNER JOIN approval_policy_step_approvers sa ON sa."policyStepId" = s.id
+			WHERE s."policyId" = p.id)
+		  OR EXISTS (SELECT 1 FROM approval_policy_auto_approval_rules r WHERE r."policyId" = p.id))
+		GROUP BY p."scopeId"`,
+		pgx.NamedArgs{"type": policyType, "scopeType": scopeType, "scopeIds": scopeIDs})
+	if err != nil {
+		return nil, policyErr(op, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var scopeID *string
+		var hasApprovers *bool
+		if err := rows.Scan(&scopeID, &hasApprovers); err != nil {
+			return nil, policyErr(op, err)
+		}
+		if scopeID != nil {
+			out = append(out, RequestableScope{ScopeID: *scopeID, HasApprovers: hasApprovers != nil && *hasApprovers})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, policyErr(op, err)
+	}
+	return out, nil
+}
+
 func rowArgs(rec *models.PolicyRecord) (pgx.NamedArgs, error) {
 	conditions, err := wrap("conditions", rec.Conditions)
 	if err != nil {

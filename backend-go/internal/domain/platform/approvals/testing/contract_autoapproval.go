@@ -63,3 +63,38 @@ func runAutoApprovalContract(t *testing.T, s *store.Stores, newFixture func(t *t
 		require.Empty(t, found)
 	})
 }
+
+func runScopeListContract(t *testing.T, s *store.Stores, newFixture func(t *testing.T) Fixture) {
+	ctx := t.Context()
+
+	t.Run("policies are listed by scope and requestable when they name approvers", func(t *testing.T) {
+		fx := newFixture(t)
+		policy, err := s.Policies.Create(ctx, contractPolicy(t, &fx, "pam-access"))
+		require.NoError(t, err)
+		scopes := []string{fx.ScopeID, uuid.NewString()}
+
+		inScopes, err := s.Policies.ListInScopes(ctx, "pam-access", "project", scopes)
+		require.NoError(t, err)
+		require.Len(t, inScopes, 1)
+		require.Equal(t, policy.ID(), inScopes[0].ID())
+		other, err := s.Policies.ListInScopes(ctx, "cert-request", "project", scopes)
+		require.NoError(t, err)
+		require.Empty(t, other)
+
+		requestable, err := s.Policies.ListRequestableScopes(ctx, "pam-access", "project", scopes)
+		require.NoError(t, err)
+		require.Equal(t, []store.RequestableScope{{ScopeID: fx.ScopeID, HasApprovers: true}}, requestable)
+		requestable, err = s.Policies.ListRequestableScopes(ctx, "pam-access", "pam-folder", scopes)
+		require.NoError(t, err)
+		require.Empty(t, requestable)
+	})
+
+	t.Run("no scope ids list nothing", func(t *testing.T) {
+		inScopes, err := s.Policies.ListInScopes(ctx, "pam-access", "project", nil)
+		require.NoError(t, err)
+		require.Empty(t, inScopes)
+		requestable, err := s.Policies.ListRequestableScopes(ctx, "pam-access", "project", nil)
+		require.NoError(t, err)
+		require.Empty(t, requestable)
+	})
+}

@@ -3,6 +3,7 @@ package approvalstest
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -153,6 +154,53 @@ func (s fakePolicies) ListByIDs(_ context.Context, ids []string) ([]*models.Poli
 		}
 	}
 	return out, nil
+}
+
+func (s fakePolicies) ListInScopes(_ context.Context, policyType, scopeType string, scopeIDs []string) ([]*models.Policy, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	out := []*models.Policy{}
+	for _, rec := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
+		if rec.Type == policyType && inScopes(&rec, scopeType, scopeIDs) {
+			out = append(out, models.RestorePolicy(&rec))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID() < out[j].ID() })
+	return out, nil
+}
+
+func (s fakePolicies) ListRequestableScopes(_ context.Context, policyType, scopeType string, scopeIDs []string) ([]store.RequestableScope, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	hasApprovers := map[string]bool{}
+	for _, rec := range s.f.policies { //nolint:gocritic // Map entries are stored and snapshotted by value.
+		if rec.Type != policyType || !inScopes(&rec, scopeType, scopeIDs) {
+			continue
+		}
+		approvers := len(allStepApprovers(rec.Steps)) > 0
+		if !approvers && !s.f.autoApproval[rec.ID].HasRules() {
+			continue
+		}
+		hasApprovers[*rec.ScopeID] = hasApprovers[*rec.ScopeID] || approvers
+	}
+	out := []store.RequestableScope{}
+	for scopeID, approvers := range hasApprovers {
+		out = append(out, store.RequestableScope{ScopeID: scopeID, HasApprovers: approvers})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ScopeID < out[j].ScopeID })
+	return out, nil
+}
+
+func inScopes(rec *models.PolicyRecord, scopeType string, scopeIDs []string) bool {
+	return rec.ScopeType != nil && *rec.ScopeType == scopeType && rec.ScopeID != nil && slices.Contains(scopeIDs, *rec.ScopeID)
+}
+
+func allStepApprovers(steps []models.PolicyStep) []models.Approver {
+	var out []models.Approver
+	for _, step := range steps {
+		out = append(out, step.Approvers...)
+	}
+	return out
 }
 
 func (s fakePolicies) Create(_ context.Context, policy *models.Policy) (*models.Policy, error) {

@@ -325,4 +325,5 @@ func RunStoreContract(t *testing.T, s *store.Stores, newFixture func(t *testing.
 
 	runDelegatedContract(t, s, newFixture)
 	runAutoApprovalContract(t, s, newFixture)
+	runScopeListContract(t, s, newFixture)
 }
