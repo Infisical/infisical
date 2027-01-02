@@ -169,6 +169,19 @@ func TestRegister_ScimBodyAndNoContent(t *testing.T) {
 	}
 }
 
+func TestRegister_FormBody(t *testing.T) {
+	_, h := newRouter(t)
+	form := map[string]string{"Authorization": "x", "Content-Type": "application/x-www-form-urlencoded"}
+	code, out := do(h, "POST", "/api/v1/projects/p1/tags", `slug=ok&color=%23fff`, form)
+	if code != 200 {
+		t.Fatalf("urlencoded body rejected: %d %v", code, out)
+	}
+	code, out = do(h, "POST", "/api/v1/projects/p1/tags", `color=red`, form)
+	if code != 422 || out["error"] != "ValidationFailure" {
+		t.Fatalf("form without the required field: got %d %v", code, out)
+	}
+}
+
 func TestSpec_Document(t *testing.T) {
 	r, _ := newRouter(t)
 	doc, _ := json.Marshal(r.Spec().Document())
