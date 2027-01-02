@@ -12,7 +12,7 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-// RunStoreContract is the behaviour every store.Store must have. newOrg returns a new org's ID.
+// RunStoreContract is the behavior every store.Store must have. newOrg returns a new org's ID.
 func RunStoreContract(t *testing.T, s store.Store, runner pgtx.Runner[store.Store], newOrg func(t *testing.T) uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()

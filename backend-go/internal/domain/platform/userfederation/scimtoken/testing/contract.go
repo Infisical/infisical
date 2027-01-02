@@ -11,7 +11,7 @@ import (
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
-// RunTokenStoreContract is the behaviour every store.TokenStore must have.
+// RunTokenStoreContract is the behavior every store.TokenStore must have.
 func RunTokenStoreContract(t *testing.T, s store.TokenStore, newOrg func(t *testing.T) uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
@@ -109,7 +109,7 @@ func RunTokenStoreContract(t *testing.T, s store.TokenStore, newOrg func(t *test
 	})
 }
 
-// RunEventStoreContract is the behaviour every store.EventStore must have.
+// RunEventStoreContract is the behavior every store.EventStore must have.
 func RunEventStoreContract(t *testing.T, s store.EventStore, newOrg func(t *testing.T) uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()

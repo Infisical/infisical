@@ -34,7 +34,7 @@ func TestAssertOrganizationReadable(t *testing.T) {
 
 	var appErr *errutil.Error
 	err := client.AssertOrganizationReadable(t.Context(), "", "renamed")
-	if !errors.As(err, &appErr) || appErr.Status != http.StatusBadRequest || appErr.Message != "Invalid GitHub organisation" {
+	if !errors.As(err, &appErr) || appErr.Status != http.StatusBadRequest || appErr.Message != "Invalid GitHub organisation" { //nolint:misspell // the message clients already see
 		t.Fatalf("got %v", err)
 	}
 	err = client.AssertOrganizationReadable(t.Context(), "", "missing")

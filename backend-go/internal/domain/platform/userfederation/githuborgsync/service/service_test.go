@@ -70,7 +70,7 @@ type fakeGithub struct {
 func (g *fakeGithub) AssertOrganizationReadable(_ context.Context, accessToken, organizationName string) error {
 	g.checks = append(g.checks, githubCheck{accessToken, organizationName})
 	if !g.readable[organizationName] {
-		return errutil.BadRequest("Invalid GitHub organisation")
+		return errutil.BadRequest("Invalid GitHub organization")
 	}
 	return nil
 }
@@ -175,7 +175,7 @@ func TestCreateConfig(t *testing.T) {
 			"refuses a plan without the feature", func(f *fixture) { f.license.features = map[string]any{} }, "acme", http.StatusBadRequest,
 			"Failed to create github organization team sync due to plan restriction. Upgrade plan to create github organization sync.",
 		},
-		{"refuses an organization GitHub does not show", func(*fixture) {}, "hidden", http.StatusBadRequest, "Invalid GitHub organisation"},
+		{"refuses an organization GitHub does not show", func(*fixture) {}, "hidden", http.StatusBadRequest, "Invalid GitHub organization"},
 	}
 	for _, tc := range rejections {
 		t.Run(tc.name, func(t *testing.T) {
@@ -248,7 +248,7 @@ func TestUpdateConfig(t *testing.T) {
 		},
 		{
 			"refuses an organization GitHub does not show", func(*fixture) {}, UpdateInput{GithubOrgName: "hidden", IsActive: &off},
-			http.StatusBadRequest, "Invalid GitHub organisation",
+			http.StatusBadRequest, "Invalid GitHub organization",
 		},
 	}
 	for _, tc := range rejections {

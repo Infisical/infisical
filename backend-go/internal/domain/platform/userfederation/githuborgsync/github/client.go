@@ -31,7 +31,7 @@ func New(httpClient *http.Client, baseURL string) *Client {
 func (c *Client) AssertOrganizationReadable(ctx context.Context, accessToken, organizationName string) error {
 	ctx, cancel := context.WithTimeout(ctx, organizationCheckTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/orgs/"+url.PathEscape(organizationName), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/orgs/"+url.PathEscape(organizationName), http.NoBody)
 	if err != nil {
 		return failed(organizationName, err)
 	}
@@ -54,7 +54,7 @@ func (c *Client) AssertOrganizationReadable(ctx context.Context, accessToken, or
 		return failed(organizationName, err)
 	}
 	if !strings.EqualFold(org.Login, organizationName) {
-		return errutil.BadRequest("Invalid GitHub organisation")
+		return errutil.BadRequest("Invalid GitHub organisation") //nolint:misspell // the message clients already see
 	}
 	return nil
 }
