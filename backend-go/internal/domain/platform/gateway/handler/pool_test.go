@@ -83,6 +83,8 @@ type poolHarness struct {
 	guards map[string]*routeGuards
 	orgID  string
 	denied map[service.Action]bool
+	// actor signs requests in when set; a fresh user of the org otherwise.
+	actor *auth.Identity
 }
 
 func buildPools(t *testing.T) *poolHarness {
@@ -98,6 +100,14 @@ func buildPools(t *testing.T) *poolHarness {
 		Permission: allowAll{denied: h.denied}, License: everyFeature{}, Reviewers: noReviewers{},
 	})
 
+	router := h.router(logger)
+	router.Route("/api/v1/gateway-pools", handler.NewPoolHandler(svc, h.audit).Register)
+	return h
+}
+
+// router builds a typed router whose hooks record each route's guards and sign every request in
+// as a user of the harness org.
+func (h *poolHarness) router(logger *slog.Logger) *route.Router {
 	guardsOf := func(r *http.Request) *routeGuards {
 		key := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
 		if h.guards[key] == nil {
@@ -121,17 +131,19 @@ func buildPools(t *testing.T) *poolHarness {
 			return func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					guardsOf(r).modes = spec.Modes
-					identity := &auth.Identity{
-						AuthMode: auth.AuthModeJWT, Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.MustParse(h.orgID),
+					identity := h.actor
+					if identity == nil {
+						identity = &auth.Identity{
+							AuthMode: auth.AuthModeJWT, Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: uuid.MustParse(h.orgID),
+						}
 					}
 					next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), identity)))
 				})
 			}
 		},
 	}, h.spec)
-	router.Route("/api/v1/gateway-pools", handler.NewPoolHandler(svc, h.audit).Register)
 	h.api = mux
-	return h
+	return router
 }
 
 func (h *poolHarness) do(t *testing.T, method, path, body string) (int, map[string]any, []any) {
