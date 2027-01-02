@@ -98,6 +98,7 @@ func (h *Handler) RegisterDeprecatedV1(r *route.Router) {
 			return &workspaceRes{Workspace: toWorkspaceWithEnv(res.Project)}, nil
 		},
 	})
+	h.registerWorkspaceAuditRetention(r)
 	write := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 	route.Register(r, route.Route[workspaceReq, workspaceWriteRes]{
 		Method: http.MethodDelete, Path: "/{workspaceId}", Tags: []string{"Projects"}, RateLimit: route.WriteLimit, Auth: write,

@@ -93,6 +93,7 @@ func (h *Handler) registerWrites(r *route.Router) {
 		Method: http.MethodPost, Path: "/{projectId}/restore", OperationID: "restoreProject", Tags: []string{"Projects"},
 		RateLimit: route.WriteLimit, Auth: write, Handler: h.restoreProject,
 	})
+	h.registerAuditRetention(r)
 }
 
 var projectSlug = regexp.MustCompile(`^[a-z0-9]+(?:[_-][a-z0-9]+)*$`)
