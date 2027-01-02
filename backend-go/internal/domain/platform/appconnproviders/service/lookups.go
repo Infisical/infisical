@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -99,6 +100,10 @@ type httpCall struct {
 	URL     string
 	Headers map[string]string
 	Body    any // JSON-encoded when set
+	// Form is sent URL-encoded instead of a JSON body.
+	Form url.Values
+	// Timeout replaces the default request timeout for a call that needs its own client.
+	Timeout time.Duration
 	// TLS overrides certificate verification for a host whose credentials carry their own CA or
 	// opt out of verification. Nil uses the system roots.
 	TLS *tls.Config
@@ -106,7 +111,8 @@ type httpCall struct {
 	NoRedirects bool
 }
 
-// doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil).
+// doJSON sends the call and decodes a 2xx JSON body into out (skipped when out is nil). A *[]byte
+// out receives the body undecoded, for providers that answer in XML.
 func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	method := call.Method
 	if method == "" {
@@ -120,6 +126,9 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 		}
 		body = bytes.NewReader(encoded)
 	}
+	if call.Form != nil {
+		body = strings.NewReader(call.Form.Encode())
+	}
 	req, err := http.NewRequestWithContext(ctx, method, call.URL, body)
 	if err != nil {
 		return fmt.Errorf("building request: %w", err)
@@ -128,12 +137,19 @@ func (l *Lookups) doJSON(ctx context.Context, call httpCall, out any) error {
 	if call.Body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if call.Form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	for name, value := range call.Headers {
 		req.Header.Set(name, value)
 	}
 	if call.TLS != nil || call.NoRedirects {
+		timeout := l.deps.HTTP.Timeout
+		if call.Timeout > 0 {
+			timeout = call.Timeout
+		}
 		client := &http.Client{
-			Timeout:   l.deps.HTTP.Timeout,
+			Timeout:   timeout,
 			Transport: &http.Transport{DialContext: l.deps.Dial, TLSClientConfig: call.TLS},
 		}
 		if call.NoRedirects {
@@ -180,6 +196,10 @@ func sendWith(client *http.Client, req *http.Request, out any) error {
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		return &statusError{Status: res.StatusCode, Body: raw}
+	}
+	if text, wantsText := out.(*[]byte); wantsText {
+		*text = raw
+		return nil
 	}
 	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
 		return nil

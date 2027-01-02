@@ -54,6 +54,7 @@ func (h *Handler) Register(r *route.Router) {
 		"/ona":                   h.registerOna,
 		"/open-router":           h.registerOpenRouter,
 		"/openai":                h.registerOpenAI,
+		"/palo-alto-networks":    h.registerPaloAltoNetworks,
 		"/portainer":             h.registerPortainer,
 		"/qovery":                h.registerQovery,
 		"/railway":               h.registerRailway,
