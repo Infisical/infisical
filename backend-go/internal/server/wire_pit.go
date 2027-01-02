@@ -7,6 +7,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
+	commitmodels "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/models"
+	commitservice "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/service"
 	pithandler "github.com/infisical/api/internal/domain/secretsmanager/pit/handler"
 	pitservice "github.com/infisical/api/internal/domain/secretsmanager/pit/service"
 	pitstore "github.com/infisical/api/internal/domain/secretsmanager/pit/store"
@@ -16,6 +19,7 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/permission/secretmanager"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/gocasl"
@@ -31,6 +35,8 @@ func init() {
 				Commits:    pitstore.NewPostgres(pgtx.PoolConn(db)),
 				Permission: commitPermission{w.Services.Platform.Permission},
 				Folders:    folderPaths{db: db, folders: foldersstore.NewPostgres(pgtx.PoolConn(db))},
+				Ciphers:    pitCiphers{w},
+				States:     pitStates{w},
 			})
 			handler = pithandler.New(svc, folderAudit{w.Services.Platform.AuditLog})
 			return nil
@@ -45,16 +51,53 @@ func init() {
 
 type commitPermission struct{ permission *permission.Service }
 
-func (p commitPermission) CanReadCommits(ctx context.Context, actor *auth.Identity, projectID, environment, secretPath string) (bool, error) {
+func (p commitPermission) ProjectAccess(ctx context.Context, actor *auth.Identity, projectID string) (pitservice.Access, error) {
 	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
 		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
 		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
 		ActionProjectType: permission.ActionProjectTypeSecretManager,
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return gocasl.Can(result.Permission.Ability, project.CommitsActionRead, project.CommitsSubject{Environment: environment, SecretPath: secretPath}), nil
+	return commitAccess{ability: result.Permission.Ability, secrets: secretmanager.NewSecretAccessChecker(result.Permission.Ability)}, nil
+}
+
+type commitAccess struct {
+	ability *gocasl.Ability
+	secrets *secretmanager.SecretAccessChecker
+}
+
+func (a commitAccess) CanReadCommits(environment, secretPath string) bool {
+	return gocasl.Can(a.ability, project.CommitsActionRead, project.CommitsSubject{Environment: environment, SecretPath: secretPath})
+}
+
+func (a commitAccess) CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool {
+	return a.secrets.CanReadSecretValue(environment, secretPath, key, tagSlugs)
+}
+
+type pitCiphers struct{ w *Wiring }
+
+func (c pitCiphers) ProjectDecrypter(ctx context.Context, projectID string) (pitservice.Decrypter, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+}
+
+type pitStates struct{ w *Wiring }
+
+func (s pitStates) StateAtCommit(ctx context.Context, commitID uuid.UUID, projectID string) ([]commitmodels.Resource, error) {
+	commits := Resolve[*commitservice.Service](s.w, FolderCommitServiceName)
+	commit, err := commits.FindProjectCommit(ctx, commitID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if commit == nil {
+		return nil, errutil.NotFound("Commit with ID '%s' not found", commitID)
+	}
+	state, err := commits.StateAt(ctx, commit)
+	if err != nil {
+		return nil, err
+	}
+	return state.Resources(), nil
 }
 
 // folderPaths mirrors folderDAL.findBySecretPath: the path is validated first and a deleted environment has no folders.
@@ -93,4 +136,34 @@ func (f folderPaths) FindBySecretPath(ctx context.Context, projectID, environmen
 	}
 	id := folder.ID()
 	return &id, nil
+}
+
+// Locate mirrors folderDAL.findSecretPathByFolderIds: the folder's path within an environment of the project.
+func (f folderPaths) Locate(ctx context.Context, projectID string, folderID uuid.UUID) (*pitservice.Location, error) {
+	var (
+		envID uuid.UUID
+		loc   pitservice.Location
+	)
+	err := f.db.Replica().QueryRow(ctx, `SELECT e.id, e.slug FROM secret_folders f
+		JOIN project_environments e ON e.id = f."envId"
+		WHERE f.id = @folderId AND e."projectId" = @projectId`,
+		pgx.NamedArgs{"folderId": folderID, "projectId": projectID}).Scan(&envID, &loc.EnvSlug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder").WithErrf("server.folderPaths.Locate(folder=%s): %w", folderID, err)
+	}
+	all, err := f.folders.ListByEnv(ctx, envID)
+	if err != nil {
+		return nil, err
+	}
+	tree := foldermodels.NewTree(all)
+	if tree.Find(folderID) == nil {
+		return nil, nil
+	}
+	if loc.Path, err = tree.Path(folderID); err != nil {
+		return nil, err
+	}
+	return &loc, nil
 }

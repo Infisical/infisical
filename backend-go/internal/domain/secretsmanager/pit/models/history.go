@@ -72,6 +72,6 @@ type SecretVersion struct {
 }
 
 // VisibleTo reports whether the actor may see the version: a personal override is only ever shown to its owner.
-func (v SecretVersion) VisibleTo(actorID string) bool {
-	return v.UserID == nil || v.UserID.String() == actorID
+func (v SecretVersion) VisibleTo(actorID uuid.UUID) bool {
+	return v.UserID == nil || *v.UserID == actorID
 }

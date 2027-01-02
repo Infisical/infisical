@@ -17,18 +17,41 @@ import (
 )
 
 type permission struct {
-	allowed bool
-	calls   []string
+	allowed    bool
+	hiddenKeys map[string]bool
+	calls      []string
 }
 
-func (p *permission) CanReadCommits(_ context.Context, _ *auth.Identity, projectID, env, path string) (bool, error) {
-	p.calls = append(p.calls, projectID+":"+env+":"+path)
-	return p.allowed, nil
+type access struct {
+	p         *permission
+	projectID string
+}
+
+func (p *permission) ProjectAccess(_ context.Context, _ *auth.Identity, projectID string) (service.Access, error) {
+	return access{p: p, projectID: projectID}, nil
+}
+
+func (a access) CanReadCommits(env, path string) bool {
+	a.p.calls = append(a.p.calls, a.projectID+":"+env+":"+path)
+	return a.p.allowed
+}
+
+func (a access) CanReadSecretValue(_, _, key string, _ []string) bool {
+	return !a.p.hiddenKeys[key]
 }
 
 type folders struct {
 	byPath map[string]uuid.UUID
+	locs   map[uuid.UUID]service.Location
 	looked int
+}
+
+func (f *folders) Locate(_ context.Context, _ string, folderID uuid.UUID) (*service.Location, error) {
+	loc, ok := f.locs[folderID]
+	if !ok {
+		return nil, nil
+	}
+	return &loc, nil
 }
 
 func (f *folders) FindBySecretPath(_ context.Context, projectID, env, path string) (*uuid.UUID, error) {

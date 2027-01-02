@@ -9,26 +9,55 @@ import (
 
 	"github.com/google/uuid"
 
+	commitmodels "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/pit/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/pit/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
-// Permission answers whether the actor may read commits at a folder of the project.
-type Permission interface {
-	CanReadCommits(ctx context.Context, actor *auth.Identity, projectID, environment, secretPath string) (bool, error)
+// Access answers the actor's read checks on one project.
+type Access interface {
+	CanReadCommits(environment, secretPath string) bool
+	CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool
 }
 
-// Folders resolves a folder by its path; a missing environment or folder is (nil, nil).
+type Permission interface {
+	ProjectAccess(ctx context.Context, actor *auth.Identity, projectID string) (Access, error)
+}
+
+// Location is where a folder sits: its environment's slug and its absolute path.
+type Location struct {
+	EnvSlug string
+	Path    string
+}
+
 type Folders interface {
+	// FindBySecretPath resolves a folder by its path; a missing environment or folder is (nil, nil).
 	FindBySecretPath(ctx context.Context, projectID, environment, secretPath string) (*uuid.UUID, error)
+	// Locate is nil when the folder is gone or its environment is pending deletion or in another project.
+	Locate(ctx context.Context, projectID string, folderID uuid.UUID) (*Location, error)
+}
+
+type Decrypter interface {
+	Decrypt(cipherText []byte) ([]byte, error)
+}
+
+type Ciphers interface {
+	ProjectDecrypter(ctx context.Context, projectID string) (Decrypter, error)
+}
+
+// States rebuilds a folder's resources as they were at a commit.
+type States interface {
+	StateAtCommit(ctx context.Context, commitID uuid.UUID, projectID string) ([]commitmodels.Resource, error)
 }
 
 type Deps struct {
 	Commits    store.Store
 	Permission Permission
 	Folders    Folders
+	Ciphers    Ciphers
+	States     States
 }
 
 type Service struct {
@@ -48,11 +77,15 @@ type FolderRef struct {
 }
 
 func (s *Service) assertRead(ctx context.Context, actor *auth.Identity, ref FolderRef) error {
-	ok, err := s.deps.Permission.CanReadCommits(ctx, actor, ref.ProjectID, ref.Environment, ref.Path)
+	access, err := s.deps.Permission.ProjectAccess(ctx, actor, ref.ProjectID)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	return assertReadCommits(access, ref.Environment, ref.Path)
+}
+
+func assertReadCommits(access Access, environment, secretPath string) error {
+	if !access.CanReadCommits(environment, secretPath) {
 		return errutil.Forbidden("You are not allowed to read on commits").WithName("PermissionDenied")
 	}
 	return nil
