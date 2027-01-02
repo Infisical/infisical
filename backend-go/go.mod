@@ -11,6 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.52.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.42.1
 	github.com/bmatcuk/doublestar/v4 v4.10.0
+	github.com/coder/websocket v1.8.17
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/doordash-oss/oapi-codegen-dd/v3 v3.75.5
 	github.com/go-chi/chi/v5 v5.2.4
