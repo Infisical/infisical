@@ -1,0 +1,125 @@
+// Package membertest holds the in-memory member store and the contract every Store must pass.
+package membertest
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/agentvault/member/models"
+	"github.com/infisical/api/internal/domain/agentvault/member/store"
+)
+
+type projectMember struct {
+	projectID string
+	member    models.Member
+}
+
+// FakeStore is an in-memory Store. Org actors are active and reached directly.
+type FakeStore struct {
+	mu        sync.Mutex
+	orgActors map[string][]models.Actor
+	members   []projectMember
+}
+
+var _ store.Store = (*FakeStore)(nil)
+
+func NewFakeStore() *FakeStore { return &FakeStore{orgActors: map[string][]models.Actor{}} }
+
+func (f *FakeStore) Scope(TB) (string, string) { return uuid.NewString(), uuid.NewString() }
+
+func (f *FakeStore) OrgActor(_ TB, orgID string, t models.Type, name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	actor := models.Actor{Type: t, ID: uuid.NewString()}
+	if t == models.TypeUser {
+		email := name
+		actor.Username, actor.Email = name, &email
+	} else {
+		actor.Name = name
+	}
+	if t == models.TypeMachineIdentity {
+		actor.OrgID = &orgID
+	}
+	f.orgActors[orgID] = append(f.orgActors[orgID], actor)
+	return actor.ID
+}
+
+func (f *FakeStore) AddToProject(_ TB, orgID, projectID, actorID, role string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, a := range f.orgActors[orgID] {
+		if a.ID == actorID {
+			f.members = append(f.members, projectMember{projectID: projectID, member: models.Member{Actor: a, Role: role, IsActive: true, AddedAt: time.Now()}})
+		}
+	}
+}
+
+func displayName(a models.Actor) string {
+	if a.Type == models.TypeUser {
+		return a.Username
+	}
+	return a.Name
+}
+
+func matches(a models.Actor, types []models.Type, search string) bool {
+	typeOK := false
+	for _, t := range types {
+		typeOK = typeOK || t == a.Type
+	}
+	if !typeOK {
+		return false
+	}
+	term := strings.ToLower(search)
+	fields := []string{displayName(a)}
+	if a.Email != nil {
+		fields = append(fields, *a.Email)
+	}
+	for _, field := range fields {
+		if strings.Contains(strings.ToLower(field), term) {
+			return true
+		}
+	}
+	return false
+}
+
+func page[T any](items []T, f store.ListFilter) []T {
+	start := min(f.Offset, len(items))
+	return items[start:min(start+f.Limit, len(items))]
+}
+
+func (f *FakeStore) ListMembers(_ context.Context, filter store.ListFilter) ([]models.Member, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []models.Member{}
+	for _, m := range f.members {
+		if m.projectID == filter.ProjectID && matches(m.member.Actor, filter.Types, filter.Search) {
+			out = append(out, m.member)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return displayName(out[i].Actor) < displayName(out[j].Actor) })
+	return page(out, filter), len(out), nil
+}
+
+func (f *FakeStore) ListAvailable(_ context.Context, filter store.ListFilter) ([]models.Actor, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	member := map[string]bool{}
+	for _, m := range f.members {
+		if m.projectID == filter.ProjectID {
+			member[m.member.ID] = true
+		}
+	}
+	out := []models.Actor{}
+	for _, a := range f.orgActors[filter.OrgID] {
+		if !member[a.ID] && matches(a, filter.Types, filter.Search) {
+			out = append(out, a)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return displayName(out[i]) < displayName(out[j]) })
+	return page(out, filter), len(out), nil
+}
