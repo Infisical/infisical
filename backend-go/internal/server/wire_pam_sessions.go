@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	streamservice "github.com/infisical/api/internal/domain/platform/auditlogstream/service"
 	"io"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 	pamsessionstore "github.com/infisical/api/internal/domain/pam/pamsession/store"
 	accessmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	accessstore "github.com/infisical/api/internal/domain/platform/accesscontrol/store"
+	streamstore "github.com/infisical/api/internal/domain/platform/auditlogstream/store"
 	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
@@ -64,15 +67,33 @@ func init() {
 			}
 			if w.Infra.Queue != nil {
 				deps.Queue = w.Infra.Queue
+				deps.ActivityExportEnabled = w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration
+				deps.ActivityStreams = pamActivityStreams{events: streamservice.NewEvents(&streamservice.EventsDeps{
+					Streams:  streamstore.NewPostgres(conn),
+					Tx:       pgtx.NewRunner(w.Infra.DB, streamstore.NewDeliveryPostgres),
+					Projects: streamProjectTypes{conn: conn},
+					Flush:    newStreamFlushQueue(w),
+				})}
+				deps.ActivityQueue = pamActivityQueue{queue: w.Infra.Queue}
 			}
 			svc := pamsessionservice.New(ctx, w.Logger, deps)
 			if w.Infra.Queue != nil && !w.Infra.Config.IsSecondaryInstance {
 				if err := w.Infra.Queue.StartWorker(queue.QueuePamSessionExpiration, svc.HandleExpirationJob, queue.WorkerOptions{}); err != nil {
 					return err
 				}
+				// Each job holds a whole chunk in memory while it decrypts and parses it.
+				if err := w.Infra.Queue.StartWorker(queue.QueuePamSessionActivityExport, func(ctx context.Context, job *queue.Job) error {
+					var export pamsessionservice.ActivityExportJob
+					if err := job.Decode(&export); err != nil {
+						return err
+					}
+					return svc.ExportChunkActivity(ctx, export, job.AttemptsMade+1 >= pamActivityExportAttempts)
+				}, queue.WorkerOptions{Concurrency: 2}); err != nil {
+					return err
+				}
 			}
 			Provide(w, PamSessionServiceName, svc)
-			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, pamSessionActivityExports{conn: conn, streamsEnabled: w.Infra.Config.AuditLogStreamsEnabled && !w.Infra.Config.DisableAuditLogGeneration}, pamWebAccessTickets{w: w})
+			handler = pamsessionhandler.New(svc, w.Services.Platform.AuditLog, svc, pamWebAccessTickets{w: w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -293,28 +314,45 @@ func (c pamRecordingConfigs) Resolve(ctx context.Context, accountID uuid.UUID) (
 	}
 }
 
-// TODO(port): pam-sessions. Exporting activity needs PamSessionActivityEvent (pam-core) and the
-// log stream outbox; until then an upload to an org with an activity stream is refused, like TS
-// refuses it when the export cannot be queued.
-type pamSessionActivityExports struct {
-	conn           pgtx.Conn
-	streamsEnabled bool
+const pamActivityExportAttempts = 5
+
+type pamActivityQueue struct{ queue queue.Producer }
+
+func (q pamActivityQueue) QueueActivityExport(ctx context.Context, job pamsessionservice.ActivityExportJob) error {
+	return q.queue.Enqueue(ctx, queue.QueuePamSessionActivityExport, queue.JobPamSessionActivityExport, job, queue.JobOptions{
+		JobID:    fmt.Sprintf("pam-session-activity-%s-%d", job.SessionID, job.ChunkIndex),
+		Attempts: pamActivityExportAttempts,
+		Backoff:  &queue.Backoff{Type: queue.BackoffExponential, Delay: 10 * time.Second},
+	})
 }
 
-func (a pamSessionActivityExports) QueueChunkExport(ctx context.Context, orgID, _ uuid.UUID, _ int) error {
-	if !a.streamsEnabled {
-		return nil
-	}
-	var receiving bool
-	err := a.conn.Reader(pgtx.Primary).QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM audit_log_streams WHERE "orgId" = $1 AND filters ? 'pamSessionActivity' AND filters->'pamSessionActivity' <> 'null'::jsonb)`, orgID).Scan(&receiving)
+type pamActivityStreams struct{ events *streamservice.Events }
+
+func (a pamActivityStreams) ListActivityTargets(ctx context.Context, orgID uuid.UUID) ([]pamsessionservice.ActivityTarget, error) {
+	targets, err := a.events.ListActivityTargets(ctx, orgID)
 	if err != nil {
-		return errutil.DatabaseErr("Failed to load audit log streams").WithErrf("pamSessionActivityExports.QueueChunkExport(org=%s): %w", orgID, err)
+		return nil, err
 	}
-	if receiving {
-		return errutil.NotImplemented("Exporting PAM session activity to log streams is not available yet")
+	out := make([]pamsessionservice.ActivityTarget, 0, len(targets))
+	for _, t := range targets {
+		out = append(out, pamsessionservice.ActivityTarget{StreamID: t.StreamID, OrgID: t.OrgID, Provider: t.Provider, IncludeOutput: t.IncludeOutput})
 	}
-	return nil
+	return out, nil
+}
+
+func (a pamActivityStreams) EnqueueActivity(ctx context.Context, events []pamsessionservice.ActivityStreamEvent) error {
+	rows := make([]streamservice.EventRow, 0, len(events))
+	for _, e := range events {
+		payload, err := json.Marshal(e.Payload)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, streamservice.EventRow{
+			FlushJob: streamservice.FlushJob{StreamID: e.Target.StreamID, OrgID: e.Target.OrgID, Provider: e.Target.Provider},
+			EventID:  e.EventID, Payload: payload,
+		})
+	}
+	return a.events.EnqueueStreamEvents(ctx, rows)
 }
 
 // TODO(port): pam-accounts. Decrypting account credentials, gateway connection details, policy rules

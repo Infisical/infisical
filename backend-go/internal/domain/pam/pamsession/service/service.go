@@ -86,7 +86,12 @@ type Deps struct {
 	Connector        GatewayConnector
 	Limits           LaunchLimits
 	Tickets          WebAccessTicketIssuer
-	Actors           ActorProfiles
+
+	// ActivityExportEnabled is whether audit log streams and audit log generation are on.
+	ActivityExportEnabled bool
+	ActivityStreams       ActivityStreams
+	ActivityQueue         ActivityExportQueue
+	Actors                ActorProfiles
 	// LookupSRV resolves a MongoDB SRV host; it defaults to the system resolver.
 	LookupSRV func(host string) ([]*net.SRV, error)
 	Keys      RecordingKeys
