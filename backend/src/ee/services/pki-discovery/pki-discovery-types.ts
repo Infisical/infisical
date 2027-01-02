@@ -1,8 +1,10 @@
 import { z } from "zod";
 
+import type { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TActorInput } from "@app/lib/types";
 
 import type {
+  AwsAcmTargetConfigSchema,
   KubernetesTargetConfigSchema,
   LinuxServerTargetConfigSchema,
   WindowsServerTargetConfigSchema
@@ -12,7 +14,8 @@ export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
-  Kubernetes = "kubernetes"
+  Kubernetes = "kubernetes",
+  AwsAcm = "aws-acm"
 }
 
 export enum WindowsCertificateStore {
@@ -109,6 +112,11 @@ export enum PkiInstallationType {
   Unknown = "unknown"
 }
 
+export enum PkiCloudLocationKind {
+  AwsAcmCertificate = "aws-acm-certificate",
+  AwsResource = "aws-resource"
+}
+
 export enum CertificateSource {
   Issued = "issued",
   Discovered = "discovered",
@@ -127,11 +135,14 @@ export type TWindowsServerTargetConfig = z.infer<typeof WindowsServerTargetConfi
 
 export type TKubernetesTargetConfig = z.infer<typeof KubernetesTargetConfigSchema>;
 
+export type TAwsAcmTargetConfig = z.infer<typeof AwsAcmTargetConfigSchema>;
+
 export type TPkiDiscoveryTargetConfig =
   | TNetworkTargetConfig
   | TLinuxServerTargetConfig
   | TWindowsServerTargetConfig
-  | TKubernetesTargetConfig;
+  | TKubernetesTargetConfig
+  | TAwsAcmTargetConfig;
 
 export type TPkiInstallationLocationDetails = {
   ipAddress?: string;
@@ -152,6 +163,13 @@ export type TPkiInstallationLocationDetails = {
   clusterName?: string;
   namespace?: string;
   secretName?: string;
+  kind?: PkiCloudLocationKind;
+  accountId?: string;
+  region?: AWSRegion;
+  arn?: string;
+  awsService?: string;
+  // Only on an ACM certificate's own row: whether any AWS resource uses it.
+  inUse?: boolean;
 };
 
 export type TPkiInstallationMetadata = {
@@ -183,6 +201,8 @@ export type TUpdatePkiDiscoveryDTO = {
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
   isActive?: boolean;
+  // The editVersion the editor loaded; a save is refused when the job's editable fields changed since.
+  expectedEditVersion?: string;
 } & TActorInput;
 
 export type TDeletePkiDiscoveryDTO = {
@@ -198,6 +218,10 @@ export type TListPkiDiscoveriesDTO = {
   offset?: number;
   limit?: number;
   search?: string;
+} & TActorInput;
+
+export type TGetPkiDiscoveryScanStateDTO = {
+  projectId: string;
 } & TActorInput;
 
 export type TTriggerPkiDiscoveryScanDTO = {

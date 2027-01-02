@@ -1,6 +1,3 @@
-import { useEffect, useRef } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-
 import { useListAvailableAppConnectionsForApps } from "@app/hooks/api/appConnections/queries";
 import {
   useCreatePkiDiscovery,
@@ -11,14 +8,15 @@ import {
   useUpdatePkiInstallation
 } from "@app/hooks/api/pkiDiscovery/mutations";
 import {
-  pkiDiscoveryKeys,
-  pkiInstallationKeys,
   useGetPkiDiscovery,
   useGetPkiInstallation,
   useGetScanHistory,
   useListPkiDiscoveries,
-  useListPkiInstallations
+  useListPkiInstallations,
+  useLoadPkiDiscovery
 } from "@app/hooks/api/pkiDiscovery/queries";
+import { useWatchPkiInstallationRescan } from "@app/hooks/api/pkiDiscovery/rescan";
+import { useWatchPkiDiscoveryScans } from "@app/hooks/api/pkiDiscovery/scan-state";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 
 import type { PkiDiscoveryAdapter } from "./contract";
@@ -26,23 +24,13 @@ import type { PkiDiscoveryAdapter } from "./contract";
 export const pkiDiscoveryLive: PkiDiscoveryAdapter = {
   useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
   useDiscoveries: useListPkiDiscoveries,
-  useDiscovery: (discoveryId) => useGetPkiDiscovery({ discoveryId }),
+  useDiscovery: (discoveryId, projectId) => useGetPkiDiscovery({ discoveryId, projectId }),
+  useLoadDiscovery: useLoadPkiDiscovery,
   useScanHistory: useGetScanHistory,
-  useRefreshAfterScan: (discoveryId, projectId, isScanRunning) => {
-    const queryClient = useQueryClient();
-    const wasRunning = useRef(isScanRunning);
-    useEffect(() => {
-      if (wasRunning.current && !isScanRunning) {
-        queryClient.invalidateQueries({
-          queryKey: pkiDiscoveryKeys.scanHistoryByDiscovery(discoveryId)
-        });
-        queryClient.invalidateQueries({ queryKey: pkiInstallationKeys.list(projectId) });
-      }
-      wasRunning.current = isScanRunning;
-    }, [isScanRunning, discoveryId, projectId, queryClient]);
-  },
+  useWatchScans: useWatchPkiDiscoveryScans,
   useInstallations: useListPkiInstallations,
   useInstallation: useGetPkiInstallation,
+  useWatchRescan: useWatchPkiInstallationRescan,
   useHostConnections: useListAvailableAppConnectionsForApps,
   useCreateDiscovery: useCreatePkiDiscovery,
   useUpdateDiscovery: useUpdatePkiDiscovery,

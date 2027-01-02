@@ -19,7 +19,9 @@ export const PkiDiscoveryScanHistorySchema = z.object({
   errorMessage: z.string().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  installationsRemovedCount: z.number().default(0)
+  installationsRemovedCount: z.number().default(0),
+  scannedTargets: z.unknown().nullable().optional(),
+  targetsFailedCount: z.number().default(0)
 });
 
 export type TPkiDiscoveryScanHistory = z.infer<typeof PkiDiscoveryScanHistorySchema>;

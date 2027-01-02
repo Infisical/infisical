@@ -27,7 +27,7 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
       operationId: "listPkiInstallations",
       description: "List PKI certificate installations",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden()),
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
         discoveryId: z.string().uuid().optional().describe("Filter by discovery configuration ID"),
         certificateId: z.string().uuid().optional().describe("Filter by certificate ID"),
         offset: z.coerce.number().min(0).optional().default(0).describe("Pagination offset"),
@@ -39,6 +39,11 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
           installations: z.array(
             SanitizedPkiInstallationSchema.extend({
               certificatesCount: z.number().optional(),
+              certificateNames: z
+                .array(z.string())
+                .describe(
+                  "Common names of up to 10 certificates at the installation, most recently seen first. certificatesCount has the total."
+                ),
               primaryCertName: z.string().nullable().optional(),
               discoveryName: z.string().nullable().optional()
             })
@@ -141,6 +146,45 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
   });
 
   server.route({
+    method: "GET",
+    url: "/:installationId/rescan-state",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      tags: [ApiDocsTags.PkiInstallations],
+      operationId: "getPkiInstallationRescanState",
+      description:
+        "Get whether a rescan of a PKI certificate installation is waiting or running, to follow the rescan that setting its password starts. Not recorded in the audit log, because it is meant to be polled and returns nothing about the installation's certificates.",
+      params: z.object({
+        installationId: z.string().uuid().describe("The ID of the installation")
+      }),
+      response: {
+        200: z.object({
+          isRescanInFlight: z
+            .boolean()
+            .describe(
+              "Whether any rescan of this installation is waiting or running. Once false, reading the installation returns the last rescan's result. Scans of a discovery job don't count."
+            ),
+          lastCheckedAt: z
+            .string()
+            .nullable()
+            .describe(
+              "When a scan or rescan last checked the installation, or null when none has. If it is the same after a rescan as before it, the rescan stopped before it saved a result."
+            )
+        })
+      }
+    },
+    handler: async (req) =>
+      server.services.pkiInstallation.getRescanState({
+        installationId: req.params.installationId,
+        actor: req.actor
+      })
+  });
+
+  server.route({
     method: "PATCH",
     url: "/:installationId",
     config: {
@@ -168,7 +212,14 @@ export const registerPkiInstallationRouter = async (server: FastifyZodProvider) 
           )
       }),
       response: {
-        200: SanitizedPkiInstallationSchema
+        200: SanitizedPkiInstallationSchema.extend({
+          isRescanQueued: z
+            .boolean()
+            .optional()
+            .describe(
+              "Whether the rescan that setting a password starts was queued. Only returned when a password is set. When false, the password is saved but the file isn't rescanned."
+            )
+        })
       }
     },
     handler: async (req) => {

@@ -73,11 +73,12 @@ export const PERMISSION_BOUNDARY_ERROR_NAME = "PermissionBoundaryError";
 export class PermissionDeniedError extends DomainError {
   readonly denial?: TPermissionDenial;
 
-  constructor(props: { denial: TPermissionDenial; cause?: unknown } | TDomainErrorProps) {
+  // `message` replaces the generic one when the caller can name what was refused in the user's terms.
+  constructor(props: { denial: TPermissionDenial; message?: string; cause?: unknown } | TDomainErrorProps) {
     if ("denial" in props) {
-      const { denial, cause } = props;
+      const { denial, message, cause } = props;
       super({
-        message: `You are not allowed to ${denial.action} on ${denial.subject}`,
+        message: message ?? `You are not allowed to ${denial.action} on ${denial.subject}`,
         name: "PermissionDenied",
         details: denial.matchedRules,
         cause

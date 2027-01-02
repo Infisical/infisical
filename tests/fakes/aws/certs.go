@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	fakeissuer "github.com/Infisical/infisical/tests/fakes/internal/issuer"
@@ -104,6 +105,49 @@ func newIssuer(commonName string, parent *issuer, keyAlg string) (*issuer, error
 		return nil, err
 	}
 	return &issuer{Certificate: fakeissuer.PEM(der), PrivateKey: keyPEM}, nil
+}
+
+// seededKeys is one key per algorithm for the bodies a seed makes up. A discovery test
+// seeds over a thousand certificates, and generating an RSA key for each would take
+// minutes; what is checked is the certificate, not the key.
+var seededKeys sync.Map
+
+func seededKey(alg string) (crypto.Signer, error) {
+	if k, ok := seededKeys.Load(alg); ok {
+		return k.(crypto.Signer), nil
+	}
+	k, err := newKey(alg)
+	if err != nil {
+		return nil, err
+	}
+	actual, _ := seededKeys.LoadOrStore(alg, k)
+	return actual.(crypto.Signer), nil
+}
+
+// selfSignedLeaf is a server certificate someone outside AWS made and imported, for
+// names, valid from notBefore to notAfter.
+func selfSignedLeaf(names []string, keyAlg string, notBefore, notAfter time.Time) (certPEM, keyPEM string, err error) {
+	key, err := seededKey(keyAlg)
+	if err != nil {
+		return "", "", err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serialNumber(),
+		Subject:      pkix.Name{CommonName: names[0]},
+		DNSNames:     names,
+		NotBefore:    notBefore,
+		NotAfter:     notAfter,
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		return "", "", err
+	}
+	if keyPEM, err = encodeKey(key); err != nil {
+		return "", "", err
+	}
+	return fakeissuer.PEM(der), keyPEM, nil
 }
 
 func (i *issuer) parse() (*x509.Certificate, crypto.Signer, error) {

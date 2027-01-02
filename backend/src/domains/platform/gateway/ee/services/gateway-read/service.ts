@@ -18,11 +18,14 @@ export class GatewayReadService implements TGatewayReadService {
     private readonly relayStore: TRelayStore
   ) {}
 
-  async findGatewayById({ gatewayId, orgId }: { gatewayId: string; orgId?: string }): Promise<TGatewayRecord | null> {
+  async findGatewayById(
+    { gatewayId, orgId }: { gatewayId: string; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TGatewayRecord | null> {
     const gateway =
       orgId === undefined
-        ? await this.gatewayStore.findById(gatewayId)
-        : await this.gatewayStore.findInOrg({ id: gatewayId, orgId });
+        ? await this.gatewayStore.findById(gatewayId, options)
+        : await this.gatewayStore.findInOrg({ id: gatewayId, orgId }, options);
     return gateway ? gateway.toJSON() : null;
   }
 
@@ -38,11 +41,14 @@ export class GatewayReadService implements TGatewayReadService {
     return gateway;
   }
 
-  async findPoolById({ poolId, orgId }: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null> {
+  async findPoolById(
+    { poolId, orgId }: { poolId: string; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TGatewayPoolRecord | null> {
     const pool =
       orgId === undefined
-        ? await this.gatewayPoolStore.findById(poolId)
-        : await this.gatewayPoolStore.findInOrg({ id: poolId, orgId });
+        ? await this.gatewayPoolStore.findById(poolId, options)
+        : await this.gatewayPoolStore.findInOrg({ id: poolId, orgId }, options);
     return pool ? pool.toJSON() : null;
   }
 

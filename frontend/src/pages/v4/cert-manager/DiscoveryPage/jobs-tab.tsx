@@ -22,6 +22,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
+import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
@@ -32,14 +33,17 @@ import {
   DeleteDiscoveryDialog,
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
-  isScanInFlight,
   parsePorts,
   timestamp,
   useDiscoveryAccess
 } from "./discovery-shared";
 import { DiscoveryJobSheet } from "./job-sheet";
+import { useRunScanBlockedReason } from "./scan-cooldown";
+import { useClampedPage } from "./use-clamped-page";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
+  if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
+    return discovery.targetConfig.regions ?? [];
   if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
     const namespaces = discovery.targetConfig.namespaces ?? [];
     return namespaces.length ? namespaces : ["All namespaces"];
@@ -64,7 +68,10 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const go = useGo();
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
-  const { data: subscription } = adapter.useSubscription(useOrgId());
+  const subscription = adapter.useSubscription(useOrgId());
+  // A plan that failed to load opens the form: creating a job checks the plan on the server.
+  const isPlanLoading = !subscription.data && !subscription.error;
+  const lacksDiscovery = Boolean(subscription.data && !subscription.data.pkiDiscovery);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const triggerScan = adapter.useTriggerScan();
   const [search, setSearch] = useState("");
@@ -74,20 +81,29 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TPkiDiscovery>();
   const [deleting, setDeleting] = useState<TPkiDiscovery>();
-  const { data, isPending, error, isPlaceholderData } = adapter.useDiscoveries({
+  const discoveries = adapter.useDiscoveries({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
     search: debouncedSearch || undefined
   });
-  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
-  const rows = data?.discoveries ?? [];
-  const total = data?.totalCount ?? 0;
+  const searchPending = useSearchPending(debouncedSearch, discoveries.isPlaceholderData);
+  const rows = discoveries.data?.discoveries ?? [];
+  adapter.useWatchScans(projectId, rows);
+  const total = discoveries.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: discoveries.data?.totalCount });
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
+  const createReason =
+    can(ProjectPermissionPkiDiscoveryActions.Create) ??
+    (isPlanLoading ? "Checking your plan" : undefined);
+  const runScanBlockedReason = useRunScanBlockedReason(rows, {
+    permissionReason: can(ProjectPermissionPkiDiscoveryActions.RunScan),
+    isStarting: triggerScan.isPending
+  });
 
   const startCreate = () => {
-    if (!subscription?.pkiDiscovery) {
+    if (lacksDiscovery) {
       openUpgradeGate({
         intent: CertificateDiscoveryUpgradeIntent,
         paywallKey: "cert-manager.discovery-jobs"
@@ -122,20 +138,20 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     {
       id: "type",
       header: "Type",
-      width: 160,
+      width: 208,
       render: (discovery) => <DiscoveryTypeLabel type={discovery.discoveryType} size="sm" />
     },
     {
       id: "target",
       header: "Target",
-      width: 240,
+      width: 176,
       render: (discovery) => <BadgeList items={targetItems(discovery)} max={1} mono />
     },
     {
       id: "scope",
       header: "Scope",
-      width: 200,
-      render: (discovery) => <BadgeList items={scopeItems(discovery)} max={2} mono />
+      width: 184,
+      render: (discovery) => <BadgeList items={scopeItems(discovery)} max={1} mono />
     },
     {
       id: "status",
@@ -145,42 +161,28 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     },
     {
       id: "scanned",
-      header: "Last scan",
+      header: "Last completed scan",
       width: 160,
       render: (discovery) =>
         discovery.lastScannedAt ? timestamp(discovery.lastScannedAt) : "Never"
     }
   ];
 
-  let empty = (
+  const empty = debouncedSearch ? (
+    <NoResultsState onClear={() => setSearch("")} />
+  ) : (
     <EmptyState
       size="sm"
       icon="radar"
       title="No discovery jobs yet"
       description="Add a job to scan your network or your servers for certificates."
       actions={
-        <Button
-          variant="outline"
-          icon="plus"
-          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
-          onClick={startCreate}
-        >
+        <Button variant="outline" icon="plus" disabledReason={createReason} onClick={startCreate}>
           Add job
         </Button>
       }
     />
   );
-  if (error)
-    empty = (
-      <EmptyState
-        ghost={false}
-        size="sm"
-        icon="alert-c"
-        title="Couldn't load discovery jobs"
-        description={error instanceof Error ? error.message : undefined}
-      />
-    );
-  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
@@ -201,12 +203,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
             setPage(1);
           }}
         />
-        <Button
-          variant="accent"
-          icon="plus"
-          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
-          onClick={startCreate}
-        >
+        <Button variant="accent" icon="plus" disabledReason={createReason} onClick={startCreate}>
           Add job
         </Button>
       </Inline>
@@ -214,25 +211,18 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         label="Discovery jobs"
         rows={rows}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(discoveries, { failedTitle: "Couldn't load discovery jobs", empty })}
         refreshing={searchPending.results}
         getRowId={(discovery) => discovery.id}
         rowLabel={(discovery) => discovery.name}
         isRowMuted={(discovery) => !discovery.isActive}
-        empty={empty}
         persistentStatus={total ? `${total} ${total === 1 ? "job" : "jobs"}` : undefined}
         rowActions={{
           inline: [
             {
               label: "Run scan",
               icon: "sync",
-              disabledReason: (discovery) => {
-                const blocked = can(ProjectPermissionPkiDiscoveryActions.RunScan);
-                if (blocked) return blocked;
-                if (!discovery.isActive) return "This job is paused";
-                if (isScanInFlight(discovery.lastScanStatus)) return "A scan is already running";
-                return undefined;
-              },
+              disabledReason: runScanBlockedReason,
               onSelect: runScan
             }
           ],

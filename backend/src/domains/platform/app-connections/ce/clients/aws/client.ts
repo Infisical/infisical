@@ -24,6 +24,7 @@ import { ProjectType } from "@app/db/schemas";
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { AWS_BACKGROUND_REQUEST_TIMEOUTS } from "@app/lib/aws/request-timeouts";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
@@ -85,6 +86,8 @@ export type TAwsListenerInfo = {
   }>;
 };
 
+export type TAwsSessionCredentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
+
 export class AwsClient {
   constructor(
     private readonly connection: TAwsConnectionConfig,
@@ -94,7 +97,7 @@ export class AwsClient {
   async getConfig(
     region = AWSRegion.US_EAST_1,
     { stsRequestHandler }: { stsRequestHandler?: STSClientConfig["requestHandler"] } = {}
-  ) {
+  ): Promise<{ region: AWSRegion; credentials: TAwsSessionCredentials }> {
     let accessKeyId: string;
     let secretAccessKey: string;
     let sessionToken: undefined | string;
@@ -237,6 +240,12 @@ export class AwsClient {
     return this.connection.credentials;
   }
 
+  // True when STS calls go to the connection's own endpoint instead of the SDK's endpoint for the region.
+  usesCustomStsEndpoint() {
+    if (this.connection.method !== AwsConnectionMethod.AssumeRole) return false;
+    return AwsClient.getStsSigningRegion(this.connection.credentials.stsEndpoint).isValidEndpoint;
+  }
+
   async getAccountId(): Promise<string | null> {
     try {
       const response = await this.getCallerIdentity();
@@ -245,6 +254,30 @@ export class AwsClient {
       logger.error(error, "Failed to retrieve AWS account ID via STS");
       return null;
     }
+  }
+
+  // Unlike getAccountId, this throws, so a caller can tell a failed lookup apart and never keys data on a missing ID.
+  // Pass credentials from getConfig to reuse an assumed role's session instead of assuming the role again.
+  async getCallerAccountId(region: AWSRegion, credentials?: TAwsSessionCredentials): Promise<string> {
+    const stsEndpoint =
+      this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
+    const stsRegion = AwsClient.getStsSigningRegion(stsEndpoint);
+
+    const sts = new STSClient({
+      region: stsRegion.region || region,
+      sha256: CustomAWSHasher,
+      credentials: credentials ?? (await this.getConfig(region)).credentials,
+      ...(stsEndpoint && stsRegion.isValidEndpoint
+        ? { endpoint: stsEndpoint }
+        : { useFipsEndpoint: crypto.isFipsModeEnabled() }),
+      requestHandler: AWS_BACKGROUND_REQUEST_TIMEOUTS
+    });
+
+    const { Account } = await sts.send(new GetCallerIdentityCommand({}));
+    if (!Account) {
+      throw new ExternalSystemError({ message: "AWS STS did not return the connection's account ID" });
+    }
+    return Account;
   }
 
   private async getCallerIdentity() {

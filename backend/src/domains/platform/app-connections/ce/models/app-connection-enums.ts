@@ -124,6 +124,7 @@ export enum AWSRegion {
 
   // Asia Pacific
   AP_EAST_1 = "ap-east-1", // Hong Kong
+  AP_EAST_2 = "ap-east-2", // Taipei
   AP_SOUTH_1 = "ap-south-1", // Mumbai
   AP_SOUTH_2 = "ap-south-2", // Hyderabad
   AP_NORTHEAST_1 = "ap-northeast-1", // Tokyo
@@ -133,9 +134,16 @@ export enum AWSRegion {
   AP_SOUTHEAST_2 = "ap-southeast-2", // Sydney
   AP_SOUTHEAST_3 = "ap-southeast-3", // Jakarta
   AP_SOUTHEAST_4 = "ap-southeast-4", // Melbourne
+  AP_SOUTHEAST_5 = "ap-southeast-5", // Malaysia
+  AP_SOUTHEAST_6 = "ap-southeast-6", // New Zealand
+  AP_SOUTHEAST_7 = "ap-southeast-7", // Thailand
 
   // Canada
   CA_CENTRAL_1 = "ca-central-1", // Central
+  CA_WEST_1 = "ca-west-1", // Calgary
+
+  // Mexico
+  MX_CENTRAL_1 = "mx-central-1", // Central
 
   // Europe
   EU_CENTRAL_1 = "eu-central-1", // Frankfurt
@@ -148,11 +156,13 @@ export enum AWSRegion {
   EU_NORTH_1 = "eu-north-1", // Stockholm
 
   // Middle East
+  IL_CENTRAL_1 = "il-central-1", // Tel Aviv
   ME_SOUTH_1 = "me-south-1", // Bahrain
   ME_CENTRAL_1 = "me-central-1", // UAE
 
   // South America
-  SA_EAST_1 = "sa-east-1" // Sao Paulo
+  SA_EAST_1 = "sa-east-1", // Sao Paulo
+  SA_WEST_1 = "sa-west-1" // Chile
 }
 
 export enum AppConnectionPlanType {

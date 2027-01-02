@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { Gateway } from "../../models/gateway";
@@ -211,5 +212,29 @@ describe("GatewayReadService.getUsageByRootOrg", () => {
         newestCliVersion: "0.43.131"
       })
     ]);
+  });
+});
+
+describe("GatewayReadService reads where the caller asks", () => {
+  test("should pass readFrom to every gateway and pool lookup", async () => {
+    // Setup
+    const { gatewayReadService, gatewayStore, gatewayPoolStore } = setup();
+    const lookups = [
+      vi.spyOn(gatewayStore, "findById"),
+      vi.spyOn(gatewayStore, "findInOrg"),
+      vi.spyOn(gatewayPoolStore, "findById"),
+      vi.spyOn(gatewayPoolStore, "findInOrg")
+    ];
+    const [id, orgId] = [randomUUID(), randomUUID()];
+    const options = { readFrom: ReadFrom.Primary };
+
+    // Action
+    await gatewayReadService.findGatewayById({ gatewayId: id }, options);
+    await gatewayReadService.findGatewayById({ gatewayId: id, orgId }, options);
+    await gatewayReadService.findPoolById({ poolId: id }, options);
+    await gatewayReadService.findPoolById({ poolId: id, orgId }, options);
+
+    // Assert
+    lookups.forEach((lookup) => expect(lookup).toHaveBeenCalledExactlyOnceWith(expect.anything(), options));
   });
 });

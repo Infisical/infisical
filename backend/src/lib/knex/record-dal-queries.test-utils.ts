@@ -21,6 +21,7 @@ export const recordDalQueries = (responses: unknown[][] | ((sql: string) => unkn
 
   const reader = Object.assign(((table: string) => record(builder(table))) as unknown as Knex, {
     raw: builder.raw.bind(builder),
+    ref: builder.ref.bind(builder),
     count: (column: string) => record(builder.queryBuilder().count(column)),
     select: (columns: string[]) => record(builder.queryBuilder().select(columns))
   });

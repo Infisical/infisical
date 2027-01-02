@@ -10,6 +10,7 @@ import {
 } from "./pki-discovery-types";
 import {
   storeCertificatePath,
+  isWindowsReadInPart,
   summarizeWindowsScanIssues,
   WindowsCertificateScanResponseSchema
 } from "./pki-discovery-windows-scan-fns";
@@ -224,5 +225,31 @@ describe("summarizeWindowsScanIssues", () => {
 
   test("reports nothing for a clean scan", () => {
     expect(summarizeWindowsScanIssues("web-01", { host: { hostname: "web-01" }, certificates: [] })).toEqual([]);
+  });
+});
+
+describe("isWindowsReadInPart", () => {
+  const host = { hostname: "web-01" };
+  const certificate = (status: HostCertificateFileStatus, store = WindowsCertificateStore.Personal) => ({
+    certificates: [{ store, thumbprint: "AA", hasPrivateKey: true, status, chains: [] }]
+  });
+
+  test.each([
+    ["a denied store", { deniedStores: [WindowsCertificateStore.WebHosting] }],
+    ["an issuer store that couldn't be opened", { unreadableIssuerStores: [WindowsCertificateStore.Personal] }],
+    ["an issuer store cut off by a limit", { truncatedIssuerStores: [WindowsCertificateStore.Personal] }],
+    ["a scan that stopped early", { truncatedReason: HostScanTruncationReason.MaxFiles }],
+    ["a certificate that failed to read", certificate(HostCertificateFileStatus.ReadFailed)]
+  ])("%s leaves the server read in part", (_case, part) => {
+    expect(isWindowsReadInPart({ host, certificates: [], ...part } as never)).toBe(true);
+  });
+
+  test("a certificate that can't be parsed, or one in a store whose certificates aren't imported, doesn't", () => {
+    const { IntermediateCertificationAuthorities: CA } = WindowsCertificateStore;
+    const { ParseError, ReadFailed } = HostCertificateFileStatus;
+
+    expect(isWindowsReadInPart({ host, ...certificate(ParseError) })).toBe(false);
+    expect(isWindowsReadInPart({ host, ...certificate(ReadFailed, CA) })).toBe(false);
+    expect(isWindowsReadInPart({ host, ...certificate(ReadFailed, CA) }, true)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import {
   describeHostFileError,
   normalizeHostIdentifier,
   planHostFileImport,
+  isHostReadInPart,
   summarizeHostScanIssues,
   TCertificateScanFile
 } from "./pki-discovery-host-fns";
@@ -154,4 +155,27 @@ test("installation responses never include the encrypted keystore password", () 
     id: "x",
     hasKeystorePassword: true
   });
+});
+
+describe("isHostReadInPart", () => {
+  const read = (part: Record<string, unknown> = {}) =>
+    isHostReadInPart(CertificateScanResponseSchema.parse({ host: { hostname: "web-01" }, files: [], ...part }));
+  const file = (status: string) => ({ files: [{ path: "/a", realPath: "/a", status, chains: null }] });
+
+  test.each([
+    ["a denied file", file("accessDenied")],
+    ["a file that failed to read", file("readFailed")],
+    ["a file over the job's size limit", file("tooLarge")],
+    ["a denied folder", { deniedFolders: ["/etc/private"] }],
+    ["a scan that stopped early", { truncatedReason: "timeLimit" }]
+  ])("%s leaves the server read in part", (_case, part) => {
+    expect(read(part)).toBe(true);
+  });
+
+  test.each(["ok", "parseError", "unsupported", "noCertificates", "notFound", "locked", "passwordFailed"])(
+    "a file that is %s doesn't",
+    (status) => {
+      expect(read(file(status))).toBe(false);
+    }
+  );
 });

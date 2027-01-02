@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: AWS Certificate Manager discovery scans can get stuck during the upgrade
+description: An AWS Certificate Manager discovery scan started by hand while pods of the previous version still run can stay Pending. For up to 20 hours, manual scans of every discovery job in the same Certificate Management instance are refused.
+action: Wait until every pod runs the new version before running or scheduling AWS Certificate Manager discovery scans. If a job is stuck in Pending, wait 20 hours and run it again. To unblock scans sooner, delete that job, which also deletes its scan history, and create it again.

@@ -2,20 +2,39 @@ import * as x509 from "@peculiar/x509";
 import { webcrypto } from "crypto";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
+import { ACM_REGION_NOT_ENABLED } from "./pki-discovery-aws-acm-reader";
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  buildHostScanMessage,
+  collectScannedTargets,
+  countTargets,
+  CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS,
+  executeHostScan,
   HostScanCapability,
+  LINUX_SERVER_SCAN,
+  importCertificateChain,
   importCertificateChains,
+  recordRemovedInstallations,
   resolveScanConnection,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
+  TWriteContext,
   upsertInstallationWithLinks,
+  withConnectionScanSlot,
+  THostScanOutcome,
   writeHostFile
 } from "./pki-discovery-host-scan-fns";
+import { PkiDiscoveryScannedTargetStatus } from "./pki-discovery-scan-run-fns";
+import {
+  AwsAcmTargetConfigSchema,
+  KubernetesTargetConfigSchema,
+  LinuxServerTargetConfigSchema,
+  WindowsServerTargetConfigSchema
+} from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
@@ -24,6 +43,10 @@ import {
 } from "./pki-discovery-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+vi.mock("./pki-discovery-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./pki-discovery-fns")>();
+  return { ...actual, parseCertificateDer: vi.fn(actual.parseCertificateDer) };
+});
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 
 x509.cryptoProvider.set(webcrypto as Crypto);
@@ -62,6 +85,122 @@ const scanDeps = (admitted: boolean) => {
   };
 };
 
+describe("collectScannedTargets", () => {
+  const target = (connectionName: string, region: string, status: PkiDiscoveryScannedTargetStatus) => ({
+    connectionName,
+    accountId: connectionName === "down" ? null : "111122223333",
+    region,
+    status
+  });
+
+  test("records nothing for scan types whose connections list no targets", () => {
+    expect(collectScannedTargets([{ issues: [] }, { issues: ["a note"], failure: { label: "h", message: "m" } }])).toBe(
+      null
+    );
+  });
+
+  test("keeps every connection's targets in connection order, failed connections included", () => {
+    const prod = [
+      target("prod", "us-east-1", PkiDiscoveryScannedTargetStatus.Complete),
+      target("prod", "eu-west-1", PkiDiscoveryScannedTargetStatus.Partial)
+    ];
+    const down = [
+      target("down", "us-east-1", PkiDiscoveryScannedTargetStatus.Failed),
+      target("down", "eu-west-1", PkiDiscoveryScannedTargetStatus.Failed)
+    ];
+
+    expect(
+      collectScannedTargets([
+        { issues: [], scannedTargets: prod },
+        { issues: [], scannedTargets: down, failure: { label: "down", message: "busy" } }
+      ])
+    ).toEqual([...prod, ...down]);
+  });
+});
+
+describe("buildHostScanMessage", () => {
+  const acm = (target: string, places: string[], reason: string): THostScanOutcome => ({
+    issues: [],
+    placedIssues: places.map((place) => ({ target, subject: "AWS Certificate Manager", place, reason }))
+  });
+
+  test("is null when nothing went wrong", () => {
+    expect(buildHostScanMessage([{ issues: [] }, { issues: [], placedIssues: [] }])).toBeNull();
+  });
+
+  test("keeps merging host failures by message and listing each connection's own notes", () => {
+    expect(
+      buildHostScanMessage([
+        { issues: ["web-1 (/etc/ssl/a.pem): unreadable"], failure: { label: "web-1", message: "busy" } },
+        { issues: ["web-1 (/etc/ssl/a.pem): unreadable"], failure: { label: "web-2", message: "busy" } },
+        { issues: [], failure: { label: "web-3", message: "unreachable" } }
+      ])
+    ).toBe("web-1, web-2: busy; web-3: unreachable; web-1 (/etc/ssl/a.pem): unreadable");
+  });
+
+  test("names a reason once with every region and connection it happened in", () => {
+    expect(
+      buildHostScanMessage([
+        acm("acm-dev-a", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-b", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED)
+      ])
+    ).toBe(`AWS Certificate Manager in ap-east-1, me-south-1 (acm-dev-a, acm-dev-b): ${ACM_REGION_NOT_ENABLED}`);
+  });
+
+  test("never lists a connection under a region where it was fine", () => {
+    expect(
+      buildHostScanMessage([
+        acm("acm-dev-a", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-b", ["ap-east-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-c", ["ap-east-1"], "denied")
+      ])
+    ).toBe(
+      [
+        `AWS Certificate Manager in ap-east-1, me-south-1 (acm-dev-a) and in ap-east-1 (acm-dev-b): ${ACM_REGION_NOT_ENABLED}`,
+        "AWS Certificate Manager in ap-east-1 (acm-dev-c): denied"
+      ].join("; ")
+    );
+  });
+
+  test("ten connections each missing different regions still fit in one short sentence", () => {
+    const regions = Object.values(AWSRegion).slice(0, 29);
+    const outcomes = Array.from({ length: 10 }, (_, index) =>
+      acm(`acm-${index + 1}`, regions.slice(index, index + 20), ACM_REGION_NOT_ENABLED)
+    );
+
+    const message = buildHostScanMessage(outcomes);
+
+    expect(message).toMatch(/\(acm-5\) and for 5 more connections: AWS rejected/);
+    expect(message!.length).toBeLessThan(2048);
+  });
+
+  test("ten connections with 24 regions not enabled out of 29 fit in one short sentence", () => {
+    const regions = Object.values(AWSRegion).slice(0, 29);
+    expect(regions).toHaveLength(29);
+    const notEnabled = regions.slice(5);
+    const connections = Array.from({ length: 10 }, (_, index) => `acm-${index + 1}`);
+
+    const message = buildHostScanMessage(
+      connections.map((connection) => acm(connection, notEnabled, ACM_REGION_NOT_ENABLED))
+    );
+
+    expect(message).toBe(
+      `AWS Certificate Manager in ${notEnabled.slice(0, 10).join(", ")} and 14 more (${connections.join(", ")}): ${ACM_REGION_NOT_ENABLED}`
+    );
+    expect(message!.length).toBeLessThan(1024);
+  });
+
+  test("caps a long connection list", () => {
+    const connections = Array.from({ length: 12 }, (_, index) => `acm-${index + 1}`);
+
+    const message = buildHostScanMessage(connections.map((connection) => acm(connection, ["ap-east-1"], "denied")));
+
+    expect(message).toBe(
+      `AWS Certificate Manager in ap-east-1 (${connections.slice(0, 10).join(", ")} and 2 more): denied`
+    );
+  });
+});
+
 describe("scanHost", () => {
   test("gives up on a busy connection without reaching the gateway", async () => {
     const { connectionAccessService, gatewayConnectionService, deps } = scanDeps(false);
@@ -74,6 +213,54 @@ describe("scanHost", () => {
     const { connectionAccessService, deps } = scanDeps(true);
     await expect(scanHost(host, request, deps)).rejects.toBeInstanceOf(NotFoundError);
     expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recordRemovedInstallations", () => {
+  const run = { discoveryId: "job-1", discoveryName: "prod-cluster-tls", projectId: "project-1" };
+
+  test("records each removal as a deletion by the platform that names the discovery job", async () => {
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
+
+    await recordRemovedInstallations(
+      run,
+      [
+        { id: "a", name: "prod/web-tls" },
+        { id: "b", name: null }
+      ],
+      { auditLogService: { createAuditLog } }
+    );
+
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
+    expect(createAuditLog).toHaveBeenCalledWith({
+      projectId: "project-1",
+      actor: { type: "platform", metadata: {} },
+      event: {
+        type: "delete-pki-installation",
+        metadata: {
+          installationId: "a",
+          name: "prod/web-tls",
+          discoveryJobId: "job-1",
+          discoveryJobName: "prod-cluster-tls"
+        }
+      }
+    });
+  });
+
+  test("keeps recording the rest when one audit log fails", async () => {
+    const createAuditLog = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      recordRemovedInstallations(
+        run,
+        [
+          { id: "a", name: "prod/web-tls" },
+          { id: "b", name: "prod/api-tls" }
+        ],
+        { auditLogService: { createAuditLog } }
+      )
+    ).resolves.toBeUndefined();
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -104,7 +291,7 @@ describe("resolveScanConnection", () => {
         discoveryType: PkiDiscoveryType.Kubernetes,
         label: "Kubernetes",
         app: AppConnectionProvider.Kubernetes,
-        capability: HostScanCapability.KubernetesCertificateScan
+        runsOn: { kind: "gateway", capability: HostScanCapability.KubernetesCertificateScan }
       },
       deps
     );
@@ -135,7 +322,7 @@ describe("resolveScanConnection", () => {
           discoveryType: PkiDiscoveryType.Kubernetes,
           label: "Kubernetes",
           app: AppConnectionProvider.Kubernetes,
-          capability: HostScanCapability.KubernetesCertificateScan
+          runsOn: { kind: "gateway", capability: HostScanCapability.KubernetesCertificateScan }
         },
         deps
       )
@@ -150,7 +337,7 @@ test("unexpected errors are hidden behind a product message", () => {
     toHostScanErrorMessage(new GatewayTransportError({ message: "TLS connection error: connect ECONNREFUSED" }), "ctx")
   ).toBe("Could not reach the gateway through its relay. Check that the gateway and its relay are running.");
   expect(toHostScanErrorMessage(new Error('relation "x" does not exist'), "ctx")).toBe(
-    "The scan failed unexpectedly. Try again later."
+    "The scan failed unexpectedly. The next scan checks it again."
   );
 });
 
@@ -185,7 +372,9 @@ test("writeHostFile names a new installation after the hostname and links its ce
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map([[computeCertFingerprint(der), "cert-1"]])
+    importsByFingerprint: new Map([
+      [computeCertFingerprint(der), { kind: "imported" as const, certificateId: "cert-1", insertedStatus: null }]
+    ])
   } as unknown as Parameters<typeof writeHostFile>[2];
 
   await writeHostFile(
@@ -248,7 +437,7 @@ describe("upsertInstallationWithLinks", () => {
       projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
       discoveryId: "job-1",
       scanTime,
-      certificateIdsByFingerprint: new Map()
+      importsByFingerprint: new Map()
     } as unknown as Parameters<typeof upsertInstallationWithLinks>[1];
 
     const installationId = await upsertInstallationWithLinks(
@@ -330,9 +519,24 @@ describe("upsertInstallationWithLinks", () => {
     expect(result.upsertCertLink).toHaveBeenCalledTimes(2);
     expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
   });
+
+  test("commits lastCheckedAt together with the links, so neither can be read without the other", async () => {
+    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: false, linksAccumulate: true });
+
+    const [, , update, tx] = result.updateUnlessSeenAfter.mock.calls[0] as [
+      string,
+      Date,
+      { metadata: { lastCheckedAt?: string } },
+      unknown
+    ];
+    expect(update.metadata.lastCheckedAt).toEqual(expect.any(String));
+    expect(tx).toBe(result.tx);
+    expect(result.upsertCertLink.mock.calls.map((call: unknown[]) => call[3])).toEqual([result.tx, result.tx]);
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
 });
 
-test("importCertificateChains tries a certificate once per scan, even when the import failed", async () => {
+test("importCertificateChain tries a certificate again after a save that failed, and links it once it saves", async () => {
   const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
     "verify"
@@ -354,21 +558,102 @@ test("importCertificateChains tries a certificate once per scan, even when the i
     certificateDAL: {
       findOneLiveFirst,
       primaryNode: vi.fn(),
-      transaction: vi.fn().mockRejectedValue(new Error("database unavailable"))
+      create: vi.fn().mockResolvedValue({ id: "cert-1" }),
+      transaction: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("database unavailable"))
+        .mockImplementation((write: (tx: unknown) => unknown) => write("tx"))
     },
-    certificateBodyDAL: {}
+    certificateBodyDAL: { create: vi.fn() }
   } as unknown as THostScanDeps;
   const ctx = {
     projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
-    kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map<string, string | null>()
+    kmsEncryptor: vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") }),
+    importsByFingerprint: new Map()
   };
 
-  await expect(importCertificateChains([[der]], {}, ctx, deps)).resolves.toEqual([]);
-  await expect(importCertificateChains([[der], [der]], {}, ctx, deps)).resolves.toEqual([]);
-  expect(findOneLiveFirst).toHaveBeenCalledTimes(1);
+  await expect(importCertificateChain([der], {}, ctx, deps)).resolves.toEqual({ kind: "notSaved" });
+  await expect(importCertificateChain([Buffer.from(der)], {}, ctx, deps)).resolves.toEqual({
+    kind: "imported",
+    certificateId: "cert-1",
+    insertedStatus: "active"
+  });
+  await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual({
+    certificateIds: ["cert-1", "cert-1"],
+    hasUnsaved: false
+  });
+  expect(findOneLiveFirst).toHaveBeenCalledTimes(2);
+});
+
+describe("importCertificateChains with a serial number held by another live certificate", () => {
+  const selfSigned = async () => {
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    return Buffer.from(
+      (
+        await x509.X509CertificateGenerator.createSelfSigned({
+          serialNumber: "0a0b0c",
+          name: "CN=shared.example.com",
+          notBefore: new Date("2026-01-01T00:00:00Z"),
+          notAfter: new Date("2027-01-01T00:00:00Z"),
+          keys,
+          signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+        })
+      ).rawData
+    );
+  };
+
+  const run = async (
+    saveError: unknown,
+    { copies = "same buffer", hasUnsaved = false }: { copies?: "same buffer" | "own buffer"; hasUnsaved?: boolean } = {}
+  ) => {
+    const der = await selfSigned();
+    const kmsEncryptor = vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") });
+    const deps = {
+      certificateDAL: {
+        findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+        primaryNode: vi.fn(),
+        transaction: vi.fn().mockRejectedValue(saveError)
+      },
+      certificateBodyDAL: { create: vi.fn() }
+    } as unknown as THostScanDeps;
+    const ctx: TWriteContext = {
+      projectId: "project-1",
+      scanTime: new Date("2026-10-07T00:00:00Z"),
+      importStandaloneCaCertificates: false,
+      kmsEncryptor,
+      importsByFingerprint: new Map(),
+      importsByLeaf: new WeakMap()
+    };
+    // One leaf met in 50 places of one scan: pooled into one buffer, or read separately on each host, secret or region.
+    const chains = Array.from({ length: 50 }, () => [copies === "same buffer" ? der : Buffer.from(der)]);
+    await expect(importCertificateChains(chains, {}, ctx, deps)).resolves.toEqual({ certificateIds: [], hasUnsaved });
+    return kmsEncryptor;
+  };
+
+  test("is attempted at most once per run, not once per file", async () => {
+    const kmsEncryptor = await run(
+      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" })
+    );
+    expect(kmsEncryptor).toHaveBeenCalledTimes(1);
+  });
+
+  test("is attempted at most once per run when each place it was met read its own copy", async () => {
+    const kmsEncryptor = await run(
+      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" }),
+      { copies: "own buffer" }
+    );
+    expect(kmsEncryptor).toHaveBeenCalledTimes(1);
+  });
+
+  test("while a temporary save failure is still tried each time the scan meets it", async () => {
+    const kmsEncryptor = await run(new Error("database unavailable"), { hasUnsaved: true });
+    expect(kmsEncryptor).toHaveBeenCalledTimes(50);
+  });
 });
 
 test("parseCertificateDer reads subject and issuer fields without escaping", async () => {
@@ -409,21 +694,221 @@ test("KMS Core domain errors keep their message", () => {
   expect(toHostScanErrorMessage(new RuleViolationError({ message: "Key is disabled" }), "ctx")).toBe("Key is disabled");
 });
 
-test("importCertificateChains answers a repeated leaf buffer from the scan's cache before parsing it", async () => {
-  const pooledLeaf = Buffer.from("not a certificate");
-  const unparsableLeaf = Buffer.from("also not a certificate");
+test("importCertificateChain answers a repeated leaf buffer from the scan's cache, and parses an unreadable one once", async () => {
+  const pooledLeaf = Buffer.from("imported earlier in the scan");
+  const unparsableLeaf = Buffer.from("not a certificate");
   const ctx = {
     projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map<string, string | null>(),
-    certificateIdsByLeaf: new WeakMap<Buffer, string | null>([[pooledLeaf, "cert-1"]])
+    importsByFingerprint: new Map(),
+    importsByLeaf: new WeakMap([
+      [pooledLeaf, { kind: "imported" as const, certificateId: "cert-1", insertedStatus: null }]
+    ])
+  };
+  vi.mocked(parseCertificateDer).mockClear();
+
+  await expect(importCertificateChain([pooledLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "imported",
+    certificateId: "cert-1",
+    insertedStatus: null
+  });
+  await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "unreadable"
+  });
+  await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "unreadable"
+  });
+  expect(parseCertificateDer).toHaveBeenCalledTimes(1);
+});
+
+test("importCertificateChain parses an unreadable body met again in another buffer only once", async () => {
+  const ctx: TWriteContext = {
+    projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+    scanTime: new Date("2026-10-07T00:00:00Z"),
+    importStandaloneCaCertificates: false,
+    kmsEncryptor: vi.fn(),
+    importsByFingerprint: new Map(),
+    importsByLeaf: new WeakMap()
+  };
+  vi.mocked(parseCertificateDer).mockClear();
+
+  for (const leaf of [Buffer.from("not a certificate"), Buffer.from("not a certificate")]) {
+    // eslint-disable-next-line no-await-in-loop
+    await expect(importCertificateChain([leaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+      kind: "unreadable"
+    });
+  }
+  expect(parseCertificateDer).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["Linux", LinuxServerTargetConfigSchema, { searchFolderPaths: ["/etc/ssl"] }],
+  ["Windows", WindowsServerTargetConfigSchema, {}],
+  ["Kubernetes", KubernetesTargetConfigSchema, {}],
+  ["AWS Certificate Manager", AwsAcmTargetConfigSchema, { regions: [AWSRegion.US_EAST_1] }]
+])("a %s job saves connection IDs in lower case, as Postgres returns them", (_type, schema, config) => {
+  const connectionId = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+
+  const parsed = schema.parse({ ...config, connectionIds: [connectionId.toUpperCase()] }) as {
+    connectionIds: string[];
   };
 
-  await expect(
-    importCertificateChains([[pooledLeaf], [pooledLeaf], [unparsableLeaf]], {}, ctx, {} as THostScanDeps)
-  ).resolves.toEqual(["cert-1", "cert-1"]);
-  expect(ctx.certificateIdsByLeaf.has(unparsableLeaf)).toBe(true);
-  expect(ctx.certificateIdsByLeaf.get(unparsableLeaf)).toBeNull();
+  expect(parsed.connectionIds).toEqual([connectionId]);
+});
+
+describe("withConnectionScanSlot", () => {
+  const slotDeps = () => {
+    const connectionAccessService = {
+      tryClaimJobSlot: vi.fn().mockResolvedValue(true),
+      releaseJobSlot: vi.fn().mockResolvedValue(undefined),
+      renewJobSlot: vi.fn().mockResolvedValue(true)
+    };
+    return { connectionAccessService, deps: { connectionAccessService } as unknown as THostScanDeps };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("renews the slot while a long scan runs and stops once it finishes", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    let finish: (value: string) => void = () => {};
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, () => {
+      return new Promise<string>((resolve) => {
+        finish = resolve;
+      });
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledWith("connection-1");
+
+    finish("done");
+    await expect(scan).resolves.toBe("done");
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(3);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+
+  test("stops renewing when the scan fails", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, async () => {
+      throw new Error("scan failed");
+    });
+
+    await expect(scan).rejects.toThrow("scan failed");
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).not.toHaveBeenCalled();
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the scan running when a renewal fails", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    connectionAccessService.renewJobSlot.mockRejectedValue(new Error("redis down"));
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 2 + 1);
+      });
+      return "done";
+    });
+
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 2 + 1);
+    await expect(scan).resolves.toBe("done");
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(2);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("executeHostScan write concurrency", () => {
+  test("a scan type that sets no write concurrency writes one connection at a time", async () => {
+    const connectionIds = ["connection-a", "connection-b", "connection-c"];
+    const job = {
+      id: "discovery-1",
+      name: "linux",
+      projectId: "project-1",
+      isActive: true,
+      targetConfig: { connectionIds }
+    };
+    const deps = {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn().mockResolvedValue(job),
+        findByIdForShare: vi.fn().mockResolvedValue(job),
+        primaryNode: vi.fn(() => "primary"),
+        transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
+        updateById: vi.fn(),
+        recordScanOutcome: vi.fn()
+      },
+      pkiDiscoveryScanHistoryDAL: {
+        create: vi.fn().mockResolvedValue({ id: "history-1" }),
+        updateById: vi.fn(),
+        deleteById: vi.fn()
+      },
+      projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      connectionAccessService: {
+        findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, orgId: "org-1", name: id })))
+      },
+      telemetryService: { sendPostHogEvents: vi.fn() }
+    } as unknown as THostScanDeps;
+    let inFlight = 0;
+    let peak = 0;
+    const write = async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setImmediate(resolve);
+      await promise;
+      inFlight -= 1;
+    };
+
+    await executeHostScan(
+      job as never,
+      {
+        ...LINUX_SERVER_SCAN,
+        scanConnection: async (_connection, _label, run) => {
+          await run.writeLimit(write);
+          return { issues: [] };
+        }
+      },
+      deps,
+      "history-1"
+    );
+
+    expect(peak).toBe(1);
+  });
+});
+
+describe("countTargets", () => {
+  const { Complete, Partial, Failed, Ignored } = PkiDiscoveryScannedTargetStatus;
+  const failure = { label: "host", message: "unreachable" };
+  const regions = (...statuses: PkiDiscoveryScannedTargetStatus[]) =>
+    statuses.map((status, index) => ({ connectionName: "aws", accountId: null, region: `region-${index}`, status }));
+
+  test("counts each host connection as one target, not fully read when it failed or was read in part", () => {
+    expect(
+      countTargets([
+        { issues: [] },
+        { issues: ["a note no scan can clear"] },
+        { issues: ["a folder was denied"], isReadInPart: true },
+        { issues: [], failure }
+      ])
+    ).toEqual({ targetsScannedCount: 4, targetsFailedCount: 2 });
+  });
+
+  test("counts every region whose certificates may be missing: partial, failed, or ignored because the job changed", () => {
+    expect(
+      countTargets([
+        { issues: [], scannedTargets: regions(Complete, Partial, Failed, Ignored) },
+        { issues: [], failure, scannedTargets: regions(Failed, Failed) }
+      ])
+    ).toEqual({ targetsScannedCount: 6, targetsFailedCount: 5 });
+  });
 });

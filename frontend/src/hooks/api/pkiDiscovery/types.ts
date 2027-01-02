@@ -2,7 +2,8 @@ export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
-  Kubernetes = "kubernetes"
+  Kubernetes = "kubernetes",
+  AwsAcm = "aws-acm"
 }
 
 export enum WindowsCertificateStore {
@@ -54,6 +55,14 @@ export enum PkiDiscoveryScanStatus {
   Failed = "failed"
 }
 
+// Ignored: the region was read, but the job changed mid-scan, so its results weren't saved.
+export enum PkiDiscoveryScannedTargetStatus {
+  Complete = "complete",
+  Partial = "partial",
+  Failed = "failed",
+  Ignored = "ignored"
+}
+
 export enum PkiInstallationLocationType {
   Network = "network",
   Filesystem = "filesystem",
@@ -61,6 +70,11 @@ export enum PkiInstallationLocationType {
   OsStore = "os_store",
   KubernetesSecret = "kubernetes_secret",
   Cloud = "cloud"
+}
+
+export enum PkiCloudLocationKind {
+  AwsAcmCertificate = "aws-acm-certificate",
+  AwsResource = "aws-resource"
 }
 
 export enum PkiInstallationType {
@@ -84,7 +98,10 @@ export type TPkiDiscoveryTargetConfig = {
   certificateStores?: WindowsCertificateStore[];
   importStandaloneCaCertificates?: boolean;
   namespaces?: string[];
+  regions?: string[];
 };
+
+export type TAwsAcmTargetConfig = { connectionIds: string[]; regions: string[] };
 
 export type TPkiDiscovery = {
   id: string;
@@ -108,7 +125,18 @@ export type TPkiDiscovery = {
   installationsFound: number;
   createdAt: string;
   updatedAt: string;
+  /** Changes only when an editable field changes, so a scan running never makes an open edit stale. */
+  editVersion: string;
+  /** Another discovery job's scan is Pending or Running, which refuses a manual scan of this one. */
+  otherScanInFlight: boolean;
+  /** This job's own scan is Pending or Running, read from the primary. Pods of the previous release don't send it. */
+  scanInFlight?: boolean;
+  /** Seconds until the server accepts a manual scan, or null when there's no wait. */
+  manualScanAvailableInSeconds: number | null;
+  /** manualScanAvailableInSeconds as a time on this browser's clock. Set when the response arrives, never sent. */
+  manualScanAvailableAt?: number | null;
   linkedInstallationsCount?: number;
+  /** On list, get and update responses. Pods of the previous release leave it out of the update response. */
   connections?: { id: string; name: string }[];
 };
 
@@ -122,9 +150,6 @@ export type TPkiInstallation = {
     port?: number;
     hostIdentifier?: string;
     filePath?: string;
-    keyStoreName?: string;
-    cloudProvider?: string;
-    cloudResource?: string;
     gatewayName?: string;
     hostname?: string;
     format?: PkiCertificateFileFormat;
@@ -136,6 +161,13 @@ export type TPkiInstallation = {
     clusterName?: string;
     namespace?: string;
     secretName?: string;
+    kind?: PkiCloudLocationKind;
+    /** Whether any AWS resource uses the certificate. Only an ACM certificate's own row has it. */
+    inUse?: boolean;
+    accountId?: string;
+    region?: string;
+    arn?: string;
+    awsService?: string;
   };
   locationFingerprint: string;
   name: string | null;
@@ -146,12 +178,16 @@ export type TPkiInstallation = {
     lastError?: string;
   } | null;
   hasKeystorePassword?: boolean;
+  /** Only on the response to a password save. False when the password is saved but no rescan will follow. */
+  isRescanQueued?: boolean;
   connection?: { id: string; name: string } | null;
   lastSeenAt: string;
   createdAt: string;
   updatedAt: string;
   certificates?: TPkiInstallationCert[];
   certificatesCount?: number;
+  /** On list responses: at most 10, certificatesCount is the total. Pods of the previous release send only primaryCertName. */
+  certificateNames?: string[];
   primaryCertName?: string | null;
   discoveryName?: string | null;
 };
@@ -174,20 +210,53 @@ export type TPkiInstallationCert = {
   fingerprintSha256?: string | null;
 };
 
+// One account and region an AWS Certificate Manager scan covered. accountId is null when the connection failed before
+// its account was known. readBy names the connection whose read of the same account and region this one reused.
+export type TPkiDiscoveryScannedTarget = {
+  connectionName: string;
+  accountId: string | null;
+  region: string;
+  status: PkiDiscoveryScannedTargetStatus;
+  readBy?: string | null;
+};
+
 export type TPkiDiscoveryScan = {
   id: string;
   discoveryConfigId: string;
   startedAt: string;
   completedAt: string | null;
   status: PkiDiscoveryScanStatus;
+  /** Every target of the scan, including the ones that couldn't be read completely. */
   targetsScannedCount: number;
+  /** AWS regions, host connections or network endpoints that weren't read and saved completely. Pods of the previous release don't send it. */
+  targetsFailedCount?: number;
   certificatesFoundCount: number;
   installationsFoundCount: number;
   installationsRemovedCount: number;
   errorMessage: string | null;
+  // Null for scan types that don't record their targets, and for scans from before targets were recorded.
+  // At most 50 of the scan's targets, failed and partial ones first; targetsScannedCount is the total.
+  scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
   createdAt: string;
   updatedAt: string;
 };
+
+export type TPkiDiscoveryScanState = {
+  /** Jobs whose scan is Pending or Running. */
+  inFlightDiscoveryIds: string[];
+  /** The ones among them whose scan is Running. */
+  runningDiscoveryIds: string[];
+  /** Changes whenever a scan of any job records its outcome. Only compared, never read. */
+  lastFinishedScan: string | null;
+};
+
+export type TPkiInstallationRescanState = {
+  isRescanInFlight: boolean;
+  lastCheckedAt: string | null;
+};
+
+/** Why a followed rescan has no result to show: it is still going after two minutes, or it ended without saving one. */
+export type TPkiRescanNoResultReason = "unfinished" | "stopped";
 
 // Request/Response types
 export type TListPkiDiscoveriesDTO = {
@@ -204,6 +273,8 @@ export type TListPkiDiscoveriesResponse = {
 
 export type TGetPkiDiscoveryDTO = {
   discoveryId: string;
+  /** The page waits for it, because the scan state is read first. */
+  projectId: string;
 };
 
 export type TCreatePkiDiscoveryDTO = {
@@ -228,6 +299,8 @@ export type TUpdatePkiDiscoveryDTO = {
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
   isActive?: boolean;
+  /** The editVersion the edit started from; the server refuses the save with a 409 when the job changed since. */
+  expectedEditVersion?: string;
 };
 
 export type TDeletePkiDiscoveryDTO = {

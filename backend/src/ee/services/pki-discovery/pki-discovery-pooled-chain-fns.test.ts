@@ -37,31 +37,33 @@ describe("expandedChainBytes", () => {
 describe("createChainBudget", () => {
   const pool = [Buffer.alloc(100), Buffer.alloc(100), Buffer.alloc(1000)];
 
-  test("counts a chain once after an import read its leaf", () => {
-    const budget = createChainBudget(1100);
+  const noneSettled = () => false;
+
+  test("counts a chain once after an import settled its leaf", () => {
+    const settled = new Set<Buffer>();
+    const budget = createChainBudget(1100, (leaf) => settled.has(leaf));
     const chains = [[pool[0], pool[2]]];
     for (let i = 0; i < 5000; i += 1) {
       expect(budget.charge(chains)).toBe(true);
-      budget.markRead(chains);
+      settled.add(pool[0]);
     }
   });
 
-  test("charges a chain again when the import never read its leaf", () => {
-    const budget = createChainBudget(1500);
+  test("charges a chain again when the import never settled its leaf", () => {
+    const budget = createChainBudget(1500, noneSettled);
     expect(budget.charge([[pool[0], pool[2]]])).toBe(true);
     expect(budget.charge([[pool[0], pool[2]]])).toBe(false);
   });
 
   test("refuses chains that pass the budget and charges nothing for them", () => {
-    const budget = createChainBudget(1500);
+    const budget = createChainBudget(1500, noneSettled);
     expect(budget.charge([[pool[0], pool[2]]])).toBe(true);
-    budget.markRead([[pool[0], pool[2]]]);
     expect(budget.charge([[pool[1], pool[2]]])).toBe(false);
     expect(budget.charge([[pool[1]]])).toBe(true);
   });
 
   test("counts chains that share a leaf once within one import, and no chains as nothing", () => {
-    const budget = createChainBudget(1100);
+    const budget = createChainBudget(1100, noneSettled);
     expect(
       budget.charge([
         [pool[0], pool[2]],
@@ -69,6 +71,6 @@ describe("createChainBudget", () => {
       ])
     ).toBe(true);
     expect(budget.charge([])).toBe(true);
-    expect(createChainBudget(0).charge([])).toBe(true);
+    expect(createChainBudget(0, noneSettled).charge([])).toBe(true);
   });
 });

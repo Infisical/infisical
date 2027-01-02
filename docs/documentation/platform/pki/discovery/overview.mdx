@@ -23,7 +23,39 @@ Discovery jobs scan your infrastructure and organize results as **installations*
   <Card title="Kubernetes" icon="boxes" href="/documentation/platform/pki/discovery/kubernetes">
     Find the certificates stored in the TLS secrets of your Kubernetes clusters, through a Kubernetes connection and a gateway.
   </Card>
+  <Card title="AWS Certificate Manager" icon="cloud" href="/documentation/platform/pki/discovery/aws-acm">
+    Find the certificates in AWS Certificate Manager and the AWS resources that serve them, through AWS connections.
+  </Card>
 </Columns>
+
+## Manual scans
+
+You can scan a job without waiting for its schedule by selecting **Run scan** on the job, or by calling the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint. **Run scan** is turned off, and shows the reason, in these cases:
+
+- Your role doesn't have permission to run discovery scans
+- The job is paused
+- The job is running a scan, or has a manual scan waiting to start
+- Another discovery job in Certificate Management is running a scan, or has a manual scan waiting to start
+- The job is in its [24-hour wait](#24-hour-wait) (the reason shows when you can run the next scan)
+
+### 24-hour wait
+
+After a job completes a scan, either manual or scheduled, you can't run a manual scan of it for 24 hours. These scans don't start the wait:
+
+- A scan that failed
+- A scan that completed but couldn't read all of its AWS regions or connections completely, such as when it was denied access to a folder, certificate store, or namespace
+- A scan that completed but couldn't save everything it found, such as when the connection to the database dropped
+- An AWS Certificate Manager or Kubernetes scan that completed but ignored some regions or namespaces because someone edited the job during the scan
+
+If a scan leaves out only certificates that no scan can add, such as one that was deleted from your inventory, the wait still starts.
+
+A wait that an earlier scan started still applies. For example, if a job completes a scan at 14:00 and its next scan fails at 02:00, you can run a manual scan from 14:00.
+
+If you call the Trigger scan endpoint during the wait, the error gives the time, in UTC, when you can run the next scan.
+
+### Scheduled scans that fail
+
+If a scheduled scan fails, the job scans again the next day instead of waiting for its scan interval.
 
 ## Installations
 
@@ -33,6 +65,14 @@ An installation represents a unique location where a certificate was discovered 
 - From the **Installations** tab on the Discovery page
 - From a specific discovery job's detail page
 - From a certificate's detail page (shows where that certificate is deployed)
+
+The **Type** column shows the kind of location, such as TLS endpoint, File, Kubernetes secret, or Load Balancer. If a location has several certificates, the **Certificate** column shows the name of one certificate and the number of others, such as `+2`. Hover over the number to see the certificate names.
+
+### Installations you no longer need
+
+Infisical keeps a job's installations if you delete the job. It also keeps the installations of a connection, AWS region, or namespace that you remove from a job.
+
+To delete an installation, open its menu on the **Installations** tab and select **Delete installation**. With the API, call the [Delete](/api-reference/endpoints/pki-installations/delete) endpoint for installations.
 
 ## Certificate matching
 
@@ -53,6 +93,21 @@ When a scan finds a discovered certificate again, it updates the certificate's r
   <Accordion title="What happens when a certificate changes at an endpoint?">
     When a subsequent scan detects a different certificate at a location, the installation is updated to reflect the new certificate. The previous certificate association is preserved in the scan history.
   </Accordion>
+  <Accordion title="Why wasn't my change to a discovery job saved?">
+    If the job changed after you opened it, such as when someone else saved it or its gateway was deleted, Infisical doesn't save your changes and shows the job's latest version instead. Review that version, make your changes again, and save.
+
+    To get the same check through the [Update](/api-reference/endpoints/pki-discovery/update) endpoint, send the job's `editVersion` from when you read the job as `expectedEditVersion`.
+  </Accordion>
+  <Accordion title="Why does a job stay pending or running long after its scan should have finished?">
+    If Infisical stops during a scan, such as during a restart, the job can stay pending or running. For up to 20 hours after the scan started, you can't run a manual scan of any discovery job.
+
+    After that, the job shows an error and no longer blocks manual scans. You can run one on any job that meets the usual [conditions for manual scans](#manual-scans). If the stuck job has a schedule, Infisical scans it at the next daily run where it's due.
+
+    If you can't wait, delete the stuck job and create it again. Deleting a job also deletes its scan history.
+  </Accordion>
+  <Accordion title="Why don't scans find a certificate that I deleted from my inventory?">
+    After a certificate is deleted from your inventory, scans don't add it again, even if it's still in use. The same applies to certificates that [certificate cleanup](/documentation/platform/pki/settings/certificate-cleanup) deletes.
+  </Accordion>
   <Accordion title="Can I import discovered certificates into my inventory?">
     Yes — if a discovered certificate doesn't match any existing certificate, you can import it into your inventory to track and manage it alongside certificates issued through Infisical.
   </Accordion>
@@ -72,6 +127,9 @@ When a scan finds a discovered certificate again, it updates the certificate's r
   </Card>
   <Card title="Kubernetes" icon="boxes" href="/documentation/platform/pki/discovery/kubernetes">
     Find certificates in the TLS secrets of Kubernetes clusters.
+  </Card>
+  <Card title="AWS Certificate Manager" icon="cloud" href="/documentation/platform/pki/discovery/aws-acm">
+    Find certificates in AWS Certificate Manager.
   </Card>
   <Card title="Applications" icon="layout-grid" href="/documentation/platform/pki/applications/overview">
     Issue and manage certificates for your services.

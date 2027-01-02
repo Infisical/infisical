@@ -54,13 +54,18 @@ const NETWORK_ERROR_CODES = [
 // and code rather than by the presence of an HTTP status.
 export const isAwsThrottlingError = (error: Error) => AWS_THROTTLING_ERROR_NAMES.includes(error.name);
 
+export const isAwsNetworkError = (error: unknown) => {
+  if (!(error instanceof Error)) return false;
+  const { code } = error as { code?: string };
+  return AWS_TIMEOUT_ERROR_NAMES.includes(error.name) || (code !== undefined && NETWORK_ERROR_CODES.includes(code));
+};
+
 export const isAwsTransientError = (error: unknown) => {
   if (!(error instanceof Error) || !("$metadata" in error)) return false;
-  const { $fault, $metadata, $retryable, code } = error as {
+  const { $fault, $metadata, $retryable } = error as {
     $fault?: string;
     $metadata?: { httpStatusCode?: number };
     $retryable?: unknown;
-    code?: string;
   };
   const httpStatusCode = $metadata?.httpStatusCode ?? 0;
   return (
@@ -69,8 +74,7 @@ export const isAwsTransientError = (error: unknown) => {
     httpStatusCode === 429 ||
     $retryable !== undefined ||
     isAwsThrottlingError(error) ||
-    AWS_TIMEOUT_ERROR_NAMES.includes(error.name) ||
-    (code !== undefined && NETWORK_ERROR_CODES.includes(code))
+    isAwsNetworkError(error)
   );
 };
 

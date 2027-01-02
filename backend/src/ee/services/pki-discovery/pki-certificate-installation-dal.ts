@@ -6,7 +6,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
-import { PkiInstallationLocationType } from "./pki-discovery-types";
+import { PkiCloudLocationKind, PkiInstallationLocationType } from "./pki-discovery-types";
 
 const SEARCHED_LOCATION_DETAILS = [
   "hostname",
@@ -15,9 +15,13 @@ const SEARCHED_LOCATION_DETAILS = [
   "filePath",
   "clusterName",
   "namespace",
-  "secretName"
+  "secretName",
+  "arn",
+  "accountId",
+  "region"
 ];
 const DELETE_BATCH_SIZE = 500;
+const MAX_CERTIFICATE_NAMES = 10;
 
 export type TPkiCertificateInstallationDALFactory = ReturnType<typeof pkiCertificateInstallationDALFactory>;
 
@@ -45,33 +49,31 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     try {
       const knex = tx || db.replicaNode();
 
+      const linkedCertificates = () =>
+        knex(TableName.PkiCertificateInstallationCert)
+          .join(
+            TableName.Certificate,
+            `${TableName.PkiCertificateInstallationCert}.certificateId`,
+            `${TableName.Certificate}.id`
+          )
+          .where(
+            `${TableName.PkiCertificateInstallationCert}.installationId`,
+            knex.ref(`${TableName.PkiCertificateInstallation}.id`)
+          );
+
       const query: Knex.QueryBuilder = knex(TableName.PkiCertificateInstallation)
         .select(selectAllTableCols(TableName.PkiCertificateInstallation))
+        .select(knex.raw(`(?)::int as "certificatesCount"`, [linkedCertificates().count("*")]))
         .select(
-          knex.raw(`(?)::int as "certificatesCount"`, [
-            knex(TableName.PkiCertificateInstallationCert)
-              .count("*")
-              .where(
-                `${TableName.PkiCertificateInstallationCert}.installationId`,
-                knex.ref(`${TableName.PkiCertificateInstallation}.id`)
-              )
-          ])
-        )
-        .select(
-          knex.raw(`(?) as "primaryCertName"`, [
-            knex(TableName.PkiCertificateInstallationCert)
+          knex.raw(`ARRAY(?) as "certificateNames"`, [
+            linkedCertificates()
               .select(`${TableName.Certificate}.commonName`)
-              .join(
-                TableName.Certificate,
-                `${TableName.PkiCertificateInstallationCert}.certificateId`,
-                `${TableName.Certificate}.id`
-              )
-              .where(
-                `${TableName.PkiCertificateInstallationCert}.installationId`,
-                knex.ref(`${TableName.PkiCertificateInstallation}.id`)
-              )
-              .orderBy(`${TableName.PkiCertificateInstallationCert}.lastSeenAt`, "desc")
-              .limit(1)
+              .orderBy([
+                { column: `${TableName.PkiCertificateInstallationCert}.lastSeenAt`, order: "desc" },
+                { column: `${TableName.Certificate}.commonName`, order: "asc" },
+                { column: `${TableName.Certificate}.id`, order: "asc" }
+              ])
+              .limit(MAX_CERTIFICATE_NAMES)
           ])
         )
         .select(
@@ -87,6 +89,8 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
                 `${TableName.PkiDiscoveryInstallation}.installationId`,
                 knex.ref(`${TableName.PkiCertificateInstallation}.id`)
               )
+              // The links have no index on installationId alone. Without this, each row probes every project's jobs.
+              .where(`${TableName.PkiDiscoveryConfig}.projectId`, projectId)
               .orderBy(`${TableName.PkiDiscoveryInstallation}.lastScannedAt`, "desc")
               .limit(1)
           ])
@@ -126,17 +130,19 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
         });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const docs = await query
-        .orderBy(`${TableName.PkiCertificateInstallation}.lastSeenAt`, "desc")
+      const docs = (await query
+        .orderBy([
+          { column: `${TableName.PkiCertificateInstallation}.lastSeenAt`, order: "desc" },
+          { column: `${TableName.PkiCertificateInstallation}.id`, order: "asc" }
+        ])
         .offset(offset)
-        .limit(limit);
-
-      return docs as (TPkiCertificateInstallations & {
+        .limit(limit)) as (TPkiCertificateInstallations & {
         certificatesCount: number;
-        primaryCertName: string | null;
+        certificateNames: string[];
         discoveryName: string | null;
       })[];
+
+      return docs.map((doc) => ({ ...doc, primaryCertName: doc.certificateNames[0] ?? null }));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI certificate installations by project ID" });
     }
@@ -319,18 +325,33 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
   const findKubernetesSecretsByCluster = async (projectId: string, clusterId: string, tx?: Knex) => {
     try {
       const knex = tx || db.replicaNode();
-      const docs = await knex(TableName.PkiCertificateInstallation)
-        .select(
+      return await knex(TableName.PkiCertificateInstallation)
+        .select<{ id: string; namespace: string | null; secretName: string | null }[]>(
           "id",
           knex.raw(`"locationDetails"->>'namespace' as "namespace"`),
           knex.raw(`"locationDetails"->>'secretName' as "secretName"`)
         )
         .where({ projectId, locationType: PkiInstallationLocationType.KubernetesSecret })
         .whereRaw(`"locationDetails"->>'clusterId' = ?`, [clusterId]);
-
-      return docs as unknown as { id: string; namespace: string | null; secretName: string | null }[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI Kubernetes secret installations by cluster" });
+    }
+  };
+
+  const findAwsAcmInstallations = async (projectId: string, accountId: string, region: string, tx?: Knex) => {
+    try {
+      const knex = tx || db.replicaNode();
+      return await knex(TableName.PkiCertificateInstallation)
+        .select<{ id: string; arn: string | null }[]>("id", knex.raw(`"locationDetails"->>'arn' as "arn"`))
+        .where({ projectId, locationType: PkiInstallationLocationType.Cloud })
+        .whereRaw(`"locationDetails"->>'kind' in (?, ?)`, [
+          PkiCloudLocationKind.AwsAcmCertificate,
+          PkiCloudLocationKind.AwsResource
+        ])
+        .whereRaw(`"locationDetails"->>'accountId' = ?`, [accountId])
+        .whereRaw(`"locationDetails"->>'region' = ?`, [region]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI AWS Certificate Manager installations by account and region" });
     }
   };
 
@@ -404,6 +425,7 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     ...pkiCertificateInstallationOrm,
     primaryNode,
     findKubernetesSecretsByCluster,
+    findAwsAcmInstallations,
     updateUnlessSeenAfter,
     deleteByIds,
     findKeystoreCredentialsByHost,

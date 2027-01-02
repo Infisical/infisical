@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import net from "net";
 import pLimit from "p-limit";
 
-import { TCertificatesInsert, TPkiCertificateInstallationsInsert } from "@app/db/schemas";
+import { TCertificatesInsert, TPkiCertificateInstallationsInsert, TPkiDiscoveryConfigs } from "@app/db/schemas";
 import {
   GatewayProxyProtocol,
   TGatewayConnectionService,
@@ -12,7 +12,8 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { BadRequestError } from "@app/lib/errors";
+import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -26,17 +27,18 @@ import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import {
   computeLocationFingerprint,
   getPrivateIpRangeError,
+  listItems,
   resolveDomain,
   resolveTargets,
   scanEndpoint
 } from "./pki-discovery-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { revokedCertificateFields, TCertificateRevocation } from "./pki-discovery-revocation-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   DB_SHORT_VARCHAR_LIMIT,
   DB_VARCHAR_LIMIT,
   discardScanRunIfDeleted,
-  failScanRun,
   finishScanRun,
   sendScanCompletedTelemetry,
   startScanRun,
@@ -119,9 +121,13 @@ export const findOrCreateNetworkInstallation = async (
   }
 };
 
-export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): Promise<void> => {
+// Throws when the scan can't finish. runDiscoveryScan calls it and records the failure.
+export const executeScan = async (
+  discoveryConfig: TPkiDiscoveryConfigs,
+  deps: TExecuteScanDeps,
+  scanHistoryId: string
+): Promise<void> => {
   const {
-    pkiDiscoveryConfigDAL,
     projectDAL,
     kmsDataKeyService,
     kmsKeyService,
@@ -130,382 +136,363 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
     telemetryService
   } = deps;
 
+  const discoveryId = discoveryConfig.id;
   const startedAt = new Date();
-  let scanHistoryId: string | undefined;
 
-  try {
-    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId);
-    if (!discoveryConfig) {
-      logger.error({ discoveryId }, "Discovery config not found");
-      throw new Error(`Discovery config not found: ${discoveryId}`);
-    }
+  logger.info(
+    { discoveryId, name: discoveryConfig.name, projectId: discoveryConfig.projectId },
+    "PKI discovery scan starting"
+  );
 
-    logger.info(
-      { discoveryId, name: discoveryConfig.name, projectId: discoveryConfig.projectId },
-      "PKI discovery scan starting"
-    );
+  const certificateKmsKeyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(discoveryConfig.projectId);
 
-    const certificateKmsKeyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(discoveryConfig.projectId);
+  const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
+    kmsId: certificateKmsKeyId
+  });
 
-    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
-      kmsId: certificateKmsKeyId
-    });
+  await startScanRun(discoveryId, scanHistoryId, startedAt, deps);
 
-    scanHistoryId = await startScanRun(discoveryId, startedAt, deps);
+  const effectiveGatewayId = gatewayRoutingService
+    ? await gatewayRoutingService.resolveEffectiveGatewayId({
+        gatewayId: discoveryConfig.gatewayId,
+        gatewayPoolId: discoveryConfig.gatewayPoolId
+      })
+    : (discoveryConfig.gatewayId ?? null);
 
-    const effectiveGatewayId = gatewayRoutingService
-      ? await gatewayRoutingService.resolveEffectiveGatewayId({
-          gatewayId: discoveryConfig.gatewayId,
-          gatewayPoolId: discoveryConfig.gatewayPoolId
-        })
-      : (discoveryConfig.gatewayId ?? null);
+  let gatewayName: string | undefined;
+  if (effectiveGatewayId && deps.gatewayReadService) {
+    const gw = await deps.gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId });
+    gatewayName = gw?.name;
+  }
 
-    let gatewayName: string | undefined;
-    if (effectiveGatewayId && deps.gatewayReadService) {
-      const gw = await deps.gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId });
-      gatewayName = gw?.name;
-    }
+  const targetConfig = discoveryConfig.targetConfig as TNetworkTargetConfig;
+  const hasGateway = !!effectiveGatewayId;
 
-    const targetConfig = discoveryConfig.targetConfig as TNetworkTargetConfig;
-    const hasGateway = !!effectiveGatewayId;
-
-    // The gateway FK is ON DELETE SET NULL, so a config saved with private ranges can lose its gateway later.
-    if (getPrivateIpRangeError(targetConfig.ipRanges, hasGateway)) {
-      throw new Error(
+  // The gateway FK is ON DELETE SET NULL, so a config saved with private ranges can lose its gateway later.
+  if (getPrivateIpRangeError(targetConfig.ipRanges, hasGateway)) {
+    throw new BadRequestError({
+      message:
         "This job targets private IP addresses but has no gateway attached. Attach a gateway or gateway pool to scan private networks."
-      );
-    }
+    });
+  }
 
-    const targets = await resolveTargets(targetConfig, hasGateway);
+  const targets = await resolveTargets(targetConfig, hasGateway);
 
-    const uniqueHosts = new Set(targets.map((t) => t.host)).size;
-    const uniquePorts = new Set(targets.map((t) => t.port)).size;
+  const uniqueHosts = new Set(targets.map((t) => t.host)).size;
+  const uniquePorts = new Set(targets.map((t) => t.port)).size;
 
+  logger.info(
+    {
+      discoveryId,
+      totalTargets: targets.length,
+      uniqueHosts,
+      uniquePorts,
+      ipRanges: targetConfig.ipRanges?.length || 0,
+      domains: targetConfig.domains?.length || 0,
+      ports: targetConfig.ports
+    },
+    "Targets resolved, starting TLS scans"
+  );
+
+  const limit = pLimit(SCAN_CONCURRENCY);
+  let results: TScanEndpointResult[];
+
+  if (effectiveGatewayId && gatewayConnectionService) {
     logger.info(
-      {
-        discoveryId,
-        totalTargets: targets.length,
-        uniqueHosts,
-        uniquePorts,
-        ipRanges: targetConfig.ipRanges?.length || 0,
-        domains: targetConfig.domains?.length || 0,
-        ports: targetConfig.ports
-      },
-      "Targets resolved, starting TLS scans"
+      { discoveryId, gatewayId: effectiveGatewayId, gatewayPoolId: discoveryConfig.gatewayPoolId ?? undefined },
+      "Scanning via gateway proxy"
     );
 
-    const limit = pLimit(SCAN_CONCURRENCY);
-    let results: TScanEndpointResult[];
+    results = [];
+    let consecutiveGwFailures = 0;
+    let gatewayCircuitBroken = false;
 
-    if (effectiveGatewayId && gatewayConnectionService) {
-      logger.info(
-        { discoveryId, gatewayId: effectiveGatewayId, gatewayPoolId: discoveryConfig.gatewayPoolId ?? undefined },
-        "Scanning via gateway proxy"
-      );
+    // Gateway scans must be sequential - each target needs its own proxy connection
+    for (const target of targets) {
+      let targetSuccess = false;
 
-      results = [];
-      let consecutiveGwFailures = 0;
-      let gatewayCircuitBroken = false;
+      try {
+        const targetGatewayDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+          gatewayId: effectiveGatewayId,
+          targetHost: target.host,
+          targetPort: target.port
+        });
 
-      // Gateway scans must be sequential - each target needs its own proxy connection
-      for (const target of targets) {
-        let targetSuccess = false;
-
-        try {
-          const targetGatewayDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-            gatewayId: effectiveGatewayId,
-            targetHost: target.host,
-            targetPort: target.port
-          });
-
-          if (!targetGatewayDetails) {
-            consecutiveGwFailures += 1;
-            results.push({
-              host: target.host,
-              port: target.port,
-              success: false,
-              failureReason: ScanEndpointFailureReason.ConnectionFailed,
-              error: "Gateway failed to establish proxy connection to target",
-              sniHostname: target.sniHostname
-            });
-          } else {
-            const scanResult = await gatewayConnectionService.withProxy(
-              async (proxyPort) => {
-                const sniHostname = target.sniHostname || target.host;
-                return scanEndpoint("localhost", proxyPort, DEFAULT_SCAN_TIMEOUT, sniHostname);
-              },
-              {
-                ...targetGatewayDetails,
-                protocol: GatewayProxyProtocol.Tcp
-              }
-            );
-
-            results.push({
-              ...scanResult,
-              host: target.host,
-              port: target.port,
-              sniHostname: target.sniHostname
-            });
-
-            if (scanResult.failureReason !== ScanEndpointFailureReason.ConnectionFailed) {
-              targetSuccess = true;
-            }
-          }
-        } catch (error) {
+        if (!targetGatewayDetails) {
           consecutiveGwFailures += 1;
-          const gatewayError = error instanceof Error ? error.message : "Unknown gateway error";
           results.push({
             host: target.host,
             port: target.port,
             success: false,
             failureReason: ScanEndpointFailureReason.ConnectionFailed,
-            error: `Gateway proxy error: ${gatewayError}`,
+            error: "Gateway failed to establish proxy connection to target",
             sniHostname: target.sniHostname
           });
-        }
-
-        if (targetSuccess) {
-          consecutiveGwFailures = 0;
-        }
-
-        if (consecutiveGwFailures >= GATEWAY_CONSECUTIVE_FAILURE_LIMIT) {
-          logger.warn(
-            { discoveryId, consecutiveGwFailures, scannedSoFar: results.length, totalTargets: targets.length },
-            "Gateway circuit breaker triggered — too many consecutive proxy failures, aborting scan"
+        } else {
+          const scanResult = await gatewayConnectionService.withProxy(
+            async (proxyPort) => {
+              const sniHostname = target.sniHostname || target.host;
+              return scanEndpoint("localhost", proxyPort, DEFAULT_SCAN_TIMEOUT, sniHostname);
+            },
+            {
+              ...targetGatewayDetails,
+              protocol: GatewayProxyProtocol.Tcp
+            }
           );
-          gatewayCircuitBroken = true;
-          break;
-        }
-      }
 
-      if (gatewayCircuitBroken) {
-        const completedAt = new Date();
-        const lastFailedResult = results[results.length - 1];
-        const lastError = lastFailedResult?.error ? ` Last error: ${lastFailedResult.error}` : "";
-        const cbErrorMessage = `Gateway connection failed to reach target network. Check that the gateway is online and can reach the target network.${lastError}`;
-
-        await finishScanRun(
-          {
-            discoveryId,
-            scanHistoryId,
-            status: PkiDiscoveryScanStatus.Failed,
-            completedAt,
-            targetsScannedCount: results.length,
-            certificatesFoundCount: 0,
-            installationsFoundCount: 0,
-            errorMessage: cbErrorMessage
-          },
-          deps
-        );
-
-        return;
-      }
-    } else {
-      const scanPromises = targets.map((target) =>
-        limit(async (): Promise<TScanEndpointResult> => {
-          const result = await scanEndpoint(target.host, target.port, DEFAULT_SCAN_TIMEOUT, target.sniHostname);
-
-          return {
-            ...result,
+          results.push({
+            ...scanResult,
+            host: target.host,
+            port: target.port,
             sniHostname: target.sniHostname
-          };
-        })
-      );
-      results = await Promise.all(scanPromises);
-    }
+          });
 
-    logger.info({ discoveryId, scannedCount: results.length }, "TLS scans completed, processing results");
-
-    if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
-
-    const uniqueCertificateIds = new Set<string>();
-    const uniqueInstallationIds = new Set<string>();
-    let successfulScans = 0;
-    let certParseErrors = 0;
-    const scanErrors: string[] = [];
-    const now = new Date();
-
-    const domainCertMap = new Map<string, Set<string>>();
-
-    for (const result of results) {
-      if (result.success && result.certificates && result.certificates.length > 0) {
-        successfulScans += 1;
-        // eslint-disable-next-line @typescript-eslint/no-use-before-define
-        const processedCertIds = await processEndpointResult(
-          result,
-          discoveryConfig.projectId,
-          discoveryId,
-          now,
-          deps,
-          kmsEncryptor,
-          effectiveGatewayId ?? undefined,
-          gatewayName,
-          discoveryConfig.gatewayPoolId ?? effectiveGatewayId ?? undefined
-        );
-
-        if (processedCertIds.installationId) {
-          uniqueInstallationIds.add(processedCertIds.installationId);
-        }
-        for (const certId of processedCertIds.certificateIds) {
-          uniqueCertificateIds.add(certId);
-        }
-
-        if (processedCertIds.sniHostname && processedCertIds.certificateIds.length > 0) {
-          const domainKey = `${processedCertIds.sniHostname}:${result.port}`;
-          if (!domainCertMap.has(domainKey)) {
-            domainCertMap.set(domainKey, new Set());
-          }
-          const certSet = domainCertMap.get(domainKey)!;
-          for (const certId of processedCertIds.certificateIds) {
-            certSet.add(certId);
+          if (scanResult.failureReason !== ScanEndpointFailureReason.ConnectionFailed) {
+            targetSuccess = true;
           }
         }
-      } else if (!result.success && result.failureReason === ScanEndpointFailureReason.CertificateParseError) {
-        certParseErrors += 1;
-        scanErrors.push(`${result.host}:${result.port}: ${result.error}`);
+      } catch (error) {
+        consecutiveGwFailures += 1;
+        const gatewayError = error instanceof Error ? error.message : "Unknown gateway error";
+        results.push({
+          host: target.host,
+          port: target.port,
+          success: false,
+          failureReason: ScanEndpointFailureReason.ConnectionFailed,
+          error: `Gateway proxy error: ${gatewayError}`,
+          sniHostname: target.sniHostname
+        });
+      }
+
+      if (targetSuccess) {
+        consecutiveGwFailures = 0;
+      }
+
+      if (consecutiveGwFailures >= GATEWAY_CONSECUTIVE_FAILURE_LIMIT) {
         logger.warn(
-          { host: result.host, port: result.port, error: result.error },
-          "Failed to parse certificate from TLS endpoint"
+          { discoveryId, consecutiveGwFailures, scannedSoFar: results.length, totalTargets: targets.length },
+          "Gateway circuit breaker triggered — too many consecutive proxy failures, aborting scan"
         );
+        gatewayCircuitBroken = true;
+        break;
       }
     }
 
-    if (domainCertMap.size > 0) {
-      for (const [domainKey, certIds] of domainCertMap) {
-        const [domain, portStr] = domainKey.split(":");
-        const port = parseInt(portStr, 10);
+    if (gatewayCircuitBroken) {
+      const completedAt = new Date();
+      const lastFailedResult = results[results.length - 1];
+      const lastError = lastFailedResult?.error ? ` Last error: ${lastFailedResult.error}` : "";
+      const cbErrorMessage = `Gateway connection failed to reach target network. Check that the gateway is online and can reach the target network.${lastError}`;
 
-        const domainLocationDetails = {
-          fqdn: domain,
-          port,
-          protocol: "tls",
-          ...(gatewayName && { gatewayName })
+      await finishScanRun(
+        {
+          discoveryId,
+          scanHistoryId,
+          status: PkiDiscoveryScanStatus.Failed,
+          completedAt,
+          targetsScannedCount: results.length,
+          certificatesFoundCount: 0,
+          installationsFoundCount: 0,
+          errorMessage: cbErrorMessage
+        },
+        deps
+      );
+
+      return;
+    }
+  } else {
+    const scanPromises = targets.map((target) =>
+      limit(async (): Promise<TScanEndpointResult> => {
+        const result = await scanEndpoint(target.host, target.port, DEFAULT_SCAN_TIMEOUT, target.sniHostname);
+
+        return {
+          ...result,
+          sniHostname: target.sniHostname
         };
+      })
+    );
+    results = await Promise.all(scanPromises);
+  }
 
-        const domainFingerprint = computeLocationFingerprint(
-          PkiInstallationLocationType.Network,
-          domainLocationDetails,
-          discoveryConfig.gatewayPoolId ?? effectiveGatewayId ?? undefined
-        );
+  logger.info({ discoveryId, scannedCount: results.length }, "TLS scans completed, processing results");
 
-        const domainInstallationId = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
-          const domainInstallation = await findOrCreateNetworkInstallation(deps, tx, {
-            projectId: discoveryConfig.projectId,
-            locationDetails: domainLocationDetails,
-            locationFingerprint: domainFingerprint,
-            name: domain,
-            scanTime: now
-          });
+  if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
 
-          const domainLink = await deps.pkiDiscoveryInstallationDAL.upsertLink(
-            discoveryId,
-            domainInstallation.id,
-            now,
-            tx
-          );
-          if (!domainLink) return null;
+  const uniqueCertificateIds = new Set<string>();
+  const uniqueInstallationIds = new Set<string>();
+  let successfulScans = 0;
+  let certParseErrors = 0;
+  const scanErrors: string[] = [];
+  const unsavedTargets: string[] = [];
+  const now = new Date();
 
-          for (const certId of certIds) {
-            await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
-              domainInstallation.id,
-              certId,
-              { lastSeenAt: now },
-              tx
-            );
-          }
+  const domainCertMap = new Map<string, Set<string>>();
 
-          return domainInstallation.id;
+  for (const result of results) {
+    if (result.success && result.certificates && result.certificates.length > 0) {
+      successfulScans += 1;
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      const processedCertIds = await processEndpointResult(
+        result,
+        discoveryConfig.projectId,
+        discoveryId,
+        now,
+        deps,
+        kmsEncryptor,
+        effectiveGatewayId ?? undefined,
+        gatewayName,
+        discoveryConfig.gatewayPoolId ?? effectiveGatewayId ?? undefined
+      );
+
+      if (processedCertIds.hasUnsaved) unsavedTargets.push(`${result.host}:${result.port}`);
+      if (processedCertIds.installationId) {
+        uniqueInstallationIds.add(processedCertIds.installationId);
+      }
+      for (const certId of processedCertIds.certificateIds) {
+        uniqueCertificateIds.add(certId);
+      }
+
+      if (processedCertIds.sniHostname && processedCertIds.certificateIds.length > 0) {
+        const domainKey = `${processedCertIds.sniHostname}:${result.port}`;
+        if (!domainCertMap.has(domainKey)) {
+          domainCertMap.set(domainKey, new Set());
+        }
+        const certSet = domainCertMap.get(domainKey)!;
+        for (const certId of processedCertIds.certificateIds) {
+          certSet.add(certId);
+        }
+      }
+    } else if (!result.success && result.failureReason === ScanEndpointFailureReason.CertificateParseError) {
+      certParseErrors += 1;
+      scanErrors.push(`${result.host}:${result.port}: ${result.error}`);
+      logger.warn(
+        { host: result.host, port: result.port, error: result.error },
+        "Failed to parse certificate from TLS endpoint"
+      );
+    }
+  }
+
+  if (domainCertMap.size > 0) {
+    for (const [domainKey, certIds] of domainCertMap) {
+      const [domain, portStr] = domainKey.split(":");
+      const port = parseInt(portStr, 10);
+
+      const domainLocationDetails = {
+        fqdn: domain,
+        port,
+        protocol: "tls",
+        ...(gatewayName && { gatewayName })
+      };
+
+      const domainFingerprint = computeLocationFingerprint(
+        PkiInstallationLocationType.Network,
+        domainLocationDetails,
+        discoveryConfig.gatewayPoolId ?? effectiveGatewayId ?? undefined
+      );
+
+      const domainInstallationId = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+        const domainInstallation = await findOrCreateNetworkInstallation(deps, tx, {
+          projectId: discoveryConfig.projectId,
+          locationDetails: domainLocationDetails,
+          locationFingerprint: domainFingerprint,
+          name: domain,
+          scanTime: now
         });
 
-        if (!domainInstallationId) continue; // eslint-disable-line no-continue
+        const domainLink = await deps.pkiDiscoveryInstallationDAL.upsertLink(
+          discoveryId,
+          domainInstallation.id,
+          now,
+          tx
+        );
+        if (!domainLink) return null;
 
-        uniqueInstallationIds.add(domainInstallationId);
-      }
-    }
+        for (const certId of certIds) {
+          await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
+            domainInstallation.id,
+            certId,
+            { lastSeenAt: now },
+            tx
+          );
+        }
 
-    logger.info(
-      {
-        discoveryId,
-        successfulScans,
-        certParseErrors,
-        totalTargets: targets.length,
-        certificatesFoundCount: uniqueCertificateIds.size,
-        installationsFoundCount: uniqueInstallationIds.size
-      },
-      "Finished processing scan results"
-    );
-
-    const completedAt = new Date();
-    const finalStatus = PkiDiscoveryScanStatus.Completed;
-    let errorMessage: string | null = null;
-
-    if (certParseErrors > 0) {
-      errorMessage = `${certParseErrors} certificate(s) could not be parsed: ${scanErrors.join("; ")}`;
-    }
-
-    await finishScanRun(
-      {
-        discoveryId,
-        scanHistoryId,
-        status: finalStatus,
-        completedAt,
-        targetsScannedCount: targets.length,
-        certificatesFoundCount: uniqueCertificateIds.size,
-        installationsFoundCount: uniqueInstallationIds.size,
-        errorMessage
-      },
-      deps
-    );
-
-    const durationMs = completedAt.getTime() - startedAt.getTime();
-    const durationSec = (durationMs / 1000).toFixed(1);
-
-    const project = telemetryService
-      ? await projectDAL.findOne({ id: discoveryConfig.projectId }).catch(() => undefined)
-      : undefined;
-    if (project) {
-      await sendScanCompletedTelemetry(telemetryService, {
-        discoveryId,
-        discoveryType: PkiDiscoveryType.Network,
-        projectId: discoveryConfig.projectId,
-        orgId: project.orgId,
-        status: finalStatus,
-        certificatesFound: uniqueCertificateIds.size,
-        installationsFound: uniqueInstallationIds.size,
-        durationMs
+        return domainInstallation.id;
       });
+
+      if (!domainInstallationId) continue;
+
+      uniqueInstallationIds.add(domainInstallationId);
     }
-
-    logger.info(
-      {
-        discoveryId,
-        name: discoveryConfig.name,
-        status: finalStatus,
-        durationSec,
-        targetsScanned: targets.length,
-        successfulScans,
-        certParseErrors,
-        certificatesFound: uniqueCertificateIds.size,
-        installationsFound: uniqueInstallationIds.size
-      },
-      `PKI discovery scan completed in ${durationSec}s - found ${uniqueCertificateIds.size} certificate(s) at ${uniqueInstallationIds.size} installation(s)`
-    );
-  } catch (error) {
-    const durationMs = new Date().getTime() - startedAt.getTime();
-    const durationSec = (durationMs / 1000).toFixed(1);
-
-    logger.error(
-      {
-        discoveryId,
-        durationSec,
-        error: error instanceof Error ? error.message : "Unknown error"
-      },
-      `PKI discovery scan failed after ${durationSec}s`
-    );
-
-    await failScanRun(discoveryId, scanHistoryId, error, deps);
-    throw error;
   }
+
+  logger.info(
+    {
+      discoveryId,
+      successfulScans,
+      certParseErrors,
+      totalTargets: targets.length,
+      certificatesFoundCount: uniqueCertificateIds.size,
+      installationsFoundCount: uniqueInstallationIds.size
+    },
+    "Finished processing scan results"
+  );
+
+  const completedAt = new Date();
+  const finalStatus = PkiDiscoveryScanStatus.Completed;
+  const issues = [
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define
+    ...(unsavedTargets.length > 0 ? [unsavedIssue("at these endpoints", [...new Set(unsavedTargets)])] : []),
+    ...(certParseErrors > 0 ? [`${certParseErrors} certificate(s) could not be parsed: ${scanErrors.join("; ")}`] : [])
+  ];
+
+  await finishScanRun(
+    {
+      discoveryId,
+      scanHistoryId,
+      status: finalStatus,
+      completedAt,
+      targetsScannedCount: targets.length,
+      targetsFailedCount: unsavedTargets.length,
+      certificatesFoundCount: uniqueCertificateIds.size,
+      installationsFoundCount: uniqueInstallationIds.size,
+      errorMessage: issues.length > 0 ? issues.join("; ") : null
+    },
+    deps
+  );
+
+  const durationMs = completedAt.getTime() - startedAt.getTime();
+  const durationSec = (durationMs / 1000).toFixed(1);
+
+  const project = telemetryService
+    ? await projectDAL.findOne({ id: discoveryConfig.projectId }).catch(() => undefined)
+    : undefined;
+  if (project) {
+    await sendScanCompletedTelemetry(telemetryService, {
+      discoveryId,
+      discoveryType: PkiDiscoveryType.Network,
+      projectId: discoveryConfig.projectId,
+      orgId: project.orgId,
+      status: finalStatus,
+      certificatesFound: uniqueCertificateIds.size,
+      installationsFound: uniqueInstallationIds.size,
+      durationMs
+    });
+  }
+
+  logger.info(
+    {
+      discoveryId,
+      name: discoveryConfig.name,
+      status: finalStatus,
+      durationSec,
+      targetsScanned: targets.length,
+      successfulScans,
+      certParseErrors,
+      certificatesFound: uniqueCertificateIds.size,
+      installationsFound: uniqueInstallationIds.size
+    },
+    `PKI discovery scan completed in ${durationSec}s - found ${uniqueCertificateIds.size} certificate(s) at ${uniqueInstallationIds.size} installation(s)`
+  );
 };
 
 export type TKmsEncryptor = (data: { plainText: Buffer }) => Promise<{ cipherTextBlob: Buffer }>;
@@ -520,10 +507,11 @@ const processEndpointResult = async (
   gatewayId?: string,
   gatewayName?: string,
   fingerprintGatewayKey?: string
-): Promise<{ installationId?: string; certificateIds: string[]; sniHostname?: string }> => {
+): Promise<TSavedItem & { sniHostname?: string }> => {
   const { pkiDiscoveryInstallationDAL, pkiCertificateInstallationCertDAL, certificateDAL, certificateBodyDAL } = deps;
 
   const certificateIds: string[] = [];
+  let hasUnsaved = false;
 
   let ipAddress: string | null = null;
   const isIp = net.isIP(result.host) !== 0;
@@ -559,7 +547,7 @@ const processEndpointResult = async (
   if (result.certificates) {
     for (const certResult of result.certificates) {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      const certId = await processDiscoveredCertificate(
+      const outcome = await processDiscoveredCertificate(
         certResult,
         projectId,
         { certificateDAL, certificateBodyDAL, kmsEncryptor },
@@ -573,8 +561,10 @@ const processEndpointResult = async (
           issuerOrganization: certResult.issuerOrganization
         }
       );
-      if (certId) {
-        certificateIds.push(certId);
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      if (canSaveLater(outcome)) hasUnsaved = true;
+      if (outcome.kind === "imported") {
+        certificateIds.push(outcome.certificateId);
       }
     }
   }
@@ -601,17 +591,17 @@ const processEndpointResult = async (
   });
 
   if (!installationId) {
-    return { certificateIds: [] };
+    return { certificateIds: [], hasUnsaved };
   }
 
-  return { installationId, certificateIds, sniHostname: result.sniHostname };
+  return { installationId, certificateIds, hasUnsaved, sniHostname: result.sniHostname };
 };
 
 const refreshDiscoveredAlgorithms = async (
   existingCert: { id: string; keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
   certResult: TScanCertificateResult,
   certificateDAL: TCertificateDALFactory
-) => {
+): Promise<{ refreshFailed?: true }> => {
   const keyAlgorithm = truncateString(certResult.keyAlgorithm, DB_SHORT_VARCHAR_LIMIT);
   const signatureAlgorithm = truncateString(certResult.signatureAlgorithm, DB_SHORT_VARCHAR_LIMIT);
   const update: { keyAlgorithm?: string; signatureAlgorithm?: string } = {};
@@ -619,17 +609,60 @@ const refreshDiscoveredAlgorithms = async (
   if (signatureAlgorithm && signatureAlgorithm !== existingCert.signatureAlgorithm) {
     update.signatureAlgorithm = signatureAlgorithm;
   }
-  if (!update.keyAlgorithm && !update.signatureAlgorithm) return;
+  if (!update.keyAlgorithm && !update.signatureAlgorithm) return {};
 
   try {
     await certificateDAL.updateById(existingCert.id, update);
+    return {};
   } catch (error) {
     logger.error(
       { error, certificateId: existingCert.id },
       `Failed to refresh discovered certificate algorithms [certificateId=${existingCert.id}]`
     );
+    return { refreshFailed: true };
   }
 };
+
+const LIVE_SERIAL_UNIQUE_INDEX = "certificates_serialnumber_live_unique";
+
+export type TCertificateSaveOutcome =
+  // insertedStatus is the status this scan inserted it with, or null when it was already in the inventory.
+  | {
+      kind: "imported";
+      certificateId: string;
+      insertedStatus: CertStatus.ACTIVE | CertStatus.REVOKED | null;
+      // It was in the inventory, but what this scan read of it couldn't be saved.
+      refreshFailed?: true;
+    }
+  // Someone deleted this certificate from the inventory. A scan never adds it back: Certificate Cleanup deletes too, and
+  // the two would undo each other for good.
+  | { kind: "deletedFromInventory" }
+  // Another live certificate, possibly in another organization, holds its serial number; retrying won't change that.
+  | { kind: "duplicateSerial" }
+  // KMS or the database refused it; another attempt may succeed.
+  | { kind: "notSaved" };
+
+// Whether a later scan could still save what this one couldn't. Such a certificate keeps its target from counting as
+// completely scanned, and a permanent refusal doesn't, or the wait between manual scans would never start. A new kind
+// doesn't compile until it is decided here.
+const SAVED_BY_A_LATER_SCAN: Record<Exclude<TCertificateSaveOutcome["kind"], "imported"> | "unreadable", boolean> = {
+  notSaved: true,
+  duplicateSerial: false,
+  deletedFromInventory: false,
+  unreadable: false
+};
+
+export const canSaveLater = (outcome: TCertificateSaveOutcome | { kind: "unreadable" }) =>
+  outcome.kind === "imported" ? Boolean(outcome.refreshFailed) : SAVED_BY_A_LATER_SCAN[outcome.kind];
+
+// What saving one scanned item (a file, store entry, secret or endpoint) did. hasUnsaved: canSaveLater held for one of
+// its certificates.
+export type TSavedItem = { installationId?: string; certificateIds: string[]; hasUnsaved: boolean };
+
+const MAX_UNSAVED_LISTED = 5;
+
+export const unsavedIssue = (where: string, items: string[]) =>
+  `Infisical could not save everything it found ${where}: ${listItems(items, MAX_UNSAVED_LISTED)}. The next scan reads them again.`;
 
 type TProcessDiscoveredCertDeps = {
   certificateDAL: TCertificateDALFactory;
@@ -641,8 +674,9 @@ export const processDiscoveredCertificate = async (
   certResult: TScanCertificateResult,
   projectId: string,
   deps: TProcessDiscoveredCertDeps,
-  discoveryMetadata?: Record<string, unknown>
-): Promise<string | null> => {
+  discoveryMetadata?: Record<string, unknown>,
+  revocation?: TCertificateRevocation
+): Promise<TCertificateSaveOutcome> => {
   const { certificateDAL, certificateBodyDAL, kmsEncryptor } = deps;
 
   try {
@@ -652,10 +686,12 @@ export const processDiscoveredCertificate = async (
     );
 
     if (existingCert) {
-      if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
-        await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+      if (existingCert.deletedAt) return { kind: "deletedFromInventory" };
+      if (existingCert.source === CertificateSource.Discovered) {
+        const refresh = await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
+        return { kind: "imported", certificateId: existingCert.id, insertedStatus: null, ...refresh };
       }
-      return existingCert.id;
+      return { kind: "imported", certificateId: existingCert.id, insertedStatus: null };
     }
 
     const friendlyName =
@@ -669,7 +705,7 @@ export const processDiscoveredCertificate = async (
     // issuance is refused until it upgrades or cleans up.
     const certData: Omit<TCertificatesInsert, "quotaKey"> = {
       projectId,
-      status: CertStatus.ACTIVE,
+      ...(revocation ? revokedCertificateFields(revocation) : { status: CertStatus.ACTIVE }),
       serialNumber: truncateString(serialNumber, DB_SHORT_VARCHAR_LIMIT) || "unknown",
       friendlyName,
       commonName: truncateString(certResult.commonName, DB_SHORT_VARCHAR_LIMIT) || "Unknown",
@@ -728,20 +764,45 @@ export const processDiscoveredCertificate = async (
       return cert;
     });
 
-    return newCert.id;
+    return {
+      kind: "imported",
+      certificateId: newCert.id,
+      insertedStatus: revocation ? CertStatus.REVOKED : CertStatus.ACTIVE
+    };
   } catch (error) {
-    // PG unique constraint violation — another concurrent scan already inserted this certificate
+    // A unique violation is either a concurrent scan inserting the same certificate, which the lookup finds, or the
+    // global serial number index, which it doesn't.
     if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) {
-      const existingCert = await certificateDAL.findOneLiveFirst(
-        { projectId, fingerprintSha256: certResult.fingerprint },
-        certificateDAL.primaryNode()
-      );
+      let lookupFailed = false;
+      const existingCert = await certificateDAL
+        .findOneLiveFirst({ projectId, fingerprintSha256: certResult.fingerprint }, certificateDAL.primaryNode())
+        .catch((lookupError: unknown) => {
+          lookupFailed = true;
+          logger.error(
+            { error: lookupError, fingerprint: certResult.fingerprint, projectId },
+            `Failed to look up a concurrently inserted certificate [projectId=${projectId}] [fingerprint=${certResult.fingerprint}]`
+          );
+          return undefined;
+        });
       if (existingCert) {
+        if (existingCert.deletedAt) return { kind: "deletedFromInventory" };
         logger.debug({ fingerprint: certResult.fingerprint }, "Certificate already exists (concurrent insert)");
-        return existingCert.id;
+        return { kind: "imported", certificateId: existingCert.id, insertedStatus: null };
+      }
+      // Without the lookup a concurrent insert of this same certificate can't be ruled out, so only a confirmed miss
+      // settles it.
+      if (
+        !lookupFailed &&
+        hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, LIVE_SERIAL_UNIQUE_INDEX)
+      ) {
+        logger.warn(
+          { fingerprint: certResult.fingerprint, projectId },
+          `Discovered certificate's serial number is held by another live certificate [projectId=${projectId}] [fingerprint=${certResult.fingerprint}]`
+        );
+        return { kind: "duplicateSerial" };
       }
     }
     logger.error({ error, fingerprint: certResult.fingerprint, projectId }, "Failed to process discovered certificate");
-    return null;
+    return { kind: "notSaved" };
   }
 };

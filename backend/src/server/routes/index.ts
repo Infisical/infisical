@@ -4078,13 +4078,16 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     connectionAccessService,
+    instanceConfigService,
     queueService,
     cronJob,
     telemetryService,
     gatewayConnectionService,
     gatewayReadService,
     gatewayRoutingService,
-    auditLogService
+    auditLogService,
+    certificateAlertEventEmitter,
+    pkiAlertV2Queue
   });
 
   const pkiDiscoveryService = pkiDiscoveryServiceFactory({
@@ -4095,6 +4098,7 @@ export const registerRoutes = async (
     licenseService,
     connectionAccessService,
     queuePkiDiscoveryScan: pkiDiscoveryQueue.queuePkiDiscoveryScan,
+    hasQueuedScan: pkiDiscoveryQueue.hasQueuedScan,
     gatewayReadService,
     gatewayAttachService
   });
@@ -4104,7 +4108,8 @@ export const registerRoutes = async (
     pkiCertificateInstallationDAL,
     kmsDataKeyService,
     connectionAccessService,
-    queueInstallationRescan: pkiDiscoveryQueue.queueInstallationRescan
+    queueInstallationRescan: pkiDiscoveryQueue.queueInstallationRescan,
+    hasQueuedRescan: pkiDiscoveryQueue.hasQueuedRescan
   });
 
   const signerIssuanceService = signerIssuanceServiceFactory({

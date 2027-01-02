@@ -1,7 +1,9 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { DEFAULT_TLS_PORTS } from "./pki-discovery-fns";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
+
+import { DEFAULT_TLS_PORTS, listItems } from "./pki-discovery-fns";
 import { WindowsCertificateStore } from "./pki-discovery-types";
 
 const LINUX_SERVER_DEFAULT_MAX_FOLDER_DEPTH = 8;
@@ -15,6 +17,7 @@ const WINDOWS_SERVER_MAX_CONNECTIONS = 100;
 const KUBERNETES_MAX_CONNECTIONS = 100;
 const KUBERNETES_MAX_NAMESPACES = 100;
 const KUBERNETES_MAX_NAMESPACE_LENGTH = 63;
+export const AWS_ACM_MAX_CONNECTIONS = 100;
 
 export const DEFAULT_WINDOWS_CERTIFICATE_STORES = [
   WindowsCertificateStore.Personal,
@@ -45,9 +48,9 @@ export const NetworkTargetConfigSchema = z
 export const LinuxServerTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one SSH connection")
-      .max(LINUX_SERVER_MAX_CONNECTIONS)
+      .max(LINUX_SERVER_MAX_CONNECTIONS, `Select at most ${LINUX_SERVER_MAX_CONNECTIONS} SSH connections`)
       .refine((ids) => new Set(ids).size === ids.length, "Each SSH connection can be listed once")
       .describe("IDs of the SSH connections to scan. Each connection must use a gateway."),
     searchFolderPaths: z
@@ -84,9 +87,12 @@ export const LinuxServerTargetConfigSchema = z
 export const WindowsServerTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one Windows (WinRM) connection")
-      .max(WINDOWS_SERVER_MAX_CONNECTIONS)
+      .max(
+        WINDOWS_SERVER_MAX_CONNECTIONS,
+        `Select at most ${WINDOWS_SERVER_MAX_CONNECTIONS} Windows (WinRM) connections`
+      )
       .refine((ids) => new Set(ids).size === ids.length, "Each Windows (WinRM) connection can be listed once")
       .describe("IDs of the Windows (WinRM) connections to scan. Each connection must use a gateway."),
     certificateStores: z
@@ -107,9 +113,9 @@ export const WindowsServerTargetConfigSchema = z
 export const KubernetesTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one Kubernetes connection")
-      .max(KUBERNETES_MAX_CONNECTIONS)
+      .max(KUBERNETES_MAX_CONNECTIONS, `Select at most ${KUBERNETES_MAX_CONNECTIONS} Kubernetes connections`)
       .refine((ids) => new Set(ids).size === ids.length, "Each Kubernetes connection can be listed once")
       .describe("IDs of the Kubernetes connections to scan, one per cluster. Each connection must use a gateway."),
     namespaces: z
@@ -131,6 +137,40 @@ export const KubernetesTargetConfigSchema = z
   })
   .strict();
 
+const AWS_REGIONS: string[] = Object.values(AWSRegion);
+const MAX_LISTED_REGIONS = 5;
+
+// At most one issue however many regions are wrong, so a refusal reads as one sentence.
+const refineAwsRegions = (regions: AWSRegion[], ctx: z.RefinementCtx) => {
+  if (regions.length > AWS_REGIONS.length) return;
+  const unknown = [...new Set(regions.map(String))].filter((region) => !AWS_REGIONS.includes(region));
+  if (unknown.length > 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Infisical can't scan these regions: ${listItems(unknown, MAX_LISTED_REGIONS)}`
+    });
+  } else if (new Set(regions).size !== regions.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Each region can be listed once" });
+  }
+};
+
+export const AwsAcmTargetConfigSchema = z
+  .object({
+    connectionIds: z
+      .array(z.string().uuid().toLowerCase())
+      .min(1, "Select at least one AWS connection")
+      .max(AWS_ACM_MAX_CONNECTIONS, `Select at most ${AWS_ACM_MAX_CONNECTIONS} AWS connections`)
+      .refine((ids) => new Set(ids).size === ids.length, "Each AWS connection can be listed once")
+      .describe("IDs of the AWS connections to scan. Every connection is scanned in every region."),
+    regions: z
+      .array(z.custom<AWSRegion>())
+      .min(1, "Select at least one region")
+      .max(AWS_REGIONS.length, `Select at most ${AWS_REGIONS.length} regions`)
+      .superRefine(refineAwsRegions)
+      .describe("AWS regions to scan with every connection.")
+  })
+  .strict();
+
 export const CA_ONLY_WINDOWS_STORES: readonly WindowsCertificateStore[] = [
   WindowsCertificateStore.IntermediateCertificationAuthorities,
   WindowsCertificateStore.TrustedRootCertificationAuthorities
@@ -143,23 +183,39 @@ export const selectsCaStoresWithoutImport = (config: {
   !config.importStandaloneCaCertificates &&
   config.certificateStores.some((store) => CA_ONLY_WINDOWS_STORES.includes(store));
 
-// The type-specific schema re-validates on the service; this only keeps the router's shared fields neutral.
+// The type-specific schema re-validates on the service; this only keeps the router's shared fields neutral. A refusal here
+// is a 422 whose message is an array of issues, so the rules people run into (how many connections, which regions) are
+// left to the service, which answers with one sentence. The ceiling here only stops a list nobody would send by mistake.
+const MAX_INPUT_TARGETS = 1000;
+
 export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partial()
   .merge(LinuxServerTargetConfigSchema.partial())
   .merge(WindowsServerTargetConfigSchema.partial())
   .merge(KubernetesTargetConfigSchema.partial())
+  .merge(AwsAcmTargetConfigSchema.partial())
   .extend({
-    connectionIds: z
-      .array(z.string().uuid())
-      .min(1, "Select at least one connection")
-      .max(Math.max(LINUX_SERVER_MAX_CONNECTIONS, WINDOWS_SERVER_MAX_CONNECTIONS, KUBERNETES_MAX_CONNECTIONS))
+    // Merged into the generated OpenAPI schema, which keeps the list of regions in the API reference.
+    regions: z
+      .array(z.string().max(64))
+      .max(MAX_INPUT_TARGETS)
       .optional()
       .describe(
-        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster."
+        JSON.stringify({
+          description: "AWS regions to scan with every connection.",
+          items: { type: "string", enum: AWS_REGIONS }
+        })
+      ),
+    connectionIds: z
+      .array(z.string().uuid().toLowerCase())
+      .min(1, "Select at least one connection")
+      .max(MAX_INPUT_TARGETS)
+      .optional()
+      .describe(
+        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster. AWS connections for AWS Certificate Manager jobs."
       )
   })
   .describe(
-    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces."
+    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces. AWS Certificate Manager jobs use connectionIds and regions."
   );
 
 export const formatTargetConfigIssue = ({ path, message }: z.ZodIssue) =>

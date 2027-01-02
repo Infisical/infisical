@@ -58,7 +58,7 @@ func TestDiscoveryScheduledScanJob(t *testing.T) {
 		// Assert
 		got := pki.ScanFinished(t, tn.Admin, discoveryID)
 		require.Equal(t, "completed", got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
-		require.Equal(t, float32(1), *got.JSON200.TargetsScannedCount)
+		require.Equal(t, float32(1), got.JSON200.TargetsScannedCount)
 	})
 
 	t.Run("should not scan a discovery with automatic scans off", func(t *testing.T) {

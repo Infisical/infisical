@@ -10,6 +10,11 @@ import {
   MAX_PORTS,
   MIN_CIDR_PREFIX
 } from "@app/ee/services/pki-discovery/pki-discovery-fns";
+import {
+  MAX_SCANNED_TARGETS_IN_RESPONSE,
+  PkiDiscoveryScannedTargetSchema,
+  summarizeScannedTargets
+} from "@app/ee/services/pki-discovery/pki-discovery-scan-run-fns";
 import { DiscoveryTargetConfigInputSchema } from "@app/ee/services/pki-discovery/pki-discovery-schemas";
 import { PkiDiscoveryType, TPkiDiscoveryTargetConfig } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -21,9 +26,60 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-const DiscoveryConnectionsSchema = z
-  .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
-  .optional();
+// lastScanQueuedAt only decides scanInFlight.
+const DiscoveryJobSchema = PkiDiscoveryConfigsSchema.omit({ lastScanQueuedAt: true }).extend({
+  lastScannedAt: PkiDiscoveryConfigsSchema.shape.lastScannedAt.describe(
+    "When the job's newest completed scan finished, or null when none has completed. A failed scan doesn't change it."
+  )
+});
+
+const DiscoveryJobStateFields = {
+  connections: z
+    .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
+    .optional()
+    .describe("The connections the job scans. Left out of a create or update response when you can't read the job."),
+  editVersion: z
+    .string()
+    .describe(
+      "Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job."
+    ),
+  scanInFlight: z
+    .boolean()
+    .describe(
+      "True while this job's own scan is pending or running. A manual scan of it is refused until it finishes."
+    ),
+  otherScanInFlight: z
+    .boolean()
+    .describe(
+      "True while a different discovery job has a scan pending or running. A manual scan of this job is refused until that scan finishes."
+    ),
+  manualScanAvailableInSeconds: z
+    .number()
+    .nullable()
+    .describe(
+      "How many seconds until a manual scan of this job is allowed, or null when there is no wait. Only a scan that read and saved every region or connection completely starts the 24-hour wait."
+    )
+};
+
+const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
+  scannedTargets: z
+    .array(PkiDiscoveryScannedTargetSchema)
+    .nullable()
+    .optional()
+    .describe(
+      `Up to ${MAX_SCANNED_TARGETS_IN_RESPONSE} of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. targetsScannedCount is the total. Null for other scan types.`
+    ),
+  targetsScannedCount: z
+    .number()
+    .describe(
+      "How many targets the scan covered in total, including the ones that couldn't be read: account and region pairs for AWS Certificate Manager, connections for Linux Server, Windows Server and Kubernetes, and host and port pairs for Network."
+    ),
+  targetsFailedCount: z
+    .number()
+    .describe(
+      "How many of the scanned targets weren't read and saved completely, because they failed, something in them was denied, failed, couldn't be saved or was cut off by a limit, or the job changed during the scan. For AWS Certificate Manager, the targets marked failed, partial or ignored. For Network, only the targets whose certificates couldn't be saved, because most addresses serve no certificate."
+    )
+});
 
 export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -73,7 +129,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       description: "Create a new PKI discovery configuration",
       body: z
         .object({
-          projectId: z.string().optional().describe(openApiHidden()),
+          projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
           name: slugSchema({ field: "Name", max: 100 }).describe("Name of the discovery configuration"),
           description: pkiDescriptionSchema.optional().describe("Description of the discovery configuration"),
           discoveryType: z
@@ -97,7 +153,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           }
         }),
       response: {
-        200: PkiDiscoveryConfigsSchema
+        200: DiscoveryJobSchema.extend(DiscoveryJobStateFields)
       }
     },
     handler: async (req) => {
@@ -155,7 +211,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       operationId: "listPkiDiscoveries",
       description: "List PKI discovery configurations",
       querystring: z.object({
-        projectId: z.string().optional().describe(openApiHidden()),
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden()),
         offset: z.coerce.number().min(0).optional().default(0).describe("Pagination offset"),
         limit: z.coerce.number().min(1).max(100).optional().default(25).describe("Pagination limit"),
         search: z.string().optional().describe("Search filter for name or description")
@@ -163,10 +219,10 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       response: {
         200: z.object({
           discoveries: z.array(
-            PkiDiscoveryConfigsSchema.extend({
+            DiscoveryJobSchema.extend({
               certificatesFound: z.number(),
               installationsFound: z.number(),
-              connections: DiscoveryConnectionsSchema
+              ...DiscoveryJobStateFields
             })
           ),
           totalCount: z.number()
@@ -198,6 +254,50 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
     }
   });
 
+  // Deliberately unaudited: open pages poll it to learn when to read the audited routes again.
+  server.route({
+    method: "GET",
+    url: "/scan-state",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      tags: [ApiDocsTags.PkiDiscovery],
+      operationId: "getPkiDiscoveryScanState",
+      description: "Get which PKI discovery configurations have a scan in progress",
+      querystring: z.object({
+        projectId: z.string().trim().max(36).optional().describe(openApiHidden())
+      }),
+      response: {
+        200: z.object({
+          inFlightDiscoveryIds: z
+            .string()
+            .uuid()
+            .array()
+            .describe("The discovery jobs whose scan is pending or running, the same ones whose scanInFlight is true."),
+          runningDiscoveryIds: z
+            .string()
+            .uuid()
+            .array()
+            .describe("The discovery jobs from inFlightDiscoveryIds whose scan has started running."),
+          lastFinishedScan: z
+            .string()
+            .nullable()
+            .describe(
+              "An opaque value that changes whenever a scan of any discovery job completes or fails, so a scan that starts and ends between two requests isn't missed. Compare it only for equality: it can also change when a job is edited or a scan starts. Null when no job has been scanned."
+            )
+        })
+      }
+    },
+    handler: async (req) =>
+      server.services.pkiDiscovery.getScanState({
+        projectId: req.internalCertManagerProjectId,
+        actor: req.actor
+      })
+  });
+
   server.route({
     method: "GET",
     url: "/:discoveryId",
@@ -214,11 +314,11 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryConfigsSchema.extend({
+        200: DiscoveryJobSchema.extend({
           linkedInstallationsCount: z.number().optional(),
           gatewayName: z.string().nullable().optional(),
           gatewayPoolName: z.string().nullable().optional(),
-          connections: DiscoveryConnectionsSchema
+          ...DiscoveryJobStateFields
         })
       }
     },
@@ -282,7 +382,16 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             .optional()
             .nullable()
             .describe("Gateway pool ID for scanning private networks"),
-          isActive: z.boolean().optional().describe("Whether the discovery configuration is active")
+          isActive: z.boolean().optional().describe("Whether the discovery configuration is active"),
+          expectedEditVersion: z
+            .string()
+            .trim()
+            .min(1)
+            .max(128)
+            .optional()
+            .describe(
+              "The editVersion of the job when you read it. When set and the job changed since, the update is refused with a 409 whose error is StaleDiscoveryJobEdit, and nothing is saved. Leave it out to save regardless."
+            )
         })
         .superRefine((data, ctx) => {
           if (data.gatewayId && data.gatewayPoolId) {
@@ -294,7 +403,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           }
         }),
       response: {
-        200: PkiDiscoveryConfigsSchema
+        200: DiscoveryJobSchema.extend(DiscoveryJobStateFields)
       }
     },
     handler: async (req) => {
@@ -308,6 +417,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         gatewayId: req.body.gatewayId,
         gatewayPoolId: req.body.gatewayPoolId,
         isActive: req.body.isActive,
+        expectedEditVersion: req.body.expectedEditVersion,
         actor: req.actor
       });
 
@@ -353,7 +463,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryConfigsSchema
+        200: DiscoveryJobSchema
       }
     },
     handler: async (req) => {
@@ -457,7 +567,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryScanHistorySchema.nullable()
+        200: ScanHistoryResponseSchema.nullable()
       }
     },
     handler: async (req) => {
@@ -465,7 +575,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: req.params.discoveryId,
         actor: req.actor
       });
-      return latestScan;
+      return latestScan ? summarizeScannedTargets(latestScan) : null;
     }
   });
 
@@ -490,7 +600,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       }),
       response: {
         200: z.object({
-          scans: z.array(PkiDiscoveryScanHistorySchema),
+          scans: z.array(ScanHistoryResponseSchema),
           totalCount: z.number()
         })
       }
@@ -502,7 +612,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         limit: req.query.limit,
         actor: req.actor
       });
-      return { scans, totalCount };
+      return { scans: scans.map(summarizeScannedTargets), totalCount };
     }
   });
 };

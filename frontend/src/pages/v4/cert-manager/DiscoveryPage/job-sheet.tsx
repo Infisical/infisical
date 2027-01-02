@@ -34,15 +34,19 @@ import {
 import { readableFailure } from "../../access/toast";
 import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
+import { awsRegionOptions } from "../../components/region-combobox";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
 import { stepAside } from "../components/step-aside";
 import { BadgeList, DiscoveryTypeIcon, DiscoveryTypeLabel } from "./discovery-shared";
+import { useSaveEdit } from "./edit-conflict";
 import {
   CA_CERTIFICATE_STORES,
   createJobDto,
   DEFAULT_TLS_PORTS,
+  gatewayNote,
+  hostConnectionUnusableReason,
   type JobDraft,
   type JobErrors,
   jobDraft,
@@ -55,9 +59,11 @@ import {
   MIN_CIDR_PREFIX,
   parseTargets,
   SCAN_INTERVAL_OPTIONS,
+  unusableConnections,
   updateJobDto,
   validateKubernetesNamespace,
-  validateLinuxFolder
+  validateLinuxFolder,
+  widenHint
 } from "./job-form";
 
 type StepProps = {
@@ -74,6 +80,28 @@ const STORE_DESCRIPTIONS: Record<WindowsCertificateStore, string> = {
   [WindowsCertificateStore.IntermediateCertificationAuthorities]: "Intermediate CA certificates.",
   [WindowsCertificateStore.TrustedRootCertificationAuthorities]:
     "Root CAs this server trusts, including the public ones built into Windows."
+};
+
+const useUnusableConnections = (
+  draft: JobDraft,
+  app: AppConnection.Kubernetes | AppConnection.AWS,
+  projectId: string
+) => {
+  const { connections, isPending, error } = useV4Adapter("pkiDiscovery").useHostConnections(
+    [app],
+    projectId
+  );
+  if (isPending || error) return [];
+  return unusableConnections(draft.connections, connections);
+};
+
+// React Query clears the error while it retries a load that has no data, and this list polls, so the last error is kept
+// until the list loads. Otherwise anything shown for the failure would flicker on every poll.
+const useGatewayList = () => {
+  const { data, error } = useV4Adapter("networking").useGateways();
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
+  return { data, error: data ? null : (error ?? lastError) };
 };
 
 const SERVER_STORES = [
@@ -148,36 +176,27 @@ const HostsStep = ({
   capability
 }: StepProps & {
   projectId: string;
-  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes;
+  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes | AppConnection.AWS;
   connectionLabel: string;
-  unit?: "server" | "cluster";
-  capability: GatewayCapability;
+  unit?: "server" | "cluster" | "account";
+  /** The gateway capability the scan needs. Omitted for types that run on Infisical and need no gateway. */
+  capability?: GatewayCapability;
 }) => {
-  const { connections, isPending } = useV4Adapter("pkiDiscovery").useHostConnections(
-    [app],
-    projectId
-  );
-  const { data: gateways } = useV4Adapter("networking").useGateways();
-  const incapable = new Set(
-    (gateways ?? [])
-      .filter((gateway) => gateway.capabilities?.[capability] !== true)
-      .map((gateway) => gateway.id)
-  );
+  const {
+    connections,
+    isPending,
+    error: loadError
+  } = useV4Adapter("pkiDiscovery").useHostConnections([app], projectId);
+  const gateways = useGatewayList();
   const unusableReason = (connection: {
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
-  }) => {
-    if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
-    if (connection.gatewayId && incapable.has(connection.gatewayId)) return "Update gateway";
-    return undefined;
-  };
+  }) => hostConnectionUnusableReason(connection, { capability, gateways: gateways.data });
   const listed = [
     ...connections.filter((connection) => !unusableReason(connection)),
     ...connections.filter((connection) => unusableReason(connection))
   ];
-  const missingSelected = draft.connections.filter(
-    (selected) => !connections.some((connection) => connection.id === selected.id)
-  );
+  const missingSelected = unusableConnections(draft.connections, connections);
   const [createdError, setCreatedError] = useState<string>();
   const create = useConnectionCreateAction(projectId, {
     app,
@@ -189,7 +208,7 @@ const HostsStep = ({
         );
         return;
       }
-      if (reason) {
+      if (reason === "Update gateway") {
         setCreatedError(
           `The gateway on ${connection.name} is too old for certificate scanning. Update it to the latest version.`
         );
@@ -201,54 +220,120 @@ const HostsStep = ({
     }
   });
   const media = providerMedia("app-connection", app);
+  const selectedIds = draft.connections.map((connection) => connection.id);
   const options = [
     ...listed.map((connection) => ({
       value: connection.id,
       label: connection.name,
       media,
       description: unusableReason(connection),
-      disabled: Boolean(unusableReason(connection))
+      // The picker locks a disabled option that's selected, so a selected one stays enabled and can be removed.
+      disabled: Boolean(unusableReason(connection)) && !selectedIds.includes(connection.id)
     })),
     ...missingSelected.map((connection) => ({
       value: connection.id,
       label: connection.name,
-      media
+      media,
+      description: isPending || loadError ? undefined : "You can't use this connection"
     }))
   ];
   const names = new Map(options.map((option) => [option.value, option.label]));
+  const fieldError =
+    createdError ??
+    (loadError
+      ? `Couldn't load your ${connectionLabel} connections. Try again later.`
+      : undefined) ??
+    errors.connections;
+  let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
+  if (!capability)
+    description =
+      draft.connections.length >= 2
+        ? `Connections that reach the same ${unit} share one read of each region. Each connection needs ACM read access in every selected region.`
+        : `Add a connection for each ${unit} to scan. Connections that reach the same ${unit} share one read of each region.`;
+  if (!isPending && !loadError && !connections.length && !create.footer)
+    description = `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`;
   return (
     <>
       <Field
         label={`${connectionLabel} connections`}
-        description={
-          !isPending && !connections.length && !create.footer
-            ? `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`
-            : `One connection per ${unit}. Only connections that use a gateway can be selected.`
-        }
-        error={createdError ?? errors.connections}
+        description={[description, gatewayNote(connections, { capability, gateways, selectedIds })]
+          .filter(Boolean)
+          .join(" ")}
+        error={fieldError}
         wide
       >
-        <Combobox
-          multiple
-          label={`${connectionLabel} connections`}
-          placeholder="Select connections"
-          emptyText={`No ${connectionLabel} connections`}
-          disabled={isPending}
-          invalid={Boolean(createdError ?? errors.connections)}
-          options={options}
-          footer={create.footer}
-          value={draft.connections.map((connection) => connection.id)}
-          onValueChange={(ids) => {
-            setCreatedError(undefined);
-            set(
-              "connections",
-              ids.map((id) => ({ id, name: names.get(id) ?? id }))
-            );
-          }}
-        />
+        {isPending && draft.connections.length > 0 ? (
+          <BadgeList
+            items={draft.connections.map((connection) => connection.name)}
+            max={draft.connections.length}
+            wrap
+          />
+        ) : (
+          <Combobox
+            multiple
+            label={`${connectionLabel} connections`}
+            placeholder="Select connections"
+            emptyText={
+              loadError
+                ? `Couldn't load ${connectionLabel} connections`
+                : `No ${connectionLabel} connections`
+            }
+            disabled={isPending}
+            invalid={Boolean(fieldError)}
+            options={options}
+            footer={create.footer}
+            value={selectedIds}
+            onValueChange={(ids) => {
+              setCreatedError(undefined);
+              set(
+                "connections",
+                ids.map((id) => ({ id, name: names.get(id) ?? id }))
+              );
+            }}
+          />
+        )}
       </Field>
       {create.sheet}
     </>
+  );
+};
+
+const RegionsStep = ({ draft, errors, set, projectId }: StepProps & { projectId: string }) => {
+  const unusable = useUnusableConnections(draft, AppConnection.AWS, projectId);
+  const known = new Set(awsRegionOptions.map((option) => option.value));
+  const options = [
+    ...awsRegionOptions,
+    ...draft.regions
+      .filter((region) => !known.has(region))
+      .map((region) => ({ value: region, label: region, meta: region }))
+  ];
+  return (
+    <Field
+      label="Regions"
+      description={
+        [
+          draft.regions.includes("us-east-1")
+            ? undefined
+            : "CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them.",
+          widenHint(unusable, "Adding a region", "remove regions")
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
+      error={errors.regions}
+      wide
+    >
+      <Combobox
+        multiple
+        label="Regions"
+        placeholder="Select regions"
+        emptyText="No regions"
+        invalid={Boolean(errors.regions)}
+        options={options}
+        value={draft.regions}
+        onValueChange={(next) => set("regions", next)}
+      />
+    </Field>
   );
 };
 
@@ -411,18 +496,36 @@ const StoresStep = ({ draft, errors, set }: StepProps) => (
   </Stack>
 );
 
-const NamespacesStep = ({ draft, errors, set }: StepProps) => {
+const NamespacesStep = ({
+  draft,
+  errors,
+  set,
+  projectId,
+  savedNamespaces
+}: StepProps & { projectId: string; savedNamespaces: string[] }) => {
   const [tagError, setTagError] = useState<string>();
+  const unusable = useUnusableConnections(draft, AppConnection.Kubernetes, projectId);
   const message = tagError ?? errors.namespaceDraft ?? errors.namespaces;
+  // A job that already scans every namespace can't widen, so the hint only applies to a saved list.
+  const hint = savedNamespaces.length
+    ? widenHint(
+        unusable,
+        "Adding a namespace, or clearing the list to scan every namespace,",
+        "remove namespaces"
+      )
+    : undefined;
   return (
     <Field
       label="Namespaces"
       optional
-      description={
+      description={[
         draft.namespaces.length
           ? "Only these namespaces are scanned in each cluster."
-          : "Every namespace in each cluster is scanned. Add namespaces to scan only those."
-      }
+          : "Every namespace in each cluster is scanned. Add namespaces to scan only those.",
+        hint
+      ]
+        .filter(Boolean)
+        .join(" ")}
       error={message}
       wide
     >
@@ -496,18 +599,22 @@ const DetailsStep = ({ draft, errors, set }: StepProps) => (
   </Stack>
 );
 
-const ReviewStep = ({ draft }: { draft: JobDraft }) => {
+export const ReviewStep = ({ draft }: { draft: JobDraft }) => {
   const networking = useV4Adapter("networking");
   const isNetwork = draft.discoveryType === PkiDiscoveryType.Network;
-  const { data: gateways } = networking.useGateways();
-  const { data: pools } = networking.usePools({
+  const gateways = useGatewayList();
+  const pools = networking.usePools({
     enabled: isNetwork && Boolean(draft.gatewayPoolId)
   });
   let gatewayLabel = "None";
   if (draft.gatewayPoolId)
-    gatewayLabel = pools?.find((pool) => pool.id === draft.gatewayPoolId)?.name ?? "Gateway pool";
+    gatewayLabel =
+      pools.data?.find((pool) => pool.id === draft.gatewayPoolId)?.name ??
+      (pools.error ? "A gateway pool (couldn't load its name)" : "Gateway pool");
   else if (draft.gatewayId)
-    gatewayLabel = gateways?.find((gateway) => gateway.id === draft.gatewayId)?.name ?? "Gateway";
+    gatewayLabel =
+      gateways.data?.find((gateway) => gateway.id === draft.gatewayId)?.name ??
+      (gateways.error ? "A gateway (couldn't load its name)" : "Gateway");
   const targets = parseTargets(draft.targets);
   const enabled = (value: boolean) => (value ? "Enabled" : "Disabled");
   const connectionNames = draft.connections.map((connection) => connection.name);
@@ -563,6 +670,11 @@ const ReviewStep = ({ draft }: { draft: JobDraft }) => {
         )
       ]
     );
+  if (draft.discoveryType === PkiDiscoveryType.AwsAcm)
+    items.push(
+      ["Connections", <BadgeList key="accounts" items={connectionNames} max={4} />],
+      ["Regions", <BadgeList key="regions" items={draft.regions} max={4} mono />]
+    );
   return <DataList variant="props" density="compact" items={items} />;
 };
 
@@ -574,6 +686,8 @@ const TYPE_STEP_FIELDS: Record<string, (keyof JobDraft)[]> = {
   stores: ["certificateStores", "importStandaloneCaCertificates"],
   clusters: ["connections"],
   namespaces: ["namespaces", "namespaceDraft"],
+  accounts: ["connections"],
+  regions: ["regions"],
   details: ["name", "description", "isAutoScanEnabled", "scanIntervalDays"]
 };
 
@@ -591,14 +705,26 @@ const JobSheet = ({
   const update = adapter.useUpdateDiscovery();
   const isEdit = Boolean(discovery);
   const [type, setType] = useState<PkiDiscoveryType | undefined>(discovery?.discoveryType);
-  const [initial, setInitial] = useState<JobDraft | undefined>(() =>
+  const [draft, setDraft] = useState<JobDraft | undefined>(() =>
     discovery ? jobDraft(discovery.discoveryType, discovery) : undefined
   );
-  const [draft, setDraft] = useState<JobDraft | undefined>(initial);
   const [errors, setErrors] = useState<JobErrors>({});
   const [step, setStep] = useState(0);
-  const dirty =
-    (!isEdit && step > 0) || (draft ? JSON.stringify(draft) !== JSON.stringify(initial) : false);
+  const loadDiscovery = adapter.useLoadDiscovery();
+  const { savedJob, save: saveEdit } = useSaveEdit({
+    job: discovery,
+    reload: async () => (discovery ? loadDiscovery(discovery.id) : undefined),
+    onReloaded: (job) => {
+      setDraft(jobDraft(job.discoveryType, job));
+      setErrors({});
+    },
+    send: async (expectedEditVersion) => {
+      if (!draft || !discovery) return;
+      await update.mutateAsync({ ...updateJobDto(draft, discovery.id), expectedEditVersion });
+    }
+  });
+  const initial = draft ? jobDraft(draft.discoveryType, savedJob) : undefined;
+  const dirty = (!isEdit && step > 0) || JSON.stringify(draft) !== JSON.stringify(initial);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty: dirty,
     onDiscard: onClose
@@ -681,7 +807,43 @@ const JobSheet = ({
             "After each scan, the installation of a renewed secret shows only its current certificate, and the installation of a deleted secret is removed. Namespaces the service account can't list are reported in the scan, and their installations stay as they are."
           ),
           validate: check("namespaces"),
-          content: <NamespacesStep {...stepProps} />
+          content: (
+            <NamespacesStep
+              {...stepProps}
+              projectId={projectId}
+              savedNamespaces={isEdit ? (initial?.namespaces ?? []) : []}
+            />
+          )
+        }
+      ];
+    if (type === PkiDiscoveryType.AwsAcm)
+      return [
+        {
+          title: "Accounts",
+          aside: stepAside(
+            "Infisical calls AWS directly, so these connections need no gateway. The scan only reads from AWS.",
+            "Each connection needs acm:ListCertificates, acm:DescribeCertificate and acm:GetCertificate."
+          ),
+          validate: check("accounts"),
+          content: (
+            <HostsStep
+              {...stepProps}
+              projectId={projectId}
+              app={AppConnection.AWS}
+              connectionLabel="AWS"
+              unit="account"
+            />
+          )
+        },
+        {
+          title: "Regions",
+          aside: stepAside(
+            "Every issued, expired, inactive or revoked ACM certificate is imported unless AWS no longer returns it, up to 20,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
+            "Certificates that discovery added show as Revoked if they're revoked in ACM. Certificates issued by Infisical or imported by someone keep their own status.",
+            "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
+          ),
+          validate: check("regions"),
+          content: <RegionsStep {...stepProps} projectId={projectId} />
         }
       ];
     if (type === PkiDiscoveryType.WindowsServer)
@@ -725,9 +887,7 @@ const JobSheet = ({
   const pickType = (next: PkiDiscoveryType) => {
     setType(next);
     if (draft?.discoveryType === next) return;
-    const fresh = jobDraft(next);
-    setInitial(fresh);
-    setDraft(fresh);
+    setDraft(jobDraft(next));
     setErrors({});
   };
 
@@ -788,9 +948,9 @@ const JobSheet = ({
   if (isEdit) completeLabel = "Save changes";
   else if (type) completeLabel = "Create job";
 
-  const title = discovery
-    ? `Edit ${discovery.name}`
-    : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name.toLowerCase()} ` : ""}discovery job`;
+  const title = savedJob
+    ? `Edit ${savedJob.name}`
+    : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name} ` : ""}discovery job`;
 
   const stepClose = useMultiStepClose();
 
@@ -811,6 +971,9 @@ const JobSheet = ({
         step={step}
         onStepChange={stepClose.step((next) => {
           if (!isEdit && next === 0) setType(undefined);
+          // A step's errors come from its own Continue, so a step reached again starts clean. Going forward keeps them,
+          // because a jump that stops at a failing step sets its errors just before moving there.
+          if (next < step) setErrors({});
           setStep(next);
         })}
         onOpenChange={stepClose.open((next) => {
@@ -822,9 +985,7 @@ const JobSheet = ({
         onComplete={async () => {
           if (!draft) return;
           if (discovery)
-            await update
-              .mutateAsync(updateJobDto(draft, discovery.id))
-              .catch(readableFailure("Couldn't update the discovery job."));
+            await saveEdit().catch(readableFailure("Couldn't update the discovery job."));
           else
             await create
               .mutateAsync(createJobDto(draft, projectId))

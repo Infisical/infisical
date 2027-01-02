@@ -26,6 +26,13 @@ export const PKI_DISCOVERY_TYPE_MAP: Record<
     category: "Infrastructure",
     description: "Connect through a Gateway and read the certificates in a cluster's TLS secrets.",
     image: "Kubernetes.png"
+  },
+  [PkiDiscoveryType.AwsAcm]: {
+    name: "AWS Certificate Manager",
+    category: "Cloud",
+    description:
+      "Read the certificates in AWS Certificate Manager and the load balancers and CloudFront distributions that use them.",
+    image: "Amazon Web Services.png"
   }
 };
 
