@@ -4,6 +4,7 @@ package server
 import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/bitbucket"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"
@@ -12,6 +13,9 @@ import (
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/externalinfisical"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/fireworks"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/flyio"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/gcp"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/github"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/githubradar"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/gitlab"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/onepassword"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"

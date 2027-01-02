@@ -73,6 +73,13 @@ func init() {
 			appPermission := appConnectionPermission{w.Services.Platform.Permission}
 			plan := appConnectionPlan{license: w.Infra.License, limits: func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }}
 			gitHubCreds := appconnservice.NewGitHubAppCredentialsService(appStore, cipher, gitHubAppEnv)
+			radarCreds := gitHubCreds.RadarCredentials()
+			providers.ResolveGitHubApp = func(ctx context.Context, provider appconnmodels.Provider, id *uuid.UUID, orgID uuid.UUID, projectID string) (*appconnregistry.GitHubAppCredentials, error) {
+				if provider == appconnmodels.ProviderGitHubRadar {
+					return radarCreds.ResolveCredentials(ctx, appconnservice.ResolveGitHubApp{})
+				}
+				return gitHubCreds.ResolveCredentials(ctx, appconnservice.ResolveGitHubApp{ID: id, OrgID: orgID, ProjectID: &projectID})
+			}
 			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
 				Store:     connectionStore,
 				Rotations: appconnstore.NewRotationPostgres(pgtx.PoolConn(w.Infra.DB)),

@@ -43,7 +43,7 @@ func (c *GitHubAppClient) Exchange(ctx context.Context, state *models.GitHubMani
 		return nil, errutil.NotImplemented("GitHub App manifest conversion through a gateway is not available in this build yet")
 	}
 	exchangeError := errutil.BadRequest("Failed to exchange GitHub App manifest code. The code may be expired or invalid. Please try registering the GitHub App again.")
-	base, err := githubAPIBase(state.GitHubHost, state.InstanceType)
+	base, err := GitHubAPIBase(state.GitHubHost, state.InstanceType)
 	if err != nil {
 		return nil, exchangeError
 	}
@@ -61,28 +61,23 @@ type GitHubUninstall struct {
 	InstanceType            models.GitHubInstanceType
 }
 
+type GitHubAppCredentials struct {
+	AppID, Slug, ClientID, ClientSecret, PrivateKey string
+	Host                                            *string
+	InstanceType                                    models.GitHubInstanceType
+}
+
 func (c *GitHubAppClient) Uninstall(ctx context.Context, app *GitHubUninstall) error {
 	if err := AssertGitHubHostAllowed(app.Host, c.cloud); err != nil {
 		return err
 	}
-	base, err := githubAPIBase(app.Host, app.InstanceType)
+	base, err := GitHubAPIBase(app.Host, app.InstanceType)
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(app.PrivateKey, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimSpace(lines[i])
-	}
-	key, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(strings.Join(lines, "\n")))
+	token, err := signGitHubAppJWT(app.AppID, app.PrivateKey)
 	if err != nil {
-		return fmt.Errorf("invalid GitHub App signing key: %w", err)
-	}
-	now := time.Now()
-	token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.RegisteredClaims{
-		Issuer: app.AppID, IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
-	}).SignedString(key)
-	if err != nil {
-		return fmt.Errorf("sign GitHub App JWT: %w", err)
+		return err
 	}
 	const perPage = 100
 	var ids []int64
@@ -109,7 +104,7 @@ func (c *GitHubAppClient) Uninstall(ctx context.Context, app *GitHubUninstall) e
 	return firstErr
 }
 
-func githubAPIBase(host string, instance models.GitHubInstanceType) (string, error) {
+func GitHubAPIBase(host string, instance models.GitHubInstanceType) (string, error) {
 	if host == "" {
 		host = "github.com"
 	}
@@ -121,6 +116,47 @@ func githubAPIBase(host string, instance models.GitHubInstanceType) (string, err
 		return "https://" + u.Host + "/api/v3", nil
 	}
 	return "https://api." + u.Host, nil
+}
+
+func signGitHubAppJWT(appID, privateKey string) (string, error) {
+	lines := strings.Split(privateKey, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	key, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(strings.Join(lines, "\n")))
+	if err != nil {
+		return "", fmt.Errorf("invalid GitHub App signing key: %w", err)
+	}
+	now := time.Now()
+	return jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.RegisteredClaims{
+		Issuer: appID, IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
+	}).SignedString(key)
+}
+
+func (c *GitHubAppClient) InstallationToken(ctx context.Context, app *GitHubAppCredentials, instance models.GitHubInstanceType, installationID string) (base, accessToken string, err error) {
+	host := ""
+	if app.Host != nil {
+		host = *app.Host
+	}
+	if err := AssertGitHubHostAllowed(host, c.cloud); err != nil {
+		return "", "", err
+	}
+	base, err = GitHubAPIBase(host, instance)
+	if err != nil {
+		return "", "", err
+	}
+	token, err := signGitHubAppJWT(app.AppID, app.PrivateKey)
+	if err != nil {
+		return "", "", err
+	}
+	var result struct{ Token string }
+	if err := c.request(ctx, http.MethodPost, base+"/app/installations/"+githubPathSegment(installationID)+"/access_tokens", token, &result); err != nil {
+		return "", "", err
+	}
+	if result.Token == "" {
+		return "", "", errutil.BadRequest("GitHub did not return an installation access token")
+	}
+	return base, result.Token, nil
 }
 
 func (c *GitHubAppClient) request(ctx context.Context, method, endpoint, token string, response any) error {

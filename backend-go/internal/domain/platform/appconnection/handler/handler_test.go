@@ -17,6 +17,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/anthropic"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/aws"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/bitbucket"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/cloudflare"
@@ -24,6 +25,9 @@ import (
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/externalinfisical"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/fireworks"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/flyio"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/gcp"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/github"
+	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/githubradar"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/gitlab"
 	_ "github.com/infisical/api/internal/domain/platform/appconnection/providers/onepassword"
 	"github.com/infisical/api/internal/domain/platform/appconnection/providers/rotationazure"
@@ -118,7 +122,7 @@ func (f *routeFixture) Record(_ context.Context, actor *auth.Identity, event tel
 	f.telemetry = append(f.telemetry, recordedChange{actor, event, properties})
 }
 
-func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
+func newRouteFixture(t *testing.T, upstream roundTripFunc, configure ...func(*registry.Deps)) *routeFixture {
 	t.Helper()
 	f := &routeFixture{
 		store: appconnectiontest.NewFakeStore(), rules: &accessRules{},
@@ -137,6 +141,9 @@ func newRouteFixture(t *testing.T, upstream roundTripFunc) *routeFixture {
 			}
 			return upstream(req)
 		})},
+	}
+	for _, setup := range configure {
+		setup(providers)
 	}
 	stores := service.Stores{Connections: f.store, Usage: appconnectiontest.NewFakeUsageStore()}
 	svc := service.New(t.Context(), logger, &service.Deps{

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
+	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -16,22 +17,23 @@ type GitHubAppFinder interface {
 	FindByID(context.Context, uuid.UUID, uuid.UUID) (*models.GitHubApp, error)
 }
 
-type GitHubAppCredentials struct {
-	AppID, Slug, ClientID, ClientSecret, PrivateKey string
-	Host                                            *string
-	InstanceType                                    models.GitHubInstanceType
-}
+type GitHubAppCredentials = registry.GitHubAppCredentials
 
 type GitHubAppCredentialsService struct {
 	apps   GitHubAppFinder
 	cipher Cipher
 	env    GitHubAppEnv
+	prefix string
 }
 
 type GitHubAppEnv func(context.Context, string) (map[string]string, error)
 
 func NewGitHubAppCredentialsService(apps GitHubAppFinder, cipher Cipher, env GitHubAppEnv) *GitHubAppCredentialsService {
-	return &GitHubAppCredentialsService{apps: apps, cipher: cipher, env: env}
+	return &GitHubAppCredentialsService{apps: apps, cipher: cipher, env: env, prefix: gitHubAppEnvPrefix}
+}
+
+func (s *GitHubAppCredentialsService) RadarCredentials() *GitHubAppCredentialsService {
+	return &GitHubAppCredentialsService{apps: s.apps, cipher: s.cipher, env: s.env, prefix: "INF_APP_CONNECTION_GITHUB_RADAR_APP_"}
 }
 
 type ResolveGitHubApp struct {
@@ -59,13 +61,17 @@ func (s *GitHubAppCredentialsService) ResolveCredentials(ctx context.Context, in
 		}
 		return s.CredentialsOf(ctx, app)
 	}
-	env, err := s.env(ctx, gitHubAppEnvPrefix)
+	env, err := s.env(ctx, s.prefix)
 	if err != nil {
 		return nil, err
 	}
 	var missing []string
-	for _, suffix := range []string{"ID", "SLUG", "CLIENT_ID", "CLIENT_SECRET", "PRIVATE_KEY"} {
-		key := gitHubAppEnvPrefix + suffix
+	required := []string{"ID", "SLUG", "CLIENT_ID", "CLIENT_SECRET", "PRIVATE_KEY"}
+	if s.prefix != gitHubAppEnvPrefix {
+		required = []string{"ID", "PRIVATE_KEY"}
+	}
+	for _, suffix := range required {
+		key := s.prefix + suffix
 		if env[key] == "" {
 			missing = append(missing, key)
 		}
@@ -73,27 +79,30 @@ func (s *GitHubAppCredentialsService) ResolveCredentials(ctx context.Context, in
 	if len(missing) > 0 {
 		return nil, errutil.InternalServer("GitHub App environment variables have not been configured. Missing: %s", strings.Join(missing, ", "))
 	}
-	out := instanceCredentials(env)
-	out.ClientSecret = env[gitHubAppEnvPrefix+"CLIENT_SECRET"]
-	out.PrivateKey = env[gitHubAppEnvPrefix+"PRIVATE_KEY"]
+	out := instanceCredentials(env, s.prefix)
+	if s.prefix != gitHubAppEnvPrefix {
+		out.Host = nil
+	}
+	out.ClientSecret = env[s.prefix+"CLIENT_SECRET"]
+	out.PrivateKey = env[s.prefix+"PRIVATE_KEY"]
 	return out, nil
 }
 
 func (s *GitHubAppCredentialsService) FindInstanceApp(ctx context.Context) (*GitHubAppCredentials, error) {
-	env, err := s.env(ctx, gitHubAppEnvPrefix)
+	env, err := s.env(ctx, s.prefix)
 	if err != nil {
 		return nil, err
 	}
-	app := instanceCredentials(env)
+	app := instanceCredentials(env, s.prefix)
 	if app.AppID == "" || app.Slug == "" {
 		return nil, nil //nolint:nilnil // default app is not configured
 	}
 	return app, nil
 }
 
-func instanceCredentials(env map[string]string) *GitHubAppCredentials {
-	return &GitHubAppCredentials{AppID: env[gitHubAppEnvPrefix+"ID"], Slug: env[gitHubAppEnvPrefix+"SLUG"],
-		ClientID: env[gitHubAppEnvPrefix+"CLIENT_ID"], Host: optionalEnv(env, gitHubAppEnvPrefix+"HOST")}
+func instanceCredentials(env map[string]string, prefix string) *GitHubAppCredentials {
+	return &GitHubAppCredentials{AppID: env[prefix+"ID"], Slug: env[prefix+"SLUG"],
+		ClientID: env[prefix+"CLIENT_ID"], Host: optionalEnv(env, prefix+"HOST")}
 }
 
 func optionalEnv(env map[string]string, key string) *string {

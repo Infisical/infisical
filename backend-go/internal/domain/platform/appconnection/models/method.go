@@ -15,6 +15,13 @@ const (
 // Credentials are a connection's decrypted credentials, as the JSON object the provider stores.
 type Credentials map[string]any
 
+func (c Credentials) String(key string) string {
+	if value, ok := c[key].(string); ok {
+		return value
+	}
+	return ""
+}
+
 // Method is what a provider and one of its auth methods together require of a connection.
 // The provider registry builds it from the provider's definition; nothing else branches on a provider.
 type Method struct {

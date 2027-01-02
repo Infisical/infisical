@@ -118,6 +118,8 @@ type Deps struct {
 	SiteURL                          string
 	Cloud                            bool
 	LocalUniversalAuthClientIDExists func(ctx context.Context, clientID string) (bool, error)
+	SignOIDCToken                    func(ctx context.Context, connectionID, orgID uuid.UUID, projectID, audience string) (string, error)
+	ResolveGitHubApp                 func(ctx context.Context, provider models.Provider, appID *uuid.UUID, orgID uuid.UUID, projectID string) (*GitHubAppCredentials, error)
 }
 
 // RouteDeps is what a provider's lookup routes may use.
