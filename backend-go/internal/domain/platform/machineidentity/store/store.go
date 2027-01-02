@@ -48,3 +48,16 @@ type RevocationStore interface {
 	// DeleteExpiredBatch deletes up to limit expired markers. Run it in a transaction.
 	DeleteExpiredBatch(ctx context.Context, limit int) (int, error)
 }
+
+// IdentityStore is the identities table.
+type IdentityStore interface {
+	FindByID(ctx context.Context, identityID string) (*models.Identity, error)
+	// FindByIDOnPrimary reads the row an edit is about to save over.
+	FindByIDOnPrimary(ctx context.Context, identityID string) (*models.Identity, error)
+	// FindByIDs returns the identities found, in no particular order.
+	FindByIDs(ctx context.Context, identityIDs []string) ([]*models.Identity, error)
+	Insert(ctx context.Context, identity *models.Identity) error
+	// Update saves the name, delete protection and disabled flag over the version the identity was read at.
+	Update(ctx context.Context, identity *models.Identity) error
+	DeleteByID(ctx context.Context, identityID string) (bool, error)
+}
