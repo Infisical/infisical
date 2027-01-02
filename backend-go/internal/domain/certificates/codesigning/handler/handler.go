@@ -188,7 +188,7 @@ func (h *Handler) registerLifecycle(r *route.Router) {
 			if utf8.RuneCountInString(search) > 255 {
 				return nil, errutil.Invalid("String must contain at most 255 character(s)", "search")
 			}
-			items, total, err := h.svc.List(ctx, actor, service.ListInput{ProjectID: projectID, Query: store.ListQuery{
+			items, total, err := h.svc.List(ctx, actor, &service.ListInput{ProjectID: projectID, Query: store.ListQuery{
 				Offset: req.Offset, Limit: req.Limit, Search: search,
 				OrderBy: store.OrderBy(req.OrderBy), Descending: req.OrderDirection == "desc",
 			}})

@@ -53,7 +53,7 @@ type signerRow struct {
 }
 
 func (r *signerRow) model() *models.Signer {
-	return models.Restore(models.Record{
+	return models.Restore(&models.Record{
 		ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Description: r.Description, Status: models.Status(r.Status),
 		CertificateID: r.CertificateID, ApprovalPolicyID: r.ApprovalPolicyID, LastSignedAt: r.LastSignedAt,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CaID: r.CaID, CommonName: r.CommonName,
@@ -165,7 +165,7 @@ var orderColumns = map[OrderBy]string{
 	OrderByCreatedAt:           `s."createdAt"`,
 }
 
-func listFilter(projectID string, q ListQuery) (string, pgx.NamedArgs) {
+func listFilter(projectID string, q *ListQuery) (string, pgx.NamedArgs) {
 	where := `s."projectId" = @projectId`
 	args := pgx.NamedArgs{"projectId": projectID}
 	if q.SignerIDs != nil {
@@ -189,7 +189,7 @@ type listRow struct {
 	HasOpenCertificateRequest bool       `db:"hasOpenCertificateRequest"`
 }
 
-func (s *postgres) List(ctx context.Context, projectID string, q ListQuery) ([]models.ListItem, error) {
+func (s *postgres) List(ctx context.Context, projectID string, q *ListQuery) ([]models.ListItem, error) {
 	where, args := listFilter(projectID, q)
 	column, ok := orderColumns[q.OrderBy]
 	if !ok {
@@ -234,7 +234,7 @@ func (s *postgres) List(ctx context.Context, projectID string, q ListQuery) ([]m
 	return items, nil
 }
 
-func (s *postgres) Count(ctx context.Context, projectID string, q ListQuery) (int, error) {
+func (s *postgres) Count(ctx context.Context, projectID string, q *ListQuery) (int, error) {
 	where, args := listFilter(projectID, q)
 	var count int
 	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `
@@ -372,7 +372,7 @@ func (r *operationRow) model() models.Operation {
 	}
 }
 
-func (s *postgres) ListOperations(ctx context.Context, signerID uuid.UUID, q OperationQuery) ([]models.Operation, error) {
+func (s *postgres) ListOperations(ctx context.Context, signerID uuid.UUID, q *OperationQuery) ([]models.Operation, error) {
 	where := `o."signerId" = @signerId`
 	args := pgx.NamedArgs{"signerId": signerID, "offset": q.Offset, "limit": q.Limit}
 	if q.Status != nil {

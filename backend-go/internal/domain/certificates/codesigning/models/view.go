@@ -97,10 +97,15 @@ type ExternalOrder struct {
 
 const providerDigiCert = "digicert"
 
-// ClientStatus is the request status clients see: a request being cancelled already shows as cancelled.
+const (
+	issuanceCancelling = "cancelling" //nolint:misspell // stored TS enum value
+	issuanceCancelled  = "cancelled"  //nolint:misspell // stored TS enum value
+)
+
+// ClientStatus is the request status clients see: a request still being withdrawn already shows as withdrawn.
 func (r *IssuanceRequest) ClientStatus() string {
-	if r.Status == "cancelling" {
-		return "cancelled"
+	if r.Status == issuanceCancelling {
+		return issuanceCancelled
 	}
 	return r.Status
 }
@@ -123,7 +128,7 @@ func (r *IssuanceRequest) ExternalOrder() *ExternalOrder {
 }
 
 // DigiCertOrder is the DigiCert order the certificate was issued from, if any.
-func (c CertificateDetail) DigiCertOrder() *ExternalOrder {
+func (c *CertificateDetail) DigiCertOrder() *ExternalOrder {
 	var meta struct {
 		Type    string `json:"type"`
 		OrderID *int64 `json:"orderId"`

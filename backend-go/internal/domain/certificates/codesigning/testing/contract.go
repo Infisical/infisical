@@ -17,7 +17,7 @@ type Fixtures struct {
 	NewOperation func(t *testing.T, op models.Operation) models.Operation
 }
 
-// RunStoreContract is the behaviour every store.Store must have.
+// RunStoreContract is the behavior every store.Store must have.
 func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Helper()
 	ctx := t.Context()
@@ -61,7 +61,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		if got, err := s.FindOperation(ctx, id); got != nil || err != nil {
 			t.Fatalf("FindOperation: %+v %v", got, err)
 		}
-		missing := models.Restore(models.Record{ID: id, Name: "x", Status: models.StatusDisabled})
+		missing := models.Restore(&models.Record{ID: id, Name: "x", Status: models.StatusDisabled})
 		if got, err := s.UpdateSettings(ctx, missing); got != nil || err != nil {
 			t.Fatalf("UpdateSettings: %+v %v", got, err)
 		}
@@ -87,14 +87,14 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 		expect := func(t *testing.T, q store.ListQuery, want ...string) {
 			t.Helper()
-			items, err := s.List(ctx, project, q)
+			items, err := s.List(ctx, project, &q)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := names(items); len(got) != len(want) || (len(want) > 0 && !equal(got, want)) {
 				t.Fatalf("List(%+v) = %v, want %v", q, got, want)
 			}
-			count, err := s.Count(ctx, project, store.ListQuery{Search: q.Search, SignerIDs: q.SignerIDs})
+			count, err := s.Count(ctx, project, &store.ListQuery{Search: q.Search, SignerIDs: q.SignerIDs})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,7 +116,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Run("update settings writes name, description and renewal window only", func(t *testing.T) {
 		project, _ := fx.NewProject(t)
 		rec := newSigner(t, project, "before", models.StatusActive, base)
-		signer := models.Restore(rec)
+		signer := models.Restore(&rec)
 		description, renew := "notes", 14
 		if err := signer.Edit(models.Change{
 			Name:            ptr("after"),
@@ -138,7 +138,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 	t.Run("status updates skip revoked signers", func(t *testing.T) {
 		project, _ := fx.NewProject(t)
 		active := newSigner(t, project, "active", models.StatusActive, base)
-		signer := models.Restore(active)
+		signer := models.Restore(&active)
 		if _, err := signer.Disable(""); err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +150,7 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			rec := newSigner(t, project, string(status), status, base)
 			next := rec
 			next.Status = models.StatusDisabled
-			got, err := s.UpdateStatusUnlessRevoked(ctx, models.Restore(next))
+			got, err := s.UpdateStatusUnlessRevoked(ctx, models.Restore(&next))
 			if got != nil || err != nil {
 				t.Fatalf("UpdateStatusUnlessRevoked(%s): %+v %v", status, got, err)
 			}
@@ -176,12 +176,12 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		third := newOp(signer.ID, models.OperationSuccess, base.Add(2*time.Minute))
 		foreign := newOp(otherSigner.ID, models.OperationSuccess, base)
 
-		ops, err := s.ListOperations(ctx, signer.ID, store.OperationQuery{Limit: 20})
+		ops, err := s.ListOperations(ctx, signer.ID, &store.OperationQuery{Limit: 20})
 		if err != nil || len(ops) != 3 || ops[0].ID != third.ID || ops[1].ID != second.ID || ops[2].ID != first.ID {
 			t.Fatalf("ListOperations: %+v %v", ops, err)
 		}
 		success := models.OperationSuccess
-		ops, err = s.ListOperations(ctx, signer.ID, store.OperationQuery{Offset: 1, Limit: 20, Status: &success})
+		ops, err = s.ListOperations(ctx, signer.ID, &store.OperationQuery{Offset: 1, Limit: 20, Status: &success})
 		if err != nil || len(ops) != 1 || ops[0].ID != first.ID {
 			t.Fatalf("ListOperations(success, offset 1): %+v %v", ops, err)
 		}

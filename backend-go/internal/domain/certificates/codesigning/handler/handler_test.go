@@ -97,7 +97,7 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) do(t *testing.T, method, path, body string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest(method, "/api/v1/cert-manager/signers"+path, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/cert-manager/signers"+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.mux.ServeHTTP(rec, req)

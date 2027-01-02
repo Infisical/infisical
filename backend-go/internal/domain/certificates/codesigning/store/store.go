@@ -41,15 +41,15 @@ type OperationQuery struct {
 type Store interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Signer, error)
 	FindDetail(ctx context.Context, id uuid.UUID) (*models.Detail, error)
-	List(ctx context.Context, projectID string, q ListQuery) ([]models.ListItem, error)
-	Count(ctx context.Context, projectID string, q ListQuery) (int, error)
+	List(ctx context.Context, projectID string, q *ListQuery) ([]models.ListItem, error)
+	Count(ctx context.Context, projectID string, q *ListQuery) (int, error)
 	LatestIssuanceRequest(ctx context.Context, signerID uuid.UUID) (*models.IssuanceRequest, error)
 	UnsettledRevocation(ctx context.Context, signerID uuid.UUID) (*models.Revocation, error)
 	// UpdateSettings writes the signer's name, description and renewal window.
 	UpdateSettings(ctx context.Context, signer *models.Signer) (*models.Signer, error)
 	// UpdateStatusUnlessRevoked writes the signer's status, and returns nil when the signer is revoked or being revoked.
 	UpdateStatusUnlessRevoked(ctx context.Context, signer *models.Signer) (*models.Signer, error)
-	ListOperations(ctx context.Context, signerID uuid.UUID, q OperationQuery) ([]models.Operation, error)
+	ListOperations(ctx context.Context, signerID uuid.UUID, q *OperationQuery) ([]models.Operation, error)
 	CountOperations(ctx context.Context, signerID uuid.UUID, status *models.OperationStatus) (int, error)
 	FindOperation(ctx context.Context, id uuid.UUID) (*models.Operation, error)
 }

@@ -92,7 +92,7 @@ type ListInput struct {
 }
 
 // List returns the project's signers the actor can see, and how many there are.
-func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) ([]models.ListItem, int, error) {
+func (s *Service) List(ctx context.Context, actor *auth.Identity, in *ListInput) ([]models.ListItem, int, error) {
 	signerIDs, err := s.deps.Permission.ProjectSigners(ctx, actor, in.ProjectID)
 	if err != nil {
 		return nil, 0, err
@@ -104,11 +104,11 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) 
 		}
 		q.SignerIDs = signerIDs
 	}
-	items, err := s.deps.Store.List(ctx, in.ProjectID, q)
+	items, err := s.deps.Store.List(ctx, in.ProjectID, &q)
 	if err != nil {
 		return nil, 0, err
 	}
-	count, err := s.deps.Store.Count(ctx, in.ProjectID, store.ListQuery{Search: q.Search, SignerIDs: q.SignerIDs})
+	count, err := s.deps.Store.Count(ctx, in.ProjectID, &store.ListQuery{Search: q.Search, SignerIDs: q.SignerIDs})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -280,7 +280,7 @@ func (s *Service) ListOperations(ctx context.Context, actor *auth.Identity, sign
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	ops, err := s.deps.Store.ListOperations(ctx, signerID, q)
+	ops, err := s.deps.Store.ListOperations(ctx, signerID, &q)
 	if err != nil {
 		return nil, nil, 0, err
 	}

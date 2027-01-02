@@ -96,7 +96,7 @@ func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Signer, e
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) hasOpenRequest(signerID uuid.UUID) bool {
@@ -112,13 +112,13 @@ func (f *FakeStore) FindDetail(_ context.Context, id uuid.UUID) (*models.Detail,
 		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 	}
 	return &models.Detail{
-		Signer:                    models.Restore(rec),
+		Signer:                    models.Restore(&rec),
 		Certificate:               f.certificates[id],
 		HasOpenCertificateRequest: f.hasOpenRequest(id),
 	}, nil
 }
 
-func (f *FakeStore) matching(projectID string, q store.ListQuery) []models.Record {
+func (f *FakeStore) matching(projectID string, q *store.ListQuery) []models.Record {
 	var out []models.Record
 	search := strings.ToLower(q.Search)
 	for _, rec := range f.signers {
@@ -170,7 +170,7 @@ func (f *FakeStore) orderKey(rec models.Record, by store.OrderBy) (string, bool)
 	return rec.CreatedAt.UTC().Format(time.RFC3339Nano), false
 }
 
-func (f *FakeStore) List(_ context.Context, projectID string, q store.ListQuery) ([]models.ListItem, error) {
+func (f *FakeStore) List(_ context.Context, projectID string, q *store.ListQuery) ([]models.ListItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	recs := f.matching(projectID, q)
@@ -192,7 +192,7 @@ func (f *FakeStore) List(_ context.Context, projectID string, q store.ListQuery)
 	items := make([]models.ListItem, len(recs))
 	for i, rec := range recs {
 		items[i] = models.ListItem{
-			Signer:                    models.Restore(rec),
+			Signer:                    models.Restore(&rec),
 			Certificate:               f.certificates[rec.ID].CertificateSummary,
 			HasOpenCertificateRequest: f.hasOpenRequest(rec.ID),
 		}
@@ -211,7 +211,7 @@ func page[T any](items []T, offset, limit int) []T {
 	return items
 }
 
-func (f *FakeStore) Count(_ context.Context, projectID string, q store.ListQuery) (int, error) {
+func (f *FakeStore) Count(_ context.Context, projectID string, q *store.ListQuery) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.matching(projectID, q)), nil
@@ -248,7 +248,7 @@ func (f *FakeStore) UpdateSettings(_ context.Context, signer *models.Signer) (*m
 	rec.Name, rec.Description, rec.CertificateRenewBeforeDays = next.Name, next.Description, next.CertificateRenewBeforeDays
 	rec.UpdatedAt = time.Now()
 	f.signers[rec.ID] = rec
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) UpdateStatusUnlessRevoked(_ context.Context, signer *models.Signer) (*models.Signer, error) {
@@ -262,7 +262,7 @@ func (f *FakeStore) UpdateStatusUnlessRevoked(_ context.Context, signer *models.
 	rec.Status = next.Status
 	rec.UpdatedAt = time.Now()
 	f.signers[rec.ID] = rec
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 func (f *FakeStore) signerOperations(signerID uuid.UUID, status *models.OperationStatus) []models.Operation {
@@ -275,7 +275,7 @@ func (f *FakeStore) signerOperations(signerID uuid.UUID, status *models.Operatio
 	return out
 }
 
-func (f *FakeStore) ListOperations(_ context.Context, signerID uuid.UUID, q store.OperationQuery) ([]models.Operation, error) {
+func (f *FakeStore) ListOperations(_ context.Context, signerID uuid.UUID, q *store.OperationQuery) ([]models.Operation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	ops := f.signerOperations(signerID, q.Status)

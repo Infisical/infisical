@@ -59,7 +59,7 @@ type Signer struct {
 }
 
 // Restore rebuilds a signer from stored data.
-func Restore(record Record) *Signer { return &Signer{record: record} }
+func Restore(record *Record) *Signer { return &Signer{record: *record} }
 
 func (s *Signer) Record() Record            { return s.record }
 func (s *Signer) ID() uuid.UUID             { return s.record.ID }
@@ -166,6 +166,7 @@ func EffectiveStatus(status Status, certificateStatus string, certificateNotAfte
 	switch status {
 	case StatusRevoked, StatusRevocationPending, StatusPending, StatusFailed:
 		return status
+	case StatusActive, StatusDisabled, StatusExpired:
 	}
 	if certificateStatus == CertificateStatusRevoked {
 		return StatusRevoked

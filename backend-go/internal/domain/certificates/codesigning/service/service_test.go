@@ -280,25 +280,25 @@ func TestListShowsOnlyTheActorsSigners(t *testing.T) {
 	e.seed(models.StatusActive, true)
 
 	e.perm.signerIDs = []uuid.UUID{mine.ID}
-	items, total, err := e.svc.List(context.Background(), e.actor, service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
+	items, total, err := e.svc.List(context.Background(), e.actor, &service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 	require.Len(t, items, 1)
 	require.Equal(t, mine.ID, items[0].Signer.ID())
 
 	e.perm.signerIDs = []uuid.UUID{}
-	items, total, err = e.svc.List(context.Background(), e.actor, service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
+	items, total, err = e.svc.List(context.Background(), e.actor, &service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
 	require.NoError(t, err)
 	require.Zero(t, total)
 	require.Empty(t, items)
 
 	e.perm.signerIDs = nil
-	_, total, err = e.svc.List(context.Background(), e.actor, service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
+	_, total, err = e.svc.List(context.Background(), e.actor, &service.ListInput{ProjectID: "project-1", Query: store.ListQuery{Limit: 20, OrderBy: store.OrderByCreatedAt}})
 	require.NoError(t, err)
 	require.Equal(t, 2, total)
 
 	e.perm.projectErr = errutil.Forbidden("denied").WithName("PermissionDenied")
-	_, _, err = e.svc.List(context.Background(), e.actor, service.ListInput{ProjectID: "project-1"})
+	_, _, err = e.svc.List(context.Background(), e.actor, &service.ListInput{ProjectID: "project-1"})
 	requireErr(t, err, 403, "denied")
 }
 
