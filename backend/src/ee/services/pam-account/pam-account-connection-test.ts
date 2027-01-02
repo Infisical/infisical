@@ -6,8 +6,7 @@ import {
   AWS_STS_MIN_DURATION_SECONDS,
   buildAwsSessionAttribution,
   generateAwsIamSessionCredentials,
-  generateRdsAuthToken,
-  isAwsSessionAttributionEnabled
+  generateRdsAuthToken
 } from "../pam-session/aws-iam/aws-iam-federation";
 import { AZURE_SCOPES, getAzureAccessToken } from "../pam-session/azure/azure-federation";
 import { mintGcpAccessToken } from "../pam-session/gcp/gcp-federation";
@@ -485,14 +484,12 @@ export const CLOUD_CONNECTION_VALIDATORS: Partial<Record<PamAccountType, CloudCo
       externalId: orgId,
       roleSessionName: AWS_CONNECTION_TEST_SESSION_NAME,
       sessionDuration: AWS_STS_MIN_DURATION_SECONDS,
-      attribution: isAwsSessionAttributionEnabled(connectionDetails)
-        ? buildAwsSessionAttribution({
-            federatedUsername: AWS_CONNECTION_TEST_SESSION_NAME,
-            sessionId: AWS_CONNECTION_TEST_SESSION_NAME,
-            actorType: "identity",
-            actorId: AWS_CONNECTION_TEST_SESSION_NAME
-          })
-        : undefined
+      attribution: buildAwsSessionAttribution({
+        federatedUsername: AWS_CONNECTION_TEST_SESSION_NAME,
+        sessionId: AWS_CONNECTION_TEST_SESSION_NAME,
+        actorType: "identity",
+        actorId: AWS_CONNECTION_TEST_SESSION_NAME
+      })
     });
   },
   [PamAccountType.AzureCli]: async ({ connectionDetails, credentials }) => {

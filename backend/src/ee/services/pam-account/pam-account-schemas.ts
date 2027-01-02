@@ -976,8 +976,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     icon: "Amazon Web Services.png",
     requiresGateway: false,
     connectionDetails: z.object({
-      roleArn: z.string().trim().min(1).max(2048),
-      sessionAttribution: z.boolean().default(false)
+      roleArn: z.string().trim().min(1).max(2048)
     }),
     credentials: z.object({}),
     sanitizedCredentials: z.object({}),
@@ -985,12 +984,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
       roleArn: {
         label: "Role ARN",
         tooltip:
-          "The ARN of the IAM role Infisical assumes when accessing this account. Its trust policy must allow Infisical using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
-      },
-      sessionAttribution: {
-        label: "Identify the Person in AWS",
-        tooltip:
-          "Sets the person's email (or the machine identity's name) as the AWS source identity and tags the AWS session with the Infisical session ID, so AWS CloudTrail shows who made each call. The role's trust policy must also allow the sts:SetSourceIdentity and sts:TagSession actions."
+          "The ARN of the IAM role Infisical assumes when accessing this account. Its trust policy must allow Infisical to assume the role, set the source identity and tag the session, using your Infisical Organization ID as the External ID.\n\nOrganization ID: {{organizationId}}"
       }
     }
   },

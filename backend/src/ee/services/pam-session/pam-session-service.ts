@@ -86,7 +86,6 @@ import {
   extractAwsAccountIdFromArn,
   generateAwsIamSessionCredentials,
   generateRdsAuthToken,
-  isAwsSessionAttributionEnabled,
   toAwsRoleSessionName
 } from "./aws-iam/aws-iam-federation";
 import { getAzureAccessTokens } from "./azure/azure-federation";
@@ -338,14 +337,12 @@ export const pamSessionServiceFactory = ({
           AWS_STS_MIN_DURATION_SECONDS,
           Math.min(remainingSeconds, AWS_STS_ROLE_CHAINING_MAX_DURATION_SECONDS)
         ),
-        attribution: isAwsSessionAttributionEnabled(connectionDetails)
-          ? buildAwsSessionAttribution({
-              federatedUsername: session.actorEmail || session.actorName,
-              sessionId: session.id,
-              actorType: session.userId ? "user" : "identity",
-              actorId: (session.userId ?? session.identityId) as string
-            })
-          : undefined
+        attribution: buildAwsSessionAttribution({
+          federatedUsername: session.actorEmail || session.actorName,
+          sessionId: session.id,
+          actorType: session.userId ? "user" : "identity",
+          actorId: (session.userId ?? session.identityId) as string
+        })
       });
       credentials.accessKeyId = stsCredentials.accessKeyId;
       credentials.secretAccessKey = stsCredentials.secretAccessKey;
@@ -798,14 +795,12 @@ export const pamSessionServiceFactory = ({
         externalId: actor.org.id,
         roleSessionName: toAwsRoleSessionName(federatedUsername),
         sessionDuration: stsDurationSeconds,
-        attribution: isAwsSessionAttributionEnabled(rawConnectionDetails)
-          ? buildAwsSessionAttribution({
-              federatedUsername,
-              sessionId,
-              actorType: isUserActor ? "user" : "identity",
-              actorId: actor.principal.id
-            })
-          : undefined
+        attribution: buildAwsSessionAttribution({
+          federatedUsername,
+          sessionId,
+          actorType: isUserActor ? "user" : "identity",
+          actorId: actor.principal.id
+        })
       });
 
       const { expiresAt } = stsCredentials;

@@ -67,7 +67,7 @@ const assumeRole = async ({
     // STS reports a missing sts:SetSourceIdentity or sts:TagSession as a refusal of sts:AssumeRole
     if (attribution && (err as { name?: string })?.name === "AccessDenied") {
       throw new BadRequestError({
-        message: `${(err as Error).message}. This account identifies the person in AWS, so the role's trust policy must also allow the sts:SetSourceIdentity and sts:TagSession actions.`,
+        message: `${(err as Error).message}. The role's trust policy must allow the sts:AssumeRole, sts:SetSourceIdentity and sts:TagSession actions.`,
         error: err
       });
     }
@@ -101,9 +101,6 @@ export enum AwsSessionTag {
   ActorType = "InfisicalActorType",
   ActorId = "InfisicalActorId"
 }
-
-export const isAwsSessionAttributionEnabled = (connectionDetails: Record<string, unknown>) =>
-  connectionDetails.sessionAttribution === true;
 
 // The source identity is on every CloudTrail event of the session and of any role assumed from it; the
 // tags are on the AssumeRole event and readable in IAM conditions as aws:PrincipalTag
