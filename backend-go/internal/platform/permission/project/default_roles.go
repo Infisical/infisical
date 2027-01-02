@@ -43,6 +43,8 @@ var AdminPermissions = []gocasl.JSONRule{
 
 	// PkiCollections
 	{Action: ss(PkiCollectionsActionRead.Name(), PkiCollectionsActionCreate.Name(), PkiCollectionsActionEdit.Name(), PkiCollectionsActionDelete.Name()), Subject: ss(SubPkiCollections)},
+	// CertificateInventoryViews
+	{Action: ss(CertificateInventoryViewsActionRead.Name(), CertificateInventoryViewsActionCreate.Name(), CertificateInventoryViewsActionEdit.Name(), CertificateInventoryViewsActionDelete.Name()), Subject: ss(SubCertificateInventoryViews)},
 
 	// PamFolders
 	{Action: ss(PamFoldersActionRead.Name(), PamFoldersActionCreate.Name(), PamFoldersActionEdit.Name(), PamFoldersActionDelete.Name()), Subject: ss(SubPamFolders)},
@@ -364,6 +366,7 @@ var ViewerPermissions = []gocasl.JSONRule{
 
 	// Certificates
 	{Action: ss(CertActionRead.Name()), Subject: ss(SubCertificates)},
+	{Action: ss(CertificateInventoryViewsActionRead.Name()), Subject: ss(SubCertificateInventoryViews)},
 
 	// CertificateTemplates
 	{Action: ss(CertTemplateActionRead.Name()), Subject: ss(SubCertificateTemplates)},

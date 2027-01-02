@@ -291,6 +291,14 @@ var (
 	PkiCollectionsActionDelete = gocasl.DefineAction[PkiCollectionsSubject]("delete")
 )
 
+// CertificateInventoryViews actions
+var (
+	CertificateInventoryViewsActionRead   = gocasl.DefineAction[CertificateInventoryViewsSubject]("read")
+	CertificateInventoryViewsActionCreate = gocasl.DefineAction[CertificateInventoryViewsSubject]("create")
+	CertificateInventoryViewsActionEdit   = gocasl.DefineAction[CertificateInventoryViewsSubject]("edit")
+	CertificateInventoryViewsActionDelete = gocasl.DefineAction[CertificateInventoryViewsSubject]("delete")
+)
+
 // PkiSync actions (ProjectPermissionPkiSyncActions)
 var (
 	PkiSyncActionRead               = gocasl.DefineAction[PkiSyncSubject]("read")

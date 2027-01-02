@@ -519,6 +519,14 @@ type PkiCollectionsSubject struct{}
 func (s PkiCollectionsSubject) SubjectType() string { return SubPkiCollections }
 func (s PkiCollectionsSubject) GetField(string) any { return nil }
 
+const SubCertificateInventoryViews = "certificate-inventory-views"
+
+// CertificateInventoryViewsSubject — "certificate-inventory-views"
+type CertificateInventoryViewsSubject struct{}
+
+func (s CertificateInventoryViewsSubject) SubjectType() string { return SubCertificateInventoryViews }
+func (s CertificateInventoryViewsSubject) GetField(string) any { return nil }
+
 const SubPkiSyncs = "pki-syncs"
 
 // PkiSyncSubject — "pki-syncs"
