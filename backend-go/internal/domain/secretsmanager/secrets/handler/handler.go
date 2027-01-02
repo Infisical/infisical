@@ -24,6 +24,7 @@ type Secrets interface {
 	Update(ctx context.Context, actor *auth.Identity, in *service.UpdateInput) (*service.Updated, error)
 	CreateMany(ctx context.Context, actor *auth.Identity, in *service.CreateManyInput) ([]service.Created, error)
 	UpdateMany(ctx context.Context, actor *auth.Identity, in *service.UpdateManyInput) ([]service.UpdatedMany, error)
+	DeleteMany(ctx context.Context, actor *auth.Identity, in *service.DeleteManyInput) ([]service.Deleted, error)
 }
 
 // Projects resolves the deprecated workspaceId/workspaceSlug query of the v3 routes.
@@ -68,6 +69,7 @@ func (h *Handler) RegisterV4(r *route.Router) {
 	h.registerCreateV4(r)
 	h.registerCreateManyV4(r)
 	h.registerUpdateManyV4(r)
+	h.registerDeleteManyV4(r)
 	h.registerUpdateV4(r)
 	h.registerDeleteV4(r)
 	h.registerUnportedV4(r)
@@ -86,6 +88,7 @@ func (h *Handler) RegisterV3(r *route.Router) {
 	h.registerCreateV3(r)
 	h.registerCreateManyV3(r)
 	h.registerUpdateManyV3(r)
+	h.registerDeleteManyV3(r)
 	h.registerUpdateV3(r)
 	h.registerDeleteV3(r)
 	h.registerUnportedV3(r)

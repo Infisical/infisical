@@ -29,6 +29,8 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
+	deleteManyIn *service.DeleteManyInput
+	deletedMany  []service.Deleted
 	updateManyIn *service.UpdateManyInput
 	updatedMany  []service.UpdatedMany
 	manyIn       *service.CreateManyInput
@@ -66,6 +68,14 @@ func (f *fakeSecrets) UpdateMany(_ context.Context, _ *auth.Identity, in *servic
 		return nil, f.err
 	}
 	return f.updatedMany, nil
+}
+
+func (f *fakeSecrets) DeleteMany(_ context.Context, _ *auth.Identity, in *service.DeleteManyInput) ([]service.Deleted, error) {
+	f.deleteManyIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.deletedMany, nil
 }
 
 func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
@@ -271,7 +281,7 @@ func TestGet_ServiceErrorIsNotAudited(t *testing.T) {
 func TestUnportedRoutesAnswer501(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodDelete, "/api/v4/secrets/batch"},
+		{http.MethodDelete, "/api/v3/secrets/batch"},
 		{http.MethodGet, "/api/v4/secrets/id/abc"},
 		{http.MethodPost, "/api/v3/secrets/batch"},
 	} {
@@ -438,5 +448,28 @@ func TestUpdateMany_RejectsBadModeWithoutCallingService(t *testing.T) {
 		`{"workspaceId":"`+projectID+`","environment":"dev","mode":"merge","secrets":[{"secretKey":"A"}]}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, status)
 	assert.Nil(t, h.secrets.updateManyIn)
+	assert.Empty(t, h.recorder.entries)
+}
+
+func TestDeleteManyV4_SortsKeysAndAudits(t *testing.T) {
+	h := newHarness(t)
+	h.secrets.deletedMany = []service.Deleted{{Secret: models.Record{ID: uuid.New(), Version: 3, Type: models.TypeShared, Key: "A"}, Value: "a"}}
+	status, out := h.send(t, http.MethodDelete, "/api/v4/secrets/batch",
+		`{"projectId":"`+projectID+`","environment":"dev","secrets":[{"secretKey":"B"},{"secretKey":"A","type":"personal"}]}`)
+	require.Equal(t, http.StatusOK, status, out)
+	in := h.secrets.deleteManyIn
+	require.Len(t, in.Secrets, 2)
+	assert.Equal(t, service.DeleteManyItem{SecretName: "A", Type: models.TypePersonal}, in.Secrets[0])
+	assert.Equal(t, models.TypeShared, in.Secrets[1].Type)
+	assert.Len(t, out["secrets"], 1)
+	require.Len(t, h.recorder.entries, 1)
+	assert.Equal(t, audit.EventTypeDeleteSecrets, h.recorder.entries[0].kind)
+}
+
+func TestDeleteMany_EmptyBatchRejected(t *testing.T) {
+	h := newHarness(t)
+	status, _ := h.send(t, http.MethodDelete, "/api/v3/secrets/batch/raw", `{"workspaceId":"`+projectID+`","environment":"dev","secrets":[]}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.Nil(t, h.secrets.deleteManyIn)
 	assert.Empty(t, h.recorder.entries)
 }
