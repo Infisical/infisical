@@ -59,7 +59,7 @@ func NewService(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 	})
 
 	limiter := httprate.NewRateLimiter(
-		DefaultLimits.ReadLimit,
+		globalLimit,
 		defaultWindowLength,
 		httprate.WithKeyFuncs(httprate.KeyByRealIP),
 		httprate.WithLimitCounter(counter),
