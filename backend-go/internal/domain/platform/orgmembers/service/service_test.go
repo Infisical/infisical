@@ -42,7 +42,7 @@ type fixture struct {
 func newFixture(t *testing.T, role string) *fixture {
 	t.Helper()
 	f := &fixture{store: orgmemberstest.NewFakeStore(), perms: &permissions{role: role}, orgID: uuid.New()}
-	f.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Store: f.store, Permissions: f.perms})
+	f.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Store: f.store, Permissions: f.perms, Now: time.Now})
 	f.actor = &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: f.orgID, RootOrgID: f.orgID}
 	return f
 }
@@ -132,4 +132,32 @@ func TestListProjectMemberships(t *testing.T) {
 	requireError(t, err, 404, "Organization membership with ID '"+missing+"' not found")
 	_, err = f.svc.ListProjectMemberships(t.Context(), f.actor, other.ID.String(), models.ProjectMembershipQuery{OrgID: f.orgID})
 	requireError(t, err, 404, "Failed to find organization membership")
+}
+
+func TestListUserAccess(t *testing.T) {
+	f := newFixture(t, "admin")
+	amy := f.addMember(f.orgID, "Amy")
+	groupOnly := models.User{ID: uuid.New(), Username: "gus"}
+	devs := []models.AccessGroup{{ID: uuid.New(), Name: "devs", Slug: "devs", Roles: []models.GroupRole{{Role: "admin"}}}}
+	f.store.AddGroupUserAccess(f.orgID, models.GroupUserAccess{User: amy.User, Groups: devs})
+	f.store.AddGroupUserAccess(f.orgID, models.GroupUserAccess{User: groupOnly, Groups: devs})
+
+	access, err := f.svc.ListUserAccess(t.Context(), f.actor, f.orgID)
+	require.NoError(t, err)
+	require.Len(t, access, 2)
+	require.Equal(t, amy.User.ID, access[0].User.ID)
+	require.NotNil(t, access[0].Membership)
+	require.Len(t, access[0].Groups, 1)
+	require.Equal(t, groupOnly.ID, access[1].User.ID)
+	require.Nil(t, access[1].Membership)
+}
+
+func TestListUserAccessHidesGroupsFromMembersWhoCannotReadThem(t *testing.T) {
+	f := newFixture(t, "no-access")
+	_, err := f.svc.ListUserAccess(t.Context(), f.actor, f.orgID)
+	requireError(t, err, 403, "You are not allowed to read on member")
+	_, err = f.svc.ListGroups(t.Context(), f.actor, f.orgID)
+	requireError(t, err, 403, "You are not allowed to read on groups")
+	_, err = f.svc.ListAvailableUsers(t.Context(), f.actor)
+	requireError(t, err, 403, "You are not allowed to read on member")
 }

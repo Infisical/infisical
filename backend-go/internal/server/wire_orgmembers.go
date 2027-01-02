@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -21,10 +22,14 @@ func init() {
 			handler = orgmembershandler.New(orgmembersservice.New(ctx, w.Logger, &orgmembersservice.Deps{
 				Store:       orgmembersstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
 				Permissions: orgMembersPermissions{w},
+				Now:         time.Now,
 			}))
 			return nil
 		},
-		Mount: func(w *Wiring) { w.Router.Route("/api/v2/organizations", handler.Register) },
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v2/organizations", handler.Register)
+			w.Router.Route("/api/v1/organization", handler.RegisterV1)
+		},
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,6 +20,9 @@ type FakeStore struct {
 	members     []models.MemberDetail
 	projects    map[store.ActorKind]map[uuid.UUID][]models.Project
 	memberships map[uuid.UUID][]projectMembership
+	groupAccess map[uuid.UUID][]models.GroupUserAccess
+	groups      map[uuid.UUID][]models.OrgGroup
+	available   map[uuid.UUID][]models.User
 }
 
 type projectMembership struct {
@@ -31,7 +35,8 @@ var _ store.Store = (*FakeStore)(nil)
 func NewFakeStore() *FakeStore {
 	return &FakeStore{projects: map[store.ActorKind]map[uuid.UUID][]models.Project{
 		store.ActorUser: {}, store.ActorIdentity: {},
-	}, memberships: map[uuid.UUID][]projectMembership{}}
+	}, memberships: map[uuid.UUID][]projectMembership{}, groupAccess: map[uuid.UUID][]models.GroupUserAccess{},
+		groups: map[uuid.UUID][]models.OrgGroup{}, available: map[uuid.UUID][]models.User{}}
 }
 
 func (f *FakeStore) AddMember(m models.MemberDetail) {
@@ -133,4 +138,41 @@ func (f *FakeStore) ListProjectMemberships(_ context.Context, q models.ProjectMe
 		end = min(start+*q.Limit, total)
 	}
 	return models.ProjectMembershipPage{Memberships: append([]models.ProjectMembership{}, matched[start:end]...), TotalCount: total}, nil
+}
+
+func (f *FakeStore) AddGroupUserAccess(orgID uuid.UUID, access models.GroupUserAccess) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groupAccess[orgID] = append(f.groupAccess[orgID], access)
+}
+
+func (f *FakeStore) AddGroup(g models.OrgGroup) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups[g.OrgID] = append(f.groups[g.OrgID], g)
+}
+
+// AddAvailableUser records a root-organization user the sub-organization orgID has no membership for.
+func (f *FakeStore) AddAvailableUser(orgID uuid.UUID, u models.User) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.available[orgID] = append(f.available[orgID], u)
+}
+
+func (f *FakeStore) ListGroupUserAccess(_ context.Context, orgID uuid.UUID, _ time.Time) ([]models.GroupUserAccess, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]models.GroupUserAccess{}, f.groupAccess[orgID]...), nil
+}
+
+func (f *FakeStore) ListGroups(_ context.Context, orgID uuid.UUID) ([]models.OrgGroup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]models.OrgGroup{}, f.groups[orgID]...), nil
+}
+
+func (f *FakeStore) ListAvailableUsers(_ context.Context, orgID uuid.UUID) ([]models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]models.User{}, f.available[orgID]...), nil
 }

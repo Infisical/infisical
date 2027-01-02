@@ -53,6 +53,20 @@ func (s pgSeeder) AddProject(t *testing.T, orgID, userID uuid.UUID, name, projec
 	return models.Project{ID: projectID, Name: name, OrgID: orgID}
 }
 
+func (s pgSeeder) AddGroupMember(t *testing.T, orgID, userID uuid.UUID, groupName, role string) uuid.UUID {
+	t.Helper()
+	var groupID, membershipID uuid.UUID
+	require.NoError(t, s.db.Primary().QueryRow(t.Context(), `INSERT INTO groups ("orgId", name, slug) VALUES ($1, $2, $3) RETURNING id`,
+		orgID, groupName, fmt.Sprintf("%s-%d", groupName, time.Now().UnixNano())).Scan(&groupID))
+	require.NoError(t, s.db.Primary().QueryRow(t.Context(), `INSERT INTO memberships (scope, "scopeOrgId", "actorGroupId")
+		VALUES ('organization', $1, $2) RETURNING id`, orgID, groupID).Scan(&membershipID))
+	_, err := s.db.Primary().Exec(t.Context(), `INSERT INTO membership_roles ("membershipId", role) VALUES ($1, $2)`, membershipID, role)
+	require.NoError(t, err)
+	_, err = s.db.Primary().Exec(t.Context(), `INSERT INTO user_group_membership ("userId", "groupId") VALUES ($1, $2)`, userID, groupID)
+	require.NoError(t, err)
+	return groupID
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	orgmemberstest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), pgSeeder{db})

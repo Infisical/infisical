@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -21,6 +22,7 @@ type Permissions interface {
 type Deps struct {
 	Store       store.Store
 	Permissions Permissions
+	Now         func() time.Time
 }
 
 type Service struct {
@@ -103,4 +105,67 @@ func (s *Service) ListProjectMemberships(ctx context.Context, actor *auth.Identi
 	}
 	q.UserID = member.User.ID
 	return s.deps.Store.ListProjectMemberships(ctx, q)
+}
+
+// ListUserAccess lists every user reaching the org: direct members first, then users reaching it only
+// through groups. Groups are listed only to an actor who may read groups.
+func (s *Service) ListUserAccess(ctx context.Context, actor *auth.Identity, orgID uuid.UUID) ([]models.UserAccess, error) {
+	permission, err := s.deps.Permissions.GetOrgPermission(ctx, actor, orgID, orgpermission.ScopeAny)
+	if err != nil {
+		return nil, err
+	}
+	if err := permission.Assert(orgpermission.MemberActionRead, orgpermission.SubjectMember, nil); err != nil {
+		return nil, err
+	}
+	canReadGroups := permission.Can(orgpermission.GroupActionRead, orgpermission.SubjectGroups, nil)
+	members, err := s.deps.Store.ListMembers(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	groupAccess, err := s.deps.Store.ListGroupUserAccess(ctx, orgID, s.deps.Now())
+	if err != nil {
+		return nil, err
+	}
+	groupsByUser := map[uuid.UUID][]models.AccessGroup{}
+	for _, a := range groupAccess {
+		groupsByUser[a.User.ID] = a.Groups
+	}
+	groupsFor := func(userID uuid.UUID) []models.AccessGroup {
+		if !canReadGroups || groupsByUser[userID] == nil {
+			return []models.AccessGroup{}
+		}
+		return groupsByUser[userID]
+	}
+	direct := map[uuid.UUID]bool{}
+	access := make([]models.UserAccess, 0, len(members)+len(groupAccess))
+	for _, m := range members {
+		direct[m.User.ID] = true
+		member := m
+		access = append(access, models.UserAccess{User: m.User, Membership: &member, Groups: groupsFor(m.User.ID)})
+	}
+	for _, a := range groupAccess {
+		if !direct[a.User.ID] {
+			access = append(access, models.UserAccess{User: a.User, Groups: groupsFor(a.User.ID)})
+		}
+	}
+	return access, nil
+}
+
+func (s *Service) ListGroups(ctx context.Context, actor *auth.Identity, orgID uuid.UUID) ([]models.OrgGroup, error) {
+	permission, err := s.deps.Permissions.GetOrgPermission(ctx, actor, orgID, orgpermission.ScopeAny)
+	if err != nil {
+		return nil, err
+	}
+	if err := permission.Assert(orgpermission.GroupActionRead, orgpermission.SubjectGroups, nil); err != nil {
+		return nil, err
+	}
+	return s.deps.Store.ListGroups(ctx, orgID)
+}
+
+// ListAvailableUsers lists the root-organization users the actor's sub-organization could add.
+func (s *Service) ListAvailableUsers(ctx context.Context, actor *auth.Identity) ([]models.User, error) {
+	if err := s.assertReadMembers(ctx, actor, actor.OrgID); err != nil {
+		return nil, err
+	}
+	return s.deps.Store.ListAvailableUsers(ctx, actor.OrgID)
 }

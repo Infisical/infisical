@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,7 @@ func dbErr(op string, err error) error {
 
 const memberColumns = `m.id, m."scopeOrgId", mr.role, mr."customRoleId", m.status, m."inviteEmail", m."isActive",
 	m."lastLoginAuthMethod", m."lastLoginTime", u.id, u.username, u.email, u."firstName", u."lastName",
-	u."isEmailVerified", k."publicKey"`
+	u."isEmailVerified", k."publicKey", u."superAdmin"`
 
 const memberJoins = `FROM memberships m
 	JOIN users u ON u.id = m."actorUserId"
@@ -34,7 +35,7 @@ const memberJoins = `FROM memberships m
 func memberDest(m *models.Member) []any {
 	return []any{&m.ID, &m.OrgID, &m.Role, &m.RoleID, &m.Status, &m.InviteEmail, &m.IsActive,
 		&m.LastLoginAuthMethod, &m.LastLoginTime, &m.User.ID, &m.User.Username, &m.User.Email, &m.User.FirstName,
-		&m.User.LastName, &m.User.IsEmailVerified, &m.User.PublicKey}
+		&m.User.LastName, &m.User.IsEmailVerified, &m.User.PublicKey, &m.User.SuperAdmin}
 }
 
 func (s *postgres) ListMembers(ctx context.Context, orgID uuid.UUID) ([]models.Member, error) {
@@ -237,4 +238,118 @@ func (s *postgres) ListProjectMemberships(ctx context.Context, q models.ProjectM
 		page.TotalCount = len(page.Memberships)
 	}
 	return page, nil
+}
+
+func (s *postgres) ListGroupUserAccess(ctx context.Context, orgID uuid.UUID, now time.Time) ([]models.GroupUserAccess, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT u.id, u.email, u.username, u."firstName", u."lastName", u."superAdmin",
+		g.id, g.name, g.slug, mr.role, mr."customRoleId"
+		FROM memberships m
+		JOIN groups g ON g.id = m."actorGroupId"
+		JOIN user_group_membership ugm ON ugm."groupId" = g.id
+		JOIN users u ON u.id = ugm."userId"
+		JOIN membership_roles mr ON mr."membershipId" = m.id
+		WHERE m."scopeOrgId" = @orgId AND m.scope = 'organization' AND m."actorGroupId" IS NOT NULL AND u."isGhost" = false
+		AND (mr."isTemporary" = false OR mr."temporaryAccessEndTime" > @now)
+		ORDER BY g.name, g.id, mr."isTemporary", mr."temporaryAccessEndTime", mr.role`, pgx.NamedArgs{"orgId": orgID, "now": now})
+	if err != nil {
+		return nil, dbErr("ListGroupUserAccess", err)
+	}
+	defer rows.Close()
+	access := []models.GroupUserAccess{}
+	userIndex := map[uuid.UUID]int{}
+	type groupKey struct{ user, group uuid.UUID }
+	groupIndex := map[groupKey]int{}
+	for rows.Next() {
+		var (
+			u    models.User
+			g    models.AccessGroup
+			role models.GroupRole
+		)
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName, &u.SuperAdmin,
+			&g.ID, &g.Name, &g.Slug, &role.Role, &role.RoleID); err != nil {
+			return nil, dbErr("ListGroupUserAccess", err)
+		}
+		ui, ok := userIndex[u.ID]
+		if !ok {
+			ui = len(access)
+			userIndex[u.ID] = ui
+			access = append(access, models.GroupUserAccess{User: u, Groups: []models.AccessGroup{}})
+		}
+		key := groupKey{u.ID, g.ID}
+		gi, ok := groupIndex[key]
+		if !ok {
+			gi = len(access[ui].Groups)
+			groupIndex[key] = gi
+			g.Roles = []models.GroupRole{}
+			access[ui].Groups = append(access[ui].Groups, g)
+		}
+		access[ui].Groups[gi].Roles = append(access[ui].Groups[gi].Roles, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr("ListGroupUserAccess", err)
+	}
+	return access, nil
+}
+
+func (s *postgres) ListGroups(ctx context.Context, orgID uuid.UUID) ([]models.OrgGroup, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT g.id, g."orgId", g.name, g.slug, g."createdAt", g."updatedAt",
+		mr.role, mr."customRoleId", r.id, r.name, r.slug, r.permissions, r.description
+		FROM groups g
+		JOIN memberships m ON m."actorGroupId" = g.id
+		JOIN membership_roles mr ON mr."membershipId" = m.id
+		LEFT JOIN roles r ON r.id = mr."customRoleId"
+		WHERE m."scopeOrgId" = @orgId AND m.scope = 'organization'`, pgx.NamedArgs{"orgId": orgID})
+	if err != nil {
+		return nil, dbErr("ListGroups", err)
+	}
+	defer rows.Close()
+	groups := []models.OrgGroup{}
+	for rows.Next() {
+		var (
+			g              models.OrgGroup
+			crID           *uuid.UUID
+			crName, crSlug *string
+			crPermissions  []byte
+			crDescription  *string
+		)
+		if err := rows.Scan(&g.ID, &g.OrgID, &g.Name, &g.Slug, &g.CreatedAt, &g.UpdatedAt, &g.Role, &g.RoleID,
+			&crID, &crName, &crSlug, &crPermissions, &crDescription); err != nil {
+			return nil, dbErr("ListGroups", err)
+		}
+		if g.RoleID != nil && crID != nil {
+			g.CustomRole = &models.CustomRole{ID: *crID, Name: deref(crName), Slug: deref(crSlug), Permissions: crPermissions,
+				Description: crDescription}
+		}
+		groups = append(groups, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr("ListGroups", err)
+	}
+	return groups, nil
+}
+
+func (s *postgres) ListAvailableUsers(ctx context.Context, orgID uuid.UUID) ([]models.User, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `SELECT u.id, u.email, u.username, u."firstName", u."lastName"
+		FROM memberships m
+		JOIN users u ON u.id = m."actorUserId"
+		WHERE m.scope = 'organization' AND u."isGhost" = false AND m."actorUserId" IS NOT NULL
+		AND m."scopeOrgId" = (SELECT "rootOrgId" FROM organizations WHERE id = @orgId)
+		AND m."actorUserId" NOT IN (SELECT "actorUserId" FROM memberships
+			WHERE "actorUserId" IS NOT NULL AND scope = 'organization' AND "scopeOrgId" = @orgId)`, pgx.NamedArgs{"orgId": orgID})
+	if err != nil {
+		return nil, dbErr("ListAvailableUsers", err)
+	}
+	defer rows.Close()
+	users := []models.User{}
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName); err != nil {
+			return nil, dbErr("ListAvailableUsers", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr("ListAvailableUsers", err)
+	}
+	return users, nil
 }

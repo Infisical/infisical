@@ -20,6 +20,7 @@ type User struct {
 	LastName        *string
 	IsEmailVerified *bool
 	PublicKey       *string
+	SuperAdmin      *bool
 }
 
 // Member is one org role assignment of a user member: a membership holding two roles is listed twice.
@@ -111,4 +112,51 @@ func (q ProjectMembershipQuery) Paged() bool { return q.Limit != nil || q.Offset
 type ProjectMembershipPage struct {
 	Memberships []ProjectMembership
 	TotalCount  int
+}
+
+type GroupRole struct {
+	Role   string
+	RoleID *uuid.UUID
+}
+
+// AccessGroup is a group through which a user reaches the organization, with its live roles.
+type AccessGroup struct {
+	ID    uuid.UUID
+	Name  string
+	Slug  string
+	Roles []GroupRole
+}
+
+// GroupUserAccess is a user who reaches the organization through one or more groups.
+type GroupUserAccess struct {
+	User   User
+	Groups []AccessGroup
+}
+
+// UserAccess is one way a user reaches the organization: its direct membership, its groups, or both.
+type UserAccess struct {
+	User       User
+	Membership *Member
+	Groups     []AccessGroup
+}
+
+type CustomRole struct {
+	ID          uuid.UUID
+	Name        string
+	Slug        string
+	Permissions []byte
+	Description *string
+}
+
+// OrgGroup is one org role assignment of a group linked to the organization.
+type OrgGroup struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Name       string
+	Slug       string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	Role       string
+	RoleID     *uuid.UUID
+	CustomRole *CustomRole
 }

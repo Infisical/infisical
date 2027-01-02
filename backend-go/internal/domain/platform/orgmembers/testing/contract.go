@@ -3,6 +3,7 @@ package orgmemberstest
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,8 @@ type Seeder interface {
 	AddMember(t *testing.T, orgID uuid.UUID, firstName, role string) models.Member
 	// AddProject creates a project in the org with one environment and makes the user a member holding role.
 	AddProject(t *testing.T, orgID, userID uuid.UUID, name, projectType, role string) models.Project
+	// AddGroupMember links a new group to the org with role and adds the user to it.
+	AddGroupMember(t *testing.T, orgID, userID uuid.UUID, groupName, role string) uuid.UUID
 }
 
 // RunStoreContract is what every member store must do, in memory or on Postgres.
@@ -43,9 +46,35 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder) {
 		require.Equal(t, zed.User.ID, found.User.ID)
 		require.NotNil(t, found.Metadata)
 
+		require.NotNil(t, found.User.SuperAdmin)
+
+		available, err := s.ListAvailableUsers(ctx, orgID)
+		require.NoError(t, err)
+		require.Empty(t, available)
+
 		missing, err := s.FindMember(ctx, uuid.New())
 		require.NoError(t, err)
 		require.Nil(t, missing)
+	})
+
+	t.Run("lists the org's groups and the users reaching it through them", func(t *testing.T) {
+		orgID := seed.NewOrg(t)
+		user := seed.AddMember(t, orgID, "Gus", "member")
+		groupID := seed.AddGroupMember(t, orgID, user.User.ID, "devs", "admin")
+
+		groups, err := s.ListGroups(ctx, orgID)
+		require.NoError(t, err)
+		require.Len(t, groups, 1)
+		require.Equal(t, groupID, groups[0].ID)
+		require.Equal(t, "admin", groups[0].Role)
+		require.Nil(t, groups[0].CustomRole)
+
+		access, err := s.ListGroupUserAccess(ctx, orgID, time.Now())
+		require.NoError(t, err)
+		require.Len(t, access, 1)
+		require.Equal(t, user.User.ID, access[0].User.ID)
+		require.Equal(t, "devs", access[0].Groups[0].Name)
+		require.Equal(t, "admin", access[0].Groups[0].Roles[0].Role)
 	})
 
 	t.Run("lists a user's projects and project memberships in the org", func(t *testing.T) {
