@@ -54,8 +54,7 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 	router.NotFound(middlewares.NotFound)
 	router.MethodNotAllowed(middlewares.NotFound)
 	if cfg.OTELTelemetryCollectionEnabled {
-		// TODO(port): license-telemetry. The instruments record on the global
-		// MeterProvider, which exports nothing until the telemetry unit installs the SDK one.
+		// The global MeterProvider delegates to the SDK one the otel domain installs in its Build.
 		// TODO(port): config. OTEL_DROP_HIGH_CARDINALITY_METERS is not in config.Config yet.
 		dropHighCardinality := os.Getenv("OTEL_DROP_HIGH_CARDINALITY_METERS") == "true"
 		recorder, err := middlewares.NewOTelRequestRecorder(otel.GetMeterProvider(), dropHighCardinality)

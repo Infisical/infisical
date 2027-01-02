@@ -124,8 +124,7 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 	}
 
 	limiter := newRateLimiter(logger, infra)
-	// TODO(port): license-telemetry. The global MeterProvider exports nothing
-	// until the telemetry unit installs the SDK one.
+	// The global MeterProvider delegates to the SDK one the otel domain installs in its Build.
 	var metrics secretread.Metrics = secretread.NoMetrics{}
 	if infra.Config.OTELTelemetryCollectionEnabled {
 		if metrics, err = secretread.NewOTelMetrics(otel.GetMeterProvider()); err != nil {

@@ -115,20 +115,29 @@ type Router struct {
 	prefix string
 	hooks  *Hooks
 	spec   *Spec
+	// mounted holds the sub-router of every prefix mounted so far, shared by the whole tree.
+	mounted map[string]chi.Router
 }
 
 func NewRouter(mux chi.Router, hooks *Hooks, spec *Spec) *Router {
 	if spec == nil {
 		spec = NewSpec()
 	}
-	return &Router{mux: mux, hooks: hooks, spec: spec}
+	return &Router{mux: mux, hooks: hooks, spec: spec, mounted: map[string]chi.Router{}}
 }
 
-// Route mounts fn under prefix, like server.register(fn, { prefix }) in Fastify.
+// Route mounts fn under prefix, like server.register(fn, { prefix }) in Fastify. Several domains
+// may share a prefix (each wire file mounts its own routes under /api/v1/organizations): chi
+// refuses to mount a path twice, so later calls register on the sub-router the first one created.
 func (r *Router) Route(prefix string, fn func(r *Router)) {
-	r.mux.Route(prefix, func(sub chi.Router) {
-		fn(&Router{mux: sub, prefix: r.prefix + prefix, hooks: r.hooks, spec: r.spec})
-	})
+	full := r.prefix + prefix
+	sub, ok := r.mounted[full]
+	if !ok {
+		sub = chi.NewRouter()
+		r.mounted[full] = sub
+		r.mux.Mount(prefix, sub)
+	}
+	fn(&Router{mux: sub, prefix: full, hooks: r.hooks, spec: r.spec, mounted: r.mounted})
 }
 
 // Use adds plain middleware to every route registered on this router afterwards.
