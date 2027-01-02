@@ -29,6 +29,7 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
+	byID         *service.SecretByID
 	deleteManyIn *service.DeleteManyInput
 	deletedMany  []service.Deleted
 	updateManyIn *service.UpdateManyInput
@@ -76,6 +77,13 @@ func (f *fakeSecrets) DeleteMany(_ context.Context, _ *auth.Identity, in *servic
 		return nil, f.err
 	}
 	return f.deletedMany, nil
+}
+
+func (f *fakeSecrets) GetByID(_ context.Context, _ *auth.Identity, _ uuid.UUID, _ bool) (*service.SecretByID, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.byID, nil
 }
 
 func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
@@ -282,7 +290,6 @@ func TestUnportedRoutesAnswer501(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodDelete, "/api/v3/secrets/batch"},
-		{http.MethodGet, "/api/v4/secrets/id/abc"},
 		{http.MethodPost, "/api/v3/secrets/batch"},
 	} {
 		status, out := h.get(t, tc.method, tc.path)
@@ -472,4 +479,19 @@ func TestDeleteMany_EmptyBatchRejected(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, status)
 	assert.Nil(t, h.secrets.deleteManyIn)
 	assert.Empty(t, h.recorder.entries)
+}
+
+func TestGetByID_ReturnsSecretWithoutAudit(t *testing.T) {
+	h := newHarness(t)
+	h.secrets.byID = &service.SecretByID{ProjectID: projectID, ProcessedSecret: *h.secrets.secret}
+	status, out := h.get(t, http.MethodGet, "/api/v4/secrets/id/11111111-1111-1111-1111-111111111111")
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "DB_URL", out["secret"].(map[string]any)["secretKey"])
+	assert.Empty(t, h.recorder.entries)
+}
+
+func TestGetByID_MalformedIDIsNotFound(t *testing.T) {
+	h := newHarness(t)
+	status, out := h.get(t, http.MethodGet, "/api/v3/secrets/raw/id/not-a-uuid")
+	assert.Equal(t, http.StatusNotFound, status, out)
 }

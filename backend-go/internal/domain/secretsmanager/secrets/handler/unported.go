@@ -28,7 +28,6 @@ func (u unported) register(r *route.Router) {
 
 func (h *Handler) registerUnportedV4(r *route.Router) {
 	for _, u := range []unported{
-		{http.MethodGet, "/id/{secretId}", "getSecretByIdV4", route.SecretsLimit, noTokenModes},
 		{http.MethodPost, "/move", "moveSecretsV4", route.SecretsLimit, noTokenModes},
 		{http.MethodPost, "/duplicate", "duplicateSecretV4", route.SecretsLimit, noTokenModes},
 		{http.MethodPost, "/backfill-secret-references", "backfillSecretReferencesV4", route.SecretsLimit, route.Auth(auth.AuthModeJWT)},
@@ -43,7 +42,6 @@ func (h *Handler) registerUnportedV3(r *route.Router) {
 	for _, u := range []unported{
 		{http.MethodPost, "/tags/{secretName}", "", route.WriteLimit, noTokenModes},
 		{http.MethodDelete, "/tags/{secretName}", "", route.WriteLimit, route.Auth(auth.AuthModeIdentityAccessToken)},
-		{http.MethodGet, "/raw/id/{secretId}", "", route.SecretsLimit, noTokenModes},
 		{http.MethodGet, "/", "", route.SecretsLimit, legacyModes},
 		{http.MethodPost, "/move", "", route.SecretsLimit, noTokenModes},
 		{http.MethodPost, "/batch", "", route.SecretsLimit, legacyModes},

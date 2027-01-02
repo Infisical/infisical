@@ -25,6 +25,7 @@ type Secrets interface {
 	CreateMany(ctx context.Context, actor *auth.Identity, in *service.CreateManyInput) ([]service.Created, error)
 	UpdateMany(ctx context.Context, actor *auth.Identity, in *service.UpdateManyInput) ([]service.UpdatedMany, error)
 	DeleteMany(ctx context.Context, actor *auth.Identity, in *service.DeleteManyInput) ([]service.Deleted, error)
+	GetByID(ctx context.Context, actor *auth.Identity, secretID uuid.UUID, viewSecretValue bool) (*service.SecretByID, error)
 }
 
 // Projects resolves the deprecated workspaceId/workspaceSlug query of the v3 routes.
@@ -67,6 +68,7 @@ func (h *Handler) RegisterV4(r *route.Router) {
 		Summary: "Get secret by name", RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.getV4,
 	})
 	h.registerCreateV4(r)
+	h.registerGetByID(r, "/id/{secretId}", "getSecretByIdV4", false)
 	h.registerCreateManyV4(r)
 	h.registerUpdateManyV4(r)
 	h.registerDeleteManyV4(r)
@@ -86,6 +88,7 @@ func (h *Handler) RegisterV3(r *route.Router) {
 		RateLimit: route.SecretsLimit, Auth: legacyModes, Handler: h.getV3,
 	})
 	h.registerCreateV3(r)
+	h.registerGetByID(r, "/raw/id/{secretId}", "", true)
 	h.registerCreateManyV3(r)
 	h.registerUpdateManyV3(r)
 	h.registerDeleteManyV3(r)
