@@ -1,0 +1,245 @@
+package route
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Spec collects every registered route and renders an OpenAPI 3.0 document,
+// replacing fastify-swagger. Schemas come from the Req/Res types by reflection:
+// json tags name properties, pointer or omitempty fields are optional,
+// `doc:"..."` is the description and `enum:"a,b"` lists allowed values.
+type Spec struct {
+	mu  sync.Mutex
+	ops []operation
+
+	Title, Version, Description string
+}
+
+type operation struct {
+	method, path, id, summary, description string
+	tags                                   []string
+	hidden, deprecated                     bool
+	auth                                   AuthSpec
+	status                                 int
+	req, res                               reflect.Type
+}
+
+func NewSpec() *Spec {
+	return &Spec{Title: "Infisical API", Version: "0.0.1", Description: "List of all available APIs that can be consumed"}
+}
+
+func (s *Spec) add(op operation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ops = append(s.ops, op)
+}
+
+type obj = map[string]any
+
+// Document builds the OpenAPI document as a JSON-serialisable map.
+func (s *Spec) Document() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	paths := obj{}
+	for _, op := range s.ops {
+		if op.hidden {
+			continue
+		}
+		item, _ := paths[op.path].(obj)
+		if item == nil {
+			item = obj{}
+			paths[op.path] = item
+		}
+		o := obj{"responses": obj{statusKey(op.status): responseFor(op)}}
+		if op.id != "" {
+			o["operationId"] = op.id
+		}
+		if op.summary != "" {
+			o["summary"] = op.summary
+		}
+		if op.description != "" {
+			o["description"] = op.description
+		}
+		if len(op.tags) > 0 {
+			o["tags"] = op.tags
+		}
+		if op.deprecated {
+			o["deprecated"] = true
+		}
+		if len(op.auth.Modes) > 0 {
+			o["security"] = []obj{{"bearerAuth": []string{}}}
+		}
+		params, body := requestParts(op.req)
+		if len(params) > 0 {
+			o["parameters"] = params
+		}
+		if body != nil {
+			o["requestBody"] = obj{"required": true, "content": obj{"application/json": obj{"schema": body}}}
+		}
+		item[strings.ToLower(op.method)] = o
+	}
+	return obj{
+		"openapi": "3.0.3",
+		"info":    obj{"title": s.Title, "version": s.Version, "description": s.Description},
+		"paths":   paths,
+		"components": obj{"securitySchemes": obj{
+			"bearerAuth": obj{"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "An access token in Infisical"},
+		}},
+	}
+}
+
+// Handler serves the document as JSON (mounted at /api/docs/json).
+func (s *Spec) Handler() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(s.Document())
+	}
+}
+
+func statusKey(status int) string {
+	return string([]byte{byte('0' + status/100), byte('0' + status/10%10), byte('0' + status%10)})
+}
+
+func responseFor(op operation) obj {
+	res := obj{"description": "Default Response"}
+	if op.res == reflect.TypeFor[Empty]() || op.status == http.StatusNoContent || op.res.Implements(reflect.TypeFor[Responder]()) ||
+		reflect.PointerTo(op.res).Implements(reflect.TypeFor[Responder]()) {
+		return res
+	}
+	res["content"] = obj{"application/json": obj{"schema": schemaOf(op.res, map[reflect.Type]bool{})}}
+	return res
+}
+
+func requestParts(t reflect.Type) (params []obj, body obj) {
+	for f := range t.Fields() {
+		if !f.IsExported() {
+			continue
+		}
+		if _, ok := f.Tag.Lookup("body"); ok || f.Name == "Body" {
+			body = schemaOf(f.Type, map[reflect.Type]bool{})
+			continue
+		}
+		in, name := "", ""
+		for _, src := range []string{"path", "query", "header"} {
+			if v := f.Tag.Get(src); v != "" {
+				in, name = src, v
+			}
+		}
+		if in == "" {
+			continue
+		}
+		sch := schemaOf(f.Type, map[reflect.Type]bool{})
+		decorate(sch, f)
+		p := obj{"name": name, "in": in, "schema": sch, "required": in == "path" || strings.Contains(f.Tag.Get("validate"), "required")}
+		if d := f.Tag.Get("doc"); d != "" {
+			p["description"] = d
+		}
+		params = append(params, p)
+	}
+	return params, body
+}
+
+func decorate(sch obj, f reflect.StructField) {
+	if d := f.Tag.Get("doc"); d != "" {
+		sch["description"] = d
+	}
+	if e := f.Tag.Get("enum"); e != "" {
+		sch["enum"] = strings.Split(e, ",")
+	}
+	if d, ok := f.Tag.Lookup("default"); ok {
+		sch["default"] = d
+	}
+}
+
+func schemaOf(t reflect.Type, seen map[reflect.Type]bool) obj {
+	nullable := false
+	for t.Kind() == reflect.Pointer {
+		t, nullable = t.Elem(), true
+	}
+	sch := baseSchema(t, seen)
+	if nullable {
+		sch["nullable"] = true
+	}
+	return sch
+}
+
+func baseSchema(t reflect.Type, seen map[reflect.Type]bool) obj {
+	switch {
+	case t == reflect.TypeFor[time.Time]():
+		return obj{"type": "string", "format": "date-time"}
+	case t == reflect.TypeFor[json.RawMessage]() || t.Kind() == reflect.Interface:
+		return obj{}
+	case t.Kind() == reflect.Array && t.Len() == 16 && t.Elem().Kind() == reflect.Uint8:
+		return obj{"type": "string", "format": "uuid"}
+	case t.Implements(reflect.TypeFor[json.Marshaler]()) || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Marshaler]()):
+		return obj{"type": "string"}
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return obj{"type": "string"}
+	case reflect.Bool:
+		return obj{"type": "boolean"}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return obj{"type": "integer"}
+	case reflect.Float32, reflect.Float64:
+		return obj{"type": "number"}
+	case reflect.Slice, reflect.Array:
+		if t.Elem().Kind() == reflect.Uint8 {
+			return obj{"type": "string", "format": "byte"}
+		}
+		return obj{"type": "array", "items": schemaOf(t.Elem(), seen)}
+	case reflect.Map:
+		return obj{"type": "object", "additionalProperties": schemaOf(t.Elem(), seen)}
+	case reflect.Struct:
+		if seen[t] { // recursive type: stop expanding
+			return obj{"type": "object"}
+		}
+		seen[t] = true
+		defer delete(seen, t)
+		props, required := obj{}, []string{}
+		collectProps(t, seen, props, &required)
+		sch := obj{"type": "object", "properties": props}
+		if len(required) > 0 {
+			sort.Strings(required)
+			sch["required"] = required
+		}
+		return sch
+	}
+	return obj{}
+}
+
+func collectProps(t reflect.Type, seen map[reflect.Type]bool, props obj, required *[]string) {
+	for f := range t.Fields() {
+		tag := f.Tag.Get("json")
+		name, opts, _ := strings.Cut(tag, ",")
+		if name == "-" || !f.IsExported() {
+			continue
+		}
+		if f.Anonymous && name == "" {
+			et := f.Type
+			for et.Kind() == reflect.Pointer {
+				et = et.Elem()
+			}
+			if et.Kind() == reflect.Struct {
+				collectProps(et, seen, props, required)
+				continue
+			}
+		}
+		if name == "" {
+			name = f.Name
+		}
+		sch := schemaOf(f.Type, seen)
+		decorate(sch, f)
+		props[name] = sch
+		if !strings.Contains(opts, "omitempty") && !strings.Contains(opts, "omitzero") && f.Type.Kind() != reflect.Pointer {
+			*required = append(*required, name)
+		}
+	}
+}

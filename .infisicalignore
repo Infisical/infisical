@@ -265,3 +265,5 @@ backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.
 backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:162
 backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:252
 backend/src/ee/services/agent-vault-access-bundle/agent-vault-credential-write-fns.test.ts:generic-password:396
+backend-go/internal/platform/pg/pgtest/pgtest.go:generic-password:55
+backend-go/docker-compose.test.yml:generic-password:7
