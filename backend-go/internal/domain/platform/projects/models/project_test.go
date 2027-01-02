@@ -25,11 +25,11 @@ func TestAssertUsableBy(t *testing.T) {
 	orgID := uuid.New()
 	project := models.New(models.NewInput{OrgID: orgID, Name: "p", Type: models.TypeSecretManager}, time.Now())
 
-	assertErr(t, project.AssertUsableBy(uuid.New(), ""), http.StatusForbidden, "PermissionDenied",
+	assertErr(t, project.AssertUsableBy(uuid.New(), ""), http.StatusForbidden, "ForbiddenError",
 		"This project does not belong to your selected organization.")
 	assertErr(t, project.AssertUsableBy(orgID, models.TypeKMS), http.StatusBadRequest, "BadRequest",
 		"The project is of type secret-manager. Operations of type kms are not allowed.")
-	assertErr(t, project.AssertUsableBy(uuid.New(), models.TypeKMS), http.StatusForbidden, "PermissionDenied",
+	assertErr(t, project.AssertUsableBy(uuid.New(), models.TypeKMS), http.StatusForbidden, "ForbiddenError",
 		"This project does not belong to your selected organization.")
 	if err := project.AssertUsableBy(orgID, models.TypeSecretManager); err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestDeletionLifecycle(t *testing.T) {
 	orgID := uuid.New()
 	protect := true
 	protected := models.New(models.NewInput{OrgID: orgID, Name: "p", Type: models.TypeSecretManager, HasDeleteProtection: &protect}, now)
-	assertErr(t, protected.AssertDeletable(), http.StatusForbidden, "PermissionDenied", "Project delete protection is enabled")
+	assertErr(t, protected.AssertDeletable(), http.StatusForbidden, "ForbiddenError", "Project delete protection is enabled")
 
 	project := models.New(models.NewInput{OrgID: orgID, Name: "p", Slug: "p", Type: models.TypeSecretManager}, now)
 	if err := project.AssertDeletable(); err != nil {

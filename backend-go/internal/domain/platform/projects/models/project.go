@@ -141,7 +141,7 @@ func (p *Project) DeleteAfter() *time.Time { return p.rec.DeleteAfter }
 // project of another type.
 func (p *Project) AssertUsableBy(orgID uuid.UUID, wantType Type) error {
 	if p.rec.OrgID != orgID {
-		return errutil.Forbidden("This project does not belong to your selected organization.").WithName("PermissionDenied")
+		return errutil.Forbidden("This project does not belong to your selected organization.")
 	}
 	if wantType != "" && wantType != p.rec.Type {
 		return errutil.BadRequest("The project is of type %s. Operations of type %s are not allowed.", p.rec.Type, wantType)
@@ -152,7 +152,7 @@ func (p *Project) AssertUsableBy(orgID uuid.UUID, wantType Type) error {
 // AssertDeletable refuses a project with delete protection.
 func (p *Project) AssertDeletable() error {
 	if p.rec.HasDeleteProtection != nil && *p.rec.HasDeleteProtection {
-		return errutil.Forbidden("Project delete protection is enabled").WithName("PermissionDenied")
+		return errutil.Forbidden("Project delete protection is enabled")
 	}
 	return nil
 }
