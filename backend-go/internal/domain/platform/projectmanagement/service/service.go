@@ -84,12 +84,15 @@ type Environments interface {
 }
 
 type Deps struct {
-	Writes        *WriteDeps
-	Projects      Projects
-	OrgPermission OrgPermission
-	ProjectAccess ProjectAccess
-	Memberships   Memberships
-	Environments  Environments
+	ListingRoles       ListingRoles
+	ProjectPermissions ProjectPermissions
+	AssumedActors      AssumedActors
+	Writes             *WriteDeps
+	Projects           Projects
+	OrgPermission      OrgPermission
+	ProjectAccess      ProjectAccess
+	Memberships        Memberships
+	Environments       Environments
 }
 
 type Service struct {
@@ -103,6 +106,7 @@ func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
 
 // ProjectDetails is a project with its environments.
 type ProjectDetails struct {
+	Roles               []ListedRole
 	Project             *models.Project
 	Environments        []Environment
 	DeletedEnvironments []DeletedEnvironment
@@ -123,10 +127,6 @@ type ListInput struct {
 
 // ListProjects returns the projects the actor is in, directly or through a group, in its org.
 func (s *Service) ListProjects(ctx context.Context, actor *auth.Identity, in ListInput) ([]ProjectDetails, int, error) {
-	if in.IncludeRoles {
-		// TODO(port): access-control — needs the role listing and ProjectProductPolicy.builtInRoles.
-		return nil, 0, errutil.NotImplemented("Listing projects with includeRoles is not implemented")
-	}
 	projectIDs, totalCount, err := s.deps.Memberships.PageReachableProjects(ctx, ReachablePage{
 		Member: memberOf(actor), OrgIDs: []uuid.UUID{actor.OrgID}, Type: in.Type, Limit: in.Limit, Offset: in.Offset,
 	})
@@ -148,6 +148,11 @@ func (s *Service) ListProjects(ctx context.Context, actor *auth.Identity, in Lis
 	listed := make([]ProjectDetails, len(found))
 	for i, project := range found {
 		listed[i] = ProjectDetails{Project: project, Environments: nonNil(environments[project.ID()]), DeletedEnvironments: []DeletedEnvironment{}}
+	}
+	if in.IncludeRoles {
+		if err := s.includeRoles(ctx, actor, listed, ids); err != nil {
+			return nil, 0, err
+		}
 	}
 	return listed, totalCount, nil
 }

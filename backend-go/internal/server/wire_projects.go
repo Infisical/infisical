@@ -21,10 +21,12 @@ import (
 	projectsstore "github.com/infisical/api/internal/domain/platform/projects/store"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
+	"github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -46,11 +48,14 @@ func init() {
 			Provide(w, ProvidedProjects, projects)
 
 			management := pmservice.New(ctx, w.Logger, &pmservice.Deps{
-				Projects:      projects,
-				OrgPermission: projectOrgPermission{orgAuditLogRules{w.Services.Platform.Permission}},
-				ProjectAccess: projectAccess{w.Services.Platform.Permission},
-				Memberships:   projectMemberships{w.Infra.DB},
-				Environments:  projectEnvironments{w.Infra.DB},
+				Projects:           projects,
+				OrgPermission:      projectOrgPermission{orgAuditLogRules{w.Services.Platform.Permission}},
+				ProjectAccess:      projectAccess{w.Services.Platform.Permission},
+				Memberships:        projectMemberships{w.Infra.DB},
+				Environments:       projectEnvironments{w.Infra.DB},
+				ListingRoles:       projectListingRoles{w},
+				ProjectPermissions: projectPermissionView{w},
+				AssumedActors:      projectPermissionView{w},
 				Writes: &pmservice.WriteDeps{
 					Updates: projects, Deletion: projects, Projects: projects,
 					Permission: projectWritePermission{w}, Plan: projectWritePlan{w},
@@ -71,6 +76,149 @@ func init() {
 		},
 		Mount: func(w *Wiring) { w.Router.Route("/api/v1/projects", handler.Register) },
 	})
+}
+
+type projectListingRoles struct{ w *Wiring }
+
+func (a projectListingRoles) AssertCreateOrgMember(ctx context.Context, actor *auth.Identity) error {
+	effective, err := auth.EffectiveActor(ctx, actor, "")
+	if err != nil {
+		return err
+	}
+	holder := accessmodels.Actor{ID: actor.ActorID, Kind: accessmodels.ActorKind(effective.Kind)}
+	grants, err := Resolve[*accessservice.ActorGrants](a.w, ActorGrantsServiceName).Get(ctx, holder, accessmodels.OrgScope(actor.OrgID))
+	if err != nil {
+		return err
+	}
+	if !grants.HasMembership() {
+		return errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", actor.OrgID, holder.Kind)
+	}
+	var sets [][]casl.Rule
+	for _, grant := range grants.Active(time.Now()) {
+		slug, builtIn := grant.BuiltInSlug()
+		switch {
+		case !builtIn:
+			rules, err := grant.CustomRules()
+			if err != nil {
+				return err
+			}
+			sets = append(sets, rules)
+		case slug == "admin":
+			sets = append(sets, []casl.Rule{{Subject: casl.StringList{"member"}, Action: casl.StringList{"create"}}})
+		case slug == "member", slug == "no-access":
+		default:
+			return errutil.NotFound("Organization role '%s' not found", slug).WithName("OrgRoleInvalid")
+		}
+	}
+	rules := casl.MergeRules(sets...)
+	if _, delegated := actor.DelegatedOAuthScopes(); delegated {
+		rules = casl.NarrowRules(rules, nil)
+	}
+	ability, err := casl.NewAbility(rules)
+	if err != nil {
+		return err
+	}
+	if err := ability.Assert("create", "member", nil); err != nil {
+		var refusal *errutil.Error
+		if errors.As(err, &refusal) {
+			return auditlog.Denied(refusal, auditlog.Denial{Action: "create", Subject: "member"})
+		}
+		return err
+	}
+	return nil
+}
+
+func (a projectListingRoles) ListCustomRoles(ctx context.Context, projectIDs []string) ([]pmservice.ListedRole, error) {
+	roles, err := Resolve[*accessservice.Roles](a.w, RolesServiceName).ListProjectRoles(ctx, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pmservice.ListedRole, 0, len(roles))
+	for _, role := range roles {
+		record := role.Record()
+		out = append(out, pmservice.ListedRole{ID: record.ID, ProjectID: record.Owner.ProjectID, Name: record.Name,
+			Slug: record.Slug, Description: record.Description, Permissions: record.Permissions,
+			CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt, Version: 1})
+	}
+	return out, nil
+}
+
+type projectPermissionView struct{ w *Wiring }
+
+func (a projectPermissionView) ProjectGrants(ctx context.Context, actor accessmodels.Actor, orgID uuid.UUID, id string) (accessmodels.ActorGrants, error) {
+	return Resolve[*accessservice.ActorGrants](a.w, ActorGrantsServiceName).GetCachedProjectGrants(ctx, actor, orgID, id)
+}
+
+// TODO(port): secrets — replace this primary read with the Secrets folder grant resolver.
+func (a projectPermissionView) FolderGrants(ctx context.Context, actor accessmodels.Actor, projectID string) ([]pmservice.FolderGrant, error) {
+	args := pgx.NamedArgs{"projectId": projectID, "actorId": actor.ID, "isUser": actor.Kind == accessmodels.ActorUser}
+	rows, err := pgtx.PoolConn(a.w.Infra.DB).Reader(pgtx.Primary).Query(ctx, `
+WITH RECURSIVE held AS (
+	SELECT ap.id, ap."folderId", ap.role, coalesce(ap."appliesToSubfolders", false) AS recursive
+	FROM additional_privileges ap
+	WHERE ap."projectId" = @projectId AND ap."folderId" IS NOT NULL AND ap.role <> ''
+	  AND (CASE WHEN @isUser THEN ap."actorUserId" ELSE ap."actorIdentityId" END) = @actorId
+	  AND (NOT ap."isTemporary" OR ap."temporaryAccessEndTime" > CURRENT_TIMESTAMP)
+), paths AS (
+	SELECT h.id, h.role, h.recursive, e.slug, f."envId", f."parentId",
+	       CASE WHEN f."parentId" IS NULL THEN '' ELSE '/' || f.name END AS path, 0 AS depth
+	FROM held h JOIN secret_folders f ON f.id = h."folderId"
+	JOIN project_environments e ON e.id = f."envId"
+	WHERE e."projectId" = @projectId AND e."deleteAfter" IS NULL
+	UNION ALL
+	SELECT x.id, x.role, x.recursive, x.slug, p."envId", p."parentId",
+	       (CASE WHEN p."parentId" IS NULL THEN '' ELSE '/' || p.name END) || x.path, x.depth + 1
+	FROM paths x JOIN secret_folders p ON p.id = x."parentId" AND p."envId" = x."envId"
+	WHERE x.depth <= 20
+)
+SELECT DISTINCT ON (id) id, role, recursive, slug, path, depth
+FROM paths ORDER BY id, depth DESC`, args)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find folder locations").WithErr(err)
+	}
+	defer rows.Close()
+	var out []pmservice.FolderGrant
+	for rows.Next() {
+		var grant pmservice.FolderGrant
+		var depth int
+		if err := rows.Scan(&grant.ID, &grant.Role, &grant.Recursive, &grant.Environment, &grant.Path, &depth); err != nil {
+			return nil, errutil.DatabaseErr("Find folder locations").WithErr(err)
+		}
+		if depth > 20 {
+			return nil, errutil.DatabaseErr("Find folder locations").WithErr(errors.New("maximum folder depth of 20 exceeded"))
+		}
+		if grant.Path == "" {
+			grant.Path = "/"
+		}
+		out = append(out, grant)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Find folder locations").WithErr(err)
+	}
+	return out, nil
+}
+
+// TODO(port): identities and users — use the actor readers once they serve these fields.
+func (a projectPermissionView) AssumedActor(ctx context.Context, assumed *auth.AssumedPrivilegeDetails) (*pmservice.AssumedActor, error) {
+	db := pgtx.PoolConn(a.w.Infra.DB).Reader(pgtx.Replica)
+	out := &pmservice.AssumedActor{ID: assumed.ActorID, Type: assumed.ActorType}
+	var err error
+	label := "User"
+	if assumed.ActorType == auth.ActorTypeIdentity {
+		label = "Identity"
+		err = db.QueryRow(ctx, `SELECT name FROM identities WHERE id = $1`, out.ID).Scan(&out.Name)
+	} else {
+		err = db.QueryRow(ctx, `SELECT trim(coalesce("firstName", '') || ' ' || coalesce("lastName", '')), coalesce(email, '')
+FROM users WHERE id = $1`, out.ID).Scan(&out.Name, &out.Email)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errutil.NotFound("%s with ID %s not found", label, out.ID)
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find assumed actor").WithErr(err)
+	}
+	out.Name = strings.TrimSpace(out.Name)
+	return out, nil
 }
 
 // TODO(port): kms-core; resolve the key through the transaction-bound KMS summary API.

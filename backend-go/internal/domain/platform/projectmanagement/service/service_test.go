@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
+	acmodels "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	"github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	"github.com/infisical/api/internal/domain/platform/projects/models"
 	projectsservice "github.com/infisical/api/internal/domain/platform/projects/service"
@@ -28,6 +30,35 @@ type access struct {
 	reachable                    map[string]bool
 	subOrgs, pagedOrgs           []uuid.UUID
 	calls                        []string
+	customRoles                  []service.ListedRole
+	grants                       acmodels.ActorGrants
+	folderGrants                 []service.FolderGrant
+}
+
+func (a *access) AssertCreateOrgMember(context.Context, *auth.Identity) error {
+	a.calls = append(a.calls, "create-org-member")
+	if !a.orgMember {
+		return errDenied
+	}
+	return nil
+}
+
+func (a *access) ListCustomRoles(_ context.Context, projects []string) ([]service.ListedRole, error) {
+	a.calls = append(a.calls, "custom-roles")
+	if len(projects) == 0 {
+		return nil, nil
+	}
+	return a.customRoles, nil
+}
+
+func (a *access) ProjectGrants(context.Context, acmodels.Actor, uuid.UUID, string) (acmodels.ActorGrants, error) {
+	a.calls = append(a.calls, "project-grants")
+	return a.grants, nil
+}
+
+func (a *access) FolderGrants(context.Context, acmodels.Actor, string) ([]service.FolderGrant, error) {
+	a.calls = append(a.calls, "folder-grants")
+	return a.folderGrants, nil
 }
 
 func (a *access) AssertMember(context.Context, *auth.Identity) error {
@@ -102,6 +133,7 @@ func newFixture(t *testing.T) *fixture {
 	envs := environments{live: map[string][]service.Environment{}, deleted: map[string][]service.DeletedEnvironment{}}
 	svc := service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Projects: projects, OrgPermission: acc, ProjectAccess: acc, Memberships: acc, Environments: envs,
+		ListingRoles: acc, ProjectPermissions: acc,
 	})
 	return &fixture{
 		svc: svc, projects: projects, access: acc, envs: envs,
@@ -193,11 +225,68 @@ func TestListProjects(t *testing.T) {
 		t.Fatalf("environments: %+v", listed[0])
 	}
 
-	_, _, err = f.svc.ListProjects(ctx, f.actor, service.ListInput{IncludeRoles: true})
-	var apiErr *errutil.Error
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotImplemented {
-		t.Fatalf("includeRoles: want a 501, got %v", err)
+	require.Nil(t, listed[0].Roles)
+	f.access.customRoles = []service.ListedRole{{ProjectID: mine.ID(), Slug: "custom-reader"}}
+	listed, total, err = f.svc.ListProjects(ctx, f.actor, service.ListInput{IncludeRoles: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, listed, 1)
+	require.Equal(t, []string{"create-org-member", "custom-roles"}, f.access.calls)
+	var slugs []string
+	for _, role := range listed[0].Roles {
+		require.Equal(t, mine.ID(), role.ProjectID)
+		slugs = append(slugs, role.Slug)
 	}
+	require.Equal(t, []string{"custom-reader", "admin", "member", "viewer", "no-access"}, slugs)
+	require.JSONEq(t, `[]`, string(listed[0].Roles[4].Permissions))
+
+	f.access.orgMember = false
+	f.access.calls = nil
+	_, _, err = f.svc.ListProjects(ctx, f.actor, service.ListInput{IncludeRoles: true})
+	require.ErrorIs(t, err, errDenied)
+	require.Equal(t, []string{"create-org-member"}, f.access.calls)
+
+	empty := newFixture(t)
+	listed, total, err = empty.svc.ListProjects(ctx, empty.actor, service.ListInput{IncludeRoles: true})
+	require.NoError(t, err)
+	require.Empty(t, listed)
+	require.Zero(t, total)
+	require.Equal(t, []string{"create-org-member", "custom-roles"}, empty.access.calls)
+}
+
+func TestGetMyPermissions(t *testing.T) {
+	f := newFixture(t)
+	project := f.newProject(t, "permissions", true)
+	_, err := f.svc.GetMyPermissions(t.Context(), f.actor, "missing")
+	assertStatus(t, err, http.StatusNotFound, "Project with missing not found")
+	require.Empty(t, f.access.calls)
+
+	_, err = f.svc.GetMyPermissions(t.Context(), f.actor, project.ID())
+	var refusal *errutil.Error
+	require.ErrorAs(t, err, &refusal)
+	require.Equal(t, "ProjectMembershipNotFound", refusal.Name)
+	require.Equal(t, []string{"project-grants"}, f.access.calls)
+
+	scope := acmodels.ProjectScope(f.actor.OrgID, project.ID())
+	membership := acmodels.RestoreHeldMembership(acmodels.HeldMembershipRecord{
+		ID: uuid.New(), Scope: scope, Actor: acmodels.Actor{Kind: acmodels.ActorUser, ID: f.actor.ActorID},
+		IsActive: true, Roles: []acmodels.RoleAssignmentRecord{{Role: "no-access"}},
+	})
+	f.access.grants = acmodels.RestoreActorGrants([]acmodels.HeldMembership{membership}, nil, nil, "")
+	view, err := f.svc.GetMyPermissions(t.Context(), f.actor, project.ID())
+	require.NoError(t, err)
+	require.NotNil(t, view.Permissions)
+	require.Empty(t, view.Permissions)
+	require.Equal(t, []service.MembershipView{{ID: membership.ID(), UserID: &f.actor.ActorID, Roles: []service.MembershipRole{{Role: "no-access"}}}}, view.Memberships)
+
+	f.access.folderGrants = []service.FolderGrant{{ID: uuid.New(), Role: "read", Path: "/shared", Environment: "dev", Recursive: true}}
+	view, err = f.svc.GetMyPermissions(t.Context(), f.actor, project.ID())
+	require.NoError(t, err)
+	require.Contains(t, view.Permissions, []any{"readValue", "secrets", map[string]any{"environment": "dev", "secretPath": map[string]any{"$glob": "/shared/**"}}})
+	f.access.folderGrants[0].Role = "invalid"
+	_, err = f.svc.GetMyPermissions(t.Context(), f.actor, project.ID())
+	require.ErrorAs(t, err, &refusal)
+	require.Equal(t, "FolderRoleInvalid", refusal.Name)
 }
 
 func TestSearchProjects(t *testing.T) {

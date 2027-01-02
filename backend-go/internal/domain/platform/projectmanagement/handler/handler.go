@@ -122,11 +122,13 @@ type projectWithEnv struct {
 	LegacyID            string               `json:"_id"`
 	Environments        []environment        `json:"environments"`
 	DeletedEnvironments []deletedEnvironment `json:"deletedEnvironments"`
+	Roles               []service.ListedRole `json:"roles,omitempty"`
 }
 
 func toProjectWithEnv(d service.ProjectDetails) projectWithEnv {
 	out := projectWithEnv{
 		project: toProject(d.Project), LegacyID: d.Project.ID(),
+		Roles:               d.Roles,
 		Environments:        make([]environment, len(d.Environments)),
 		DeletedEnvironments: make([]deletedEnvironment, len(d.DeletedEnvironments)),
 	}
@@ -176,6 +178,14 @@ type searchReq struct {
 		ProjectIDs     []string `json:"projectIds"`
 		Name           *string  `json:"name"`
 	}
+}
+
+type permissionsReq struct {
+	ProjectID string `path:"projectId"`
+}
+
+type permissionsRes struct {
+	Data service.PermissionView `json:"data"`
 }
 
 type searchedProject struct {
@@ -269,6 +279,23 @@ func (h *Handler) Register(r *route.Router) {
 				res.Projects[i] = toProjectWithEnv(d)
 			}
 			return res, nil
+		},
+	})
+
+	route.Register(r, route.Route[permissionsReq, permissionsRes]{
+		Method: http.MethodGet, Path: "/{projectId}/permissions",
+		OperationID: "getProjectPermissionsV1", RateLimit: route.ReadLimit,
+		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth),
+		Handler: func(ctx context.Context, req *permissionsReq) (*permissionsRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			data, err := h.svc.GetMyPermissions(ctx, actor, strings.TrimSpace(req.ProjectID))
+			if err != nil {
+				return nil, err
+			}
+			return &permissionsRes{Data: data}, nil
 		},
 	})
 
