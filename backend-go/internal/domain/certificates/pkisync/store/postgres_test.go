@@ -63,11 +63,13 @@ func (s seeder) AddSync(t *testing.T, sy models.Sync) models.Sync {
 		filters = encode(t, stored)
 	}
 	s.exec(t, `INSERT INTO pki_syncs (id, name, destination, "isAutoSyncEnabled", "destinationConfig", "syncOptions", "projectId",
-		"connectionId", "createdAt", "updatedAt", filters)
-		VALUES (@id, @name, @destination, @auto, @config, @options, @projectId, @connectionId, @createdAt, @createdAt, @filters)`, pgx.NamedArgs{
+		"connectionId", "createdAt", "updatedAt", filters, "syncStatus", "lastSyncMessage")
+		VALUES (@id, @name, @destination, @auto, @config, @options, @projectId, @connectionId, @createdAt, @createdAt, @filters,
+		@syncStatus, @lastSyncMessage)`, pgx.NamedArgs{
 		"id": sy.ID, "name": sy.Name, "destination": string(sy.Destination), "auto": sy.IsAutoSyncEnabled,
 		"config": encode(t, sy.DestinationConfig), "options": encode(t, sy.SyncOptions), "projectId": sy.ProjectID,
 		"connectionId": sy.ConnectionID, "createdAt": sy.CreatedAt, "filters": filters,
+		"syncStatus": sy.LastSync.Status, "lastSyncMessage": sy.LastSync.Message,
 	})
 	return sy
 }

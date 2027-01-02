@@ -37,6 +37,8 @@ type Store interface {
 	LockProjectDeletes(ctx context.Context, projectID string) error
 	// Delete removes the sync and, by cascade, its certificate links. It reports whether a row was deleted.
 	Delete(ctx context.Context, id uuid.UUID) (bool, error)
+	// MarkSyncPending clears the last sync message and sets the sync status to pending before a sync is queued.
+	MarkSyncPending(ctx context.Context, id uuid.UUID) error
 
 	// MatchCertificates lists the live certificates (active, unexpired, not renewed, not deleted) the
 	// filters select, by common name. A limit of zero lists every match.

@@ -290,3 +290,12 @@ func (s *postgres) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
 	}
 	return tag.RowsAffected() > 0, nil
 }
+
+func (s *postgres) MarkSyncPending(ctx context.Context, id uuid.UUID) error {
+	_, err := s.conn.Writer().Exec(ctx, `UPDATE pki_syncs SET "syncStatus" = 'pending', "lastSyncMessage" = NULL, "updatedAt" = NOW() WHERE id = @id`,
+		pgx.NamedArgs{"id": id})
+	if err != nil {
+		return dbErr("MarkSyncPending", err)
+	}
+	return nil
+}

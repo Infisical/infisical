@@ -109,6 +109,16 @@ func Options(fips bool) []Option {
 	return out
 }
 
+// OptionFor returns the capabilities of destination d.
+func OptionFor(d Destination) (Option, bool) {
+	for _, o := range options {
+		if o.Destination == d {
+			return o, true
+		}
+	}
+	return Option{}, false
+}
+
 // Valid reports whether d is a known destination.
 func (d Destination) Valid() bool {
 	for _, o := range options {

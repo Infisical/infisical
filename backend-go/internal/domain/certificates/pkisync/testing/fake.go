@@ -155,3 +155,16 @@ func (f *FakeStore) Snapshot() (restore func()) {
 		f.syncs, f.links, f.certificates = syncs, links, certificates
 	}
 }
+
+func (f *FakeStore) MarkSyncPending(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.syncs[id]
+	if !ok {
+		return nil
+	}
+	pending := "pending"
+	s.LastSync.Status, s.LastSync.Message = &pending, nil
+	f.syncs[id] = s
+	return nil
+}

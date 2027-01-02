@@ -53,6 +53,19 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder) {
 	runCertificateContract(t, s, seed)
 	base := time.Now().UTC().Truncate(time.Millisecond)
 
+	t.Run("MarkSyncPending sets the status and clears the message", func(t *testing.T) {
+		project := seed.NewProject(t)
+		in := NewSync(project, "pending-me", models.DestAzureKeyVault, base)
+		failed, message := "failed", "boom"
+		in.LastSync.Status, in.LastSync.Message = &failed, &message
+		in = seed.AddSync(t, in)
+		require.NoError(t, s.MarkSyncPending(t.Context(), in.ID))
+		got, err := s.FindByID(t.Context(), in.ID)
+		require.NoError(t, err)
+		require.Equal(t, "pending", *got.LastSync.Status)
+		require.Nil(t, got.LastSync.Message)
+	})
+
 	t.Run("FindByID returns nil for an unknown sync", func(t *testing.T) {
 		got, err := s.FindByID(t.Context(), uuid.New())
 		require.NoError(t, err)

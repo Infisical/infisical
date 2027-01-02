@@ -257,13 +257,7 @@ func (h *Handler) registerDestination(r *route.Router, o models.Option, withIDs 
 		h.unavailable(r, http.MethodPost, "/test-health-check", withIDs.id("test"+name+"PkiSyncHealthCheck"), route.WriteLimit, noOAuthMode, "Testing a "+o.Name+" health check")
 		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/run-health-check", withIDs.id("run"+name+"PkiSyncHealthCheck"), route.WriteLimit, noOAuthMode, "Running a "+o.Name+" health check")
 	}
-	h.unavailable(r, http.MethodPost, "/{pkiSyncId}/sync", withIDs.id("sync"+name+"PkiSync"), route.WriteLimit, allModes, "Syncing certificates to "+o.Name)
-	if o.CanImportCertificates {
-		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/import", withIDs.id("import"+name+"PkiSyncCertificates"), route.WriteLimit, allModes, "Importing certificates from "+o.Name)
-	}
-	if o.CanRemoveCertificates {
-		h.unavailable(r, http.MethodPost, "/{pkiSyncId}/remove-certificates", withIDs.id("remove"+name+"PkiSyncCertificates"), route.WriteLimit, allModes, "Removing certificates from "+o.Name)
-	}
+	h.registerTriggers(r, o, withIDs)
 	h.registerDestinationLookups(r, dest, withIDs)
 }
 
