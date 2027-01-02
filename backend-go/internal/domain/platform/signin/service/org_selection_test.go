@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	mfamodels "github.com/infisical/api/internal/domain/platform/mfa/models"
 	"log/slog"
 	"testing"
 	"time"
@@ -134,7 +135,7 @@ func newSelectionHarness(t *testing.T) *selectionHarness {
 			effective: map[string]service.OrgMembership{rootOrgID: active, subOrgID: active},
 			direct:    map[string]service.OrgMembership{rootOrgID: active},
 			settings: service.RootOrgSettings{
-				Sso: models.SsoPolicy{RootOrgID: rootOrgID}, Mfa: models.MfaPolicy{OrgID: rootOrgID},
+				Sso: models.SsoPolicy{RootOrgID: rootOrgID}, Mfa: mfamodels.Policy{OrgID: rootOrgID},
 			},
 		},
 	}
@@ -208,7 +209,7 @@ func TestSelectOrganization(t *testing.T) {
 		require.JSONEq(t, `[{"ip":"10.0.0.1","userAgent":"browser"}]`, string(h.user(t).Record().Devices))
 		require.Len(t, h.notices.newDevices, 1)
 		require.Equal(t, []service.SelectionAuditKind{service.AuditOrganizationSelected}, h.audits.kinds())
-		require.Equal(t, models.MfaNotRequired, h.audits.recorded[0].MfaSatisfiedBy)
+		require.Equal(t, mfamodels.NotRequired, h.audits.recorded[0].MfaSatisfiedBy)
 		require.Empty(t, h.orgs.accepted)
 		require.Empty(t, h.orgs.googleLogin)
 
@@ -270,7 +271,7 @@ func TestSelectOrganization(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, h.sessions.issued[0].IsMfaVerified)
 		require.Equal(t, "email", h.sessions.issued[0].MfaMethod)
-		require.Equal(t, models.MfaSatisfiedByInfisical, h.audits.recorded[0].MfaSatisfiedBy)
+		require.Equal(t, mfamodels.SatisfiedByInfisical, h.audits.recorded[0].MfaSatisfiedBy)
 	})
 
 	refusals := []struct {

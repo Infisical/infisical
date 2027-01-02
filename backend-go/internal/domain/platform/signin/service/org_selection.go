@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	mfamodels "github.com/infisical/api/internal/domain/platform/mfa/models"
 	"time"
 
 	"github.com/infisical/api/internal/domain/platform/signin/models"
@@ -29,7 +30,7 @@ type OrgMembership struct {
 // RootOrgSettings are the sign-in settings of a root organization.
 type RootOrgSettings struct {
 	Sso models.SsoPolicy
-	Mfa models.MfaPolicy
+	Mfa mfamodels.Policy
 }
 
 // SelectionSession is what the signed-in session's token carries.
@@ -87,7 +88,7 @@ type SelectionAudit struct {
 	AuthMethod       usermodels.AuthMethod
 	IssuingRootOrgID string
 	Org              *SelectedOrg
-	MfaSatisfiedBy   models.MfaSatisfiedBy
+	MfaSatisfiedBy   mfamodels.SatisfiedBy
 	IP               string
 	UserAgent        string
 }
@@ -220,10 +221,10 @@ func (s *Service) SelectOrganization(ctx context.Context, in SelectOrganizationI
 		}
 	}
 
-	mfaUser := models.MfaUser{IsMfaEnabled: user.IsMfaEnabled(), SelectedMfaMethod: user.SelectedMfaMethod()}
+	mfaUser := mfamodels.PolicyUser{IsMfaEnabled: user.IsMfaEnabled(), SelectedMfaMethod: user.SelectedMfaMethod()}
 	// The MFA policy belongs to the root organization, so moving between a root organization and
 	// its sub-organizations is not a change of organization.
-	mfaSession := models.MfaSession{
+	mfaSession := mfamodels.SessionProof{
 		AuthMethod: in.AuthMethod, IdpMfaOrgID: in.IdpMfaOrgID, IsMfaVerified: in.IsMfaVerified, MfaMethod: in.MfaMethod,
 		HasOrgChanged: in.ActorRootOrgID != "" && in.ActorRootOrgID != rootOrgID,
 	}
