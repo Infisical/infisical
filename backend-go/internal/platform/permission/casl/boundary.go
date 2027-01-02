@@ -8,9 +8,9 @@ import (
 
 // MissingPermission is one thing a rule set grants that the parent rule set does not.
 type MissingPermission struct {
-	Action     string
-	Subject    string
-	Conditions map[string]any
+	Action     string         `json:"action"`
+	Subject    string         `json:"subject"`
+	Conditions map[string]any `json:"conditions,omitempty"`
 }
 
 // Listing folders is granted implicitly with other secret permissions, so it never counts as an escalation.

@@ -203,7 +203,7 @@ func TestInterpolateStored_KeepsRulesThatReadAuthClaims(t *testing.T) {
 func TestNarrowRules(t *testing.T) {
 	conditions := object{"environment": "prod"}
 	narrowedTo := func(action []string, subject string, conditions map[string]any) Rule {
-		return Rule{Action: action, Subject: StringList{subject}, Conditions: conditions}
+		return Rule{Action: action, ActionIsList: true, Subject: StringList{subject}, Conditions: conditions}
 	}
 	denied := deny("edit", "members")
 

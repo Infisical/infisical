@@ -16,6 +16,9 @@ func TestUnpackRules_ReadsStoredRolePermissions(t *testing.T) {
 		{Action: StringList{"delete"}, Subject: StringList{"secrets"}, Inverted: true},
 		{Action: StringList{"read"}, Subject: StringList{"member"}},
 	}
+	for i := range want {
+		want[i].ActionIsList, want[i].SubjectIsList = true, true
+	}
 	if !reflect.DeepEqual(rules, want) {
 		t.Fatalf("got %+v", rules)
 	}

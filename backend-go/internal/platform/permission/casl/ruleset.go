@@ -177,8 +177,8 @@ func NarrowRules(rules []Rule, allowlist []SubjectActions) []Rule {
 					continue
 				}
 				scoped := rule
-				scoped.Subject = StringList{subject}
-				scoped.Action = actions
+				scoped.Subject, scoped.SubjectIsList = StringList{subject}, false
+				scoped.Action, scoped.ActionIsList = actions, true
 				narrowed = append(narrowed, scoped)
 			}
 		}

@@ -25,7 +25,8 @@ func UnpackRules(packed []byte) ([]Rule, error) {
 		if len(row) == 0 {
 			return nil, fmt.Errorf("unpack permission rules: rule %d is empty", i)
 		}
-		var rule Rule
+		// CASL unpacks actions and subjects as lists, even a single one.
+		rule := Rule{ActionIsList: true, SubjectIsList: true}
 		var actions string
 		if err := json.Unmarshal(row[0], &actions); err != nil {
 			return nil, fmt.Errorf("unpack permission rules: rule %d action: %w", i, err)
