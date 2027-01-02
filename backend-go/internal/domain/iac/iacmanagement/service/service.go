@@ -70,13 +70,14 @@ type Permission interface {
 
 type Deps struct {
 	// Stores reads outside a transaction.
-	Stores     store.Stores
-	Tx         pgtx.Runner[store.Stores]
-	Permission Permission
-	Gateways   Gateways
-	Reporter   RunReporter
-	Ciphers    Ciphers
-	Now        func() time.Time
+	Stores       store.Stores
+	Tx           pgtx.Runner[store.Stores]
+	Permission   Permission
+	Gateways     Gateways
+	Reporter     RunReporter
+	Ciphers      Ciphers
+	Repositories RepositoryAccess
+	Now          func() time.Time
 }
 
 type Service struct {

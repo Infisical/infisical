@@ -68,6 +68,13 @@ func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) {
 	r.reported = append(r.reported, run.ID())
 }
 
+// readableRepositories stands in for GitHub: every branch of every repository can be read.
+type readableRepositories struct{}
+
+func (readableRepositories) AssertBranchReadable(context.Context, *auth.Identity, string, models.VcsSettings) error {
+	return nil
+}
+
 // reversingCiphers stands in for the project data key: its cipher text is the plain text reversed.
 type reversingCiphers struct{}
 
@@ -102,12 +109,13 @@ func newEnv(t *testing.T) *env {
 		user: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		svc: func(g grants) *service.Service {
 			return service.New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
-				Stores:     fake.Stores(),
-				Tx:         pgtx.NewInMemoryRunner(fake.Stores(), fake.Snapshot),
-				Permission: fakePermission{grants: g},
-				Reporter:   &nopReporter{},
-				Ciphers:    reversingCiphers{},
-				Now:        func() time.Time { return now },
+				Stores:       fake.Stores(),
+				Tx:           pgtx.NewInMemoryRunner(fake.Stores(), fake.Snapshot),
+				Permission:   fakePermission{grants: g},
+				Reporter:     &nopReporter{},
+				Ciphers:      reversingCiphers{},
+				Repositories: readableRepositories{},
+				Now:          func() time.Time { return now },
 			})
 		},
 	}

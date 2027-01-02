@@ -27,12 +27,13 @@ func init() {
 		Name: ProvidedIacManagement,
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := iacservice.New(ctx, w.Logger, &iacservice.Deps{
-				Stores:     iacstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Tx:         pgtx.NewRunner(w.Infra.DB, iacstore.NewPostgres),
-				Permission: iacPermission{w},
-				Gateways:   iacGateways{w: w, org: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission}},
-				Reporter:   iacRunReporter{w},
-				Ciphers:    iacCiphers{w},
+				Stores:       iacstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Tx:           pgtx.NewRunner(w.Infra.DB, iacstore.NewPostgres),
+				Permission:   iacPermission{w},
+				Gateways:     iacGateways{w: w, org: identityAuthTemplatePermissions{permission: w.Services.Platform.Permission}},
+				Reporter:     iacRunReporter{w},
+				Ciphers:      iacCiphers{w},
+				Repositories: iacRepositoryAccess{},
 			})
 			Provide(w, ProvidedIacManagement, svc)
 			handler = iachandler.New(svc, w.Services.Platform.AuditLog)
@@ -44,6 +45,13 @@ func init() {
 			w.Router.Route("/api/v1/iac/webhooks", iachandler.RegisterWebhooks)
 		},
 	})
+}
+
+// TODO(port): app-connections: needs the GitHub IaC app connection client (installation token for a repository).
+type iacRepositoryAccess struct{}
+
+func (iacRepositoryAccess) AssertBranchReadable(context.Context, *auth.Identity, string, iacmodels.VcsSettings) error {
+	return errutil.NotImplemented("Connecting a repository is not available on this server yet")
 }
 
 type iacCiphers struct{ w *Wiring }
