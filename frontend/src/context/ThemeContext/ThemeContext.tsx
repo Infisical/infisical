@@ -75,8 +75,13 @@ export const ThemeProvider = ({
 
   React.useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_STORAGE_KEY || !isTheme(event.newValue)) return;
-      setThemeState(event.newValue);
+      try {
+        if (event.storageArea !== window.localStorage) return;
+      } catch {
+        return;
+      }
+      if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
+      setThemeState(isTheme(event.newValue) ? event.newValue : DEFAULT_THEME);
     };
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: light)");
