@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/infisical/api/internal/platform/bootstrap"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/requestid"
@@ -18,6 +19,14 @@ func init() {
 		Name: "platform/webui",
 		Build: func(_ context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
+			// TODO(port): config-env. INFISICAL_RUN_MODES is not in config.Config yet.
+			runModes, err := bootstrap.ParseRunModes(os.Getenv("INFISICAL_RUN_MODES"))
+			if err != nil {
+				return err
+			}
+			if !runModes.API() {
+				return nil
+			}
 			return webui.Mount(w.Router.Mux(), &webui.Options{
 				Logger: w.Logger,
 				RuntimeEnv: webui.RuntimeEnv{

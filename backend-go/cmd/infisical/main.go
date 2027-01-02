@@ -68,7 +68,14 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	dbReport := bootstrap.CheckDBConnection(ctx, db)
 	dbReport.PrintReport(logger)
 
-	if err := runMigrations(ctx, cfg, logger, db); err != nil {
+	// TODO(port): config-env. INFISICAL_RUN_MODES is not in config.Config yet.
+	runModes, err := bootstrap.ParseRunModes(os.Getenv("INFISICAL_RUN_MODES"))
+	if err != nil {
+		logger.ErrorContext(ctx, "invalid environment", slog.Any("error", err))
+		return err
+	}
+
+	if err := runMigrations(ctx, cfg, logger, db, runModes); err != nil {
 		logger.ErrorContext(ctx, "Boot up migration failed", slog.Any("error", err))
 		return err
 	}
@@ -211,7 +218,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 
 // runMigrations brings the schema up to date before anything reads it, as
 // runMigrations does in backend/src/main.ts.
-func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger, db pg.DB) error {
+func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger, db pg.DB, runModes bootstrap.RunModes) error {
 	opts := &migrate.Options{
 		Logger:                     logger,
 		Application:                db.Primary(),
@@ -219,7 +226,9 @@ func runMigrations(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		KnexMigrations:             schema.KnexMigrations(),
 		Production:                 cfg.NodeEnv == config.NodeEnvProduction,
 		PlatformVersion:            cfg.InfisicalPlatformVersion,
-		GenerateSanitizedSchema:    os.Getenv("GENERATE_SANITIZED_SCHEMA") == "true",
+		WorkerOnly:                 !runModes.API(),
+		GenerateSanitizedSchema:    cfg.GenerateSanitizedSchema,
+		SanitizedSchemaRole:        cfg.SanitizedSchemaRole,
 		FailOnSanitizedSchemaError: os.Getenv("FAIL_ON_SANITIZED_SCHEMA_ERROR") == "true",
 	}
 	if cfg.AuditLogsDBConnectionURI != "" {
