@@ -38,22 +38,63 @@ type pgDatabase struct {
 	replicas []*pgxpool.Pool
 }
 
-// NewPostgresDB creates a connection pool for the primary database and optional read replicas.
-// primaryRootCert is used as fallback for replicas that don't specify their own cert.
+// Application names the pools report to Postgres (pg_stat_activity.application_name), the same ones
+// the TypeScript backend uses so dashboards and connection limits keyed on them keep working.
+const (
+	ApplicationPrimary  = "infisical-core"
+	ApplicationReplica  = "infisical-core-replica"
+	ApplicationAuditLog = "infisical-core-audit"
+)
+
+// PoolSize bounds one connection pool.
+type PoolSize struct {
+	Min int32
+	Max int32
+}
+
+// DefaultPoolSize is used for a pool whose size was not configured.
+var DefaultPoolSize = PoolSize{Min: 0, Max: 10}
+
+func (s PoolSize) orDefault() PoolSize {
+	if s.Max <= 0 {
+		return DefaultPoolSize
+	}
+	return s
+}
+
+// Options configures the primary pool and its read replicas.
+type Options struct {
+	PrimaryURI string
+	// PrimaryRootCert is a base64 PEM CA. Replicas without their own certificate fall back to it.
+	PrimaryRootCert string
+	ReadReplicas    []config.DBReadReplica
+	// Pool is DB_POOL_MIN/DB_POOL_MAX and ReplicaPool is DB_REPLICA_POOL_MIN/DB_REPLICA_POOL_MAX;
+	// a zero value means DefaultPoolSize.
+	Pool        PoolSize
+	ReplicaPool PoolSize
+}
+
+// NewPostgresDB creates a connection pool for the primary database and optional read replicas
+// with the default pool sizes.
 func NewPostgresDB(ctx context.Context, primaryURI, primaryRootCert string, readReplicas []config.DBReadReplica) (DB, error) {
-	primaryPool, err := openPool(ctx, primaryURI, primaryRootCert)
+	return Open(ctx, Options{PrimaryURI: primaryURI, PrimaryRootCert: primaryRootCert, ReadReplicas: readReplicas})
+}
+
+// Open creates a connection pool for the primary database and one per read replica.
+func Open(ctx context.Context, opts Options) (DB, error) {
+	primaryPool, err := openPool(ctx, opts.PrimaryURI, opts.PrimaryRootCert, ApplicationPrimary, opts.Pool.orDefault())
 	if err != nil {
 		return nil, fmt.Errorf("primary db: %w", err)
 	}
 
-	replicaPools := make([]*pgxpool.Pool, 0, len(readReplicas))
-	for i, r := range readReplicas {
+	replicaPools := make([]*pgxpool.Pool, 0, len(opts.ReadReplicas))
+	for i, r := range opts.ReadReplicas {
 		rootCert := r.DBRootCert
 		if rootCert == "" {
-			rootCert = primaryRootCert
+			rootCert = opts.PrimaryRootCert
 		}
 
-		pool, err := openPool(ctx, r.DBConnectionURI, rootCert)
+		pool, err := openPool(ctx, r.DBConnectionURI, rootCert, ApplicationReplica, opts.ReplicaPool.orDefault())
 		if err != nil {
 			primaryPool.Close()
 			for _, p := range replicaPools {
@@ -68,6 +109,16 @@ func NewPostgresDB(ctx context.Context, primaryURI, primaryRootCert string, read
 		primary:  primaryPool,
 		replicas: replicaPools,
 	}, nil
+}
+
+// OpenAuditLog creates the pool for a dedicated audit log database (AUDIT_LOGS_DB_CONNECTION_URI).
+// It has no replicas: Replica returns the same pool, so it can stand in wherever a DB is taken.
+func OpenAuditLog(ctx context.Context, uri, rootCert string, size PoolSize) (DB, error) {
+	pool, err := openPool(ctx, uri, rootCert, ApplicationAuditLog, size.orDefault())
+	if err != nil {
+		return nil, fmt.Errorf("audit log db: %w", err)
+	}
+	return &pgDatabase{primary: pool, replicas: nil}, nil
 }
 
 // Primary returns the primary database pool for writes.
@@ -103,22 +154,10 @@ func (db *pgDatabase) Close() {
 //   - Otherwise when a cert is provided but sslmode is something else (e.g. require), the CA is trusted
 //     but server identity is not strictly verified (InsecureSkipVerify = true).
 //   - The sslmode param is stripped from the URI before passing to pgx (pgx handles TLS via its own config).
-func openPool(ctx context.Context, connURI, dbRootCert string) (*pgxpool.Pool, error) {
-	modifiedURI, tlsCfg, err := parseSslConfig(connURI, dbRootCert)
+func openPool(ctx context.Context, connURI, dbRootCert, applicationName string, size PoolSize) (*pgxpool.Pool, error) {
+	poolCfg, err := poolConfig(connURI, dbRootCert, applicationName, size)
 	if err != nil {
 		return nil, err
-	}
-
-	poolCfg, err := pgxpool.ParseConfig(modifiedURI)
-	if err != nil {
-		return nil, fmt.Errorf("parsing connection URI: %w", err)
-	}
-
-	poolCfg.MinConns = 0
-	poolCfg.MaxConns = 10
-
-	if tlsCfg != nil {
-		poolCfg.ConnConfig.TLSConfig = tlsCfg
 	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
@@ -132,6 +171,27 @@ func openPool(ctx context.Context, connURI, dbRootCert string) (*pgxpool.Pool, e
 	}
 
 	return pool, nil
+}
+
+func poolConfig(connURI, dbRootCert, applicationName string, size PoolSize) (*pgxpool.Config, error) {
+	modifiedURI, tlsCfg, err := parseSslConfig(connURI, dbRootCert)
+	if err != nil {
+		return nil, err
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(modifiedURI)
+	if err != nil {
+		return nil, fmt.Errorf("parsing connection URI: %w", err)
+	}
+
+	poolCfg.MinConns = size.Min
+	poolCfg.MaxConns = size.Max
+	poolCfg.ConnConfig.RuntimeParams["application_name"] = applicationName
+
+	if tlsCfg != nil {
+		poolCfg.ConnConfig.TLSConfig = tlsCfg
+	}
+	return poolCfg, nil
 }
 
 // parseSslConfig mirrors the Node.js parseSslConfig function and additionally

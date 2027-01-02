@@ -186,3 +186,25 @@ func TestParseSslConfig_NoVerifyParsesWithPgx(t *testing.T) {
 		t.Fatalf("fixed URI should parse with pgx, got: %v", err)
 	}
 }
+
+func TestPoolConfig_AppliesApplicationNameAndSize(t *testing.T) {
+	cfg, err := poolConfig("postgres://u:p@localhost:5432/db", "", ApplicationReplica, PoolSize{Min: 2, Max: 7})
+	if err != nil {
+		t.Fatalf("poolConfig: %v", err)
+	}
+	if got := cfg.ConnConfig.RuntimeParams["application_name"]; got != "infisical-core-replica" {
+		t.Errorf("application_name = %q", got)
+	}
+	if cfg.MinConns != 2 || cfg.MaxConns != 7 {
+		t.Errorf("pool size = %d..%d, want 2..7", cfg.MinConns, cfg.MaxConns)
+	}
+}
+
+func TestPoolSize_ZeroValueFallsBackToDefault(t *testing.T) {
+	if got := (PoolSize{}).orDefault(); got != (PoolSize{Min: 0, Max: 10}) {
+		t.Errorf("orDefault() = %+v", got)
+	}
+	if got := (PoolSize{Min: 1, Max: 3}).orDefault(); got != (PoolSize{Min: 1, Max: 3}) {
+		t.Errorf("orDefault() = %+v", got)
+	}
+}
