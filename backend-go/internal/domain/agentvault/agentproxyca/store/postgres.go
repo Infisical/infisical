@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/infisical/api/internal/domain/agentvault/agentproxyca/models"
+	"github.com/infisical/api/internal/platform/crypto/hashing"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -64,7 +65,7 @@ func (s *postgres) Create(ctx context.Context, c *models.Config) (*models.Config
 }
 
 func (s *postgres) LockOrgInit(ctx context.Context, orgID uuid.UUID) error {
-	if err := s.conn.Lock(ctx, "org-agent-proxy-config-init:"+orgID.String()); err != nil {
+	if err := s.conn.LockID(ctx, hashing.PgAdvisoryLockHashText("org-agent-proxy-config-init:"+orgID.String())); err != nil {
 		return errutil.DatabaseErr("Failed to lock agent proxy config").WithErrf("agentproxyca.LockOrgInit: %w", err)
 	}
 	return nil
