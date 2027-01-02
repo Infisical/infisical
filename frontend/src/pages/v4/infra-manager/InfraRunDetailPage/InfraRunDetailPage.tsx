@@ -191,6 +191,7 @@ export const InfraRunDetailPage = () => {
   // A section the reader opened or closed stays that way; the rest follow the run.
   const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const [confirming, setConfirming] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const { planAgain: isPlanAgainRequested } = useSearch({ from: route });
   const navigate = useNavigate({ from: route });
   const dismissPlanAgain = () => navigate({ search: {}, replace: true });
@@ -236,6 +237,8 @@ export const InfraRunDetailPage = () => {
   };
 
   const retry = async () => {
+    if (isRetrying) return;
+    setIsRetrying(true);
     let retryId = "";
     const isStarted = await attempt(
       actions.retryRun(stack, run.id).then((started) => {
@@ -244,6 +247,7 @@ export const InfraRunDetailPage = () => {
       "Run started",
       "Couldn't retry the run"
     );
+    setIsRetrying(false);
     if (isStarted) go(stackHref(orgId, projectId, stackId, `/runs/${retryId}`));
   };
 
@@ -461,7 +465,7 @@ export const InfraRunDetailPage = () => {
         open={Boolean(isPlanAgainRequested) && isInfraRunRetryable(run)}
         onOpenChange={(isOpen) => !isOpen && dismissPlanAgain()}
       >
-        <AlertDialogContent>
+        <AlertDialogContent pending={isRetrying}>
           <AlertDialogHeader>
             <AlertDialogTitle>Plan this commit again?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -471,7 +475,9 @@ export const InfraRunDetailPage = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={retry}>Plan again</AlertDialogAction>
+            <AlertDialogAction loading={isRetrying} onClick={retry}>
+              Plan again
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
