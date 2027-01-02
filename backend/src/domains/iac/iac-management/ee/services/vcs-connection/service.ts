@@ -32,7 +32,12 @@ type TVcsSettings = {
 // A pull request a stack would have planned had it changed a path the stack watches.
 // It carries the connection the delivery was verified against: a replica may not hold it yet, or may still hold the
 // repository the project tracked before, and nothing reports a skipped plan a second time.
-export type TIacSkippedPlan = { connection: IacVcsConnection; stackId: string; commitSha: string };
+export type TIacSkippedPlan = {
+  connection: IacVcsConnection;
+  stackId: string;
+  commitSha: string;
+  pullRequestNumber: number;
+};
 
 export type TIacWebhookRuns = { started: IacRun[]; superseded: IacRun[]; skipped: TIacSkippedPlan[] };
 
@@ -238,7 +243,11 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     // merge any more. The event for the head plans it, so an older one is dropped.
     if ((await getPullRequestHead(connection, event.number)) !== event.headSha) return null;
     if (!isWatched)
-      return { run: null, superseded: [], skipped: { connection, stackId: stack.id, commitSha: event.headSha } };
+      return {
+        run: null,
+        superseded: [],
+        skipped: { connection, stackId: stack.id, commitSha: event.headSha, pullRequestNumber: event.number }
+      };
     return this.queueOnce({
       ...target,
       kind: IacRunKind.Speculative,

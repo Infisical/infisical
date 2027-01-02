@@ -172,7 +172,13 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
 
     // Writes the pull request's comment that carries `marker`, so the pull request holds one such comment however
     // often it is reported. Only a comment this app wrote counts: anyone can type the marker into their own.
-    upsertPullRequestComment: async (repository: string, pullRequestNumber: number, marker: string, body: string) => {
+    upsertPullRequestComment: async (
+      repository: string,
+      pullRequestNumber: number,
+      marker: string,
+      body: string,
+      { isCreatedWhenMissing = true }: { isCreatedWhenMissing?: boolean } = {}
+    ) => {
       const findOwnComment = async (appId: string | undefined) => {
         for (let page = 1; page <= MAX_COMMENT_PAGES; page += 1) {
           // eslint-disable-next-line no-await-in-loop -- a page is asked for only when the one before it was full
@@ -194,6 +200,7 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
       const { INF_APP_CONNECTION_GITHUB_IAC_APP_ID: appId } = await instanceConfigService.getOverridableEnv();
       const existing = await findOwnComment(appId);
       if (existing?.body === body) return;
+      if (!existing && !isCreatedWhenMissing) return;
       await request(repository, "comment on the pull request", {
         method: existing ? "PATCH" : "POST",
         path: existing

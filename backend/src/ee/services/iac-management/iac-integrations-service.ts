@@ -193,11 +193,11 @@ export const iacIntegrationsServiceFactory = ({
   const reportCommit = async ({
     connection,
     commitSha,
-    hasSkippedStacks
+    skippedPullRequestNumber
   }: {
     connection: IacVcsConnection;
     commitSha: string;
-    hasSkippedStacks?: boolean;
+    skippedPullRequestNumber?: number;
   }) => {
     const { projectId } = connection;
     const { client, orgId } = await loadGitHubClient(connection);
@@ -205,20 +205,32 @@ export const iacIntegrationsServiceFactory = ({
     const projectUrl = siteUrl ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}` : undefined;
 
     await withReportLock(projectId, commitSha, async () => {
-      const runs = (await iacRunService.listRunsForReport({ projectId, commitSha })).filter((run) => {
+      const tracked = (await iacRunService.listRunsForReport({ projectId, commitSha })).filter((run) => {
         const { repository } = run.toJSON();
         return repository !== null && connection.tracks(repository);
       });
+      // The status of a pull request's head decides whether it can merge, so its plans alone set it: a push to the
+      // same commit may wait for a confirmation that has nothing to do with the pull request.
+      const pullRequestRuns = tracked.filter((run) => run.toJSON().trigger === IacRunTrigger.PullRequest);
+      const runs = pullRequestRuns.length > 0 ? pullRequestRuns : tracked;
       if (runs.length === 0) {
         // A pull request no stack watches plans nothing. It still reports success, so a branch protection rule that
         // requires the status does not wait forever.
-        if (!hasSkippedStacks) return;
+        if (skippedPullRequestNumber === undefined) return;
         await client.setCommitStatus(connection.repository, commitSha, {
           state: "success",
           description: "Skipped: no watched path changed",
           targetUrl: projectUrl && `${projectUrl}/stacks`,
           context: commitStatusContext(projectId)
         });
+        if (!connection.postsPlanComments) return;
+        await client.upsertPullRequestComment(
+          connection.repository,
+          skippedPullRequestNumber,
+          planCommentMarker(projectId),
+          renderPlanComment({ projectId, commitSha, runs: [] }),
+          { isCreatedWhenMissing: false }
+        );
         return;
       }
 
@@ -290,9 +302,9 @@ export const iacIntegrationsServiceFactory = ({
   ) => {
     const byCommit = Map.groupBy(skipped, ({ connection, commitSha }) => `${connection.projectId}:${commitSha}`);
     await Promise.all(
-      [...byCommit.values()].map(async ([{ connection, commitSha }]) => {
+      [...byCommit.values()].map(async ([{ connection, commitSha, pullRequestNumber }]) => {
         try {
-          await reportCommit({ connection, commitSha, hasSkippedStacks: true });
+          await reportCommit({ connection, commitSha, skippedPullRequestNumber: pullRequestNumber });
         } catch (error) {
           logger.warn(
             error,
