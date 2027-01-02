@@ -23,7 +23,7 @@ type unportedRoute struct {
 var (
 	jwtOnly        = []auth.AuthMode{auth.AuthModeJWT}
 	jwtOAuth       = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeOAuth}
-		jwtTokenAccess = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken}
+	jwtTokenAccess = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken}
 )
 
 func secretScanningProviderRoutes(typeID string) []unportedRoute {
