@@ -23,13 +23,15 @@ type RequestMetric struct {
 	Elapsed   time.Duration
 	IP        string
 	UserAgent string
+	// Labels is what authentication and the handler recorded about the caller.
+	Labels reqctx.LabelValues
 }
 
 // RequestRecorder turns finished requests into metrics. The TS instruments are
 // infisical.core.http.request.count (bounded labels: CoreMethod, Route or
 // "unknown", Status) and, behind the high-cardinality gate, API_latency,
 // infisical.http.server.request.count and infisical.http.server.request.duration,
-// whose actor, organization and project attributes the recorder reads from ctx.
+// which also carry the actor, organization and project in Labels.
 type RequestRecorder interface {
 	RecordRequest(ctx context.Context, metric RequestMetric)
 }
@@ -79,6 +81,8 @@ func APIMetrics(recorder RequestRecorder, isStaticAsset func(*http.Request) bool
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			sw := &statusWriter{passthrough: passthrough{w}}
+			ctx, labels := reqctx.WithLabels(r.Context())
+			r = r.WithContext(ctx)
 			next.ServeHTTP(sw, r)
 
 			if isStaticAsset != nil && isStaticAsset(r) {
@@ -95,7 +99,7 @@ func APIMetrics(recorder RequestRecorder, isStaticAsset func(*http.Request) bool
 			client := reqctx.ClientFrom(r.Context())
 			recorder.RecordRequest(r.Context(), RequestMetric{
 				Method: r.Method, CoreMethod: NormalizeMethod(r.Method), Route: route, Status: status,
-				Elapsed: time.Since(start), IP: client.IP, UserAgent: client.UserAgent,
+				Elapsed: time.Since(start), IP: client.IP, UserAgent: client.UserAgent, Labels: labels.Snapshot(),
 			})
 		})
 	}

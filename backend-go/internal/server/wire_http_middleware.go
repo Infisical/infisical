@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
 
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx/secretread"
@@ -122,8 +123,14 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 	}
 
 	limiter := newRateLimiter(logger, infra)
-	// TODO(port): telemetry. Metrics are discarded until the telemetry unit provides a secretread.Metrics.
-	metrics := secretread.NoMetrics{}
+	// TODO(port): license-telemetry. The global MeterProvider exports nothing
+	// until the telemetry unit installs the SDK one.
+	var metrics secretread.Metrics = secretread.NoMetrics{}
+	if infra.Config.OTELTelemetryCollectionEnabled {
+		if metrics, err = secretread.NewOTelMetrics(otel.GetMeterProvider()); err != nil {
+			return nil, fmt.Errorf("create secret read instruments: %w", err)
+		}
+	}
 	concurrency, err := secretread.NewConcurrency(logger, metrics, &secretread.ConcurrencyConfig{
 		Mode:                concurrencyMode,
 		MemoryLimit:         secretread.DetectMemoryLimit(),
@@ -142,6 +149,11 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 		SecretsPerCredit: int(settings["SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT"]),
 		MultiTenant:      limiter.Enabled(),
 	})
+	if infra.Config.OTELTelemetryCollectionEnabled {
+		if err := secretread.RegisterGauges(otel.GetMeterProvider(), concurrency); err != nil {
+			return nil, fmt.Errorf("register secret read gauges: %w", err)
+		}
+	}
 	return &SecretReadLimits{Concurrency: concurrency, OrgBudget: budget, limiter: limiter}, nil
 }
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"context"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel"
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/infisical/api/internal/platform/config"
@@ -52,6 +54,17 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 	router := chi.NewRouter()
 	router.NotFound(middlewares.NotFound)
 	router.MethodNotAllowed(middlewares.NotFound)
+	if cfg.OTELTelemetryCollectionEnabled {
+		// TODO(port): license-telemetry. The instruments record on the global
+		// MeterProvider, which exports nothing until the telemetry unit installs the SDK one.
+		// TODO(port): config. OTEL_DROP_HIGH_CARDINALITY_METERS is not in config.Config yet.
+		dropHighCardinality := os.Getenv("OTEL_DROP_HIGH_CARDINALITY_METERS") == "true"
+		recorder, err := middlewares.NewOTelRequestRecorder(otel.GetMeterProvider(), dropHighCardinality)
+		if err != nil {
+			return nil, fmt.Errorf("create API metrics instruments: %w", err)
+		}
+		router.Use(middlewares.APIMetrics(recorder, nil))
+	}
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
