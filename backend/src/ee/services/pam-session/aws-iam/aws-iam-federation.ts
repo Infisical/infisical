@@ -67,7 +67,8 @@ const assumeRole = async ({
     // STS reports a missing sts:SetSourceIdentity or sts:TagSession as a refusal of sts:AssumeRole
     if (attribution && (err as { name?: string })?.name === "AccessDenied") {
       throw new BadRequestError({
-        message: `${(err as Error).message}. This account identifies the person in AWS, so the role's trust policy must also allow the sts:SetSourceIdentity and sts:TagSession actions.`
+        message: `${(err as Error).message}. This account identifies the person in AWS, so the role's trust policy must also allow the sts:SetSourceIdentity and sts:TagSession actions.`,
+        error: err
       });
     }
     throw err;
