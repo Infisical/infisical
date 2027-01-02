@@ -81,7 +81,7 @@ func toRelayV2Res(relay *models.Relay, authMethod service.AuthMethod) *relayV2Re
 	return &relayV2Res{
 		ID: rec.ID, IdentityID: rec.IdentityID, Name: rec.Name, Host: rec.Host,
 		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt, Heartbeat: rec.Heartbeat,
-		CanRevoke: authMethod.CanRevoke, AuthMethod: authMethod.View,
+		CanRevoke: authMethod.CanRevoke, AuthMethod: authMethodWire(authMethod.View),
 	}
 }
 

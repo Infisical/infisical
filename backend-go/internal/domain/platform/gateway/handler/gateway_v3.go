@@ -73,7 +73,7 @@ func toGatewayV3Res(gateway *models.Gateway, authMethod service.AuthMethod) gate
 		Heartbeat: rec.Heartbeat, HeartbeatTTL: rec.HeartbeatTTL,
 		DirectAddress: rec.DirectAddress, DirectHeartbeat: rec.DirectHeartbeat,
 		CLIVersion: rec.CLIVersion, CLIVersionReportedAt: rec.CLIVersionReportedAt,
-		CanRevoke: authMethod.CanRevoke, AuthMethod: authMethod.View,
+		CanRevoke: authMethod.CanRevoke, AuthMethod: authMethodWire(authMethod.View),
 	}
 }
 

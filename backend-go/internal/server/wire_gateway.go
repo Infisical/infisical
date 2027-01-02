@@ -131,7 +131,7 @@ func (p gatewayPermission) Assert(ctx context.Context, actor *auth.Identity, act
 			actor.OrgID, actor.Actor)
 	}
 	if !gatewayGrantsAllow(grants, action, subject) {
-		return errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied")
+		return errutil.Forbidden("You are not allowed to %s on %s", action, subject).WithName("PermissionDenied").WithDetails([]any{})
 	}
 	return nil
 }

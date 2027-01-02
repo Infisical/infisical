@@ -4,6 +4,8 @@ package handler
 
 import (
 	"context"
+	resourceauthhandler "github.com/infisical/api/internal/domain/platform/resourceauth/handler"
+	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -32,4 +34,15 @@ func slugName(name string) (string, error) {
 		return "", errutil.Invalid("name field can only contain lowercase letters, numbers, and hyphens", "name")
 	}
 	return name, nil
+}
+
+// authMethodWire renders the auth method of a gateway or relay; nothing configured is null.
+func authMethodWire(view any) any {
+	if v, ok := view.(*resourceauth.AuthMethodView); ok {
+		if v == nil {
+			return nil
+		}
+		return resourceauthhandler.NewAuthMethodView(v)
+	}
+	return view
 }
