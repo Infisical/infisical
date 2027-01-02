@@ -75,7 +75,7 @@ func toStatsRes(stats *models.Stats) *statsRes {
 	return res
 }
 
-// Register mounts the route under /api/v1/organizations.
+// Register mounts the route under /api/v1/organization.
 func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[route.Empty, statsRes]{
 		Method:      http.MethodGet,

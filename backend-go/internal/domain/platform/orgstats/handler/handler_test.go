@@ -51,10 +51,10 @@ func productStats(t *testing.T, store *orgstatstest.FakeStore, keys *countingKey
 			}
 		},
 	}, nil)
-	router.Route("/api/v1/organizations", handler.New(svc).Register)
+	router.Route("/api/v1/organization", handler.New(svc).Register)
 
 	recorder := httptest.NewRecorder()
-	mux.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/organizations/product-stats", nil))
+	mux.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/organization/product-stats", nil))
 	return recorder
 }
 
