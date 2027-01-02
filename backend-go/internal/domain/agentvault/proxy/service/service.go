@@ -405,4 +405,3 @@ func (s *Service) RevokeAccess(ctx context.Context, actor *auth.Identity, proxyI
 	}
 	return revoked, nil
 }
-
