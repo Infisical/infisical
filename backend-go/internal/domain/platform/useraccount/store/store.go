@@ -22,4 +22,5 @@ type Store interface {
 	ResetFailedPasswordAttempts(ctx context.Context, userID string) error
 	SaveName(ctx context.Context, user *models.User) (*models.User, error)
 	SaveAuthMethods(ctx context.Context, user *models.User) (*models.User, error)
+	SaveDevices(ctx context.Context, user *models.User) (*models.User, error)
 }

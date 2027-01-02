@@ -3,6 +3,8 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -151,4 +153,71 @@ type PasswordHandshakeKeys struct {
 	AuthMethods []AuthMethod
 	Salt        *string
 	Verifier    *string
+}
+
+// IsSaml reports whether the method is one of the SAML providers.
+func (m AuthMethod) IsSaml() bool {
+	switch m {
+	case AuthMethodOktaSAML, AuthMethodAzureSAML, AuthMethodJumpCloudSAML, AuthMethodGoogleSAML,
+		AuthMethodKeycloakSAML, AuthMethodAuth0SAML:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsAccepted reports whether the person completed their account.
+func (u *User) IsAccepted() bool { return u.rec.IsAccepted != nil && *u.rec.IsAccepted }
+
+func (u *User) IsMfaEnabled() bool { return u.rec.IsMfaEnabled != nil && *u.rec.IsMfaEnabled }
+
+// SelectedMfaMethod is empty when the user never chose one.
+func (u *User) SelectedMfaMethod() string {
+	if u.rec.SelectedMfaMethod == nil {
+		return ""
+	}
+	return *u.rec.SelectedMfaMethod
+}
+
+func userLocked(message string) error { return errutil.Forbidden("%s", message).WithName("UserLocked") }
+
+// AssertNotLockedForSignIn refuses a user locked out by failed MFA attempts, for good or until a time.
+func (u *User) AssertNotLockedForSignIn(now time.Time) error {
+	if u.rec.IsLocked != nil && *u.rec.IsLocked {
+		return userLocked("User is locked due to multiple failed login attempts. An email has been sent to you in order to unlock your account. You can also reset your password to unlock your account.")
+	}
+	if u.rec.TemporaryLockDateEnd == nil || !now.Before(*u.rec.TemporaryLockDateEnd) {
+		return nil
+	}
+	seconds := u.rec.TemporaryLockDateEnd.Sub(now).Seconds()
+	wait := fmt.Sprintf("%d seconds", int(math.Ceil(seconds)))
+	if seconds > 60 {
+		wait = fmt.Sprintf("%d minutes", int(math.Ceil(seconds/60)))
+	}
+	return userLocked("User is temporary locked due to multiple failed login attempts. Try again after " + wait +
+		". You can also reset your password now to proceed.")
+}
+
+type device struct {
+	IP        string `json:"ip"`
+	UserAgent string `json:"userAgent"`
+}
+
+// RecordDevice remembers a device the user signed in from and reports whether it is new.
+func (u *User) RecordDevice(ip, userAgent string) (isNew bool, err error) {
+	var devices []device
+	if len(u.rec.Devices) > 0 {
+		if err := json.Unmarshal(u.rec.Devices, &devices); err != nil {
+			return false, fmt.Errorf("decode user devices: %w", err)
+		}
+	}
+	if slices.Contains(devices, device{IP: ip, UserAgent: userAgent}) {
+		return false, nil
+	}
+	encoded, err := json.Marshal(append(devices, device{IP: ip, UserAgent: userAgent}))
+	if err != nil {
+		return false, fmt.Errorf("encode user devices: %w", err)
+	}
+	u.rec.Devices = encoded
+	return true, nil
 }

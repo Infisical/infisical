@@ -4,11 +4,17 @@ package handler
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/infisical/api/internal/domain/platform/signin/service"
+	usermodels "github.com/infisical/api/internal/domain/platform/useraccount/models"
 	sessionhandler "github.com/infisical/api/internal/domain/platform/usersession/handler"
+	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -81,7 +87,87 @@ type (
 	loginRes struct {
 		AccessToken string `json:"accessToken"`
 	}
+
+	selectOrganizationReq struct {
+		Body struct {
+			OrganizationID *string `json:"organizationId" validate:"required"`
+			UserAgent      *string `json:"userAgent" validate:"omitempty,oneof=cli" enum:"cli"`
+		}
+	}
+	selectOrganizationRes struct {
+		Token        string `json:"token"`
+		IsMfaEnabled bool   `json:"isMfaEnabled"`
+		MfaMethod    string `json:"mfaMethod,omitempty"`
+	}
 )
+
+const githubProviderAccessTokenCookie = "x-infisical-github-auth-access-token"
+
+// idpMfaOrgIDOf reads the organization whose identity provider vouched for MFA out of the session
+// token. The authenticator has verified the token already and does not carry this claim on the
+// identity, so the payload is only decoded here.
+func idpMfaOrgIDOf(r *http.Request) string {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	segments := strings.Split(token, ".")
+	if len(segments) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(segments[1])
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		IdpMfaOrgID string `json:"idpMfaOrgId"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return ""
+	}
+	return claims.IdpMfaOrgID
+}
+
+func idOrEmpty(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
+}
+
+func (h *Handler) selectOrganization(ctx context.Context, req *selectOrganizationReq) (*selectOrganizationRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, w := route.Request(ctx), route.ResponseWriter(ctx)
+	userAgent := trimmed(req.Body.UserAgent)
+	if userAgent == "" {
+		userAgent = r.Header.Get("User-Agent")
+	}
+	selection, err := h.svc.SelectOrganization(ctx, service.SelectOrganizationInput{
+		UserAgent:        userAgent,
+		IP:               reqctx.ClientIP(ctx),
+		OrganizationID:   trimmed(req.Body.OrganizationID),
+		UserID:           actor.ActorID.String(),
+		AuthMethod:       usermodels.AuthMethod(actor.AuthMethod),
+		ActorRootOrgID:   idOrEmpty(actor.RootOrgID),
+		IssuingRootOrgID: idOrEmpty(actor.SessionRootOrgID),
+		IsMfaVerified:    actor.IsMfaVerified,
+		MfaMethod:        actor.MfaMethod,
+		IdpMfaOrgID:      idpMfaOrgIDOf(r),
+	})
+	if err != nil {
+		return nil, err
+	}
+	// TODO(port): user-federation syncs the user's GitHub organization teams from this cookie's
+	// token before it is cleared.
+	if _, err := r.Cookie(githubProviderAccessTokenCookie); err == nil {
+		http.SetCookie(w, &http.Cookie{
+			Name: githubProviderAccessTokenCookie, Value: "", Path: "/api", HttpOnly: true,
+			SameSite: http.SameSiteStrictMode, Secure: h.cookies.Secure, MaxAge: -1,
+		})
+	}
+	h.setSignedInCookies(w, selection.Refresh)
+	return &selectOrganizationRes{Token: selection.Access, IsMfaEnabled: false}, nil
+}
 
 func trimmed(value *string) string {
 	if value == nil {
@@ -145,5 +231,13 @@ func (h *Handler) Register(r *route.Router) {
 			}
 			return &loginRes{AccessToken: result.Access}, nil
 		},
+	})
+	route.Register(r, route.Route[selectOrganizationReq, selectOrganizationRes]{
+		Method: http.MethodPost, Path: "/select-organization",
+		OperationID: "selectOrganizationV3", Hidden: true, RateLimit: route.AuthLimit,
+		Auth: route.AuthSpec{
+			Modes: []auth.AuthMode{auth.AuthModeJWT}, AllowNoOrg: true, SkipOrgSsoCheck: true, SkipOrgBlocklistCheck: true,
+		},
+		Handler: h.selectOrganization,
 	})
 }

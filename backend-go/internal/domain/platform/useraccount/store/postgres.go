@@ -95,6 +95,14 @@ func (s *postgres) SaveName(ctx context.Context, user *models.User) (*models.Use
 	return oneUser(rows, err, "Save user name")
 }
 
+func (s *postgres) SaveDevices(ctx context.Context, user *models.User) (*models.User, error) {
+	rec := user.Record()
+	rows, err := s.conn.Writer().Query(ctx,
+		`UPDATE users u SET devices = @devices::jsonb WHERE u.id = @id RETURNING `+userColumns,
+		pgx.NamedArgs{"id": rec.ID, "devices": string(rec.Devices)})
+	return oneUser(rows, err, "Save user devices")
+}
+
 func (s *postgres) SaveAuthMethods(ctx context.Context, user *models.User) (*models.User, error) {
 	rec := user.Record()
 	rows, err := s.conn.Writer().Query(ctx, `

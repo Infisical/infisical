@@ -9,6 +9,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"time"
 
 	instanceconfigmodels "github.com/infisical/api/internal/domain/platform/instanceconfig/models"
 	usermodels "github.com/infisical/api/internal/domain/platform/useraccount/models"
@@ -43,15 +44,22 @@ type Deps struct {
 	Orgs           Orgs
 	InstanceConfig InstanceConfig
 	Captcha        *Captcha
+	Selection      SelectionDeps
 }
 
 type Service struct {
-	logger *slog.Logger
-	deps   *Deps
+	logger    *slog.Logger
+	deps      *Deps
+	selection *SelectionDeps
+	now       func() time.Time
 }
 
 func New(_ context.Context, logger *slog.Logger, deps *Deps) *Service {
-	return &Service{logger: logger, deps: deps}
+	now := deps.Selection.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{logger: logger, deps: deps, selection: &deps.Selection, now: now}
 }
 
 // One answer for every account that can't take a password, so the refusal doesn't tell which ones exist.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	inappservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
 	signinclients "github.com/infisical/api/internal/domain/platform/signin/clients"
 	signinhandler "github.com/infisical/api/internal/domain/platform/signin/handler"
@@ -13,6 +14,7 @@ import (
 	useraccountstore "github.com/infisical/api/internal/domain/platform/useraccount/store"
 	usersessionservice "github.com/infisical/api/internal/domain/platform/usersession/service"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -33,6 +35,17 @@ func init() {
 				Sessions:       Resolve[*usersessionservice.Service](w, UserSessionServiceName),
 				Orgs:           signInOrgs{db: w.Infra.DB},
 				InstanceConfig: Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
+				Selection: signinservice.SelectionDeps{
+					Users:    useraccountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+					Orgs:     newSelectionOrgs(w.Infra.DB, w.Services.Platform.ApiAuthenticator),
+					Sessions: Resolve[*usersessionservice.Service](w, UserSessionServiceName),
+					Notices: signInNotices{
+						db: w.Infra.DB, logger: w.Logger, siteURL: cfg.SiteURL,
+						mailer:        Resolve[mail.Mailer](w, Mailer),
+						notifications: Resolve[*inappservice.Service](w, InAppNotificationsService),
+					},
+					Audits: selectionAudits{audit: w.Services.Platform.AuditLog, logger: w.Logger},
+				},
 				Captcha: &signinservice.Captcha{
 					Verifier: signinclients.NewHCaptcha(URLEgressPolicy(cfg, false).HTTPClient(captchaTimeout), cfg.CaptchaSecret),
 					Secret:   cfg.CaptchaSecret,

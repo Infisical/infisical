@@ -92,6 +92,12 @@ func (f *FakeStore) SaveName(_ context.Context, user *models.User) (*models.User
 	})
 }
 
+func (f *FakeStore) SaveDevices(_ context.Context, user *models.User) (*models.User, error) {
+	return f.save(user, func(stored *models.Record, changed models.Record) {
+		stored.Devices = slices.Clone(changed.Devices)
+	})
+}
+
 func (f *FakeStore) SaveAuthMethods(_ context.Context, user *models.User) (*models.User, error) {
 	return f.save(user, func(stored *models.Record, changed models.Record) {
 		stored.AuthMethods = slices.Clone(changed.AuthMethods)

@@ -63,6 +63,27 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		require.Equal(t, "stored-hash", *saved.Record().HashedPassword)
 	})
 
+	t.Run("saving devices keeps each device once and touches nothing else", func(t *testing.T) {
+		user, err := s.FindByID(ctx, userID, pgtx.Primary)
+		require.NoError(t, err)
+		isNew, err := user.RecordDevice("10.0.0.1", "cli")
+		require.NoError(t, err)
+		require.True(t, isNew)
+		user.Rename("Unsaved", "Name")
+
+		saved, err := s.SaveDevices(ctx, user)
+		require.NoError(t, err)
+		require.JSONEq(t, `[{"ip":"10.0.0.1","userAgent":"cli"}]`, string(saved.Record().Devices))
+		require.Equal(t, "Ada", *saved.Record().FirstName)
+
+		isNew, err = saved.RecordDevice("10.0.0.1", "cli")
+		require.NoError(t, err)
+		require.False(t, isNew)
+		isNew, err = saved.RecordDevice("10.0.0.2", "cli")
+		require.NoError(t, err)
+		require.True(t, isNew)
+	})
+
 	t.Run("saving auth methods clears the password only when email sign-in was dropped", func(t *testing.T) {
 		user, err := s.FindByID(ctx, userID, pgtx.Primary)
 		require.NoError(t, err)
