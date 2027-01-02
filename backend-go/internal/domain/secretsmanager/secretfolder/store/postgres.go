@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -184,34 +183,6 @@ func (s *postgres) LatestVersionID(ctx context.Context, folderID uuid.UUID) (*uu
 		return nil, errutil.DatabaseErr("Failed to find folder version").WithErrf("secretfolder.LatestVersionID: %w", err)
 	}
 	return &id, nil
-}
-
-type commitActorMetadata struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
-}
-
-func (s *postgres) CreateCommit(ctx context.Context, commit models.Commit) (uuid.UUID, error) {
-	metadata, err := json.Marshal(commitActorMetadata{ID: commit.Actor.ID, Name: commit.Actor.Name})
-	if err != nil {
-		return uuid.Nil, errutil.InternalServer("Failed to create commit").WithErrf("secretfolder.CreateCommit: %w", err)
-	}
-	var id uuid.UUID
-	err = s.conn.Writer().QueryRow(ctx, `INSERT INTO folder_commits ("actorMetadata", "actorType", message, "folderId", "envId")
-		VALUES (@metadata, @actorType, @message, @folderId, @envId) RETURNING id`,
-		pgx.NamedArgs{"metadata": metadata, "actorType": commit.Actor.Type, "message": commit.Message,
-			"folderId": commit.FolderID, "envId": commit.EnvID}).Scan(&id)
-	if err != nil {
-		return uuid.Nil, errutil.DatabaseErr("Failed to create commit").WithErrf("secretfolder.CreateCommit: %w", err)
-	}
-	for _, c := range commit.Changes {
-		if _, err := s.conn.Writer().Exec(ctx, `INSERT INTO folder_commit_changes ("folderCommitId", "changeType", "folderVersionId", "isUpdate")
-			VALUES (@commitId, @changeType, @folderVersionId, @isUpdate)`,
-			pgx.NamedArgs{"commitId": id, "changeType": string(c.Type), "folderVersionId": c.FolderVersionID, "isUpdate": c.IsUpdate}); err != nil {
-			return uuid.Nil, errutil.DatabaseErr("Failed to create commit").WithErrf("secretfolder.CreateCommit: %w", err)
-		}
-	}
-	return id, nil
 }
 
 func (s *postgres) LockForUpdate(ctx context.Context, ids []uuid.UUID) error {

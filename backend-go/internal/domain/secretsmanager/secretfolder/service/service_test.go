@@ -30,6 +30,7 @@ type world struct {
 	holding     map[uuid.UUID]bool
 	events      []service.FolderModified
 	invalidated int
+	commits     []models.Commit
 }
 
 type ability struct{ w *world }
@@ -76,8 +77,9 @@ func (w *world) FolderCapacity(context.Context, uuid.UUID) (service.Capacity, er
 	return capacity{w.maxFolders}, nil
 }
 
-func (w *world) CommitActor(_ context.Context, actor *auth.Identity) (models.CommitActor, error) {
-	return models.CommitActor{Type: string(actor.Actor), ID: actor.ActorID.String(), Name: "tester"}, nil
+func (w *world) Record(_ context.Context, _ *pgtx.Tx, commit models.Commit) error {
+	w.commits = append(w.commits, commit)
+	return nil
 }
 
 func (w *world) FoldersModified(_ context.Context, _ *pgtx.Tx, events []service.FolderModified) error {
@@ -117,7 +119,7 @@ func newFixture(t *testing.T) *fixture {
 	w := &world{denied: map[service.Action]bool{}, envs: []*service.Environment{env}, openCRs: map[uuid.UUID]bool{}, holding: map[uuid.UUID]bool{}}
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Folders: fake, Tx: pgtx.NewInMemoryRunner(service.Stores{Folders: fake, Guards: w}, fake.Snapshot),
-		Permission: w, Environments: w, Limits: w, Actors: w, Events: w, Caches: w,
+		Permission: w, Environments: w, Limits: w, Commits: w, Events: w, Caches: w,
 	})
 	return &fixture{svc: svc, store: fake, world: w, env: env, root: fake.AddRoot(env.ID)}
 }

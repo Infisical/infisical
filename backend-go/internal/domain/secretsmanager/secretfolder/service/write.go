@@ -47,10 +47,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	if err != nil {
 		return nil, err
 	}
-	commitActor, err := s.deps.Actors.CommitActor(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
+	commitActor := commitActorOf(actor)
 
 	var result *Located
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
@@ -98,7 +95,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 				changes = append(changes, models.Change{Type: models.ChangeAdd, FolderVersionID: versionID})
 				events = append(events, FolderModified{FolderID: created.ID(), ProjectID: in.ProjectID, Environment: in.Environment, SecretPath: segmentPath, Type: ModificationCreated})
 			}
-			if err := commit(ctx, st.Folders, commitActor, "Folder created", parentID, env.ID, changes); err != nil {
+			if err := s.commit(ctx, tx, commitActor, "Folder created", parentID, changes); err != nil {
 				return err
 			}
 		}
@@ -107,7 +104,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		if err != nil {
 			return err
 		}
-		if err := commit(ctx, st.Folders, commitActor, "Folder created", closest.ID(), env.ID,
+		if err := s.commit(ctx, tx, commitActor, "Folder created", closest.ID(),
 			[]models.Change{{Type: models.ChangeAdd, FolderVersionID: versionID}}); err != nil {
 			return err
 		}
@@ -217,10 +214,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 			return nil, errutil.BadRequest("Folder with specified name already exists").WithName("UpdateFolder")
 		}
 	}
-	commitActor, err := s.deps.Actors.CommitActor(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
+	commitActor := commitActorOf(actor)
 
 	var result *Updated
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
@@ -253,7 +247,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		if err != nil {
 			return err
 		}
-		if err := commit(ctx, st.Folders, commitActor, "Folder updated", parent.ID(), env.ID,
+		if err := s.commit(ctx, tx, commitActor, "Folder updated", parent.ID(),
 			[]models.Change{{Type: models.ChangeAdd, FolderVersionID: versionID, IsUpdate: true}}); err != nil {
 			return err
 		}

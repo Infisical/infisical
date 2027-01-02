@@ -58,9 +58,9 @@ type Limits interface {
 	FolderCapacity(ctx context.Context, orgID uuid.UUID) (Capacity, error)
 }
 
-type Actors interface {
-	// CommitActor names the actor the way folder commits record it.
-	CommitActor(ctx context.Context, actor *auth.Identity) (models.CommitActor, error)
+// Commits records folder commits in the caller's transaction.
+type Commits interface {
+	Record(ctx context.Context, tx *pgtx.Tx, commit models.Commit) error
 }
 
 type ModificationType string
@@ -110,7 +110,7 @@ type Deps struct {
 	Environments Environments
 	Projects     Projects
 	Limits       Limits
-	Actors       Actors
+	Commits      Commits
 	Events       Events
 	Caches       Caches
 }
@@ -160,8 +160,11 @@ func resolve(ctx context.Context, folders store.Store, envID uuid.UUID, secretPa
 	return tree.Resolve(segments), tree, nil
 }
 
+func commitActorOf(actor *auth.Identity) models.CommitActor {
+	return models.CommitActor{Type: string(actor.Actor), ID: actor.ActorID.String()}
+}
+
 // commit records the changes in the history of folderID.
-func commit(ctx context.Context, folders store.Store, actor models.CommitActor, message string, folderID, envID uuid.UUID, changes []models.Change) error {
-	_, err := folders.CreateCommit(ctx, models.Commit{Actor: actor, Message: message, FolderID: folderID, EnvID: envID, Changes: changes})
-	return err
+func (s *Service) commit(ctx context.Context, tx *pgtx.Tx, actor models.CommitActor, message string, folderID uuid.UUID, changes []models.Change) error {
+	return s.deps.Commits.Record(ctx, tx, models.Commit{Actor: actor, Message: message, FolderID: folderID, Changes: changes})
 }

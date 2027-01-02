@@ -25,7 +25,6 @@ type FakeStore struct {
 	folders  map[uuid.UUID]models.Record
 	order    []uuid.UUID
 	versions []version
-	Commits  []models.Commit
 	now      time.Time
 }
 
@@ -43,11 +42,10 @@ func (f *FakeStore) Snapshot() func() {
 	}
 	order := append([]uuid.UUID(nil), f.order...)
 	versions := append([]version(nil), f.versions...)
-	commits := append([]models.Commit(nil), f.Commits...)
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.folders, f.order, f.versions, f.Commits = folders, order, versions, commits
+		f.folders, f.order, f.versions = folders, order, versions
 	}
 }
 
@@ -221,13 +219,6 @@ func (f *FakeStore) LatestVersionID(_ context.Context, folderID uuid.UUID) (*uui
 		return nil, nil
 	}
 	return &latest.id, nil
-}
-
-func (f *FakeStore) CreateCommit(_ context.Context, commit models.Commit) (uuid.UUID, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.Commits = append(f.Commits, commit)
-	return uuid.New(), nil
 }
 
 func (f *FakeStore) LockForUpdate(context.Context, []uuid.UUID) error         { return nil }

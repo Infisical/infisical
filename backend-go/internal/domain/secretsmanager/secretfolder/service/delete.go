@@ -33,10 +33,7 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, in DeleteInp
 	if env == nil {
 		return nil, errutil.NotFound("Environment with slug '%s' not found", in.Environment)
 	}
-	commitActor, err := s.deps.Actors.CommitActor(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
+	commitActor := commitActorOf(actor)
 
 	var deleted *models.Folder
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
@@ -96,8 +93,9 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, in DeleteInp
 			return errutil.NotFound("Folder with ID '%s' not found", in.IDOrName)
 		}
 		if versionID != nil {
-			if err := commit(ctx, st.Folders, commitActor, "Folder deleted", parent.ID(), env.ID,
-				[]models.Change{{Type: models.ChangeDelete, FolderVersionID: *versionID}}); err != nil {
+			deletedID := deleted.ID()
+			if err := s.commit(ctx, tx, commitActor, "Folder deleted", parent.ID(),
+				[]models.Change{{Type: models.ChangeDelete, FolderVersionID: *versionID, DeletedFolderID: &deletedID}}); err != nil {
 				return err
 			}
 		}

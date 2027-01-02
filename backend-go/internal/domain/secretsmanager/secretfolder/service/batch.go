@@ -80,10 +80,7 @@ func (s *Service) UpdateMany(ctx context.Context, actor *auth.Identity, in Updat
 			return nil, forbidden(ActionEdit)
 		}
 	}
-	commitActor, err := s.deps.Actors.CommitActor(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
+	commitActor := commitActorOf(actor)
 
 	result := &UpdatedMany{ProjectID: projectID}
 	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, tx *pgtx.Tx) error {
@@ -132,7 +129,7 @@ func (s *Service) UpdateMany(ctx context.Context, actor *auth.Identity, in Updat
 			if err != nil {
 				return err
 			}
-			if err := commit(ctx, st.Folders, commitActor, "Folder updated", t.parent.ID(), t.env.ID,
+			if err := s.commit(ctx, tx, commitActor, "Folder updated", t.parent.ID(),
 				[]models.Change{{Type: models.ChangeAdd, FolderVersionID: versionID, IsUpdate: true}}); err != nil {
 				return err
 			}

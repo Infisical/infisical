@@ -12,6 +12,8 @@ import (
 	folderaccessstore "github.com/infisical/api/internal/domain/platform/folderaccess/store"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	commitmodels "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/models"
+	commitservice "github.com/infisical/api/internal/domain/secretsmanager/foldercommit/service"
 	foldershandler "github.com/infisical/api/internal/domain/secretsmanager/secretfolder/handler"
 	foldermodels "github.com/infisical/api/internal/domain/secretsmanager/secretfolder/models"
 	foldersservice "github.com/infisical/api/internal/domain/secretsmanager/secretfolder/service"
@@ -45,7 +47,7 @@ func init() {
 				Environments: folderEnvironments{db},
 				Projects:     folderProjects{db},
 				Limits:       folderLimits{w},
-				Actors:       folderActors{},
+				Commits:      folderCommits{w},
 				Events:       folderEvents{w},
 				Caches: folderCaches{
 					secrets: secretCache{db: db, keyStore: w.Infra.KeyStore},
@@ -139,14 +141,26 @@ func (c folderCapacity) AssertWithin(used, adding int, describe func(max int) st
 	return c.limits.AssertWithin(licensemodels.ResourceFoldersPerEnvironment, used, adding, describe)
 }
 
-type folderActors struct{}
+// folderCommits resolves the commit service on use: it is built independently of this domain.
+type folderCommits struct{ w *Wiring }
 
-func (folderActors) CommitActor(_ context.Context, actor *auth.Identity) (foldermodels.CommitActor, error) {
-	name := actor.Name
-	if actor.Actor == auth.ActorTypeUser {
-		name = actor.Username
+func (c folderCommits) Record(ctx context.Context, tx *pgtx.Tx, commit foldermodels.Commit) error {
+	changes := make([]commitmodels.Change, len(commit.Changes))
+	for i, ch := range commit.Changes {
+		switch {
+		case ch.Type == foldermodels.ChangeDelete && ch.DeletedFolderID != nil:
+			changes[i] = commitmodels.DeleteFolder(ch.FolderVersionID, *ch.DeletedFolderID)
+		case ch.Type == foldermodels.ChangeDelete:
+			versionID := ch.FolderVersionID
+			changes[i] = commitmodels.Change{Type: commitmodels.ChangeDelete, FolderVersionID: &versionID}
+		default:
+			changes[i] = commitmodels.AddFolder(ch.FolderVersionID, ch.IsUpdate)
+		}
 	}
-	return foldermodels.CommitActor{Type: string(actor.Actor), ID: actor.ActorID.String(), Name: name}, nil
+	_, err := Resolve[*commitservice.Service](c.w, FolderCommitServiceName).Create(ctx, tx, commitservice.CreateInput{
+		ActorType: commit.Actor.Type, ActorID: commit.Actor.ID, Message: commit.Message, FolderID: commit.FolderID, Changes: changes,
+	})
+	return err
 }
 
 type folderEvents struct{ w *Wiring }

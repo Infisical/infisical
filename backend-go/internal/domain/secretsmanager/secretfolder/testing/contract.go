@@ -117,12 +117,6 @@ func RunStoreContract(t *testing.T, s store.Store, newEnv NewEnv) {
 		require.NoError(t, err)
 		require.Equal(t, second, *latest)
 
-		_, err = s.CreateCommit(ctx, models.Commit{
-			Actor: models.CommitActor{Type: "user", ID: uuid.NewString()}, Message: "Folder updated",
-			FolderID: rootID, EnvID: envID, Changes: []models.Change{{Type: models.ChangeAdd, FolderVersionID: second, IsUpdate: true}},
-		})
-		require.NoError(t, err)
-
 		deleted, err := s.Delete(ctx, f.ID())
 		require.NoError(t, err)
 		require.Equal(t, f.ID(), deleted.ID())

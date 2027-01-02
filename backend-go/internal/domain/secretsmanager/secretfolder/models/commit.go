@@ -15,21 +15,20 @@ type Change struct {
 	Type            ChangeType
 	FolderVersionID uuid.UUID
 	IsUpdate        bool
+	// DeletedFolderID is the folder a delete removed.
+	DeletedFolderID *uuid.UUID
 }
 
-// CommitActor is who made a commit, as stored in folder_commits.actorMetadata.
+// CommitActor is who made a commit.
 type CommitActor struct {
 	Type string
 	ID   string
-	// Name is the user's username or the identity's name, empty when unknown.
-	Name string
 }
 
-// Commit is one entry in a folder's history (folder_commits plus its folder_commit_changes).
+// Commit is one entry in a folder's history.
 type Commit struct {
 	Actor    CommitActor
 	Message  string
 	FolderID uuid.UUID
-	EnvID    uuid.UUID
 	Changes  []Change
 }

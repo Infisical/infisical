@@ -35,7 +35,6 @@ type Store interface {
 	CreateVersion(ctx context.Context, folder *models.Folder) (uuid.UUID, error)
 	// LatestVersionID returns the newest version of the folder, nil when it has none.
 	LatestVersionID(ctx context.Context, folderID uuid.UUID) (*uuid.UUID, error)
-	CreateCommit(ctx context.Context, commit models.Commit) (uuid.UUID, error)
 
 	// LockForUpdate row-locks the folders so concurrent secret inserts into them wait for this transaction.
 	LockForUpdate(ctx context.Context, ids []uuid.UUID) error
