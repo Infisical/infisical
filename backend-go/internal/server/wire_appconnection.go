@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 	"net/http"
 	"time"
 
@@ -104,7 +105,7 @@ func init() {
 				Projects:   appConnectionProjects{w.Infra.DB},
 				Cipher:     cipher,
 				Plan:       plan,
-				Gateways:   appConnectionGateways{},
+				Gateways:   appConnectionGateways{w},
 				GitHubApps: gitHubCreds,
 				JobSlots:   appConnectionJobSlots{w.Infra.KeyStore},
 				Telemetry:  appConnectionTelemetry{w: w},
@@ -114,7 +115,7 @@ func init() {
 			Provide(w, AppConnections, svc)
 			Provide(w, GitHubAppCredentials, gitHubCreds)
 			gitHubApps := appconnservice.NewGitHubAppsService(w.Logger, &appconnservice.GitHubAppsDeps{
-				Permission: appPermission, Plan: plan, Cipher: cipher, Gateways: appConnectionGateways{},
+				Permission: appPermission, Plan: plan, Cipher: cipher, Gateways: appConnectionGateways{w},
 				Stores: appconnservice.GitHubAppStores{Apps: appStore, Counts: connectionStore},
 				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.GitHubAppStores {
 					return appconnservice.GitHubAppStores{Apps: appconnstore.NewGitHubAppPostgres(c), Counts: appconnstore.NewPostgres(c)}
@@ -444,24 +445,34 @@ func (p appConnectionPlan) AssertAppConnectionsWithin(ctx context.Context, orgID
 	return limits.AssertWithin(licensemodels.ResourceAppConnectionsPerOrg, count, 1, describe)
 }
 
-// TODO(port): gateway: connections routed through a gateway or a gateway pool need the gateway
-// unit. Until it lands they are refused rather than validated directly.
-type appConnectionGateways struct{}
+type appConnectionGateways struct{ w *Wiring }
 
-func gatewaysNotPorted() error {
-	return errutil.NotImplemented("App connections through a gateway are not available in this build yet").WithShownMessage()
+func (g appConnectionGateways) AssertAttachable(ctx context.Context, gatewayID, orgID uuid.UUID) error {
+	attach := Resolve[*gatewayservice.AttachService](g.w, GatewayAttachServiceName)
+	if err := attach.AssertGatewayBindingInOrg(ctx, gatewayID.String(), "", orgID.String()); err != nil {
+		return err
+	}
+	return attach.AssertIndividualGatewayAllowed(ctx, orgID.String(), gatewayID.String(), "", "")
 }
 
-func (appConnectionGateways) AssertAttachable(context.Context, uuid.UUID, uuid.UUID) error {
-	return gatewaysNotPorted()
+func (g appConnectionGateways) AssertPoolAttachable(ctx context.Context, actor *auth.Identity, poolID, orgID uuid.UUID) error {
+	return Resolve[*gatewayservice.AttachService](g.w, GatewayAttachServiceName).ResolveAttachableGatewayFromPool(ctx, actor, poolID.String(), orgID.String())
 }
 
-func (appConnectionGateways) AssertPoolAttachable(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) error {
-	return gatewaysNotPorted()
-}
-
-func (appConnectionGateways) RunWithPoolFailover(context.Context, uuid.UUID, appconnmodels.Method, func(context.Context, uuid.UUID) error) (uuid.UUID, error) {
-	return uuid.Nil, gatewaysNotPorted()
+func (g appConnectionGateways) RunWithPoolFailover(ctx context.Context, poolID uuid.UUID, _ appconnmodels.Method, work func(context.Context, uuid.UUID) error) (uuid.UUID, error) {
+	used, err := Resolve[*gatewayservice.RoutingService](g.w, GatewayRoutingServiceName).RunWithPoolFailover(ctx,
+		gatewayservice.PoolFailover{PoolID: poolID.String()},
+		func(ctx context.Context, gatewayID string) error {
+			id, err := uuid.Parse(gatewayID)
+			if err != nil {
+				return errutil.InternalServer("Invalid gateway ID").WithErrf("appConnectionGateways.RunWithPoolFailover(%s): %w", gatewayID, err)
+			}
+			return work(ctx, id)
+		})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Parse(used)
 }
 
 // TODO(port): user-accounts — reconstruct the callback actor through the session actor service.

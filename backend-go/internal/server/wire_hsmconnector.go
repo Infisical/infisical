@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
 
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
@@ -36,7 +37,7 @@ func init() {
 				}),
 				Permission:  hsmPermission{w.Services.Platform.Permission},
 				Plan:        hsmPlan{w.Infra.License},
-				Gateways:    hsmGateways{db},
+				Gateways:    hsmGateways{db, w},
 				Hsm:         hsmGatewayDispatch{},
 				Credentials: hsmCredentialVault{w},
 			})
@@ -105,8 +106,10 @@ func (p hsmPlan) HasHsm(ctx context.Context, orgID uuid.UUID) (bool, error) {
 }
 
 // hsmGateways reads gateway ownership from the gateway tables.
-// TODO(port): gateway. Replace with the gateway read and attach services.
-type hsmGateways struct{ db pg.DB }
+type hsmGateways struct {
+	db pg.DB
+	w  *Wiring
+}
 
 func (g hsmGateways) owner(ctx context.Context, query string, id uuid.UUID) (*uuid.UUID, error) {
 	var orgID uuid.UUID
@@ -128,8 +131,12 @@ func (g hsmGateways) PoolOrg(ctx context.Context, poolID uuid.UUID) (*uuid.UUID,
 	return g.owner(ctx, `SELECT "orgId" FROM gateway_pools WHERE id = @id`, poolID)
 }
 
-func (hsmGateways) AssertIndividualGatewayAllowed(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID) error {
-	return hsmNotImplemented("Attaching a single gateway to an HSM Connector")
+func (g hsmGateways) AssertIndividualGatewayAllowed(ctx context.Context, orgID, gatewayID uuid.UUID, previousGatewayID *uuid.UUID) error {
+	previous := ""
+	if previousGatewayID != nil {
+		previous = previousGatewayID.String()
+	}
+	return Resolve[*gatewayservice.AttachService](g.w, GatewayAttachServiceName).AssertIndividualGatewayAllowed(ctx, orgID.String(), gatewayID.String(), previous, "")
 }
 
 func hsmNotImplemented(what string) error {
