@@ -169,6 +169,60 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		}
 	})
 
+	t.Run("labels, newest id and the org page", func(t *testing.T) {
+		orgID, otherOrg := fx.NewOrg(t), fx.NewOrg(t)
+		alpha := insert(t, s, orgID, "alpha", "alpha", models.TypeSecretManager)
+		time.Sleep(5 * time.Millisecond)
+		beta := insert(t, s, orgID, "beta", "beta", models.TypeSecretManager)
+		time.Sleep(5 * time.Millisecond)
+		gone := softDelete(t, s, insert(t, s, orgID, "gone", "gone", models.TypeSecretManager), true)
+		foreign := insert(t, s, otherOrg, "foreign", "foreign", models.TypeKMS)
+		ids := []string{alpha.ID(), gone.ID(), foreign.ID(), "missing"}
+
+		all, err := s.FindLabels(ctx, ids, true)
+		if err != nil || len(all) != 3 {
+			t.Fatalf("FindLabels(including deleted): %+v %v", all, err)
+		}
+		live, err := s.FindLabels(ctx, ids, false)
+		if err != nil || len(live) != 2 {
+			t.Fatalf("FindLabels(live): %+v %v", live, err)
+		}
+		for _, label := range live {
+			if label.ID == foreign.ID() && (label.Name != "foreign" || label.Type != models.TypeKMS || label.OrgID != otherOrg) {
+				t.Fatalf("unexpected label: %+v", label)
+			}
+		}
+		if none, err := s.FindLabels(ctx, nil, true); err != nil || len(none) != 0 {
+			t.Fatalf("FindLabels(no ids): %+v %v", none, err)
+		}
+
+		if id, err := s.FindNewestID(ctx, orgID, models.TypeSecretManager, false); err != nil || id != gone.ID() {
+			t.Fatalf("FindNewestID: %q %v", id, err)
+		}
+		if id, err := s.FindNewestID(ctx, orgID, models.TypeSecretManager, true); err != nil || id != beta.ID() {
+			t.Fatalf("FindNewestID(live): %q %v", id, err)
+		}
+		if id, err := s.FindNewestID(ctx, orgID, models.TypeKMS, false); err != nil || id != "" {
+			t.Fatalf("FindNewestID(no project): %q %v", id, err)
+		}
+
+		page, total, err := s.ListInOrg(ctx, orgID, models.OrgPage{})
+		if err != nil || total != 2 || len(page) != 2 || page[0].ID() != alpha.ID() || page[1].ID() != beta.ID() {
+			t.Fatalf("ListInOrg: %+v %d %v", page, total, err)
+		}
+		page, total, err = s.ListInOrg(ctx, orgID, models.OrgPage{Limit: 1, Offset: 1})
+		if err != nil || total != 2 || len(page) != 1 || page[0].ID() != beta.ID() {
+			t.Fatalf("ListInOrg(second page): %+v %d %v", page, total, err)
+		}
+		page, total, err = s.ListInOrg(ctx, orgID, models.OrgPage{Search: "ALP"})
+		if err != nil || total != 1 || len(page) != 1 || page[0].ID() != alpha.ID() {
+			t.Fatalf("ListInOrg(search): %+v %d %v", page, total, err)
+		}
+		if page, total, err = s.ListInOrg(ctx, orgID, models.OrgPage{Offset: 5}); err != nil || total != 0 || len(page) != 0 {
+			t.Fatalf("ListInOrg(past the end): %+v %d %v", page, total, err)
+		}
+	})
+
 	t.Run("search filters, pages, and flags membership", func(t *testing.T) {
 		orgID := fx.NewOrg(t)
 		api := insert(t, s, orgID, "api", "api", models.TypeSecretManager)

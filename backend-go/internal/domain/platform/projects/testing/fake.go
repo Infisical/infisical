@@ -296,3 +296,54 @@ func (f *FakeStore) Delete(_ context.Context, projectID string) (*models.Project
 	delete(f.projects, projectID)
 	return models.Restore(rec), nil
 }
+
+func (f *FakeStore) FindLabels(_ context.Context, projectIDs []string, includeDeleted bool) ([]models.Label, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []models.Label{}
+	for _, rec := range f.projects {
+		if slices.Contains(projectIDs, rec.ID) && (includeDeleted || rec.DeleteAfter == nil) {
+			out = append(out, models.Label{ID: rec.ID, Name: rec.Name, Type: rec.Type, OrgID: rec.OrgID})
+		}
+	}
+	return out, nil
+}
+
+func (f *FakeStore) FindNewestID(_ context.Context, orgID uuid.UUID, projectType models.Type, liveOnly bool) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var newest *models.Record
+	for _, rec := range f.projects {
+		if rec.OrgID != orgID || rec.Type != projectType || (liveOnly && rec.DeleteAfter != nil) {
+			continue
+		}
+		if newest == nil || rec.CreatedAt.After(newest.CreatedAt) {
+			newest = &rec
+		}
+	}
+	if newest == nil {
+		return "", nil
+	}
+	return newest.ID, nil
+}
+
+func (f *FakeStore) ListInOrg(_ context.Context, orgID uuid.UUID, page models.OrgPage) ([]*models.Project, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	matched := []*models.Project{}
+	for _, rec := range f.projects {
+		if rec.OrgID == orgID && rec.DeleteAfter == nil && strings.Contains(strings.ToLower(rec.Name), strings.ToLower(page.Search)) {
+			matched = append(matched, models.Restore(rec))
+		}
+	}
+	slices.SortFunc(matched, func(a, b *models.Project) int { return cmp.Compare(a.Name(), b.Name()) })
+	total := len(matched)
+	if page.Offset >= total {
+		return []*models.Project{}, 0, nil
+	}
+	matched = matched[page.Offset:]
+	if page.Limit > 0 && page.Limit < len(matched) {
+		matched = matched[:page.Limit]
+	}
+	return matched, total, nil
+}

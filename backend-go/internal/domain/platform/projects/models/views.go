@@ -66,3 +66,18 @@ type DeletedProject struct {
 	SoftDeletedAt time.Time
 	DeletedBy     *DeletedByView
 }
+
+// Label is what is shown of a project next to another record: an audit log, a listing.
+type Label struct {
+	ID    string
+	Name  string
+	Type  Type
+	OrgID uuid.UUID
+}
+
+// OrgPage selects a page of an organization's projects by name. Limit 0 returns all of them.
+type OrgPage struct {
+	Search string
+	Limit  int
+	Offset int
+}

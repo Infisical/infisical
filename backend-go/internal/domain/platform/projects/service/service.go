@@ -66,6 +66,46 @@ func (s *Service) ListProjectsByIDs(ctx context.Context, projectIDs []string, or
 	return s.store.ListByIDs(ctx, projectIDs, orgIDs)
 }
 
+// FindProjectLabelsIncludingDeleted also labels projects scheduled for deletion, for records
+// written while they were live.
+func (s *Service) FindProjectLabelsIncludingDeleted(ctx context.Context, projectIDs []string) ([]models.Label, error) {
+	return s.store.FindLabels(ctx, projectIDs, true)
+}
+
+// FindProjectNames skips projects scheduled for deletion and ids that do not exist.
+func (s *Service) FindProjectNames(ctx context.Context, projectIDs []string) ([]models.Label, error) {
+	return s.store.FindLabels(ctx, projectIDs, false)
+}
+
+// ListLiveProjectIDs returns, of these ids, the projects that exist and are not scheduled for
+// deletion, in any organization.
+func (s *Service) ListLiveProjectIDs(ctx context.Context, projectIDs []string) (map[string]bool, error) {
+	labels, err := s.store.FindLabels(ctx, projectIDs, false)
+	if err != nil {
+		return nil, err
+	}
+	live := make(map[string]bool, len(labels))
+	for _, label := range labels {
+		live[label.ID] = true
+	}
+	return live, nil
+}
+
+// FindNewestProjectID returns "" when the organization has no project of the type.
+func (s *Service) FindNewestProjectID(ctx context.Context, orgID uuid.UUID, projectType models.Type) (string, error) {
+	return s.store.FindNewestID(ctx, orgID, projectType, false)
+}
+
+// FindNewestLiveProjectID skips projects scheduled for deletion.
+func (s *Service) FindNewestLiveProjectID(ctx context.Context, orgID uuid.UUID, projectType models.Type) (string, error) {
+	return s.store.FindNewestID(ctx, orgID, projectType, true)
+}
+
+// ListOrgProjects returns the organization's live projects by name, any type, member or not.
+func (s *Service) ListOrgProjects(ctx context.Context, orgID uuid.UUID, page models.OrgPage) ([]*models.Project, int, error) {
+	return s.store.ListInOrg(ctx, orgID, page)
+}
+
 func (s *Service) SearchProjects(ctx context.Context, search models.Search) ([]models.SearchHit, int, error) {
 	return s.store.Search(ctx, search)
 }

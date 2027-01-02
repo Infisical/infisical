@@ -27,6 +27,15 @@ type Store interface {
 	// ListByIDs returns the live projects among projectIDs that belong to one of orgIDs,
 	// ordered by lower(name), then id.
 	ListByIDs(ctx context.Context, projectIDs []string, orgIDs []uuid.UUID) ([]*models.Project, error)
+	// FindLabels returns the projects among projectIDs in any org. includeDeleted also returns
+	// those scheduled for deletion, for labelling records written while they were live.
+	FindLabels(ctx context.Context, projectIDs []string, includeDeleted bool) ([]models.Label, error)
+	// FindNewestID returns the organization's newest project of the type, or "" when it has none.
+	// liveOnly skips projects scheduled for deletion.
+	FindNewestID(ctx context.Context, orgID uuid.UUID, projectType models.Type, liveOnly bool) (string, error)
+	// ListInOrg returns a page of the organization's live projects by name, any type, and how
+	// many match. A page past the end reports 0, as the TS store does.
+	ListInOrg(ctx context.Context, orgID uuid.UUID, page models.OrgPage) ([]*models.Project, int, error)
 	Search(ctx context.Context, search models.Search) (hits []models.SearchHit, totalCount int, err error)
 	// ListDeleted returns the org's projects inside their grace period, soonest purge first.
 	// An empty projectType lists every type.

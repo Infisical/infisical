@@ -320,3 +320,67 @@ func (s *postgres) Delete(ctx context.Context, projectID string) (*models.Projec
 	rows, err := s.conn.Writer().Query(ctx, `DELETE FROM projects WHERE id = @id RETURNING `+returning, pgx.NamedArgs{"id": projectID})
 	return one(rows, err, "projects.Delete")
 }
+
+func (s *postgres) FindLabels(ctx context.Context, projectIDs []string, includeDeleted bool) ([]models.Label, error) {
+	if len(projectIDs) == 0 {
+		return []models.Label{}, nil
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT p.id, p.name, p.type, p."orgId" FROM projects p
+		WHERE p.id = ANY(@ids::text[]) AND (@includeDeleted OR p."deleteAfter" IS NULL)`,
+		pgx.NamedArgs{"ids": projectIDs, "includeDeleted": includeDeleted})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find project labels").WithErrf("projects.FindLabels: %w", err)
+	}
+	labels, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Label, error) {
+		var label models.Label
+		err := row.Scan(&label.ID, &label.Name, &label.Type, &label.OrgID)
+		return label, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find project labels").WithErrf("projects.FindLabels: %w", err)
+	}
+	return labels, nil
+}
+
+func (s *postgres) FindNewestID(ctx context.Context, orgID uuid.UUID, projectType models.Type, liveOnly bool) (string, error) {
+	var id string
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT p.id FROM projects p
+		WHERE p."orgId" = @orgId AND p.type = @type AND (NOT @liveOnly OR p."deleteAfter" IS NULL)
+		ORDER BY p."createdAt" DESC LIMIT 1`,
+		pgx.NamedArgs{"orgId": orgID, "type": string(projectType), "liveOnly": liveOnly}).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Find newest project of type").WithErrf("projects.FindNewestID: %w", err)
+	}
+	return id, nil
+}
+
+func (s *postgres) ListInOrg(ctx context.Context, orgID uuid.UUID, page models.OrgPage) ([]*models.Project, int, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT count(*) OVER() AS total, `+columns+` FROM projects p
+		WHERE p."orgId" = @orgId AND p."deleteAfter" IS NULL AND (@search = '' OR p.name ILIKE @pattern)
+		ORDER BY p.name ASC LIMIT NULLIF(@limit, 0) OFFSET @offset`,
+		pgx.NamedArgs{
+			"orgId": orgID, "search": page.Search, "pattern": "%" + escapeLike(page.Search) + "%",
+			"limit": page.Limit, "offset": page.Offset,
+		})
+	if err != nil {
+		return nil, 0, errutil.DatabaseErr("List org projects").WithErrf("projects.ListInOrg: %w", err)
+	}
+	total := 0
+	projects, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*models.Project, error) {
+		var rec models.Record
+		if err := row.Scan(append([]any{&total}, scanTargets(&rec)...)...); err != nil {
+			return nil, err
+		}
+		return models.Restore(rec), nil
+	})
+	if err != nil {
+		return nil, 0, errutil.DatabaseErr("List org projects").WithErrf("projects.ListInOrg: %w", err)
+	}
+	return projects, total, nil
+}
