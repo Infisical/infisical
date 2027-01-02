@@ -1,0 +1,257 @@
+package service_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
+	accesscontrolservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
+	accesscontroltest "github.com/infisical/api/internal/domain/platform/accesscontrol/testing"
+	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
+	"github.com/infisical/api/internal/domain/platform/organizations/service"
+	organizationstest "github.com/infisical/api/internal/domain/platform/organizations/testing"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+type privilegeSystem struct{}
+
+func (privilegeSystem) UsesNewPrivilegeSystem(context.Context, uuid.UUID) (bool, error) {
+	return true, nil
+}
+
+type fakeMemberships struct {
+	byUser map[uuid.UUID][]service.Membership
+}
+
+func (m fakeMemberships) ListOrgMembershipsReaching(_ context.Context, userID uuid.UUID) ([]service.Membership, error) {
+	return m.byUser[userID], nil
+}
+
+type fixture struct {
+	store       *organizationstest.FakeStore
+	grants      *accesscontroltest.FakeGrants
+	memberships fakeMemberships
+	service     *service.Service
+}
+
+func arrange() *fixture {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	f := &fixture{
+		store:       organizationstest.NewFakeStore(),
+		grants:      accesscontroltest.NewFakeGrants(),
+		memberships: fakeMemberships{byUser: map[uuid.UUID][]service.Membership{}},
+	}
+	f.service = service.New(context.Background(), logger, &service.Deps{
+		Store: f.store,
+		Permission: orgpermission.NewService(orgpermission.Deps{
+			Grants:          accesscontrolservice.NewActorGrants(logger, accesscontrolservice.ActorGrantsDeps{Grants: f.grants}),
+			Roles:           accesscontrolservice.NewRoles(accesscontroltest.NewFakeRoles()),
+			PrivilegeSystem: privilegeSystem{},
+		}),
+		Memberships:                f.memberships,
+		DefaultUserTokenExpiration: "90d",
+	})
+	return f
+}
+
+// member gives a new user the role in the organization and returns them acting in it.
+func (f *fixture) member(orgID, rootOrgID uuid.UUID, role string) *auth.Identity {
+	userID := f.grants.NewUser()
+	f.grants.AddMembership(accesscontrol.OrgScope(orgID), accesscontrol.Actor{Kind: accesscontrol.ActorUser, ID: userID}, true, accesscontroltest.RoleSeed{Role: role})
+	return &auth.Identity{Actor: auth.ActorTypeUser, ActorID: userID, OrgID: orgID, RootOrgID: rootOrgID, Username: "ada@example.com"}
+}
+
+func requireError(t *testing.T, err error, status int, message string) {
+	t.Helper()
+	var apiErr *errutil.Error
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, status, apiErr.Status)
+	require.Equal(t, message, apiErr.Message)
+}
+
+func TestGetOrganization(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("returns the actor's root organization with the default session lifetime", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme"})
+
+		org, err := f.service.GetOrganization(ctx, f.member(orgID, orgID, orgpermission.RoleMember), orgID)
+
+		require.NoError(t, err)
+		require.Equal(t, "acme", org.Name)
+		require.Equal(t, "90d", *org.UserTokenExpiration)
+	})
+
+	t.Run("keeps the session lifetime the organization set", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme", UserTokenExpiration: "30d"})
+
+		org, err := f.service.GetOrganization(ctx, f.member(orgID, orgID, orgpermission.RoleMember), orgID)
+
+		require.NoError(t, err)
+		require.Equal(t, "30d", *org.UserTokenExpiration)
+	})
+
+	t.Run("returns the actor's sub-organization", func(t *testing.T) {
+		f := arrange()
+		rootID := f.store.Add(organizationstest.Seed{Name: "acme"})
+		subID := f.store.Add(organizationstest.Seed{Name: "team", RootOrgID: rootID})
+
+		org, err := f.service.GetOrganization(ctx, f.member(subID, rootID, orgpermission.RoleMember), subID)
+
+		require.NoError(t, err)
+		require.Equal(t, "team", org.Name)
+	})
+
+	t.Run("refuses another organization before looking anything up", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme"})
+		actor := f.member(orgID, orgID, orgpermission.RoleAdmin)
+
+		_, err := f.service.GetOrganization(ctx, actor, uuid.New())
+
+		requireError(t, err, 403, "Your token is scoped to organization with ID "+orgID.String()+", but this resource belongs to a different organization.")
+	})
+
+	t.Run("refuses an organization that no longer exists", func(t *testing.T) {
+		f := arrange()
+		missing := uuid.New()
+
+		_, err := f.service.GetOrganization(ctx, f.member(missing, missing, orgpermission.RoleMember), missing)
+
+		requireError(t, err, 404, "Organization with ID '"+missing.String()+"' not found")
+	})
+
+	t.Run("refuses a sub-organization that moved out of the actor's root", func(t *testing.T) {
+		f := arrange()
+		rootID := f.store.Add(organizationstest.Seed{Name: "acme"})
+		otherRootID := f.store.Add(organizationstest.Seed{Name: "other"})
+		subID := f.store.Add(organizationstest.Seed{Name: "team", RootOrgID: otherRootID})
+
+		_, err := f.service.GetOrganization(ctx, f.member(subID, rootID, orgpermission.RoleMember), subID)
+
+		requireError(t, err, 404, "Sub-organization with ID '"+subID.String()+"' not found")
+	})
+}
+
+func TestListUserOrganizations(t *testing.T) {
+	ctx := context.Background()
+	f := arrange()
+	userID, groupID := uuid.New(), uuid.New()
+	joinedAt := time.Now().Add(-time.Hour)
+	invited, accepted := "invited", "accepted"
+	rootID := f.store.Add(organizationstest.Seed{Name: "acme"})
+	subID := f.store.Add(organizationstest.Seed{Name: "team", RootOrgID: rootID})
+	groupSubID := f.store.Add(organizationstest.Seed{Name: "via-group", RootOrgID: rootID})
+	invitedID := f.store.Add(organizationstest.Seed{Name: "invited"})
+	groupOnlyID := f.store.Add(organizationstest.Seed{Name: "group-only"})
+	orphanSubID := f.store.Add(organizationstest.Seed{Name: "orphan", RootOrgID: groupOnlyID})
+	f.memberships.byUser[userID] = []service.Membership{
+		{OrgID: rootID, Status: &accepted, IsActive: true, CreatedAt: joinedAt, Roles: []string{"admin", "member"}},
+		{OrgID: subID, Status: &accepted, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+		{OrgID: groupSubID, ViaGroupID: &groupID, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+		{OrgID: subID, ViaGroupID: &groupID, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+		{OrgID: invitedID, Status: &invited, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+		{OrgID: groupOnlyID, ViaGroupID: &groupID, IsActive: true, CreatedAt: joinedAt, Roles: []string{"admin"}},
+		{OrgID: orphanSubID, Status: &accepted, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+		{OrgID: uuid.New(), Status: &accepted, IsActive: true, CreatedAt: joinedAt, Roles: []string{"member"}},
+	}
+
+	t.Run("lists joined root organizations once per role, without invitations, groups or sub-organizations", func(t *testing.T) {
+		organizations, err := f.service.ListUserOrganizations(ctx, userID)
+
+		require.NoError(t, err)
+		require.Len(t, organizations, 2)
+		require.Equal(t, rootID, organizations[0].ID)
+		require.Equal(t, "admin", organizations[0].UserRole)
+		require.Equal(t, "member", organizations[1].UserRole)
+		require.Equal(t, joinedAt, organizations[0].UserJoinedAt)
+	})
+
+	t.Run("reports an admin of a joined root organization", func(t *testing.T) {
+		isAdmin, err := f.service.IsAdminOfAnyOrg(ctx, userID)
+		require.NoError(t, err)
+		require.True(t, isAdmin)
+
+		isAdmin, err = f.service.IsAdminOfAnyOrg(ctx, uuid.New())
+		require.NoError(t, err)
+		require.False(t, isAdmin)
+	})
+
+	t.Run("lists root organizations with the sub-organizations the user reaches, each once", func(t *testing.T) {
+		organizations, err := f.service.ListUserOrganizationsWithSubOrgs(ctx, userID)
+
+		require.NoError(t, err)
+		names := map[string][]string{}
+		for _, organization := range organizations {
+			names[organization.Name] = []string{}
+			for _, subOrg := range organization.SubOrganizations {
+				names[organization.Name] = append(names[organization.Name], subOrg.Name)
+			}
+		}
+		require.Equal(t, map[string][]string{"acme": {"team", "via-group"}, "invited": {}}, names)
+	})
+}
+
+func TestUpgradePrivilegeSystem(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("upgrades the organization and records who did it", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme", OnOldPrivilegeSystem: true})
+
+		upgraded, err := f.service.UpgradePrivilegeSystem(ctx, f.member(orgID, orgID, orgpermission.RoleAdmin), orgID)
+
+		require.NoError(t, err)
+		require.True(t, upgraded.ShouldUseNewPrivilegeSystem)
+		require.Equal(t, "ada@example.com", *upgraded.PrivilegeUpgradeInitiatedByUsername)
+		require.NotNil(t, upgraded.PrivilegeUpgradeInitiatedAt)
+	})
+
+	t.Run("refuses a member who is not an admin and leaves the organization as it was", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme", OnOldPrivilegeSystem: true})
+
+		_, err := f.service.UpgradePrivilegeSystem(ctx, f.member(orgID, orgID, orgpermission.RoleMember), orgID)
+
+		requireError(t, err, 403, "Insufficient privileges - only the organization admin can upgrade the privilege system.")
+		stored, findErr := f.store.FindView(ctx, orgID, pgtx.Primary)
+		require.NoError(t, findErr)
+		require.False(t, stored.ShouldUseNewPrivilegeSystem)
+		require.Nil(t, stored.PrivilegeUpgradeInitiatedByUsername)
+	})
+
+	t.Run("refuses an organization already upgraded and keeps who upgraded it", func(t *testing.T) {
+		f := arrange()
+		orgID := f.store.Add(organizationstest.Seed{Name: "acme"})
+
+		_, err := f.service.UpgradePrivilegeSystem(ctx, f.member(orgID, orgID, orgpermission.RoleAdmin), orgID)
+
+		requireError(t, err, 400, "Privilege system already upgraded")
+		stored, findErr := f.store.FindView(ctx, orgID, pgtx.Primary)
+		require.NoError(t, findErr)
+		require.Nil(t, stored.PrivilegeUpgradeInitiatedByUsername)
+	})
+
+	t.Run("refuses inside a sub-organization", func(t *testing.T) {
+		f := arrange()
+		rootID := f.store.Add(organizationstest.Seed{Name: "acme"})
+		subID := f.store.Add(organizationstest.Seed{Name: "team", RootOrgID: rootID, OnOldPrivilegeSystem: true})
+
+		_, err := f.service.UpgradePrivilegeSystem(ctx, f.member(subID, rootID, orgpermission.RoleAdmin), subID)
+
+		requireError(t, err, 403, "Child organization cannot do this operation")
+		stored, findErr := f.store.FindView(ctx, subID, pgtx.Primary)
+		require.NoError(t, findErr)
+		require.False(t, stored.ShouldUseNewPrivilegeSystem)
+	})
+}
