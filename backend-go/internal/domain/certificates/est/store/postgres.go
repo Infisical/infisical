@@ -23,11 +23,11 @@ func (p *Postgres) FindProfile(ctx context.Context, profileID uuid.UUID) (*model
 	var disable *bool
 	var chain []byte
 	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `
-		SELECT p.id, p."projectId", p."enrollmentType", c.id, c."hashedPassphrase", c."disableBootstrapCaValidation", c."encryptedCaChain"
+		SELECT p.id, p."projectId", p."caId", p."enrollmentType", c.id, c."hashedPassphrase", c."disableBootstrapCaValidation", c."encryptedCaChain"
 		FROM pki_certificate_profiles p
 		LEFT JOIN pki_est_enrollment_configs c ON c.id = p."estConfigId"
 		WHERE p.id = @id`, pgx.NamedArgs{"id": profileID}).
-		Scan(&profile.ID, &profile.ProjectID, &profile.EnrollmentType, &configID, &hashed, &disable, &chain)
+		Scan(&profile.ID, &profile.ProjectID, &profile.CaID, &profile.EnrollmentType, &configID, &hashed, &disable, &chain)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -77,13 +77,13 @@ func (p *Postgres) FindTemplate(ctx context.Context, templateID uuid.UUID) (*mod
 	var disable *bool
 	var chain []byte
 	err := p.conn.Reader(pgtx.Replica).QueryRow(ctx, `
-		SELECT t.id, ca."projectId", c."isEnabled", c."hashedPassphrase", c."disableBootstrapCertValidation", c."encryptedCaChain"
+		SELECT t.id, ca."projectId", t."caId", c."isEnabled", c."hashedPassphrase", c."disableBootstrapCertValidation", c."encryptedCaChain"
 		FROM certificate_templates t
 		JOIN certificate_authorities ca ON ca.id = t."caId"
 		LEFT JOIN certificate_template_est_configs c ON c."certificateTemplateId" = t.id
 		WHERE t.id = @id
 		LIMIT 1`, pgx.NamedArgs{"id": templateID}).
-		Scan(&template.ID, &template.ProjectID, &enabled, &hashed, &disable, &chain)
+		Scan(&template.ID, &template.ProjectID, &template.CaID, &enabled, &hashed, &disable, &chain)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

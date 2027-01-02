@@ -31,12 +31,23 @@ func basic(user, secret string) string {
 }
 
 func newService(t *testing.T) (*service.Service, *esttest.FakeStore) {
-	s := esttest.NewFakeStore()
-	return service.New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{Store: s}), s
+	svc, s, _ := newServiceWithDeps(t)
+	return svc, s
 }
 
+func newServiceWithDeps(t *testing.T) (*service.Service, *esttest.FakeStore, *fakeDeps) {
+	s := esttest.NewFakeStore()
+	d := newFakeDeps()
+	svc := service.New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
+		Store: s, CAs: d, Plans: d, Certificates: d, Chains: d, Signer: d,
+	})
+	return svc, s, d
+}
+
+var testCAID = uuid.New()
+
 func config(t *testing.T, enabled bool) *models.Config {
-	return models.RestoreConfig(models.ConfigRecord{Enabled: enabled, HashedPassphrase: hashed(t, "passphrase")})
+	return models.RestoreConfig(models.ConfigRecord{Enabled: enabled, HashedPassphrase: hashed(t, "passphrase"), DisableBootstrapValidation: true})
 }
 
 func wantError(t *testing.T, err error, status int, message string) {
@@ -50,7 +61,7 @@ func wantError(t *testing.T, err error, status int, message string) {
 func TestEnrollAuthentication(t *testing.T) {
 	svc, s := newService(t)
 	profileID := uuid.New()
-	s.PutProfile(models.Profile{ID: profileID, ProjectID: "p", EnrollmentType: "est", Config: config(t, true)})
+	s.PutProfile(models.Profile{ID: profileID, ProjectID: "p", CaID: &testCAID, EnrollmentType: "est", Config: config(t, true)})
 	disabledTemplate := uuid.New()
 	s.PutTemplate(models.Template{ID: disabledTemplate, ProjectID: "p", Config: config(t, false)})
 	apiProfile := uuid.New()
@@ -101,7 +112,7 @@ func TestApplicationScope(t *testing.T) {
 		return err
 	}
 	wantError(t, enroll(appID), 404, "Certificate profile with ID '"+profileID.String()+"' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.")
-	s.PutProfile(models.Profile{ID: profileID, ProjectID: "p", EnrollmentType: "api"})
+	s.PutProfile(models.Profile{ID: profileID, ProjectID: "p", CaID: &testCAID, EnrollmentType: "api"})
 	wantError(t, enroll(appID), 404, "Profile '"+profileID.String()+"' is not attached to application '"+appID.String()+"'.")
 	s.PutBinding(appID, profileID, models.ApplicationBinding{})
 	wantError(t, enroll(appID), 404, "EST configuration not found for this Application/Profile pair.")
@@ -119,5 +130,5 @@ func TestCACertsNeedsNoCredentials(t *testing.T) {
 	templateID := uuid.New()
 	s.PutTemplate(models.Template{ID: templateID, ProjectID: "p", Config: config(t, false)})
 	_, err = svc.CACerts(context.Background(), service.Scope{Identifier: templateID.String()})
-	wantError(t, err, 501, "EST CA certificates are not available yet")
+	wantError(t, err, 400, "EST is disabled")
 }

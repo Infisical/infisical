@@ -83,15 +83,31 @@ type Target struct {
 	ID            uuid.UUID
 	ApplicationID *uuid.UUID
 	ProjectID     string
-	Config        *Config
+	// CaID is the CA that signs for the target; nil for a self-signed profile.
+	CaID           *uuid.UUID
+	EnrollmentType string
+	Config         *Config
 }
 
 const enrollmentTypeEST = "est"
+
+// CheckProfileEnrollment applies the checks the EST v3 service runs on a profile target before it touches the
+// CA: an unbound profile must enroll over EST, and self-signed profiles cannot serve EST.
+func (t *Target) CheckProfileEnrollment() error {
+	if t.ApplicationID == nil && t.EnrollmentType != enrollmentTypeEST {
+		return errutil.BadRequest("Profile is not configured for EST enrollment")
+	}
+	if t.CaID == nil {
+		return errutil.BadRequest("Self-signed certificates are not supported for EST enrollment")
+	}
+	return nil
+}
 
 // Profile is a certificate profile with its directly attached EST configuration, if any.
 type Profile struct {
 	ID             uuid.UUID
 	ProjectID      string
+	CaID           *uuid.UUID
 	EnrollmentType string
 	Config         *Config
 }
@@ -101,7 +117,7 @@ func (p *Profile) ESTTarget() *Target {
 	if p.EnrollmentType != enrollmentTypeEST || p.Config == nil {
 		return nil
 	}
-	return &Target{Kind: TargetProfile, ID: p.ID, ProjectID: p.ProjectID, Config: p.Config}
+	return &Target{Kind: TargetProfile, ID: p.ID, ProjectID: p.ProjectID, CaID: p.CaID, EnrollmentType: p.EnrollmentType, Config: p.Config}
 }
 
 // ApplicationBinding is a profile attached to a PKI application, with the binding's own EST configuration.
@@ -114,6 +130,7 @@ type ApplicationBinding struct {
 type Template struct {
 	ID        uuid.UUID
 	ProjectID string
+	CaID      uuid.UUID
 	Config    *Config
 }
 
@@ -121,5 +138,6 @@ func (t *Template) ESTTarget() *Target {
 	if t.Config == nil {
 		return nil
 	}
-	return &Target{Kind: TargetTemplate, ID: t.ID, ProjectID: t.ProjectID, Config: t.Config}
+	caID := t.CaID
+	return &Target{Kind: TargetTemplate, ID: t.ID, ProjectID: t.ProjectID, CaID: &caID, Config: t.Config}
 }
