@@ -46,6 +46,11 @@ type ProjectPermission interface {
 	OrgID() string
 }
 
+// RunReporter tells the repository a run came from how it went. It logs and swallows its own failures.
+type RunReporter interface {
+	ReportRun(ctx context.Context, run *models.Run)
+}
+
 // Permission resolves an actor's IaC permission in a project. It refuses a project that is not an IaC project.
 type Permission interface {
 	IacPermission(ctx context.Context, actor *auth.Identity, projectID string) (ProjectPermission, error)
@@ -57,6 +62,7 @@ type Deps struct {
 	Tx         pgtx.Runner[store.Stores]
 	Permission Permission
 	Gateways   Gateways
+	Reporter   RunReporter
 	Now        func() time.Time
 }
 

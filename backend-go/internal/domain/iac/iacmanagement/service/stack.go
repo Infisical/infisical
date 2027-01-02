@@ -308,6 +308,9 @@ func (s *Service) ForceUnlockStack(ctx context.Context, actor *auth.Identity, re
 	if err != nil {
 		return nil, nil, err
 	}
+	if endedRun != nil {
+		s.deps.Reporter.ReportRun(ctx, endedRun)
+	}
 	return stack, endedRun, nil
 }
 
