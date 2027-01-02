@@ -106,6 +106,8 @@ type FeatureSet struct {
 	FIPS                         bool       `json:"fips"`
 	EventSubscriptions           bool       `json:"eventSubscriptions"`
 	SecretShareExternalBranding  bool       `json:"secretShareExternalBranding"`
+
+	PlatformExternalKmsPerOrgLimit *int `json:"platformExternalKmsPerOrgLimit,omitempty"`
 }
 
 func DefaultFeatures() FeatureSet {

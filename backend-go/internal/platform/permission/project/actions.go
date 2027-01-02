@@ -421,3 +421,13 @@ var (
 	ApprovalRequestGrantActionRead   = gocasl.DefineAction[ApprovalRequestGrantsSubject]("read")
 	ApprovalRequestGrantActionRevoke = gocasl.DefineAction[ApprovalRequestGrantsSubject]("revoke")
 )
+
+// HsmConnector actions (ProjectPermissionHsmConnectorActions)
+var (
+	HsmConnectorActionRead   = gocasl.DefineAction[HsmConnectorSubject]("read-hsm-connectors")
+	HsmConnectorActionCreate = gocasl.DefineAction[HsmConnectorSubject]("create-hsm-connectors")
+	HsmConnectorActionEdit   = gocasl.DefineAction[HsmConnectorSubject]("edit-hsm-connectors")
+	HsmConnectorActionDelete = gocasl.DefineAction[HsmConnectorSubject]("delete-hsm-connectors")
+	HsmConnectorActionTest   = gocasl.DefineAction[HsmConnectorSubject]("test-hsm-connectors")
+	HsmConnectorActionAttach = gocasl.DefineAction[HsmConnectorSubject]("attach-hsm-connectors")
+)

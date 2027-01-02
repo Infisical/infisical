@@ -722,3 +722,11 @@ type ApprovalRequestGrantsSubject struct{}
 
 func (s ApprovalRequestGrantsSubject) SubjectType() string { return SubApprovalRequestGrants }
 func (s ApprovalRequestGrantsSubject) GetField(string) any { return nil }
+
+const SubHsmConnectors = "hsm-connectors"
+
+// HsmConnectorSubject — "hsm-connectors"
+type HsmConnectorSubject struct{}
+
+func (s HsmConnectorSubject) SubjectType() string { return SubHsmConnectors }
+func (s HsmConnectorSubject) GetField(string) any { return nil }
