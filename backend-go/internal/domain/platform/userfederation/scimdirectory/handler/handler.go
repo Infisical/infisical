@@ -223,11 +223,6 @@ type groupReq struct {
 	ExcludedAttributes string `query:"excludedAttributes"`
 }
 
-// writeReq is a provisioning write: its body is not read until the write is ported.
-type writeReq struct {
-	Body map[string]any
-}
-
 type userWriteReq struct {
 	OrgMembershipID string `path:"orgMembershipId"`
 	Body            map[string]any
@@ -342,11 +337,7 @@ func (h *Handler) Register(r *route.Router) {
 	notPorted := func(operation string) func(context.Context) (*scimResponse, error) {
 		return func(context.Context) (*scimResponse, error) { return nil, service.NotPorted(operation) }
 	}
-	refuseUserCreation := notPorted("user creation")
-	route.Register(r, route.Route[writeReq, scimResponse]{
-		Method: http.MethodPost, Path: "/Users", OperationID: "createScimUser", Auth: scimToken, RateLimit: route.WriteLimit,
-		Handler: func(ctx context.Context, _ *writeReq) (*scimResponse, error) { return refuseUserCreation(ctx) },
-	})
+	h.registerUserCreate(r, scimToken)
 	h.registerGroupWrites(r, scimToken)
 	h.registerUserWrites(r, scimToken)
 	userWrites := []struct{ method, operationID, operation string }{

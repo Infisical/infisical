@@ -46,6 +46,8 @@ type Org struct {
 	SignsInWithSAMLOrOIDC bool
 	// AuthEnforced means members must sign in through SSO, which lets the identity provider own their email address.
 	AuthEnforced bool
+	Name         string
+	Slug         string
 }
 
 type Organizations interface {
@@ -64,6 +66,10 @@ type Deps struct {
 	License       License
 	Groups        GroupWriter
 	Users         UserWriter
+	Provisioner   UserProvisioner
+	Seats         Seats
+	Mailer        Mailer
+	SiteURL       string
 }
 
 type Service struct {

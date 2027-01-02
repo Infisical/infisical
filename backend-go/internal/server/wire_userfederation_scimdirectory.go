@@ -13,6 +13,7 @@ import (
 	scimstore "github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/store"
 	scimtokenmodels "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/models"
 	scimtokenservice "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/service"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/pg"
@@ -34,6 +35,10 @@ func init() {
 				License:       ssoConfigLicense{w},
 				Groups:        scimGroupWriter{db: w.Infra.DB},
 				Users:         scimUserWriter{db: w.Infra.DB},
+				Provisioner:   scimProvisioner{db: w.Infra.DB},
+				Seats:         scimSeats{w},
+				Mailer:        scimTokenMailer{w},
+				SiteURL:       w.Infra.Config.SiteURL,
 			})
 			Provide(w, ScimDirectory, svc)
 			handler = scimhandler.New(svc)
@@ -43,6 +48,13 @@ func init() {
 			w.Router.Route("/api/v1/scim", func(r *route.Router) { handler.Register(r) })
 		},
 	})
+}
+
+// scimSeats resolves the license metering per call: domain build order is undefined.
+type scimSeats struct{ w *Wiring }
+
+func (s scimSeats) SyncSeats(ctx context.Context, orgID string) {
+	Resolve[*licenseservice.Metering](s.w, licenseMeteringName).SyncSeats(ctx, orgID)
 }
 
 // lazyScimEvents resolves the SCIM token service per call: domain build order is undefined.
@@ -62,9 +74,9 @@ type scimOrganizations struct {
 func (o scimOrganizations) FindScimOrg(ctx context.Context, orgID uuid.UUID) (*scimservice.Org, error) {
 	var org scimservice.Org
 	err := o.db.Replica().QueryRow(ctx,
-		`SELECT "rootOrgId" IS NULL, COALESCE("rootOrgId", id), COALESCE("scimEnabled", false), COALESCE("authEnforced", false)
+		`SELECT "rootOrgId" IS NULL, COALESCE("rootOrgId", id), COALESCE("scimEnabled", false), COALESCE("authEnforced", false), name, slug
 		FROM organizations WHERE id = @id`,
-		pgx.NamedArgs{"id": orgID}).Scan(&org.IsRoot, &org.RootOrgID, &org.ScimEnabled, &org.AuthEnforced)
+		pgx.NamedArgs{"id": orgID}).Scan(&org.IsRoot, &org.RootOrgID, &org.ScimEnabled, &org.AuthEnforced, &org.Name, &org.Slug)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
