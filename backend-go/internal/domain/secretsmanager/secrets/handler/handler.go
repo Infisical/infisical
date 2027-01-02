@@ -22,6 +22,7 @@ type Secrets interface {
 	Create(ctx context.Context, actor *auth.Identity, in *service.CreateInput) (*service.Created, error)
 	Delete(ctx context.Context, actor *auth.Identity, in *service.DeleteInput) (*service.Deleted, error)
 	Update(ctx context.Context, actor *auth.Identity, in *service.UpdateInput) (*service.Updated, error)
+	CreateMany(ctx context.Context, actor *auth.Identity, in *service.CreateManyInput) ([]service.Created, error)
 }
 
 // Projects resolves the deprecated workspaceId/workspaceSlug query of the v3 routes.
@@ -38,10 +39,12 @@ type Handler struct {
 	secrets  Secrets
 	projects Projects
 	recorder Recorder
+	batchMax *int
 }
 
-func New(secrets Secrets, projects Projects, recorder Recorder) *Handler {
-	return &Handler{secrets: secrets, projects: projects, recorder: recorder}
+// New builds the handler; batchMax is MAX_SECRETS_PER_BATCH_REQUEST, nil for no limit.
+func New(secrets Secrets, projects Projects, recorder Recorder, batchMax *int) *Handler {
+	return &Handler{secrets: secrets, projects: projects, recorder: recorder, batchMax: batchMax}
 }
 
 var (
@@ -62,6 +65,7 @@ func (h *Handler) RegisterV4(r *route.Router) {
 		Summary: "Get secret by name", RateLimit: route.SecretsLimit, Auth: allModes, Handler: h.getV4,
 	})
 	h.registerCreateV4(r)
+	h.registerCreateManyV4(r)
 	h.registerUpdateV4(r)
 	h.registerDeleteV4(r)
 	h.registerUnportedV4(r)
@@ -78,6 +82,7 @@ func (h *Handler) RegisterV3(r *route.Router) {
 		RateLimit: route.SecretsLimit, Auth: legacyModes, Handler: h.getV3,
 	})
 	h.registerCreateV3(r)
+	h.registerCreateManyV3(r)
 	h.registerUpdateV3(r)
 	h.registerDeleteV3(r)
 	h.registerUnportedV3(r)

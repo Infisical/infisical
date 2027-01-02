@@ -29,6 +29,8 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
+	manyIn   *service.CreateManyInput
+	many     []service.Created
 	updateIn *service.UpdateInput
 	updated  *service.Updated
 	deleteIn *service.DeleteInput
@@ -46,6 +48,14 @@ func (f *fakeSecrets) Update(_ context.Context, _ *auth.Identity, in *service.Up
 		return nil, f.err
 	}
 	return f.updated, nil
+}
+
+func (f *fakeSecrets) CreateMany(_ context.Context, _ *auth.Identity, in *service.CreateManyInput) ([]service.Created, error) {
+	f.manyIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.many, nil
 }
 
 func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
@@ -118,6 +128,8 @@ type harness struct {
 	recorder *fakeRecorder
 }
 
+var testBatchMax = 2
+
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -142,7 +154,7 @@ func newHarness(t *testing.T) *harness {
 			}
 		},
 	}, nil)
-	hd := handler.New(h.secrets, fakeProjects{}, h.recorder)
+	hd := handler.New(h.secrets, fakeProjects{}, h.recorder, &testBatchMax)
 	r.Route("/api/v4/secrets", hd.RegisterV4)
 	r.Route("/api/v3/secrets", hd.RegisterV3)
 	return h
@@ -251,7 +263,7 @@ func TestUnportedRoutesAnswer501(t *testing.T) {
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPatch, "/api/v4/secrets/batch"},
 		{http.MethodGet, "/api/v4/secrets/id/abc"},
-		{http.MethodPost, "/api/v3/secrets/batch/raw"},
+		{http.MethodPost, "/api/v3/secrets/batch"},
 	} {
 		status, out := h.get(t, tc.method, tc.path)
 		assert.Equal(t, http.StatusNotImplemented, status, tc.path)
@@ -358,4 +370,33 @@ func TestUpdate_RejectsInvalidNewNameWithoutCallingService(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, status)
 	assert.Nil(t, h.secrets.updateIn)
 	assert.Empty(t, h.recorder.entries)
+}
+
+func TestCreateManyV4_TransformsItemsAndAudits(t *testing.T) {
+	h := newHarness(t)
+	id := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	h.secrets.many = []service.Created{{Secret: models.Record{ID: id, Version: 1, Type: models.TypeShared, Key: "A"}, Value: "x"}}
+	status, out := h.send(t, http.MethodPost, "/api/v4/secrets/batch",
+		`{"projectId":"`+projectID+`","environment":"dev","secretPath":"/app/","secrets":[{"secretKey":" A ","secretValue":" x ","secretComment":" c "}]}`)
+	require.Equal(t, http.StatusOK, status, out)
+	in := h.secrets.manyIn
+	assert.Equal(t, "/app", in.SecretPath)
+	require.Len(t, in.Secrets, 1)
+	assert.Equal(t, service.CreateManyItem{SecretName: "A", SecretValue: "x", SecretComment: "c"}, in.Secrets[0])
+	assert.Len(t, out["secrets"], 1)
+	require.Len(t, h.recorder.entries, 1)
+	assert.Equal(t, audit.EventTypeCreateSecrets, h.recorder.entries[0].kind)
+}
+
+func TestCreateMany_BatchSizeLimits(t *testing.T) {
+	for _, body := range []string{
+		`{"workspaceId":"` + projectID + `","environment":"dev","secrets":[]}`,
+		`{"workspaceId":"` + projectID + `","environment":"dev","secrets":[{"secretKey":"A"},{"secretKey":"B"},{"secretKey":"C"}]}`,
+	} {
+		h := newHarness(t)
+		status, _ := h.send(t, http.MethodPost, "/api/v3/secrets/batch/raw", body)
+		assert.Equal(t, http.StatusUnprocessableEntity, status)
+		assert.Nil(t, h.secrets.manyIn)
+		assert.Empty(t, h.recorder.entries)
+	}
 }

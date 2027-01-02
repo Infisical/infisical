@@ -32,7 +32,7 @@ func init() {
 				Writes:              secretWriteDeps(w),
 			})
 			Provide(w, "secretsmanager/secrets", svc)
-			handler = secretshandler.New(svc, secretProjects{db: w.Infra.DB}, secretsRecorder{w})
+			handler = secretshandler.New(svc, secretProjects{db: w.Infra.DB}, secretsRecorder{w}, w.Infra.Config.MaxSecretsPerBatchRequest)
 			return nil
 		},
 		Mount: func(w *Wiring) {

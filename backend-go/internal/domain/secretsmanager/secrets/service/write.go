@@ -282,19 +282,31 @@ func (s *Service) encryptNew(ctx context.Context, actor *auth.Identity, in *Crea
 			return nil, errutil.InternalServer("Failed to encrypt secret").WithErrf("encrypt comment: %w", err)
 		}
 	}
-	blind, err := projectCipher.SecretBlindIndex([]byte(in.SecretValue))
+	blind, orgBlind, err := blindIndexes(projectCipher, orgCipher, in.SecretValue)
 	if err != nil {
-		return nil, errutil.InternalServer("Failed to index secret").WithErrf("blind index: %w", err)
-	}
-	orgBlind, err := orgCipher.SecretBlindIndex([]byte(in.SecretValue))
-	if err != nil {
-		return nil, errutil.InternalServer("Failed to index secret").WithErrf("org blind index: %w", err)
+		return nil, err
 	}
 	return models.New(models.NewInput{
 		Key: name, Type: in.Type, UserID: userID, FolderID: folderID, EncryptedValue: value, EncryptedComment: comment,
 		ReminderNote: in.ReminderNote, ReminderRepeatDays: in.ReminderRepeatDays, SkipMultilineEncoding: in.SkipMultilineEncoding,
-		ValueBlindIndex: &blind, OrgValueBlindIndex: &orgBlind, TagIDs: in.TagIDs,
+		ValueBlindIndex: blind, OrgValueBlindIndex: orgBlind, TagIDs: in.TagIDs,
 	})
+}
+
+// blindIndexes returns nil indexes for an empty value, as the TS create paths store NULL for it.
+func blindIndexes(projectCipher, orgCipher Cipher, value string) (*string, *string, error) {
+	if value == "" {
+		return nil, nil, nil
+	}
+	blind, err := projectCipher.SecretBlindIndex([]byte(value))
+	if err != nil {
+		return nil, nil, errutil.InternalServer("Failed to index secret").WithErrf("blind index: %w", err)
+	}
+	orgBlind, err := orgCipher.SecretBlindIndex([]byte(value))
+	if err != nil {
+		return nil, nil, errutil.InternalServer("Failed to index secret").WithErrf("org blind index: %w", err)
+	}
+	return &blind, &orgBlind, nil
 }
 
 func slugList(tags []Tag) []string {
