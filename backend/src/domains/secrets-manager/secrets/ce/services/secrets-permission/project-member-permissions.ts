@@ -87,7 +87,7 @@ class PermissionsByRules {
 const withFolderGrants = (rules: RuleSet<TProjectRule>, grants: ActorGrants, folderGrants?: FolderGrant[]) =>
   grants.hasActiveBuiltInRole(ProjectMembershipRole.Admin) || !folderGrants?.length
     ? rules
-    : rules.then(FolderGrants.inForce(folderGrants).rules());
+    : rules.followedBy(FolderGrants.inForce(folderGrants).rules());
 
 // Mirrors the legacy listing: members and groups use the standard roles, `permissionForActor` the project's own.
 export const buildProjectMemberPermissions = ({

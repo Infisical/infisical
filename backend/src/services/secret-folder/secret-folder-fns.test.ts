@@ -805,7 +805,7 @@ describe("assertFolderSubtreeDeleteAllowed", () => {
           role === ProjectMembershipRole.Custom ? Grant.custom(permissions) : Grant.restore({ slug: role })
         ),
         StandardProjectRoles.generic(ProjectType.SecretManager)
-      ).then(FolderGrants.of(grants).rules())
+      ).followedBy(FolderGrants.of(grants).rules())
     });
 
   const noAccess = [{ role: ProjectMembershipRole.NoAccess, permissions: [] }];

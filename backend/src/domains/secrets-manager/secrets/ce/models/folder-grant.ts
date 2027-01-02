@@ -141,7 +141,7 @@ export class FolderGrant {
   }
 
   rules(options: { recursiveTables?: boolean } = {}): RuleSet<TProjectRule> {
-    return this.denyBlock(options).then(this.allowBlock(options));
+    return this.denyBlock(options).followedBy(this.allowBlock(options));
   }
 
   // Allows only, for privilege boundaries: they read every rule as a grant, so the denies would make the holder look

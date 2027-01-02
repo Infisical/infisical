@@ -46,7 +46,7 @@ describe("RuleSet.merge", () => {
   });
 });
 
-describe("RuleSet.then", () => {
+describe("RuleSet.followedBy", () => {
   test("should append the later rules after these without reordering", () => {
     // Setup
     const first = allow("read", "secrets");
@@ -54,7 +54,7 @@ describe("RuleSet.then", () => {
     const later = allow("read", "secrets", { environment: "prod" });
 
     // Action
-    const result = RuleSet.of([first, denied]).then(RuleSet.of([later]));
+    const result = RuleSet.of([first, denied]).followedBy(RuleSet.of([later]));
 
     // Assert
     expect(result.rules).toEqual([first, denied, later]);
@@ -66,11 +66,23 @@ describe("RuleSet.then", () => {
     const later = RuleSet.of([allow("edit", "secrets")]);
 
     // Action
-    base.then(later);
+    base.followedBy(later);
 
     // Assert
     expect(base.rules).toHaveLength(1);
     expect(later.rules).toHaveLength(1);
+  });
+
+  test("should not make a rule set awaitable", async () => {
+    // Setup
+    const set = RuleSet.of([allow("read", "secrets")]);
+
+    // Action: a `then` method would make the promise machinery call it with (resolve, reject)
+    const resolved = await Promise.resolve(set);
+
+    // Assert
+    expect(resolved).toBe(set);
+    expect(resolved.rules).toHaveLength(1);
   });
 });
 

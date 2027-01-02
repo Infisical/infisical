@@ -138,7 +138,7 @@ describe("assertManageFolderSubtree", () => {
         roles.map(({ role, permissions }) =>
           projectRoles.rulesFor(Grant.restore({ slug: role, packedRules: permissions }))
         )
-      ).then(FolderGrants.inForce(grants).rules())
+      ).followedBy(FolderGrants.inForce(grants).rules())
     });
 
   test("allows a project admin", () => {

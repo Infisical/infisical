@@ -63,7 +63,7 @@ const roleRules = (roles: string[]) =>
 
 const abilityFor = (roles: string[], privileges: FolderGrant[] = []) =>
   Permission.fromRules<ProjectPermissionSet>({
-    rules: roleRules(roles).then(FolderGrants.inForce(privileges).rules())
+    rules: roleRules(roles).followedBy(FolderGrants.inForce(privileges).rules())
   }).toAbility();
 
 const folderRules = (privileges: FolderGrant[]) => FolderGrants.inForce(privileges).rules().rules;

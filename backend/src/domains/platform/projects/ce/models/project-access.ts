@@ -98,7 +98,7 @@ export class ProjectAccess {
 
   // Product overrides (e.g. Secrets folder grants) go after the role rules and win wherever they match.
   toPermission({ overrides }: { overrides?: RuleSet<TProjectRule> } = {}): ProjectPermission {
-    const rules = overrides ? this.roleRules().then(overrides) : this.roleRules();
+    const rules = overrides ? this.roleRules().followedBy(overrides) : this.roleRules();
     return ProjectPermission.build({
       rules,
       project: this.project,
