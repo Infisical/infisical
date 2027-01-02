@@ -138,8 +138,13 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
   }
 };
 
-export const isInfraRunRetryable = (run: Pick<TInfraRun, "status">) =>
-  [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(run.status);
+export const isInfraRunFinishedSpeculativePlan = (run: Pick<TInfraRun, "status" | "kind">) =>
+  run.kind === InfraRunKind.Speculative && run.status === InfraRunStatus.PlannedAndFinished;
+
+export const isInfraRunRetryable = (run: Pick<TInfraRun, "status" | "kind">) =>
+  [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(
+    run.status
+  ) || isInfraRunFinishedSpeculativePlan(run);
 
 export type TInfraRunSectionId = "plan" | "changes" | "apply";
 

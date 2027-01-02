@@ -131,6 +131,36 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.Equal(t, 2, proj.runCount(t))
 	})
 
+	t.Run("should plan a pull request's commit again when an operator retries its finished plan", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		sha := commitSHA(t)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, sha))
+		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, sha, proj.repo))
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Len(t, res.JSON200.RunIds, 1, "the pull request queued no plan")
+		runID := uuid.MustParse(res.JSON200.RunIds[0])
+		plan := proj.claim(t)
+		plan.uploadPlan(t)
+		plan.finish(t, 0)
+		require.Equal(t, "planned-and-finished", proj.runStatus(t, runID))
+
+		// Action
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, retried.JSON200, "retrying returned %d: %s", retried.StatusCode(), apierr.Body(retried.Body))
+		require.Equal(t, sha, retried.JSON200.Run.CommitSha)
+		require.Equal(t, "speculative", string(retried.JSON200.Run.Kind))
+		require.Equal(t, "pending", string(retried.JSON200.Run.Status))
+		require.Equal(t, 2, proj.runCount(t))
+	})
+
 	t.Run("should refuse to retry a run that has not ended", func(t *testing.T) {
 		t.Parallel()
 

@@ -15,6 +15,8 @@ func (a *Account) repoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+repo+"/pulls/{number}", a.pullRequest)
 	mux.HandleFunc("POST "+repo+"/statuses/{sha}", a.setStatus)
 	mux.HandleFunc("POST "+repo+"/issues/{number}/comments", a.comment)
+	mux.HandleFunc("GET "+repo+"/issues/{number}/comments", a.comments)
+	mux.HandleFunc("PATCH "+repo+"/issues/comments/{id}", a.editComment)
 }
 
 // repo returns a repository, creating it on first touch so a seed can name one. Routes
@@ -153,8 +155,72 @@ func (a *Account) comment(w http.ResponseWriter, r *http.Request) {
 	if repo == nil {
 		return
 	}
-	comment := Comment{Number: number, Body: in.Body}
+	comment := Comment{ID: len(repo.Comments) + 1, Number: number, Body: in.Body}
 	repo.Comments = append(repo.Comments, comment)
 	a.events.Publish(CommentPosted{Repo: repoName(r), Comment: comment})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": len(repo.Comments)})
+	writeJSON(w, http.StatusCreated, commentJSON(comment))
+}
+
+// Every comment here was written with an installation token of the IaC App, which is how GitHub attributes it.
+func commentJSON(comment Comment) map[string]any {
+	appID, _ := strconv.Atoi(IacAppID)
+	return map[string]any{
+		"id":                       comment.ID,
+		"body":                     comment.Body,
+		"performed_via_github_app": map[string]any{"id": appID},
+	}
+}
+
+// comments lists an issue's or pull request's comments, oldest first, a page at a time.
+func (a *Account) comments(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	repo := a.existing(w, r)
+	if repo == nil {
+		return
+	}
+	byID := map[string]Comment{}
+	ids := []string{}
+	for _, comment := range repo.Comments {
+		if comment.Number == number {
+			id := strconv.Itoa(comment.ID)
+			byID[id] = comment
+			ids = append(ids, id)
+		}
+	}
+	out := []map[string]any{}
+	for _, id := range page(w, r, ids) {
+		out = append(out, commentJSON(byID[id]))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *Account) editComment(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Body string `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Body == "" {
+		writeErr(w, http.StatusUnprocessableEntity, "Validation Failed")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	repo := a.existing(w, r)
+	if repo == nil {
+		return
+	}
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	at := slices.IndexFunc(repo.Comments, func(c Comment) bool { return c.ID == id })
+	if at < 0 {
+		writeErr(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	repo.Comments[at].Body = in.Body
+	a.events.Publish(CommentEdited{Repo: repoName(r), Comment: repo.Comments[at]})
+	writeJSON(w, http.StatusOK, commentJSON(repo.Comments[at]))
 }

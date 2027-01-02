@@ -28,7 +28,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -47,6 +47,7 @@ import {
   getInfraRunWait,
   isInfraRunActive,
   TInfraRunSectionId,
+  isInfraRunFinishedSpeculativePlan,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
   type TInfraResourceChange,
@@ -190,6 +191,10 @@ export const InfraRunDetailPage = () => {
   // A section the reader opened or closed stays that way; the rest follow the run.
   const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const [confirming, setConfirming] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const { planAgain: isPlanAgainRequested } = useSearch({ from: route });
+  const navigate = useNavigate({ from: route });
+  const dismissPlanAgain = () => navigate({ search: {}, replace: true });
   const runsHref = stackHref(orgId, projectId, stackId, "/runs");
 
   if (!run && isPending)
@@ -229,6 +234,21 @@ export const InfraRunDetailPage = () => {
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
     attempt(actions.confirmRun(stack, run.id), "Apply started", "Couldn't confirm the run");
+  };
+
+  const retry = async () => {
+    if (isRetrying) return;
+    setIsRetrying(true);
+    let retryId = "";
+    const isStarted = await attempt(
+      actions.retryRun(stack, run.id).then((started) => {
+        retryId = started.id;
+      }),
+      "Run started",
+      "Couldn't retry the run"
+    );
+    setIsRetrying(false);
+    if (isStarted) go(stackHref(orgId, projectId, stackId, `/runs/${retryId}`));
   };
 
   const links = run.links ?? {};
@@ -297,21 +317,8 @@ export const InfraRunDetailPage = () => {
                 </>
               )}
               {isInfraRunRetryable(run) && (
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    let retryId = "";
-                    const isStarted = await attempt(
-                      actions.retryRun(stack, run.id).then((retry) => {
-                        retryId = retry.id;
-                      }),
-                      "Run started",
-                      "Couldn't retry the run"
-                    );
-                    if (isStarted) go(stackHref(orgId, projectId, stackId, `/runs/${retryId}`));
-                  }}
-                >
-                  Retry run
+                <Button variant="outline" onClick={retry}>
+                  {isInfraRunFinishedSpeculativePlan(run) ? "Plan again" : "Retry run"}
                 </Button>
               )}
               {isInfraRunActive(run) && (
@@ -450,6 +457,26 @@ export const InfraRunDetailPage = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={confirm}>
               Destroy resources
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={Boolean(isPlanAgainRequested) && isInfraRunRetryable(run)}
+        onOpenChange={(isOpen) => !isOpen && dismissPlanAgain()}
+      >
+        <AlertDialogContent pending={isRetrying}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Plan this commit again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This starts a new plan of the same commit. The pull request is updated when it
+              finishes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction loading={isRetrying} onClick={retry}>
+              Plan again
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -109,6 +109,7 @@ type CommitStatus struct {
 
 // Comment is a comment on an issue or pull request.
 type Comment struct {
+	ID     int    `json:"id"`
 	Number int    `json:"number"`
 	Body   string `json:"body"`
 }

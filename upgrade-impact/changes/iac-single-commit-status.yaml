@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Infrastructure runs report one commit status per project
+description: Infrastructure Management now sets a single GitHub commit status per project, named `infisical/iac/<projectId>`, instead of one per stack named `infisical/iac/<stackId>`. Branch protection rules that require the per-stack statuses wait forever, because those are no longer reported.
+action: In each connected repository's branch protection rules, replace the required `infisical/iac/<stackId>` checks with the project's `infisical/iac/<projectId>` check.

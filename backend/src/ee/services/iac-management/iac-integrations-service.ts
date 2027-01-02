@@ -25,12 +25,14 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
-import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
+import { iacGitHubClient } from "./iac-github-client";
+import { aggregateCommitStatus, planCommentMarker, renderPlanComment, TIacReportedRun } from "./iac-github-report";
 
 type TIacIntegrationsServiceDeps = {
   iacProjectSettingsService: TIacProjectSettingsService;
@@ -46,27 +48,21 @@ type TIacIntegrationsServiceDeps = {
   >;
   connectionAccessService: Pick<TConnectionAccessService, "reveal" | "connectForProject">;
   instanceConfigService: TInstanceConfigService;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock">;
 };
 
 export type TIacIntegrationsService = TIacIntegrations & {
   expireLeases(): Promise<void>;
 };
 
-const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description: string }> = {
-  [IacRunStatus.Pending]: { state: "pending", description: "Waiting for an executor" },
-  [IacRunStatus.Planning]: { state: "pending", description: "Planning" },
-  [IacRunStatus.NeedsConfirmation]: { state: "pending", description: "Plan finished, waiting for confirmation" },
-  [IacRunStatus.Applying]: { state: "pending", description: "Applying" },
-  [IacRunStatus.Applied]: { state: "success", description: "Applied" },
-  [IacRunStatus.PlannedAndFinished]: { state: "success", description: "Plan finished" },
-  [IacRunStatus.Errored]: { state: "failure", description: "Run failed" },
-  [IacRunStatus.Discarded]: { state: "error", description: "Run discarded" },
-  [IacRunStatus.Canceled]: { state: "error", description: "Run canceled" }
-};
+// One status per project on a commit, whatever the number of stacks that ran it. The ID, not the name: a rename
+// between two reports would leave the first status pending forever.
+const commitStatusContext = (projectId: string) => `infisical/iac/${projectId}`;
 
-// Several stacks can run one commit, and each needs its own status on it. The ID, not the name: a rename between
-// two reports would leave the first status pending forever.
-const commitStatusContext = (stackId: string) => `infisical/iac/${stackId}`;
+const REPORT_LOCK_MS = 60_000;
+const REPORT_LOCK_RETRIES = 150;
+const REPORT_LOCK_RETRY_DELAY_MS = 200;
+const MAX_REPORT_PASSES = 3;
 
 const CLAIM_REPORT_WAIT_MS = 10_000;
 
@@ -82,9 +78,6 @@ const waitAtMost = async (promise: Promise<void>, ms: number) => {
   clearTimeout(timer);
 };
 
-const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
-  `${run.resourcesToAdd ?? 0} to add, ${run.resourcesToChange ?? 0} to change, ${run.resourcesToDestroy ?? 0} to destroy`;
-
 export const iacIntegrationsServiceFactory = ({
   iacProjectSettingsService,
   iacRunService,
@@ -95,7 +88,8 @@ export const iacIntegrationsServiceFactory = ({
   gatewayReadService,
   gatewayAttachService,
   connectionAccessService,
-  instanceConfigService
+  instanceConfigService,
+  keyStore
 }: TIacIntegrationsServiceDeps): TIacIntegrationsService => {
   // The permission to use the app connection was checked when the repository was connected.
   const loadGitHubClient = async (connection: IacVcsConnection) => {
@@ -181,6 +175,147 @@ export const iacIntegrationsServiceFactory = ({
   const disconnectRepository: TIacIntegrations["disconnectRepository"] = ({ actor, projectId }) =>
     iacVcsConnectionService.deleteConnection({ actor, projectId });
 
+  // Reports of one project are written one at a time, each from the runs as they are when its turn comes, so the
+  // status and the comment end on the latest state whichever run reported last. Successive commits of a pull
+  // request edit the same comment, which is why the commit is not part of the key.
+  const withReportLock = async (projectId: string, report: () => Promise<void>) => {
+    const lock = await keyStore
+      .acquireLock([`iac-repository-report:${projectId}`], REPORT_LOCK_MS, {
+        retryCount: REPORT_LOCK_RETRIES,
+        retryDelay: REPORT_LOCK_RETRY_DELAY_MS
+      })
+      .catch(() => null);
+    try {
+      await report();
+    } finally {
+      await lock?.release().catch(() => undefined);
+    }
+  };
+
+  const reportCommit = async ({
+    connection,
+    commitSha,
+    skippedPullRequestNumber
+  }: {
+    connection: IacVcsConnection;
+    commitSha: string;
+    skippedPullRequestNumber?: number;
+  }) => {
+    const { projectId } = connection;
+    const { client, orgId } = await loadGitHubClient(connection);
+    const { SITE_URL: siteUrl } = getConfig();
+    const projectUrl = siteUrl ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}` : undefined;
+
+    const listRunsToReport = async () => {
+      const tracked = (await iacRunService.listRunsForReport({ projectId, commitSha })).filter((run) => {
+        const { repository } = run.toJSON();
+        return repository !== null && connection.tracks(repository);
+      });
+      // The status of a pull request's head decides whether it can merge, so a stack's plan of the pull request
+      // stands for that stack: a push of the same commit may wait for a confirmation the pull request does not need.
+      const stacksPlannedForPullRequest = new Set(
+        tracked.filter((run) => run.toJSON().trigger === IacRunTrigger.PullRequest).map((run) => run.toJSON().stackId)
+      );
+      return tracked.filter((run) => {
+        const { trigger, stackId } = run.toJSON();
+        return trigger === IacRunTrigger.PullRequest || !stacksPlannedForPullRequest.has(stackId);
+      });
+    };
+    const writeReport = async (runs: Awaited<ReturnType<typeof listRunsToReport>>) => {
+      if (runs.length === 0) {
+        // A pull request no stack watches plans nothing. It still reports success, so a branch protection rule that
+        // requires the status does not wait forever.
+        if (skippedPullRequestNumber === undefined) return;
+        await client.setCommitStatus(connection.repository, commitSha, {
+          state: "success",
+          description: "Skipped: no watched path changed",
+          targetUrl: projectUrl && `${projectUrl}/stacks`,
+          context: commitStatusContext(projectId)
+        });
+        if (!connection.postsPlanComments) return;
+        await client.upsertPullRequestComment(
+          connection.repository,
+          skippedPullRequestNumber,
+          planCommentMarker(projectId),
+          renderPlanComment({ projectId, commitSha, runs: [] }),
+          { isCreatedWhenMissing: false }
+        );
+        return;
+      }
+
+      const reported = await Promise.all(
+        runs.map(async (run): Promise<TIacReportedRun & { pullRequestNumber: number | null }> => {
+          const record = run.toJSON();
+          const stack = await iacStackService.findStackForProject(record);
+          return {
+            stackName: stack?.name ?? record.stackId,
+            status: record.status,
+            changes:
+              record.resourcesToAdd === null
+                ? null
+                : {
+                    add: record.resourcesToAdd,
+                    change: record.resourcesToChange ?? 0,
+                    destroy: record.resourcesToDestroy ?? 0
+                  },
+            runUrl: projectUrl && `${projectUrl}/stacks/${record.stackId}/runs/${record.id}`,
+            plannedResources:
+              connection.postsPlanComments &&
+              record.status === IacRunStatus.PlannedAndFinished &&
+              record.pullRequestNumber !== null
+                ? await iacRunService.listPlannedResourcesForReport(run)
+                : null,
+            pullRequestNumber: record.kind === IacRunKind.Speculative ? record.pullRequestNumber : null
+          };
+        })
+      );
+
+      await client.setCommitStatus(connection.repository, commitSha, {
+        ...aggregateCommitStatus(reported),
+        targetUrl: reported.length === 1 ? reported[0].runUrl : projectUrl && `${projectUrl}/stacks`,
+        context: commitStatusContext(projectId)
+      });
+
+      if (!connection.postsPlanComments) return;
+      const plansByPullRequest = Map.groupBy(
+        reported.filter((run) => run.pullRequestNumber !== null),
+        (run) => run.pullRequestNumber as number
+      );
+      for (const [pullRequestNumber, plans] of plansByPullRequest) {
+        // The comment describes the pull request as it stands, so a run of a commit that was pushed over leaves it be.
+        // eslint-disable-next-line no-await-in-loop -- a commit is the head of one pull request, rarely of two
+        if ((await client.getPullRequestHead(connection.repository, pullRequestNumber)) === commitSha) {
+          // eslint-disable-next-line no-await-in-loop
+          await client.upsertPullRequestComment(
+            connection.repository,
+            pullRequestNumber,
+            planCommentMarker(projectId),
+            renderPlanComment({ projectId, commitSha, runs: plans })
+          );
+        }
+      }
+    };
+    const stateOf = (runs: Awaited<ReturnType<typeof listRunsToReport>>) =>
+      runs
+        .map((run) => `${run.toJSON().id}:${run.toJSON().status}`)
+        .sort()
+        .join();
+
+    await withReportLock(projectId, async () => {
+      // A report whose requests to GitHub were slow may land after a newer one, when the lock has expired or was
+      // never held. Each report therefore writes again until the runs it wrote are still the runs there are, so the
+      // last write to land is never older than the database.
+      for (let pass = 0; pass < MAX_REPORT_PASSES; pass += 1) {
+        // eslint-disable-next-line no-await-in-loop -- each pass depends on what the one before it wrote
+        const runs = await listRunsToReport();
+        // eslint-disable-next-line no-await-in-loop
+        await writeReport(runs);
+        // eslint-disable-next-line no-await-in-loop
+        if (stateOf(await listRunsToReport()) === stateOf(runs)) return;
+      }
+    });
+  };
+
   const reportRun: TIacIntegrations["reportRun"] = async (run) => {
     const record = run.toJSON();
     if (record.trigger === IacRunTrigger.Manual) return;
@@ -188,69 +323,38 @@ export const iacIntegrationsServiceFactory = ({
       const connection = await iacVcsConnectionService.findConnectionForProject(record.projectId);
       // The project may track another repository by now, where this run's commit and pull request mean nothing.
       if (!connection || !record.repository || !connection.tracks(record.repository)) return;
-      const { client, orgId } = await loadGitHubClient(connection);
-      const { SITE_URL: siteUrl } = getConfig();
-      const targetUrl = siteUrl
-        ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${record.projectId}/stacks/${record.stackId}/runs/${record.id}`
-        : undefined;
-      const status = COMMIT_STATUS[record.status];
-      const hasPlan = record.resourcesToAdd !== null;
-      await client.setCommitStatus(connection.repository, record.commitSha, {
-        state: status.state,
-        description:
-          hasPlan && status.state !== "failure" ? `${status.description}: ${planSummary(record)}` : status.description,
-        targetUrl,
-        context: commitStatusContext(record.stackId)
-      });
-
-      const isFinishedPullRequestPlan =
-        record.kind === IacRunKind.Speculative &&
-        record.pullRequestNumber !== null &&
-        (record.status === IacRunStatus.PlannedAndFinished || record.status === IacRunStatus.Errored);
-      if (!isFinishedPullRequestPlan || !connection.postsPlanComments) return;
-      const link = targetUrl ? `\n\n[View the run](${targetUrl})` : "";
-      // Several stacks can plan one pull request, so each comment names its stack.
-      const stack = await iacStackService.findStackForProject(record);
-      const where = `${stack ? ` of stack \`${stack.name}\`` : ""} for \`${record.commitSha.slice(0, 7)}\``;
-      const body =
-        record.status === IacRunStatus.Errored
-          ? `**Infisical plan failed**${where}.${link}`
-          : `**Infisical plan**${where}: ${planSummary(record)}.${link}`;
-      await client.commentOnPullRequest(connection.repository, record.pullRequestNumber as number, body);
+      await reportCommit({ connection, commitSha: record.commitSha });
     } catch (error) {
       logger.warn(error, `iac: could not report the run to the repository [runId=${record.id}]`);
     }
   };
 
-  // A stack that watches none of a pull request's changes plans nothing. It still reports success, so a branch
-  // protection rule that requires its status does not wait forever.
   const reportSkippedPlans = async (
     skipped: Awaited<ReturnType<TIacVcsConnectionService["receiveWebhook"]>>["skipped"]
   ) => {
-    const byConnection = Map.groupBy(skipped, (plan) => plan.connection);
+    const byCommit = Map.groupBy(skipped, ({ connection, commitSha }) => `${connection.projectId}:${commitSha}`);
     await Promise.all(
-      [...byConnection].map(async ([connection, plans]) => {
-        const { projectId } = connection;
+      [...byCommit.values()].map(async ([{ connection, commitSha, pullRequestNumber }]) => {
         try {
-          const { client, orgId } = await loadGitHubClient(connection);
-          const { SITE_URL: siteUrl } = getConfig();
-          await Promise.all(
-            plans.map(({ stackId, commitSha }) =>
-              client.setCommitStatus(connection.repository, commitSha, {
-                state: "success",
-                description: "Skipped: no watched path changed",
-                targetUrl: siteUrl
-                  ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}/stacks/${stackId}/overview`
-                  : undefined,
-                context: commitStatusContext(stackId)
-              })
-            )
-          );
+          await reportCommit({ connection, commitSha, skippedPullRequestNumber: pullRequestNumber });
         } catch (error) {
-          logger.warn(error, `iac: could not report skipped plans to the repository [projectId=${projectId}]`);
+          logger.warn(
+            error,
+            `iac: could not report skipped plans to the repository [projectId=${connection.projectId}]`
+          );
         }
       })
     );
+  };
+
+  // Every stack's run of a commit shares one status and one comment, so a commit is reported once however many of
+  // its runs changed.
+  const reportRuns = async (runs: IacRun[]) => {
+    const byCommit = Map.groupBy(runs, (run) => {
+      const { projectId, commitSha } = run.toJSON();
+      return `${projectId}:${commitSha}`;
+    });
+    await Promise.all([...byCommit.values()].map(([run]) => reportRun(run)));
   };
 
   const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({ signature, rawBody, toEvent }) => {
@@ -289,7 +393,7 @@ export const iacIntegrationsServiceFactory = ({
         return client.getPullRequestChangedPaths(connection.repository, pullRequestNumber);
       }
     });
-    await Promise.all([...[...started, ...superseded].map((run) => reportRun(run)), reportSkippedPlans(skipped)]);
+    await Promise.all([reportRuns([...started, ...superseded]), reportSkippedPlans(skipped)]);
     return started;
   };
 
@@ -365,7 +469,7 @@ export const iacIntegrationsServiceFactory = ({
 
   const expireLeases = async () => {
     const ended = await iacExecutorService.expireLeases();
-    await Promise.all(ended.map((run) => reportRun(run)));
+    await reportRuns(ended);
     if (ended.length) logger.info(`iac: ended ${ended.length} run(s) whose executor stopped reporting`);
   };
 

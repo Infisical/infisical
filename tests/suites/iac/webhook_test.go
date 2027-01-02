@@ -193,11 +193,87 @@ func TestIacGitHubWebhook(t *testing.T) {
 			return e.State == "success"
 		})
 		require.Equal(t, sha, status.SHA)
-		require.Equal(t, "infisical/iac/"+proj.stackID.String(), status.Context,
-			"stacks tracking one repository would overwrite each other's status")
-		comment := proj.gh.ExpectEvent[github.CommentPosted](t, nil)
+		require.Equal(t, "infisical/iac/"+proj.project.ID, status.Context)
+		require.Contains(t, status.Description, "1 to add")
+		comment := proj.gh.ExpectEvent[github.CommentEdited](t, func(e github.CommentEdited) bool {
+			return strings.Contains(e.Body, "Planned")
+		})
 		require.Equal(t, 7, comment.Number)
-		require.True(t, strings.Contains(comment.Body, "1 to add"), "the comment does not summarise the plan: %s", comment.Body)
+		require.Contains(t, comment.Body, "| `default` | Planned | 1 | 0 | 0 |", "the comment does not summarise the plan")
+		require.Contains(t, comment.Body, "+ null_resource.example", "the comment does not list the planned resource")
 		require.NotContains(t, comment.Body, "hunter2")
+		require.Len(t, proj.gh.Repository(t, proj.repo).Comments, 1, "each report added a comment instead of editing the first")
+	})
+
+	t.Run("should keep a pull request's status on its plan when a push of the same commit waits for confirmation", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, proj.head))
+		opened := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, proj.head, proj.repo))
+		require.NotNilf(t, opened.JSON200, "the webhook returned %d: %s", opened.StatusCode(), apierr.Body(opened.Body))
+		require.Len(t, opened.JSON200.RunIds, 1, "the pull request queued no plan")
+		plan := proj.claim(t)
+		plan.uploadPlan(t)
+		plan.finish(t, 0)
+		pushed := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
+		require.NotNilf(t, pushed.JSON200, "the webhook returned %d: %s", pushed.StatusCode(), apierr.Body(pushed.Body))
+		require.Len(t, pushed.JSON200.RunIds, 1, "the push queued no run")
+		apply := proj.claim(t)
+		apply.uploadPlan(t)
+
+		// Action
+		apply.finish(t, 0)
+
+		// Assert
+		require.Equal(t, "needs-confirmation", proj.runStatus(t, uuid.MustParse(pushed.JSON200.RunIds[0])))
+		statuses := proj.gh.Repository(t, proj.repo).Statuses
+		require.NotEmpty(t, statuses)
+		latest := statuses[len(statuses)-1]
+		require.Equal(t, "success", latest.State, "the push's run replaced the pull request's plan in the status: %s", latest.Description)
+		require.Contains(t, latest.Description, "Plan finished")
+	})
+
+	t.Run("should report every stack's plan of a pull request in one status and one comment", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.newStack(t, map[string]any{"name": "second"})
+		sha := commitSHA(t)
+		proj.gh.Seed(t, github.PullRequestAt(proj.repo, 7, sha))
+		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, sha, proj.repo))
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Len(t, res.JSON200.RunIds, 2, "the pull request did not queue a plan per stack")
+		first := proj.claim(t)
+		first.uploadPlan(t)
+
+		// Action
+		first.finish(t, 0)
+		second := proj.claim(t)
+		second.uploadPlan(t)
+		second.finish(t, 0)
+
+		// Assert
+		status := proj.gh.ExpectEvent[github.CommitStatusSet](t, func(e github.CommitStatusSet) bool {
+			return e.State == "success"
+		})
+		require.Equal(t, "2 stacks: 2 to add, 0 to change, 0 to destroy", status.Description)
+		proj.gh.ExpectEvent[github.CommentEdited](t, func(e github.CommentEdited) bool {
+			return strings.Count(e.Body, "+ null_resource.example") == 2
+		})
+		repo := proj.gh.Repository(t, proj.repo)
+		require.Len(t, repo.Comments, 1, "the stacks did not share one comment")
+		require.Contains(t, repo.Comments[0].Body, "| `default` | Planned |")
+		require.Contains(t, repo.Comments[0].Body, "| `second` | Planned |")
+		for _, reported := range repo.Statuses {
+			require.Equal(t, "infisical/iac/"+proj.project.ID, reported.Context, "a stack reported a status of its own")
+			if reported.State == "success" {
+				require.Equal(t, status.Description, reported.Description, "the commit passed before every stack had planned")
+			}
+		}
 	})
 }

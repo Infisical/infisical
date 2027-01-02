@@ -1798,7 +1798,8 @@ export const registerRoutes = async (
     gatewayReadService,
     gatewayAttachService,
     connectionAccessService,
-    instanceConfigService
+    instanceConfigService,
+    keyStore
   });
   cronJob.register({
     name: CronJobName.IacLeaseExpiry,
