@@ -12,15 +12,15 @@ var gcpCloudDNSZone = regexp.MustCompile(`^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]
 var dnsLabel = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // ValidateZone checks the provider-specific shape of the hosted zone.
-func (c ACMEConfig) ValidateZone() error {
+func (c *ACMEConfig) ValidateZone() error {
 	switch c.DNSProvider {
 	case DNSGCPCloudDNS:
 		if !gcpCloudDNSZone.MatchString(c.HostedZoneID) {
-			return fmt.Errorf("Invalid Google Cloud DNS zone '%s'. Expected format: projects/{projectId}/managedZones/{zoneName}", c.HostedZoneID)
+			return fmt.Errorf("Invalid Google Cloud DNS zone '%s'. Expected format: projects/{projectId}/managedZones/{zoneName}", c.HostedZoneID) //nolint:staticcheck // the message matches the TS backend
 		}
 	case DNSRFC2136:
 		if c.HostedZoneID != "" && !validDNSName(c.HostedZoneID) {
-			return fmt.Errorf("Invalid DNS zone '%s'. Enter a zone name such as example.com, or leave it empty to detect the zone from the DNS server.", c.HostedZoneID)
+			return fmt.Errorf("Invalid DNS zone '%s'. Enter a zone name such as example.com, or leave it empty to detect the zone from the DNS server.", c.HostedZoneID) //nolint:staticcheck // the message matches the TS backend
 		}
 	case DNSRoute53, DNSCloudflare, DNSMadeEasy, DNSAzure, DNSPowerDNS, DNSUltraDNS:
 	}
@@ -28,7 +28,7 @@ func (c ACMEConfig) ValidateZone() error {
 }
 
 // ValidateResolver refuses a DNS resolver that is not an IP literal, or that is internal unless allowed.
-func (c ACMEConfig) ValidateResolver(allowInternal bool) error {
+func (c *ACMEConfig) ValidateResolver(allowInternal bool) error {
 	if c.DNSResolver == nil || *c.DNSResolver == "" {
 		return nil
 	}
@@ -37,7 +37,7 @@ func (c ACMEConfig) ValidateResolver(allowInternal bool) error {
 		return fmt.Errorf("DNS resolver must be a valid IP address, not a hostname")
 	}
 	if !allowInternal && isInternalIP(addr) {
-		return fmt.Errorf("Private/internal IP addresses are not allowed as DNS resolvers")
+		return fmt.Errorf("Private/internal IP addresses are not allowed as DNS resolvers") //nolint:staticcheck // the message matches the TS backend
 	}
 	return nil
 }

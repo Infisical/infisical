@@ -56,7 +56,7 @@ type duplicateNameError struct{}
 
 func (duplicateNameError) Error() string { return "certificate authority name already exists" }
 
-// ErrReferenced reports a delete refused by a foreign key; ByProfile is set when a certificate profile holds it.
-type ErrReferenced struct{ ByProfile bool }
+// ReferencedError reports a delete refused by a foreign key; ByProfile is set when a certificate profile holds it.
+type ReferencedError struct{ ByProfile bool }
 
-func (e *ErrReferenced) Error() string { return "certificate authority is referenced" }
+func (e *ReferencedError) Error() string { return "certificate authority is referenced" }

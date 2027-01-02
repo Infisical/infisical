@@ -90,7 +90,7 @@ func (h *Handler) RegisterGeneral(internal InternalCAs) func(r *route.Router) {
 					out.CertificateAuthorities = append(out.CertificateAuthorities, ca.body)
 					ids = append(ids, ca.id.String())
 				}
-				if err := h.audit.Record(ctx, actor, AuditEvent{Type: AuditList, ProjectID: projectID, CAIDs: ids}); err != nil {
+				if err := h.audit.Record(ctx, actor, &AuditEvent{Type: AuditList, ProjectID: projectID, CAIDs: ids}); err != nil {
 					return nil, err
 				}
 				return &out, nil
@@ -133,7 +133,7 @@ func (h *Handler) registerTemplates(r *route.Router, typ models.Type, operationI
 			for _, t := range templates {
 				out.Templates = append(out.Templates, template{ID: t.ID, Name: t.Name, Description: t.Description})
 			}
-			if err := h.audit.Record(ctx, actor, AuditEvent{Type: AuditAzureADCSTemplates, ProjectID: ca.ProjectID(), CAID: req.CAID, Amount: len(templates)}); err != nil {
+			if err := h.audit.Record(ctx, actor, &AuditEvent{Type: AuditAzureADCSTemplates, ProjectID: ca.ProjectID(), CAID: req.CAID, Amount: len(templates)}); err != nil {
 				return nil, err
 			}
 			return &out, nil

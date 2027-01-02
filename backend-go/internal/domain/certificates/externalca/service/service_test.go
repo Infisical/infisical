@@ -148,7 +148,7 @@ func (h *harness) acmeConfig() *models.ACMEConfig {
 
 func (h *harness) createACME(t *testing.T, name string) *models.CertificateAuthority {
 	t.Helper()
-	ca, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
+	ca, err := h.svc.Create(context.Background(), h.actor, &service.CreateInput{
 		Type: models.TypeACME, ProjectID: projectID, Name: name, Status: models.StatusActive, Configuration: service.Configuration{ACME: h.acmeConfig()},
 	})
 	if err != nil {
@@ -302,7 +302,7 @@ func TestCreateRejectionsLeaveStateUnchanged(t *testing.T) {
 			}
 			before, grants := h.count(t), len(h.store.Grants())
 			in := tc.input(h)
-			_, err := h.svc.Create(context.Background(), h.actor, in)
+			_, err := h.svc.Create(context.Background(), h.actor, &in)
 			message := tc.message
 			if tc.name == "azure connection of the wrong provider" {
 				message = "App connection with ID '" + h.cloudflare.String() + "' is not an Azure ADCS connection"
@@ -322,7 +322,7 @@ func acmeInput(h *harness) service.CreateInput {
 func TestCreateDuplicateName(t *testing.T) {
 	h := newHarness(t)
 	h.createACME(t, "dup")
-	_, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
+	_, err := h.svc.Create(context.Background(), h.actor, &service.CreateInput{
 		Type: models.TypeACME, ProjectID: projectID, Name: "dup", Status: models.StatusActive, Configuration: service.Configuration{ACME: h.acmeConfig()},
 	})
 	wantError(t, err, 400, "A certificate authority named 'dup' already exists in this organization. Choose a different name.")
@@ -349,7 +349,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 	cfg := h.acmeConfig()
 	secret := "c2VjcmV0"
 	cfg.EABHMACKey = &secret
-	ca, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{
+	ca, err := h.svc.Create(context.Background(), h.actor, &service.CreateInput{
 		Type: models.TypeACME, ProjectID: projectID, Name: "eab", Status: models.StatusActive, Configuration: service.Configuration{ACME: cfg},
 	})
 	if err != nil {
@@ -359,7 +359,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 	unchanged := models.UnchangedCredential
 	update := h.acmeConfig()
 	update.EABHMACKey = &unchanged
-	updated, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
+	updated, err := h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestUpdateKeepsEABHMACKeyUnlessCleared(t *testing.T) {
 
 	empty := ""
 	update.EABHMACKey = &empty
-	updated, err = h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
+	updated, err = h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Configuration: service.Configuration{ACME: update}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,12 +384,12 @@ func TestUpdateRejectionsLeaveStateUnchanged(t *testing.T) {
 	protect := true
 
 	h.resources.allowed[service.ResourceActionManageDeleteProtection] = false
-	_, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{HasDeleteProtection: &protect}})
+	_, err := h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{HasDeleteProtection: &protect}})
 	wantError(t, err, 403, "You need Admin access on certificate authority 'keep' to change its delete protection. An Admin of this certificate authority can grant it under Manage Access, and a Product Admin can use Get admin access to become one.")
 
 	h.resources.allowed[service.ResourceActionEdit] = false
 	name := "renamed"
-	_, err = h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{Name: &name}})
+	_, err = h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{Name: &name}})
 	wantError(t, err, 403, "You need Operator or Admin access on certificate authority 'keep' to change it. An Admin of this certificate authority can grant it under Manage Access, and a Product Admin can use Get admin access to become one.")
 
 	stored, _ := h.store.FindByID(context.Background(), ca.ID(), true)
@@ -434,7 +434,7 @@ func TestDeleteRejectionsLeaveStateUnchanged(t *testing.T) {
 			name: "delete protection",
 			setup: func(h *harness, ca *models.CertificateAuthority) {
 				on := true
-				if _, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{HasDeleteProtection: &on}}); err != nil {
+				if _, err := h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeACME, Changes: models.Changes{HasDeleteProtection: &on}}); err != nil {
 					panic(err)
 				}
 			},

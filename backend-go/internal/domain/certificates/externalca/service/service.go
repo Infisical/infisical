@@ -298,7 +298,7 @@ type CreateInput struct {
 }
 
 // Create validates the actor's rights and the plan, then saves the CA and makes its creator an admin of it.
-func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInput) (*models.CertificateAuthority, error) {
+func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateInput) (*models.CertificateAuthority, error) {
 	if err := s.deps.Permission.AssertCA(ctx, actor, in.ProjectID, ProjectActionCreate, in.Name); err != nil {
 		return nil, err
 	}
@@ -323,7 +323,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 		if s.deps.FIPS {
 			return nil, errutil.BadRequest("ACME is currently not supported in FIPS mode of operation.").WithName("CryptographyError")
 		}
-		if err := s.checkACMEConfig(ctx, actor, in.ProjectID, *in.ACME); err != nil {
+		if err := s.checkACMEConfig(ctx, actor, in.ProjectID, in.ACME); err != nil {
 			return nil, err
 		}
 		connection.DNS = &in.ACME.DNSAppConnectionID
@@ -411,7 +411,7 @@ func (s *Service) checkPrivateCA(ctx context.Context, actor *auth.Identity, proj
 }
 
 // checkACMEConfig validates an ACME configuration and that the actor may use its DNS connection.
-func (s *Service) checkACMEConfig(ctx context.Context, actor *auth.Identity, projectID string, cfg models.ACMEConfig) error {
+func (s *Service) checkACMEConfig(ctx context.Context, actor *auth.Identity, projectID string, cfg *models.ACMEConfig) error {
 	provider := dnsConnectionProvider[cfg.DNSProvider]
 	conn, err := s.deps.Connections.FindSummary(ctx, cfg.DNSAppConnectionID, pgtx.Replica)
 	if err != nil {
@@ -453,7 +453,7 @@ type UpdateInput struct {
 }
 
 // Update applies changes to a CA the actor may edit.
-func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInput) (*models.CertificateAuthority, error) {
+func (s *Service) Update(ctx context.Context, actor *auth.Identity, in *UpdateInput) (*models.CertificateAuthority, error) {
 	ca, err := s.findInActorOrg(ctx, actor, in.ID, true)
 	if err != nil {
 		return nil, err
@@ -464,7 +464,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 	return s.update(ctx, actor, ca, in)
 }
 
-func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.CertificateAuthority, in UpdateInput) (*models.CertificateAuthority, error) {
+func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.CertificateAuthority, in *UpdateInput) (*models.CertificateAuthority, error) {
 	if ca.TogglesDeleteProtection(in.Changes) {
 		if err := s.assertResource(ctx, actor, ca, ResourceActionManageDeleteProtection); err != nil {
 			return nil, err
@@ -477,7 +477,7 @@ func (s *Service) update(ctx context.Context, actor *auth.Identity, ca *models.C
 	switch in.Type {
 	case models.TypeACME:
 		if in.ACME != nil {
-			if err := s.checkACMEConfig(ctx, actor, ca.ProjectID(), *in.ACME); err != nil {
+			if err := s.checkACMEConfig(ctx, actor, ca.ProjectID(), in.ACME); err != nil {
 				return nil, err
 			}
 			cfg := *in.ACME
@@ -599,7 +599,7 @@ func (s *Service) Templates(ctx context.Context, actor *auth.Identity, typ model
 	}
 	page, err := s.deps.EnrollmentPages.TemplatePage(ctx, conn)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reading Azure AD CS templates failed", "caId", id, "error", err)
+		s.logger.WarnContext(ctx, "reading Azure AD CS templates failed", slog.String("caId", id.String()), slog.Any("error", err))
 		return ca, models.FallbackAzureADCSTemplates(), nil
 	}
 	return ca, models.ParseAzureADCSTemplates(page), nil

@@ -252,7 +252,7 @@ func (p azureEnrollmentPages) TemplatePage(ctx context.Context, conn *appconnmod
 
 type externalCAAudit struct{ audit *auditlog.Service }
 
-func (a externalCAAudit) Record(ctx context.Context, actor *auth.Identity, event extcahandler.AuditEvent) error {
+func (a externalCAAudit) Record(ctx context.Context, actor *auth.Identity, event *extcahandler.AuditEvent) error {
 	var ev auditlog.Event
 	id := event.CAID.String()
 	switch event.Type {

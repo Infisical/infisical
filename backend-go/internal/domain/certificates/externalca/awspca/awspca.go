@@ -50,7 +50,7 @@ func (c Checker) AssertActive(ctx context.Context, conn *appconnmodels.Revealed,
 	var out *acmpca.DescribeCertificateAuthorityOutput
 	if err == nil {
 		service = "AWS Private CA"
-		out, err = c.client(cfg).DescribeCertificateAuthority(ctx, &acmpca.DescribeCertificateAuthorityInput{
+		out, err = c.client(&cfg).DescribeCertificateAuthority(ctx, &acmpca.DescribeCertificateAuthorityInput{
 			CertificateAuthorityArn: aws.String(arn),
 		})
 	}
@@ -59,7 +59,7 @@ func (c Checker) AssertActive(ctx context.Context, conn *appconnmodels.Revealed,
 		if errors.As(err, &known) {
 			return known
 		}
-		c.Logger.WarnContext(ctx, "AWS Private CA setup check failed", "region", region, "certificateAuthorityArn", arn, "error", err)
+		c.Logger.WarnContext(ctx, "AWS Private CA setup check failed", slog.String("region", region), slog.String("certificateAuthorityArn", arn), slog.Any("error", err))
 		return setupError(service, arn, region, err)
 	}
 	status := types.CertificateAuthorityStatus("")
@@ -76,8 +76,8 @@ func (c Checker) AssertActive(ctx context.Context, conn *appconnmodels.Revealed,
 	return nil
 }
 
-func (c Checker) client(cfg aws.Config) *acmpca.Client {
-	return acmpca.NewFromConfig(cfg, func(o *acmpca.Options) {
+func (c Checker) client(cfg *aws.Config) *acmpca.Client {
+	return acmpca.NewFromConfig(*cfg, func(o *acmpca.Options) {
 		if c.FIPS {
 			o.EndpointOptions.UseFIPSEndpoint = aws.FIPSEndpointStateEnabled
 		}

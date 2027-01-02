@@ -28,7 +28,7 @@ func TestACMEValidateZone(t *testing.T) {
 		{models.DNSCloudflare, "anything", true},
 	}
 	for _, tc := range cases {
-		err := models.ACMEConfig{DNSProvider: tc.provider, HostedZoneID: tc.zone}.ValidateZone()
+		err := (&models.ACMEConfig{DNSProvider: tc.provider, HostedZoneID: tc.zone}).ValidateZone()
 		if (err == nil) != tc.ok {
 			t.Errorf("%s %q: %v", tc.provider, tc.zone, err)
 		}
@@ -36,7 +36,7 @@ func TestACMEValidateZone(t *testing.T) {
 }
 
 func TestACMEValidateResolver(t *testing.T) {
-	resolver := func(s string) models.ACMEConfig { return models.ACMEConfig{DNSResolver: &s} }
+	resolver := func(s string) *models.ACMEConfig { return &models.ACMEConfig{DNSResolver: &s} }
 	if err := resolver("8.8.8.8").ValidateResolver(false); err != nil {
 		t.Fatal(err)
 	}

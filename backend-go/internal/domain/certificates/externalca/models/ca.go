@@ -157,7 +157,7 @@ func New(projectID, name string, status Status, hasDeleteProtection bool, typ Ty
 }
 
 // Restore rebuilds a stored CA; only stores call it.
-func Restore(rec Record) *CertificateAuthority { return &CertificateAuthority{rec: rec} }
+func Restore(rec *Record) *CertificateAuthority { return &CertificateAuthority{rec: *rec} }
 
 func (c *CertificateAuthority) Record() Record                 { return c.rec }
 func (c *CertificateAuthority) ID() uuid.UUID                  { return c.rec.ID }

@@ -41,7 +41,7 @@ type ACMEConfig struct {
 }
 
 // Stored is the JSON configuration column for an ACME CA (the DNS connection has its own column).
-func (c ACMEConfig) Stored() map[string]any {
+func (c *ACMEConfig) Stored() map[string]any {
 	m := map[string]any{
 		"directoryUrl": c.DirectoryURL, "accountEmail": c.AccountEmail,
 		"dnsProvider": string(c.DNSProvider), "hostedZoneId": c.HostedZoneID,
@@ -83,7 +83,7 @@ func (c *CertificateAuthority) ACMEConfiguration() ACMEConfig {
 
 // ErrMalformed and the errors below are the TS cast refusals for rows missing what their type needs.
 var (
-	ErrAzureADCSConnectionMissing = errors.New("Azure ADCS connection ID is missing from certificate authority configuration")
+	ErrAzureADCSConnectionMissing = errors.New("Azure ADCS connection ID is missing from certificate authority configuration") //nolint:staticcheck // the message matches the TS backend
 	ErrADCSConnectionMissing      = errors.New("ADCS app connection ID is missing from certificate authority configuration")
 	ErrADCSNameMissing            = errors.New("ADCS CA name is missing from certificate authority configuration")
 	ErrAWSPCAConnectionMissing    = errors.New("AWS app connection ID is missing from certificate authority configuration")
@@ -119,7 +119,10 @@ func (c *CertificateAuthority) CheckComplete() error {
 }
 
 func stringField(m map[string]any, key string) string {
-	s, _ := m[key].(string)
+	s, ok := m[key].(string)
+	if !ok {
+		return ""
+	}
 	return s
 }
 

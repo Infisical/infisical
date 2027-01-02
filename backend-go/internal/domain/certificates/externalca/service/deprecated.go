@@ -60,7 +60,7 @@ func (s *Service) GetByName(ctx context.Context, actor *auth.Identity, typ model
 }
 
 // UpdateByName applies changes to the CA holding the name. in.ID is ignored.
-func (s *Service) UpdateByName(ctx context.Context, actor *auth.Identity, projectID, name string, in UpdateInput) (*models.CertificateAuthority, error) {
+func (s *Service) UpdateByName(ctx context.Context, actor *auth.Identity, projectID, name string, in *UpdateInput) (*models.CertificateAuthority, error) {
 	match, err := s.findByName(ctx, projectID, name, true)
 	if err != nil {
 		return nil, err

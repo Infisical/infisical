@@ -128,7 +128,9 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 			t.Fatal(err)
 		}
 		protect := true
-		_ = ca.Apply(models.Changes{HasDeleteProtection: &protect})
+		if err := ca.Apply(models.Changes{HasDeleteProtection: &protect}); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.Update(ctx, ca); err != nil {
 			t.Fatal(err)
 		}
@@ -137,15 +139,17 @@ func RunStoreContract(t *testing.T, s store.Store, newProject func(t *testing.T)
 			t.Fatalf("protected delete: %v %v", deleted, err)
 		}
 		protect = false
-		_ = ca.Apply(models.Changes{HasDeleteProtection: &protect})
+		if err := ca.Apply(models.Changes{HasDeleteProtection: &protect}); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.Update(ctx, ca); err != nil {
 			t.Fatal(err)
 		}
 		if deleted, err = s.DeleteUnprotected(ctx, ca.ID()); err != nil || !deleted {
 			t.Fatalf("delete: %v %v", deleted, err)
 		}
-		if found, _ := s.FindByID(ctx, ca.ID(), true); found != nil {
-			t.Fatal("CA still present after delete")
+		if found, err := s.FindByID(ctx, ca.ID(), true); err != nil || found != nil {
+			t.Fatalf("CA still present after delete: %v", err)
 		}
 	})
 

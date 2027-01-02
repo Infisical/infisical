@@ -85,8 +85,8 @@ func (p fixedProject) Resolve(_ context.Context, _ *auth.Identity, explicit, _ s
 
 type auditRecorder struct{ events []handler.AuditEvent }
 
-func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event handler.AuditEvent) error {
-	a.events = append(a.events, event)
+func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event *handler.AuditEvent) error {
+	a.events = append(a.events, *event)
 	return nil
 }
 
@@ -135,13 +135,12 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-func (h *harness) do(t *testing.T, method, path, body string) (int, map[string]any) {
+func (h *harness) do(t *testing.T, method, path, body string) (status int, out map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.mux.ServeHTTP(rec, req)
-	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }
@@ -170,7 +169,7 @@ func TestACMERoutes_Lifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, "%v", out)
 	require.Equal(t, "my-acme", out["name"])
 
-	req := httptest.NewRequest(http.MethodGet, base, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, base, http.NoBody)
 	rec := httptest.NewRecorder()
 	h.mux.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -274,7 +273,7 @@ func TestDeprecatedACMERoutes(t *testing.T) {
 	require.Equal(t, "legacy-two", out["name"])
 	require.Equal(t, "disabled", out["status"])
 
-	req := httptest.NewRequest(http.MethodGet, base+q, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, base+q, http.NoBody)
 	rec := httptest.NewRecorder()
 	h.mux.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)

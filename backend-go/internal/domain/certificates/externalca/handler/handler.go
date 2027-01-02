@@ -49,7 +49,7 @@ type AuditEvent struct {
 }
 
 type AuditLog interface {
-	Record(ctx context.Context, actor *auth.Identity, event AuditEvent) error
+	Record(ctx context.Context, actor *auth.Identity, event *AuditEvent) error
 }
 
 type Handler struct {
@@ -133,7 +133,7 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 					out = append(out, toCertificateAuthority(ca))
 					ids = append(ids, ca.ID().String())
 				}
-				if err := h.audit.Record(ctx, actor, AuditEvent{Type: AuditList, ProjectID: projectID, CAIDs: ids}); err != nil {
+				if err := h.audit.Record(ctx, actor, &AuditEvent{Type: AuditList, ProjectID: projectID, CAIDs: ids}); err != nil {
 					return nil, err
 				}
 				return &out, nil
@@ -177,7 +177,7 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 				if in.ProjectID, err = h.activeProject(ctx, actor, req.Body.ProjectID); err != nil {
 					return nil, err
 				}
-				ca, err := h.svc.Create(ctx, actor, in)
+				ca, err := h.svc.Create(ctx, actor, &in)
 				if err != nil {
 					return nil, err
 				}
@@ -210,7 +210,7 @@ func (h *Handler) RegisterType(typ models.Type) func(r *route.Router) {
 						return nil, err
 					}
 				}
-				ca, err := h.svc.Update(ctx, actor, in)
+				ca, err := h.svc.Update(ctx, actor, &in)
 				if err != nil {
 					return nil, err
 				}
@@ -259,7 +259,7 @@ func (h *Handler) actorWithProject(ctx context.Context) (*auth.Identity, error) 
 }
 
 func (h *Handler) respond(ctx context.Context, actor *auth.Identity, event AuditEventType, ca *models.CertificateAuthority) (*certificateAuthority, error) {
-	if err := h.audit.Record(ctx, actor, AuditEvent{
+	if err := h.audit.Record(ctx, actor, &AuditEvent{
 		Type: event, ProjectID: ca.ProjectID(), CAID: ca.ID(), Name: ca.Name(), Status: string(ca.Status()),
 		HasDeleteProtection: ca.HasDeleteProtection(),
 	}); err != nil {

@@ -55,7 +55,7 @@ func (r *row) model() (*models.CertificateAuthority, error) {
 			return nil, err
 		}
 	}
-	return models.Restore(models.Record{
+	return models.Restore(&models.Record{
 		ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: models.Status(r.Status),
 		EnableDirectIssuance: r.EnableDirectIssuance, HasDeleteProtection: r.HasDeleteProtection,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ExternalID: r.ExternalID, Type: models.Type(r.Type),
@@ -207,7 +207,7 @@ func (s *postgres) DeleteUnprotected(ctx context.Context, id uuid.UUID) (bool, e
 		`DELETE FROM certificate_authorities WHERE id = @id AND "hasDeleteProtection" = false`, pgx.NamedArgs{"id": id})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-		return false, &ErrReferenced{ByProfile: pgErr.ConstraintName == "pki_certificate_profiles_caid_foreign"}
+		return false, &ReferencedError{ByProfile: pgErr.ConstraintName == "pki_certificate_profiles_caid_foreign"}
 	}
 	if err != nil {
 		return false, dbErr("DeleteUnprotected", err)

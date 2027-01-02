@@ -28,7 +28,9 @@ type fakePages struct {
 	err  error
 }
 
-func (f fakePages) TemplatePage(context.Context, *appconnmodels.Revealed) (string, error) { return f.page, f.err }
+func (f fakePages) TemplatePage(context.Context, *appconnmodels.Revealed) (string, error) {
+	return f.page, f.err
+}
 
 func withAWS(h *harness) (uuid.UUID, *fakePrivateCAs) {
 	id := uuid.New()
@@ -38,8 +40,8 @@ func withAWS(h *harness) (uuid.UUID, *fakePrivateCAs) {
 	return id, pcas
 }
 
-func awsPCAInput(conn uuid.UUID) service.CreateInput {
-	return service.CreateInput{Type: models.TypeAWSPCA, ProjectID: projectID, Name: "pca", Status: models.StatusActive,
+func awsPCAInput(conn uuid.UUID) *service.CreateInput {
+	return &service.CreateInput{Type: models.TypeAWSPCA, ProjectID: projectID, Name: "pca", Status: models.StatusActive,
 		Configuration: service.Configuration{AWSPCA: &models.AWSPCAConfig{
 			AppConnectionID: conn, CertificateAuthorityARN: "arn:aws:acm-pca:us-east-1:1:certificate-authority/a", Region: "us-east-1",
 		}}}
@@ -73,13 +75,13 @@ func TestCreateAWSPCAChecksTheCAAndStoresItsConfiguration(t *testing.T) {
 func TestCreateAWSPCARejectionsLeaveStateUnchanged(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(h *harness, conn uuid.UUID, pcas *fakePrivateCAs) service.CreateInput
+		arrange func(h *harness, conn uuid.UUID, pcas *fakePrivateCAs) *service.CreateInput
 		status  int
 		message func(conn uuid.UUID) string
 	}{
 		{
 			name: "connection missing",
-			arrange: func(_ *harness, _ uuid.UUID, _ *fakePrivateCAs) service.CreateInput {
+			arrange: func(_ *harness, _ uuid.UUID, _ *fakePrivateCAs) *service.CreateInput {
 				return awsPCAInput(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
 			},
 			status: 404,
@@ -88,13 +90,15 @@ func TestCreateAWSPCARejectionsLeaveStateUnchanged(t *testing.T) {
 			},
 		},
 		{
-			name:    "connection of another provider",
-			arrange: func(h *harness, _ uuid.UUID, _ *fakePrivateCAs) service.CreateInput { return awsPCAInput(h.cloudflare) },
-			status:  400,
+			name: "connection of another provider",
+			arrange: func(h *harness, _ uuid.UUID, _ *fakePrivateCAs) *service.CreateInput {
+				return awsPCAInput(h.cloudflare)
+			},
+			status: 400,
 		},
 		{
 			name: "connection use denied",
-			arrange: func(h *harness, conn uuid.UUID, _ *fakePrivateCAs) service.CreateInput {
+			arrange: func(h *harness, conn uuid.UUID, _ *fakePrivateCAs) *service.CreateInput {
 				h.conns.denyUse = true
 				return awsPCAInput(conn)
 			},
@@ -102,7 +106,7 @@ func TestCreateAWSPCARejectionsLeaveStateUnchanged(t *testing.T) {
 		},
 		{
 			name: "CA not active",
-			arrange: func(_ *harness, conn uuid.UUID, pcas *fakePrivateCAs) service.CreateInput {
+			arrange: func(_ *harness, conn uuid.UUID, pcas *fakePrivateCAs) *service.CreateInput {
 				pcas.refuse = errutil.BadRequest("AWS Private CA 'a' is not ACTIVE (current status: DISABLED)")
 				return awsPCAInput(conn)
 			},
@@ -111,7 +115,7 @@ func TestCreateAWSPCARejectionsLeaveStateUnchanged(t *testing.T) {
 		},
 		{
 			name: "plan lacks enterprise integrations",
-			arrange: func(h *harness, conn uuid.UUID, _ *fakePrivateCAs) service.CreateInput {
+			arrange: func(h *harness, conn uuid.UUID, _ *fakePrivateCAs) *service.CreateInput {
 				delete(h.plan.features, "pkiEnterpriseCaIntegrations")
 				return awsPCAInput(conn)
 			},
@@ -157,7 +161,7 @@ func TestUpdateAWSPCA(t *testing.T) {
 	}}}
 
 	pcas.refuse = errutil.BadRequest("refused")
-	if _, err := h.svc.Update(context.Background(), h.actor, update); err == nil {
+	if _, err := h.svc.Update(context.Background(), h.actor, &update); err == nil {
 		t.Fatal("update of an inactive CA succeeded")
 	}
 	stored, _ := h.store.FindByID(context.Background(), ca.ID(), false)
@@ -166,7 +170,7 @@ func TestUpdateAWSPCA(t *testing.T) {
 	}
 
 	pcas.refuse = nil
-	updated, err := h.svc.Update(context.Background(), h.actor, update)
+	updated, err := h.svc.Update(context.Background(), h.actor, &update)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +180,7 @@ func TestUpdateAWSPCA(t *testing.T) {
 
 	name := "renamed"
 	checks := len(pcas.checked)
-	if _, err := h.svc.Update(context.Background(), h.actor, service.UpdateInput{ID: ca.ID(), Type: models.TypeAWSPCA, Changes: models.Changes{Name: &name}}); err != nil {
+	if _, err := h.svc.Update(context.Background(), h.actor, &service.UpdateInput{ID: ca.ID(), Type: models.TypeAWSPCA, Changes: models.Changes{Name: &name}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(pcas.checked) != checks {
@@ -186,7 +190,7 @@ func TestUpdateAWSPCA(t *testing.T) {
 
 func (h *harness) createAzure(t *testing.T) *models.CertificateAuthority {
 	t.Helper()
-	ca, err := h.svc.Create(context.Background(), h.actor, service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID,
+	ca, err := h.svc.Create(context.Background(), h.actor, &service.CreateInput{Type: models.TypeAzureADCS, ProjectID: projectID,
 		Name: "az", Status: models.StatusActive, Configuration: service.Configuration{AzureADCS: &h.azureADCS}})
 	if err != nil {
 		t.Fatal(err)

@@ -64,15 +64,15 @@ func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID, _ bool) (*models.C
 	if !ok {
 		return nil, nil //nolint:nilnil // absent row is not an error, see Store
 	}
-	return models.Restore(rec), nil
+	return models.Restore(&rec), nil
 }
 
 // FindByName only sees external CAs, the only kind the fake holds.
 func (f *FakeStore) FindByName(_ context.Context, projectID, name string, _ bool) (*store.NameMatch, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, rec := range f.cas {
-		if rec.ProjectID == projectID && rec.Name == name {
+	for id := range f.cas {
+		if rec := f.cas[id]; rec.ProjectID == projectID && rec.Name == name {
 			return &store.NameMatch{ID: rec.ID, External: true}, nil
 		}
 	}
@@ -83,22 +83,22 @@ func (f *FakeStore) ListByProject(_ context.Context, projectID string, typ model
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var recs []models.Record
-	for _, rec := range f.cas {
-		if rec.ProjectID == projectID && rec.Type == typ {
+	for id := range f.cas {
+		if rec := f.cas[id]; rec.ProjectID == projectID && rec.Type == typ {
 			recs = append(recs, rec)
 		}
 	}
 	sort.Slice(recs, func(i, j int) bool { return recs[i].CreatedAt.Before(recs[j].CreatedAt) })
 	out := make([]*models.CertificateAuthority, 0, len(recs))
-	for _, rec := range recs {
-		out = append(out, models.Restore(rec))
+	for i := range recs {
+		out = append(out, models.Restore(&recs[i]))
 	}
 	return out, nil
 }
 
 func (f *FakeStore) nameTaken(projectID, name string, except uuid.UUID) bool {
-	for _, rec := range f.cas {
-		if rec.ProjectID == projectID && rec.Name == name && rec.ID != except {
+	for id := range f.cas {
+		if rec := f.cas[id]; rec.ProjectID == projectID && rec.Name == name && rec.ID != except {
 			return true
 		}
 	}
@@ -146,7 +146,7 @@ func (f *FakeStore) DeleteUnprotected(_ context.Context, id uuid.UUID) (bool, er
 		return false, nil
 	}
 	if len(f.Profiles[id]) > 0 {
-		return false, &store.ErrReferenced{ByProfile: true}
+		return false, &store.ReferencedError{ByProfile: true}
 	}
 	delete(f.cas, id)
 	return true, nil
@@ -164,8 +164,8 @@ func (f *FakeStore) CountCAs(_ context.Context, orgID *uuid.UUID) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	count := 0
-	for _, rec := range f.cas {
-		if orgID == nil || f.OrgOf[rec.ProjectID] == *orgID {
+	for id := range f.cas {
+		if orgID == nil || f.OrgOf[f.cas[id].ProjectID] == *orgID {
 			count++
 		}
 	}

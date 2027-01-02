@@ -73,7 +73,7 @@ func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) 
 					out = append(out, toCertificateAuthority(ca))
 					ids = append(ids, ca.ID().String())
 				}
-				if err := h.audit.Record(ctx, actor, AuditEvent{Type: AuditList, ProjectID: req.ProjectID, CAIDs: ids}); err != nil {
+				if err := h.audit.Record(ctx, actor, &AuditEvent{Type: AuditList, ProjectID: req.ProjectID, CAIDs: ids}); err != nil {
 					return nil, err
 				}
 				return &out, nil
@@ -111,7 +111,7 @@ func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) 
 				if in.Configuration, err = parseConfiguration(typ, req.Body.Configuration); err != nil {
 					return nil, err
 				}
-				ca, err := h.svc.Create(ctx, actor, in)
+				ca, err := h.svc.Create(ctx, actor, &in)
 				if err != nil {
 					return nil, err
 				}
@@ -141,7 +141,7 @@ func (h *Handler) RegisterDeprecatedType(typ models.Type) func(r *route.Router) 
 						return nil, err
 					}
 				}
-				ca, err := h.svc.UpdateByName(ctx, actor, req.Body.ProjectID, req.CAName, in)
+				ca, err := h.svc.UpdateByName(ctx, actor, req.Body.ProjectID, req.CAName, &in)
 				if err != nil {
 					return nil, err
 				}
