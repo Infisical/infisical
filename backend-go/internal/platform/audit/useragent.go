@@ -26,7 +26,7 @@ func GetUserAgentType(userAgent string) string {
 		return string(UserAgentTypeCLI)
 	}
 
-	if userAgent == string(UserAgentTypeK8Operator) {
+	if userAgent == string(UserAgentTypeK8Operator) || strings.HasPrefix(userAgent, string(UserAgentTypeK8Operator)+"/") {
 		return string(UserAgentTypeK8Operator)
 	}
 

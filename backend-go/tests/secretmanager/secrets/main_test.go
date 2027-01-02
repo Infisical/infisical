@@ -20,7 +20,9 @@ import (
 	"github.com/infisical/api/internal/platform/queue"
 	"github.com/infisical/api/internal/server/api/secretmanager/secret"
 	"github.com/infisical/api/internal/server/api/shared"
-	"github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/ee/services/license"
+	"github.com/infisical/api/internal/platform/audit/auditwire"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/services/kms"
 	"github.com/infisical/api/internal/platform/permission"
@@ -76,7 +78,13 @@ func newSecretsHandler(t *testing.T) *secret.Handler {
 
 	queueSvc := queue.NewService(ctx, infra.NopLogger(), redisClient)
 
-	auditLogSvc := auditlog.NewService(ctx, infra.NopLogger(), &auditlog.Deps{Queue: queueSvc, Config: stack.Config()})
+	keyStore := keystore.NewKeyStore(redisClient)
+	licenseSvc := license.NewService(ctx, infra.NopLogger(), &license.Deps{Config: stack.Config(), DB: stack.DB(), KeyStore: keyStore})
+	t.Cleanup(licenseSvc.Close)
+	auditLogSvc := auditwire.NewService(ctx, infra.NopLogger(), &auditwire.Infra{
+		DB: stack.DB(), Redis: redisClient, KeyStore: keyStore,
+		Queue: queueSvc, License: licenseSvc, Config: stack.Config(),
+	})
 
 	secretFolderSvc := secretfolder.NewService(ctx, infra.NopLogger(), &secretfolder.Deps{DB: stack.DB()})
 	secretImportSvc := secretimport.NewService(ctx, infra.NopLogger(), &secretimport.Deps{DB: stack.DB()})

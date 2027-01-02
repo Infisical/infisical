@@ -221,6 +221,7 @@ type Config struct {
 	GithubAPIToken            string
 	PylonAPIKey               string
 	DisableAuditLogGeneration bool
+	AuditLogStreamsEnabled    bool
 	DisableAuditLogStorage    bool
 	GenerateSanitizedSchema   bool
 	SanitizedSchemaRole       string
@@ -255,6 +256,8 @@ type Config struct {
 	GatewayRelayRealm               string
 	GatewayRelayAuthSecret          string
 	RelayAuthSecret                 string
+
+	AuditLogStreamAllowInternalIP bool
 
 	// Dynamic Secrets
 	DynamicSecretAllowInternalIP    bool
@@ -587,6 +590,7 @@ func LoadConfig() (*Config, error) {
 		Optional(&cfg.GithubAPIToken, "GITHUB_API_TOKEN", "").
 		Optional(&cfg.PylonAPIKey, "PYLON_API_KEY", "").
 		OptionalBool(&cfg.DisableAuditLogGeneration, "DISABLE_AUDIT_LOG_GENERATION", false).
+		OptionalBool(&cfg.AuditLogStreamsEnabled, "AUDIT_LOG_STREAMS_ENABLED", true).
 		OptionalBool(&cfg.DisableAuditLogStorage, "DISABLE_AUDIT_LOG_STORAGE", false).
 		OptionalBool(&cfg.GenerateSanitizedSchema, "GENERATE_SANITIZED_SCHEMA", false).
 		Optional(&cfg.SanitizedSchemaRole, "SANITIZED_SCHEMA_ROLE", "").
@@ -621,7 +625,7 @@ func LoadConfig() (*Config, error) {
 		Optional(&cfg.GatewayRelayRealm, "GATEWAY_RELAY_REALM", "").
 		Optional(&cfg.GatewayRelayAuthSecret, "GATEWAY_RELAY_AUTH_SECRET", "").
 		Optional(&cfg.RelayAuthSecret, "RELAY_AUTH_SECRET", "").
-
+		OptionalBool(&cfg.AuditLogStreamAllowInternalIP, "AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP", false).
 		// Dynamic Secrets
 		OptionalBool(&cfg.DynamicSecretAllowInternalIP, "DYNAMIC_SECRET_ALLOW_INTERNAL_IP", false).
 		Optional(&cfg.DynamicSecretAWSAccessKeyID, "DYNAMIC_SECRET_AWS_ACCESS_KEY_ID", "").

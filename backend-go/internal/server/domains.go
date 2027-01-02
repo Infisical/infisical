@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/infisical/api/internal/ee/services/ratelimit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
@@ -100,10 +101,17 @@ var (
 		route.InviteUserLimit:       ratelimit.PresetInviteUser,
 		route.IdentityCreationLimit: ratelimit.PresetIdentityCreation,
 		route.ProjectCreationLimit:  ratelimit.PresetProjectCreation,
+		"auditLogCount":             ratelimit.PresetAuditLogCount,
+		"auditLogExport":            ratelimit.PresetAuditLogExport,
+		"aiPrompt":                  ratelimit.PresetAiPrompt,
 	}
 )
 
 func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
+	writeError := httpx.NewErrorWriter(logger).Write
+	if platform.AuditLog != nil {
+		writeError = auditlog.WithPermissionDeniedAudit(platform.AuditLog, writeError)
+	}
 	return &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
 			modes := make([]apiauth.AuthMode, 0, len(spec.Modes))
@@ -123,6 +131,6 @@ func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.H
 			}
 			return platform.RateLimit.Middleware(preset)
 		},
-		WriteError: httpx.NewErrorWriter(logger).Write,
+		WriteError: writeError,
 	}
 }

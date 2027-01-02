@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/platform/audit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
@@ -170,24 +170,25 @@ func (h *Handler) CreateGetSecretsAuditLog(ctx context.Context, projectID, env, 
 		return errutil.NotFound("Identity not found in context").WithErr(err)
 	}
 
-	info := auditlog.BuildAuditLogInfo(identity)
-	if info == nil {
-		return nil
+	actor, err := auditlog.ActorFromIdentity(identity)
+	if err != nil {
+		return errutil.InternalServer("Failed to create audit log").WithErr(err)
 	}
 
 	dto := &auditlog.CreateAuditLogDTO{
 		Event: auditlog.Event{
+			Type: auditlog.EventTypeGetSecrets,
 			Metadata: auditlog.GetSecretsEventMetadata{
 				Environment:     env,
 				SecretPath:      secretPath,
 				NumberOfSecrets: numberOfSecrets,
 			},
 		},
-		Actor:         info.Actor,
+		Actor:         actor,
 		ProjectID:     &projectID,
-		IPAddress:     info.IPAddress,
-		UserAgent:     info.UserAgent,
-		UserAgentType: info.UserAgentType,
+		IPAddress:     identity.IPAddress,
+		UserAgent:     identity.UserAgent,
+		UserAgentType: identity.UserAgentType,
 	}
 
 	if err := h.auditLog.CreateAuditLog(ctx, dto); err != nil {

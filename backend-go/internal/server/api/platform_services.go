@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/infisical/api/internal/platform/audit/auditwire"
+
 	"github.com/infisical/api/internal/ee/services/externalkms"
 	"github.com/infisical/api/internal/ee/services/license"
 	"github.com/infisical/api/internal/ee/services/ratelimit"
-	"github.com/infisical/api/internal/platform/audit"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/server/api/shared"
@@ -60,19 +62,10 @@ func newPlatformServices(ctx context.Context, infra *Infra) (*PlatformServices, 
 
 	apiAuthenticator := apiauth.NewApiAuthenticator(infra.Logger, infra.DB, infra.Config.AuthSecret, infra.KeyStore, assumePrivilegeSvc, shared.NewErrorHandler(infra.Logger))
 
-	auditLogSvc := auditlog.NewService(ctx, infra.Logger, &auditlog.Deps{
-		Queue:  infra.Queue,
-		Config: infra.Config,
+	auditLogSvc := auditwire.NewService(ctx, infra.Logger, &auditwire.Infra{
+		DB: infra.DB, Redis: infra.Redis, KeyStore: infra.KeyStore,
+		Queue: infra.Queue, License: infra.License, Config: infra.Config,
 	})
-
-	auditLogQueueHandler := auditlog.NewQueueHandler(ctx, infra.Logger, &auditlog.QueueHandlerDeps{
-		DB:       infra.DB,
-		Project:  projectSvc,
-		License:  infra.License,
-		Config:   infra.Config,
-		KeyStore: infra.KeyStore,
-	})
-	auditLogQueueHandler.Register(infra.Queue)
 
 	rateLimitSvc := ratelimit.NewService(ctx, infra.Logger, &ratelimit.Deps{
 		Redis:      infra.Redis,
