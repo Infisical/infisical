@@ -38,10 +38,40 @@ type Permissions interface {
 
 type Environments interface {
 	FindIDBySlug(ctx context.Context, projectID, slug string) (*uuid.UUID, error)
+	// FindBySlugs returns the project's environments among slugs.
+	FindBySlugs(ctx context.Context, projectID string, slugs []string) ([]models.Environment, error)
 }
 
 type AutoApprovals interface {
 	FindByPolicyIDs(ctx context.Context, policyIDs []string) (map[string]*approvalmodels.AutoApprovalConfig, error)
+	// Validate checks a secret change auto-approval config against the project's members.
+	Validate(ctx context.Context, orgID, projectID string, config *approvalmodels.AutoApprovalConfig) (*approvalmodels.AutoApprovalConfig, error)
+}
+
+type Projects interface {
+	// Version returns the project's secrets version, or nil when the project does not exist.
+	Version(ctx context.Context, projectID string) (*int, error)
+}
+
+type Plans interface {
+	AllowsSecretApproval(ctx context.Context, orgID string) (bool, error)
+}
+
+type Users interface {
+	// IDsByUsername returns the ids of the users among usernames, keyed by username.
+	IDsByUsername(ctx context.Context, usernames []string) (map[string]string, error)
+}
+
+type Members interface {
+	// EffectiveMembers returns which of the users (directly or through a group) and groups belong to the project.
+	EffectiveMembers(ctx context.Context, orgID, projectID string, userIDs, groupIDs []string) (users, groups []string, err error)
+}
+
+type Limits interface {
+	// AssertPoliciesPerEnvironment checks one more policy fits in an environment holding used; capped reports
+	// whether the org has a limit at all.
+	PoliciesPerEnvironmentCapped(ctx context.Context, orgID string) bool
+	AssertPoliciesPerEnvironment(ctx context.Context, orgID string, used int, describe func(max int) string) error
 }
 
 // Lifecycle is the approvals domain's side of removing a policy, run in the caller's transaction.
@@ -56,14 +86,37 @@ type Alerts interface {
 	DeleteForPolicy(ctx context.Context, tx *pgtx.Tx, policyID string) error
 }
 
+// ApprovalPolicies is the approvals domain's policy store, joined in the caller's transaction as TS does.
+type ApprovalPolicies interface {
+	FindByIDForUpdate(ctx context.Context, id string) (*approvalmodels.Policy, error)
+	Create(ctx context.Context, policy *approvalmodels.Policy) (*approvalmodels.Policy, error)
+	Save(ctx context.Context, policy *approvalmodels.Policy) (*approvalmodels.Policy, error)
+}
+
+type AutoApprovalWriter interface {
+	Replace(ctx context.Context, policyID string, config *approvalmodels.AutoApprovalConfig) error
+}
+
+// Stores are the stores a policy write uses, bound to one transaction.
+type Stores struct {
+	Policies      store.Store
+	Approvals     ApprovalPolicies
+	AutoApprovals AutoApprovalWriter
+}
+
 type Deps struct {
 	Policies      store.Store
-	Tx            pgtx.Runner[store.Store]
+	Tx            pgtx.Runner[Stores]
 	Lifecycle     Lifecycle
 	Alerts        Alerts
 	Permissions   Permissions
 	Environments  Environments
 	AutoApprovals AutoApprovals
+	Projects      Projects
+	Plans         Plans
+	Users         Users
+	Members       Members
+	Limits        Limits
 }
 
 type Service struct {
@@ -151,7 +204,7 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, policyID str
 		revokedBy = &id
 	}
 	id := policy.ID().String()
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, _ store.Store, tx *pgtx.Tx) error {
+	err = s.deps.Tx.Run(ctx, func(ctx context.Context, _ Stores, tx *pgtx.Tx) error {
 		found, err := s.deps.Lifecycle.LockPolicy(ctx, tx, id)
 		if err != nil {
 			return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -54,7 +55,26 @@ func (e environments) FindIDBySlug(_ context.Context, _ string, slug string) (*u
 	return nil, nil
 }
 
+func (e environments) FindBySlugs(_ context.Context, _ string, slugs []string) ([]models.Environment, error) {
+	var out []models.Environment
+	for slug, id := range e {
+		if slices.Contains(slugs, slug) {
+			out = append(out, models.Environment{ID: id, Name: slug, Slug: slug})
+		}
+	}
+	return out, nil
+}
+
 type autoApprovals map[string]*approvalmodels.AutoApprovalConfig
+
+func (a autoApprovals) Validate(_ context.Context, _, _ string, c *approvalmodels.AutoApprovalConfig) (*approvalmodels.AutoApprovalConfig, error) {
+	return c, nil
+}
+
+func (a autoApprovals) Replace(_ context.Context, id string, c *approvalmodels.AutoApprovalConfig) error {
+	a[id] = c
+	return nil
+}
 
 func (a autoApprovals) FindByPolicyIDs(_ context.Context, ids []string) (map[string]*approvalmodels.AutoApprovalConfig, error) {
 	out := map[string]*approvalmodels.AutoApprovalConfig{}
@@ -94,6 +114,10 @@ type fixture struct {
 	projectID  string
 	dev        uuid.UUID
 	glob, root models.PolicyRecord
+	approvals  *linkedApprovals
+	autos      autoApprovals
+	env        environments
+	world      *world
 }
 
 func setup(t *testing.T) *fixture {
@@ -109,9 +133,21 @@ func setup(t *testing.T) *fixture {
 	_ = fake.Seed(t.Context(), fx.glob)
 	_ = fake.Seed(t.Context(), fx.root)
 	rules := &approvalmodels.AutoApprovalConfig{Rules: []approvalmodels.AutoApprovalRule{{ID: uuid.NewString(), Name: "r"}}}
+	fx.autos = autoApprovals{fx.glob.ID.String(): rules}
+	fx.approvals = newLinkedApprovals(fake)
+	fx.env = environments{"dev": fx.dev, "staging": uuid.New()}
+	for slug, id := range fx.env {
+		fake.AddEnvironment(models.Environment{ID: id, Name: slug, Slug: slug})
+	}
+	fx.world = newWorld(fx.projectID)
+	stores := service.Stores{Policies: fake, Approvals: fx.approvals, AutoApprovals: fx.autos}
 	fx.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{Policies: fake, Permissions: fx.perms,
-		Tx: pgtx.NewInMemoryRunner[store.Store](fake, fake.Snapshot), Lifecycle: fx.life, Alerts: fx.life,
-		Environments: environments{"dev": fx.dev}, AutoApprovals: autoApprovals{fx.glob.ID.String(): rules}})
+		Tx: pgtx.NewInMemoryRunner(stores, func() func() {
+			a, b := fake.Snapshot(), fx.approvals.snapshot()
+			return func() { a(); b() }
+		}), Lifecycle: fx.life, Alerts: fx.life,
+		Environments: fx.env, AutoApprovals: fx.autos,
+		Projects: fx.world, Plans: fx.world, Users: fx.world, Members: fx.world, Limits: fx.world})
 	return fx
 }
 

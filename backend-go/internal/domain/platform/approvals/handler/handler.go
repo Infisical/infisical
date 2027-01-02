@@ -569,3 +569,8 @@ func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 	})
 
 }
+
+// AutoApprovalBody is the autoApproval request field, shared with product routes that create approval policies.
+type AutoApprovalBody = autoApprovalBody
+
+func (b *autoApprovalBody) Config() *models.AutoApprovalConfig { return b.toModel() }

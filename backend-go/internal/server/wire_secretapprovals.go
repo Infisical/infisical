@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
@@ -19,6 +20,13 @@ import (
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/gocasl"
+	"github.com/jackc/pgx/v5"
+
+	approvalmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
+	license "github.com/infisical/api/internal/domain/platform/license/models"
+	licenses "github.com/infisical/api/internal/domain/platform/license/service"
+	projectstore "github.com/infisical/api/internal/domain/platform/projects/store"
+	policymodels "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/models"
 )
 
 // TODO(port): secret-approvals-sharing — secret change policy writes, secret change requests and access approvals still answer 501.
@@ -29,13 +37,21 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			conn := pgtx.PoolConn(w.Infra.DB)
 			svc := policyservice.New(ctx, w.Logger, &policyservice.Deps{
-				Policies:      policystore.NewPostgres(conn),
-				Tx:            pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) policystore.Store { return policystore.NewPostgres(c) }),
+				Policies: policystore.NewPostgres(conn),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) policyservice.Stores {
+					return policyservice.Stores{Policies: policystore.NewPostgres(c), Approvals: approvalstore.NewPolicyStore(c),
+						AutoApprovals: approvalstore.NewAutoApprovalStore(c)}
+				}),
 				Lifecycle:     secretChangePolicyLifecycle{w: w, policies: pgtx.NewRunner(w.Infra.DB, approvalstore.NewPolicyStore)},
 				Alerts:        secretChangePolicyAlerts{w},
 				Permissions:   secretApprovalPermissions{w.Services.Platform.Permission},
-				Environments:  ruleEnvironments{envstore.NewPostgres(conn)},
-				AutoApprovals: approvalstore.NewAutoApprovalStore(conn),
+				Environments:  secretChangeEnvironments{ruleEnvironments{envstore.NewPostgres(conn)}, conn},
+				AutoApprovals: secretChangeAutoApprovals{approvalstore.NewAutoApprovalStore(conn), w},
+				Projects:      secretChangeProjects{projectstore.NewPostgres(conn)},
+				Plans:         secretChangePlans{w},
+				Users:         approverUsers{conn},
+				Members:       projectSubjects{conn},
+				Limits:        approvalPolicyLimits{w},
 			})
 			Provide(w, "secretsmanager/secretchangepolicy", svc)
 			policies = policyhandler.New(svc, webhookTelemetry{w})
@@ -113,4 +129,130 @@ func (a secretChangePolicyAlerts) DeleteForPolicy(ctx context.Context, tx *pgtx.
 	_, err := Resolve[*alertservice.Service](a.w, AlertingServiceName).DeleteForResources(ctx, tx,
 		alertstore.Selector{ResourceType: secretChangePolicyResourceType, ResourceIDs: []string{policyID}})
 	return err
+}
+
+// secretChangeEnvironments reads project_environments directly, as the TS projectEnvDAL.find does.
+// TODO(port): projects — use the project environment store once it can find by several slugs.
+type secretChangeEnvironments struct {
+	ruleEnvironments
+	conn pgtx.Conn
+}
+
+func (e secretChangeEnvironments) FindBySlugs(ctx context.Context, projectID string, slugs []string) ([]policymodels.Environment, error) {
+	rows, err := e.conn.Reader(pgtx.Replica).Query(ctx, `SELECT id, name, slug FROM project_environments
+		WHERE "projectId" = @projectId AND slug = ANY(@slugs)`, pgx.NamedArgs{"projectId": projectID, "slugs": slugs})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project environments").WithErr(err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policymodels.Environment, error) {
+		var env policymodels.Environment
+		return env, row.Scan(&env.ID, &env.Name, &env.Slug)
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find project environments").WithErr(err)
+	}
+	return out, nil
+}
+
+type secretChangeAutoApprovals struct {
+	approvalstore.AutoApprovalStore
+	w *Wiring
+}
+
+func (a secretChangeAutoApprovals) Validate(ctx context.Context, orgID, projectID string, config *approvalmodels.AutoApprovalConfig) (*approvalmodels.AutoApprovalConfig, error) {
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").
+		ValidateAutoApproval(ctx, string(approvalmodels.PolicyTypeSecretChange), orgID, projectID, config)
+}
+
+type secretChangeProjects struct{ store projectstore.Store }
+
+func (p secretChangeProjects) Version(ctx context.Context, projectID string) (*int, error) {
+	project, err := p.store.FindByID(ctx, projectID)
+	if err != nil || project == nil {
+		return nil, err
+	}
+	version := project.Version()
+	return &version, nil
+}
+
+type secretChangePlans struct{ w *Wiring }
+
+func (p secretChangePlans) AllowsSecretApproval(ctx context.Context, orgID string) (bool, error) {
+	return Resolve[*licenses.Service](p.w, licenseServiceName).GetPlan(ctx, orgID).Has(license.FeatureSecretApproval), nil
+}
+
+type approvalPolicyLimits struct{ w *Wiring }
+
+func (l approvalPolicyLimits) PoliciesPerEnvironmentCapped(ctx context.Context, orgID string) bool {
+	return ruleLimits(l).limits(ctx, orgID).Max(license.ResourceApprovalPoliciesPerEnvironment) != nil
+}
+
+func (l approvalPolicyLimits) AssertPoliciesPerEnvironment(ctx context.Context, orgID string, used int, describe func(int) string) error {
+	return ruleLimits(l).limits(ctx, orgID).AssertWithin(license.ResourceApprovalPoliciesPerEnvironment, used, 1, describe)
+}
+
+// approverUsers reads users directly, as the TS userDAL.find does.
+// TODO(port): user-accounts — use the user store once it can find by several usernames.
+type approverUsers struct{ conn pgtx.Conn }
+
+func (u approverUsers) IDsByUsername(ctx context.Context, usernames []string) (map[string]string, error) {
+	rows, err := u.conn.Reader(pgtx.Replica).Query(ctx, `SELECT id::text, username FROM users WHERE username = ANY(@names)`,
+		pgx.NamedArgs{"names": usernames})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find users").WithErr(err)
+	}
+	out := map[string]string{}
+	var id, name string
+	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
+		out[name] = id
+		return nil
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find users").WithErr(err)
+	}
+	return out, nil
+}
+
+// projectSubjects ports projectDAL.findEffectiveProjectSubjectsMembership.
+// TODO(port): projects — use the project membership service once it answers this.
+type projectSubjects struct{ conn pgtx.Conn }
+
+func (p projectSubjects) EffectiveMembers(ctx context.Context, orgID, projectID string, userIDs, groupIDs []string) ([]string, []string, error) {
+	if len(userIDs) == 0 && len(groupIDs) == 0 {
+		return nil, nil, nil
+	}
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	if groupIDs == nil {
+		groupIDs = []string{}
+	}
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT m."actorUserId"::text, ugm."userId"::text, m."actorGroupId"::text
+		FROM memberships m
+		JOIN projects p ON p.id = m."scopeProjectId"
+		LEFT JOIN user_group_membership ugm ON ugm."groupId" = m."actorGroupId"
+		WHERE m.scope = 'project' AND m."scopeOrgId" = @orgId AND m."scopeProjectId" = @projectId
+			AND p."orgId" = @orgId AND p."deleteAfter" IS NULL
+			AND (m."actorUserId"::text = ANY(@users) OR ugm."userId"::text = ANY(@users) OR m."actorGroupId"::text = ANY(@groups))`,
+		pgx.NamedArgs{"orgId": orgID, "projectId": projectID, "users": userIDs, "groups": groupIDs})
+	if err != nil {
+		return nil, nil, errutil.DatabaseErr("Failed to verify project membership").WithErr(err)
+	}
+	var users, groups []string
+	var direct, viaGroup, group *string
+	_, err = pgx.ForEachRow(rows, []any{&direct, &viaGroup, &group}, func() error {
+		for _, id := range []*string{direct, viaGroup} {
+			if id != nil && slices.Contains(userIDs, *id) && !slices.Contains(users, *id) {
+				users = append(users, *id)
+			}
+		}
+		if group != nil && slices.Contains(groupIDs, *group) && !slices.Contains(groups, *group) {
+			groups = append(groups, *group)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, errutil.DatabaseErr("Failed to verify project membership").WithErr(err)
+	}
+	return users, groups, nil
 }

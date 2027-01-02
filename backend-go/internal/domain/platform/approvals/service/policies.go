@@ -88,6 +88,15 @@ func assertBypassSupported(t *Type, enforcement *models.EnforcementLevel, bypass
 }
 
 // validateAutoApproval returns the auto-approval config to store, or nil when the caller sent none.
+// ValidateAutoApproval checks an auto-approval config against the policy type and the members of the policy's project.
+func (s *Service) ValidateAutoApproval(ctx context.Context, policyType, orgID, projectID string, in *models.AutoApprovalConfig) (*models.AutoApprovalConfig, error) {
+	t, err := s.types.get(policyType)
+	if err != nil {
+		return nil, err
+	}
+	return s.validateAutoApproval(ctx, t, orgID, projectID, in)
+}
+
 func (s *Service) validateAutoApproval(ctx context.Context, t *Type, orgID, projectID string, in *models.AutoApprovalConfig) (*models.AutoApprovalConfig, error) {
 	config, err := models.NewAutoApprovalConfig(t.Name, t.AutoApproval, in)
 	if err != nil || config == nil {
