@@ -197,5 +197,29 @@ func (m *kmipMetrics) RecordKmipOperation(ctx context.Context, op kmipservice.Op
 	if op.ObjectName != "" {
 		attributes = append(attributes, attribute.String("infisical.kmip.object.name", op.ObjectName))
 	}
+	attributes = append(attributes, kmipRequestAttributes(ctx)...)
 	m.operations.Add(ctx, 1, metric.WithAttributes(attributes...))
+}
+
+// kmipRequestAttributes are the attributes the TS metric reads from the request context: the
+// authenticated machine identity, the user agent and the client address.
+func kmipRequestAttributes(ctx context.Context) []attribute.KeyValue {
+	var attributes []attribute.KeyValue
+	if identity, err := auth.IdentityFromContext(ctx); err == nil && identity.IdentityAuthInfo != nil {
+		if identity.IdentityAuthInfo.IdentityID != uuid.Nil {
+			attributes = append(attributes, attribute.String("infisical.identity.id", identity.IdentityAuthInfo.IdentityID.String()))
+		}
+		if identity.IdentityAuthInfo.IdentityName != "" {
+			attributes = append(attributes, attribute.String("infisical.identity.name", identity.IdentityAuthInfo.IdentityName))
+		}
+	}
+	if info := auth.HTTPInfoFromContext(ctx); info != nil {
+		if info.UserAgent != "" {
+			attributes = append(attributes, attribute.String("user_agent.original", info.UserAgent))
+		}
+		if info.IPAddress != "" {
+			attributes = append(attributes, attribute.String("client.address", info.IPAddress))
+		}
+	}
+	return attributes
 }
