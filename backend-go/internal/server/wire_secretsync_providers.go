@@ -15,6 +15,7 @@ import (
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/circleci"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/cloudflarepages"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/digitalocean"
+	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/externalinfisical"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/flyio"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
