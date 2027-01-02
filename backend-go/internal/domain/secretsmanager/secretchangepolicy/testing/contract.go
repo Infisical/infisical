@@ -97,4 +97,31 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			t.Fatalf("unknown environment: %v", got)
 		}
 	})
+
+	t.Run("find for path compares canonical patterns and skips the excluded policy", func(t *testing.T) {
+		got, err := s.FindForPath(ctx, []uuid.UUID{fx.Envs[1].ID}, "a/**/", nil)
+		if err != nil || got == nil || got.ID() != older.ID {
+			t.Fatalf("for path: %v %v", got, err)
+		}
+		if got, _ := s.FindForPath(ctx, []uuid.UUID{fx.Envs[1].ID}, "/a/**", &older.ID); got != nil {
+			t.Fatalf("excluded policy returned: %v", got.ID())
+		}
+		if got, _ := s.FindForPath(ctx, []uuid.UUID{fx.Envs[0].ID}, "/b", nil); got != nil {
+			t.Fatal("/b is not governed in the first environment")
+		}
+	})
+
+	t.Run("count and replace placements", func(t *testing.T) {
+		counts, err := s.CountPoliciesByEnvIDs(ctx, []uuid.UUID{fx.Envs[0].ID, fx.Envs[1].ID})
+		if err != nil || counts[fx.Envs[0].ID] != 1 || counts[fx.Envs[1].ID] != 2 {
+			t.Fatalf("counts %v %v", counts, err)
+		}
+		if err := s.ReplacePlacements(ctx, newer.ID, []store.Placement{{EnvID: fx.Envs[0].ID, SecretPath: "/c"}}); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := s.Find(ctx, store.Filter{PolicyID: ptr(newer.ID.String())})
+		if len(got) != 1 || got[0].SecretPath() != "/c" || got[0].Environment().ID != fx.Envs[0].ID || got[0].Environment().Slug != fx.Envs[0].Slug {
+			t.Fatalf("replaced: %+v", got)
+		}
+	})
 }

@@ -178,3 +178,76 @@ func appendUnique(list []string, id string) []string {
 	}
 	return append(list, id)
 }
+
+func (p *Postgres) FindForPath(ctx context.Context, envIDs []uuid.UUID, secretPath string, excludeID *uuid.UUID) (*models.Policy, error) {
+	rows, err := p.conn.Reader(pgtx.Primary).Query(ctx, `SELECT DISTINCT p.id, se."secretPath"
+		FROM approval_policies p
+		JOIN approval_policy_secret_environments se ON se."policyId" = p.id
+		JOIN project_environments e ON e.id = se."envId" AND e."deleteAfter" IS NULL
+		WHERE p.type = @type AND se."envId" = ANY(@envIds) AND (@excludeId::uuid IS NULL OR p.id <> @excludeId)`,
+		pgx.NamedArgs{"type": policyTypeSecretChange, "envIds": envIDs, "excludeId": excludeID})
+	if err != nil {
+		return nil, dbErr(err)
+	}
+	wanted := models.CanonicalizePattern(secretPath)
+	var match *string
+	for rows.Next() {
+		var id uuid.UUID
+		var stored string
+		if err := rows.Scan(&id, &stored); err != nil {
+			rows.Close()
+			return nil, dbErr(err)
+		}
+		if match == nil && models.CanonicalizePattern(stored) == wanted {
+			s := id.String()
+			match = &s
+		}
+	}
+	if err := rows.Err(); err != nil || match == nil {
+		if err != nil {
+			return nil, dbErr(err)
+		}
+		return nil, nil
+	}
+	found, err := p.Find(ctx, Filter{PolicyID: match})
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return found[0], nil
+}
+
+func (p *Postgres) CountPoliciesByEnvIDs(ctx context.Context, envIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	rows, err := p.conn.Reader(pgtx.Primary).Query(ctx, `SELECT "envId", count(DISTINCT "policyId")
+		FROM approval_policy_secret_environments WHERE "envId" = ANY(@envIds) GROUP BY "envId"`, pgx.NamedArgs{"envIds": envIDs})
+	if err != nil {
+		return nil, dbErr(err)
+	}
+	out := map[uuid.UUID]int{}
+	for rows.Next() {
+		var id uuid.UUID
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return nil, dbErr(err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr(err)
+	}
+	return out, nil
+}
+
+func (p *Postgres) ReplacePlacements(ctx context.Context, policyID uuid.UUID, placements []Placement) error {
+	w := p.conn.Writer()
+	if _, err := w.Exec(ctx, `DELETE FROM approval_policy_secret_environments WHERE "policyId" = @id`, pgx.NamedArgs{"id": policyID}); err != nil {
+		return dbErr(err)
+	}
+	for _, pl := range placements {
+		if _, err := w.Exec(ctx, `INSERT INTO approval_policy_secret_environments ("policyId", "envId", "secretPath") VALUES (@id, @envId, @path)`,
+			pgx.NamedArgs{"id": policyID, "envId": pl.EnvID, "path": pl.SecretPath}); err != nil {
+			return dbErr(err)
+		}
+	}
+	return nil
+}

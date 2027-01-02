@@ -3,6 +3,8 @@ package secretchangepolicytest
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 	"slices"
 	"sync"
 
@@ -13,14 +15,25 @@ import (
 type FakeStore struct {
 	mu       sync.Mutex
 	policies []models.PolicyRecord
+	envs     map[uuid.UUID]models.Environment
 }
 
-func NewFakeStore() *FakeStore { return &FakeStore{} }
+func NewFakeStore() *FakeStore { return &FakeStore{envs: map[uuid.UUID]models.Environment{}} }
+
+// AddEnvironment registers an environment placements can name.
+func (f *FakeStore) AddEnvironment(env models.Environment) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.envs[env.ID] = env
+}
 
 // Seed stands in for the approvals domain writing a secret-change policy.
 func (f *FakeStore) Seed(_ context.Context, rec models.PolicyRecord) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for _, env := range rec.Environments {
+		f.envs[env.ID] = env.Environment
+	}
 	f.policies = append(f.policies, rec)
 	return nil
 }
@@ -66,4 +79,50 @@ func (f *FakeStore) Remove(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.policies = slices.DeleteFunc(f.policies, func(r models.PolicyRecord) bool { return r.ID.String() == id })
+}
+
+func (f *FakeStore) FindForPath(ctx context.Context, envIDs []uuid.UUID, secretPath string, excludeID *uuid.UUID) (*models.Policy, error) {
+	wanted := models.CanonicalizePattern(secretPath)
+	all, _ := f.Find(ctx, store.Filter{})
+	for _, p := range all {
+		if excludeID != nil && p.ID() == *excludeID {
+			continue
+		}
+		for _, env := range p.Record().Environments {
+			if slices.Contains(envIDs, env.ID) && models.CanonicalizePattern(env.SecretPath) == wanted {
+				return p, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+func (f *FakeStore) CountPoliciesByEnvIDs(_ context.Context, envIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[uuid.UUID]int{}
+	for _, rec := range f.policies {
+		for _, env := range rec.Environments {
+			if slices.Contains(envIDs, env.ID) {
+				out[env.ID]++
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *FakeStore) ReplacePlacements(_ context.Context, policyID uuid.UUID, placements []store.Placement) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.policies {
+		if f.policies[i].ID != policyID {
+			continue
+		}
+		envs := make([]models.GovernedEnvironment, len(placements))
+		for j, pl := range placements {
+			envs[j] = models.GovernedEnvironment{Environment: f.envs[pl.EnvID], SecretPath: pl.SecretPath}
+		}
+		f.policies[i].Environments = envs
+	}
+	return nil
 }
