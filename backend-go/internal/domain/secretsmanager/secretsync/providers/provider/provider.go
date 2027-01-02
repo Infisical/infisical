@@ -113,6 +113,9 @@ type Definition struct {
 	// DuplicateKey returns the fields that identify where the destination writes, for the duplicate
 	// destination check. Nil means every destinationConfig field.
 	DuplicateKey func(config json.RawMessage) map[string]any
+	// CheckConfig runs before a create or update is saved, with the config that will be stored and
+	// a way to reveal the connection (preSaveTransformDestinationConfig in TS). Nil when none.
+	CheckConfig func(ctx context.Context, config json.RawMessage, reveal func(ctx context.Context) (Connection, error)) error
 
 	Impl     Destination
 	deferred bool
@@ -184,4 +187,14 @@ func All() []*Definition {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Name() < all[j].Name() })
 	return all
+}
+
+// SortedKeys returns the map's keys in order, so destinations write in a stable order.
+func SortedKeys(m SecretMap) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

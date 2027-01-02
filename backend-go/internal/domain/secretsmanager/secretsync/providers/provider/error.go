@@ -1,15 +1,19 @@
 package provider
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+)
 
-// Error is a failure the sync status reports (SecretSyncError in TS). Detail is what the destination
-// answered, shown to the user; ShouldRetry false stops the queue from retrying the run.
+// Error is a failure the sync status reports (SecretSyncError in TS). Permanent stops the queue
+// from retrying the run (shouldRetry: false).
 type Error struct {
-	SecretKey   string
-	Message     string
-	Detail      any
-	ShouldRetry bool
-	Err         error
+	SecretKey string
+	Message   string
+	Permanent bool
+	Err       error
 }
 
 func (e *Error) Error() string {
@@ -29,6 +33,7 @@ func (e *Error) Unwrap() error { return e.Err }
 type APIError struct {
 	Status int
 	Body   any
+	Header http.Header
 }
 
 func (e *APIError) Error() string {
@@ -42,4 +47,17 @@ func (e *APIError) Error() string {
 func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+func asAPIError(err error, target **APIError) bool { return errors.As(err, target) }
+
+// ErrGatewayUnsupported is returned for a connection routed through a gateway.
+var ErrGatewayUnsupported = &Error{
+	Message:   "Secret syncs through a gateway are not available in this build yet",
+	Permanent: true,
+}
+
+// NoImport is the error Get returns for a destination that cannot import secrets.
+func NoImport(destination Slug) error {
+	return fmt.Errorf("%s does not support importing secrets.", destination.Name())
 }
