@@ -118,10 +118,14 @@ func (s *Service) prune(ctx context.Context, dynamicSecretID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
+	// Cancelling is best effort: a lease whose scheduled job survives is revoked here anyway, and
+	// stopping partway would leave the leases whose job was already removed unrevoked.
 	for _, lease := range leases {
-		errs = append(errs, s.deps.Revocations.Cancel(ctx, lease.ID()))
+		if err := s.deps.Revocations.Cancel(ctx, lease.ID()); err != nil {
+			s.logger.WarnContext(ctx, "Failed to cancel scheduled revocation while pruning", "leaseId", lease.ID(), "error", err)
+		}
 	}
+	var errs []error
 	for _, lease := range leases {
 		errs = append(errs, s.revokeUpstream(ctx, folder.ProjectID, ds, lease))
 	}

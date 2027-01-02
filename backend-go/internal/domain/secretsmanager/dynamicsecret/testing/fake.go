@@ -247,3 +247,22 @@ func (f *Fake) DeleteLease(_ context.Context, id uuid.UUID) (*models.Lease, erro
 	delete(f.leases, id)
 	return models.RestoreLease(rec), nil
 }
+
+// Snapshot copies the store's state and returns a function that puts it back, for pgtx.NewInMemoryRunner.
+func (f *Fake) Snapshot() (restore func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	byID := make(map[uuid.UUID]models.Record, len(f.byID))
+	for id, rec := range f.byID {
+		byID[id] = rec
+	}
+	leases := make(map[uuid.UUID]models.LeaseRecord, len(f.leases))
+	for id, rec := range f.leases {
+		leases[id] = rec
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.byID, f.leases = byID, leases
+	}
+}
