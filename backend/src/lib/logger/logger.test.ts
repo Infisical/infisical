@@ -2,11 +2,12 @@ import { createServer, Server } from "node:http";
 import { AddressInfo } from "node:net";
 
 import { AxiosError } from "axios";
+import type { FastifyRequest } from "fastify";
 import pino from "pino";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createRequestClient } from "../config/request";
-import { loggerRedactPaths } from "./logger";
+import { loggerRedactPaths, processBindings, serializeRequest, severityMixin } from "./logger";
 
 const BEARER_TOKEN = "eyJhbGciOiJSUzI1NiJ9.bearer-secret-payload.bearer-secret-signature";
 const SIGNED_QUERY = "AccessKeyId=ak-secret-value&Signature=signature-secret-value";
@@ -140,5 +141,44 @@ describe("logger redaction of outgoing request internals", () => {
     const { testLogger, lastLine } = createTestLogger();
     testLogger.info({ path: "/api/v1/secrets", route: { path: "/api/v1/secrets" } }, "route hit");
     expect(lastLine().parsed).toMatchObject({ path: "/api/v1/secrets", route: { path: "/api/v1/secrets" } });
+  });
+});
+
+describe("fields repeated on every log line", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const requestLine = (host = "app.infisical.com") => {
+    const lines: string[] = [];
+    const req = { method: "GET", url: "/secrets", host, ip: "192.0.2.1" } as FastifyRequest;
+    pino(
+      { mixin: severityMixin, formatters: { bindings: processBindings }, serializers: { req: serializeRequest } },
+      { write: (line: string) => lines.push(line) }
+    )
+      .child({ reqId: "req-1" })
+      .info({ req }, "request completed");
+    return JSON.parse(lines[0]) as Record<string, unknown>;
+  };
+
+  it("are left out on Cloud, keeping the request's own fields", () => {
+    vi.stubEnv("INFISICAL_CLOUD", "true");
+    const line = requestLine();
+    expect(line).not.toHaveProperty("pid");
+    expect(line).not.toHaveProperty("hostname");
+    expect(line).not.toHaveProperty("severity");
+    expect(line).not.toHaveProperty("req.host");
+    expect(line).toMatchObject({ level: 30, reqId: "req-1", msg: "request completed", req: { url: "/secrets" } });
+  });
+
+  it("keep a dedicated subdomain's host on Cloud", () => {
+    vi.stubEnv("INFISICAL_CLOUD", "true");
+    expect(requestLine("acme.infisical.com")).toMatchObject({ req: { host: "acme.infisical.com" } });
+  });
+
+  it("are kept on self-hosted instances", () => {
+    vi.stubEnv("INFISICAL_CLOUD", undefined);
+    const line = requestLine();
+    expect(line.pid).toBe(process.pid);
+    expect(line.hostname).toEqual(expect.any(String));
+    expect(line).toMatchObject({ severity: "INFO", req: { host: "app.infisical.com" } });
   });
 });

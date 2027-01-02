@@ -80,6 +80,7 @@ const isBodyParserError = (error: Error): error is FastifyError =>
 const API_REFERENCE_DOCS_URL = "https://infisical.com/docs/api-reference";
 
 export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider) => {
+  server.decorateRequest("rateLimitMessage");
   const appCfg = getConfig();
 
   const apiMeter = highCardinalityMeter("API");
@@ -122,7 +123,6 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
       (error instanceof OauthTokenError &&
         (error.statusCode < HttpStatusCodes.InternalServerError ||
           error.error instanceof OauthResourceUnavailableError)) ||
-      error instanceof RateLimitError ||
       error instanceof DailyQuotaExceededError ||
       error instanceof ServerBusyError ||
       error instanceof PolicyViolationError ||
@@ -130,7 +130,10 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
       (error instanceof AcmeError && error.status < 500) ||
       error instanceof jwt.JsonWebTokenError;
 
-    if (isExpectedClientError) {
+    if (error instanceof RateLimitError) {
+      // Logged on the request's "request completed" line, since refused requests arrive in floods.
+      req.rateLimitMessage = error.message;
+    } else if (isExpectedClientError) {
       // Log structured fields (NOT the Error instance) so these stay searchable by name/route
       // without serializing a stack
       req.log.warn(

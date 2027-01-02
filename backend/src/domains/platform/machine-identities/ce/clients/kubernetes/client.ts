@@ -160,9 +160,7 @@ export class KubernetesClient implements TKubernetesClient {
     serviceAccountJwt,
     allowedAudience
   }: Parameters<TKubernetesClient["reviewWithGatewayServiceAccount"]>[0]): Promise<TCreateTokenReviewResponse> {
-    // localPort is the correlation key into the gatewayTunnel:* lines, which carry the tunnel id and outlive this
-    // request: the tunnel is torn down after the response is already logged.
-    logger.info(
+    logger.debug(
       { host, port },
       `tokenReviewCallbackThroughGateway: Processing kubernetes token review using gateway [identityId=${identityId}] [gatewayId=${gatewayIdForLog}] [localPort=${port}]`
     );
@@ -208,6 +206,8 @@ export class KubernetesClient implements TKubernetesClient {
 
     const reviewStatus = res.data?.status;
     const authenticated = Boolean(reviewStatus && "authenticated" in reviewStatus && reviewStatus.authenticated);
+    // localPort is the correlation key into the gatewayTunnel:* lines, which carry the tunnel id and outlive this
+    // request: the tunnel is torn down after the response is already logged.
     logger.info(
       `tokenReviewCallbackThroughGateway: Kubernetes token review completed [identityId=${identityId}] [gatewayId=${gatewayIdForLog}] [localPort=${port}] [authenticated=${authenticated}] [elapsedMs=${Date.now() - startedAt}]`
     );

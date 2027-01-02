@@ -930,7 +930,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     const caCert = kubernetesAuth.encryptedKubernetesCaCertificate
       ? decryptor({ cipherTextBlob: kubernetesAuth.encryptedKubernetesCaCertificate }).toString()
       : "";
-    if (this.deps.config.isCloud) logger.info(`Processing k8s auth for the identity=${identity.id}`);
+    if (this.deps.config.isCloud) logger.debug(`Processing k8s auth for the identity=${identity.id}`);
 
     const { kubernetesClient } = this.deps;
     const gatewayPoolId = kubernetesAuth.gatewayPoolId ?? undefined;
@@ -978,7 +978,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
         port?: number;
         isThroughGateway: boolean;
       }) => {
-        logger.info({ host, port }, "tokenReviewCallbackRaw: Processing kubernetes token review using raw API");
+        logger.debug({ host, port }, "tokenReviewCallbackRaw: Processing kubernetes token review using raw API");
         // Without a stored reviewer JWT the incoming token reviews itself.
         const tokenReviewerJwt = kubernetesAuth.encryptedKubernetesTokenReviewerJwt
           ? decryptor({ cipherTextBlob: kubernetesAuth.encryptedKubernetesTokenReviewerJwt }).toString()

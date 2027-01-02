@@ -1,4 +1,3 @@
-import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
 import {
@@ -25,7 +24,6 @@ import { registerAgentVaultManagedMcpRouter } from "@app/ee/services/agent-vault
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
-import { logger } from "@app/lib/logger";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
@@ -34,9 +32,6 @@ import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";
 import { registerV3Routes } from "./v3";
 import { registerV4Routes } from "./v4";
-
-const histogram = monitorEventLoopDelay({ resolution: 20 });
-histogram.enable();
 
 type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
@@ -81,18 +76,6 @@ export const registerApiRoutes = async (
       const cfg = getConfig();
       const { allowSignUp } = await instanceConfigService.getSettings();
       const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await instanceConfigService.getOverridableEnv();
-
-      const meanLagMs = histogram.mean / 1e6;
-      const maxLagMs = histogram.max / 1e6;
-      const p99LagMs = histogram.percentile(99) / 1e6;
-
-      logger.info(
-        `Event loop stats - Mean: ${meanLagMs.toFixed(2)}ms, Max: ${maxLagMs.toFixed(2)}ms, p99: ${p99LagMs.toFixed(
-          2
-        )}ms`
-      );
-
-      logger.info(`Raw event loop stats: ${JSON.stringify(histogram, null, 2)}`);
 
       return {
         date: new Date(),

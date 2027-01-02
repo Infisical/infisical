@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Requests write one log line
+description: The `incoming request`, `Built actor context`, `RateLimitExceeded` and event loop stats log lines are gone. `request completed` now carries the method, URL, organization and actor, and successful /api/status calls are not logged.
+action: Point log alerts and parsers that match the removed lines at `request completed`, and find rate-limited requests by `res.statusCode` 429.

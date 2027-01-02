@@ -24,6 +24,8 @@ export const identityLoginAudit = ({
   actorContextService
 }: Pick<TMachineIdentitiesRouterDeps, "auditLogRecorderService" | "actorContextService">) => {
   const record = async (req: FastifyRequest, identity: TLoginIdentity, event: TAuditLogEvent) => {
+    // A login carries no token, so the request log line can only name the identity from here.
+    req.loginIdentity = { identityId: identity.identityId, orgId: identity.orgId };
     try {
       const ctx = await actorContextService.system({ orgId: identity.orgId });
       const userAgent = req.headers["user-agent"] ?? "";

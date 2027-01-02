@@ -29,6 +29,7 @@ import { TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { globalRateLimiterCfg } from "./config/rateLimiter";
 import { recordProjectAccess } from "./lib/project-audit-context";
+import { RequestLogController } from "./lib/request-log-controller";
 import { apiMetrics } from "./plugins/api-metrics";
 import { fastifyErrHandler } from "./plugins/error-handler";
 import { etag } from "./plugins/etag";
@@ -67,6 +68,7 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
   const server = fastify({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ...(appCfg.NODE_ENV === "test" ? { logger: false } : { loggerInstance: logger }),
+    logController: new RequestLogController(),
     genReqId: () => `req-${requestIdOrigin}${alphaNumericNanoId(14)}`,
     // When TRUSTED_PROXY_CIDRS is configured, only requests from those sources have their
     // forwarded-IP headers honored. Unset preserves legacy behavior (trust all) for backcompat.
