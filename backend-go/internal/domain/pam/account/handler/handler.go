@@ -294,22 +294,3 @@ type typesRes struct {
 }
 
 // RegisterDeviceVerification declares the /api/v1/pam/device-verifications routes, which are not in this version.
-func RegisterDeviceVerification(r *route.Router) {
-	authJWT := route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth)
-	for _, u := range []struct {
-		method, path, operationID string
-		limit                     route.RateLimit
-	}{
-		{http.MethodPost, "/", "createPamDeviceVerification", route.WriteLimit},
-		{http.MethodPost, "/check", "checkPamDevice", route.WriteLimit},
-		{http.MethodPost, "/complete", "completePamDeviceVerification", route.WriteLimit},
-		{http.MethodGet, "/{verificationId}", "getPamDeviceVerification", route.ReadLimit},
-	} {
-		route.Register(r, route.Route[route.Empty, notPorted]{
-			Method: u.method, Path: u.path, OperationID: u.operationID, RateLimit: u.limit, Auth: authJWT,
-			Handler: func(context.Context, *route.Empty) (*notPorted, error) {
-				return nil, errutil.NotImplemented("PAM device verification is not supported in this version")
-			},
-		})
-	}
-}

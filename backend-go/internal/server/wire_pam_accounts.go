@@ -31,7 +31,6 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/pam/accounts", handler.Register)
-			w.Router.Route("/api/v1/pam/device-verifications", accounthandler.RegisterDeviceVerification)
 		},
 	})
 }
