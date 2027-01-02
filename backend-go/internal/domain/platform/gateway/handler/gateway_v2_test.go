@@ -21,6 +21,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/httpx/ratelimit"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type gatewayUsage struct {
@@ -46,7 +47,7 @@ func (u *gatewayUsage) CountForGateways(context.Context, []string) (map[string]i
 
 type tokenAuthMethod struct{}
 
-func (tokenAuthMethod) Find(context.Context, *models.Gateway) (*service.AuthMethod, error) {
+func (tokenAuthMethod) Find(context.Context, *models.Gateway, pgtx.ReadFrom) (*service.AuthMethod, error) {
 	return &service.AuthMethod{View: map[string]any{"method": "token"}, CanRevoke: true}, nil
 }
 

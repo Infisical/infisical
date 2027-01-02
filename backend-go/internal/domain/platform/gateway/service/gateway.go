@@ -7,6 +7,8 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/gateway/models"
 	"github.com/infisical/api/internal/domain/platform/gateway/store"
+	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
+	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -30,7 +32,18 @@ type AuthMethod struct {
 // GatewayAuthMethods is the part of Resource Auth a gateway read needs. Find returns nil when
 // nothing is configured.
 type GatewayAuthMethods interface {
-	Find(ctx context.Context, gateway *models.Gateway) (*AuthMethod, error)
+	Find(ctx context.Context, gateway *models.Gateway, from pgtx.ReadFrom) (*AuthMethod, error)
+}
+
+// GatewayAuthBinder binds a new gateway's auth method in the transaction that inserts the gateway.
+type GatewayAuthBinder interface {
+	Bind(ctx context.Context, resource resourceauthmodels.ResourceRef, authMethod *resourceauth.BindInput) error
+}
+
+// GatewayStores are the stores a gateway transaction writes through.
+type GatewayStores struct {
+	Gateways store.Gateways
+	Locks    store.Locks
 }
 
 // ReportedLoad keeps the channel count a gateway last reported, which pool selection reads.
@@ -39,7 +52,10 @@ type ReportedLoad interface {
 }
 
 type GatewayDeps struct {
+	Tx          pgtx.Runner[GatewayStores]
 	Gateways    store.Gateways
+	License     License
+	AuthBinder  func(tx *pgtx.Tx) GatewayAuthBinder
 	Usage       GatewayUsage
 	Permission  Permission
 	Reviewers   KubernetesReviewers
@@ -138,7 +154,7 @@ func (s *GatewayService) Get(ctx context.Context, actor *auth.Identity, gatewayI
 	if !found.Gateway.InOrg(actor.OrgID.String()) {
 		return nil, gatewayNotFound(gatewayID)
 	}
-	authMethod, err := s.deps.AuthMethods.Find(ctx, found.Gateway)
+	authMethod, err := s.deps.AuthMethods.Find(ctx, found.Gateway, pgtx.Replica)
 	if err != nil {
 		return nil, err
 	}

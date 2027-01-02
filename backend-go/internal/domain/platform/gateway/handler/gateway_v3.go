@@ -262,9 +262,7 @@ func (h *GatewayV3Handler) Register(r *route.Router) {
 		Tags:        []string{"Gateways"},
 		RateLimit:   route.WriteLimit,
 		Auth:        manageAuth,
-		Handler: func(context.Context, *createGatewayV3Req) (*gatewayV3Res, error) {
-			return nil, errutil.NotImplemented("Creating a gateway is not available on this server yet")
-		},
+		Handler:     h.create,
 	})
 	route.Register(r, route.Route[gatewayIDParamReq, gatewayV3DetailRes]{
 		Method:      http.MethodGet,
@@ -334,6 +332,39 @@ func (h *GatewayV3Handler) Register(r *route.Router) {
 			return nil, errutil.NotImplemented("Connecting a gateway is not available on this server yet")
 		},
 	})
+}
+
+func (h *GatewayV3Handler) create(ctx context.Context, req *createGatewayV3Req) (*gatewayV3Res, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	name, err := slugName(req.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	authMethod, err := req.Body.AuthMethod.toSetMethodInput()
+	if err != nil {
+		return nil, err
+	}
+	created, err := h.svc.Create(ctx, actor, name, authMethod)
+	if err != nil {
+		return nil, err
+	}
+	gateway := created.Gateway
+	h.audit.Record(ctx, actor, &audit.RecordInput{Event: audit.Event{
+		Type:     audit.EventTypeGatewayCreate,
+		Metadata: audit.GatewayCreateEventMetadata{GatewayID: gateway.ID(), Name: gateway.Name()},
+	}})
+	// The allowlist is the authorization, so it belongs in the log at creation, not only on edit.
+	if view, ok := created.AuthMethod.View.(*resourceauth.AuthMethodView); ok {
+		h.audit.Record(ctx, actor, &audit.RecordInput{Event: audit.Event{
+			Type:     audit.EventTypeResourceAuthMethodCreate,
+			Metadata: resourceauthhandler.AuditMetadata(gatewayRef(gateway.ID()), gateway.Name(), view),
+		}})
+	}
+	res := toGatewayV3Res(gateway, created.AuthMethod)
+	return &res, nil
 }
 
 func (h *GatewayV3Handler) get(ctx context.Context, req *gatewayIDParamReq) (*gatewayV3DetailRes, error) {

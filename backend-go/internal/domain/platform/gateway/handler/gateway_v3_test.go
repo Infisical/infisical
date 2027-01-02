@@ -108,7 +108,11 @@ func buildGatewaysV3(t *testing.T) *gatewayV3Harness {
 	h.orgID = h.fake.AddOrg("acme", "")
 	permission := allowAll{denied: h.denied}
 	svc := service.NewGatewayService(t.Context(), logger, &service.GatewayDeps{
-		Gateways: h.fake.Gateways(), Usage: &gatewayUsage{}, Permission: permission,
+		Tx: pgtx.NewInMemoryRunner(
+			service.GatewayStores{Gateways: h.fake.Gateways(), Locks: gatewaytest.NoLocks{}}, h.fake.Snapshot),
+		License:    everyFeature{},
+		AuthBinder: func(*pgtx.Tx) service.GatewayAuthBinder { return boundAuthMethod{} },
+		Gateways:   h.fake.Gateways(), Usage: &gatewayUsage{}, Permission: permission,
 		Reviewers: noReviewers{}, AuthMethods: tokenAuthMethod{}, Load: recordedLoad{},
 	})
 	stores := service.LoginStores{Gateways: h.fake.Gateways(), Relays: h.fake.Relays()}
@@ -152,7 +156,7 @@ func TestGatewayV3Routes_Contract(t *testing.T) {
 		status                                   int
 		published                                bool
 	}{
-		{http.MethodPost, "/", "", "createGateway", `{"name":"gw","authMethod":{"method":"token"}}`, route.WriteLimit, manage, 501, true},
+		{http.MethodPost, "/", "", "createGateway", `{"name":"gw","authMethod":{"method":"token"}}`, route.WriteLimit, manage, 200, true},
 		{http.MethodGet, "/" + id, "/{gatewayId}", "getGateway", "", route.ReadLimit, read, 200, true},
 		{http.MethodPatch, "/" + id, "/{gatewayId}", "updateGateway", `{}`, route.WriteLimit, manage, 200, true},
 		{http.MethodPost, "/" + id + "/token-auth/generate-enrollment-token", "/{gatewayId}/token-auth/generate-enrollment-token", "mintGatewayEnrollmentToken", "", route.WriteLimit, manage, 200, true},
@@ -382,5 +386,39 @@ func TestGatewayV3_LoginRefusals(t *testing.T) {
 				t.Fatalf("an unauditable rejection was audited: %+v", h.logins.events)
 			}
 		})
+	}
+}
+
+// boundAuthMethod accepts the auth method of a new gateway.
+type boundAuthMethod struct{}
+
+func (boundAuthMethod) Bind(context.Context, resourceauthmodels.ResourceRef, *resourceauth.BindInput) error {
+	return nil
+}
+
+func TestGatewayV3Create_AuditsTheGatewayAndItsAuthMethod(t *testing.T) {
+	h := buildGatewaysV3(t)
+	status, body, _ := h.do(t, http.MethodPost, "/api/v3/gateways", `{"name":"gw-new","authMethod":{"method":"token"}}`)
+	if status != 200 || body["name"] != "gw-new" || body["identityId"] != nil {
+		t.Fatalf("create = %d %v", status, body)
+	}
+	if _, ok := body["authMethod"]; !ok {
+		t.Fatalf("no authMethod in %v", body)
+	}
+	if len(h.audit.events) == 0 || h.audit.events[0].Type != audit.EventTypeGatewayCreate {
+		t.Fatalf("audit = %+v", h.audit.events)
+	}
+
+	for _, rejected := range []string{`{"name":"Not A Slug","authMethod":{"method":"token"}}`, `{"name":"gw-other","authMethod":{"method":"nope"}}`} {
+		before := len(h.audit.events)
+		if status, body, _ := h.do(t, http.MethodPost, "/api/v3/gateways", rejected); status != 422 {
+			t.Fatalf("%s = %d %v", rejected, status, body)
+		}
+		if len(h.audit.events) != before {
+			t.Fatal("a rejected create was audited")
+		}
+	}
+	if status, _, _ := h.do(t, http.MethodPost, "/api/v3/gateways", `{"name":"gw-new","authMethod":{"method":"token"}}`); status != 400 {
+		t.Fatalf("duplicate name = %d", status)
 	}
 }

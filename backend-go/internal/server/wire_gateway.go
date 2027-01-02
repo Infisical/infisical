@@ -57,7 +57,14 @@ func init() {
 			pools = gatewayhandler.NewPoolHandler(poolService, w.Services.Platform.AuditLog)
 
 			gatewayService := gatewayservice.NewGatewayService(ctx, w.Logger, &gatewayservice.GatewayDeps{
-				Gateways:    gatewaystore.NewPostgresGateways(conn),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) gatewayservice.GatewayStores {
+					return gatewayservice.GatewayStores{Gateways: gatewaystore.NewPostgresGateways(c), Locks: gatewaystore.NewPostgresLocks(c)}
+				}),
+				Gateways: gatewaystore.NewPostgresGateways(conn),
+				License:  gatewayLicense{w},
+				AuthBinder: func(tx *pgtx.Tx) gatewayservice.GatewayAuthBinder {
+					return gatewayResourceAuth{w}.service().Within(tx)
+				},
 				Usage:       gatewayUsage{db: w.Infra.DB},
 				Permission:  gatewayPermission{w.Services.Platform.Permission},
 				Reviewers:   gatewayReviewers{w},
@@ -197,14 +204,14 @@ func (r gatewayReviewers) ListThroughGateway(ctx context.Context, gatewayID stri
 
 type gatewayAuthMethods struct{ w *Wiring }
 
-func (a gatewayAuthMethods) Find(ctx context.Context, gateway *gatewaymodels.Gateway) (*gatewayservice.AuthMethod, error) {
+func (a gatewayAuthMethods) Find(ctx context.Context, gateway *gatewaymodels.Gateway, from pgtx.ReadFrom) (*gatewayservice.AuthMethod, error) {
 	resourceAuth := Resolve[*resourceauthservice.Service](a.w, "platform/resourceauth")
 	ref := resourceauthmodels.ResourceRef{Type: resourceauthmodels.ResourceGateway, ID: gateway.ID()}
 	legacyIdentityID := ""
 	if id := gateway.IdentityID(); id != nil {
 		legacyIdentityID = *id
 	}
-	view, err := resourceAuth.GetView(ctx, ref, gateway.OrgID(), legacyIdentityID, pgtx.Replica)
+	view, err := resourceAuth.GetView(ctx, ref, gateway.OrgID(), legacyIdentityID, from)
 	if err != nil || view == nil {
 		return nil, err
 	}

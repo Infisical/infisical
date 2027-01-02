@@ -10,7 +10,10 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/gateway/models"
 	gatewaytest "github.com/infisical/api/internal/domain/platform/gateway/testing"
+	resourceauthmodels "github.com/infisical/api/internal/domain/platform/resourceauth/models"
+	resourceauth "github.com/infisical/api/internal/domain/platform/resourceauth/service"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type fakeGatewayUsage struct {
@@ -43,7 +46,7 @@ func (u *fakeGatewayUsage) CountForGateways(context.Context, []string) (map[stri
 
 type fakeAuthMethods struct{ method *AuthMethod }
 
-func (a fakeAuthMethods) Find(context.Context, *models.Gateway) (*AuthMethod, error) {
+func (a fakeAuthMethods) Find(context.Context, *models.Gateway, pgtx.ReadFrom) (*AuthMethod, error) {
 	return a.method, nil
 }
 
@@ -63,6 +66,21 @@ type gatewayHarness struct {
 	deps       *GatewayDeps
 	svc        *GatewayService
 	calls      []string
+	binder     fakeGatewayBinder
+}
+
+// fakeGatewayBinder records the auth methods bound to new gateways.
+type fakeGatewayBinder struct {
+	bound []resourceauthmodels.ResourceRef
+	err   error
+}
+
+func (b *fakeGatewayBinder) Bind(_ context.Context, resource resourceauthmodels.ResourceRef, _ *resourceauth.BindInput) error {
+	if b.err != nil {
+		return b.err
+	}
+	b.bound = append(b.bound, resource)
+	return nil
 }
 
 func newGatewayHarness(t *testing.T) *gatewayHarness {
@@ -72,7 +90,11 @@ func newGatewayHarness(t *testing.T) *gatewayHarness {
 		fake: fake, orgID: fake.AddOrg("acme", ""), otherOrgID: fake.AddOrg("other", ""),
 		usage: &fakeGatewayUsage{}, load: &fakeLoad{reported: map[string]int{}},
 	}
+	stores := GatewayStores{Gateways: fake.Gateways(), Locks: gatewaytest.NoLocks{}}
 	h.deps = &GatewayDeps{
+		Tx:          pgtx.NewInMemoryRunner(stores, fake.Snapshot),
+		License:     fakeLicense{},
+		AuthBinder:  func(*pgtx.Tx) GatewayAuthBinder { return &h.binder },
 		Gateways:    fake.Gateways(),
 		Usage:       h.usage,
 		Permission:  fakePermission{calls: &h.calls},
