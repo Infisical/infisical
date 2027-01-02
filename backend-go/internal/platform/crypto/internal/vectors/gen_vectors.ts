@@ -21,12 +21,51 @@ import { hasherFipsValidated } from "@app/lib/crypto/cryptography/hash-fips";
 import { hashtext, pgAdvisoryLockHashText } from "@app/lib/crypto/hashtext";
 import { HmacAlgorithm, hmacService } from "@app/lib/crypto/hmac";
 import { initLogger } from "@app/lib/logger";
+import { publicKeyToJwk, isJwkKeyAlgorithm } from "@app/lib/crypto/sign/jwk";
+import { getSigningAlgorithmsForKeyAlgorithm, signingService } from "@app/lib/crypto/sign/signing";
+import { AsymmetricKeyAlgorithm } from "@app/lib/crypto/sign/types";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { rsaOaepDecrypt, rsaPkcs1Encrypt, rsaSign } from "@app/lib/crypto/rsa";
 import { generateSrpServerKey, generateUserSrpKeys, srpCheckClientProof } from "@app/lib/crypto/srp";
 
 const main = async () => {
   initLogger();
   await crypto.initialize(async () => false);
+
+  // ML-DSA vectors need PQC_OPENSSL_BIN_PATH / PQC_OPENSSL_LIB_PATH to point at an OpenSSL 3.5+ build.
+  const pqcAvailable = await verifyPqcOpenSSLAvailability();
+  const signData = Buffer.from("cross-language payload");
+  const signVectors = [];
+  for (const keyAlgorithm of Object.values(AsymmetricKeyAlgorithm)) {
+    if (keyAlgorithm.startsWith("ML_DSA") && !pqcAvailable) continue;
+    const service = signingService(keyAlgorithm);
+    const privateKey = Buffer.from(await service.generateAsymmetricPrivateKey());
+    const publicKey = await service.getPublicKeyFromPrivateKey(privateKey);
+    const jwk = isJwkKeyAlgorithm(keyAlgorithm) ? publicKeyToJwk({ publicKey, keyAlgorithm, kid: "key-1" }) : null;
+    for (const signingAlgorithm of getSigningAlgorithmsForKeyAlgorithm(keyAlgorithm)) {
+      const digestName = /SHA_(\d+)$/.exec(signingAlgorithm)?.[1];
+      const inputs = [{ data: signData, isDigest: false }];
+      if (digestName && !signingAlgorithm.includes("PSS")) {
+        inputs.push({ data: nodeCrypto.createHash(`sha${digestName}`).update(signData).digest(), isDigest: true });
+      }
+      for (const { data, isDigest } of inputs) {
+        const signature = await service.sign(data, privateKey, signingAlgorithm, isDigest);
+        if (!(await service.verify(data, signature, publicKey, signingAlgorithm, isDigest))) {
+          throw new Error(`TS rejected its own ${keyAlgorithm}/${signingAlgorithm} signature`);
+        }
+        signVectors.push({
+          keyAlgorithm,
+          signingAlgorithm,
+          privateKey: privateKey.toString("base64"),
+          publicKey: publicKey.toString("base64"),
+          data: data.toString("base64"),
+          signature: signature.toString("base64"),
+          isDigest,
+          jwk
+        });
+      }
+    }
+  }
 
   const base64Key = Buffer.alloc(32, 7).toString("base64");
   const textKey = "0123456789abcdef0123456789abcdef";
@@ -215,6 +254,7 @@ const main = async () => {
       oaepSha256Ciphertext: oaepCiphertext.toString("base64"),
       signature: rsaSign(rsaMessage, rsaPrivateDer).toString("base64")
     },
+    sign: signVectors,
     base64: {
       isBase64: base64Inputs.flatMap((input) =>
         base64Options.map((options) => ({ input, options, valid: isBase64(input, options) }))
