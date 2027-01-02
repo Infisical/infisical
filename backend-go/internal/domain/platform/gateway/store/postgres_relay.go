@@ -146,7 +146,7 @@ func (s *postgresRelays) Insert(ctx context.Context, relay *models.Relay) (*mode
 	})
 	inserted, err := oneRelay(rows, err)
 	if isPgCode(err, pgUniqueViolation) {
-		return nil, errutil.BadRequest("A relay named %q already exists", rec.Name)
+		return nil, errutil.BadRequest("A relay named \"%s\" already exists", rec.Name)
 	}
 	if err != nil {
 		return nil, relayErr("Insert", err)

@@ -38,7 +38,7 @@ func poolErr(op string, err error) error {
 }
 
 func poolNameTaken(name string) error {
-	return errutil.BadRequest("A gateway pool named %q already exists in this organization.", name)
+	return errutil.BadRequest("A gateway pool named \"%s\" already exists in this organization.", name)
 }
 
 func onePool(rows pgx.Rows, queryErr error) (*models.Pool, error) {
@@ -214,7 +214,7 @@ func (s *postgresPools) Rename(ctx context.Context, id, name string) (*models.Po
 func (s *postgresPools) Delete(ctx context.Context, pool *models.Pool) error {
 	_, err := s.conn.Writer().Exec(ctx, `DELETE FROM gateway_pools WHERE id = @id`, pgx.NamedArgs{"id": pool.ID()})
 	if isPgCode(err, pgForeignKeyViolation) {
-		return errutil.BadRequest("Cannot delete pool %q because it is referenced by one or more consumer configurations. Remove the pool reference from those configs first.", pool.Name())
+		return errutil.BadRequest("Cannot delete pool \"%s\" because it is referenced by one or more consumer configurations. Remove the pool reference from those configs first.", pool.Name())
 	}
 	if err != nil {
 		return poolErr("Delete", err)

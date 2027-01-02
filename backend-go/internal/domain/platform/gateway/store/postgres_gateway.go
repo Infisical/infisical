@@ -233,7 +233,7 @@ func (s *postgresGateways) Insert(ctx context.Context, gateway *models.Gateway) 
 	})
 	inserted, err := oneGateway(rows, err)
 	if isPgCode(err, pgUniqueViolation) {
-		return nil, errutil.BadRequest("A gateway named %q already exists", rec.Name)
+		return nil, errutil.BadRequest("A gateway named \"%s\" already exists", rec.Name)
 	}
 	if err != nil {
 		return nil, gatewayErr("Insert", err)
@@ -246,7 +246,7 @@ func (s *postgresGateways) UpsertForIdentity(ctx context.Context, gateway *model
 	rows, err := s.conn.Writer().Query(ctx, `INSERT INTO gateways_v2 AS g
 		(id, "orgId", name, "identityId", "cliVersion", "cliVersionReportedAt", "relayId", "directAddress", "directHeartbeat", heartbeat)
 		VALUES (@id, @orgId, @name, @identityId, @cliVersion, @cliVersionReportedAt, @relayId, @directAddress, NULL, NULL)
-		ON CONFLICT ("identityId") DO UPDATE SET id = EXCLUDED.id, "orgId" = EXCLUDED."orgId", name = EXCLUDED.name,
+		ON CONFLICT ("identityId") DO UPDATE SET "orgId" = EXCLUDED."orgId", name = EXCLUDED.name,
 			"cliVersion" = EXCLUDED."cliVersion", "cliVersionReportedAt" = EXCLUDED."cliVersionReportedAt",
 			"relayId" = EXCLUDED."relayId", "directAddress" = EXCLUDED."directAddress",
 			"directHeartbeat" = NULL, heartbeat = NULL
@@ -272,7 +272,7 @@ func (s *postgresGateways) Rename(ctx context.Context, id, name string) (*models
 		pgx.NamedArgs{"id": id, "name": name})
 	renamed, err := oneGateway(rows, err)
 	if isPgCode(err, pgUniqueViolation) {
-		return nil, errutil.BadRequest("A gateway named %q already exists", name)
+		return nil, errutil.BadRequest("A gateway named \"%s\" already exists", name)
 	}
 	if err != nil {
 		return nil, gatewayErr("Rename", err)
