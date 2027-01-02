@@ -58,6 +58,11 @@ func (p proxiedPermission) ProjectAbility(ctx context.Context, actor *auth.Ident
 		ActionProjectType: permission.ActionProjectTypeSecretManager,
 	})
 	if err != nil {
+		// TODO(port): permission-engine — TS names this denial; the shared service does not yet.
+		var denied *errutil.Error
+		if errors.As(err, &denied) && strings.HasPrefix(denied.Message, "You are not a member of this project") {
+			return nil, denied.WithName("ProjectMembershipNotFound")
+		}
 		return nil, err
 	}
 	return proxiedAbility{result.Permission.Rules}, nil

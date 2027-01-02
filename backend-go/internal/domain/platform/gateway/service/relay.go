@@ -140,7 +140,7 @@ func (s *RelayService) RegisterOrgRelay(ctx context.Context, actor *auth.Identit
 		}
 		if existing != nil {
 			if existing.Host() != host || existing.Name() != name {
-				return errutil.BadRequest("Machine identity already has an existing relay with the name %q and host %q. Delete the existing relay or use a different machine identity to register a new one.", existing.Name(), existing.Host())
+				return errutil.BadRequest("Machine identity already has an existing relay with the name %q and host %q. Delete the existing relay or use a different machine identity.", existing.Name(), existing.Host())
 			}
 			return nil
 		}
