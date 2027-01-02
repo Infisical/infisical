@@ -14,7 +14,15 @@ import (
 
 type Action string
 
-const ActionRead Action = "read-data-sources"
+const (
+	ActionRead          Action = "read-data-sources"
+	ActionCreate        Action = "create-data-sources"
+	ActionEdit          Action = "edit-data-sources"
+	ActionDelete        Action = "delete-data-sources"
+	ActionTriggerScans  Action = "trigger-data-source-scans"
+	ActionReadScans     Action = "read-data-source-scans"
+	ActionReadResources Action = "read-data-source-resources"
+)
 
 type Permission interface {
 	AssertDataSources(ctx context.Context, actor *auth.Identity, projectID string, action Action) error
@@ -54,7 +62,8 @@ const listPlanRestriction = "Failed to access Secret Scanning Data Sources due t
 
 func (s *Service) Options() []models.Option { return models.Options }
 
-func (s *Service) List(ctx context.Context, actor *auth.Identity, ref ProjectRef) (string, []models.DataSource, error) {
+// List lists every type when typ is empty.
+func (s *Service) List(ctx context.Context, actor *auth.Identity, ref ProjectRef, typ models.Type) (string, []models.DataSource, error) {
 	projectID, err := s.deps.Projects.RequestProjectID(ctx, actor, ref.Explicit, ref.Cookie)
 	if err != nil {
 		return "", nil, err
@@ -62,7 +71,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, ref ProjectRef
 	if err := s.checkList(ctx, actor, projectID); err != nil {
 		return "", nil, err
 	}
-	dataSources, err := s.deps.Store.ListByProjectID(ctx, projectID)
+	dataSources, err := s.deps.Store.ListByProjectID(ctx, projectID, typ)
 	return projectID, dataSources, err
 }
 
@@ -70,7 +79,7 @@ func (s *Service) ListWithDetails(ctx context.Context, actor *auth.Identity, pro
 	if err := s.checkList(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
-	dataSources, err := s.deps.Store.ListByProjectID(ctx, projectID)
+	dataSources, err := s.deps.Store.ListByProjectID(ctx, projectID, "")
 	if err != nil || len(dataSources) == 0 {
 		return []models.Summary{}, err
 	}

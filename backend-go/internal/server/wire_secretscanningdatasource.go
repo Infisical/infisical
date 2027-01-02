@@ -4,6 +4,7 @@ import (
 	"context"
 
 	datasourcehandler "github.com/infisical/api/internal/domain/secretscanning/datasource/handler"
+	datasourcemodels "github.com/infisical/api/internal/domain/secretscanning/datasource/models"
 	datasourceservice "github.com/infisical/api/internal/domain/secretscanning/datasource/service"
 	datasourcestore "github.com/infisical/api/internal/domain/secretscanning/datasource/store"
 	"github.com/infisical/api/internal/platform/auth"
@@ -28,6 +29,12 @@ func init() {
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v2/secret-scanning", func(r *route.Router) { handler.Register(r) })
+			for _, typ := range []datasourcemodels.Type{datasourcemodels.TypeGitHub, datasourcemodels.TypeGitLab, datasourcemodels.TypeBitbucket} {
+				w.Router.Route("/api/v2/secret-scanning/data-sources/"+string(typ), func(r *route.Router) {
+					handler.RegisterProvider(r, typ)
+					registerUnported(r, secretScanningProviderRoutes(typ.DisplayName()), "Secret Scanning "+typ.DisplayName()+" Data Sources")
+				})
+			}
 		},
 	})
 }

@@ -157,7 +157,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			projectID, dataSources, err := h.svc.List(ctx, actor, projectRef(ctx, actor, req.ProjectID))
+			projectID, dataSources, err := h.svc.List(ctx, actor, projectRef(ctx, actor, req.ProjectID), "")
 			if err != nil {
 				return nil, err
 			}

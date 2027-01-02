@@ -2,6 +2,7 @@ package datasourcetest
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,7 +69,7 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder, newProject func(
 	id(seed.DataSource(ctx, DataSourceSeed{ProjectID: other, ConnectionID: &otherConn, Name: "elsewhere", Type: models.TypeGitHub, Config: `{}`}))
 
 	t.Run("lists the project's connected data sources oldest first", func(t *testing.T) {
-		got := must[[]models.DataSource](t)(s.ListByProjectID(ctx, project))
+		got := must[[]models.DataSource](t)(s.ListByProjectID(ctx, project, ""))
 		if len(got) != 2 || got[0].ID != first || got[1].ID != second {
 			t.Fatalf("ListByProjectID = %+v", got)
 		}
@@ -80,8 +81,35 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder, newProject func(
 		}
 	})
 
+	t.Run("filters the list by type", func(t *testing.T) {
+		got := must[[]models.DataSource](t)(s.ListByProjectID(ctx, project, models.TypeBitbucket))
+		if len(got) != 1 || got[0].ID != second {
+			t.Fatalf("ListByProjectID(bitbucket) = %+v", got)
+		}
+	})
+
+	t.Run("finds a connected data source by id and by name in its project", func(t *testing.T) {
+		got := must[*models.DataSource](t)(s.FindByID(ctx, first))
+		if got == nil || got.Name != "first" || got.Connection == nil || got.Connection.ID != conn {
+			t.Fatalf("FindByID = %+v", got)
+		}
+		got = must[*models.DataSource](t)(s.FindByName(ctx, project, "second"))
+		if got == nil || got.ID != second {
+			t.Fatalf("FindByName = %+v", got)
+		}
+		if got := must[*models.DataSource](t)(s.FindByName(ctx, project, "elsewhere")); got != nil {
+			t.Fatalf("FindByName(other project) = %+v", got)
+		}
+		if got := must[*models.DataSource](t)(s.FindByName(ctx, project, "unconnected")); got != nil {
+			t.Fatalf("FindByName(unconnected) = %+v", got)
+		}
+		if got := must[*models.DataSource](t)(s.FindByID(ctx, uuid.New())); got != nil {
+			t.Fatalf("FindByID(missing) = %+v", got)
+		}
+	})
+
 	t.Run("an empty project lists nothing", func(t *testing.T) {
-		if got := must[[]models.DataSource](t)(s.ListByProjectID(ctx, newProject(t))); len(got) != 0 {
+		if got := must[[]models.DataSource](t)(s.ListByProjectID(ctx, newProject(t), "")); len(got) != 0 {
 			t.Fatalf("ListByProjectID = %+v", got)
 		}
 	})
@@ -122,6 +150,95 @@ func RunStoreContract(t *testing.T, s store.Store, seed Seeder, newProject func(
 		got := must[map[uuid.UUID]int](t)(s.CountUnresolvedFindings(ctx, ids))
 		if got[first] != 3 || got[second] != 1 {
 			t.Fatalf("CountUnresolvedFindings = %v", got)
+		}
+	})
+
+	t.Run("lists a data source's resources", func(t *testing.T) {
+		got := must[[]models.Resource](t)(s.ListResources(ctx, first))
+		names := map[string]bool{}
+		for _, r := range got {
+			names[r.Name] = r.DataSourceID == first
+		}
+		if len(got) != 2 || !names["r1"] || !names["r2"] {
+			t.Fatalf("ListResources = %+v", got)
+		}
+	})
+
+	summaries := func(t *testing.T, filter models.ResourceFilter) ([]string, int) {
+		got, total, err := s.ListResourceSummaries(ctx, first, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, len(got))
+		for i, r := range got {
+			names[i] = r.Name
+		}
+		return names, total
+	}
+
+	t.Run("summarizes resources with their last scan and unresolved findings", func(t *testing.T) {
+		got, total, err := s.ListResourceSummaries(ctx, first, models.ResourceFilter{OrderBy: models.ResourceOrderByName, Limit: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != 2 || len(got) != 2 || got[0].ID != r1 || got[1].ID != r2 {
+			t.Fatalf("ListResourceSummaries = %+v (total %d)", got, total)
+		}
+		if got[0].LastScanStatus == nil || *got[0].LastScanStatus != "completed" || got[0].LastScannedAt == nil || got[0].UnresolvedFindings != 3 {
+			t.Fatalf("r1 = %+v", got[0])
+		}
+		if got[1].LastScanStatus == nil || *got[1].LastScanStatus != "queued" || got[1].LastScannedAt != nil || got[1].UnresolvedFindings != 1 {
+			t.Fatalf("r2 = %+v", got[1])
+		}
+	})
+
+	t.Run("sorts, searches and pages resources", func(t *testing.T) {
+		for _, c := range []struct {
+			filter models.ResourceFilter
+			want   string
+			total  int
+		}{
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByName, Descending: true, Limit: 100}, "r2,r1", 2},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByStatus, Limit: 100}, "r1,r2", 2},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByStatus, Descending: true, Limit: 100}, "r2,r1", 2},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByLastScanned, Descending: true, Limit: 100}, "r1,r2", 2},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByName, Search: "2", Limit: 100}, "r2", 1},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByName, Search: "%", Limit: 100}, "", 0},
+			{models.ResourceFilter{OrderBy: models.ResourceOrderByName, Offset: 1, Limit: 1}, "r2", 2},
+		} {
+			names, total := summaries(t, c.filter)
+			if strings.Join(names, ",") != c.want || total != c.total {
+				t.Fatalf("%+v: got %v (total %d), want %s (total %d)", c.filter, names, total, c.want, c.total)
+			}
+		}
+	})
+
+	t.Run("lists a data source's scans", func(t *testing.T) {
+		got := must[[]models.ScanRecord](t)(s.ListScanRecords(ctx, first))
+		if len(got) != 2 {
+			t.Fatalf("ListScanRecords = %+v", got)
+		}
+		if got := must[[]models.ScanRecord](t)(s.ListScanRecords(ctx, second)); len(got) != 0 {
+			t.Fatalf("ListScanRecords(second) = %+v", got)
+		}
+	})
+
+	t.Run("counts the distinct findings each scan located", func(t *testing.T) {
+		got := must[[]models.ScanWithFindings](t)(s.ListScansWithFindings(ctx, first))
+		if len(got) != 2 {
+			t.Fatalf("ListScansWithFindings = %+v", got)
+		}
+		for _, sc := range got {
+			switch sc.ID {
+			case scan:
+				if sc.UnresolvedFindings != 2 || sc.ResolvedFindings != 1 || sc.ResourceName != "r1" || sc.Type != "full-scan" {
+					t.Fatalf("completed scan = %+v", sc)
+				}
+			default:
+				if sc.UnresolvedFindings != 0 || sc.ResolvedFindings != 0 || sc.ResourceName != "r2" {
+					t.Fatalf("queued scan = %+v", sc)
+				}
+			}
 		}
 	})
 }

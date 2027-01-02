@@ -30,6 +30,20 @@ var Options = []Option{
 	{Name: "GitLab", Type: TypeGitLab, Connection: "gitlab"},
 }
 
+// DisplayName is the provider's name as error messages spell it.
+func (t Type) DisplayName() string {
+	switch t {
+	case TypeGitHub:
+		return "GitHub"
+	case TypeGitLab:
+		return "GitLab"
+	case TypeBitbucket:
+		return "Bitbucket"
+	default:
+		return string(t)
+	}
+}
+
 type Connection struct {
 	ID   uuid.UUID
 	App  string

@@ -23,28 +23,20 @@ type unportedRoute struct {
 var (
 	jwtOnly        = []auth.AuthMode{auth.AuthModeJWT}
 	jwtOAuth       = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeOAuth}
-	jwtTokenOAuth  = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth}
-	jwtTokenAccess = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken}
+		jwtTokenAccess = []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeIdentityAccessToken}
 )
 
 func secretScanningProviderRoutes(typeID string) []unportedRoute {
 	return []unportedRoute{
-		{http.MethodGet, "/", "list" + typeID + "DataSources", route.ReadLimit, jwtTokenOAuth},
-		{http.MethodGet, "/{dataSourceId}", "get" + typeID + "DataSource", route.ReadLimit, jwtTokenOAuth},
-		{http.MethodGet, "/data-source-name/{sourceName}", "get" + typeID + "DataSourceByName", route.ReadLimit, jwtTokenOAuth},
 		{http.MethodPost, "/", "create" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPatch, "/{dataSourceId}", "update" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodDelete, "/{dataSourceId}", "delete" + typeID + "DataSource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/scan", "trigger" + typeID + "DataSourceScan", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/resources/{resourceId}/scan", "trigger" + typeID + "DataSourceResourceScan", route.WriteLimit, jwtTokenAccess},
-		{http.MethodGet, "/{dataSourceId}/resources", "list" + typeID + "DataSourceResources", route.ReadLimit, jwtTokenOAuth},
 		{http.MethodPost, "/{dataSourceId}/resources", "add" + typeID + "DataSourceResource", route.WriteLimit, jwtTokenAccess},
 		{http.MethodPost, "/{dataSourceId}/resources/all", "addAll" + typeID + "DataSourceResources", route.WriteLimit, jwtTokenAccess},
 		{http.MethodDelete, "/{dataSourceId}/resources/{resourceId}", "remove" + typeID + "DataSourceResource", route.WriteLimit, jwtTokenAccess},
-		{http.MethodGet, "/{dataSourceId}/scans", "list" + typeID + "DataSourceScans", route.ReadLimit, jwtTokenOAuth},
-		{http.MethodGet, "/{dataSourceId}/resources-dashboard", "list" + typeID + "DataSourceResourcesDashboard", route.ReadLimit, jwtOAuth},
 		{http.MethodGet, "/{dataSourceId}/available-resources", "list" + typeID + "DataSourceAvailableResources", route.ReadLimit, jwtOAuth},
-		{http.MethodGet, "/{dataSourceId}/scans-dashboard", "list" + typeID + "DataSourceScansDashboard", route.ReadLimit, jwtOAuth},
 	}
 }
 
@@ -107,11 +99,6 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "secretscanning/unported",
 		Mount: func(w *Wiring) {
-			for path, typeID := range map[string]string{"github": "GitHub", "gitlab": "GitLab", "bitbucket": "Bitbucket"} {
-				w.Router.Route("/api/v2/secret-scanning/data-sources/"+path, func(r *route.Router) {
-					registerUnported(r, secretScanningProviderRoutes(typeID), "Secret Scanning "+typeID+" Data Sources")
-				})
-			}
 			w.Router.Route("/secret-scanning/webhooks", func(r *route.Router) {
 				registerUnported(r, secretScanningWebhookRoutes, "Secret Scanning webhooks")
 			})

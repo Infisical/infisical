@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,35 +20,65 @@ func NewPostgres(conn pgtx.Conn) *Postgres { return &Postgres{conn: conn} }
 
 var _ Store = (*Postgres)(nil)
 
-func (p *Postgres) ListByProjectID(ctx context.Context, projectID string) ([]models.DataSource, error) {
-	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `
-		SELECT ds.id, ds."externalId", ds.name, ds.description, ds.type, ds.config, ds."connectionId", ac.app, ac.name,
-			ds."isAutoScanEnabled", ds."projectId", ds."createdAt", ds."updatedAt", ds."isDisconnected",
-			ds."isHistoricalScanEnabled", ds."isScanNewCommitsEnabled", ds."isDiscoveryEnabled"
-		FROM secret_scanning_data_sources ds
-		JOIN app_connections ac ON ac.id = ds."connectionId"
-		WHERE ds."projectId" = @projectId
-		ORDER BY ds."createdAt", ds.id`, pgx.NamedArgs{"projectId": projectID})
+const dataSourceColumns = `ds.id, ds."externalId", ds.name, ds.description, ds.type, ds.config, ds."connectionId", ac.app, ac.name,
+	ds."isAutoScanEnabled", ds."projectId", ds."createdAt", ds."updatedAt", ds."isDisconnected",
+	ds."isHistoricalScanEnabled", ds."isScanNewCommitsEnabled", ds."isDiscoveryEnabled"
+	FROM secret_scanning_data_sources ds
+	JOIN app_connections ac ON ac.id = ds."connectionId"`
+
+func scanDataSource(row pgx.CollectableRow) (models.DataSource, error) {
+	var ds models.DataSource
+	var typ string
+	var config []byte
+	var conn models.Connection
+	err := row.Scan(&ds.ID, &ds.ExternalID, &ds.Name, &ds.Description, &typ, &config, &ds.ConnectionID, &conn.App, &conn.Name,
+		&ds.IsAutoScanEnabled, &ds.ProjectID, &ds.CreatedAt, &ds.UpdatedAt, &ds.IsDisconnected,
+		&ds.IsHistoricalScanEnabled, &ds.IsScanNewCommitsEnabled, &ds.IsDiscoveryEnabled)
+	if err != nil {
+		return ds, err
+	}
+	ds.Type, ds.Config = models.Type(typ), json.RawMessage(config)
+	conn.ID = *ds.ConnectionID
+	ds.Connection = &conn
+	return ds, nil
+}
+
+func (p *Postgres) ListByProjectID(ctx context.Context, projectID string, typ models.Type) ([]models.DataSource, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+dataSourceColumns+`
+		WHERE ds."projectId" = @projectId AND (@type = '' OR ds.type = @type)
+		ORDER BY ds."createdAt", ds.id`, pgx.NamedArgs{"projectId": projectID, "type": string(typ)})
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to list Secret Scanning Data Sources").WithErrf("datasource.ListByProjectID(project=%s): %w", projectID, err)
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.DataSource, error) {
-		var ds models.DataSource
-		var typ string
-		var config []byte
-		var conn models.Connection
-		err := row.Scan(&ds.ID, &ds.ExternalID, &ds.Name, &ds.Description, &typ, &config, &ds.ConnectionID, &conn.App, &conn.Name,
-			&ds.IsAutoScanEnabled, &ds.ProjectID, &ds.CreatedAt, &ds.UpdatedAt, &ds.IsDisconnected,
-			&ds.IsHistoricalScanEnabled, &ds.IsScanNewCommitsEnabled, &ds.IsDiscoveryEnabled)
-		ds.Type, ds.Config = models.Type(typ), json.RawMessage(config)
-		conn.ID = *ds.ConnectionID
-		ds.Connection = &conn
-		return ds, err
-	})
+	out, err := pgx.CollectRows(rows, scanDataSource)
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to list Secret Scanning Data Sources").WithErrf("datasource.ListByProjectID(project=%s): %w", projectID, err)
 	}
 	return out, nil
+}
+
+func (p *Postgres) FindByID(ctx context.Context, id uuid.UUID) (*models.DataSource, error) {
+	return p.findOne(ctx, "datasource.FindByID", `WHERE ds.id = @id`, pgx.NamedArgs{"id": id})
+}
+
+func (p *Postgres) FindByName(ctx context.Context, projectID, name string) (*models.DataSource, error) {
+	return p.findOne(ctx, "datasource.FindByName", `WHERE ds."projectId" = @projectId AND ds.name = @name`,
+		pgx.NamedArgs{"projectId": projectID, "name": name})
+}
+
+func (p *Postgres) findOne(ctx context.Context, op, where string, args pgx.NamedArgs) (*models.DataSource, error) {
+	rows, err := p.conn.Reader(pgtx.Replica).Query(ctx, `SELECT `+dataSourceColumns+` `+where+` LIMIT 1`, args)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find Secret Scanning Data Source").WithErrf("%s: %w", op, err)
+	}
+	ds, err := pgx.CollectOneRow(rows, scanDataSource)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find Secret Scanning Data Source").WithErrf("%s: %w", op, err)
+	}
+	return &ds, nil
 }
 
 func (p *Postgres) ListScans(ctx context.Context, dataSourceIDs []uuid.UUID) ([]models.Scan, error) {

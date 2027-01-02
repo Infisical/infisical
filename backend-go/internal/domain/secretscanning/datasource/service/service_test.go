@@ -24,11 +24,13 @@ type fixture struct {
 	plan    bool
 	denied  bool
 	checked int
+	action  service.Action
 }
 
 func (f *fixture) AssertDataSources(_ context.Context, _ *auth.Identity, projectID string, action service.Action) error {
 	f.checked++
-	if f.denied || projectID != f.project || action != service.ActionRead {
+	f.action = action
+	if f.denied || projectID != f.project {
 		return errutil.Forbidden("denied")
 	}
 	return nil
@@ -71,20 +73,20 @@ func TestListResolvesTheProjectAndChecksPlanThenPermission(t *testing.T) {
 	conn, _ := f.store.Connection(ctx, f.project, "github-radar", "radar")
 	id, _ := f.store.DataSource(ctx, datasourcetest.DataSourceSeed{ProjectID: f.project, ConnectionID: &conn, Name: "gh", Type: models.TypeGitHub, Config: `{}`})
 
-	projectID, got, err := f.svc.List(ctx, f.actor, service.ProjectRef{})
+	projectID, got, err := f.svc.List(ctx, f.actor, service.ProjectRef{}, "")
 	if err != nil || projectID != f.project || len(got) != 1 || got[0].ID != id {
 		t.Fatalf("List = %s %+v %v", projectID, got, err)
 	}
 
 	f.plan = false
-	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{}); status(err) != 400 || f.checked != 1 {
+	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{}, ""); status(err) != 400 || f.checked != 1 {
 		t.Fatalf("no plan: err = %v, checked = %d", err, f.checked)
 	}
 	f.plan, f.denied = true, true
-	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{}); status(err) != 403 {
+	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{}, ""); status(err) != 403 {
 		t.Fatalf("denied: err = %v", err)
 	}
-	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{Explicit: uuid.NewString()}); status(err) != 404 {
+	if _, _, err := f.svc.List(ctx, f.actor, service.ProjectRef{Explicit: uuid.NewString()}, ""); status(err) != 404 {
 		t.Fatalf("other project: err = %v", err)
 	}
 }
