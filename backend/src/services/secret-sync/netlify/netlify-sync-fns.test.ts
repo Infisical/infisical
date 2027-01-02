@@ -43,6 +43,91 @@ const axiosErrorWithStatus = (status: number) =>
     data: { message: "rejected" }
   } as AxiosResponse);
 
+const syncWithContext = (context?: string) =>
+  ({
+    ...sync,
+    destinationConfig: { accountId: "account-id", siteId: "site-id", context }
+  }) as unknown as TNetlifySyncWithCredentials;
+
+describe("NetlifySyncFns.getSecrets", () => {
+  beforeEach(() => {
+    getVariables.mockReset();
+  });
+
+  it("imports the value for the sync's deploy context", async () => {
+    getVariables.mockResolvedValue([
+      {
+        key: "DATABASE_URL",
+        values: [
+          { context: "dev", value: "dev-db" },
+          { context: "production", value: "prod-db" }
+        ]
+      }
+    ]);
+
+    const secrets = await NetlifySyncFns.getSecrets(syncWithContext("production"));
+
+    expect(secrets).toEqual({ DATABASE_URL: { value: "prod-db" } });
+  });
+
+  it("prefers the sync's deploy context over the all-context value", async () => {
+    getVariables.mockResolvedValue([
+      {
+        key: "DATABASE_URL",
+        values: [
+          { context: "all", value: "shared-db" },
+          { context: "production", value: "prod-db" }
+        ]
+      }
+    ]);
+
+    const secrets = await NetlifySyncFns.getSecrets(syncWithContext("production"));
+
+    expect(secrets).toEqual({ DATABASE_URL: { value: "prod-db" } });
+  });
+
+  it("falls back to the all-context value when the sync's context is missing", async () => {
+    getVariables.mockResolvedValue([
+      {
+        key: "API_KEY",
+        values: [
+          { context: "dev", value: "dev-key" },
+          { context: "all", value: "shared-key" }
+        ]
+      }
+    ]);
+
+    const secrets = await NetlifySyncFns.getSecrets(syncWithContext("production"));
+
+    expect(secrets).toEqual({ API_KEY: { value: "shared-key" } });
+  });
+
+  it("skips variables without a value for the sync's context", async () => {
+    getVariables.mockResolvedValue([
+      { key: "DEV_ONLY", values: [{ context: "dev", value: "dev-only" }] },
+      { key: "PROD_ONLY", values: [{ context: "production", value: "prod-only" }] }
+    ]);
+
+    const secrets = await NetlifySyncFns.getSecrets(syncWithContext("production"));
+
+    expect(secrets).toEqual({ PROD_ONLY: { value: "prod-only" } });
+  });
+
+  it("skips secret variables", async () => {
+    getVariables.mockResolvedValue([
+      {
+        key: "PRIVATE_KEY",
+        is_secret: true,
+        values: [{ context: "production", value: "secret-value" }]
+      }
+    ]);
+
+    const secrets = await NetlifySyncFns.getSecrets(syncWithContext("production"));
+
+    expect(secrets).toEqual({});
+  });
+});
+
 describe("NetlifySyncFns.syncSecrets", () => {
   beforeEach(() => {
     getVariables.mockReset();
