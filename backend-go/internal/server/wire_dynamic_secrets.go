@@ -42,6 +42,7 @@ func init() {
 			httpClient := URLEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).HTTPClient(dynamicSecretProviderTimeout)
 			instanceEnv := dsInstanceEnv{&appConnectionInstanceEnv{db: w.Infra.DB, rootKey: lazyRootKeyCipher{w}, logger: w.Logger}}
 			dial := dsproviders.DialFunc(HostEgressPolicy(cfg, cfg.DynamicSecretAllowInternalIP).DialContext)
+			entraID := dsproviders.AzureEntraID{HTTP: httpClient}
 			registry := dsproviders.NewRegistry(map[dsmodels.ProviderType]dsproviders.Provider{
 				dsmodels.ProviderTotp:          dsproviders.Totp{},
 				dsmodels.ProviderGithub:        dsproviders.Github{HTTP: httpClient},
@@ -51,6 +52,7 @@ func init() {
 				dsmodels.ProviderMongoDB:       dsproviders.MongoDB{Dial: dial},
 				dsmodels.ProviderElasticSearch: dsproviders.ElasticSearch{Dial: dial},
 				dsmodels.ProviderLdap:          dsproviders.LDAP{Dial: dial},
+				dsmodels.ProviderAzureEntraID:  entraID,
 				dsmodels.ProviderGcpIam: dsproviders.GcpIam{
 					HTTP:             httpClient,
 					SourceCredential: instanceEnv.gcpSourceCredential,
@@ -68,6 +70,7 @@ func init() {
 				License:       dsLicense{w},
 				Cipher:        dsCipher{w.Services.Platform.KMS},
 				Providers:     registry,
+				EntraID:       entraID,
 				Revocations:   dsservice.RevocationQueue{Jobs: w.Infra.Queue, DevelopmentMode: cfg.IsDevelopmentMode},
 				Actors:        dsActors{w.Infra.DB},
 				MaxLeaseLimit: cfg.MaxLeaseLimit,
@@ -225,6 +228,10 @@ func dynamicSecretFields(environment, secretPath string, metadata []dsmodels.Met
 
 func (a dsAbility) Assert(action dsservice.Action, environment, secretPath string, metadata []dsmodels.MetadataEntry) error {
 	return a.rules.Assert(string(action), project.SubDynamicSecrets, dynamicSecretFields(environment, secretPath, metadata))
+}
+
+func (a dsAbility) AssertAny(action dsservice.Action) error {
+	return a.rules.Assert(string(action), project.SubDynamicSecrets, nil)
 }
 
 func (a dsAbility) Can(action dsservice.Action, environment, secretPath string, metadata []dsmodels.MetadataEntry) bool {

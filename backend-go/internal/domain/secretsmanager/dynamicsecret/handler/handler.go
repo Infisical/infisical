@@ -35,14 +35,17 @@ func New(svc *service.Service, audit Audit) *Handler { return &Handler{svc: svc,
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-func validateName(name string) error {
+func validateName(name string) error { return validateSlug("Name", name, "name") }
+
+// validateSlug applies the TS slugSchema rules, naming the field the way its messages do.
+func validateSlug(label, value string, path ...any) error {
 	switch {
-	case name == "":
-		return errutil.Invalid("Name field must be at least 1 lowercase character", "name")
-	case len(name) > 64:
-		return errutil.Invalid("Name field must be at most 64 lowercase characters", "name")
-	case !slugPattern.MatchString(name):
-		return errutil.Invalid("Name field can only contain lowercase letters, numbers, and hyphens", "name")
+	case value == "":
+		return errutil.Invalid(label+" field must be at least 1 lowercase character", path...)
+	case len(value) > 64:
+		return errutil.Invalid(label+" field must be at most 64 lowercase characters", path...)
+	case !slugPattern.MatchString(value):
+		return errutil.Invalid(label+" field can only contain lowercase letters, numbers, and hyphens", path...)
 	}
 	return nil
 }
@@ -245,6 +248,47 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 	h.registerLeases(r)
+	route.Register(r, route.Route[entraUsersReq, []entraUser]{
+		Method: http.MethodPost, Path: "/entra-id/users", OperationID: "listDynamicSecretEntraIdUsers",
+		Tags: tags, RateLimit: route.ReadLimit, Auth: all, Handler: h.entraIDUsers,
+	})
+}
+
+type entraUsersReq struct {
+	Body struct {
+		TenantID      string `json:"tenantId" validate:"required" doc:"The tenant ID of the Azure Entra ID"`
+		ApplicationID string `json:"applicationId" validate:"required" doc:"The application ID of the Azure Entra ID App Registration"`
+		ClientSecret  string `json:"clientSecret" validate:"required" doc:"The client secret of the Azure Entra ID App Registration"`
+		ProjectSlug   string `json:"projectSlug" doc:"The slug of the project to configure the dynamic secret in"`
+	}
+}
+
+type entraUser struct {
+	Name  string `json:"name"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+func (h *Handler) entraIDUsers(ctx context.Context, req *entraUsersReq) (*[]entraUser, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSlug("Project slug", req.Body.ProjectSlug, "projectSlug"); err != nil {
+		return nil, err
+	}
+	users, err := h.svc.EntraIDUsers(ctx, actor, service.EntraIDUsersInput{
+		TenantID: req.Body.TenantID, ApplicationID: req.Body.ApplicationID,
+		ClientSecret: req.Body.ClientSecret, ProjectSlug: req.Body.ProjectSlug,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entraUser, len(users))
+	for i, u := range users {
+		out[i] = entraUser{Name: u.Name, ID: u.ID, Email: u.Email}
+	}
+	return &out, nil
 }
 
 // nullableString reads a field that may be absent (nil, false), null (nil, true) or a string.

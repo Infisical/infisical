@@ -51,6 +51,13 @@ type Folders interface {
 type Ability interface {
 	Assert(action Action, environment, secretPath string, metadata []models.MetadataEntry) error
 	Can(action Action, environment, secretPath string, metadata []models.MetadataEntry) bool
+	// AssertAny passes when some rule grants the action on dynamic secrets, whatever its conditions.
+	AssertAny(action Action) error
+}
+
+// EntraDirectory lists the users of a Microsoft Entra ID tenant.
+type EntraDirectory interface {
+	Users(ctx context.Context, tenantID, applicationID, clientSecret string) ([]providers.EntraUser, error)
 }
 
 // Permissions resolves the actor's permission in a secret-manager project.
@@ -95,6 +102,7 @@ type Deps struct {
 	Cipher        Cipher
 	Providers     *providers.Registry
 	Revocations   Revocations
+	EntraID       EntraDirectory
 	Actors        Actors
 	MaxLeaseLimit int
 	Now           func() time.Time

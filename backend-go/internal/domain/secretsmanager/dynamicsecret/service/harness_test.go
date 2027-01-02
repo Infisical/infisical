@@ -190,6 +190,10 @@ func (a fakeAbility) Assert(action Action, environment, secretPath string, metad
 	return nil
 }
 
+func (a fakeAbility) AssertAny(action Action) error {
+	return a.Assert(action, "", "", nil)
+}
+
 type fakePermissions struct{ ability *fakeAbility }
 
 func (p fakePermissions) ProjectAbility(context.Context, *auth.Identity, string) (Ability, error) {
@@ -256,6 +260,7 @@ func newHarness(t *testing.T) *harness {
 			models.ProviderSQLDatabase: h.provider,
 		}),
 		Revocations:   h.revocations,
+		EntraID:       fakeEntra{},
 		Actors:        fakeActors{},
 		MaxLeaseLimit: 100,
 		Now:           time.Now,
@@ -364,4 +369,10 @@ func failOnce() func(string) error {
 		failed = true
 		return errConnectionRefused
 	}
+}
+
+type fakeEntra struct{}
+
+func (fakeEntra) Users(context.Context, string, string, string) ([]providers.EntraUser, error) {
+	return []providers.EntraUser{{Name: "Ada", ID: "u1", Email: "ada@example.com"}}, nil
 }
