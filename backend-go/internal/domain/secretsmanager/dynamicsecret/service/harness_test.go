@@ -81,7 +81,9 @@ func (p *fakeProvider) ValidateInputs(_ context.Context, inputs providers.Inputs
 	return inputs, nil
 }
 
-func (p *fakeProvider) ValidateConnection(context.Context, providers.Inputs, string) error { return nil }
+func (p *fakeProvider) ValidateConnection(context.Context, providers.Inputs, string) error {
+	return nil
+}
 
 func (p *fakeProvider) Create(context.Context, providers.CreateRequest) (*providers.Issued, error) {
 	return &providers.Issued{EntityID: "entity-new", Data: map[string]any{"USERNAME": "entity-new"}}, nil
@@ -200,7 +202,9 @@ func (l fakeLicense) HasDynamicSecrets(context.Context, string) bool { return *l
 
 type plainCipher struct{}
 
-func (plainCipher) Encrypt(_ context.Context, _ string, plain []byte) ([]byte, error) { return plain, nil }
+func (plainCipher) Encrypt(_ context.Context, _ string, plain []byte) ([]byte, error) {
+	return plain, nil
+}
 
 func (plainCipher) Decrypt(_ context.Context, _ string, cipherText []byte) ([]byte, error) {
 	return cipherText, nil
@@ -208,7 +212,9 @@ func (plainCipher) Decrypt(_ context.Context, _ string, cipherText []byte) ([]by
 
 type fakeActors struct{}
 
-func (fakeActors) Name(context.Context, *auth.Identity) (string, error) { return "jane@example.com", nil }
+func (fakeActors) Name(context.Context, *auth.Identity) (string, error) {
+	return "jane@example.com", nil
+}
 
 type harness struct {
 	svc         *Service

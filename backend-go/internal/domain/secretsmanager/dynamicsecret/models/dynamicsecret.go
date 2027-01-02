@@ -86,18 +86,18 @@ func Restore(rec Record) *DynamicSecret { return &DynamicSecret{rec: rec} }
 // Record returns the dynamic secret as stores and handlers read it.
 func (d *DynamicSecret) Record() Record { return d.rec }
 
-func (d *DynamicSecret) ID() uuid.UUID               { return d.rec.ID }
-func (d *DynamicSecret) Name() string                { return d.rec.Name }
-func (d *DynamicSecret) Type() ProviderType          { return d.rec.Type }
-func (d *DynamicSecret) FolderID() uuid.UUID         { return d.rec.FolderID }
-func (d *DynamicSecret) DefaultTTL() string          { return d.rec.DefaultTTL }
-func (d *DynamicSecret) MaxTTL() *string             { return d.rec.MaxTTL }
-func (d *DynamicSecret) EncryptedInput() []byte      { return d.rec.EncryptedInput }
-func (d *DynamicSecret) UsernameTemplate() *string   { return d.rec.UsernameTemplate }
-func (d *DynamicSecret) Metadata() []MetadataEntry   { return d.rec.Metadata }
-func (d *DynamicSecret) RevocationFailing() bool     { return d.rec.RevocationFailing }
-func (d *DynamicSecret) GatewayV2ID() *uuid.UUID     { return d.rec.GatewayV2ID }
-func (d *DynamicSecret) GatewayPoolID() *uuid.UUID   { return d.rec.GatewayPoolID }
+func (d *DynamicSecret) ID() uuid.UUID             { return d.rec.ID }
+func (d *DynamicSecret) Name() string              { return d.rec.Name }
+func (d *DynamicSecret) Type() ProviderType        { return d.rec.Type }
+func (d *DynamicSecret) FolderID() uuid.UUID       { return d.rec.FolderID }
+func (d *DynamicSecret) DefaultTTL() string        { return d.rec.DefaultTTL }
+func (d *DynamicSecret) MaxTTL() *string           { return d.rec.MaxTTL }
+func (d *DynamicSecret) EncryptedInput() []byte    { return d.rec.EncryptedInput }
+func (d *DynamicSecret) UsernameTemplate() *string { return d.rec.UsernameTemplate }
+func (d *DynamicSecret) Metadata() []MetadataEntry { return d.rec.Metadata }
+func (d *DynamicSecret) RevocationFailing() bool   { return d.rec.RevocationFailing }
+func (d *DynamicSecret) GatewayV2ID() *uuid.UUID   { return d.rec.GatewayV2ID }
+func (d *DynamicSecret) GatewayPoolID() *uuid.UUID { return d.rec.GatewayPoolID }
 
 // IsDeleting reports whether a non-forced delete is revoking the leases before removing the secret.
 func (d *DynamicSecret) IsDeleting() bool {
