@@ -26,6 +26,7 @@ var errDenied = errutil.Forbidden("denied")
 type access struct {
 	orgMember, accessAllProjects bool
 	reachable                    map[string]bool
+	subOrgs, pagedOrgs           []uuid.UUID
 	calls                        []string
 }
 
@@ -53,7 +54,12 @@ func (a *access) AssertProjectAccess(_ context.Context, _ *auth.Identity, projec
 	return nil
 }
 
+func (a *access) ActiveSubOrgIDs(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return a.subOrgs, nil
+}
+
 func (a *access) PageReachableProjects(_ context.Context, page service.ReachablePage) ([]string, int, error) {
+	a.pagedOrgs = page.OrgIDs
 	ids := []string{}
 	for id := range a.reachable {
 		ids = append(ids, id)
@@ -228,5 +234,34 @@ func TestListDeletedProjects(t *testing.T) {
 	f.access.accessAllProjects = false
 	if _, err := f.svc.ListDeletedProjects(ctx, f.actor, ""); !errors.Is(err, errDenied) {
 		t.Fatalf("want the admin-console refusal, got %v", err)
+	}
+}
+
+func TestListAccessibleWithSubOrgs(t *testing.T) {
+	f := newFixture(t)
+	subOrg, otherOrg := uuid.New(), uuid.New()
+	f.access.subOrgs = []uuid.UUID{subOrg}
+	own := f.newProject(t, "own", true)
+	f.newProject(t, "unreachable", false)
+	insert := func(orgID uuid.UUID, name string) *models.Project {
+		project, err := f.projects.InsertProject(t.Context(), nil, models.NewInput{OrgID: orgID, Name: name, Slug: name, Type: models.TypeKMS})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.access.reachable[project.ID()] = true
+		return project
+	}
+	inSubOrg := insert(subOrg, "sub")
+	insert(otherOrg, "elsewhere")
+
+	got, err := f.svc.ListAccessibleWithSubOrgs(t.Context(), f.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID() != own.ID() || got[1].ID() != inSubOrg.ID() {
+		t.Fatalf("want the org's and the sub-org's reachable projects, got %d", len(got))
+	}
+	if len(f.access.pagedOrgs) != 2 || f.access.pagedOrgs[0] != f.actor.OrgID || f.access.pagedOrgs[1] != subOrg {
+		t.Fatalf("memberships were paged over %v", f.access.pagedOrgs)
 	}
 }

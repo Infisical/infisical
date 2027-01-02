@@ -55,6 +55,9 @@ type ReachablePage struct {
 type Memberships interface {
 	// PageReachableProjects orders by lower(name), then id; totalCount ignores the page.
 	PageReachableProjects(ctx context.Context, page ReachablePage) (projectIDs []string, totalCount int, err error)
+	// ActiveSubOrgIDs returns the sub-organizations of orgID the user is active in. It is empty
+	// unless the user holds a membership of their own in orgID and orgID is a root organization.
+	ActiveSubOrgIDs(ctx context.Context, userID, orgID uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Environment is a live environment as project listings show it.
@@ -218,6 +221,23 @@ func (s *Service) SearchProjects(ctx context.Context, actor *auth.Identity, in S
 		OrgID: actor.OrgID, Member: memberOf(actor), Name: in.Name, Type: in.Type, ProjectIDs: in.ProjectIDs,
 		SortBy: in.SortBy, Descending: in.Descending, Limit: in.Limit, Offset: in.Offset,
 	})
+}
+
+// ListAccessibleWithSubOrgs returns the projects the user is in, in its organization and in the
+// sub-organizations where its membership is accepted and active.
+func (s *Service) ListAccessibleWithSubOrgs(ctx context.Context, actor *auth.Identity) ([]*models.Project, error) {
+	subOrgIDs, err := s.deps.Memberships.ActiveSubOrgIDs(ctx, actor.ActorID, actor.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	orgIDs := append([]uuid.UUID{actor.OrgID}, subOrgIDs...)
+	projectIDs, _, err := s.deps.Memberships.PageReachableProjects(ctx, ReachablePage{
+		Member: models.Member{IsUser: true, ID: actor.ActorID}, OrgIDs: orgIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.deps.Projects.ListProjectsByIDs(ctx, projectIDs, orgIDs)
 }
 
 // ListDeletedProjects is for an org admin: a deleted project cannot be reached through project

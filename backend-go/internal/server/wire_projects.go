@@ -134,6 +134,39 @@ func (m projectMemberships) PageReachableProjects(ctx context.Context, page pmse
 	return ids, total, nil
 }
 
+// TODO(port): organizations, access-control — organizationsService.listUserOrganizationsWithSubOrgs
+// and membershipService.findOrgsWithActiveMembership; queries their tables directly until they land.
+func (m projectMemberships) ActiveSubOrgIDs(ctx context.Context, userID, orgID uuid.UUID) ([]uuid.UUID, error) {
+	// A sub-org counts when the user's own accepted row there is active, or, without one, when
+	// a group of theirs holds an accepted, active row.
+	rows, err := m.db.Replica().Query(ctx, `
+		WITH reaching AS (
+			SELECT m."scopeOrgId", m."actorUserId", m."isActive", m.status FROM memberships m
+			WHERE m.scope = 'organization'
+				AND (m."actorUserId" = @userId OR m."actorGroupId" IN (
+					SELECT g."groupId" FROM user_group_membership g WHERE g."userId" = @userId))
+		), accepted AS (
+			SELECT * FROM reaching WHERE status = 'accepted' OR status IS NULL
+		)
+		SELECT o.id FROM organizations o
+		JOIN organizations root ON root.id = o."rootOrgId"
+		WHERE root.id = @orgId AND root."rootOrgId" IS NULL
+			AND EXISTS (SELECT 1 FROM reaching r WHERE r."scopeOrgId" = root.id AND r."actorUserId" IS NOT NULL)
+			AND CASE WHEN EXISTS (SELECT 1 FROM accepted a WHERE a."scopeOrgId" = o.id AND a."actorUserId" IS NOT NULL)
+				THEN EXISTS (SELECT 1 FROM accepted a WHERE a."scopeOrgId" = o.id AND a."actorUserId" IS NOT NULL AND a."isActive")
+				ELSE EXISTS (SELECT 1 FROM accepted a WHERE a."scopeOrgId" = o.id AND a."isActive")
+			END
+		ORDER BY o.id`, pgx.NamedArgs{"userId": userID, "orgId": orgID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list organizations").WithErrf("projectMemberships.ActiveSubOrgIDs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to list organizations").WithErrf("projectMemberships.ActiveSubOrgIDs: %w", err)
+	}
+	return ids, nil
+}
+
 // TODO(port): secrets — secretsEnvironmentService; queries project_environments directly until it lands.
 type projectEnvironments struct{ db pg.DB }
 

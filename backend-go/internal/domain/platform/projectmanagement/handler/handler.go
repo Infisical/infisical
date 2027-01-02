@@ -203,6 +203,18 @@ type listDeletedRes struct {
 	Projects []deletedProject `json:"projects"`
 }
 
+type accessibleProject struct {
+	ID    string    `json:"id"`
+	OrgID uuid.UUID `json:"orgId"`
+	Name  string    `json:"name"`
+	Slug  string    `json:"slug"`
+	Type  string    `json:"type"`
+}
+
+type accessibleRes struct {
+	Projects []accessibleProject `json:"projects"`
+}
+
 var searchNamePattern = regexp.MustCompile(`^[a-zA-Z0-9 -]*$`)
 
 // Register mounts the routes relative to /api/v1/projects. The static paths are registered
@@ -210,13 +222,26 @@ var searchNamePattern = regexp.MustCompile(`^[a-zA-Z0-9 -]*$`)
 func (h *Handler) Register(r *route.Router) {
 	tags := []string{"Projects"}
 
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[route.Empty, accessibleRes]{
 		Method: http.MethodGet, Path: "/accessible-with-sub-orgs",
 		OperationID: "listAccessibleProjectsWithSubOrgs", Hidden: true, RateLimit: route.ReadLimit,
 		Auth: route.Auth(auth.AuthModeJWT),
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			// TODO(port): organizations — needs the user's sub-organizations and their active memberships.
-			return nil, errutil.NotImplemented("Listing accessible projects with sub-organizations is not implemented")
+		Handler: func(ctx context.Context, _ *route.Empty) (*accessibleRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			projects, err := h.svc.ListAccessibleWithSubOrgs(ctx, actor)
+			if err != nil {
+				return nil, err
+			}
+			res := &accessibleRes{Projects: make([]accessibleProject, 0, len(projects))}
+			for _, project := range projects {
+				res.Projects = append(res.Projects, accessibleProject{
+					ID: project.ID(), OrgID: project.OrgID(), Name: project.Name(), Slug: project.Slug(), Type: string(project.Type()),
+				})
+			}
+			return res, nil
 		},
 	})
 
