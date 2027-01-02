@@ -105,7 +105,7 @@ INVALID[ldap]='{"url":"ldaps://ldap.example.org:636","bindDN":"cn=admin","bindPa
 LOGIN[ldap]='"username":"parity","password":"parity"'
 
 ATTACH[tls-cert]="{\"caCertificate\":$CA_CERT,\"allowedCommonNames\":\"parity.example.org, api.example.org\"}"
-UPDATE[tls-cert]='{"allowedCommonNames":"","accessTokenTTL":300}'
+UPDATE[tls-cert]='{"allowedCommonNames":"parity.example.org","accessTokenTTL":300}'
 INVALID[tls-cert]='{"caCertificate":"not a certificate"}'
 LOGIN[tls-cert]='"organizationSlug":"parity-org"'
 

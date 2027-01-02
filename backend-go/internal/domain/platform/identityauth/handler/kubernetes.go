@@ -208,7 +208,7 @@ func (b *kubernetesConnectionBody) parse() (*kubernetesConnection, error) {
 	if conn.host != nil {
 		switch {
 		case *conn.host == "":
-			return nil, errutil.Invalid("String must contain at least 1 character(s)", "kubernetesHost")
+			return nil, issue("too_small", "String must contain at least 1 character(s)", "kubernetesHost")
 		case len(*conn.host) > 255:
 			return nil, errutil.Invalid("String must contain at most 255 character(s)", "kubernetesHost")
 		case !kubernetesHostChars.MatchString(*conn.host):
@@ -319,7 +319,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				}
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
-			return validateTTLWithinMax(*b.AccessTokenTTL, *b.AccessTokenMaxTTL)
+			return onAccessTokenTTL(validateTTLWithinMax(*b.AccessTokenTTL, *b.AccessTokenMaxTTL))
 		},
 		Handler: func(ctx context.Context, req *kubernetesAttachReq) (*kubernetesAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -396,7 +396,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 					return errutil.Invalid(models.KubernetesGatewayConflictMessage, "gatewayPoolId")
 				}
 			}
-			return validateOptionalTTLWithinMax(b.AccessTokenTTL, b.AccessTokenMaxTTL)
+			return onAccessTokenTTL(validateOptionalTTLWithinMax(b.AccessTokenTTL, b.AccessTokenMaxTTL))
 		},
 		Handler: func(ctx context.Context, req *kubernetesUpdateReq) (*kubernetesAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)

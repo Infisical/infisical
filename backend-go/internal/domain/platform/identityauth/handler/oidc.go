@@ -270,7 +270,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 				}
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
-			return validateTTLWithinMax(*b.AccessTokenTTL, *b.AccessTokenMaxTTL)
+			return onAccessTokenTTL(validateTTLWithinMax(*b.AccessTokenTTL, *b.AccessTokenMaxTTL))
 		},
 		Handler: func(ctx context.Context, req *oidcAttachReq) (*oidcAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -331,7 +331,7 @@ func (h *Handler) registerOIDC(r *route.Router) {
 			if err := validateTrustedIPs(req.Body.AccessTokenTrustedIPs); err != nil {
 				return err
 			}
-			return validateOptionalTTLWithinMax(req.Body.AccessTokenTTL, req.Body.AccessTokenMaxTTL)
+			return onAccessTokenTTL(validateOptionalTTLWithinMax(req.Body.AccessTokenTTL, req.Body.AccessTokenMaxTTL))
 		},
 		Handler: func(ctx context.Context, req *oidcUpdateReq) (*oidcAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)

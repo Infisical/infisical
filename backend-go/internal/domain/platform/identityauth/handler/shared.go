@@ -185,6 +185,15 @@ func validateOrganizationSlug(slug *string) error {
 	return nil
 }
 
+// onAccessTokenTTL points the TTL rule at the accessTokenTTL field, as the Kubernetes and OIDC
+// schemas do; the other methods leave the path empty.
+func onAccessTokenTTL(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errutil.Invalid(ttlExceedsMaxTTLMessage, "accessTokenTTL")
+}
+
 func validateTTLWithinMax(ttl, maxTTL int64) error {
 	if maxTTL != 0 && ttl > maxTTL {
 		return refinementIssue(ttlExceedsMaxTTLMessage)

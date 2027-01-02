@@ -217,7 +217,7 @@ func (n *tlsCertNames) parse() (allowedNames, error) {
 	}
 	if names.CommonNames != nil {
 		if *names.CommonNames == "" {
-			return names, errutil.Invalid("String must contain at least 1 character(s)", "allowedCommonNames")
+			return names, issue("too_small", "String must contain at least 1 character(s)", "allowedCommonNames")
 		}
 		entries := strings.Split(*names.CommonNames, ",")
 		for i := range entries {
