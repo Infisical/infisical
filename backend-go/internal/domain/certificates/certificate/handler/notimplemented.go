@@ -33,14 +33,12 @@ var (
 		{http.MethodPost, "/import-certificate", "importCertificate", route.WriteLimit, allModes},
 		{http.MethodPost, "/{id}/revoke", "revokeCertificate", route.WriteLimit, allModes},
 		{http.MethodPost, "/{id}/application", "assignCertificateToApplication", route.WriteLimit, jwtAndIdentity},
-		{http.MethodPost, "/{id}/pkcs12", "exportCertificatePkcs12", route.WriteLimit, allModes},
 	}
 	pendingDeprecatedV1Routes = []pendingRoute{
 		{http.MethodPost, "/issue-certificate", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/import-certificate", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/sign-certificate", "", route.WriteLimit, allModes},
 		{http.MethodPost, "/{serialNumber}/revoke", "", route.WriteLimit, allModes},
-		{http.MethodPost, "/{serialNumber}/pkcs12", "", route.WriteLimit, jwtAndOAuth},
 	}
 	pendingDeprecatedV3Routes = []pendingRoute{
 		{http.MethodPost, "/issue-certificate", "", route.WriteLimit, allModes},
