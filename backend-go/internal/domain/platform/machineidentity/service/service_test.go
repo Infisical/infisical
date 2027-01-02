@@ -67,6 +67,8 @@ type harness struct {
 	identity    *models.Identity
 	orgID       string
 	subOrgID    string
+	ks          keystore.KeyStore
+	logger      *slog.Logger
 }
 
 func newHarness(t *testing.T) *harness {
@@ -75,6 +77,7 @@ func newHarness(t *testing.T) *harness {
 	clock := func() time.Time { return h.now }
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ks := keystore.NewMemoryKeyStoreWithClock(clock)
+	h.ks, h.logger = ks, logger
 
 	h.identities = machineidentitytest.NewFakeIdentityStore()
 	h.tokens = machineidentitytest.NewFakeAccessTokenStore(h.identities, clock)
@@ -280,9 +283,10 @@ func TestLoginRefusals(t *testing.T) {
 		assertError(t, err, 401, "Identity not authorized to access sub organization team")
 		var apiErr *errutil.Error
 		errors.As(err, &apiErr)
-		details, ok := apiErr.Details.(models.LoginRefusalDetails)
+		details := models.LoginRefusalOf(err)
+		ok := details != nil && apiErr.Details == nil
 		if !ok || details.ReasonCode != "sub_org_unauthorized" || details.IdentityID != h.identity.ID() || details.OrgID != h.orgID {
-			t.Fatalf("details = %+v", apiErr.Details)
+			t.Fatalf("details = %+v, body details = %+v", details, apiErr.Details)
 		}
 	})
 }

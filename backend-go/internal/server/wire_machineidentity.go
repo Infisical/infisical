@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,7 @@ type MachineIdentity struct {
 
 func init() {
 	var accessTokens *mihandler.AccessTokenHandler
+	var universalAuth *mihandler.UniversalAuthHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
 		Build: func(_ context.Context, w *Wiring) error {
@@ -59,6 +61,14 @@ func init() {
 				LastLogin:     mistore.NewLastLoginDebounceCache(w.Infra.KeyStore),
 				AccessTokens:  tokens,
 			})
+			universalAuthService := miservice.NewUniversalAuth(w.Logger, miservice.UniversalAuthDeps{
+				UniversalAuths:    mistore.NewUniversalAuthPostgres(pool),
+				ClientSecrets:     mistore.NewClientSecretPostgres(pool),
+				ClientSecretUsage: mistore.NewClientSecretUsageDebounceCache(w.Infra.KeyStore),
+				Lockouts:          mistore.NewLockoutCache(w.Infra.KeyStore, w.Logger),
+				Login:             login,
+			})
+			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 
 			accessTokens = mihandler.NewAccessTokenHandler(tokens, mihandler.ClientCertificateHeaders{
@@ -68,7 +78,10 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
-			w.Router.Route("/api/v1/auth", accessTokens.Register)
+			w.Router.Route("/api/v1/auth", func(r *route.Router) {
+				accessTokens.Register(r)
+				universalAuth.Register(r)
+			})
 		},
 	})
 }
