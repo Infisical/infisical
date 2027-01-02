@@ -59,9 +59,47 @@ func (a *auditRecorder) Record(_ context.Context, _ *auth.Identity, event handle
 }
 
 type stubApprovals struct {
-	policy    *models.ApprovalPolicy
-	scopes    map[uuid.UUID]uuid.UUID
-	withdrawn []uuid.UUID
+	policy      *models.ApprovalPolicy
+	scopes      map[uuid.UUID]uuid.UUID
+	withdrawn   []uuid.UUID
+	changed     []policyChange
+	opened      []models.SigningApproval
+	preApproved []preApproved
+}
+
+type policyChange struct {
+	id          uuid.UUID
+	steps       []models.ApprovalStep
+	maxSignings *int
+	maxWindow   *string
+}
+
+type preApproved struct {
+	data  models.SigningRequestData
+	grant models.GrantSpec
+}
+
+func (a *stubApprovals) ChangeSigningPolicy(_ context.Context, id uuid.UUID, steps []models.ApprovalStep, maxSignings *int, maxWindow *string) error {
+	a.changed = append(a.changed, policyChange{id: id, steps: steps, maxSignings: maxSignings, maxWindow: maxWindow})
+	return nil
+}
+
+func (a *stubApprovals) ListPendingSigningRequests(_ context.Context, _ *auth.Identity, _ string) ([]models.SigningApproval, error) {
+	return a.opened, nil
+}
+
+func (a *stubApprovals) OpenSigningRequest(_ context.Context, in *service.OpenSigningRequestInput) (*models.SigningApproval, error) {
+	scopeType, policyID, signerID := models.SignerApprovalScope, in.Data.ApprovalPolicyID, in.Data.SignerID
+	opened := models.SigningApproval{
+		ID: uuid.New(), PolicyID: &policyID, ScopeType: &scopeType, ScopeID: &signerID, Data: in.Data, Record: json.RawMessage(`{}`),
+	}
+	a.opened = append(a.opened, opened)
+	return &opened, nil
+}
+
+func (a *stubApprovals) PreApproveSigning(_ context.Context, in *service.OpenSigningRequestInput, grant models.GrantSpec) (*service.PreApproval, error) {
+	a.preApproved = append(a.preApproved, preApproved{data: in.Data, grant: grant})
+	return &service.PreApproval{RequestID: uuid.New(), Request: []byte(`{}`), Grant: []byte(`{}`)}, nil
 }
 
 func (a *stubApprovals) FindSigningPolicy(_ context.Context, id uuid.UUID) (*models.ApprovalPolicy, error) {
@@ -118,7 +156,7 @@ func newHarness(t *testing.T) *harness {
 	})
 	svc := service.New(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
 		Store: h.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: h.store}, h.store.Snapshot),
-		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{}, Approvals: h.approvals, Cache: codesigningtest.NewFakeCache(),
+		Permission: adminAccess{}, Locker: freeLock{}, Approvers: noApprovers{}, Approvals: h.approvals, SigningRequests: h.approvals, Cache: codesigningtest.NewFakeCache(),
 		Now: time.Now,
 	})
 	actor := &auth.Identity{ActorID: uuid.New(), OrgID: org, Actor: auth.ActorTypeUser}

@@ -46,6 +46,10 @@ const (
 	AuditUpdateMember   AuditEventType = "update-pki-signer-member"
 	AuditRemoveMember   AuditEventType = "remove-pki-signer-member"
 	AuditRevokeRequest  AuditEventType = "pki-signer-revoke-request"
+	AuditRequestToSign  AuditEventType = "pki-signer-request-to-sign"
+	AuditPreApprove     AuditEventType = "pki-signer-pre-approve-signing"
+	// AuditUpdateApprovalPolicy records the new step count in Count.
+	AuditUpdateApprovalPolicy AuditEventType = "update-pki-signer-approval-policy"
 )
 
 // AuditEvent is one signer audit log entry. Only the fields of its Type are recorded.
@@ -65,6 +69,9 @@ type AuditEvent struct {
 	SerialNumber string
 	// ApprovalRequestID is the signing approval request an event acts on.
 	ApprovalRequestID uuid.UUID
+	// GranteeUserID and GranteeIdentityID name who a pre-approval is for, as the request gave them.
+	GranteeUserID     *string
+	GranteeIdentityID *string
 }
 
 // MemberAudit is what a signer membership event records. Added and UserIDs are set only for a bulk user add.
@@ -213,6 +220,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerSign(r)
 	h.registerActivity(r)
 	h.registerApprovals(r)
+	h.registerSigningRequests(r)
 	h.registerNotImplemented(r)
 }
 

@@ -32,9 +32,6 @@ var pendingRoutes = []pendingRoute{
 	{http.MethodPost, "/{signerId}/certificate/revoke", "revokeSignerCertificate", route.WriteLimit, readModes, false},
 	{http.MethodPost, "/check-certificate-import", "checkSignerCertificateImport", route.WriteLimit, []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeOAuth}, true},
 	{http.MethodPost, "/{signerId}/certificate/import", "importSignerCertificate", route.WriteLimit, readModes, false},
-	{http.MethodPut, "/{signerId}/approval-policy", "updateSignerApprovalPolicy", route.WriteLimit, writeModes, false},
-	{http.MethodPost, "/{signerId}/requests", "requestToSign", route.WriteLimit, readModes, false},
-	{http.MethodPost, "/{signerId}/requests/pre-approve", "preApproveSigning", route.WriteLimit, readModes, false},
 }
 
 func (h *Handler) registerNotImplemented(r *route.Router) {

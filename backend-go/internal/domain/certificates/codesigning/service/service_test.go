@@ -73,7 +73,7 @@ func (e *env) withLocker(t *testing.T, locker service.Locker) {
 	t.Helper()
 	e.svc = service.New(context.Background(), slog.New(slog.DiscardHandler), &service.Deps{
 		Store: e.store, Tx: pgtx.NewInMemoryRunner(service.Stores{Signers: e.store}, e.store.Snapshot),
-		Permission: e.perm, Locker: locker, Approvers: e.approvers, Approvals: e.approvals, Keys: fakeKeys{}, Now: func() time.Time { return now },
+		Permission: e.perm, Locker: locker, Approvers: e.approvers, Approvals: e.approvals, SigningRequests: e.approvals, Keys: fakeKeys{}, Now: func() time.Time { return now },
 		Cache: e.cache,
 	})
 }

@@ -11,15 +11,12 @@ import (
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
-// Approvals reads a signer's approval policy and withdraws the signer's signing requests. The approvals domain
-// owns both.
+// Approvals reads and replaces the approval policy that gates signing with a signer. The approvals domain owns
+// it.
 type Approvals interface {
 	// FindSigningPolicy returns nil when the policy no longer exists.
 	FindSigningPolicy(ctx context.Context, policyID uuid.UUID) (*models.ApprovalPolicy, error)
-	// FindRequestScope returns the scope id of an approval request, and found false when the request does not exist.
-	FindRequestScope(ctx context.Context, requestID uuid.UUID) (scopeID *uuid.UUID, found bool, err error)
-	// WithdrawSigningRequest cancels a pending signing request or revokes the access an approved one granted.
-	WithdrawSigningRequest(ctx context.Context, actor *auth.Identity, requestID uuid.UUID) error
+	ChangeSigningPolicy(ctx context.Context, policyID uuid.UUID, steps []models.ApprovalStep, maxSignings *int, maxWindowDuration *string) error
 }
 
 // authorizePolicy loads a signer that has an approval policy and asserts the action on it, in the TS order:
@@ -92,14 +89,14 @@ func (s *Service) RevokeRequest(ctx context.Context, actor *auth.Identity, signe
 	if err != nil {
 		return nil, err
 	}
-	scopeID, found, err := s.deps.Approvals.FindRequestScope(ctx, requestID)
+	scopeID, found, err := s.deps.SigningRequests.FindRequestScope(ctx, requestID)
 	if err != nil {
 		return nil, err
 	}
 	if !found || scopeID == nil || *scopeID != signer.ID() {
 		return nil, errutil.NotFound("Request '%s' not found on this signer.", requestID)
 	}
-	if err := s.deps.Approvals.WithdrawSigningRequest(ctx, actor, requestID); err != nil {
+	if err := s.deps.SigningRequests.WithdrawSigningRequest(ctx, actor, requestID); err != nil {
 		return nil, err
 	}
 	return signer, nil

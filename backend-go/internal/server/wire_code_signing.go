@@ -43,7 +43,8 @@ func init() {
 					return csservice.Stores{Signers: csstore.NewPostgres(c)}
 				}),
 				Approvers: signerApprovers{w: w},
-				Approvals: signerApprovals{
+				Approvals: signerApprovals{w: w, policies: approvalsstore.NewPolicyStore(conn)},
+				SigningRequests: signerRequests{
 					w: w, policies: approvalsstore.NewPolicyStore(conn), requests: approvalsstore.NewRequestStore(conn),
 				},
 				Keys:  signerCertificateKeys{w: w},
@@ -254,6 +255,20 @@ func (a signerAudit) Record(ctx context.Context, actor *auth.Identity, event csh
 		ev.Metadata = auditlog.RemovePkiSignerMemberEventMetadata{
 			SignerID: id, Kind: string(event.Member.Kind), MemberID: event.Member.MemberID.String(),
 		}
+	case cshandler.AuditUpdateApprovalPolicy:
+		ev.Type = auditlog.EventTypeUpdatePkiSignerApprovalPolicy
+		ev.Metadata = auditlog.UpdatePkiSignerApprovalPolicyEventMetadata{SignerID: id, Name: event.Name, StepCount: event.Count}
+	case cshandler.AuditRequestToSign:
+		requestID := event.ApprovalRequestID.String()
+		ev.Type = auditlog.EventTypePkiSignerRequestToSign
+		ev.Metadata = auditlog.PkiSignerRequestToSignEventMetadata{SignerID: id, Name: event.Name, ApprovalRequestID: &requestID}
+	case cshandler.AuditPreApprove:
+		requestID := event.ApprovalRequestID.String()
+		ev.Type = auditlog.EventTypePkiSignerPreApproveSigning
+		ev.Metadata = auditlog.PkiSignerPreApproveSigningEventMetadata{
+			SignerID: id, Name: event.Name, ApprovalRequestID: &requestID,
+			GranteeUserID: event.GranteeUserID, GranteeIdentityID: event.GranteeIdentityID,
+		}
 	case cshandler.AuditRevokeRequest:
 		ev.Type = auditlog.EventTypePkiSignerRevokeRequest
 		ev.Metadata = auditlog.PkiSignerRevokeRequestEventMetadata{
@@ -300,6 +315,29 @@ func (a signerApprovers) RemoveSignerApprover(ctx context.Context, tx *pgtx.Tx, 
 type signerApprovals struct {
 	w        *Wiring
 	policies approvalsstore.PolicyStore
+}
+
+func (a signerApprovals) ChangeSigningPolicy(ctx context.Context, policyID uuid.UUID, steps []csmodels.ApprovalStep, maxSignings *int, maxWindowDuration *string) error {
+	policySteps := make([]approvalsmodels.PolicyStep, 0, len(steps))
+	for _, step := range steps {
+		ps := approvalsmodels.PolicyStep{Name: step.Name, RequiredApprovals: step.RequiredApprovals, NotifyApprovers: step.NotifyApprovers}
+		for _, approver := range step.Approvers {
+			ps.Approvers = append(ps.Approvers, approvalsmodels.Approver{Type: approvalsmodels.ApproverType(approver.Type), ID: approver.ID})
+		}
+		policySteps = append(policySteps, ps)
+	}
+	constraints, err := json.Marshal(map[string]any{"maxSignings": maxSignings, "maxWindowDuration": maxWindowDuration})
+	if err != nil {
+		return errutil.InternalServer("Failed to change the approval policy").WithErrf("signerApprovals.ChangeSigningPolicy(%s): %w", policyID, err)
+	}
+	return Resolve[*approvalsservice.Service](a.w, "platform/approvals").ChangePolicy(ctx, policyID.String(), policySteps, constraints)
+}
+
+// signerRequests reads signing approval requests through the approvals stores and opens and withdraws them through
+// the approvals service.
+type signerRequests struct {
+	w        *Wiring
+	policies approvalsstore.PolicyStore
 	requests approvalsstore.RequestStore
 }
 
@@ -329,7 +367,7 @@ func (a signerApprovals) FindSigningPolicy(ctx context.Context, policyID uuid.UU
 	return out, nil
 }
 
-func (a signerApprovals) FindRequestScope(ctx context.Context, requestID uuid.UUID) (*uuid.UUID, bool, error) {
+func (a signerRequests) FindRequestScope(ctx context.Context, requestID uuid.UUID) (*uuid.UUID, bool, error) {
 	request, err := a.requests.FindByID(ctx, requestID.String())
 	if err != nil || request == nil {
 		return nil, false, err
@@ -345,7 +383,7 @@ func (a signerApprovals) FindRequestScope(ctx context.Context, requestID uuid.UU
 	return &parsed, true, nil
 }
 
-func (a signerApprovals) WithdrawSigningRequest(ctx context.Context, actor *auth.Identity, requestID uuid.UUID) error {
+func (a signerRequests) WithdrawSigningRequest(ctx context.Context, actor *auth.Identity, requestID uuid.UUID) error {
 	var revokedBy *string
 	if actor.Actor == auth.ActorTypeUser {
 		id := actor.ActorID.String()

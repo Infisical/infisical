@@ -39,15 +39,16 @@ type Stores struct {
 }
 
 type Deps struct {
-	Store      store.Store
-	Tx         pgtx.Runner[Stores]
-	Permission Permission
-	Locker     Locker
-	Approvers  Approvers
-	Approvals  Approvals
-	Keys       CertificateKeys
-	Cache      ActivityCache
-	Now        func() time.Time
+	Store           store.Store
+	Tx              pgtx.Runner[Stores]
+	Permission      Permission
+	Locker          Locker
+	Approvers       Approvers
+	Approvals       Approvals
+	SigningRequests SigningRequests
+	Keys            CertificateKeys
+	Cache           ActivityCache
+	Now             func() time.Time
 }
 
 type Service struct {

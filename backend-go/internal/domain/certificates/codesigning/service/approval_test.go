@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -16,9 +17,47 @@ import (
 )
 
 type fakeApprovals struct {
-	policies  map[uuid.UUID]*models.ApprovalPolicy
-	scopes    map[uuid.UUID]uuid.UUID
-	withdrawn []uuid.UUID
+	policies    map[uuid.UUID]*models.ApprovalPolicy
+	scopes      map[uuid.UUID]uuid.UUID
+	withdrawn   []uuid.UUID
+	changed     []policyChange
+	opened      []models.SigningApproval
+	preApproved []preApproved
+}
+
+type policyChange struct {
+	id          uuid.UUID
+	steps       []models.ApprovalStep
+	maxSignings *int
+	maxWindow   *string
+}
+
+type preApproved struct {
+	data  models.SigningRequestData
+	grant models.GrantSpec
+}
+
+func (a *fakeApprovals) ChangeSigningPolicy(_ context.Context, id uuid.UUID, steps []models.ApprovalStep, maxSignings *int, maxWindow *string) error {
+	a.changed = append(a.changed, policyChange{id: id, steps: steps, maxSignings: maxSignings, maxWindow: maxWindow})
+	return nil
+}
+
+func (a *fakeApprovals) ListPendingSigningRequests(_ context.Context, _ *auth.Identity, _ string) ([]models.SigningApproval, error) {
+	return a.opened, nil
+}
+
+func (a *fakeApprovals) OpenSigningRequest(_ context.Context, in *service.OpenSigningRequestInput) (*models.SigningApproval, error) {
+	scopeType, policyID, signerID := models.SignerApprovalScope, in.Data.ApprovalPolicyID, in.Data.SignerID
+	opened := models.SigningApproval{
+		ID: uuid.New(), PolicyID: &policyID, ScopeType: &scopeType, ScopeID: &signerID, Data: in.Data, Record: json.RawMessage(`{}`),
+	}
+	a.opened = append(a.opened, opened)
+	return &opened, nil
+}
+
+func (a *fakeApprovals) PreApproveSigning(_ context.Context, in *service.OpenSigningRequestInput, grant models.GrantSpec) (*service.PreApproval, error) {
+	a.preApproved = append(a.preApproved, preApproved{data: in.Data, grant: grant})
+	return &service.PreApproval{RequestID: uuid.New(), Request: []byte(`{}`), Grant: []byte(`{}`)}, nil
 }
 
 func (a *fakeApprovals) FindSigningPolicy(_ context.Context, id uuid.UUID) (*models.ApprovalPolicy, error) {
