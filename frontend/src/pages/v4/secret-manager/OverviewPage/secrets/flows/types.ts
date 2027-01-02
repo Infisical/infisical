@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-import type { Resource, ResourceKind } from "../../secrets-model";
+import type { Resource, ResourceKind, Secret } from "../../secrets-model";
 
 type Distribute<T> = T extends Resource ? Omit<T, "id" | "createdAt" | "updatedAt"> : never;
 export type NewResource = Distribute<Resource>;
@@ -29,7 +29,11 @@ export type AddFlowProps = {
   scope: FlowScope;
   resources: readonly Resource[];
   initial?: { environments?: string[]; name?: string };
-  onCreate: (created: NewResource[], feedback: FlowFeedback) => Promise<boolean>;
+  onCreate: (
+    created: NewResource[],
+    feedback: FlowFeedback,
+    onSecretApplied?: (secret: Secret) => void
+  ) => Promise<boolean>;
   onError: (feedback: FlowFeedback) => void;
   onNotice: (feedback: FlowFeedback) => void;
   onUploadSecrets: () => void;

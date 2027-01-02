@@ -892,13 +892,12 @@ export function CreateHoneyTokenFlow({
     }
     return true;
   };
-  const submit = (formType: HoneyTokenType) => {
-    created.current = true;
+  const submit = async (formType: HoneyTokenType) => {
     const name = draft.name.trim();
     const mapped = mappedKeysOf(formType, draft.secretsMapping);
     const at = { project: scope.project, environment: draft.environment, path: scope.path };
     const providerName = HONEY_TOKEN_MAP[formType].name;
-    onCreate(
+    created.current = await onCreate(
       [
         {
           ...at,
@@ -932,6 +931,7 @@ export function CreateHoneyTokenFlow({
         title: `Successfully created ${providerName} Honey Token`
       }
     );
+    return created.current;
   };
   const validateStep = (formType: HoneyTokenType, index: number) => {
     if (!validate(formType, index)) return false;
@@ -1037,9 +1037,7 @@ export function CreateHoneyTokenFlow({
             : "Choose the provider whose decoy credential this honey token plants."
         }
         completeLabel="Create honey token"
-        onComplete={() => {
-          if (chosen) submit(chosen);
-        }}
+        onComplete={() => (chosen ? submit(chosen) : false)}
         // The provider picker is not a wizard step: it is the only step until a provider is chosen, and the
         // header's back control returns to it.
         steps={

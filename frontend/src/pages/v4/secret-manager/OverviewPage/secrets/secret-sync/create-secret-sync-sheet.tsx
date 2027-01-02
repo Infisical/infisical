@@ -926,7 +926,7 @@ export function CreateSecretSyncSheet({
     sync: LocalSecretSync,
     feedback: FlowFeedback,
     failureAlertChannels?: TChannelForm[]
-  ) => void;
+  ) => Promise<boolean>;
   onToast: (tone: RowActionTone, feedback: FlowFeedback) => void;
   destination?: SecretSync;
   draft?: FieldValues;
@@ -1077,8 +1077,7 @@ export function CreateSecretSyncSheet({
     else setDestination(null);
   };
   const isStepValid = (index: number) => form.trigger(tabs[index].fields);
-  const submit = (data: FieldValues) => {
-    setConfirming(false);
+  const submit = async (data: FieldValues) => {
     if (!destination) return;
     if (syncs.some((sync) => sync.project === scope.project && sync.name === data.name)) {
       onToast("bad", {
@@ -1088,7 +1087,7 @@ export function CreateSecretSyncSheet({
       return;
     }
     const environment = data.environment as SyncEnvironment;
-    onCreate(
+    const created = await onCreate(
       {
         id: `${scope.project}:${environment.slug}:${data.secretPath}:sync:${data.name}`,
         name: data.name,
@@ -1110,7 +1109,7 @@ export function CreateSecretSyncSheet({
       },
       canManageAlert && data.isFailureAlertEnabled ? data.channels : undefined
     );
-    close();
+    if (created) close();
   };
   const willDeleteUnmatched =
     values.syncOptions?.initialSyncBehavior ===

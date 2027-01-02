@@ -317,14 +317,13 @@ export function RotationActions({
     onClose();
   };
 
-  const update = (updated: RotationResource) => {
+  const update = (updated: RotationResource) =>
     onApply(
       (current) => current.map((resource) => (resource.id === rotation.id ? updated : resource)),
       {
         title: `Successfully updated ${rotationType} rotation`
       }
     );
-  };
 
   const remove = ({
     revokeGeneratedCredentials,

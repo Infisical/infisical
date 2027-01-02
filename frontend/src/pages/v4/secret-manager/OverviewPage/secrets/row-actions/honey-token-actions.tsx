@@ -121,7 +121,7 @@ type EditHoneyTokenProps = {
   onOpenChange: (open: boolean) => void;
   onSave: (
     value: Pick<HoneyToken, "name" | "description" | "mappedKeys" | "triggerAlertUpdate">
-  ) => void;
+  ) => Promise<boolean>;
   block?: string;
 };
 
@@ -236,14 +236,14 @@ function EditHoneyTokenSheet({
         title={`Edit ${HONEY_TOKEN_MAP[type].name} honey token`}
         badges={<DocumentationLink href={HONEY_TOKEN_DOCS_URL} subject="honey tokens" />}
         completeLabel="Update honey token"
-        onComplete={() => {
-          saved.current = true;
-          onSave({
+        onComplete={async () => {
+          saved.current = await onSave({
             name: draft.name.trim(),
             description: draft.description.trim(),
             mappedKeys: mappedKeysOf(type, draft.secretsMapping),
             triggerAlertUpdate: alert.canManage ? { saved: savedAlert, ...alert.draft } : undefined
           });
+          return saved.current;
         }}
         steps={EDIT_STEPS.map((entry, index) => ({
           title: entry.name,
@@ -846,7 +846,7 @@ export function HoneyTokenActions({
           const renamed = new Map(
             token.mappedKeys.map((key, index) => [key, value.mappedKeys[index] ?? key])
           );
-          onApply(
+          return onApply(
             (current) =>
               current.map((resource) => {
                 if (resource.kind === "honey" && resource.id === token.id)
@@ -857,7 +857,6 @@ export function HoneyTokenActions({
               }),
             { title: `Successfully updated ${HONEY_TOKEN_MAP[typeOf(token)].name} Honey Token` }
           );
-          onClose();
         }}
       />
     );

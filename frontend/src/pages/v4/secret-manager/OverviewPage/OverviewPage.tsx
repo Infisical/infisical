@@ -4186,16 +4186,18 @@ const OverviewPageContent = () => {
                 .then(
                   async (created) => {
                     await addSyncFailureAlert(created, failureAlertChannels);
-                    setSyncEnvironment(undefined);
                     toast({ tone: "ok", ...feedback });
+                    return true;
                   },
-                  (error: unknown) =>
-                    !wasErrorReported(error) &&
-                    toast({
-                      tone: "bad",
-                      title: "Failed to create secret sync",
-                      description: errorText(error)
-                    })
+                  (error: unknown) => {
+                    if (!wasErrorReported(error))
+                      toast({
+                        tone: "bad",
+                        title: "Failed to create secret sync",
+                        description: errorText(error)
+                      });
+                    return false;
+                  }
                 )
             }
             onToast={(tone, feedback) => toast({ tone, ...feedback })}
@@ -4338,7 +4340,7 @@ const OverviewPageContent = () => {
                     }}
                     resources={resources}
                     initial={flow.initial}
-                    onCreate={async (created, feedback) => {
+                    onCreate={async (created, feedback, onSecretApplied) => {
                       const { location } = router.state;
                       const finish = formSession.current?.submit({
                         countBucket: countBucket(
@@ -4349,6 +4351,7 @@ const OverviewPageContent = () => {
                       let approvalOnly = false;
                       try {
                         saved = await insert(created, feedback, undefined, {
+                          onSecretApplied,
                           onApplied: (outcome) => {
                             ({ approvalOnly } = outcome);
                           }

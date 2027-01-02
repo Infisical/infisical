@@ -43,7 +43,7 @@ export function CreateSecretRotationFlow({
       version: 1,
       managedBy: rotation.name
     }));
-    onCreate([rotation, ...secrets], {
+    return onCreate([rotation, ...secrets], {
       title: `Successfully created ${rotation.name}`
     });
   };

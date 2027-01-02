@@ -34,8 +34,10 @@ export function CreateFolderFlow({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const parsed = nameSchema.safeParse(name);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message);
@@ -53,33 +55,40 @@ export function CreateFolderFlow({
             resource.name === folderName
         )
     );
-    onOpenChange(false);
     if (!missing.length) {
+      onOpenChange(false);
       onNotice({ title: "Folder already exists in all environments" });
       return;
     }
-    onCreate(
-      missing.map((environment) => ({
-        kind: "folder",
-        project: scope.project,
-        environment: environment.value,
-        path: scope.path,
-        name: folderName,
-        description: description.trim() ? description : ""
-      })),
-      { title: "Successfully created folder" }
-    );
+    setSaving(true);
+    try {
+      const saved = await onCreate(
+        missing.map((environment) => ({
+          kind: "folder",
+          project: scope.project,
+          environment: environment.value,
+          path: scope.path,
+          name: folderName,
+          description: description.trim() ? description : ""
+        })),
+        { title: "Successfully created folder" }
+      );
+      if (saved) onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent pending={saving}>
         <DialogHeader>
           <DialogTitle>Add folder</DialogTitle>
         </DialogHeader>
         <form
           id="create-folder-flow"
           noValidate
+          inert={saving}
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
@@ -115,10 +124,15 @@ export function CreateFolderFlow({
           </Field>
         </form>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabledReason={saving ? "Wait for the save to finish" : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
-          <Button type="submit" form="create-folder-flow">
+          <Button type="submit" form="create-folder-flow" loading={saving}>
             Add folder
           </Button>
         </DialogFooter>
