@@ -77,7 +77,7 @@ func (c syncCredentials) Reveal(ctx context.Context, connectionID uuid.UUID) (pr
 	}
 	return provider.Connection{
 		ID: revealed.ID, OrgID: revealed.OrgID, App: string(revealed.App), Method: revealed.Method,
-		GatewayID: revealed.GatewayID, Credentials: credentials, CredentialsHash: revealed.CredentialsHash,
+		GatewayID: revealed.GatewayID, GatewayPoolID: revealed.GatewayPoolID, Credentials: credentials, CredentialsHash: revealed.CredentialsHash,
 	}, nil
 }
 

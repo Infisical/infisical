@@ -73,18 +73,21 @@ func init() {
 	RegisterDomain(Domain{
 		Name: "secretsmanager/secretsync/providers",
 		Build: func(ctx context.Context, w *Wiring) error {
-			cfg := w.Infra.Config
-			Provide(w, SecretSyncProviderDeps, &provider.Deps{
-				HTTPClient:        URLEgressPolicy(cfg, false).HTTPClient(secretSyncHTTPTimeout),
-				Logger:            w.Logger,
-				GitHubAppToken:    secretSyncConnections{w}.GitHubAppToken,
-				RefreshOAuthToken: secretSyncConnections{w}.RefreshOAuthToken,
-				GatewayHTTPClient: secretSyncConnections{w}.GatewayHTTPClient,
-			})
+			Provide(w, SecretSyncProviderDeps, newSecretSyncProviderDeps(w))
 			return nil
 		},
 		Mount: func(*Wiring) {},
 	})
+}
+
+func newSecretSyncProviderDeps(w *Wiring) *provider.Deps {
+	return &provider.Deps{
+		HTTPClient:        URLEgressPolicy(w.Infra.Config, false).HTTPClient(secretSyncHTTPTimeout),
+		Logger:            w.Logger,
+		GitHubAppToken:    secretSyncConnections{w}.GitHubAppToken,
+		RefreshOAuthToken: secretSyncConnections{w}.RefreshOAuthToken,
+		GatewayHTTPClient: secretSyncConnections{w}.GatewayHTTPClient,
+	}
 }
 
 // secretSyncConnections mints destination credentials through the app connection domain. Its
