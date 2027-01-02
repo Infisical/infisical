@@ -13,11 +13,6 @@ import (
 // not ported yet: each answers 501.
 
 type (
-	runReq struct {
-		ProjectID string `path:"projectId" validate:"max=64"`
-		StackID   string `path:"stackId" validate:"uuid"`
-		RunID     string `path:"runId" validate:"uuid"`
-	}
 	notPorted struct{}
 )
 
@@ -34,14 +29,10 @@ func unported[Req any](r *route.Router, method, path, operationID string, limit 
 
 func registerUnportedProjectRoutes(r *route.Router) {
 	runs := "/{projectId}/stacks/{stackId}/runs"
-	unported[stackReq](r, http.MethodGet, runs, "listIacRuns", route.ReadLimit, iacAuth)
 	unported[stackReq](r, http.MethodPost, runs, "createIacRun", route.WriteLimit, iacAuth)
-	unported[runReq](r, http.MethodGet, runs+"/{runId}", "getIacRun", route.ReadLimit, iacAuth)
 	for _, action := range []string{"confirm", "discard", "cancel", "retry"} {
 		unported[runReq](r, http.MethodPost, runs+"/{runId}/"+action, action+"IacRun", route.WriteLimit, iacAuth)
 	}
-	unported[runReq](r, http.MethodGet, runs+"/{runId}/logs", "getIacRunLogs", route.ReadLimit, iacAuth)
-	unported[runReq](r, http.MethodGet, runs+"/{runId}/plan", "getIacRunPlan", route.ReadLimit, iacAuth)
 
 }
 

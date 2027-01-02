@@ -277,3 +277,10 @@ func JSNumberString(f float64) string {
 	digits := strings.TrimLeft(exponent[1:], "0")
 	return mantissa + "e" + string(sign) + digits
 }
+
+// MarshalJSON writes the object with its keys in the order JavaScript would, so a response matches the TS one.
+func (o *JSONObject) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	writeJSON(&buf, o)
+	return buf.Bytes(), nil
+}

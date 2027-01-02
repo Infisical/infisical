@@ -92,6 +92,7 @@ func (h *Handler) RegisterProjects(r *route.Router) {
 	h.registerVariables(r)
 	h.registerState(r)
 	h.registerVcs(r)
+	h.registerRunReads(r)
 	registerUnportedProjectRoutes(r)
 }
 
