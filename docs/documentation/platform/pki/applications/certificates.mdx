@@ -30,16 +30,25 @@ Metadata is preserved across renewals and can be used to filter the certificate 
 
 ## Actions
 
-From the certificate details page, use the **Options** menu:
+From the certificate details page, use the **More** menu:
 
 | Action | Description |
 |--------|-------------|
-| **Export** | Download as PEM (individual files) or PKCS12 (single encrypted bundle) |
-| **Enable Auto-Renewal** | Infisical renews automatically before expiration |
-| **Renew Now** | [Renew the certificate](/documentation/platform/pki/applications/certificate-renewal), optionally changing its subject, names, validity, or key pair |
-| **Manage Syncs** | Push to cloud destinations (ACM, Key Vault, etc.) |
-| **Revoke** | Revoke with a reason code; certificate appears in CRL |
-| **Delete** | Remove the certificate and its private key. It stays in the inventory as **Deleted** |
+| **Export certificate** | Download as PEM (individual files) or PKCS12 (single encrypted bundle) |
+| **Enable auto renewal** | Infisical renews automatically before expiration |
+| **Renew now** | [Renew the certificate](/documentation/platform/pki/applications/certificate-renewal), optionally changing its subject, names, validity, or key pair |
+| **Manage certificate syncs** | Push to cloud destinations (ACM, Key Vault, etc.) |
+| **Revoke certificate** | Revoke with a reason code; certificate appears in CRL |
+| **Delete certificate** | Remove the certificate and its private key. It stays in the inventory as **Deleted** |
+
+These actions need a specific role on the Application:
+
+- **Enable auto renewal**, **Renew now**, and editing metadata: Operator or Admin
+- **Manage certificate syncs**: Admin
+- **Revoke certificate**: Admin, or Operator or Admin for **Request revocation**, which replaces it when a [revocation policy](/documentation/platform/pki/applications/approvals#revocation) covers the certificate's profile
+- **Delete certificate**: Admin, or Operator or Admin for **Request deletion**, which replaces it when a [deletion policy](/documentation/platform/pki/applications/approvals#deletion) covers the certificate's profile
+
+Actions your role doesn't allow are disabled, and hovering over or focusing one shows the role you need.
 
 Deleting a certificate doesn't revoke it. Revoke it first if clients should stop trusting it.
 
