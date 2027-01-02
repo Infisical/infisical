@@ -281,3 +281,23 @@ func (t Type) AssertImmutableParameters(current, next json.RawMessage) error {
 	}
 	return nil
 }
+
+// AssertTemporaryParameters refuses a creation missing the one-time input its parameters require:
+// an LDAP target principal signs in with its current password on the first rotation.
+func (t Type) AssertTemporaryParameters(parameters, temporary json.RawMessage) error {
+	if t != TypeLdapPassword {
+		return nil
+	}
+	var params struct {
+		RotationMethod string `json:"rotationMethod"`
+	}
+	var given struct {
+		Password string `json:"password"`
+	}
+	_ = json.Unmarshal(parameters, &params)
+	_ = json.Unmarshal(temporary, &given)
+	if params.RotationMethod == "target-principal" && given.Password == "" {
+		return errutil.Invalid("Password required", "temporaryParameters", "password")
+	}
+	return nil
+}

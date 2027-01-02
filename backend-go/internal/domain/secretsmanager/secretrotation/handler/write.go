@@ -112,7 +112,10 @@ func (h *Handler) registerWrites(r *route.Router, t models.Type, prefix, id stri
 			if err := validateSlug(req.Body.Name, "name", 64); err != nil {
 				return err
 			}
-			return validateSlug(req.Body.Environment, "environment", 64)
+			if err := validateSlug(req.Body.Environment, "environment", 64); err != nil {
+				return err
+			}
+			return t.AssertTemporaryParameters(req.Body.Parameters, req.Body.TemporaryParameters)
 		},
 		Handler: func(ctx context.Context, req *createReq) (*rotationRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
