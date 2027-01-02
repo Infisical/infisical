@@ -270,6 +270,7 @@ export function CreateImportFlow({
         <form
           id="create-import-flow"
           noValidate
+          inert={saving}
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();

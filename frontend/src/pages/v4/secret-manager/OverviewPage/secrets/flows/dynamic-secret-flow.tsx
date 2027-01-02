@@ -730,7 +730,7 @@ export function DynamicSecretEditSheet({
           <SheetHeader>
             <SheetTitle>Edit dynamic secret</SheetTitle>
           </SheetHeader>
-          <SheetBody>{body}</SheetBody>
+          <SheetBody inert={isPending}>{body}</SheetBody>
           <SheetFooter>
             <Inline gap={8} justify="end">
               <Button

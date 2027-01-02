@@ -4299,7 +4299,7 @@ const OverviewPageContent = () => {
                     }}
                     resources={resources}
                     initial={flow.initial}
-                    onCreate={async (created, feedback) => {
+                    onCreate={async (created, feedback, onSecretApplied) => {
                       const { location } = router.state;
                       const finish = formSession.current?.submit({
                         countBucket: countBucket(
@@ -4310,6 +4310,7 @@ const OverviewPageContent = () => {
                       let approvalOnly = false;
                       try {
                         saved = await insert(created, feedback, undefined, {
+                          onSecretApplied,
                           onApplied: (outcome) => {
                             ({ approvalOnly } = outcome);
                           }

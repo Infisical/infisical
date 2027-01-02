@@ -88,6 +88,7 @@ export function CreateFolderFlow({
         <form
           id="create-folder-flow"
           noValidate
+          inert={saving}
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();

@@ -156,7 +156,7 @@ function EditProxiedServiceSheet({
               </SheetTitle>
             </div>
           </SheetHeader>
-          <SheetBody className={flowStyles.wizardBody}>
+          <SheetBody className={flowStyles.wizardBody} inert={saving}>
             <div className={flowStyles.wizardGrid}>
               <nav className={flowStyles.rail} aria-label="Configuration">
                 <p className={flowStyles.eyebrow}>Configuration</p>

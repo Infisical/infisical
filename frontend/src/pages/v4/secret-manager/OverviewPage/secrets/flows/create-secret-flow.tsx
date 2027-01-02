@@ -30,7 +30,7 @@ import { parsePastedEnv } from "@app/components/utilities/parseSecrets";
 import { getKeyValue } from "@app/helpers/parseEnvVar";
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
-import type { Scope } from "../../secrets-model";
+import type { Scope, Secret } from "../../secrets-model";
 import { ReferenceEditor } from "../secret-references";
 import { PasswordGenerator } from "./password-generator";
 import { environmentLabel, folderExists, secretsAt } from "./shared";
@@ -58,6 +58,17 @@ const blankEntry = (key = ""): Entry => ({
   tags: [],
   metadata: []
 });
+
+const secretKeyOf = ({ environment, name }: Pick<Secret, "environment" | "name">) =>
+  JSON.stringify([environment, name]);
+const secretContentOf = ({
+  value,
+  comment,
+  tags,
+  metadata,
+  skipMultilineEncoding
+}: Pick<Secret, "value" | "comment" | "tags" | "metadata" | "skipMultilineEncoding">) =>
+  JSON.stringify([value, comment, tags, metadata, Boolean(skipMultilineEncoding)]);
 
 export type EntryDetail = {
   name: ReactNode;
@@ -419,6 +430,7 @@ export function CreateSecretFlow({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [pristine] = useState(() => JSON.stringify({ selected, entries }));
+  const savedContents = useRef(new Map<string, string>());
   const keyInputs = useRef<Record<string, HTMLInputElement | null>>({});
   const dirty = JSON.stringify({ selected, entries }) !== pristine;
   const tagOptions = useMemo(
@@ -476,7 +488,10 @@ export function CreateSecretFlow({
     patch(entry.id, value ? { key, value } : { key });
   };
 
-  const toSecret = (entry: Entry, environment: string): NewResource => ({
+  const toSecret = (
+    entry: Entry,
+    environment: string
+  ): Extract<NewResource, { kind: "secret" }> => ({
     kind: "secret",
     project,
     environment,
@@ -506,12 +521,21 @@ export function CreateSecretFlow({
     ];
   };
   const exists = (environment: string, key: string) =>
+    savedContents.current.has(secretKeyOf({ environment, name: key })) ||
     secretsAt(resources, project, environment, path).some((secret) => secret.name === key);
+  // An entry edited after it was saved counts as unsaved, so the edit is reported instead of dropped.
+  const unsavedEntries = (environment: string) =>
+    entries.filter((entry) => {
+      const secret = toSecret(entry, environment);
+      return savedContents.current.get(secretKeyOf(secret)) !== secretContentOf(secret);
+    });
 
   const save = async (created: NewResource[], title: string) => {
     setSaving(true);
     try {
-      return await onCreate(created, { title });
+      return await onCreate(created, { title }, (secret) => {
+        savedContents.current.set(secretKeyOf(secret), secretContentOf(secret));
+      });
     } finally {
       setSaving(false);
     }
@@ -536,7 +560,12 @@ export function CreateSecretFlow({
 
     if (selected.length === 1 && entries.length > 1) {
       const [environment] = selected;
-      const taken = entries
+      const additions = unsavedEntries(environment);
+      if (!additions.length) {
+        onOpenChange(false);
+        return;
+      }
+      const taken = additions
         .map((entry) => entry.key.trim())
         .filter((key) => exists(environment, key));
       if (taken.length) {
@@ -547,8 +576,8 @@ export function CreateSecretFlow({
         return;
       }
       const saved = await save(
-        [...folderFor(environment), ...entries.map((entry) => toSecret(entry, environment))],
-        `${entries.length} secrets created`
+        [...folderFor(environment), ...additions.map((entry) => toSecret(entry, environment))],
+        `${additions.length} ${additions.length === 1 ? "secret" : "secrets"} created`
       );
       if (saved) onOpenChange(false);
       return;
@@ -558,7 +587,7 @@ export function CreateSecretFlow({
     const failed: string[] = [];
     const updated = new Set<string>();
     selected.forEach((environment) => {
-      const additions = entries.filter((entry) => {
+      const additions = unsavedEntries(environment).filter((entry) => {
         if (!exists(environment, entry.key.trim())) return true;
         failed.push(`${entry.key.trim()} already exists in ${environmentLabel(environment)}.`);
         return false;
@@ -603,7 +632,7 @@ export function CreateSecretFlow({
           <SheetHeader>
             <SheetTitle>{lockedName ? "Add value" : "Create secret"}</SheetTitle>
           </SheetHeader>
-          <SheetBody>
+          <SheetBody inert={saving}>
             {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
             <form
               id="create-secret-flow"
