@@ -20,7 +20,7 @@ services:
       - infisical
 
   redis:
-    image: redis
+    image: redis:8
     container_name: infisical-dev-redis
     env_file: .env
     restart: always
