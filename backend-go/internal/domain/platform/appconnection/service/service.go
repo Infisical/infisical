@@ -526,6 +526,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 		}
 	}
 
+	asRead := models.Restore(connection.Record())
 	var saved *models.AppConnection
 	save := func(ctx context.Context, credentials models.Credentials) error {
 		if credentials != nil {
@@ -569,8 +570,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, app models.P
 				if current == nil {
 					return notFound(in.ConnectionID)
 				}
-				currentOnReadRoute := models.Restore(models.Record{GatewayID: currentRoute.GatewayID, GatewayPoolID: currentRoute.GatewayPoolID, App: connection.Provider(), Name: connection.Name()})
-				if err := currentOnReadRoute.AssertRouteUnchangedIn(current); err != nil {
+				if err := asRead.AssertRouteUnchangedIn(current); err != nil {
 					return err
 				}
 			}

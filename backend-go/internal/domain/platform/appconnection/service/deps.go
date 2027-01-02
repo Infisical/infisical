@@ -106,6 +106,7 @@ type Deps struct {
 	Plan       Plan
 	Gateways   Gateways
 	GitHubApps GitHubApps
+	JobSlots   JobSlots
 	// Catalog is which providers each product accepts.
 	Catalog models.ProductCatalog
 	// Providers is what provider code may use when it validates credentials.
