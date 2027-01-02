@@ -33,7 +33,7 @@ func NewAccount(t *testing.T, tpl TemplateRef, name string) *models.Account {
 	return a
 }
 
-// RunStoreContract is the behaviour every store.Store must have. newTemplate returns a template of the
+// RunStoreContract is the behavior every store.Store must have. newTemplate returns a template of the
 // given type in a fresh PAM project.
 func RunStoreContract(t *testing.T, s store.Store, newTemplate func(t *testing.T, typ accounttype.Type) TemplateRef) {
 	t.Helper()

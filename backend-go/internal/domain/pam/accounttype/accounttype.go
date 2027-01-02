@@ -97,9 +97,10 @@ func (t Type) Supported() bool {
 	switch t {
 	case Snowflake, ClickHouse, Windows, WindowsAd:
 		return false
+	default:
+		_, ok := Parse(string(t))
+		return ok
 	}
-	_, ok := Parse(string(t))
-	return ok
 }
 
 // SQLRotatable reports whether credentials rotate with a SQL password change.
@@ -107,8 +108,9 @@ func (t Type) SQLRotatable() bool {
 	switch t {
 	case Postgres, CockroachDB, MySQL, MsSQL, OracleDB:
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 // Rotatable reports whether the type supports credential rotation at all.

@@ -23,7 +23,9 @@ const (
 
 type fakeProjects struct{}
 
-func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error) { return projectID, nil }
+func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error) {
+	return projectID, nil
+}
 
 type fakePermissions struct {
 	allowed map[service.Action]bool
@@ -41,7 +43,9 @@ func (p *fakePermissions) AssertAccountAccess(_ context.Context, _ *auth.Identit
 // plainSecrets stores secrets unencrypted so tests can write readable blobs.
 type plainSecrets struct{}
 
-func (plainSecrets) Decrypt(_ context.Context, _ string, blob []byte) ([]byte, error) { return blob, nil }
+func (plainSecrets) Decrypt(_ context.Context, _ string, blob []byte) ([]byte, error) {
+	return blob, nil
+}
 
 type env struct {
 	svc   *service.Service

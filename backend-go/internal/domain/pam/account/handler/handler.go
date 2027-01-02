@@ -74,7 +74,7 @@ type getRes struct {
 	Account accountDetail `json:"account"`
 }
 
-// notPorted is the answer of a route whose behaviour is not in this version yet.
+// notPorted is the answer of a route whose behavior is not in this version yet.
 type notPorted struct{}
 
 func (h *Handler) Register(r *route.Router) {

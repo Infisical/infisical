@@ -144,17 +144,25 @@ func (d *Detail) hasRecordingConfig() bool {
 	if a.RecordingConnectionID == nil && t.RecordingConnectionID == nil {
 		return false
 	}
-	var settings map[string]json.RawMessage
-	_ = json.Unmarshal(t.Settings, &settings)
+	settings := jsonObject(t.Settings)
 	var backend string
-	_ = json.Unmarshal(settings["recordingStorageBackend"], &backend)
+	if err := json.Unmarshal(settings["recordingStorageBackend"], &backend); err != nil {
+		return false
+	}
 	key, external := recordingSettingsKeys[backend]
 	if !external {
 		return false
 	}
-	var overrides map[string]json.RawMessage
-	_ = json.Unmarshal(a.SettingsOverrides, &overrides)
-	return present(overrides[key]) || present(settings[key])
+	return present(jsonObject(a.SettingsOverrides)[key]) || present(settings[key])
+}
+
+// jsonObject reads a stored jsonb object; anything else (null, absent) has no keys.
+func jsonObject(raw []byte) map[string]json.RawMessage {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil
+	}
+	return obj
 }
 
 func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }

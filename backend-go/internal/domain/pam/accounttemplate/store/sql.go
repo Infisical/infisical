@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-func sprintf(format string, column string) string { return fmt.Sprintf(format, column) }
+func sprintf(format, column string) string { return fmt.Sprintf(format, column) }
 
 // likeEscape escapes LIKE wildcards so a search matches them literally (sanitizeSqlLikeString in TS).
 func likeEscape(s string) string {

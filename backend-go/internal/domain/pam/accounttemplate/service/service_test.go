@@ -24,7 +24,9 @@ const projectID = "pam-project"
 
 type fakeProjects struct{}
 
-func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error) { return projectID, nil }
+func (fakeProjects) PamProjectID(context.Context, *auth.Identity) (string, error) {
+	return projectID, nil
+}
 
 type fakeMembership struct {
 	member, admin bool
