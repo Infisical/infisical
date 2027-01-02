@@ -130,6 +130,7 @@ type (
 
 // RegisterV1 mounts the account's v1 routes; the caller supplies the /api/v1/user prefix.
 func (h *Handler) RegisterV1(r *route.Router) {
+	h.registerV1Accounts(r)
 	route.Register(r, route.Route[route.Empty, currentUserV1Res]{
 		Method: http.MethodGet, Path: "/",
 		OperationID: "getCurrentUserV1", Hidden: true, RateLimit: route.ReadLimit, Auth: route.AuthNoOrg(auth.AuthModeJWT),
