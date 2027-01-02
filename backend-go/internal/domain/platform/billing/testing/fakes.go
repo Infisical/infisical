@@ -4,7 +4,10 @@ package billingtest
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 
 	billingservice "github.com/infisical/api/internal/domain/platform/billing/service"
@@ -194,18 +197,73 @@ func (p *FakePlans) Refreshes() []Refresh {
 // FakeUsage counts usage per meter key; a missing key is a dimension nothing meters.
 type FakeUsage map[string]int
 
+var _ billingservice.UsageCounter = (*FakeMetering)(nil)
+
+// FakeMetering adds breakdowns per meter key to FakeUsage, and records the scope last asked for.
+type FakeMetering struct {
+	FakeUsage
+	Breakdowns map[string]licensemodels.UsageBreakdown
+	LastScope  licensemodels.UsageScope
+}
+
+func (m *FakeMetering) UsageBreakdown(_ context.Context, meter licensemodels.Meter, scope licensemodels.UsageScope) (licensemodels.UsageBreakdown, bool, error) {
+	m.LastScope = scope
+	breakdown, counted := m.Breakdowns[meter.Key]
+	return breakdown, counted, nil
+}
+
 func (u FakeUsage) CountUsage(_ context.Context, _ string, meter licensemodels.Meter) (int, bool, error) {
 	value, counted := u[meter.Key]
 	return value, counted, nil
 }
 
-// FakeOrgs names orgs by ID.
+// FakeOrgs names orgs by ID; every org is a root and its slug is its lowercased name.
 type FakeOrgs map[string]string
 
+func (o FakeOrgs) org(orgID string) billingservice.Org {
+	return billingservice.Org{ID: orgID, Name: o[orgID], Slug: strings.ToLower(o[orgID])}
+}
+
 func (o FakeOrgs) FindOrg(_ context.Context, orgID string) (*billingservice.Org, error) {
-	name, found := o[orgID]
-	if !found {
+	if _, found := o[orgID]; !found {
 		return nil, nil
 	}
-	return &billingservice.Org{Name: name, Slug: name}, nil
+	org := o.org(orgID)
+	return &org, nil
+}
+
+func (o FakeOrgs) ListOrgTree(_ context.Context, rootOrgID string) ([]billingservice.Org, error) {
+	var orgs []billingservice.Org
+	for _, orgID := range slices.Sorted(maps.Keys(o)) {
+		if rootOrgID == "" || orgID == rootOrgID {
+			orgs = append(orgs, o.org(orgID))
+		}
+	}
+	return orgs, nil
+}
+
+func (o FakeOrgs) ListRootOrgs(_ context.Context, search string, limit, offset int) ([]billingservice.Org, int, error) {
+	matches := []billingservice.Org{}
+	for _, orgID := range slices.Sorted(maps.Keys(o)) {
+		if org := o.org(orgID); strings.Contains(org.Slug, strings.ToLower(search)) {
+			matches = append(matches, org)
+		}
+	}
+	slices.SortFunc(matches, func(a, b billingservice.Org) int { return strings.Compare(a.Name, b.Name) })
+	total := len(matches)
+	offset = min(offset, total)
+	return matches[offset:min(total, offset+limit)], total, nil
+}
+
+// FakeProjects names projects by ID.
+type FakeProjects map[string]string
+
+func (p FakeProjects) ProjectNames(_ context.Context, projectIDs []string) (map[string]string, error) {
+	names := map[string]string{}
+	for _, id := range projectIDs {
+		if name, found := p[id]; found {
+			names[id] = name
+		}
+	}
+	return names, nil
 }

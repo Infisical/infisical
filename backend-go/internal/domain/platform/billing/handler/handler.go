@@ -5,6 +5,8 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/infisical/api/internal/domain/platform/billing/models"
 	"github.com/infisical/api/internal/domain/platform/billing/service"
@@ -56,6 +58,29 @@ type (
 
 	overviewRes struct {
 		Overview *service.Overview `json:"overview"`
+	}
+	organizationsReq struct {
+		OrganizationID string  `path:"organizationId" validate:"uuid"`
+		Search         *string `query:"search" doc:"Match root organizations whose name or slug contains this."`
+		Limit          int     `query:"limit" default:"100" validate:"min=1,max=1000" doc:"Maximum organizations to return."`
+		Offset         int     `query:"offset" default:"0" validate:"min=0" doc:"Number of organizations to skip."`
+	}
+	billableOrganization struct {
+		ID   string `json:"id" doc:"ID of the root organization."`
+		Name string `json:"name" doc:"Display name of the root organization."`
+		Slug string `json:"slug" doc:"Slug of the root organization."`
+	}
+	organizationsRes struct {
+		Organizations []billableOrganization `json:"organizations"`
+		TotalCount    int                    `json:"totalCount" doc:"Root organizations matching the search, across every page."`
+	}
+	breakdownReq struct {
+		OrganizationID string `path:"organizationId" validate:"uuid"`
+		DimensionKey   string `path:"dimensionKey" validate:"oneof=identities user_identities secret_identities pam_identities internal_cas active_certs wildcard_certs" enum:"identities,user_identities,secret_identities,pam_identities,internal_cas,active_certs,wildcard_certs" doc:"The metered dimension to break down."`
+		Scope          string `query:"scope" default:"organization" validate:"oneof=instance organization" enum:"instance,organization" doc:"'instance' explains usage across the entire self-hosted licence; 'organization' explains one root organization's share of it."`
+	}
+	breakdownRes struct {
+		Breakdown *models.UsageBreakdown `json:"breakdown"`
 	}
 	catalogRes struct {
 		Products []models.CatalogProductView `json:"products"`
@@ -274,6 +299,63 @@ func (h *Handler) registerPlanRoutes(r *route.Router) {
 				return nil, err
 			}
 			return &overviewRes{Overview: overview}, nil
+		},
+	})
+
+	route.Register(r, route.Route[organizationsReq, organizationsRes]{
+		Method:      http.MethodGet,
+		Path:        "/{organizationId}/billing/v2/organizations",
+		OperationID: "listBillableOrganizations",
+		RateLimit:   route.ReadLimit,
+		Auth:        route.Auth(auth.AuthModeJWT),
+		Validate: func(_ context.Context, req *organizationsReq) error {
+			if req.Search == nil {
+				return nil
+			}
+			trimmed := strings.TrimSpace(*req.Search)
+			if utf8.RuneCountInString(trimmed) > 255 {
+				return errutil.Invalid("String must contain at most 255 character(s)", "search")
+			}
+			req.Search = &trimmed
+			return nil
+		},
+		Handler: func(ctx context.Context, req *organizationsReq) (*organizationsRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var search string
+			if req.Search != nil {
+				search = *req.Search
+			}
+			orgs, totalCount, err := h.svc.BillableOrganizations(ctx, actor, req.OrganizationID, search, req.Limit, req.Offset)
+			if err != nil {
+				return nil, err
+			}
+			res := &organizationsRes{Organizations: make([]billableOrganization, 0, len(orgs)), TotalCount: totalCount}
+			for _, org := range orgs {
+				res.Organizations = append(res.Organizations, billableOrganization{ID: org.ID, Name: org.Name, Slug: org.Slug})
+			}
+			return res, nil
+		},
+	})
+
+	route.Register(r, route.Route[breakdownReq, breakdownRes]{
+		Method:      http.MethodGet,
+		Path:        "/{organizationId}/billing/v2/breakdowns/{dimensionKey}",
+		OperationID: "getBillingUsageBreakdown",
+		RateLimit:   route.ReadLimit,
+		Auth:        route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *breakdownReq) (*breakdownRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			breakdown, err := h.svc.UsageBreakdown(ctx, actor, req.OrganizationID, req.DimensionKey, req.Scope == "instance")
+			if err != nil {
+				return nil, err
+			}
+			return &breakdownRes{Breakdown: breakdown}, nil
 		},
 	})
 

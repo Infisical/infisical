@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,7 @@ func init() {
 				Plans:         billingPlans{w},
 				Usage:         billingUsage{w},
 				Orgs:          billingOrgs{db: w.Infra.DB},
+				Projects:      billingProjects{db: w.Infra.DB},
 				Config:        billingservice.Config{IsCloud: cfg.IsCloud, SiteURL: cfg.SiteURL},
 			})
 			handler = billinghandler.New(svc, billingTelemetry{logger: w.Logger})
@@ -93,20 +95,91 @@ func (u billingUsage) CountUsage(ctx context.Context, orgID string, meter licens
 	return Resolve[*licenseservice.Metering](u.w, licenseMeteringName).CountUsage(ctx, orgID, meter)
 }
 
+func (u billingUsage) UsageBreakdown(ctx context.Context, meter licensemodels.Meter, scope licensemodels.UsageScope) (licensemodels.UsageBreakdown, bool, error) {
+	return Resolve[*licenseservice.Metering](u.w, licenseMeteringName).UsageBreakdown(ctx, meter, scope)
+}
+
 // billingOrgs reads organization names from their table.
 // TODO(port): organizations. Replace with the organizations domain's service once it is ported.
 type billingOrgs struct{ db pg.DB }
 
+const billingOrgColumns = `id::text, name, slug, COALESCE("rootOrgId"::text, '')`
+
+func scanBillingOrgs(rows pgx.Rows) ([]billingservice.Org, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (billingservice.Org, error) {
+		var org billingservice.Org
+		err := row.Scan(&org.ID, &org.Name, &org.Slug, &org.RootOrgID)
+		return org, err
+	})
+}
+
 func (o billingOrgs) FindOrg(ctx context.Context, orgID string) (*billingservice.Org, error) {
-	var org billingservice.Org
-	err := o.db.Replica().QueryRow(ctx, `SELECT name, slug FROM organizations WHERE id = @orgId`, pgx.NamedArgs{"orgId": orgID}).Scan(&org.Name, &org.Slug)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+	rows, err := o.db.Replica().Query(ctx, `SELECT `+billingOrgColumns+` FROM organizations WHERE id::text = @orgId`, pgx.NamedArgs{"orgId": orgID})
 	if err != nil {
 		return nil, errutil.DatabaseErr("Failed to load organization").WithErrf("billingOrgs.FindOrg(orgId=%s): %w", orgID, err)
 	}
-	return &org, nil
+	orgs, err := scanBillingOrgs(rows)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to load organization").WithErrf("billingOrgs.FindOrg(orgId=%s): %w", orgID, err)
+	}
+	if len(orgs) == 0 {
+		return nil, nil
+	}
+	return &orgs[0], nil
+}
+
+func (o billingOrgs) ListOrgTree(ctx context.Context, rootOrgID string) ([]billingservice.Org, error) {
+	rows, err := o.db.Replica().Query(ctx, `
+		SELECT `+billingOrgColumns+` FROM organizations
+		WHERE @rootOrgId = '' OR id::text = @rootOrgId OR "rootOrgId"::text = @rootOrgId`, pgx.NamedArgs{"rootOrgId": rootOrgID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("List org tree names").WithErrf("billingOrgs.ListOrgTree(rootOrgId=%s): %w", rootOrgID, err)
+	}
+	orgs, err := scanBillingOrgs(rows)
+	if err != nil {
+		return nil, errutil.DatabaseErr("List org tree names").WithErrf("billingOrgs.ListOrgTree(rootOrgId=%s): %w", rootOrgID, err)
+	}
+	return orgs, nil
+}
+
+func (o billingOrgs) ListRootOrgs(ctx context.Context, search string, limit, offset int) ([]billingservice.Org, int, error) {
+	// LIKE wildcards in the search are matched literally.
+	term := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
+	const matching = `FROM organizations WHERE "rootOrgId" IS NULL AND (@search = '' OR name ILIKE @term OR slug ILIKE @term)`
+	args := pgx.NamedArgs{"search": search, "term": term, "limit": limit, "offset": offset}
+
+	var totalCount int
+	if err := o.db.Replica().QueryRow(ctx, `SELECT count(*) `+matching, args).Scan(&totalCount); err != nil {
+		return nil, 0, errutil.DatabaseErr("List root organizations").WithErrf("billingOrgs.ListRootOrgs count: %w", err)
+	}
+	rows, err := o.db.Replica().Query(ctx, `SELECT `+billingOrgColumns+` `+matching+` ORDER BY name ASC LIMIT @limit OFFSET @offset`, args)
+	if err != nil {
+		return nil, 0, errutil.DatabaseErr("List root organizations").WithErrf("billingOrgs.ListRootOrgs: %w", err)
+	}
+	orgs, err := scanBillingOrgs(rows)
+	if err != nil {
+		return nil, 0, errutil.DatabaseErr("List root organizations").WithErrf("billingOrgs.ListRootOrgs: %w", err)
+	}
+	return orgs, totalCount, nil
+}
+
+// billingProjects reads project names from their table.
+// TODO(port): projects. Replace with the projects domain's service once it is ported.
+type billingProjects struct{ db pg.DB }
+
+func (p billingProjects) ProjectNames(ctx context.Context, projectIDs []string) (map[string]string, error) {
+	rows, err := p.db.Replica().Query(ctx,
+		`SELECT id::text, name FROM projects WHERE id::text = ANY(@projectIds) AND "deleteAfter" IS NULL`,
+		pgx.NamedArgs{"projectIds": projectIDs})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find project names").WithErrf("billingProjects.ProjectNames: %w", err)
+	}
+	names := map[string]string{}
+	var id, name string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
+		return nil, errutil.DatabaseErr("Find project names").WithErrf("billingProjects.ProjectNames: %w", err)
+	}
+	return names, nil
 }
 
 // billingPermissions is the org permission check billing needs, in the order the organizations

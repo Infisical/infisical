@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -29,15 +30,17 @@ const catalogJSON = `{"products":[{"id":"secrets-manager","name":"Secrets Manage
   "comparison":[],"includes":[]}]}`
 
 type harness struct {
-	svc     *service.Service
-	server  *billingtest.FakeLicenseServer
-	plans   *billingtest.FakePlans
-	actor   *auth.Identity
-	orgID   string
-	subOrg  string
-	now     time.Time
-	perms   *billingtest.FakePermissions
-	siteURL string
+	svc      *service.Service
+	server   *billingtest.FakeLicenseServer
+	plans    *billingtest.FakePlans
+	actor    *auth.Identity
+	orgID    string
+	subOrg   string
+	now      time.Time
+	perms    *billingtest.FakePermissions
+	siteURL  string
+	usage    *billingtest.FakeMetering
+	otherOrg string
 }
 
 func newHarness(t *testing.T, configure ...func(*service.Deps)) *harness {
@@ -48,6 +51,8 @@ func newHarness(t *testing.T, configure ...func(*service.Deps)) *harness {
 		orgID: org.String(), subOrg: uuid.NewString(), now: time.Unix(1_800_000_000, 0),
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org},
 	}
+	h.usage = &billingtest.FakeMetering{FakeUsage: billingtest.FakeUsage{"identities": 7}, Breakdowns: map[string]licensemodels.UsageBreakdown{}}
+	h.otherOrg = uuid.NewString()
 	h.server.SetCatalog(catalogJSON)
 	h.server.RegionTag = "us"
 	h.perms = &billingtest.FakePermissions{
@@ -59,8 +64,8 @@ func newHarness(t *testing.T, configure ...func(*service.Deps)) *harness {
 	}
 	deps := &service.Deps{
 		Permissions: h.perms, LicenseServer: h.server, Plans: h.plans,
-		Usage:  billingtest.FakeUsage{"identities": 7},
-		Orgs:   billingtest.FakeOrgs{h.orgID: "Acme"},
+		Usage: h.usage,
+		Orgs:  billingtest.FakeOrgs{h.orgID: "Acme", h.otherOrg: "Zenith"}, Projects: billingtest.FakeProjects{"p1": "Payments"},
 		Config: service.Config{IsCloud: true, SiteURL: "https://app.infisical.com"},
 		Now:    func() time.Time { return h.now },
 	}

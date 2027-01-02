@@ -55,17 +55,30 @@ type Plans interface {
 // UsageCounter counts what an org uses now. counted is false when nothing meters the dimension.
 type UsageCounter interface {
 	CountUsage(ctx context.Context, orgID string, meter licensemodels.Meter) (value int, counted bool, err error)
+	UsageBreakdown(ctx context.Context, meter licensemodels.Meter, scope licensemodels.UsageScope) (breakdown licensemodels.UsageBreakdown, counted bool, err error)
 }
 
-// Org is what billing tells the License Server about an organization.
+// Org is an organization as billing shows it and names it to the License Server. RootOrgID is
+// "" for a root org.
 type Org struct {
-	Name string
-	Slug string
+	ID        string
+	Name      string
+	Slug      string
+	RootOrgID string
 }
 
 // Orgs reads organizations; FindOrg returns nil for an unknown org.
 type Orgs interface {
 	FindOrg(ctx context.Context, orgID string) (*Org, error)
+	// ListOrgTree is a root org and its sub-orgs; every org on the instance when rootOrgID is "".
+	ListOrgTree(ctx context.Context, rootOrgID string) ([]Org, error)
+	// ListRootOrgs pages root orgs by name; search matches part of the name or slug.
+	ListRootOrgs(ctx context.Context, search string, limit, offset int) (orgs []Org, totalCount int, err error)
+}
+
+// Projects names the projects that still exist among projectIDs, by ID.
+type Projects interface {
+	ProjectNames(ctx context.Context, projectIDs []string) (map[string]string, error)
 }
 
 // Config is the part of the instance configuration billing depends on.
@@ -80,6 +93,7 @@ type Deps struct {
 	Plans         Plans
 	Usage         UsageCounter
 	Orgs          Orgs
+	Projects      Projects
 	Config        Config
 	// Now defaults to time.Now.
 	Now func() time.Time
