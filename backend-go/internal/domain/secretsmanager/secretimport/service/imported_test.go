@@ -252,3 +252,17 @@ func TestImportedSecrets(t *testing.T) {
 		require.Equal(t, []string{"X=x"}, keys(got[0]), "decrypted with the source project's key")
 	})
 }
+
+func TestListLeavesOutCrossProjectImportsWhenSharingIsDisabled(t *testing.T) {
+	f := setup(t)
+	vault := &service.Environment{ID: uuid.New(), ProjectID: otherProjectID, Name: "Vault", Slug: "vault"}
+	f.w.envs["vault"] = vault
+	f.store.AddSource(store.SourceEnv{ID: vault.ID, Slug: vault.Slug, Name: vault.Name, ProjectID: otherProjectID})
+	app := f.folder("dev", "/app")
+	f.importInto(t, app, f.folder("prod", "/shared"), 1)
+	f.importInto(t, app, f.folder("vault", "/"), 2)
+
+	require.Equal(t, []string{"/shared"}, f.paths(t))
+	f.w.sharing = true
+	require.Equal(t, []string{"/shared", "/"}, f.paths(t), "a revoked import is still listed")
+}

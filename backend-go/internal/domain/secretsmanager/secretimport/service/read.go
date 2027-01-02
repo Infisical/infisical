@@ -27,7 +27,19 @@ func (s *Service) List(ctx context.Context, actor *auth.Identity, in ListInput) 
 	if err != nil {
 		return nil, err
 	}
-	return s.deps.Imports.List(ctx, store.ListFilter{FolderID: folder.ID, Search: in.Search, Limit: in.Limit, Offset: in.Offset})
+	listed, err := s.deps.Imports.List(ctx, store.ListFilter{FolderID: folder.ID, Search: in.Search, Limit: in.Limit, Offset: in.Offset})
+	if err != nil {
+		return nil, err
+	}
+	annotated, err := s.annotateCrossProject(ctx, actor.OrgID, in.ProjectID, listed)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.Listed, len(annotated))
+	for i, a := range annotated {
+		out[i] = a.Listed
+	}
+	return out, nil
 }
 
 // Located is an import with the folder it lives in.
