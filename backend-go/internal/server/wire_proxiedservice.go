@@ -17,8 +17,10 @@ import (
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/permission/project"
+	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	secretsvc "github.com/infisical/api/internal/services/secretmanager/secret"
 )
 
 func init() {
@@ -35,7 +37,7 @@ func init() {
 				License:        proxiedLicense{w},
 				Folders:        proxiedFolders{w.Infra.DB},
 				Projects:       proxiedProjects{w.Infra.DB},
-				Secrets:        proxiedSecrets{},
+				Secrets:        proxiedSecrets{w.Services.Platform.Permission, w.Services.SecretManager.Secret},
 				DynamicSecrets: proxiedDynamicSecrets{w.Infra.DB},
 				UsageDebounce:  w.Infra.KeyStore,
 			})
@@ -178,13 +180,110 @@ func (p proxiedProjects) Slug(ctx context.Context, projectID string) (string, bo
 	return slug, true, nil
 }
 
-// proxiedSecrets refuses rather than guesses: deciding which values the actor can read needs the
-// secrets service (read-value permission, imports, reference expansion).
-// TODO(port): secrets — call its getSecrets equivalent.
-type proxiedSecrets struct{}
+// proxiedSecrets mirrors the TS getSecrets call the update check makes: shared secrets of the
+// folder and its imports, references expanded under the actor's permissions, values not returned.
+// TODO(port): secrets — call the secrets domain's getSecrets once it is on the new layout.
+type proxiedSecrets struct {
+	permission *permission.Service
+	secrets    *secretsvc.Service
+}
 
-func (proxiedSecrets) Unreadable(context.Context, *auth.Identity, proxiedservice.SecretQuery) ([]string, []string, error) {
-	return nil, nil, errutil.NotImplemented("Updating a proxied service that uses static secrets is not available yet")
+func (p proxiedSecrets) Unreadable(ctx context.Context, actor *auth.Identity, q proxiedservice.SecretQuery) ([]string, []string, error) {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: q.ProjectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeSecretManager,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	rules := result.Permission.Rules
+	if !rules.Can(project.SecretActionDescribeSecret.Name(), project.SubSecrets, nil) &&
+		!rules.Can(project.SecretActionDescribeAndReadValue.Name(), project.SubSecrets, nil) {
+		return nil, nil, rules.Assert(project.SecretActionDescribeSecret.Name(), project.SubSecrets, nil)
+	}
+	checker := permsecretsvc.NewSecretAccessChecker(result.Permission.Ability)
+	listed, err := p.secrets.ListSecrets(ctx, &secretsvc.ListSecretsOpts{
+		ProjectID: q.ProjectID, Environment: q.Environment, SecretPath: q.SecretPath,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	wanted := make(map[string]bool, len(q.Keys))
+	for _, key := range q.Keys {
+		wanted[key] = true
+	}
+	canRead := func(sec *secretsvc.ProcessedSecret) bool {
+		return checker.CanReadSecretValue(sec.Environment, sec.SecretPath, sec.Secret.Key, secretTagSlugs(sec))
+	}
+
+	// The broker expands each value when it sends it, so a value whose references reach a secret
+	// the actor cannot read must be refused here too.
+	var pool, requested []*secretsvc.ProcessedSecret
+	for _, sec := range listed.AllSecrets() {
+		if sec.Secret.Type != "shared" {
+			continue
+		}
+		if canRead(sec) {
+			pool = append(pool, sec)
+		}
+		if wanted[sec.Secret.Key] {
+			requested = append(requested, sec)
+		}
+	}
+	expander := secretsvc.NewSecretExpander(pool, secretsvc.ExpandOpts{
+		CanAccessAbsolute: func(ref secretsvc.AbsoluteSecretRef, tags []string) bool {
+			return checker.CanReadSecretValue(ref.Env, ref.Path, ref.Key, tags)
+		},
+		FetchAbsoluteSecrets: func(refs []secretsvc.AbsoluteSecretRef) []*secretsvc.ProcessedSecret {
+			return p.secrets.FetchAbsoluteSecrets(ctx, refs, secretsvc.AbsoluteFetchOpts{
+				ProjectID: q.ProjectID, FolderLookup: listed.FolderLookup, CipherPair: listed.CipherPair,
+			})
+		},
+	})
+	expander.Expand()
+	if expander.HasDeniedRefs() {
+		return nil, nil, errutil.Forbidden("Permission denied for secret reference expansion").WithErrf("denied refs: %v", expander.DeniedRefs())
+	}
+
+	// A key hidden in the folder stays unreadable even when an import would expose it, because
+	// folder secrets win at resolution time.
+	readableInFolder, hiddenInFolder, readableInImports := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, sec := range requested {
+		if !checker.CanDescribeSecret(sec.Environment, sec.SecretPath, sec.Secret.Key, secretTagSlugs(sec)) {
+			continue
+		}
+		switch {
+		case sec.IsImported && canRead(sec):
+			readableInImports[sec.Secret.Key] = true
+		case sec.IsImported:
+		case canRead(sec):
+			readableInFolder[sec.Secret.Key] = true
+		default:
+			hiddenInFolder[sec.Secret.Key] = true
+		}
+	}
+	var hidden, missing []string
+	for _, key := range q.Keys {
+		switch {
+		case readableInFolder[key]:
+		case hiddenInFolder[key]:
+			hidden = append(hidden, key)
+		case readableInImports[key]:
+		default:
+			missing = append(missing, key)
+		}
+	}
+	return hidden, missing, nil
+}
+
+func secretTagSlugs(sec *secretsvc.ProcessedSecret) []string {
+	slugs := make([]string, len(sec.Secret.Tags))
+	for i, tag := range sec.Secret.Tags {
+		slugs[i] = tag.Slug
+	}
+	return slugs
 }
 
 // TODO(port): dynamic-secret — read through the dynamic secret service.
