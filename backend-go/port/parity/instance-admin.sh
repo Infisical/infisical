@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Drives the instance-admin (server admin) routes through the shadowdiff proxy (port/shadowdiff/run.sh).
-# Run it against fresh databases: the first signup sets the instance up.
+# Run it against fresh databases: the first signup sets the instance up. SETUP=bootstrap sets it up with
+# POST /admin/bootstrap instead and drives the admin routes with the machine identity token it returns.
 set -u
 BASE=${BASE:-http://127.0.0.1:8080}
 EMAIL=${EMAIL:-admin-parity@example.com}
@@ -24,6 +25,18 @@ req() { # method path [body] [extra curl args...] -> prints body, status on stde
 echo "== config before setup"
 req GET /api/v1/admin/config >/dev/null
 
+if [ "${SETUP:-signup}" = bootstrap ]; then
+  echo "== bootstrap validation"
+  req POST /api/v1/admin/bootstrap '{}' >/dev/null
+  req POST /api/v1/admin/bootstrap '{"email":" x ","password":"  ","organization":""}' >/dev/null
+  echo "== bootstrap"
+  boot=$(req POST /api/v1/admin/bootstrap "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"organization\":\"Parity Org\"}")
+  ORG_ID=$(jq -r '.organization.id // empty' <<<"$boot")
+  IDENTITY_TOKEN=$(jq -r '.identity.credentials.token // empty' <<<"$boot")
+  req POST /api/v1/admin/bootstrap "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"organization\":\"Parity Org\"}" >/dev/null
+  req POST /api/v1/admin/signup "{\"email\":\"other-$EMAIL\",\"password\":\"$PASSWORD\",\"firstName\":\"Ada\"}" -H "$UA" >/dev/null
+  req GET /api/v1/admin/config '' -H "Authorization: Bearer $IDENTITY_TOKEN" >/dev/null
+else
 echo "== signup validation"
 req POST /api/v1/admin/signup '{}' >/dev/null
 req POST /api/v1/admin/signup '{"email":"not-an-email","password":"short","firstName":"  "}' >/dev/null
@@ -35,6 +48,8 @@ signup=$(req POST /api/v1/admin/signup "{\"email\":\"$EMAIL\",\"password\":\"$PA
 ORG_ID=$(jq -r '.organization.id // empty' <<<"$signup")
 req POST /api/v1/admin/signup "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"firstName\":\"Ada\",\"organizationName\":\"Parity Org\"}" -H "$UA" >/dev/null
 req POST /api/v1/admin/signup "{\"email\":\"other-$EMAIL\",\"password\":\"$PASSWORD\",\"firstName\":\"Ada\"}" -H "$UA" >/dev/null
+req POST /api/v1/admin/bootstrap "{\"email\":\"other-$EMAIL\",\"password\":\"$PASSWORD\",\"organization\":\"Other\"}" >/dev/null
+fi
 
 echo "== config after setup"
 req GET /api/v1/admin/config >/dev/null
