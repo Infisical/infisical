@@ -1,20 +1,15 @@
-// Package requestid provides HTTP middleware for request ID propagation.
-//
-// It extracts the X-Request-Id header from incoming requests (or generates one)
-// and stores the value in the request context. The same ID is echoed back in
-// the response header so clients can correlate requests.
+// Package requestid gives every request an ID of the server's choosing and
+// stores it in the request context. As in the TS backend, an ID the client
+// sends is never adopted and the ID is returned only in error bodies (reqId),
+// not in a response header.
 package requestid
 
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base32"
+	"math/big"
 	"net/http"
-	"strings"
 )
-
-// Header is the canonical HTTP header used to propagate request IDs.
-const Header = "X-Request-Id"
 
 type ctxKey struct{}
 
@@ -41,30 +36,27 @@ func OriginPrefix(isInfisicalCloud bool, internalRegion string) string {
 	return "req-us-"
 }
 
-// Middleware returns middleware that extracts the X-Request-Id header from the
-// incoming request. If the header is missing or empty a new ID is generated
-// with the given prefix. The ID is stored in the request context (retrievable
-// via FromContext) and echoed back in the response X-Request-Id header.
 func Middleware(prefix string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id := r.Header.Get(Header)
-			if id == "" {
-				id = generate(prefix)
-			}
-
-			w.Header().Set(Header, id)
-			ctx := context.WithValue(r.Context(), ctxKey{}, id)
+			ctx := context.WithValue(r.Context(), ctxKey{}, generate(prefix))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
 
-// generate returns a request ID: the prefix followed by 14 alphanumeric chars,
-// matching the Node.js backend convention.
+const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// generate returns the prefix followed by 14 alphanumeric characters, the
+// shape of alphaNumericNanoId(14) in the TS backend.
 func generate(prefix string) string {
-	var buf [9]byte // 9 bytes → 14+ base32 chars (no padding)
-	_, _ = rand.Read(buf[:])
-	encoded := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf[:])
-	return prefix + strings.ToLower(encoded[:14])
+	id := make([]byte, 14)
+	for i := range id {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			panic("requestid: crypto/rand failed: " + err.Error())
+		}
+		id[i] = alphabet[n.Int64()]
+	}
+	return prefix + string(id)
 }
