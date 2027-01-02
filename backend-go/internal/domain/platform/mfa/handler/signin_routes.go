@@ -2,7 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -23,16 +23,13 @@ func (h *Handler) authenticateChallenge(next http.Handler) http.Handler {
 	writeError := httpx.NewErrorWriter(h.logger).Write
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
-		token := ""
-		if rest, ok := strings.CutPrefix(header, "Bearer "); ok {
-			token, _, _ = strings.Cut(rest, " ")
-		}
-		if token == "" {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Missing bearer token"})
+		// TS answers a missing header with its generic 500, and hands any other header to the JWT check (403 TokenError).
+		if header == "" {
+			writeError(w, r, errors.New("sign-in MFA route called without an Authorization header"))
 			return
 		}
+		_, token, _ := strings.Cut(header, " ")
+		token, _, _ = strings.Cut(token, " ")
 		challenge, err := h.svc.AuthenticateSignInChallenge(r.Context(), token)
 		if err != nil {
 			writeError(w, r, err)

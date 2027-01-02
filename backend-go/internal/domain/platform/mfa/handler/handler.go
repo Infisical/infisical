@@ -120,7 +120,8 @@ type (
 )
 
 func (r redirect) Respond(w http.ResponseWriter, req *http.Request) error {
-	http.Redirect(w, req, r.location, http.StatusFound)
+	w.Header().Set("Location", r.location)
+	w.WriteHeader(http.StatusFound)
 	return nil
 }
 
