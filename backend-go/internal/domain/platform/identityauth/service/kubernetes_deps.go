@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -80,6 +81,7 @@ type KubernetesGateways interface {
 type KubernetesTemplate struct {
 	ID                   uuid.UUID
 	Name                 string
+	UpdatedAt            time.Time
 	TokenReviewMode      string
 	KubernetesHost       string
 	CACert               string

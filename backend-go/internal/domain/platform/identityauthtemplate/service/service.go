@@ -667,6 +667,8 @@ type Linked struct {
 	Name    string
 	Fields  map[string]any
 	Gateway models.GatewayColumns
+	// UpdatedAt is the version that was read, which the link write checks is still current.
+	UpdatedAt time.Time
 }
 
 type LinkInput struct {
@@ -708,7 +710,7 @@ func (s *Service) ResolveForLink(ctx context.Context, actor *auth.Identity, in L
 	if err != nil {
 		return nil, err
 	}
-	return &Linked{ID: template.ID(), Name: template.Name(), Fields: fields, Gateway: template.GatewayColumns()}, nil
+	return &Linked{ID: template.ID(), Name: template.Name(), Fields: fields, Gateway: template.GatewayColumns(), UpdatedAt: template.UpdatedAt()}, nil
 }
 
 // FindName is empty when the template is gone.

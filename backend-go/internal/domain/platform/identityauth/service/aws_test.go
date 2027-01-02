@@ -23,25 +23,28 @@ import (
 
 // world is the fakes one service test runs against.
 type world struct {
-	svc               *service.Service
-	aws               *identityauthtest.FakeStore[models.AWSAuth]
-	gcp               *identityauthtest.FakeStore[models.GCPAuth]
-	azure             *identityauthtest.FakeStore[models.AzureAuth]
-	aliCloud          *identityauthtest.FakeStore[models.AliCloudAuth]
-	oci               *identityauthtest.FakeStore[models.OCIAuth]
-	jwt               *identityauthtest.FakeStore[models.JWTAuth]
-	jwtClaims         map[string]any
-	jwtErr            error
-	oidc              *identityauthtest.FakeStore[models.OIDCAuth]
-	kubernetes        *identityauthtest.FakeStore[models.KubernetesAuth]
-	ldap              *identityauthtest.FakeStore[models.LDAPAuth]
-	tlsCert           *identityauthtest.FakeStore[models.TLSCertAuth]
-	spiffe            *identityauthtest.FakeSPIFFEStore
-	spiffeBundles     *spiffeBundles
-	directory         *ldapDirectory
-	lockouts          *lockouts
-	oidcVerified      service.OIDCVerifyInput
-	oidcTemplate      *service.OIDCTemplateFields
+	svc           *service.Service
+	aws           *identityauthtest.FakeStore[models.AWSAuth]
+	gcp           *identityauthtest.FakeStore[models.GCPAuth]
+	azure         *identityauthtest.FakeStore[models.AzureAuth]
+	aliCloud      *identityauthtest.FakeStore[models.AliCloudAuth]
+	oci           *identityauthtest.FakeStore[models.OCIAuth]
+	jwt           *identityauthtest.FakeStore[models.JWTAuth]
+	jwtClaims     map[string]any
+	jwtErr        error
+	oidc          *identityauthtest.FakeStore[models.OIDCAuth]
+	kubernetes    *identityauthtest.FakeStore[models.KubernetesAuth]
+	ldap          *identityauthtest.FakeStore[models.LDAPAuth]
+	tlsCert       *identityauthtest.FakeStore[models.TLSCertAuth]
+	spiffe        *identityauthtest.FakeSPIFFEStore
+	spiffeBundles *spiffeBundles
+	directory     *ldapDirectory
+	lockouts      *lockouts
+	oidcVerified  service.OIDCVerifyInput
+	oidcTemplate  *service.OIDCTemplateFields
+	templateLocks *identityauthtest.FakeTemplateLocks
+	// templateRace runs right after a template is read, standing in for a concurrent request.
+	templateRace      func(templateID uuid.UUID)
 	oidcTemplateLoads int
 
 	k8sCalls     []string
@@ -240,6 +243,7 @@ func (t oidcTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _ str
 		return nil, errutil.NotFound("OIDC auth template not found")
 	}
 	t.w.oidcTemplateLoads++
+	t.w.templateRead(templateID, t.w.oidcTemplate.UpdatedAt)
 	return t.w.oidcTemplate, nil
 }
 
@@ -307,8 +311,9 @@ func newWorld(t *testing.T) *world {
 		inOrg: true, ipAllowlisting: true, ldapPlan: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	w.directory, w.lockouts = &ldapDirectory{connects: true}, &lockouts{states: map[service.LockoutKey]mi.LockoutState{}}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, LDAP: w.ldap, TLSCert: w.tlsCert, SPIFFE: w.spiffe, Tokens: w}
+	w.directory, w.lockouts = &ldapDirectory{connects: true, read: w.templateRead}, &lockouts{states: map[service.LockoutKey]mi.LockoutState{}}
+	w.templateLocks = identityauthtest.NewFakeTemplateLocks()
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Kubernetes: w.kubernetes, LDAP: w.ldap, TLSCert: w.tlsCert, SPIFFE: w.spiffe, Tokens: w, TemplateLocks: w.templateLocks}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
@@ -320,6 +325,14 @@ func newWorld(t *testing.T) *world {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// templateRead records the template the service just read as stored, then lets a test change it.
+func (w *world) templateRead(templateID uuid.UUID, updatedAt time.Time) {
+	w.templateLocks.Put(templateID, updatedAt)
+	if w.templateRace != nil {
+		w.templateRace(templateID)
+	}
+}
 
 func assertError(t *testing.T, err error, status int, message string) {
 	t.Helper()

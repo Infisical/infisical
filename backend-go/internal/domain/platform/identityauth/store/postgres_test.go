@@ -4,6 +4,9 @@ package store_test
 
 import (
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/store"
 	identityauthtest "github.com/infisical/api/internal/domain/platform/identityauth/testing"
@@ -60,5 +63,20 @@ func TestPostgresStores_Contract(t *testing.T) {
 	})
 	t.Run("kubernetes", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewKubernetes(conn), identityauthtest.KubernetesFixture, identity)
+	})
+}
+
+func TestPostgresTemplateLocks_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	identityauthtest.RunTemplateLockContract(t, store.NewTemplateLocks(pgtx.PoolConn(db)), func(t *testing.T) (uuid.UUID, time.Time) {
+		t.Helper()
+		var id uuid.UUID
+		var updatedAt time.Time
+		if err := db.Primary().QueryRow(t.Context(),
+			`INSERT INTO identity_auth_templates ("templateFields", "orgId", name, "authMethod") VALUES (decode('00', 'hex'), $1, 'contract', 'ldap') RETURNING id, "updatedAt"`,
+			pgtest.NewOrg(t, db)).Scan(&id, &updatedAt); err != nil {
+			t.Fatalf("insert template: %v", err)
+		}
+		return id, updatedAt
 	})
 }

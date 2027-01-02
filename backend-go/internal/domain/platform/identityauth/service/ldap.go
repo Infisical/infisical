@@ -75,6 +75,8 @@ type LDAPTemplate struct {
 	BindPass   string
 	SearchBase string
 	CACert     string
+	// UpdatedAt is the version that was read; linking refuses a template changed since.
+	UpdatedAt time.Time
 }
 
 // LDAPTemplateLink names the template a config is being linked to. AlreadyLinked skips the
@@ -289,8 +291,9 @@ func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 
 	server := LDAPServer{URL: in.URL, BindDN: in.BindDN, BindPass: in.BindPass, CACert: in.CACert}
 	searchBase := in.SearchBase
+	var template *LDAPTemplate
 	if in.TemplateID != nil {
-		template, err := s.deps.LDAPTemplates.ResolveForLink(ctx, actor, LDAPTemplateLink{OrgID: managed.OrgID, TemplateID: *in.TemplateID})
+		template, err = s.deps.LDAPTemplates.ResolveForLink(ctx, actor, LDAPTemplateLink{OrgID: managed.OrgID, TemplateID: *in.TemplateID})
 		if err != nil {
 			return nil, err
 		}
@@ -329,6 +332,11 @@ func (s *Service) AttachLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 	}
 	config := &LDAPConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeAdded, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		config.Auth, err = stores.LDAP.Insert(ctx, ldapAuth)
 		return err
 	})
@@ -379,9 +387,10 @@ func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 	next := LDAPServer{URL: in.URL, BindDN: in.BindDN, BindPass: in.BindPass}
 	searchBase := in.SearchBase
 	var templateName *string
+	var template *LDAPTemplate
 	if in.TemplateID != nil {
 		current := ldapAuth.TemplateID()
-		template, err := s.deps.LDAPTemplates.ResolveForLink(ctx, actor, LDAPTemplateLink{
+		template, err = s.deps.LDAPTemplates.ResolveForLink(ctx, actor, LDAPTemplateLink{
 			OrgID: managed.OrgID, TemplateID: *in.TemplateID, AlreadyLinked: current != nil && *current == *in.TemplateID,
 		})
 		if err != nil {
@@ -440,6 +449,11 @@ func (s *Service) UpdateLDAP(ctx context.Context, actor *auth.Identity, in *LDAP
 
 	config := &LDAPConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodLDAP, changeUpdated, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		config.Auth, err = stores.LDAP.Update(ctx, ldapAuth)
 		return err
 	})

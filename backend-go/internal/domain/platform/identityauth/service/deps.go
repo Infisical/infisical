@@ -115,6 +115,8 @@ type Stores struct {
 	TLSCert    store.TLSCertStore
 	SPIFFE     store.SPIFFEStore
 	Tokens     TokenRevoker
+	// TemplateLocks pins the auth template a config links to until the write commits.
+	TemplateLocks store.TemplateLockStore
 }
 
 // VerifiedLogin is what a method proved about the caller: the claims stored on the token for

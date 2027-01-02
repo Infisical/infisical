@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -29,6 +30,7 @@ type ldapDirectory struct {
 
 	template *service.LDAPTemplate
 	links    []service.LDAPTemplateLink
+	read     func(templateID uuid.UUID, updatedAt time.Time)
 }
 
 func (d *ldapDirectory) TestConnection(_ context.Context, server service.LDAPServer) (bool, error) {
@@ -46,6 +48,7 @@ func (d *ldapDirectory) ResolveForLink(_ context.Context, _ *auth.Identity, link
 	if d.template == nil || d.template.ID != link.TemplateID {
 		return nil, errutil.NotFound("LDAP auth template not found")
 	}
+	d.read(link.TemplateID, d.template.UpdatedAt)
 	return d.template, nil
 }
 

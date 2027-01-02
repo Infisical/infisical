@@ -37,6 +37,8 @@ type OIDCTemplateFields struct {
 	BoundIssuer    string
 	BoundAudiences string
 	CACert         string
+	// UpdatedAt is the version that was read; linking refuses a template changed since.
+	UpdatedAt time.Time
 }
 
 // OIDCTemplates resolves the auth templates a config can be linked to. Auth templates are an
@@ -190,6 +192,11 @@ func (s *Service) AttachOIDC(ctx context.Context, actor *auth.Identity, in *OIDC
 	}
 	oidcAuth := models.NewOIDCAuth(managed.Identity.ID(), policy, &settings, time.Now())
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodOIDC, changeAdded, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		config.Auth, err = stores.OIDC.Insert(ctx, oidcAuth)
 		return err
 	})
@@ -283,6 +290,11 @@ func (s *Service) UpdateOIDC(ctx context.Context, actor *auth.Identity, in *OIDC
 	oidcAuth.Update(&changes, policy)
 	var stored *models.OIDCAuth
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodOIDC, changeUpdated, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		stored, err = stores.OIDC.Update(ctx, oidcAuth)
 		return err
 	})

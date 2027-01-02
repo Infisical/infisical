@@ -80,6 +80,7 @@ func (t kubernetesTemplates) ResolveForLink(_ context.Context, _ *auth.Identity,
 	if t.w.k8sTemplate == nil || t.w.k8sTemplate.ID != templateID {
 		return nil, errutil.NotFound("Kubernetes auth template not found")
 	}
+	t.w.templateRead(templateID, t.w.k8sTemplate.UpdatedAt)
 	return t.w.k8sTemplate, nil
 }
 

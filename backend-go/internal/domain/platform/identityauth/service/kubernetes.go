@@ -283,6 +283,11 @@ func (s *Service) AttachKubernetes(ctx context.Context, actor *auth.Identity, in
 	kubernetesAuth := models.NewKubernetesAuth(managed.Identity.ID(), policy, &settings, time.Now())
 	config := &KubernetesConfig{OrgID: managed.OrgID, CACert: conn.caCert}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeAdded, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		config.Auth, err = stores.Kubernetes.Insert(ctx, kubernetesAuth)
 		return err
 	})
@@ -602,6 +607,11 @@ func (s *Service) UpdateKubernetes(ctx context.Context, actor *auth.Identity, in
 
 	config := &KubernetesConfig{OrgID: managed.OrgID}
 	err = s.runChange(ctx, actor, managed, auth.IdentityAuthMethodKubernetes, changeUpdated, func(ctx context.Context, stores Stores) error {
+		if template != nil {
+			if err := assertTemplateUnchanged(ctx, stores.TemplateLocks, template.ID, template.Name, template.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		config.Auth, err = stores.Kubernetes.Update(ctx, kubernetesAuth)
 		return err
 	})
