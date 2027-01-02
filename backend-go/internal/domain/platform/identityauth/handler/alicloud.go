@@ -186,7 +186,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginAliCloud(ctx, &service.AliCloudLoginInput{
-				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug,
 				Request: service.AliCloudSignedRequest{
 					Action: req.Body.Action, Format: req.Body.Format, Version: *req.Body.Version, AccessKeyID: *req.Body.AccessKeyID,
 					SignatureMethod: req.Body.SignatureMethod, Timestamp: *req.Body.Timestamp, SignatureVersion: req.Body.SignatureVersion,

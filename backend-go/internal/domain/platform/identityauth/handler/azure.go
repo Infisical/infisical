@@ -128,7 +128,7 @@ func (h *Handler) registerAzure(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginAzure(ctx, service.AzureLoginInput{
-				IdentityID: identityID, JWT: req.Body.JWT, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, JWT: req.Body.JWT, OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityAzureAuthFailed)

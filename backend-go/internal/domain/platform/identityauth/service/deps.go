@@ -117,12 +117,6 @@ type Stores struct {
 	Tokens     TokenRevoker
 }
 
-// LoginClient is where a login came from.
-type LoginClient struct {
-	IPAddress string
-	UserAgent string
-}
-
 // VerifiedLogin is what a method proved about the caller: the claims stored on the token for
 // permission templates ({{identity.auth.<method>.<claim>}}).
 type VerifiedLogin struct {
@@ -140,7 +134,6 @@ type LoginInput struct {
 	AuthMethod       auth.IdentityAuthMethod
 	OrganizationSlug *string
 	Policy           mi.AccessTokenPolicy
-	Client           LoginClient
 	Verify           func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error)
 }
 

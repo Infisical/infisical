@@ -21,7 +21,6 @@ type AzureLoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type AzureLogin struct {
@@ -39,7 +38,7 @@ func (s *Service) LoginAzure(ctx context.Context, in AzureLoginInput) (*AzureLog
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAzure, OrganizationSlug: in.OrganizationSlug,
-		Policy: azureAuth.Policy(), Client: in.Client,
+		Policy: azureAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			caller, err := s.deps.Azure.VerifyToken(ctx, azureAuth.TenantID(), azureAuth.Resource(), in.JWT)
 			if err != nil {

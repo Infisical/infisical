@@ -35,7 +35,6 @@ type AliCloudLoginInput struct {
 	IdentityID       string
 	Request          AliCloudSignedRequest
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type AliCloudLogin struct {
@@ -53,7 +52,7 @@ func (s *Service) LoginAliCloud(ctx context.Context, in *AliCloudLoginInput) (*A
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAliCloud, OrganizationSlug: in.OrganizationSlug,
-		Policy: aliCloudAuth.Policy(), Client: in.Client,
+		Policy: aliCloudAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			caller, err := s.deps.AliCloudSTS.GetCallerIdentity(ctx, in.IdentityID, &in.Request)
 			if err != nil {

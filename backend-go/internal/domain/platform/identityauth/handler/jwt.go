@@ -269,7 +269,7 @@ func (h *Handler) registerJWT(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginJWT(ctx, service.JWTLoginInput{
-				IdentityID: identityID, JWT: strings.TrimSpace(req.Body.JWT), OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, JWT: strings.TrimSpace(req.Body.JWT), OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityJwtAuthFailed)

@@ -481,6 +481,6 @@ func (h *Handler) loginTLSCert(ctx context.Context, identityID string, organizat
 		return nil, errutil.BadRequest("Missing TLS certificate in header")
 	}
 	return h.svc.LoginTLSCert(ctx, service.TLSCertLoginInput{
-		IdentityID: identityID, ClientCertificate: clientCertificate, OrganizationSlug: organizationSlug, Client: loginClient(ctx),
+		IdentityID: identityID, ClientCertificate: clientCertificate, OrganizationSlug: organizationSlug,
 	})
 }

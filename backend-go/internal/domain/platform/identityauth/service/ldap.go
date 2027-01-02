@@ -102,7 +102,6 @@ type LDAPLoginInput struct {
 	Username         string
 	Password         string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type LDAPLogin struct {
@@ -135,7 +134,7 @@ func (s *Service) LoginLDAP(ctx context.Context, in *LDAPLoginInput) (*LDAPLogin
 	var user map[string]any
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodLDAP, OrganizationSlug: in.OrganizationSlug,
-		Policy: ldapAuth.Policy(), Client: in.Client,
+		Policy: ldapAuth.Policy(),
 		Verify: func(ctx context.Context, verified *mi.Identity) (*VerifiedLogin, error) {
 			user, err = s.bindUnderLockout(ctx, ldapAuth, verified, in.Username, func(ctx context.Context) (map[string]any, error) {
 				server, err := storedLDAPServer(cipher, ldapAuth)

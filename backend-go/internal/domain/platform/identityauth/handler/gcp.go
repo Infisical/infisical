@@ -164,7 +164,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginGCP(ctx, service.GCPLoginInput{
-				IdentityID: identityID, JWT: req.Body.JWT, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, JWT: req.Body.JWT, OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityGcpAuthFailed)

@@ -16,7 +16,6 @@ type TLSCertLoginInput struct {
 	// ClientCertificate is the certificate header the TLS-terminating proxy forwarded.
 	ClientCertificate string
 	OrganizationSlug  *string
-	Client            LoginClient
 }
 
 type TLSCertLogin struct {
@@ -35,7 +34,7 @@ func (s *Service) LoginTLSCert(ctx context.Context, in TLSCertLoginInput) (*TLSC
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodTLSCert, OrganizationSlug: in.OrganizationSlug,
-		Policy: tlsCertAuth.Policy(), Client: in.Client,
+		Policy: tlsCertAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			caCertificate, err := s.decryptTLSCertCA(ctx, identity.OrgID(), tlsCertAuth)
 			if err != nil {

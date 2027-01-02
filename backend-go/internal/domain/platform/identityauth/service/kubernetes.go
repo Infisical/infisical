@@ -28,7 +28,6 @@ type KubernetesLoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type KubernetesLogin struct {
@@ -49,7 +48,7 @@ func (s *Service) LoginKubernetes(ctx context.Context, in KubernetesLoginInput) 
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodKubernetes, OrganizationSlug: in.OrganizationSlug,
-		Policy: kubernetesAuth.Policy(), Client: in.Client,
+		Policy: kubernetesAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			review, err := s.reviewKubernetesToken(ctx, kubernetesAuth, identity, in.JWT)
 			if err != nil {

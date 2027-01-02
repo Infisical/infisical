@@ -31,7 +31,6 @@ type OCILoginInput struct {
 	UserOCID         string
 	Headers          OCISignedHeaders
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type OCILogin struct {
@@ -49,7 +48,7 @@ func (s *Service) LoginOCI(ctx context.Context, in *OCILoginInput) (*OCILogin, e
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodOCI, OrganizationSlug: in.OrganizationSlug,
-		Policy: ociAuth.Policy(), Client: in.Client,
+		Policy: ociAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			if !models.IsOCIIdentityHost(in.Headers.Host) {
 				return nil, errutil.BadRequest("Invalid OCI host format. Expected format: identity.<region>.oraclecloud.com")

@@ -48,7 +48,6 @@ type JWTLoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type JWTLogin struct {
@@ -66,7 +65,7 @@ func (s *Service) LoginJWT(ctx context.Context, in JWTLoginInput) (*JWTLogin, er
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodJWT, OrganizationSlug: in.OrganizationSlug,
-		Policy: jwtAuth.Policy(), Client: in.Client,
+		Policy: jwtAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			claims, err := s.verifyJWTSignature(ctx, jwtAuth, in.JWT, identity)
 			if err != nil {

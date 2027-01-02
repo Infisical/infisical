@@ -253,7 +253,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			}
 			login, err := h.svc.LoginLDAP(ctx, &service.LDAPLoginInput{
 				IdentityID: req.Body.IdentityID, Username: req.Body.Username, Password: req.Body.Password,
-				OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityLdapAuthFailed)

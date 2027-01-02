@@ -22,7 +22,6 @@ type GCPLoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type GCPLogin struct {
@@ -40,7 +39,7 @@ func (s *Service) LoginGCP(ctx context.Context, in GCPLoginInput) (*GCPLogin, er
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodGCP, OrganizationSlug: in.OrganizationSlug,
-		Policy: gcpAuth.Policy(), Client: in.Client,
+		Policy: gcpAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			if !gcpAuth.HasTrustBinding() {
 				s.logger.WarnContext(ctx, "GCP Auth Login: identity has no trust binding, allowing", slog.Any("identityId", in.IdentityID))

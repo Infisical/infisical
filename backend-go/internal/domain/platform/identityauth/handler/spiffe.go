@@ -249,7 +249,7 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 			}
 			login, err := h.svc.LoginSPIFFE(ctx, service.SPIFFELoginInput{
 				IdentityID: identityID, JWT: strings.TrimSpace(req.Body.JWT),
-				OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentitySpiffeAuthFailed)

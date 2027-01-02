@@ -52,7 +52,6 @@ type OIDCLoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type OIDCLogin struct {
@@ -73,7 +72,7 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCLoginInput) (*OIDCLogin,
 	var claims map[string]any
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodOIDC, OrganizationSlug: in.OrganizationSlug,
-		Policy: oidcAuth.Policy(), Client: in.Client,
+		Policy: oidcAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			cipher, err := s.deps.OrgCipher.OrganizationCipher(ctx, identity.OrgID())
 			if err != nil {

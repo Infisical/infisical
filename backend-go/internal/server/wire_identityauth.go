@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -19,8 +20,9 @@ import (
 	identityauthservice "github.com/infisical/api/internal/domain/platform/identityauth/service"
 	identityauthstore "github.com/infisical/api/internal/domain/platform/identityauth/store"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
-	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
 	coremodels "github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	mi "github.com/infisical/api/internal/domain/platform/machineidentity/models"
+	miservice "github.com/infisical/api/internal/domain/platform/machineidentity/service"
 	corestore "github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	resourcek8s "github.com/infisical/api/internal/domain/platform/resourceauth/clients/kubernetes"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -33,10 +35,6 @@ import (
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
-
-// identityLoginServiceName is where machine-identities-core provides the shared login pipeline
-// (identityauthservice.LoginPipeline).
-const identityLoginServiceName = "platform/machineidentities/login"
 
 const identityAuthProviderTimeout = 10 * time.Second
 
@@ -107,9 +105,7 @@ func init() {
 				Recorder:     w.Services.Platform.AuditLog,
 				LoginAuditor: identityAuthLoginAuditor{audit: w.Services.Platform.AuditLog},
 				Telemetry:    identityAuthTelemetry{w},
-				// TODO(port): machine-identities-core - the per-identity login limit
-				// (ratelimit.IdentityLoginLimiter) is built by the core login routes; share it once it is provided.
-				LoginLimiter: nil,
+				LoginLimiter: identityAuthLoginLimiter{w},
 				ClientCertificateHeaders: identityauthhandler.ClientCertificateHeaders{
 					Leaf:  w.Infra.Config.IdentityTLSCertAuthClientCertificateHeaderKey,
 					Chain: w.Infra.Config.IdentityTLSCertAuthClientCertificateChainHeaderKey,
@@ -121,9 +117,8 @@ func init() {
 	})
 }
 
-// identityAuthLogin hands a verified login to the pipeline machine-identities-core owns (identity
-// checks, organization scope, token issuance).
-// TODO(port): machine-identities-core - until it provides the pipeline, logins answer 501.
+// identityAuthLogin hands a login to the pipeline machine-identities-core owns (identity checks,
+// organization scope, token issuance).
 type identityAuthLogin struct{ w *Wiring }
 
 // identityAuthTemplates refuses auth template links until the enterprise auth templates are ported.
@@ -150,11 +145,31 @@ func (c identityAuthOrgCipher) OrganizationCipher(ctx context.Context, orgID str
 }
 
 func (l identityAuthLogin) Login(ctx context.Context, in *identityauthservice.LoginInput) (*identityauthservice.IssuedLogin, error) {
-	pipeline, ok := l.w.shared[identityLoginServiceName].(identityauthservice.LoginPipeline)
-	if !ok {
-		return nil, errutil.NotImplemented("Machine identity login is not available on this server yet")
+	var organizationSlug string
+	if in.OrganizationSlug != nil {
+		organizationSlug = *in.OrganizationSlug
 	}
-	return pipeline.Login(ctx, in)
+	issued, identity, err := Resolve[*MachineIdentity](l.w, "platform/machineidentity").Login.Login(ctx, miservice.LoginInput{
+		IdentityID: in.IdentityID, AuthMethod: in.AuthMethod, OrganizationSlug: organizationSlug, Policy: in.Policy,
+		Verify: func(ctx context.Context, identity *mi.Identity, _ *miservice.Org) (*miservice.VerifiedLogin, error) {
+			verified, err := in.Verify(ctx, identity)
+			if err != nil {
+				return nil, err
+			}
+			return &miservice.VerifiedLogin{IdentityAuth: verified.IdentityAuth, Cnf: verified.Confirmation}, nil
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &identityauthservice.IssuedLogin{AccessToken: issued.AccessToken, TokenID: issued.Token.ID(), TokenTTL: issued.TTL, Identity: identity}, nil
+}
+
+// identityAuthLoginLimiter applies the per-organization login limit machine-identities-core builds.
+type identityAuthLoginLimiter struct{ w *Wiring }
+
+func (l identityAuthLoginLimiter) Check(rw http.ResponseWriter, r *http.Request, identityID string) error {
+	return Resolve[*MachineIdentity](l.w, "platform/machineidentity").LoginRateLimit.Check(rw, r, identityID)
 }
 
 // identityAuthDirectory reads an identity, whether it holds a role in the organization, and which

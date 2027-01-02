@@ -14,7 +14,6 @@ import (
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/httpx/reqctx"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/iputil"
 )
@@ -230,11 +229,6 @@ func auditTrustedIPs(ips []iputil.TrustedIP) []iputil.TrustedIP {
 		return []iputil.TrustedIP{}
 	}
 	return ips
-}
-
-func loginClient(ctx context.Context) service.LoginClient {
-	client := reqctx.ClientFrom(ctx)
-	return service.LoginClient{IPAddress: client.IP, UserAgent: client.UserAgent}
 }
 
 // checkLoginLimit applies the per-identity limit (server.identityLoginRateLimit).

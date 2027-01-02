@@ -34,7 +34,6 @@ type SPIFFELoginInput struct {
 	IdentityID       string
 	JWT              string
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type SPIFFELogin struct {
@@ -52,7 +51,7 @@ func (s *Service) LoginSPIFFE(ctx context.Context, in SPIFFELoginInput) (*SPIFFE
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodSPIFFE, OrganizationSlug: in.OrganizationSlug,
-		Policy: spiffeAuth.Policy(), Client: in.Client,
+		Policy: spiffeAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			audiences := spiffeAuth.AllowedAudiences()
 			bundle, fromCache, err := s.resolveSPIFFEBundle(ctx, spiffeAuth, identity.OrgID(), false)

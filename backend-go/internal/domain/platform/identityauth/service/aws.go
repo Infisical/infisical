@@ -28,7 +28,6 @@ type AWSLoginInput struct {
 	IdentityID       string
 	Request          SignedSTSRequest
 	OrganizationSlug *string
-	Client           LoginClient
 }
 
 type AWSLogin struct {
@@ -46,7 +45,7 @@ func (s *Service) LoginAWS(ctx context.Context, in *AWSLoginInput) (*AWSLogin, e
 	}
 	issued, err := s.deps.Login.Login(ctx, &LoginInput{
 		IdentityID: in.IdentityID, AuthMethod: auth.IdentityAuthMethodAWS, OrganizationSlug: in.OrganizationSlug,
-		Policy: awsAuth.Policy(), Client: in.Client,
+		Policy: awsAuth.Policy(),
 		Verify: func(ctx context.Context, identity *mi.Identity) (*VerifiedLogin, error) {
 			caller, err := s.deps.AWSSTS.GetCallerIdentity(ctx, in.Request)
 			if err != nil {

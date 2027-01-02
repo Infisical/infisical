@@ -268,7 +268,7 @@ func (h *Handler) registerKubernetes(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginKubernetes(ctx, service.KubernetesLoginInput{
-				IdentityID: identityID, JWT: strings.TrimSpace(req.Body.JWT), OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, JWT: strings.TrimSpace(req.Body.JWT), OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityKubernetesAuthFailed)

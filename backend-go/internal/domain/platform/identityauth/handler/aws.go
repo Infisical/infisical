@@ -190,7 +190,7 @@ func (h *Handler) registerAWS(r *route.Router) {
 				Request: service.SignedSTSRequest{
 					HTTPRequestMethod: *req.Body.IAMHTTPRequestMethod, Body: req.Body.IAMRequestBody, Headers: req.Body.IAMRequestHeaders,
 				},
-				OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				OrganizationSlug: req.Body.OrganizationSlug,
 			})
 			if err != nil {
 				h.auditRefusedLogin(ctx, err, auditlog.EventTypeLoginIdentityAwsAuthFailed)

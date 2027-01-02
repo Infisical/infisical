@@ -184,7 +184,7 @@ func (h *Handler) registerOCI(r *route.Router) {
 				return nil, err
 			}
 			login, err := h.svc.LoginOCI(ctx, &service.OCILoginInput{
-				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
+				IdentityID: identityID, OrganizationSlug: req.Body.OrganizationSlug,
 				UserOCID: strings.TrimSpace(req.Body.UserOCID),
 				Headers: service.OCISignedHeaders{
 					Authorization: *req.Body.Headers.Authorization, Host: *req.Body.Headers.Host,
