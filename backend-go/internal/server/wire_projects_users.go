@@ -186,3 +186,48 @@ func (s projectIntegrations) ListAuthsByProject(ctx context.Context, projectID s
 	}
 	return list, nil
 }
+
+// TODO(port): folders — projectEnvDAL.find and folderDAL.find({ envId in, isReserved: false }) behind
+// folderService.getProjectEnvironmentsFolders, read directly until the folders capability is ported.
+type projectFolderTree struct{ db pg.DB }
+
+func (s projectFolderTree) ListEnvironments(ctx context.Context, projectID string, envSlug *string) ([]pmservice.TreeEnvironment, error) {
+	rows, err := s.db.Replica().Query(ctx, `
+		SELECT id, name, slug, position, "projectId", "createdAt", "updatedAt", "deleteAfter", "softDeletedAt",
+			"deletedByUserId", "deletedByIdentityId"
+		FROM project_environments
+		WHERE "projectId" = $1 AND ($2::text IS NULL OR slug = $2) AND "deleteAfter" IS NULL`, projectID, envSlug)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find environments").WithErrf("projectFolderTree.ListEnvironments: %w", err)
+	}
+	envs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pmservice.TreeEnvironment, error) {
+		var e pmservice.TreeEnvironment
+		err := r.Scan(&e.ID, &e.Name, &e.Slug, &e.Position, &e.ProjectID, &e.CreatedAt, &e.UpdatedAt, &e.DeleteAfter,
+			&e.SoftDeletedAt, &e.DeletedByUserID, &e.DeletedByIdentityID)
+		return e, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find environments").WithErrf("projectFolderTree.ListEnvironments: %w", err)
+	}
+	return envs, nil
+}
+
+func (s projectFolderTree) ListFolders(ctx context.Context, envIDs []string) ([]pmservice.TreeFolder, error) {
+	rows, err := s.db.Replica().Query(ctx, `
+		SELECT id, name, version, "createdAt", "updatedAt", "envId", "parentId", "isReserved", description,
+			"lastSecretModified"
+		FROM secret_folders WHERE "envId" = ANY($1::uuid[]) AND "isReserved" = false`, envIDs)
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folders").WithErrf("projectFolderTree.ListFolders: %w", err)
+	}
+	folders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pmservice.TreeFolder, error) {
+		var f pmservice.TreeFolder
+		err := r.Scan(&f.ID, &f.Name, &f.Version, &f.CreatedAt, &f.UpdatedAt, &f.EnvID, &f.ParentID, &f.IsReserved,
+			&f.Description, &f.LastSecretModified)
+		return f, err
+	})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folders").WithErrf("projectFolderTree.ListFolders: %w", err)
+	}
+	return folders, nil
+}

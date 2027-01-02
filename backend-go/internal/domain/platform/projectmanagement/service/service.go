@@ -101,6 +101,7 @@ type Deps struct {
 	BlindIndex         SecretBlindIndex
 	ServiceTokens      ServiceTokens
 	Integrations       Integrations
+	FolderTree         FolderTree
 }
 
 type Service struct {
