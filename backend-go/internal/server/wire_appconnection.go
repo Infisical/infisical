@@ -1,0 +1,337 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/infisical/gocasl"
+	"github.com/jackc/pgx/v5"
+
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+
+	appconnhandler "github.com/infisical/api/internal/domain/platform/appconnection/handler"
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
+	appconnstore "github.com/infisical/api/internal/domain/platform/appconnection/store"
+	"github.com/infisical/api/internal/ee/services/license"
+	auditlog "github.com/infisical/api/internal/platform/audit"
+	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/permission"
+	"github.com/infisical/api/internal/platform/permission/project"
+	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/services/kms"
+)
+
+// AppConnections is the name other domains resolve the app connection service by:
+// Resolve[*appconnservice.Service](w, AppConnections).
+const AppConnections = "platform/appconnection"
+
+func init() {
+	var handler *appconnhandler.Handler
+	RegisterDomain(Domain{
+		Name: AppConnections,
+		Build: func(ctx context.Context, w *Wiring) error {
+			providers := &appconnregistry.Deps{
+				Egress:  HostEgressPolicy(w.Infra.Config, false),
+				Env:     appConnectionEnv,
+				SiteURL: w.Infra.Config.SiteURL,
+			}
+			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
+				Store: appconnstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) appconnservice.Stores {
+					return appconnservice.Stores{Connections: appconnstore.NewPostgres(c), Usage: appconnstore.NewUsagePostgres(c)}
+				}),
+				Permission: appConnectionPermission{w.Services.Platform.Permission},
+				Projects:   appConnectionProjects{w.Infra.DB},
+				Cipher:     appConnectionCipher{w.Services.Platform.KMS},
+				Plan:       appConnectionPlan{license: w.Infra.License, limits: func() *licenseservice.Service { return Resolve[*licenseservice.Service](w, licenseServiceName) }},
+				Gateways:   appConnectionGateways{},
+				GitHubApps: appConnectionGitHubApps{w.Infra.DB},
+				JobSlots:   appConnectionJobSlots{w.Infra.KeyStore},
+				Catalog:    appConnectionCatalog,
+				Providers:  providers,
+			})
+			Provide(w, AppConnections, svc)
+			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{Deps: providers, Connect: svc.Connect})
+			return nil
+		},
+		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/app-connections", handler.Register)
+		},
+	})
+}
+
+// appConnectionEnv reads the INF_APP_CONNECTION_* settings providers use for their own OAuth
+// apps and instance credentials.
+// TODO(port): super-admin: env overrides stored by the instance admin are not applied yet.
+func appConnectionEnv(context.Context) (appconnregistry.Env, error) {
+	env := appconnregistry.Env{}
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "INF_APP_CONNECTION_") {
+			env[name] = value
+		}
+	}
+	return env, nil
+}
+
+// orgGatewaySubject is the org permission subject gateways are checked against.
+type orgGatewaySubject struct{}
+
+func (orgGatewaySubject) SubjectType() string { return "gateway" }
+func (orgGatewaySubject) GetField(string) any { return nil }
+
+var (
+	orgAttachGateways = gocasl.DefineAction[orgGatewaySubject]("attach-gateways")
+
+	orgAppConnectionActions = map[appconnservice.Action]gocasl.ActionFor[project.AppConnectionSubject]{
+		appconnservice.ActionRead:              gocasl.DefineAction[project.AppConnectionSubject]("read"),
+		appconnservice.ActionCreate:            gocasl.DefineAction[project.AppConnectionSubject]("create"),
+		appconnservice.ActionEdit:              gocasl.DefineAction[project.AppConnectionSubject]("edit"),
+		appconnservice.ActionDelete:            gocasl.DefineAction[project.AppConnectionSubject]("delete"),
+		appconnservice.ActionConnect:           gocasl.DefineAction[project.AppConnectionSubject]("connect"),
+		appconnservice.ActionRotateCredentials: gocasl.DefineAction[project.AppConnectionSubject]("rotate-credentials"),
+	}
+	projectAppConnectionActions = map[appconnservice.Action]gocasl.ActionFor[project.AppConnectionSubject]{
+		appconnservice.ActionRead:              project.AppConnectionActionRead,
+		appconnservice.ActionCreate:            project.AppConnectionActionCreate,
+		appconnservice.ActionEdit:              project.AppConnectionActionEdit,
+		appconnservice.ActionDelete:            project.AppConnectionActionDelete,
+		appconnservice.ActionConnect:           project.AppConnectionActionConnect,
+		appconnservice.ActionRotateCredentials: project.AppConnectionActionRotateCredentials,
+	}
+)
+
+// appConnectionPermission resolves what an actor may do with app connections.
+// TODO(port): org-permissions: the org side rebuilds the built-in admin and member rules for the
+// two subjects it needs until the organizations unit exposes an org ability.
+type appConnectionPermission struct{ permission *permission.Service }
+
+func (p appConnectionPermission) Org(ctx context.Context, actor *auth.Identity, orgID uuid.UUID) (appconnservice.Checker, error) {
+	if actor.Actor != auth.ActorTypeUser && actor.Actor != auth.ActorTypeIdentity {
+		return nil, errutil.BadRequest("Invalid actor provided").WithName("Get permission")
+	}
+	grants, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if !member {
+		return nil, errutil.Forbidden(
+			"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
+			orgID, actor.Actor)
+	}
+	allActions := gocasl.StringOrSlice{"read", "create", "edit", "delete", "connect", "rotate-credentials"}
+	var rules []gocasl.JSONRule
+	for _, grant := range grants {
+		switch grant.Role {
+		case "admin":
+			rules = append(rules,
+				gocasl.JSONRule{Action: allActions, Subject: gocasl.StringOrSlice{project.SubAppConnections}},
+				gocasl.JSONRule{Action: gocasl.StringOrSlice{"attach-gateways"}, Subject: gocasl.StringOrSlice{"gateway"}})
+		case "member":
+			rules = append(rules,
+				gocasl.JSONRule{Action: gocasl.StringOrSlice{"connect"}, Subject: gocasl.StringOrSlice{project.SubAppConnections}},
+				gocasl.JSONRule{Action: gocasl.StringOrSlice{"attach-gateways"}, Subject: gocasl.StringOrSlice{"gateway"}})
+		default:
+			if grant.Permissions == nil {
+				continue
+			}
+			var packed []gocasl.PackedRule
+			if err := json.Unmarshal([]byte(*grant.Permissions), &packed); err != nil {
+				return nil, errutil.InternalServer("Failed to read organization permissions").WithErrf("appConnectionPermission.Org(orgId=%s): %w", orgID, err)
+			}
+			rules = append(rules, gocasl.UnpackRules(packed)...)
+		}
+	}
+	rulesJSON, err := json.Marshal(rules)
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to read organization permissions").WithErrf("appConnectionPermission.Org(orgId=%s): %w", orgID, err)
+	}
+	ability, err := gocasl.LoadFromJSON(rulesJSON, gocasl.LoadOptions{FieldOps: permission.PermissionFieldOps()})
+	if err != nil {
+		return nil, errutil.InternalServer("Failed to read organization permissions").WithErrf("appConnectionPermission.Org(orgId=%s): %w", orgID, err)
+	}
+	return appConnectionChecker{ability: ability, actions: orgAppConnectionActions, org: ability}, nil
+}
+
+func (p appConnectionPermission) Project(ctx context.Context, actor *auth.Identity, projectID string) (appconnservice.Checker, error) {
+	result, err := p.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		return nil, err
+	}
+	checker := appConnectionChecker{ability: result.Permission.Ability, actions: projectAppConnectionActions}
+	checker.orgAbility = func(ctx context.Context) (*gocasl.Ability, error) {
+		org, err := p.Org(ctx, actor, actor.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		return org.(appConnectionChecker).org, nil
+	}
+	checker.ctx = ctx
+	return checker, nil
+}
+
+// appConnectionChecker answers for one scope. Attaching a gateway is always an org permission,
+// so a project checker loads the org ability the first time it is asked.
+type appConnectionChecker struct {
+	ability    *gocasl.Ability
+	actions    map[appconnservice.Action]gocasl.ActionFor[project.AppConnectionSubject]
+	org        *gocasl.Ability
+	orgAbility func(ctx context.Context) (*gocasl.Ability, error)
+	ctx        context.Context
+}
+
+func (c appConnectionChecker) Can(action appconnservice.Action, connectionID string) bool {
+	return gocasl.Can(c.ability, c.actions[action], project.AppConnectionSubject{ConnectionID: connectionID})
+}
+
+func (c appConnectionChecker) Assert(action appconnservice.Action, connectionID string) error {
+	if c.Can(action, connectionID) {
+		return nil
+	}
+	name := c.actions[action].Name()
+	refusal := errutil.Forbidden("You are not allowed to %s on %s", name, project.SubAppConnections).WithName("PermissionDenied")
+	return auditlog.Denied(refusal, auditlog.Denial{Action: name, Subject: project.SubAppConnections})
+}
+
+func (c appConnectionChecker) AssertAttachGateways() error {
+	org := c.org
+	if org == nil {
+		loaded, err := c.orgAbility(c.ctx)
+		if err != nil {
+			return err
+		}
+		org = loaded
+	}
+	if gocasl.Can(org, orgAttachGateways, orgGatewaySubject{}) {
+		return nil
+	}
+	refusal := errutil.Forbidden("You are not allowed to attach-gateways on gateway").WithName("PermissionDenied")
+	return auditlog.Denied(refusal, auditlog.Denial{Action: "attach-gateways", Subject: "gateway"})
+}
+
+// TODO(port): projects: read the project type through the projects service once it is ported.
+type appConnectionProjects struct{ db pg.DB }
+
+func (p appConnectionProjects) FindProjectType(ctx context.Context, projectID string) (appconnmodels.ProjectType, bool, error) {
+	var projectType string
+	err := p.db.Replica().QueryRow(ctx, `SELECT type FROM projects WHERE id = @id`, pgx.NamedArgs{"id": projectID}).Scan(&projectType)
+	if err == pgx.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, errutil.DatabaseErr("Failed to load project").WithErrf("appConnectionProjects.FindProjectType(projectId=%s): %w", projectID, err)
+	}
+	return appconnmodels.ProjectType(projectType), true, nil
+}
+
+type appConnectionCipher struct{ kms *kms.Service }
+
+func (c appConnectionCipher) pair(ctx context.Context, scope appconnmodels.Scope) (*kms.CipherPair, error) {
+	if scope.ProjectID != "" {
+		return c.kms.CreateCipherPairWithProjectDataKey(ctx, scope.ProjectID)
+	}
+	return c.kms.CreateCipherPairWithOrgDataKey(ctx, scope.OrgID)
+}
+
+func (c appConnectionCipher) Encrypt(ctx context.Context, scope appconnmodels.Scope, plaintext []byte) ([]byte, error) {
+	pair, err := c.pair(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Encrypt(plaintext)
+}
+
+func (c appConnectionCipher) Decrypt(ctx context.Context, scope appconnmodels.Scope, ciphertext []byte) ([]byte, error) {
+	pair, err := c.pair(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	return pair.Decrypt(ciphertext)
+}
+
+type appConnectionPlan struct {
+	license *license.Service
+	limits  func() *licenseservice.Service
+}
+
+func (p appConnectionPlan) Features(ctx context.Context, orgID uuid.UUID) (appconnservice.PlanFeatures, error) {
+	plan, err := p.license.GetPlan(ctx, orgID.String())
+	if err != nil {
+		return appconnservice.PlanFeatures{}, err
+	}
+	return appconnservice.PlanFeatures{Gateway: plan.Gateway, EnterpriseAppConnections: plan.EnterpriseAppConnections}, nil
+}
+
+func (p appConnectionPlan) AssertAppConnectionsWithin(ctx context.Context, orgID uuid.UUID, used func(ctx context.Context) (int, error), describe func(limit int) string) error {
+	limits := p.limits().GetResourceLimits(ctx, orgID.String())
+	count, err := used(ctx)
+	if err != nil {
+		return err
+	}
+	return limits.AssertWithin(licensemodels.ResourceAppConnectionsPerOrg, count, 1, describe)
+}
+
+// TODO(port): gateway: connections routed through a gateway or a gateway pool need the gateway
+// unit. Until it lands they are refused rather than validated directly.
+type appConnectionGateways struct{}
+
+func gatewaysNotPorted() error {
+	return errutil.NotImplemented("App connections through a gateway are not available in this build yet")
+}
+
+func (appConnectionGateways) AssertAttachable(context.Context, uuid.UUID, uuid.UUID) error {
+	return gatewaysNotPorted()
+}
+
+func (appConnectionGateways) AssertPoolAttachable(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) error {
+	return gatewaysNotPorted()
+}
+
+func (appConnectionGateways) RunWithPoolFailover(context.Context, uuid.UUID, appconnmodels.Method, func(context.Context, uuid.UUID) error) (uuid.UUID, error) {
+	return uuid.Nil, gatewaysNotPorted()
+}
+
+type appConnectionGitHubApps struct{ db pg.DB }
+
+func (g appConnectionGitHubApps) IsOrgApp(ctx context.Context, gitHubAppID string, orgID uuid.UUID) (bool, error) {
+	id, err := uuid.Parse(gitHubAppID)
+	if err != nil {
+		return false, nil
+	}
+	var found bool
+	err = g.db.Replica().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM github_apps WHERE id = @id AND "orgId" = @orgId)`,
+		pgx.NamedArgs{"id": id, "orgId": orgID}).Scan(&found)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to load GitHub App").WithErrf("appConnectionGitHubApps.IsOrgApp(id=%s): %w", gitHubAppID, err)
+	}
+	return found, nil
+}
+
+type appConnectionJobSlots struct{ keyStore keystore.KeyStore }
+
+func (s appConnectionJobSlots) IncrementIfUnderLimit(ctx context.Context, key string, limit int64, expiry time.Duration) (bool, error) {
+	count, err := s.keyStore.IncrementByAndRefreshExpiryIfUnderLimit(ctx, key, limit, expiry)
+	if err != nil {
+		return false, err
+	}
+	return count != keystore.Rejected, nil
+}
+
+func (s appConnectionJobSlots) DecrementOrDelete(ctx context.Context, key string) error {
+	_, err := s.keyStore.DecrementByOrDelete(ctx, key)
+	return err
+}
