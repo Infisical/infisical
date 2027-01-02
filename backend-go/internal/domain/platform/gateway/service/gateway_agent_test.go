@@ -49,7 +49,7 @@ func newAgentHarness(t *testing.T) *agentHarness {
 	h := &agentHarness{gatewayHarness: newGatewayHarness(t), cas: gatewaytest.NewFakeCAs(), probe: &fakeProbe{reply: "PONG"}}
 	logger := testLogger()
 	orgCAs := NewOrgGatewayCAService(t.Context(), logger, &OrgGatewayCADeps{
-		Tx: pgtx.NewInMemoryRunner(OrgGatewayCAStores{OrgGatewayCAs: h.cas.OrgGateway(), Locks: gatewaytest.NoLocks{}}, h.cas.Snapshot),
+		Tx:            pgtx.NewInMemoryRunner(OrgGatewayCAStores{OrgGatewayCAs: h.cas.OrgGateway(), Locks: gatewaytest.NoLocks{}}, h.cas.Snapshot),
 		OrgGatewayCAs: h.cas.OrgGateway(), OrgCiphers: orgPrefixCiphers{},
 	})
 	relayCAs := newRelayCAService(t, h.fake, h.cas, anyRelayHost{})

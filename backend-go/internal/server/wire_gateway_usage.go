@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -224,4 +225,20 @@ func (u gatewayUsage) CountForGateways(ctx context.Context, gatewayIDs []string)
 		return nil, usageErr("CountForGateways", err)
 	}
 	return counts, nil
+}
+
+// gatewayOrgSettings reads the org's pool requirement.
+// TODO(port): organizations — read it through the organizations service once it exposes settings.
+type gatewayOrgSettings struct{ db pg.DB }
+
+func (s gatewayOrgSettings) RequireGatewayPools(ctx context.Context, orgID string) (bool, error) {
+	var required bool
+	err := s.db.Replica().QueryRow(ctx, `SELECT "requireGatewayPools" FROM organizations WHERE id = @id`, pgx.NamedArgs{"id": orgID}).Scan(&required)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to load organization settings").WithErrf("gatewayOrgSettings.RequireGatewayPools(org=%s): %w", orgID, err)
+	}
+	return required, nil
 }

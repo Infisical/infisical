@@ -43,3 +43,7 @@ func markTunnelEstablished(ctx context.Context) {
 		a.mu.Unlock()
 	}
 }
+
+// MarkTransportFailureForTest lets tests of consumers simulate a tunnel that failed before it was
+// established.
+func MarkTransportFailureForTest(ctx context.Context) { markTransportFailure(ctx) }

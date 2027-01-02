@@ -37,6 +37,12 @@ const gatewayReadServiceName = "platform/gateway/read"
 // a consumer needs to reach a private resource through a gateway.
 const GatewayConnectionServiceName = "platform/gateway/connection"
 
+// GatewayRoutingServiceName resolves to *gatewayservice.RoutingService: pool member selection and failover.
+const GatewayRoutingServiceName = "platform/gateway/routing"
+
+// GatewayAttachServiceName resolves to *gatewayservice.AttachService: checks before storing a binding.
+const GatewayAttachServiceName = "platform/gateway/attach"
+
 // GatewayTunnelClientName resolves to *tunnel.Client, which opens those tunnels.
 const GatewayTunnelClientName = "platform/gateway/tunnel"
 
@@ -89,6 +95,14 @@ func init() {
 				IsCloud:         cfg.IsCloud,
 			})
 			Provide(w, GatewayConnectionServiceName, connections)
+			Provide(w, GatewayRoutingServiceName, gatewayservice.NewRoutingService(ctx, w.Logger, &gatewayservice.RoutingDeps{
+				Pools: gatewaystore.NewPostgresPools(conn), Load: loadCache,
+			}))
+			Provide(w, GatewayAttachServiceName, gatewayservice.NewAttachService(ctx, w.Logger, &gatewayservice.AttachDeps{
+				Gateways: gatewaystore.NewPostgresGateways(conn), Pools: gatewaystore.NewPostgresPools(conn),
+				Permission: gatewayPermission{w.Services.Platform.Permission}, License: gatewayLicense{w},
+				Settings: gatewayOrgSettings{db: w.Infra.DB},
+			}))
 			Provide(w, GatewayTunnelClientName, tunnels)
 
 			gatewayService := gatewayservice.NewGatewayService(ctx, w.Logger, &gatewayservice.GatewayDeps{
