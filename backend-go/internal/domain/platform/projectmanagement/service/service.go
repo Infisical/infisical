@@ -98,6 +98,7 @@ type Deps struct {
 	Memberships        Memberships
 	Environments       Environments
 	ProjectUsers       ProjectUsers
+	BlindIndex         SecretBlindIndex
 }
 
 type Service struct {

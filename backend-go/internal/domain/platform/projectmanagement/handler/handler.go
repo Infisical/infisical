@@ -236,6 +236,7 @@ func (h *Handler) Register(r *route.Router) {
 	h.registerWrites(r)
 	h.registerProjectUsers(r)
 	h.registerUpgrade(r)
+	h.registerBlindIndex(r)
 	tags := []string{"Projects"}
 
 	route.Register(r, route.Route[route.Empty, accessibleRes]{

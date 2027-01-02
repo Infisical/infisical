@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	pmservice "github.com/infisical/api/internal/domain/platform/projectmanagement/service"
+	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg"
 )
@@ -94,4 +95,16 @@ func (s projectUsers) query(ctx context.Context, sql string, args pgx.NamedArgs,
 		return nil, errutil.DatabaseErr("Find all project members").WithErrf("projectUsers.query: %w", err)
 	}
 	return users, nil
+}
+
+// TODO(port): secrets-crud — secretValueTrackingService.enableForProject / getProjectStatus and the
+// secret blind index backfill queue have no Go owner yet.
+type projectBlindIndex struct{}
+
+func (projectBlindIndex) EnableForProject(context.Context, *auth.Identity, string) error {
+	return errutil.NotImplemented("Secret blind indexing is not supported yet")
+}
+
+func (projectBlindIndex) ProjectStatus(context.Context, *auth.Identity, string) (*pmservice.BlindIndexStatus, error) {
+	return nil, errutil.NotImplemented("Secret blind indexing is not supported yet")
 }
