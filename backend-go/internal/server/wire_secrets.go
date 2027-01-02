@@ -29,6 +29,7 @@ func init() {
 				SecretFolderService: w.Services.SecretManager.SecretFolder,
 				SecretImportService: w.Services.SecretManager.SecretImport,
 				KMSService:          w.Services.Platform.KMS,
+				Writes:              secretWriteDeps(w),
 			})
 			Provide(w, "secretsmanager/secrets", svc)
 			handler = secretshandler.New(svc, secretProjects{db: w.Infra.DB}, secretsRecorder{w})
