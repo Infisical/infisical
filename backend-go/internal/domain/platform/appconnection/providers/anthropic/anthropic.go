@@ -5,7 +5,6 @@ package anthropic
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/credschema"
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
@@ -27,19 +26,20 @@ func init() {
 			Credentials: credschema.Object{Fields: []credschema.Field{credschema.Required("apiKey", "API Key required")}},
 		}},
 		Validate: validate,
+		Routes:   registerLookups,
 	})
 }
 
 func validate(ctx context.Context, deps *registry.Deps, in *registry.ValidateInput) (models.Credentials, error) {
 	refused := errutil.Unauthorized("Unable to validate connection: invalid API key")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBaseURL+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBaseURL+"/models", http.NoBody)
 	if err != nil {
 		return nil, refused.WithErrf("anthropic.validate: %w", err)
 	}
 	apiKey, _ := in.Credentials["apiKey"].(string)
 	req.Header.Set("x-api-key", apiKey)
 	req.Header.Set("anthropic-version", apiVersion)
-	res, err := deps.Egress.HTTPClient(30 * time.Second).Do(req)
+	res, err := deps.Get(req)
 	if err != nil {
 		return nil, refused.WithErrf("anthropic.validate: %w", err)
 	}

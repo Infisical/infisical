@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"time"
 
 	"github.com/infisical/api/internal/domain/platform/appconnection/credschema"
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
@@ -35,6 +34,7 @@ func init() {
 			Sanitized: []string{"accountId"},
 		}},
 		Validate: validate,
+		Routes:   registerLookups,
 	})
 }
 
@@ -42,12 +42,12 @@ func validate(ctx context.Context, deps *registry.Deps, in *registry.ValidateInp
 	refused := errutil.Unauthorized("Unable to validate connection: invalid API key or account ID")
 	accountID, _ := in.Credentials["accountId"].(string)
 	apiKey, _ := in.Credentials["apiKey"].(string)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBaseURL+"/v1/accounts/"+url.PathEscape(accountID), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBaseURL+"/v1/accounts/"+url.PathEscape(accountID), http.NoBody)
 	if err != nil {
 		return nil, refused.WithErrf("fireworks.validate: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	res, err := deps.Egress.HTTPClient(30 * time.Second).Do(req)
+	res, err := deps.Get(req)
 	if err != nil {
 		return nil, refused.WithErrf("fireworks.validate: %w", err)
 	}

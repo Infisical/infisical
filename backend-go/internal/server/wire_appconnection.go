@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ import (
 	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	appconnstore "github.com/infisical/api/internal/domain/platform/appconnection/store"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
+	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
 	"github.com/infisical/api/internal/ee/services/license"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
@@ -40,10 +43,14 @@ func init() {
 	RegisterDomain(Domain{
 		Name: AppConnections,
 		Build: func(ctx context.Context, w *Wiring) error {
+			policy := HostEgressPolicy(w.Infra.Config, false)
+			providerClient := policy.HTTPClient(30 * time.Second)
+			providerClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 			providers := &appconnregistry.Deps{
-				Egress:  HostEgressPolicy(w.Infra.Config, false),
-				Env:     appConnectionEnv,
-				SiteURL: w.Infra.Config.SiteURL,
+				Egress:     policy,
+				HTTPClient: providerClient,
+				Env:        appConnectionEnv,
+				SiteURL:    w.Infra.Config.SiteURL,
 			}
 			svc := appconnservice.New(ctx, w.Logger, &appconnservice.Deps{
 				Store: appconnstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
@@ -57,16 +64,32 @@ func init() {
 				Gateways:   appConnectionGateways{},
 				GitHubApps: appConnectionGitHubApps{w.Infra.DB},
 				JobSlots:   appConnectionJobSlots{w.Infra.KeyStore},
+				Telemetry:  appConnectionTelemetry{w: w},
 				Catalog:    appConnectionCatalog,
 				Providers:  providers,
 			})
 			Provide(w, AppConnections, svc)
-			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{Deps: providers, Connect: svc.Connect})
+			handler = appconnhandler.New(svc, w.Services.Platform.AuditLog, &appconnregistry.RouteDeps{
+				Deps: providers, Logger: w.Logger, Connect: svc.Connect,
+			})
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/app-connections", handler.Register)
 		},
+	})
+}
+
+type appConnectionTelemetry struct{ w *Wiring }
+
+func (t appConnectionTelemetry) Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any) {
+	distinctID := telemetryservice.DistinctID(actor)
+	if actor.Actor == auth.ActorTypeUser && actor.Username != "" {
+		distinctID = actor.Username
+	}
+	Resolve[*telemetryservice.Service](t.w, telemetryServiceName).Record(ctx, telemetryservice.Event{
+		Name: event, DistinctID: distinctID,
+		OrganizationID: actor.OrgID.String(), OrganizationName: actor.OrgName, Properties: properties,
 	})
 }
 

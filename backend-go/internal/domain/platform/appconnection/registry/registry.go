@@ -10,6 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -107,7 +109,8 @@ type Env map[string]string
 // Deps is what provider code may use. The composition root fills it once.
 type Deps struct {
 	// Egress is the policy every call to a user-configured host goes through.
-	Egress egress.Policy
+	Egress     egress.Policy
+	HTTPClient *http.Client
 	// Env reads the instance's overridable environment.
 	Env func(ctx context.Context) (Env, error)
 	// SiteURL is this instance's public URL.
@@ -117,6 +120,7 @@ type Deps struct {
 // RouteDeps is what a provider's lookup routes may use.
 type RouteDeps struct {
 	*Deps
+	Logger *slog.Logger
 	// Connect returns the connection decrypted after checking the actor may connect with it and
 	// that it is for one of the providers.
 	Connect func(ctx context.Context, actor *auth.Identity, connectionID uuid.UUID, providers ...models.Provider) (*models.Revealed, error)

@@ -13,6 +13,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/service"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -257,7 +258,11 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 				Name: *in.name, Method: in.method, App: string(app), ConnectionID: connection.ID.String(),
 				IsPlatformManagedCredentials: in.isPlatformManaged,
 			})
-			return &connectionRes{AppConnection: toConnectionJSON(connection)}, err
+			if err != nil {
+				return nil, err
+			}
+			h.svc.RecordChange(ctx, actor, telemetrymodels.EventAppConnectionCreated, connection)
+			return &connectionRes{AppConnection: toConnectionJSON(connection)}, nil
 		},
 	})
 
@@ -282,10 +287,14 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 			if err != nil {
 				return nil, err
 			}
-			return h.respond(ctx, actor, connection, auditlog.EventTypeUpdateAppConnection, auditlog.UpdateAppConnectionEventMetadata{
+			res, err := h.respond(ctx, actor, connection, auditlog.EventTypeUpdateAppConnection, auditlog.UpdateAppConnectionEventMetadata{
 				Name: in.name, Description: in.description, CredentialsUpdated: in.credentials != nil,
 				ConnectionID: req.ConnectionID.String(), IsPlatformManagedCredentials: in.isPlatformManaged,
 			})
+			if err == nil {
+				h.svc.RecordChange(ctx, actor, telemetrymodels.EventAppConnectionUpdated, connection)
+			}
+			return res, err
 		},
 	})
 
@@ -301,8 +310,12 @@ func (h *Handler) registerProvider(r *route.Router, definition *registry.Definit
 			if err != nil {
 				return nil, err
 			}
-			return h.respond(ctx, actor, connection, auditlog.EventTypeDeleteAppConnection,
+			res, err := h.respond(ctx, actor, connection, auditlog.EventTypeDeleteAppConnection,
 				auditlog.DeleteAppConnectionEventMetadata{ConnectionID: req.ConnectionID.String()})
+			if err == nil {
+				h.svc.RecordChange(ctx, actor, telemetrymodels.EventAppConnectionDeleted, connection)
+			}
+			return res, err
 		},
 	})
 

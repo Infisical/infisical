@@ -12,6 +12,7 @@ import (
 	"github.com/infisical/api/internal/domain/platform/appconnection/models"
 	"github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	"github.com/infisical/api/internal/domain/platform/appconnection/store"
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
@@ -91,6 +92,10 @@ type GitHubApps interface {
 	IsOrgApp(ctx context.Context, gitHubAppID string, orgID uuid.UUID) (bool, error)
 }
 
+type Telemetry interface {
+	Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any)
+}
+
 // Stores are the stores a transaction gets.
 type Stores struct {
 	Connections store.Store
@@ -107,6 +112,7 @@ type Deps struct {
 	Gateways   Gateways
 	GitHubApps GitHubApps
 	JobSlots   JobSlots
+	Telemetry  Telemetry
 	// Catalog is which providers each product accepts.
 	Catalog models.ProductCatalog
 	// Providers is what provider code may use when it validates credentials.
