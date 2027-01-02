@@ -168,3 +168,6 @@ func (f *FakeStore) nameTaken(rec models.Record) bool {
 	}
 	return false
 }
+
+// LockFolder is a no-op: the fake runs one transaction at a time.
+func (f *FakeStore) LockFolder(context.Context, uuid.UUID) error { return nil }

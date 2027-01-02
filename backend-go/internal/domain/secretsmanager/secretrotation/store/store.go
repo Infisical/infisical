@@ -35,5 +35,7 @@ type Store interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	AddSecretMappings(ctx context.Context, rotationID uuid.UUID, secretIDs []uuid.UUID) error
 	// MappedSecretIDs lists the secrets the rotation writes.
+	// LockFolder takes the transaction-scoped lock that serializes rotation creation in a folder.
+	LockFolder(ctx context.Context, folderID uuid.UUID) error
 	MappedSecretIDs(ctx context.Context, rotationID uuid.UUID) ([]uuid.UUID, error)
 }

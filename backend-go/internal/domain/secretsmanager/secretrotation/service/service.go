@@ -94,14 +94,13 @@ type Locks interface {
 	IsRotating(ctx context.Context, rotationID uuid.UUID) (bool, error)
 	// LockRotation fails with ErrLockHeld when another rotation of the same ID runs.
 	LockRotation(ctx context.Context, rotationID uuid.UUID) (release func(), err error)
-	// LockFolder takes the transaction-scoped lock guarding rotation creation in a folder.
-	LockFolder(ctx context.Context, tx *pgtx.Tx, folderID uuid.UUID) error
 }
 
 // Queue schedules rotation jobs.
 type Queue interface {
-	EnqueueRotation(ctx context.Context, job RotationJob) error
-	EnqueueFailureNotification(ctx context.Context, rotationID uuid.UUID) error
+	// EnqueueRotation runs job at nextRotationAt, or now when nil.
+	EnqueueRotation(ctx context.Context, job RotationJob, nextRotationAt *time.Time) error
+	EnqueueFailureNotification(ctx context.Context, rotation FailedRotation) error
 }
 
 type AuditRecorder interface {

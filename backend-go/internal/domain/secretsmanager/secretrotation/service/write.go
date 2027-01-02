@@ -120,7 +120,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in CreateInp
 	}
 	var created *models.Rotation
 	err = s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, tx *pgtx.Tx) error {
-		if err := s.deps.Locks.LockFolder(ctx, tx, folder.FolderID); err != nil {
+		if err := rotations.LockFolder(ctx, folder.FolderID); err != nil {
 			return err
 		}
 		if err := s.assertNoConflictingSecrets(ctx, tx, folder.FolderID, in.SecretPath, keys); err != nil {
@@ -224,7 +224,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 	}
 	var updated *models.Rotation
 	err = s.deps.Runner.Run(ctx, func(ctx context.Context, rotations store.Store, tx *pgtx.Tx) error {
-		if err := s.deps.Locks.LockFolder(ctx, tx, loc.FolderID); err != nil {
+		if err := rotations.LockFolder(ctx, loc.FolderID); err != nil {
 			return err
 		}
 		if len(renames) > 0 {
@@ -278,7 +278,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		return s.view(ctx, fresh)
 	}
 	if next := updated.NextRotationAt(); next != nil && next.Before(s.deps.Clock.NextCronRun(models.RotateAtUTC{})) {
-		if err := s.deps.Queue.EnqueueRotation(ctx, RotationJob{RotationID: in.ID, QueuedAt: s.now(), IsManualRotation: true}); err != nil {
+		if err := s.deps.Queue.EnqueueRotation(ctx, RotationJob{RotationID: in.ID, QueuedAt: s.now(), IsManualRotation: true}, next); err != nil {
 			return nil, err
 		}
 	}
@@ -563,7 +563,7 @@ func (s *Service) rotate(ctx context.Context, r *models.Rotation, opts rotateOpt
 		return nil, errors.Join(err, saveErr)
 	}
 	if opts.notify {
-		if qErr := s.deps.Queue.EnqueueFailureNotification(ctx, r.ID()); qErr != nil {
+		if qErr := s.deps.Queue.EnqueueFailureNotification(ctx, FailedRotation{ID: r.ID(), Name: r.Name(), Type: string(r.Type()), ProjectID: r.ProjectID()}); qErr != nil {
 			s.logger.ErrorContext(ctx, "failed to queue secret rotation failure notification", "rotationId", r.ID(), "error", qErr)
 		}
 	}

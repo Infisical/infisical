@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	alertservice "github.com/infisical/api/internal/domain/platform/alerting/service"
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
+	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
+	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	rotationhandler "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/handler"
@@ -19,9 +22,13 @@ import (
 	rotationstore "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
+	"github.com/infisical/api/internal/platform/limits"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/queue"
+	"github.com/infisical/api/internal/platform/redlock"
 	"github.com/infisical/api/internal/services/kms"
 )
 
@@ -43,6 +50,12 @@ func init() {
 				Alerts:      rotationAlerts{w},
 				Secrets:     rotationSecrets{cache: secretCache{db: w.Infra.DB, keyStore: w.Infra.KeyStore}},
 				Providers:   rotationProviders{},
+				Connections: rotationConnections{w},
+				Projects:    rotationProjects{db: w.Infra.DB},
+				Limits:      rotationLimits{w},
+				Locks:       rotationLocks{w},
+				Queue:       rotationQueue{queue: w.Infra.Queue, developmentMode: w.Infra.Config.IsRotationDevelopmentMode},
+				Audit:       w.Services.Platform.AuditLog,
 				Clock: rotationmodels.Clock{
 					Now: nil, DevelopmentMode: w.Infra.Config.IsRotationDevelopmentMode, TestMode: w.Infra.Config.IsTestMode,
 				},
@@ -212,4 +225,95 @@ func (rotationProviders) Check(_ context.Context, t *rotationservice.Target, _ j
 
 func (rotationProviders) SecretsPayload(t *rotationservice.Target, _ json.RawMessage) ([]rotationservice.SecretValue, error) {
 	return nil, rotationProviderUnsupported(t.Type)
+}
+
+type rotationConnections struct{ w *Wiring }
+
+func (c rotationConnections) ConnectForProject(ctx context.Context, actor *auth.Identity, apps []string, connectionID uuid.UUID, projectID string) (*rotationmodels.Connection, error) {
+	providers := make([]appconnmodels.Provider, 0, len(apps))
+	for _, app := range apps {
+		providers = append(providers, appconnmodels.Provider(app))
+	}
+	revealed, err := Resolve[*appconnservice.Service](c.w, AppConnections).ConnectForProject(ctx, actor, connectionID, projectID, providers...)
+	if err != nil {
+		return nil, err
+	}
+	return &rotationmodels.Connection{ID: revealed.ID, Name: revealed.Name, App: string(revealed.App), OrgID: revealed.OrgID}, nil
+}
+
+// TODO(port): projects — read the project version through the projects service.
+type rotationProjects struct{ db pg.DB }
+
+func (p rotationProjects) UsesSecretsV2(ctx context.Context, projectID string) (bool, error) {
+	var version int
+	err := p.db.Replica().QueryRow(ctx, `SELECT version FROM projects WHERE id = $1`, projectID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, errutil.NotFound("Project with ID '%s' not found", projectID)
+	}
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to find project").WithErrf("rotationProjects.UsesSecretsV2(%s): %w", projectID, err)
+	}
+	return version == 3, nil
+}
+
+type rotationLimits struct{ w *Wiring }
+
+func (l rotationLimits) AssertRotationsWithin(ctx context.Context, orgID uuid.UUID, used int, describe func(limitMax int) string) error {
+	license := Resolve[*licenseservice.Service](l.w, licenseServiceName)
+	return limits.ForPlan(true, envResourceLimits{license.GetResourceLimits(ctx, orgID.String())}).AssertWithin(limits.Check{
+		Limit: string(licensemodels.ResourceSecretRotationsPerProject), Used: used, Describe: describe,
+	})
+}
+
+// rotationLockTTL matches the 60 second SecretRotationLock the TS rotation takes.
+const rotationLockTTL = 60 * time.Second
+
+type rotationLocks struct{ w *Wiring }
+
+func (l rotationLocks) IsRotating(ctx context.Context, rotationID uuid.UUID) (bool, error) {
+	value, err := l.w.Infra.KeyStore.GetItem(ctx, keystore.PrefixSecretRotationLock(rotationID.String()))
+	if err != nil {
+		return false, err
+	}
+	return value != "", nil
+}
+
+func (l rotationLocks) LockRotation(ctx context.Context, rotationID uuid.UUID) (func(), error) {
+	lock, err := Resolve[*redlock.Redlock](l.w, ProvidedRedlock).Acquire(ctx, []string{keystore.PrefixSecretRotationLock(rotationID.String())}, rotationLockTTL)
+	if err != nil {
+		if redlock.IsLockHeldByAnotherOwner(err) {
+			return nil, rotationservice.ErrLockHeld
+		}
+		return nil, err
+	}
+	return func() { _ = lock.Release(context.WithoutCancel(ctx)) }, nil
+}
+
+type rotationQueue struct {
+	queue           *queue.Service
+	developmentMode bool
+}
+
+func (q rotationQueue) EnqueueRotation(ctx context.Context, job rotationservice.RotationJob, nextRotationAt *time.Time) error {
+	opts := queue.JobOptions{
+		JobID:    "secret-rotation-v2-rotate-" + job.RotationID.String(),
+		Attempts: 5,
+		Backoff:  &queue.Backoff{Type: queue.BackoffExponential, Delay: time.Second},
+	}
+	if q.developmentMode {
+		opts.Attempts = 1
+	}
+	if nextRotationAt != nil {
+		opts.Delay = time.Until(*nextRotationAt)
+	}
+	return q.queue.Enqueue(ctx, queue.QueueSecretRotationV2RotateSecrets, queue.JobSecretRotationV2RotateSecrets, job, opts)
+}
+
+func (q rotationQueue) EnqueueFailureNotification(ctx context.Context, rotation rotationservice.FailedRotation) error {
+	return q.queue.Enqueue(ctx, queue.QueueSecretRotationV2, queue.JobSecretRotationV2SendNotification,
+		map[string]any{"secretRotation": rotation}, queue.JobOptions{
+			JobID:    "secret-rotation-v2-notifications-" + rotation.ID.String(),
+			Attempts: 5,
+			Backoff:  &queue.Backoff{Type: queue.BackoffExponential, Delay: time.Second},
+		})
 }

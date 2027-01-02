@@ -12,6 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
@@ -282,4 +283,12 @@ func (s *postgres) MappedSecretIDs(ctx context.Context, rotationID uuid.UUID) ([
 func isNameTaken(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "secret_rotations_v2_folderid_name_unique"
+}
+
+func (s *postgres) LockFolder(ctx context.Context, folderID uuid.UUID) error {
+	if _, err := s.conn.Writer().Exec(ctx, `SELECT pg_advisory_xact_lock(@lock)`,
+		pgx.NamedArgs{"lock": keystore.PgLockSecretRotationV2Creation(folderID.String())}); err != nil {
+		return errutil.DatabaseErr("Failed to lock secret folder").WithErrf("secretrotation.LockFolder(folder=%s): %w", folderID, err)
+	}
+	return nil
 }

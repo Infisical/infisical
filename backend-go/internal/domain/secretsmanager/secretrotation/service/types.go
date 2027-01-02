@@ -70,5 +70,13 @@ type SecretsMove struct {
 type RotationJob struct {
 	RotationID       uuid.UUID `json:"rotationId"`
 	QueuedAt         time.Time `json:"queuedAt"`
-	IsManualRotation bool      `json:"isManualRotation"`
+	IsManualRotation bool      `json:"isManualRotation,omitempty"`
+}
+
+// FailedRotation names the rotation a failure notification is about.
+type FailedRotation struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Type      string    `json:"type"`
+	ProjectID string    `json:"projectId"`
 }
