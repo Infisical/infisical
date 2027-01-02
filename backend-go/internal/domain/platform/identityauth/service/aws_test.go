@@ -23,17 +23,22 @@ import (
 
 // world is the fakes one service test runs against.
 type world struct {
-	svc       *service.Service
-	aws       *identityauthtest.FakeStore[models.AWSAuth]
-	gcp       *identityauthtest.FakeStore[models.GCPAuth]
-	azure     *identityauthtest.FakeStore[models.AzureAuth]
-	aliCloud  *identityauthtest.FakeStore[models.AliCloudAuth]
-	oci       *identityauthtest.FakeStore[models.OCIAuth]
-	jwt       *identityauthtest.FakeStore[models.JWTAuth]
-	jwtClaims map[string]any
-	jwtErr    error
-	actor     *auth.Identity
-	identity  *mi.Identity
+	svc               *service.Service
+	aws               *identityauthtest.FakeStore[models.AWSAuth]
+	gcp               *identityauthtest.FakeStore[models.GCPAuth]
+	azure             *identityauthtest.FakeStore[models.AzureAuth]
+	aliCloud          *identityauthtest.FakeStore[models.AliCloudAuth]
+	oci               *identityauthtest.FakeStore[models.OCIAuth]
+	jwt               *identityauthtest.FakeStore[models.JWTAuth]
+	jwtClaims         map[string]any
+	jwtErr            error
+	oidc              *identityauthtest.FakeStore[models.OIDCAuth]
+	oidcVerified      service.OIDCVerifyInput
+	oidcTemplate      *service.OIDCTemplateFields
+	oidcTemplateLoads int
+	verified          *service.VerifiedLogin
+	actor             *auth.Identity
+	identity          *mi.Identity
 
 	// What the fakes answer.
 	inOrg          bool
@@ -86,6 +91,9 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	}
 	if attached, _ := w.jwt.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodJWT)
+	}
+	if attached, _ := w.oidc.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodOIDC)
 	}
 	return found, nil
 }
@@ -149,7 +157,7 @@ func (v azureVerifier) VerifyToken(context.Context, string, string, string) (mod
 }
 
 func (w *world) snapshot() func() {
-	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot()}
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot(), w.aliCloud.Snapshot(), w.oci.Snapshot(), w.jwt.Snapshot(), w.oidc.Snapshot()}
 	return func() {
 		for _, restore := range restores {
 			restore()
@@ -163,9 +171,11 @@ func (w *world) Login(ctx context.Context, in service.LoginInput) (*service.Issu
 	if !w.loginIdentity {
 		return nil, errutil.Unauthorized("Identity not found")
 	}
-	if _, err := in.Verify(ctx, w.identity); err != nil {
+	verified, err := in.Verify(ctx, w.identity)
+	if err != nil {
 		return nil, err
 	}
+	w.verified = verified
 	ttl, _ := in.Policy.RequestedTTLs()
 	return &service.IssuedLogin{AccessToken: "token", TokenID: uuid.New(), TokenTTL: ttl, Identity: w.identity}, nil
 }
@@ -175,6 +185,31 @@ type aliCloudSTS struct{ w *world }
 func (c aliCloudSTS) GetCallerIdentity(_ context.Context, _ string, signed service.AliCloudSignedRequest) (models.AliCloudCaller, error) {
 	c.w.aliCloudSigned = signed
 	return c.w.aliCloudCaller, c.w.aliCloudErr
+}
+
+type oidcVerifier struct{ w *world }
+
+func (v oidcVerifier) Verify(_ context.Context, in service.OIDCVerifyInput) (map[string]any, error) {
+	v.w.oidcVerified = in
+	return v.w.jwtClaims, v.w.jwtErr
+}
+
+// oidcTemplates knows one template, w.oidcTemplate.
+type oidcTemplates struct{ w *world }
+
+func (t oidcTemplates) ResolveForLink(_ context.Context, _ *auth.Identity, _, templateID uuid.UUID) (*service.OIDCTemplateFields, error) {
+	if t.w.oidcTemplate == nil || t.w.oidcTemplate.ID != templateID {
+		return nil, errutil.NotFound("OIDC auth template not found")
+	}
+	t.w.oidcTemplateLoads++
+	return t.w.oidcTemplate, nil
+}
+
+func (t oidcTemplates) FindName(_ context.Context, _, templateID uuid.UUID) (string, error) {
+	if t.w.oidcTemplate == nil || t.w.oidcTemplate.ID != templateID {
+		return "", nil
+	}
+	return t.w.oidcTemplate.Name, nil
 }
 
 type jwtKeys struct{ w *world }
@@ -221,6 +256,7 @@ func newWorld(t *testing.T) *world {
 		aliCloud: identityauthtest.NewFakeAliCloudStore(),
 		oci:      identityauthtest.NewFakeOCIStore(),
 		jwt:      identityauthtest.NewFakeJWTStore(),
+		oidc:     identityauthtest.NewFakeOIDCStore(),
 		actor:    &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -228,11 +264,11 @@ func newWorld(t *testing.T) *world {
 		inOrg: true, ipAllowlisting: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, Tokens: w}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, AliCloud: w.aliCloud, OCI: w.oci, JWT: w.jwt, OIDC: w.oidc, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
-		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w}, JWTKeys: jwtKeys{w}, OrgCipher: orgCipher{},
+		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w}, AliCloudSTS: aliCloudSTS{w}, OCIIdentity: ociIdentity{w}, JWTKeys: jwtKeys{w}, OIDC: oidcVerifier{w}, OIDCTemplates: oidcTemplates{w}, OrgCipher: orgCipher{},
 	})
 	return w
 }

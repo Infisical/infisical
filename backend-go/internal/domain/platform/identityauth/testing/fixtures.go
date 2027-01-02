@@ -119,3 +119,22 @@ var JWTFixture = Fixture[models.JWTAuth]{
 	Settings: func(a *models.JWTAuth) any { return a.Record().JWTSettings },
 	Base:     func(a *models.JWTAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+// OIDCFixture starts without a subject or claim mapping, so the nullable columns are covered.
+var OIDCFixture = Fixture[models.OIDCAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.OIDCAuth {
+		return models.NewOIDCAuth(identityID, NewPolicy(t), models.OIDCSettings{
+			DiscoveryURL: "https://token.actions.githubusercontent.com", EncryptedCACertificate: []byte("ca"),
+			BoundIssuer: "https://token.actions.githubusercontent.com", BoundAudiences: "infisical",
+			BoundClaims: map[string]string{"repository": "org/*"},
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.OIDCAuth) {
+		a.Update(models.OIDCChanges{
+			BoundSubject: ptr("repo:org/app:*"), ClaimMetadataMapping: map[string]string{"repo": "repository"},
+			EncryptedCACertificate: []byte("rotated"),
+		}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.OIDCAuth) any { return a.Record().OIDCSettings },
+	Base:     func(a *models.OIDCAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}

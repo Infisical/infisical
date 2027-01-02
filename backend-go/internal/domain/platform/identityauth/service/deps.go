@@ -107,6 +107,7 @@ type Stores struct {
 	AliCloud store.AliCloudStore
 	OCI      store.OCIStore
 	JWT      store.JWTStore
+	OIDC     store.OIDCStore
 	Tokens   TokenRevoker
 }
 
@@ -162,13 +163,15 @@ type Deps struct {
 	TokenCaches    TokenCaches
 	Login          LoginPipeline
 
-	AWSSTS      AWSSTSClient
-	GCP         GCPTokenVerifier
-	Azure       AzureTokenVerifier
-	AliCloudSTS AliCloudSTSClient
-	OCIIdentity OCIIdentityClient
-	JWTKeys     JWTSignatureVerifier
-	OrgCipher   OrgCipher
+	AWSSTS        AWSSTSClient
+	GCP           GCPTokenVerifier
+	Azure         AzureTokenVerifier
+	AliCloudSTS   AliCloudSTSClient
+	OCIIdentity   OCIIdentityClient
+	JWTKeys       JWTSignatureVerifier
+	OIDC          OIDCTokenVerifier
+	OIDCTemplates OIDCTemplates
+	OrgCipher     OrgCipher
 }
 
 type Service struct {

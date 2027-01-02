@@ -53,10 +53,14 @@ func init() {
 					AliCloud: identityauthstore.NewAliCloud(conn),
 					OCI:      identityauthstore.NewOCI(conn),
 					JWT:      identityauthstore.NewJWT(conn),
+					OIDC:     identityauthstore.NewOIDC(conn),
 					Tokens:   identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
 			providerHTTP := URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthProviderTimeout)
+			jwtKeys := &identityauthclients.JWTKeys{
+				HTTP: providerHTTP, Dial: URLEgressPolicy(w.Infra.Config, false).DialContext, Logger: w.Logger,
+			}
 			svc := identityauthservice.New(ctx, w.Logger, &identityauthservice.Deps{
 				Tx:             pgtx.NewRunner(db, buildStores),
 				Stores:         buildStores(pgtx.PoolConn(db)),
@@ -72,10 +76,10 @@ func init() {
 				Azure:          &identityauthclients.Azure{HTTP: providerHTTP},
 				AliCloudSTS:    &identityauthclients.AliCloudSTS{HTTP: providerHTTP, Logger: w.Logger},
 				OCIIdentity:    &identityauthclients.OCIIdentity{HTTP: providerHTTP, Logger: w.Logger},
-				JWTKeys: &identityauthclients.JWTKeys{
-					HTTP: providerHTTP, Dial: URLEgressPolicy(w.Infra.Config, false).DialContext, Logger: w.Logger,
-				},
-				OrgCipher: identityAuthOrgCipher{w},
+				JWTKeys:        jwtKeys,
+				OIDC:           &identityauthclients.OIDCProvider{Keys: jwtKeys},
+				OIDCTemplates:  identityAuthTemplates{},
+				OrgCipher:      identityAuthOrgCipher{w},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{
@@ -97,6 +101,18 @@ func init() {
 // checks, organization scope, token issuance).
 // TODO(port): machine-identities-core - until it provides the pipeline, logins answer 501.
 type identityAuthLogin struct{ w *Wiring }
+
+// identityAuthTemplates refuses auth template links until the enterprise auth templates are ported.
+// TODO(port): machine-identities EE auth templates (backend/src/domains/platform/machine-identities/ee).
+type identityAuthTemplates struct{}
+
+func (identityAuthTemplates) ResolveForLink(context.Context, *auth.Identity, uuid.UUID, uuid.UUID) (*identityauthservice.OIDCTemplateFields, error) {
+	return nil, errutil.NotImplemented("Machine identity auth templates are not available on this server yet")
+}
+
+func (identityAuthTemplates) FindName(context.Context, uuid.UUID, uuid.UUID) (string, error) {
+	return "", nil
+}
 
 // identityAuthOrgCipher opens an organization's data key through KMS Core.
 type identityAuthOrgCipher struct{ w *Wiring }

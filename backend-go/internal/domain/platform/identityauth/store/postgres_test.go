@@ -47,4 +47,7 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("jwt", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewJWT(conn), identityauthtest.JWTFixture, identity)
 	})
+	t.Run("oidc", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewOIDC(conn), identityauthtest.OIDCFixture, identity)
+	})
 }

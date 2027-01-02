@@ -50,9 +50,9 @@ type JWTChanges struct {
 	BoundSubject        *string
 }
 
-// JWTClaimsRefusal says why a verified token may not log in. A Forbidden refusal is a 403 that
+// ClaimsRefusal says why a verified token may not log in. A Forbidden refusal is a 403 that
 // is not audited; the others are 401s whose reason code reaches the failed-login audit log.
-type JWTClaimsRefusal struct {
+type ClaimsRefusal struct {
 	Forbidden bool
 	Refusal
 }
@@ -126,12 +126,12 @@ func isJSFalsy(value any) bool {
 
 // ClaimsRefusal checks the issuer, subject, audiences and bound claims, in that order. It is nil
 // when the token may log in.
-func (a *JWTAuth) ClaimsRefusal(claims map[string]any) *JWTClaimsRefusal {
-	unauthorized := func(reasonCode, message string) *JWTClaimsRefusal {
-		return &JWTClaimsRefusal{Refusal: Refusal{ReasonCode: reasonCode, Message: message}}
+func (a *JWTAuth) ClaimsRefusal(claims map[string]any) *ClaimsRefusal {
+	unauthorized := func(reasonCode, message string) *ClaimsRefusal {
+		return &ClaimsRefusal{Refusal: Refusal{ReasonCode: reasonCode, Message: message}}
 	}
-	forbidden := func(message string) *JWTClaimsRefusal {
-		return &JWTClaimsRefusal{Forbidden: true, Refusal: Refusal{Message: message}}
+	forbidden := func(message string) *ClaimsRefusal {
+		return &ClaimsRefusal{Forbidden: true, Refusal: Refusal{Message: message}}
 	}
 
 	if a.rec.BoundIssuer != "" {
