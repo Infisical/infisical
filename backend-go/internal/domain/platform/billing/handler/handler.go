@@ -54,6 +54,9 @@ type (
 	// planFeatures is the bare plan, the whole body of /plans.
 	planFeatures map[string]any
 
+	overviewRes struct {
+		Overview *service.Overview `json:"overview"`
+	}
 	catalogRes struct {
 		Products []models.CatalogProductView `json:"products"`
 	}
@@ -252,6 +255,25 @@ func (h *Handler) registerPlanRoutes(r *route.Router) {
 			}
 			features := planFeatures(plan.Features())
 			return &features, nil
+		},
+	})
+
+	route.Register(r, route.Route[orgReq, overviewRes]{
+		Method:      http.MethodGet,
+		Path:        "/{organizationId}/billing/v2/overview",
+		OperationID: "getBillingOverview",
+		RateLimit:   route.ReadLimit,
+		Auth:        route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *orgReq) (*overviewRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			overview, err := h.svc.Overview(ctx, actor, req.OrganizationID)
+			if err != nil {
+				return nil, err
+			}
+			return &overviewRes{Overview: overview}, nil
 		},
 	})
 

@@ -66,6 +66,10 @@ func (l billingLicenseServer) Subscription(ctx context.Context, orgID string) (j
 	return l.client().Subscription(ctx, orgID)
 }
 
+func (l billingLicenseServer) GetEntitlements(ctx context.Context, org licenseserver.EntitlementOrg) *licenseserver.Entitlements {
+	return l.client().GetEntitlements(ctx, org)
+}
+
 func (l billingLicenseServer) IsEnabled() bool { return l.client().IsEnabled() }
 func (l billingLicenseServer) Region() string  { return l.client().Region() }
 
@@ -93,16 +97,16 @@ func (u billingUsage) CountUsage(ctx context.Context, orgID string, meter licens
 // TODO(port): organizations. Replace with the organizations domain's service once it is ported.
 type billingOrgs struct{ db pg.DB }
 
-func (o billingOrgs) OrgName(ctx context.Context, orgID string) (string, bool, error) {
-	var name string
-	err := o.db.Replica().QueryRow(ctx, `SELECT name FROM organizations WHERE id = @orgId`, pgx.NamedArgs{"orgId": orgID}).Scan(&name)
+func (o billingOrgs) FindOrg(ctx context.Context, orgID string) (*billingservice.Org, error) {
+	var org billingservice.Org
+	err := o.db.Replica().QueryRow(ctx, `SELECT name, slug FROM organizations WHERE id = @orgId`, pgx.NamedArgs{"orgId": orgID}).Scan(&org.Name, &org.Slug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return "", false, errutil.DatabaseErr("Failed to load organization").WithErrf("billingOrgs.OrgName(orgId=%s): %w", orgID, err)
+		return nil, errutil.DatabaseErr("Failed to load organization").WithErrf("billingOrgs.FindOrg(orgId=%s): %w", orgID, err)
 	}
-	return name, true, nil
+	return &org, nil
 }
 
 // billingPermissions is the org permission check billing needs, in the order the organizations

@@ -25,6 +25,8 @@ type EntitlementOrg struct {
 type EntitlementFeature struct {
 	Value  any
 	Source string
+	// FromProduct is the product that grants the feature, when one does.
+	FromProduct string
 }
 
 type EntitlementProduct struct {
@@ -64,6 +66,8 @@ func ParseEntitlements(raw []byte) (*Entitlements, error) {
 		var feature struct {
 			Value  *json.RawMessage `json:"value"`
 			Source string           `json:"source"`
+			// A non-string from_product is read as absent rather than failing the feature.
+			FromProduct json.RawMessage `json:"from_product"`
 		}
 		if err := json.Unmarshal(rawFeature, &feature); err != nil {
 			return nil, fmt.Errorf("licenseserver.ParseEntitlements: feature %q: %w", key, err)
@@ -80,6 +84,12 @@ func ParseEntitlements(raw []byte) (*Entitlements, error) {
 			return nil, fmt.Errorf("licenseserver.ParseEntitlements: feature %q has a value that is not a boolean, number or string", key)
 		}
 		entitlements.Features[key] = EntitlementFeature{Value: value, Source: feature.Source}
+		var fromProduct string
+		if json.Unmarshal(feature.FromProduct, &fromProduct) == nil && fromProduct != "" {
+			granted := entitlements.Features[key]
+			granted.FromProduct = fromProduct
+			entitlements.Features[key] = granted
+		}
 	}
 
 	for i, rawProduct := range body.Products {

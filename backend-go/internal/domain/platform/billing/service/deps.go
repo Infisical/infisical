@@ -39,6 +39,8 @@ type LicenseServer interface {
 	Billing(ctx context.Context, req licenseserver.BillingRequest) (json.RawMessage, int, error)
 	Catalog(ctx context.Context, orgID string) (json.RawMessage, error)
 	Subscription(ctx context.Context, orgID string) (json.RawMessage, error)
+	// GetEntitlements returns nil when the License Server gave no usable answer.
+	GetEntitlements(ctx context.Context, org licenseserver.EntitlementOrg) *licenseserver.Entitlements
 	IsEnabled() bool
 	Region() string
 }
@@ -55,9 +57,15 @@ type UsageCounter interface {
 	CountUsage(ctx context.Context, orgID string, meter licensemodels.Meter) (value int, counted bool, err error)
 }
 
-// Orgs reads organization names. found is false for an unknown org.
+// Org is what billing tells the License Server about an organization.
+type Org struct {
+	Name string
+	Slug string
+}
+
+// Orgs reads organizations; FindOrg returns nil for an unknown org.
 type Orgs interface {
-	OrgName(ctx context.Context, orgID string) (name string, found bool, err error)
+	FindOrg(ctx context.Context, orgID string) (*Org, error)
 }
 
 // Config is the part of the instance configuration billing depends on.

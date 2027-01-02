@@ -25,9 +25,13 @@ func (s *Service) StartTrial(ctx context.Context, actor *auth.Identity, orgID st
 		return "", "", err
 	}
 	// The License Server creates the Stripe customer from the org's name.
-	orgName, _, err := s.deps.Orgs.OrgName(ctx, orgID)
+	org, err := s.deps.Orgs.FindOrg(ctx, orgID)
 	if err != nil {
 		return "", "", err
+	}
+	var orgName string
+	if org != nil {
+		orgName = org.Name
 	}
 	// Seeded with present usage, as checkout is. A trial converts to a monthly usage-based line,
 	// so it is counted at the monthly cadence, and left out when the product or plan cannot be

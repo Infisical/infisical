@@ -23,12 +23,13 @@ type Call struct {
 
 // FakeLicenseServer answers billing requests from scripted responses, keyed by "METHOD suffix".
 type FakeLicenseServer struct {
-	mu        sync.Mutex
-	answers   map[string]answer
-	catalog   json.RawMessage
-	calls     []Call
-	Disabled  bool
-	RegionTag string
+	mu           sync.Mutex
+	answers      map[string]answer
+	catalog      json.RawMessage
+	calls        []Call
+	Disabled     bool
+	Entitlements *licenseserver.Entitlements
+	RegionTag    string
 }
 
 type answer struct {
@@ -109,7 +110,12 @@ func (f *FakeLicenseServer) Subscription(ctx context.Context, _ string) (json.Ra
 }
 
 func (f *FakeLicenseServer) IsEnabled() bool { return !f.Disabled }
-func (f *FakeLicenseServer) Region() string  { return f.RegionTag }
+
+// GetEntitlements returns Entitlements, nil standing for an answer the License Server failed to give.
+func (f *FakeLicenseServer) GetEntitlements(context.Context, licenseserver.EntitlementOrg) *licenseserver.Entitlements {
+	return f.Entitlements
+}
+func (f *FakeLicenseServer) Region() string { return f.RegionTag }
 
 // FakePermissions grants billing actions per org. An org with no entry has no such member.
 type FakePermissions struct {
@@ -196,7 +202,10 @@ func (u FakeUsage) CountUsage(_ context.Context, _ string, meter licensemodels.M
 // FakeOrgs names orgs by ID.
 type FakeOrgs map[string]string
 
-func (o FakeOrgs) OrgName(_ context.Context, orgID string) (string, bool, error) {
+func (o FakeOrgs) FindOrg(_ context.Context, orgID string) (*billingservice.Org, error) {
 	name, found := o[orgID]
-	return name, found, nil
+	if !found {
+		return nil, nil
+	}
+	return &billingservice.Org{Name: name, Slug: name}, nil
 }
