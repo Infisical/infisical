@@ -12,8 +12,11 @@ import (
 
 // Stores are the machine identity stores bound to one connection or transaction.
 type Stores struct {
-	AccessTokens store.AccessTokenStore
-	Revocations  store.RevocationStore
+	AccessTokens   store.AccessTokenStore
+	Revocations    store.RevocationStore
+	TokenAuths     store.TokenAuthStore
+	UniversalAuths store.UniversalAuthStore
+	ClientSecrets  store.ClientSecretStore
 }
 
 // Tx runs machine identity writes in one transaction.
@@ -28,6 +31,11 @@ type OrgMembership struct {
 type Memberships interface {
 	// FindEffectiveOrgMembership returns nil when the identity has no membership in the org.
 	FindEffectiveOrgMembership(ctx context.Context, identityID, orgID string) (*OrgMembership, error)
+}
+
+// OrgRoleHolders tells whether an identity's own membership in an org holds a role.
+type OrgRoleHolders interface {
+	HoldsOrgRole(ctx context.Context, identityID, orgID string) (bool, error)
 }
 
 // Org is an organization as tokens are scoped to it. RootOrgID and ParentOrgID
