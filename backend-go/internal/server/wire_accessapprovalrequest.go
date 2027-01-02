@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	approvalmodels "github.com/infisical/api/internal/domain/platform/approvals/models"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
+	approvalstore "github.com/infisical/api/internal/domain/platform/approvals/store"
 	projectstore "github.com/infisical/api/internal/domain/platform/projects/store"
 	accessmodels "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalpolicy/models"
 	accessstore "github.com/infisical/api/internal/domain/secretsmanager/accessapprovalpolicy/store"
@@ -34,8 +37,10 @@ func init() {
 				Policies:     accessRequestPolicies{accessstore.NewPostgres(conn)},
 				Environments: accessRequestEnvironments{conn},
 				Delegated:    accessRequestDelegated{w},
+				Groups:       accessRequestGroups{approvalUserGroups{conn: conn}},
+				Grants:       accessRequestGrants{pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c })},
 			})
-			requests = requesthandler.New(svc)
+			requests = requesthandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -70,7 +75,21 @@ func (c accessRequestChecker) CanReadApprovalRequests() bool {
 	return gocasl.Can(c.ability, project.ApprovalRequestActionRead, project.ApprovalRequestsSubject{})
 }
 
+func (c accessRequestChecker) CanManageMemberPrivileges(userEmail string) bool {
+	member := project.MemberSubject{UserEmail: userEmail}
+	return gocasl.Can(c.ability, project.MemberActionAssignAdditionalPrivileges, member) ||
+		gocasl.Can(c.ability, project.MemberActionGrantPrivileges, member)
+}
+
 type accessRequestPolicies struct{ store accessstore.Store }
+
+func (p accessRequestPolicies) FindByID(ctx context.Context, policyID string) (*accessmodels.Policy, error) {
+	found, err := p.store.Find(ctx, accessstore.Filter{PolicyID: &policyID})
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return found[0], nil
+}
 
 func (p accessRequestPolicies) FindForProject(ctx context.Context, projectID string) ([]*accessmodels.Policy, error) {
 	return p.store.Find(ctx, accessstore.Filter{ProjectID: &projectID})
@@ -113,4 +132,35 @@ func (d accessRequestDelegated) ListRequests(ctx context.Context, requestIDs []s
 		out = append(out, status)
 	}
 	return out, nil
+}
+
+// accessRequestGrants ports approvalGrantService.revokeActive plus additionalPrivilegeDAL.delete({ grantId }) in one transaction.
+type accessRequestGrants struct{ tx pgtx.Runner[pgtx.Conn] }
+
+func (g accessRequestGrants) RevokeActive(ctx context.Context, grantID, revokedByUserID string) (revoked bool, err error) {
+	err = g.tx.Run(ctx, func(ctx context.Context, c pgtx.Conn, _ *pgtx.Tx) error {
+		grants := approvalstore.NewGrantStore(c)
+		grant, err := grants.FindByIDForUpdate(ctx, grantID)
+		if err != nil || grant == nil || grant.Status() != approvalmodels.GrantStatusActive {
+			return err
+		}
+		if err := grant.Revoke(&revokedByUserID, nil, time.Now()); err != nil {
+			return err
+		}
+		if _, err := grants.Save(ctx, grant); err != nil {
+			return err
+		}
+		if _, err := c.Writer().Exec(ctx, `DELETE FROM additional_privileges WHERE "grantId" = @grantId`, pgx.NamedArgs{"grantId": grantID}); err != nil {
+			return errutil.DatabaseErr("Failed to delete additional privileges").WithErr(err)
+		}
+		revoked = true
+		return nil
+	})
+	return revoked, err
+}
+
+type accessRequestGroups struct{ groups approvalUserGroups }
+
+func (g accessRequestGroups) ActorGroupIDs(ctx context.Context, actor *auth.Identity) ([]string, error) {
+	return g.groups.UserGroupIDs(ctx, actor, nil)
 }

@@ -231,3 +231,25 @@ func (f *FakeStore) OrgMemberships(_ context.Context, orgID string, ids []string
 	}
 	return out, nil
 }
+
+// RevokeGrant marks an active grant revoked and drops its privilege, reporting whether it was active.
+func (f *FakeStore) RevokeGrant(grantID, revokedByUserID string, at time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.grants {
+		g := &f.grants[i]
+		if g.ID != grantID || !g.IsActive() {
+			continue
+		}
+		g.Status, g.RevokedByUserID, g.RevokedAt = "revoked", &revokedByUserID, &at
+		privileges := f.privileges[:0]
+		for _, p := range f.privileges {
+			if p.GrantID != grantID {
+				privileges = append(privileges, p)
+			}
+		}
+		f.privileges = privileges
+		return true
+	}
+	return false
+}

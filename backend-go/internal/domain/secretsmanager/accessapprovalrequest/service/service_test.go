@@ -27,17 +27,47 @@ func (p projects) FindBySlug(_ context.Context, _ uuid.UUID, slug string) (*serv
 	return p.project, nil
 }
 
-type checker struct{ readAll bool }
+type checker struct {
+	readAll         bool
+	manageMemberFor string
+}
 
 func (c checker) CanReadApprovalRequests() bool { return c.readAll }
 
-type permissions struct{ checker checker }
+func (c checker) CanManageMemberPrivileges(userEmail string) bool {
+	return c.manageMemberFor != "" && c.manageMemberFor == userEmail
+}
+
+type permissions struct{ checker *checker }
 
 func (p permissions) Resolve(context.Context, *auth.Identity, string) (service.Checker, error) {
 	return p.checker, nil
 }
 
 type policies struct{ list []*policymodels.Policy }
+
+func (p policies) FindByID(_ context.Context, id string) (*policymodels.Policy, error) {
+	for _, policy := range p.list {
+		if policy.ID().String() == id {
+			return policy, nil
+		}
+	}
+	return nil, nil
+}
+
+type groups struct{ ids []string }
+
+func (g groups) ActorGroupIDs(context.Context, *auth.Identity) ([]string, error) { return g.ids, nil }
+
+// grants revokes a grant in the fake store the way the composition-root adapter does in Postgres.
+type grants struct {
+	store *accessapprovalrequesttest.FakeStore
+	now   time.Time
+}
+
+func (g grants) RevokeActive(_ context.Context, grantID, revokedBy string) (bool, error) {
+	return g.store.RevokeGrant(grantID, revokedBy, g.now), nil
+}
 
 func (p policies) FindForProject(context.Context, string) ([]*policymodels.Policy, error) {
 	return p.list, nil
@@ -87,14 +117,14 @@ func newFixture(t *testing.T, readAll bool) *fixture {
 		Bypassers: []policymodels.Approver{{Type: policymodels.ApproverGroup, ID: f.groupID}}})
 	f.store.AddUser(models.User{ID: f.actor.ActorID.String(), Username: "actor"})
 	f.store.AddUser(models.User{ID: f.approver, Username: "approver"})
-	f.store.AddUser(models.User{ID: f.member, Username: "member"})
+	f.store.AddUser(models.User{ID: f.member, Username: "member", Email: ptr("member@x.io")})
 	f.store.AddGroupMember(models.GroupMember{GroupID: f.groupID, UserID: f.member})
 	f.store.AddOrgMembership(f.project.OrgID, models.OrgMembership{UserID: f.approver, IsActive: true})
 	f.checker = &checker{readAll: readAll}
 	f.svc = service.New(context.Background(), slog.Default(), &service.Deps{Store: f.store, Projects: projects{f.project},
-		Permissions: permissions{*f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
+		Permissions: permissions{f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
 		Environments: environments{[]service.Environment{{ID: "env-prod", Slug: "prod", Name: "Prod"}}},
-		Delegated:    delegated{}, Now: func() time.Time { return f.now }})
+		Delegated:    delegated{}, Groups: groups{}, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
 	return f
 }
 
@@ -202,4 +232,73 @@ func TestCount_SplitsPendingAndFinalized(t *testing.T) {
 	if count.PendingCount != 1 || count.FinalizedCount != 4 {
 		t.Fatalf("got %+v", count)
 	}
+}
+
+func (f *fixture) approved(t *testing.T) models.Request {
+	t.Helper()
+	policyID := f.policy.ID().String()
+	r := f.seed(f.member, &policyID, "approved", "dev", 0)
+	f.store.AddGrant(models.Grant{ID: "grant", RequestID: &r.ID, Status: "active", CreatedAt: ptr(f.now)})
+	f.store.AddPrivilege(models.Privilege{ID: "priv", GrantID: "grant"})
+	f.store.AddApproval(models.Approval{RequestID: r.ID, ApproverUserID: f.approver, Decision: "approved"})
+	return r
+}
+
+func TestRevoke_ByPrivilegeManager(t *testing.T) {
+	f := newFixture(t, true)
+	f.checker.manageMemberFor = "member@x.io"
+	r := f.approved(t)
+	out, err := f.svc.Revoke(context.Background(), f.actor, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.ProjectID != f.project.ID || out.Request.Status != models.StatusRevoked || out.Request.PrivilegeID != nil ||
+		out.Request.RevokedByUserID == nil || *out.Request.RevokedByUserID != f.actor.ActorID.String() ||
+		out.Request.ApprovedByUserID == nil || *out.Request.ApprovedByUserID != f.approver {
+		t.Fatalf("got %+v", out.Request)
+	}
+}
+
+func TestRevoke_ByPolicyApprover(t *testing.T) {
+	f := newFixture(t, true)
+	f.actor.ActorID = uuid.MustParse(f.approver)
+	r := f.approved(t)
+	if _, err := f.svc.Revoke(context.Background(), f.actor, r.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertErr(t *testing.T, err error, status int, message string) {
+	t.Helper()
+	var e *errutil.Error
+	if !errors.As(err, &e) || e.Status != status || e.Message != message {
+		t.Fatalf("want %d %q, got %v", status, message, err)
+	}
+}
+
+func TestRevoke_Rejections(t *testing.T) {
+	f := newFixture(t, true)
+	r := f.approved(t)
+	_, err := f.svc.Revoke(context.Background(), f.actor, r.ID)
+	assertErr(t, err, 403, "You do not have permission to revoke additional privileges for this user")
+	after, _ := f.store.FindByID(context.Background(), r.ID)
+	if after.Grant == nil || after.Grant.Status != "active" {
+		t.Fatalf("grant changed on rejection: %+v", after.Grant)
+	}
+
+	_, err = f.svc.Revoke(context.Background(), f.actor, uuid.NewString())
+	if err == nil {
+		t.Fatal("want not found")
+	}
+
+	f.actor.ActorID = uuid.MustParse(f.approver)
+	policyID := f.policy.ID().String()
+	pending := f.seed(f.member, &policyID, "pending", "dev", time.Minute)
+	_, err = f.svc.Revoke(context.Background(), f.actor, pending.ID)
+	assertErr(t, err, 400, "Only approved requests can be revoked")
+	if _, err = f.svc.Revoke(context.Background(), f.actor, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.Revoke(context.Background(), f.actor, r.ID)
+	assertErr(t, err, 400, "Only approved requests can be revoked")
 }

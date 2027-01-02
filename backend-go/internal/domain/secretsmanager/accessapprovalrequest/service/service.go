@@ -30,6 +30,8 @@ type Projects interface {
 // Checker answers the permission questions the access request routes ask of the actor's secrets permission.
 type Checker interface {
 	CanReadApprovalRequests() bool
+	// CanManageMemberPrivileges reports Member AssignAdditionalPrivileges or the legacy GrantPrivileges on the user.
+	CanManageMemberPrivileges(userEmail string) bool
 }
 
 type Permissions interface {
@@ -40,6 +42,17 @@ type Permissions interface {
 type Policies interface {
 	// FindForProject returns the project's secret access policies.
 	FindForProject(ctx context.Context, projectID string) ([]*policymodels.Policy, error)
+	FindByID(ctx context.Context, policyID string) (*policymodels.Policy, error)
+}
+
+type Groups interface {
+	// ActorGroupIDs returns the groups of the org the actor belongs to.
+	ActorGroupIDs(ctx context.Context, actor *auth.Identity) ([]string, error)
+}
+
+type Grants interface {
+	// RevokeActive revokes the grant and deletes its additional privilege in one transaction; false when it was no longer active.
+	RevokeActive(ctx context.Context, grantID, revokedByUserID string) (bool, error)
 }
 
 type Environment struct {
@@ -71,6 +84,8 @@ type Deps struct {
 	Policies     Policies
 	Environments Environments
 	Delegated    Delegated
+	Groups       Groups
+	Grants       Grants
 	Now          func() time.Time
 }
 

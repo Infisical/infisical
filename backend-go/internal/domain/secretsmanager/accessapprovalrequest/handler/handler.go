@@ -9,6 +9,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/service"
+	audit "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -16,10 +17,16 @@ import (
 )
 
 type Handler struct {
-	svc *service.Service
+	svc   *service.Service
+	audit Audit
 }
 
-func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
+// Audit records the audit log event of a request change, failing the request when it cannot.
+type Audit interface {
+	RecordOrFail(context.Context, *auth.Identity, *audit.RecordInput) error
+}
+
+func New(svc *service.Service, audits Audit) *Handler { return &Handler{svc: svc, audit: audits} }
 
 type Approval struct {
 	ID                 string          `json:"id"`
@@ -193,6 +200,10 @@ type updateReq struct {
 	}
 }
 
+type requestRes struct {
+	Request Approval `json:"request"`
+}
+
 type approvalRes struct {
 	Approval Approval `json:"approval"`
 }
@@ -281,4 +292,27 @@ func validateUpdate(_ context.Context, req *updateReq) error {
 
 func (h *Handler) update(context.Context, *updateReq) (*approvalRes, error) {
 	return nil, errutil.BadRequest("Access requests on the global approval system cannot be edited")
+}
+
+func (h *Handler) revoke(ctx context.Context, req *requestIDReq) (*requestRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	revoked, err := h.svc.Revoke(ctx, actor, req.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	policyID := ""
+	if revoked.Request.PolicyID != nil {
+		policyID = *revoked.Request.PolicyID
+	}
+	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: revoked.ProjectID, Event: audit.Event{
+		Type: audit.EventTypeAccessApprovalRequestRevoke,
+		Metadata: audit.AccessApprovalRequestRevokeEventMetadata{RequestID: revoked.Request.ID,
+			RequestedByUserID: revoked.Request.RequestedByUserID, PolicyID: policyID},
+	}}); err != nil {
+		return nil, err
+	}
+	return &requestRes{Request: toApproval(revoked.Request)}, nil
 }
