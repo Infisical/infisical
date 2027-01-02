@@ -69,8 +69,11 @@ type Route[Req, Res any] struct {
 	Summary     string
 	Description string
 	Tags        []string
-	Hidden      bool // excluded from the OpenAPI document (schema.hide in Fastify)
-	Deprecated  bool
+	// Hidden keeps the route out of the published OpenAPI document. A Fastify
+	// route is hidden unless its schema says `hide: false`, so set this on every
+	// route whose TS schema does not.
+	Hidden     bool
+	Deprecated bool
 
 	Auth      AuthSpec
 	RateLimit RateLimit
