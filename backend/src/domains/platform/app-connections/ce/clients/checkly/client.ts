@@ -1,4 +1,3 @@
-/* eslint-disable no-await-in-loop */
 import { AxiosError, AxiosRequestConfig, AxiosResponse, HttpStatusCode, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -15,6 +14,11 @@ import {
   TChecklyVariable
 } from "../../models/providers/checkly/checkly-connection-types";
 
+export const CHECKLY_VARIABLES_PAGE_SIZE = 50;
+export const CHECKLY_VARIABLES_MAX_PAGES = 100;
+const CHECKLY_REQUEST_TIMEOUT_MS = 60_000;
+const CHECKLY_RATE_LIMIT_WAIT_MS = 60_000;
+
 export const checklyConnectionOption = () => ({
   name: "Checkly" as const,
   app: AppConnectionProvider.Checkly as const,
@@ -22,7 +26,6 @@ export const checklyConnectionOption = () => ({
 });
 
 export class ChecklyClient {
-  // One HTTP client for every Checkly connection: the auth headers are set per request.
   private static readonly checklyHttpClient = createRequestClient({
     baseURL: IntegrationUrls.CHECKLY_API_URL,
     headers: {
@@ -50,7 +53,7 @@ export class ChecklyClient {
     return this.connection.credentials;
   }
 
-  async listVariables(accountId: string, limit: number = 50, page: number = 1) {
+  async listVariables(accountId: string, limit: number = CHECKLY_VARIABLES_PAGE_SIZE, page: number = 1) {
     const res = await this.send<TChecklyVariable[]>({
       accountId,
       method: "GET",
@@ -62,6 +65,10 @@ export class ChecklyClient {
     });
 
     return res;
+  }
+
+  listAllVariables(accountId: string): Promise<TChecklyVariable[]> {
+    return this.collectVariables(accountId, 1, []);
   }
 
   async createVariable(accountId: string, variable: TChecklyVariable) {
@@ -135,8 +142,6 @@ export class ChecklyClient {
   }
 
   async listAccounts() {
-    // This endpoint is in beta and might be subject to changes
-    // Refer: https://developers.checklyhq.com/reference/getv1accounts
     const res = await this.send<TChecklyAccount[]>({
       method: "GET",
       url: `/v1/accounts`
@@ -228,6 +233,25 @@ export class ChecklyClient {
     return group?.environmentVariables || [];
   }
 
+  private async collectVariables(
+    accountId: string,
+    page: number,
+    collected: TChecklyVariable[]
+  ): Promise<TChecklyVariable[]> {
+    const variables = (await this.listVariables(accountId, CHECKLY_VARIABLES_PAGE_SIZE, page)) ?? [];
+    if (page > CHECKLY_VARIABLES_MAX_PAGES && variables.length > 0) {
+      throw new RuleViolationError({
+        message: `Checkly returned more than ${CHECKLY_VARIABLES_MAX_PAGES * CHECKLY_VARIABLES_PAGE_SIZE} global variables, which exceeds the ${CHECKLY_VARIABLES_MAX_PAGES} page listing cap. Refusing to continue with an incomplete list.`
+      });
+    }
+
+    const all = [...collected, ...variables];
+
+    if (variables.length < CHECKLY_VARIABLES_PAGE_SIZE) return all;
+
+    return this.collectVariables(accountId, page + 1, all);
+  }
+
   private healthcheck() {
     switch (this.connection.method) {
       case ChecklyConnectionMethod.ApiKey:
@@ -240,7 +264,7 @@ export class ChecklyClient {
   private async send<T>(config: AxiosRequestConfig & { accountId?: string }, retryAttempt = 0): Promise<T | undefined> {
     const response = await ChecklyClient.checklyHttpClient.request<T>({
       ...config,
-      timeout: 1000 * 60, // 60 seconds timeout
+      timeout: CHECKLY_REQUEST_TIMEOUT_MS,
       validateStatus: (status) => (status >= 200 && status < 300) || status === HttpStatusCode.TooManyRequests,
       headers: ChecklyClient.checklyAuthHeaders(this.connection, config.accountId)
     });
@@ -278,7 +302,7 @@ export class ChecklyClient {
   } {
     const wait = () => {
       return new Promise<void>((res) => {
-        setTimeout(res, 60 * 1000); // Wait for 60 seconds
+        setTimeout(res, CHECKLY_RATE_LIMIT_WAIT_MS);
       });
     };
 

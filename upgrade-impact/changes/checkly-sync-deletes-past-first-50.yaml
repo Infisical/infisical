@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: high
+title: Checkly syncs delete unmanaged variables past the first 50
+description: A Checkly global variable sync with secret deletion enabled now deletes every variable that matches its key schema, or every variable if it has none, and is not in Infisical. The previous version only checked the first 50 variables in the account.
+action: Before upgrading, turn on Disable Secret Deletion or set a key schema on Checkly syncs whose account holds variables managed outside Infisical, or add those variables to Infisical.
