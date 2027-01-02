@@ -95,3 +95,109 @@ func TestPlanReview_OutputChanges(t *testing.T) {
 		t.Errorf("token = %s", token)
 	}
 }
+
+func resourceChangesJSON(n int, actions string, extra string) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = `{"address":"null_resource.r` + itoa(i) + `","mode":"managed"` + extra +
+			`,"change":{"actions":` + actions + `,"before":null,"after":null}}`
+	}
+	return strings.Join(parts, ",")
+}
+
+func itoa(i int) string { return JSNumberString(float64(i)) }
+
+func TestPlanReview_MasksVariablesTheEngineDidNotMark(t *testing.T) {
+	r := parsedPlan(t, `{"resource_changes":[{"address":"null_resource.conn","change":{"actions":["create"],"before":null,
+		"after":{"triggers":{"conn":"postgres://app:hunter2-canary@db"}}}}],
+		"output_changes":{"conn":{"actions":["create"],"before":null,"after":"hunter2-canary"}}}`).Review([]string{"hunter2-canary"})
+	parsed, err := ParsePlanReview(r.Serialize())
+	if err != nil {
+		t.Fatal(err)
+	}
+	serialized := string(parsed.Serialize())
+	if strings.Contains(serialized, "hunter2-canary") || !strings.Contains(serialized, "postgres://app:(sensitive value)@db") ||
+		!strings.Contains(string(StringifyJSON(parsed.OutputChanges[0])), `"after":"(sensitive value)"`) {
+		t.Errorf("review = %s", serialized)
+	}
+	if parsed.Changes != (PlanChanges{Add: 1}) || !parsed.NeedsApply {
+		t.Errorf("changes = %+v needsApply %v", parsed.Changes, parsed.NeedsApply)
+	}
+}
+
+func TestPlanReview_ValueBudget(t *testing.T) {
+	large := strings.Repeat("v", 1024*1024)
+	parts := make([]string, 6)
+	for i := range parts {
+		parts[i] = `{"address":"null_resource.r` + itoa(i) + `","change":{"actions":["create"],"before":null,"after":{"value":"` + large + `"}}}`
+	}
+	r := parsedPlan(t, `{"resource_changes":[`+strings.Join(parts, ",")+`]}`).Review(nil)
+	if len(r.ResourceChanges) != 6 {
+		t.Fatalf("listed %d", len(r.ResourceChanges))
+	}
+	for i := range 3 {
+		if strings.Contains(string(StringifyJSON(r.ResourceChanges[i])), "values_omitted") {
+			t.Errorf("change %d lost its values", i)
+		}
+	}
+	last := string(StringifyJSON(r.ResourceChanges[5]))
+	if !strings.Contains(last, `"values_omitted":true`) || !strings.Contains(last, `"after":null`) {
+		t.Errorf("last = %.200s", last)
+	}
+	if n := len(r.Serialize()); n >= PlanReviewValueBudgetChars+64*1024 {
+		t.Errorf("review is %d bytes", n)
+	}
+}
+
+func TestPlanReview_ListsAtMostTheLimitAndCountsAll(t *testing.T) {
+	r := parsedPlan(t, `{"resource_changes":[`+resourceChangesJSON(PlanReviewMaxResourceChanges+10, `["create"]`, "")+`]}`).Review(nil)
+	if len(r.ResourceChanges) != PlanReviewMaxResourceChanges || r.Changes.Add != PlanReviewMaxResourceChanges+10 {
+		t.Fatalf("listed %d, add %d", len(r.ResourceChanges), r.Changes.Add)
+	}
+}
+
+func TestPlanDocument_StateLimit(t *testing.T) {
+	over := parsedPlan(t, `{"resource_changes":[`+resourceChangesJSON(StateMaxResources+1, `["no-op"]`, "")+`]}`)
+	wantErr(t, over.AssertWithinStateLimit(), "leave 20,001 resources in the project's state, more than the 20,000 a project can hold")
+	within := parsedPlan(t, `{"resource_changes":[`+strings.Join([]string{
+		resourceChangesJSON(StateMaxResources-1, `["create"]`, ""),
+		resourceChangesJSON(1, `["delete","create"]`, ""),
+		resourceChangesJSON(5, `["delete"]`, ""),
+		resourceChangesJSON(5, `["forget"]`, ""),
+		resourceChangesJSON(5, `["delete"]`, `,"deposed":"00000001"`),
+		strings.ReplaceAll(resourceChangesJSON(5, `["read"]`, ""), `"mode":"managed"`, `"mode":"data"`),
+	}, ",")+`]}`)
+	if err := within.AssertWithinStateLimit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPlanDocument_RefusesDensePlan(t *testing.T) {
+	objects := strings.TrimSuffix(strings.Repeat("{},", 200_000), ",")
+	_, err := ParsePlanDocument([]byte(`{"resource_changes":[{"change":{"before":[` + objects + `]}}]}`))
+	wantErr(t, err, "far more objects and arrays")
+}
+
+func TestPlanReview_LeavesUnchangedOutBeforeTheLimit(t *testing.T) {
+	r := parsedPlan(t, `{"resource_changes":[`+strings.Join([]string{
+		resourceChangesJSON(PlanReviewMaxResourceChanges+100, `["no-op"]`, ""),
+		resourceChangesJSON(1, `["no-op"]`, `,"previous_address":"null_resource.old"`),
+		resourceChangesJSON(PlanReviewMaxResourceChanges+4, `["create"]`, ""),
+	}, ",")+`]}`).Review(nil)
+	if len(r.ResourceChanges) != PlanReviewMaxResourceChanges || r.ResourceChangesOmitted != 5 {
+		t.Fatalf("listed %d, omitted %d", len(r.ResourceChanges), r.ResourceChangesOmitted)
+	}
+	if first := string(StringifyJSON(r.ResourceChanges[0])); !strings.Contains(first, `"previous_address":"null_resource.old"`) {
+		t.Errorf("first = %s", first)
+	}
+	for _, c := range r.ResourceChanges {
+		s := string(StringifyJSON(c))
+		if strings.Contains(s, `"actions":["no-op"]`) && !strings.Contains(s, "previous_address") {
+			t.Fatalf("an unchanged resource was listed: %s", s)
+		}
+	}
+	parsed, err := ParsePlanReview(r.Serialize())
+	if err != nil || parsed.ResourceChangesOmitted != 5 {
+		t.Fatalf("omitted after parse: %v", err)
+	}
+}
