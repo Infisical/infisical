@@ -158,14 +158,19 @@ func (s *Service) CheckPolicyMatch(ctx context.Context, actor *auth.Identity, po
 		return PolicyMatch{}, err
 	}
 	var constraints struct {
-		Constraints struct {
+		AccessDuration struct{ Max json.RawMessage }
+		Constraints    struct {
 			AccessDuration struct{ Max json.RawMessage }
 		}
 	}
 	if err := json.Unmarshal(policy.Constraints(), &constraints); err != nil && len(policy.Constraints()) > 0 {
 		return PolicyMatch{}, errutil.DatabaseErr("Invalid stored approval policy constraints").WithErrf("%w", err)
 	}
-	return PolicyMatch{RequiresApproval: !active, HasActiveGrant: active, MaxAccessDuration: constraints.Constraints.AccessDuration.Max}, nil
+	maxDuration := constraints.AccessDuration.Max
+	if len(maxDuration) == 0 {
+		maxDuration = constraints.Constraints.AccessDuration.Max
+	}
+	return PolicyMatch{RequiresApproval: !active, HasActiveGrant: active, MaxAccessDuration: maxDuration}, nil
 }
 
 func ids(approvers []models.Approver) string {

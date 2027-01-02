@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/infisical/api/internal/domain/platform/approvals/models"
+	"github.com/infisical/api/internal/domain/platform/approvals/service"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -236,6 +237,8 @@ func parseSigningScope(raw json.RawMessage) (map[string]any, error) {
 			return nil, in.invalid(key, "Expected a 64-character SHA-256 hex string")
 		} else if key == "ipAddress" && net.ParseIP(*value) == nil {
 			return nil, in.invalid(key, "Must be a valid IP address")
+		} else if key == "command" {
+			in.values[key] = service.RedactSigningCommand(*value)
 		}
 	}
 	return in.values, nil

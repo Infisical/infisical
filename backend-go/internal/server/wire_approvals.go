@@ -49,6 +49,7 @@ func init() {
 				OrgAccess:      approvalOrgAccess{accessstore.NewGrantsPostgres(conn)},
 				UserGroups:     approvalUserGroups{conn: conn, tx: pgtx.NewRunner(w.Infra.DB, func(conn pgtx.Conn) pgtx.Conn { return conn })},
 			})
+			registerApprovalTypes(w, svc, approvalsstore.NewPolicyStore(conn))
 			Provide(w, "platform/approvals", svc)
 			handler = approvalshandler.New(svc, approvalAudit{w.Services.Platform.AuditLog, w.Infra.DB}, map[string]approvalshandler.TypeRoutes{
 				"pam-access":        {AllowRequestCreation: true, RequestAuthModes: []auth.AuthMode{auth.AuthModeJWT, auth.AuthModeOAuth}},

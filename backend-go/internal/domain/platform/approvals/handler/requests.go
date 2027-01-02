@@ -211,8 +211,8 @@ func (h *Handler) requestResult(ctx context.Context, actor *auth.Identity, actio
 	return &requestRes{Request: toRequest(view)}, nil
 }
 
-func (h *Handler) registerRequests(r *route.Router) {
-	route.Register(r, route.Route[scopeQuery, requestsRes]{
+func (h *Handler) registerRequests(r *route.Router, policyType string) {
+	registerTypeRoute(r, policyType, route.Route[scopeQuery, requestsRes]{
 		Method: http.MethodGet, Path: "/{policyType}/requests", OperationID: "listApprovalRequests",
 		Description: "List approval requests", Tags: approvalTags, Hidden: true, RateLimit: route.ReadLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *scopeQuery) (*requestsRes, error) {
@@ -232,12 +232,14 @@ func (h *Handler) registerRequests(r *route.Router) {
 			return &requestsRes{Requests: out}, nil
 		},
 	})
-	route.Register(r, route.Route[createRequestReq, requestRes]{
-		Method: http.MethodPost, Path: "/{policyType}/requests", OperationID: "createApprovalRequest",
-		Description: "Create approval request", Tags: approvalTags, Hidden: true, RateLimit: route.WriteLimit, Auth: approvalManage,
-		Handler: h.createRequest,
-	})
-	route.Register(r, route.Route[requestIDReq, requestRes]{
+	if h.types[policyType].AllowRequestCreation {
+		registerTypeRoute(r, policyType, route.Route[createRequestReq, requestRes]{
+			Method: http.MethodPost, Path: "/{policyType}/requests", OperationID: "createApprovalRequest",
+			Description: "Create approval request", Tags: approvalTags, Hidden: true, RateLimit: route.WriteLimit, Auth: approvalManage,
+			Handler: h.createRequest,
+		})
+	}
+	registerTypeRoute(r, policyType, route.Route[requestIDReq, requestRes]{
 		Method: http.MethodGet, Path: "/{policyType}/requests/{requestId}", OperationID: "getApprovalRequest",
 		Description: "Get approval request", Tags: approvalTags, Hidden: true, RateLimit: route.ReadLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *requestIDReq) (*requestRes, error) {
@@ -252,7 +254,7 @@ func (h *Handler) registerRequests(r *route.Router) {
 			return h.requestResult(ctx, actor, AuditRequestGet, &view, nil)
 		},
 	})
-	route.Register(r, route.Route[requestIDReq, requestRes]{
+	registerTypeRoute(r, policyType, route.Route[requestIDReq, requestRes]{
 		Method: http.MethodPost, Path: "/{policyType}/requests/{requestId}/cancel", OperationID: "cancelApprovalRequest",
 		Description: "Cancel approval request", Tags: approvalTags, Hidden: true, RateLimit: route.WriteLimit, Auth: approvalManage,
 		Handler: func(ctx context.Context, req *requestIDReq) (*requestRes, error) {
@@ -267,13 +269,13 @@ func (h *Handler) registerRequests(r *route.Router) {
 			return h.requestResult(ctx, actor, AuditRequestCancel, &service.RequestView{Request: request}, nil)
 		},
 	})
-	h.registerCommentDecision(r, "/approve", "approveApprovalRequest", "Approve approval request", AuditRequestApprove,
+	h.registerCommentDecision(r, policyType, "/approve", "approveApprovalRequest", "Approve approval request", AuditRequestApprove,
 		func(ctx context.Context, actor *auth.Identity, policyType, requestID string, comment *string) (*models.Request, error) {
 			result, err := h.svc.ApproveRequest(ctx, actor, policyType, requestID, comment)
 			return result.Request, err
 		})
-	h.registerCommentDecision(r, "/reject", "rejectApprovalRequest", "Reject approval request", AuditRequestReject, h.svc.RejectRequest)
-	route.Register(r, route.Route[breakGlassReq, requestRes]{
+	h.registerCommentDecision(r, policyType, "/reject", "rejectApprovalRequest", "Reject approval request", AuditRequestReject, h.svc.RejectRequest)
+	registerTypeRoute(r, policyType, route.Route[breakGlassReq, requestRes]{
 		Method: http.MethodPost, Path: "/{policyType}/requests/{requestId}/break-glass", OperationID: "breakGlassApprovalRequest",
 		Description: "Self-approve an approval request, bypassing its policy", Tags: approvalTags, Hidden: true,
 		RateLimit: route.WriteLimit, Auth: approvalRead,
@@ -304,9 +306,9 @@ func (h *Handler) registerRequests(r *route.Router) {
 	})
 }
 
-func (h *Handler) registerCommentDecision(r *route.Router, path, operationID, description string, action AuditAction,
+func (h *Handler) registerCommentDecision(r *route.Router, policyType, path, operationID, description string, action AuditAction,
 	decide func(context.Context, *auth.Identity, string, string, *string) (*models.Request, error)) {
-	route.Register(r, route.Route[commentReq, requestRes]{
+	registerTypeRoute(r, policyType, route.Route[commentReq, requestRes]{
 		Method: http.MethodPost, Path: "/{policyType}/requests/{requestId}" + path, OperationID: operationID,
 		Description: description, Tags: approvalTags, Hidden: true, RateLimit: route.WriteLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *commentReq) (*requestRes, error) {

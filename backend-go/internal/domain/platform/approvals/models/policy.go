@@ -141,6 +141,7 @@ func (p *Policy) UpdatedAt() time.Time               { return p.rec.UpdatedAt }
 func (p *Policy) Steps() []PolicyStep                { return cloneSteps(p.rec.Steps) }
 func (p *Policy) Bypassers() []Approver              { return append([]Approver{}, p.rec.Bypassers...) }
 func (p *Policy) IsOfType(policyType string) bool    { return p.rec.Type == policyType }
+func (p *Policy) IsActive() bool                     { return p.rec.IsActive != nil && *p.rec.IsActive }
 
 func (p *Policy) HasApprovers() bool {
 	for _, step := range p.rec.Steps {

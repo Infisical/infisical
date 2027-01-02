@@ -5,12 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/infisical/api/internal/domain/platform/approvals/models"
 	"github.com/infisical/api/internal/domain/platform/approvals/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/middleware"
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
@@ -274,10 +279,40 @@ func (h *Handler) policyRoutes(ctx context.Context, policyType string) error {
 
 // Register mounts the policy routes; the caller supplies the /api/v1/approval-policies prefix.
 func (h *Handler) Register(r *route.Router) {
+	r.Mux().MethodNotAllowed(middlewares.NotFound)
+	types := make([]string, 0, len(h.types))
+	for policyType := range h.types {
+		types = append(types, policyType)
+	}
+	slices.Sort(types)
+	for _, policyType := range types {
+		if h.types[policyType].AutoApprovalOnly || h.types[policyType].AllowRequestCreation {
+			h.registerUnported(r, policyType)
+		}
+		if !h.types[policyType].AutoApprovalOnly {
+			h.registerPolicies(r, policyType)
+			h.registerRequests(r, policyType)
+			h.registerGrants(r, policyType)
+		}
+	}
+}
+
+func registerTypeRoute[Req, Res any](r *route.Router, policyType string, rt route.Route[Req, Res]) {
+	rt.Path = strings.Replace(rt.Path, "{policyType}", policyType, 1)
+	rt.Middleware = append(rt.Middleware, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			chi.RouteContext(req.Context()).URLParams.Add("policyType", policyType)
+			next.ServeHTTP(w, req)
+		})
+	})
+	route.Register(r, rt)
+}
+
+func (h *Handler) registerPolicies(r *route.Router, policyType string) {
 	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 	tags := []string{"Approval Policies"}
 
-	route.Register(r, route.Route[createPolicyReq, policyRes]{
+	registerTypeRoute(r, policyType, route.Route[createPolicyReq, policyRes]{
 		Method: http.MethodPost, Path: "/{policyType}",
 		OperationID: "createApprovalPolicy", Description: "Create approval policy", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: manage,
@@ -319,7 +354,7 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[listPoliciesReq, listPoliciesRes]{
+	registerTypeRoute(r, policyType, route.Route[listPoliciesReq, listPoliciesRes]{
 		Method: http.MethodGet, Path: "/{policyType}",
 		OperationID: "listApprovalPolicies", Description: "List approval policies", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: manage,
@@ -344,7 +379,7 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[policyIDReq, policyRes]{
+	registerTypeRoute(r, policyType, route.Route[policyIDReq, policyRes]{
 		Method: http.MethodGet, Path: "/{policyType}/{policyId}",
 		OperationID: "getApprovalPolicy", Description: "Get approval policy", Tags: tags,
 		RateLimit: route.ReadLimit, Auth: manage,
@@ -367,7 +402,7 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[updatePolicyReq, policyRes]{
+	registerTypeRoute(r, policyType, route.Route[updatePolicyReq, policyRes]{
 		Method: http.MethodPatch, Path: "/{policyType}/{policyId}",
 		OperationID: "updateApprovalPolicy", Description: "Update approval policy", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: manage,
@@ -420,7 +455,7 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	route.Register(r, route.Route[policyIDReq, deletePolicyRes]{
+	registerTypeRoute(r, policyType, route.Route[policyIDReq, deletePolicyRes]{
 		Method: http.MethodDelete, Path: "/{policyType}/{policyId}",
 		OperationID: "deleteApprovalPolicy", Description: "Delete approval policy", Tags: tags,
 		RateLimit: route.WriteLimit, Auth: manage,
@@ -441,7 +476,4 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	h.registerUnported(r)
-	h.registerRequests(r)
-	h.registerGrants(r)
 }

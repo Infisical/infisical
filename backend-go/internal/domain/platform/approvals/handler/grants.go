@@ -82,8 +82,8 @@ type checkMatchRes struct {
 	Constraints      *matchConstraints `json:"constraints,omitempty"`
 }
 
-func (h *Handler) registerGrants(r *route.Router) {
-	route.Register(r, route.Route[scopeQuery, grantsRes]{
+func (h *Handler) registerGrants(r *route.Router, policyType string) {
+	registerTypeRoute(r, policyType, route.Route[scopeQuery, grantsRes]{
 		Method: http.MethodGet, Path: "/{policyType}/grants", OperationID: "listApprovalGrants",
 		Description: "List approval grants", Tags: approvalTags, Hidden: true, RateLimit: route.ReadLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *scopeQuery) (*grantsRes, error) {
@@ -103,7 +103,7 @@ func (h *Handler) registerGrants(r *route.Router) {
 			return &grantsRes{Grants: out}, nil
 		},
 	})
-	route.Register(r, route.Route[grantIDReq, grantRes]{
+	registerTypeRoute(r, policyType, route.Route[grantIDReq, grantRes]{
 		Method: http.MethodGet, Path: "/{policyType}/grants/{grantId}", OperationID: "getApprovalGrant",
 		Description: "Get approval grant", Tags: approvalTags, Hidden: true, RateLimit: route.ReadLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *grantIDReq) (*grantRes, error) {
@@ -119,7 +119,7 @@ func (h *Handler) registerGrants(r *route.Router) {
 			return &grantRes{Grant: toGrant(&grant)}, nil
 		},
 	})
-	route.Register(r, route.Route[revokeGrantReq, grantRes]{
+	registerTypeRoute(r, policyType, route.Route[revokeGrantReq, grantRes]{
 		Method: http.MethodPost, Path: "/{policyType}/grants/{grantId}/revoke", OperationID: "revokeApprovalGrant",
 		Description: "Revoke approval grant", Tags: approvalTags, Hidden: true, RateLimit: route.WriteLimit, Auth: approvalRead,
 		Handler: func(ctx context.Context, req *revokeGrantReq) (*grantRes, error) {
@@ -136,7 +136,7 @@ func (h *Handler) registerGrants(r *route.Router) {
 			return &grantRes{Grant: toGrant(&grant)}, nil
 		},
 	})
-	route.Register(r, route.Route[checkMatchReq, checkMatchRes]{
+	registerTypeRoute(r, policyType, route.Route[checkMatchReq, checkMatchRes]{
 		Method: http.MethodPost, Path: "/{policyType}/check-policy-match", OperationID: "checkApprovalPolicyMatch",
 		Description: "Check if a resource path matches any approval policy and if the user has an active grant",
 		Tags:        approvalTags, Hidden: true, RateLimit: route.ReadLimit, Auth: approvalManage,

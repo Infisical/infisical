@@ -9,29 +9,18 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-type unportedReq struct {
-	PolicyType string `path:"policyType"`
-}
-
 func notPorted(what string) error {
 	return errutil.NotImplemented("%s is not available yet", what)
 }
 
-func (h *Handler) registerUnported(r *route.Router) {
+func (h *Handler) registerUnported(r *route.Router, policyType string) {
 	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
 	tags := []string{"Approval Policies"}
 
 	byType := func(method, path, operationID, description string, limit route.RateLimit, spec route.AuthSpec) {
-		route.Register(r, route.Route[unportedReq, route.Empty]{
+		registerTypeRoute(r, policyType, route.Route[route.Empty, route.Empty]{
 			Method: method, Path: path, OperationID: operationID, Description: description, Tags: tags, RateLimit: limit, Auth: spec,
-			Handler: func(ctx context.Context, req *unportedReq) (*route.Empty, error) {
-				routes, err := h.routesFor(ctx, req.PolicyType)
-				if err != nil {
-					return nil, err
-				}
-				if !routes.AutoApprovalOnly && !routes.AllowRequestCreation {
-					return nil, routeNotFound(ctx)
-				}
+			Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
 				return nil, notPorted(description)
 			},
 		})
