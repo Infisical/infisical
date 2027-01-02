@@ -116,6 +116,7 @@ const (
 	AiPromptLimit                            route.RateLimit = "aiPrompt"
 	RequestAccessLimit                       route.RateLimit = "requestAccess"
 	SmtpLimit                                route.RateLimit = "smtp"
+	KmipServerLoginLimit                     route.RateLimit = "kmipServerLogin"
 )
 
 const minute = time.Minute
@@ -172,4 +173,5 @@ var Buckets = map[route.RateLimit]Bucket{
 	AiPromptLimit:                  {Window: minute, Max: fixed(20)},
 	RequestAccessLimit:             {Window: minute, Max: fixed(10)},
 	SmtpLimit:                      {Window: 40 * time.Second, Max: fixed(2)},
+	KmipServerLoginLimit:           {Window: minute, Max: fixed(10)},
 }

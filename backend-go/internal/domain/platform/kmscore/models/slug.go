@@ -42,3 +42,6 @@ func generatedKeyName() (string, error) {
 	}
 	return slugify(string(name)), nil
 }
+
+// SlugifiedKeyName is the name a key is stored under when the caller asks for name.
+func SlugifiedKeyName(name string) string { return slugify(name) }

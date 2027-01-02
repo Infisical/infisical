@@ -329,6 +329,12 @@ var (
 	CmekActionSign          = gocasl.DefineAction[CmekSubject]("sign")
 	CmekActionVerify        = gocasl.DefineAction[CmekSubject]("verify")
 	CmekActionExportPrivKey = gocasl.DefineAction[CmekSubject]("export-private-key")
+	CmekActionGenerateMac   = gocasl.DefineAction[CmekSubject]("generate-mac")
+	CmekActionVerifyMac     = gocasl.DefineAction[CmekSubject]("verify-mac")
+	CmekActionEncapsulate   = gocasl.DefineAction[CmekSubject]("encapsulate")
+	CmekActionDecapsulate   = gocasl.DefineAction[CmekSubject]("decapsulate")
+	CmekActionRotate        = gocasl.DefineAction[CmekSubject]("rotate")
+	CmekActionPublishPubKey = gocasl.DefineAction[CmekSubject]("publish-public-key")
 )
 
 // Kmip actions (ProjectPermissionKmipActions)
