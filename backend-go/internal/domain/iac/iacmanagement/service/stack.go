@@ -56,6 +56,9 @@ func (s *Service) GetStack(ctx context.Context, actor *auth.Identity, ref store.
 		return nil, err
 	}
 	stack, err := s.deps.Stores.Stacks.FindByID(ctx, ref)
+	if err == nil && stack == nil {
+		stack, err = s.findStackOnPrimary(ctx, ref)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +70,7 @@ func (s *Service) GetStack(ctx context.Context, actor *auth.Identity, ref store.
 
 // FindStackForProject skips the permission check, for a caller that has made its own.
 func (s *Service) FindStackForProject(ctx context.Context, ref store.StackRef) (*models.Stack, error) {
-	stack, err := s.deps.Stores.Stacks.FindByID(ctx, ref)
+	stack, err := s.findStackOnPrimary(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -347,4 +350,15 @@ func (s *Service) assertCanEditSettings(ctx context.Context, actor *auth.Identit
 		return err
 	}
 	return permission.Assert(ActionEdit, SubjectSettings)
+}
+
+// findStackOnPrimary reads a stack that may have been created a moment ago, which a replica may not have yet.
+func (s *Service) findStackOnPrimary(ctx context.Context, ref store.StackRef) (*models.Stack, error) {
+	var stack *models.Stack
+	err := s.primary(ctx, func(st store.Stores) error {
+		var err error
+		stack, err = st.Stacks.FindByID(ctx, ref)
+		return err
+	})
+	return stack, err
 }
