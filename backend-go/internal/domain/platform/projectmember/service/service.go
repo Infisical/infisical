@@ -21,8 +21,14 @@ type ProjectPermission interface {
 	AssertReadMembers(ctx context.Context, actor *auth.Identity, projectID string) error
 }
 
+// OrgPermission answers whether the actor may read the members of their organization.
+type OrgPermission interface {
+	AssertReadMembers(ctx context.Context, actor *auth.Identity) error
+}
+
 type Deps struct {
 	Store             store.Store
+	OrgPermission     OrgPermission
 	ProjectPermission ProjectPermission
 }
 
@@ -84,4 +90,21 @@ func (s *Service) memberUserID(ctx context.Context, actor *auth.Identity, member
 		return uuid.Nil, errutil.NotFound("Membership with id %s not found", membershipID)
 	}
 	return *userID, nil
+}
+
+// ListAvailableUsers returns the organization users who can be added to the project. It needs
+// the organization's member read permission, not the project's, and checks it before looking
+// the project up.
+func (s *Service) ListAvailableUsers(ctx context.Context, actor *auth.Identity, projectID string) ([]models.User, error) {
+	if err := s.deps.OrgPermission.AssertReadMembers(ctx, actor); err != nil {
+		return nil, err
+	}
+	orgID, err := s.deps.Store.FindProjectOrgID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if orgID == nil || *orgID != actor.OrgID {
+		return nil, errutil.NotFound("Project with ID '%s' not found", projectID)
+	}
+	return s.deps.Store.ListAvailableUsers(ctx, actor.OrgID, projectID)
 }

@@ -58,6 +58,19 @@ func (f fixtures) GrantCustomRole(membershipID uuid.UUID, slug string) {
 	f.insert(`INSERT INTO membership_roles (role, "customRoleId", "membershipId") VALUES ('custom', $1, $2) RETURNING id::text`, roleID, membershipID)
 }
 
+func (f fixtures) AddOrgMember(orgID, userID uuid.UUID, active bool) {
+	f.insert(`INSERT INTO memberships (scope, "scopeOrgId", "actorUserId", "isActive") VALUES ('organization', $1, $2, $3) RETURNING id::text`,
+		orgID, userID, active)
+}
+
+func (f fixtures) AddOrgMemberViaGroup(orgID, userID uuid.UUID) {
+	name := "group-" + uuid.NewString()[:8]
+	groupID := f.insert(`INSERT INTO groups (name, slug, "orgId") VALUES ($1, $1, $2) RETURNING id::text`, name, orgID)
+	f.insert(`INSERT INTO memberships (scope, "scopeOrgId", "actorGroupId", "isActive") VALUES ('organization', $1, $2, true) RETURNING id::text`,
+		orgID, groupID)
+	f.insert(`INSERT INTO user_group_membership ("userId", "groupId") VALUES ($1, $2) RETURNING id::text`, userID, groupID)
+}
+
 func TestPostgresStore_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	projectmembertest.RunStoreContract(t, store.NewPostgres(pgtx.PoolConn(db)), fixtures{t: t, db: db})

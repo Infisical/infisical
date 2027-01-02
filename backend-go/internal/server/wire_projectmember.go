@@ -22,6 +22,7 @@ func init() {
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := projectmemberservice.New(ctx, w.Logger, &projectmemberservice.Deps{
 				Store:             projectmemberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				OrgPermission:     projectMemberOrgPermission{w.Services.Platform.Permission},
 				ProjectPermission: projectMemberPermission{w.Services.Platform.Permission},
 			})
 			Provide(w, "platform/projectmember", svc)
@@ -51,4 +52,12 @@ func (p projectMemberPermission) AssertReadMembers(ctx context.Context, actor *a
 		return errutil.Forbidden("You are not allowed to read on %s", project.SubMember).WithName("PermissionDenied")
 	}
 	return nil
+}
+
+// projectMemberOrgPermission checks the Member subject against the actor's organization grants.
+// TODO(port): organizations — replace with the organization permission service once it is ported.
+type projectMemberOrgPermission struct{ permission *permission.Service }
+
+func (p projectMemberOrgPermission) AssertReadMembers(ctx context.Context, actor *auth.Identity) error {
+	return orgAuditLogRules(p).assert(ctx, actor, "read", "member")
 }

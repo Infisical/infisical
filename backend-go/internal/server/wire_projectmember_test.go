@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -33,6 +34,7 @@ func (allowAll) AssertGroups(context.Context, *auth.Identity, string, groupservi
 
 type allowOrg struct{}
 
+func (allowOrg) AssertReadMembers(context.Context, *auth.Identity) error                 { return nil }
 func (allowOrg) AssertGroups(context.Context, *auth.Identity, groupservice.Action) error { return nil }
 
 // The group and project member capabilities share the /api/v1/projects and /api/v2/workspace
@@ -44,7 +46,7 @@ func TestProjectMembershipRoutes(t *testing.T) {
 	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: org, RootOrgID: org}
 
 	memberHandler := projectmemberhandler.New(projectmemberservice.New(t.Context(), logger,
-		&projectmemberservice.Deps{Store: members, ProjectPermission: allowAll{}}))
+		&projectmemberservice.Deps{Store: members, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
 	groupHandler := grouphandler.New(groupservice.New(t.Context(), logger,
 		&groupservice.Deps{Store: groups, OrgPermission: allowOrg{}, ProjectPermission: allowAll{}}))
 
@@ -150,9 +152,19 @@ func TestProjectMembershipRoutes(t *testing.T) {
 		}
 	})
 
+	t.Run("available users is not read as a membership ID", func(t *testing.T) {
+		candidate := members.NewUser("bob@example.com")
+		members.AddOrgMember(org, candidate, true)
+		members.AddOrgMember(org, alice, true)
+		code, body := get(t, "/api/v1/projects/"+projectID+"/memberships/available-users")
+		want := `{"users":[{"id":"` + candidate.String() + `","username":"bob@example.com","email":"bob@example.com","firstName":null,"lastName":null}]}`
+		if code != http.StatusOK || strings.TrimSpace(body) != want {
+			t.Fatalf("%d %s", code, body)
+		}
+	})
+
 	t.Run("unported routes answer 501", func(t *testing.T) {
 		for _, path := range []string{
-			"/api/v1/projects/" + projectID + "/memberships/available-users",
 			"/api/v1/projects/" + projectID + "/memberships/" + membershipID.String() + "/permissions/audit",
 		} {
 			if code, body := get(t, path); code != http.StatusNotImplemented {

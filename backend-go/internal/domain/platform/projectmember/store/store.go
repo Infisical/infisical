@@ -21,6 +21,13 @@ type Store interface {
 	// FindMemberUserID resolves a project membership ID of the organization, in any of its
 	// projects, to the user holding it.
 	FindMemberUserID(ctx context.Context, orgID, membershipID uuid.UUID) (*uuid.UUID, error)
+	// FindProjectOrgID returns the organization owning the project.
+	FindProjectOrgID(ctx context.Context, projectID string) (*uuid.UUID, error)
+	// ListAvailableUsers returns the organization's users who can be added to the project:
+	// active in the organization, directly or only through an active group, and not yet a
+	// direct member of the project. A user whose own organization membership is inactive is
+	// not available even when a group would bring them in.
+	ListAvailableUsers(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.User, error)
 }
 
 type postgres struct {
@@ -109,4 +116,55 @@ func (s *postgres) FindMemberUserID(ctx context.Context, orgID, membershipID uui
 		return nil, queryErr("FindMemberUserID", err)
 	}
 	return userID, nil
+}
+
+func (s *postgres) FindProjectOrgID(ctx context.Context, projectID string) (*uuid.UUID, error) {
+	var orgID uuid.UUID
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT "orgId" FROM projects WHERE id = @id`,
+		pgx.NamedArgs{"id": projectID}).Scan(&orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // absent row is not an error, see Store
+	}
+	if err != nil {
+		return nil, queryErr("FindProjectOrgID", err)
+	}
+	return &orgID, nil
+}
+
+func (s *postgres) ListAvailableUsers(ctx context.Context, orgID uuid.UUID, projectID string) ([]models.User, error) {
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
+		SELECT u.id, u.username, u.email, u."firstName", u."lastName"
+		FROM users u
+		WHERE u."isGhost" = false
+		  AND (
+		    u.id IN (SELECT "actorUserId" FROM memberships
+		             WHERE scope = 'organization' AND "scopeOrgId" = @orgId AND "actorUserId" IS NOT NULL AND "isActive" = true)
+		    OR (
+		      u.id IN (SELECT ugm."userId" FROM user_group_membership ugm
+		               JOIN memberships gm ON gm."actorGroupId" = ugm."groupId"
+		               WHERE gm.scope = 'organization' AND gm."scopeOrgId" = @orgId AND gm."isActive" = true)
+		      AND u.id NOT IN (SELECT "actorUserId" FROM memberships
+		                       WHERE scope = 'organization' AND "scopeOrgId" = @orgId AND "actorUserId" IS NOT NULL)
+		    )
+		  )
+		  AND u.id NOT IN (SELECT "actorUserId" FROM memberships
+		                   WHERE scope = 'project' AND "scopeProjectId" = @projectId AND "actorUserId" IS NOT NULL)
+		ORDER BY u.username, u.id`, pgx.NamedArgs{"orgId": orgID, "projectId": projectID})
+	if err != nil {
+		return nil, queryErr("ListAvailableUsers", err)
+	}
+	defer rows.Close()
+
+	users := []models.User{}
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.FirstName, &u.LastName); err != nil {
+			return nil, queryErr("ListAvailableUsers", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, queryErr("ListAvailableUsers", err)
+	}
+	return users, nil
 }

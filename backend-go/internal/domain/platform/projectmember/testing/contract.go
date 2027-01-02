@@ -20,6 +20,10 @@ type Fixtures interface {
 	AddMember(projectID string, userID uuid.UUID, roles ...string) uuid.UUID
 	// GrantCustomRole creates a custom role with that slug and grants it to the membership.
 	GrantCustomRole(membershipID uuid.UUID, slug string)
+	// AddOrgMember gives the user their own membership in the organization.
+	AddOrgMember(orgID, userID uuid.UUID, active bool)
+	// AddOrgMemberViaGroup puts the user in a new group that is an active organization member.
+	AddOrgMemberViaGroup(orgID, userID uuid.UUID)
 }
 
 // RunStoreContract is what every store.Store must do.
@@ -84,6 +88,46 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 			if got, err := s.FindMemberUserID(ctx, lookup[0], lookup[1]); err != nil || got != nil {
 				t.Fatalf("%s: got %v, %v; want nil, nil", what, got, err)
 			}
+		}
+	})
+
+	t.Run("FindProjectOrgID", func(t *testing.T) {
+		got, err := s.FindProjectOrgID(ctx, projectID)
+		if err != nil || got == nil || *got != org {
+			t.Fatalf("got %v, %v", got, err)
+		}
+		if got, err := s.FindProjectOrgID(ctx, uuid.NewString()); err != nil || got != nil {
+			t.Fatalf("unknown project: got %v, %v; want nil, nil", got, err)
+		}
+	})
+
+	t.Run("ListAvailableUsers", func(t *testing.T) {
+		newUser := func(name string) uuid.UUID { return fx.NewUser(name + "-" + uuid.NewString()) }
+		direct, viaGroup, inactive, inactiveWithGroup, outsider := newUser("a-direct"), newUser("b-group"), newUser("c-inactive"), newUser("d-inactive-group"), newUser("e-outsider")
+		fx.AddOrgMember(org, direct, true)
+		fx.AddOrgMemberViaGroup(org, viaGroup)
+		fx.AddOrgMember(org, inactive, false)
+		fx.AddOrgMember(org, inactiveWithGroup, false)
+		fx.AddOrgMemberViaGroup(org, inactiveWithGroup)
+		fx.AddOrgMember(fx.NewOrg(), outsider, true)
+		for _, member := range []uuid.UUID{alice, bob, roleless, ghost} {
+			fx.AddOrgMember(org, member, true)
+		}
+
+		users, err := s.ListAvailableUsers(ctx, org, projectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]uuid.UUID, 0, len(users))
+		for _, u := range users {
+			ids = append(ids, u.ID)
+		}
+		// alice, bob and the roleless member are already in the project; the ghost never shows.
+		if !slices.Equal(ids, []uuid.UUID{direct, viaGroup}) {
+			t.Fatalf("got %v, want the direct member then the group member", users)
+		}
+		if users[0].Email == nil || users[0].Username == "" {
+			t.Fatalf("user fields not loaded: %+v", users[0])
 		}
 	})
 }

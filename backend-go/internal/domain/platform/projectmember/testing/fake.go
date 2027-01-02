@@ -3,6 +3,7 @@
 package projectmembertest
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -28,6 +29,10 @@ type FakeStore struct {
 	users       map[uuid.UUID]models.User
 	ghosts      map[uuid.UUID]bool
 	memberships []*fakeMembership
+	// orgMembers records each user's own organization membership and whether it is active;
+	// groupMembers holds the users an active organization group brings in.
+	orgMembers   map[uuid.UUID]map[uuid.UUID]bool
+	groupMembers map[uuid.UUID]map[uuid.UUID]bool
 }
 
 var (
@@ -39,6 +44,7 @@ func NewFakeStore() *FakeStore {
 	return &FakeStore{
 		clock: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), projectOrgs: map[string]uuid.UUID{},
 		users: map[uuid.UUID]models.User{}, ghosts: map[uuid.UUID]bool{},
+		orgMembers: map[uuid.UUID]map[uuid.UUID]bool{}, groupMembers: map[uuid.UUID]map[uuid.UUID]bool{},
 	}
 }
 
@@ -135,4 +141,53 @@ func (f *FakeStore) FindMemberUserID(_ context.Context, orgID, membershipID uuid
 		}
 	}
 	return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+}
+
+func (f *FakeStore) AddOrgMember(orgID, userID uuid.UUID, active bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.orgMembers[orgID] == nil {
+		f.orgMembers[orgID] = map[uuid.UUID]bool{}
+	}
+	f.orgMembers[orgID][userID] = active
+}
+
+func (f *FakeStore) AddOrgMemberViaGroup(orgID, userID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.groupMembers[orgID] == nil {
+		f.groupMembers[orgID] = map[uuid.UUID]bool{}
+	}
+	f.groupMembers[orgID][userID] = true
+}
+
+func (f *FakeStore) FindProjectOrgID(_ context.Context, projectID string) (*uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	orgID, ok := f.projectOrgs[projectID]
+	if !ok {
+		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+	}
+	return &orgID, nil
+}
+
+func (f *FakeStore) ListAvailableUsers(_ context.Context, orgID uuid.UUID, projectID string) ([]models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	inProject := map[uuid.UUID]bool{}
+	for _, m := range f.memberships {
+		if m.ProjectID == projectID {
+			inProject[m.User.ID] = true
+		}
+	}
+	users := []models.User{}
+	for id, u := range f.users {
+		active, direct := f.orgMembers[orgID][id]
+		inOrg := (direct && active) || (!direct && f.groupMembers[orgID][id])
+		if inOrg && !f.ghosts[id] && !inProject[id] {
+			users = append(users, u)
+		}
+	}
+	slices.SortFunc(users, func(a, b models.User) int { return cmp.Compare(a.Username, b.Username) })
+	return users, nil
 }

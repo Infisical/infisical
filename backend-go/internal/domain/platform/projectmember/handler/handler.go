@@ -72,6 +72,12 @@ type (
 		ProjectID uuid.UUID `path:"projectId" doc:"The ID of the project to get the membership from."`
 		UserID    uuid.UUID `path:"userId" doc:"The ID of the user to get the project membership of."`
 	}
+	availableUsersReq struct {
+		ProjectID string `path:"projectId" validate:"min=1,max=64" doc:"The ID of the project to list available users for. Includes users who reach the project's organization through a group."`
+	}
+	availableUsersRes struct {
+		Users []memberUser `json:"users"`
+	}
 	// The /api/v1/workspace aliases name the project parameter workspaceId.
 	workspaceListReq struct {
 		WorkspaceID string `path:"workspaceId" doc:"The ID of the project to get memberships from."`
@@ -194,14 +200,33 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	// TODO(port): memberships-groups — membership writes, available users, the permission audit
+	route.Register(r, route.Route[availableUsersReq, availableUsersRes]{
+		Method: http.MethodGet, Path: "/{projectId}/memberships/available-users", OperationID: "listAvailableProjectUsers", Tags: tags,
+		Description: "List organization users who can be added to the project", RateLimit: route.ReadLimit, Auth: browserAuth,
+		Handler: func(ctx context.Context, req *availableUsersReq) (*availableUsersRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			users, err := h.svc.ListAvailableUsers(ctx, actor, strings.TrimSpace(req.ProjectID))
+			if err != nil {
+				return nil, err
+			}
+			res := &availableUsersRes{Users: make([]memberUser, len(users))}
+			for i, u := range users {
+				res.Users[i] = memberUser{ID: u.ID, Username: u.Username, Email: u.Email, FirstName: u.FirstName, LastName: u.LastName}
+			}
+			return res, nil
+		},
+	})
+
+	// TODO(port): memberships-groups — membership writes, the permission audit
 	// and leaving a project. The folder access routes belong to the secrets folder permission
 	// service.
 	const member, folderAccess = "/{projectId}/memberships/{membershipId}", "/{projectId}/users/{userId}/secret-folder-access"
 	registerUnported(r, []unported{
 		{http.MethodGet, member + "/permissions/audit", "getProjectMembershipPermissionAudit", route.ReadLimit, getAuth, true},
 		{http.MethodPost, "/{projectId}/memberships/details", "getProjectMembershipByUsername", route.ReadLimit, listAuth, false},
-		{http.MethodGet, "/{projectId}/memberships/available-users", "listAvailableProjectUsers", route.ReadLimit, browserAuth, false},
 		{http.MethodPost, "/{projectId}/memberships", "inviteProjectMembers", route.WriteLimit, writeAuth, false},
 		{http.MethodPatch, member, "updateProjectMembership", route.WriteLimit, writeAuth, false},
 		{http.MethodDelete, "/{projectId}/memberships", "removeProjectMembers", route.WriteLimit, writeAuth, false},

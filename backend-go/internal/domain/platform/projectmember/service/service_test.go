@@ -24,6 +24,15 @@ func (p *permission) AssertReadMembers(_ context.Context, _ *auth.Identity, proj
 	return nil
 }
 
+type orgPermission struct{ denied bool }
+
+func (p *orgPermission) AssertReadMembers(context.Context, *auth.Identity) error {
+	if p.denied {
+		return errutil.Forbidden("You are not allowed to read on member")
+	}
+	return nil
+}
+
 func status(err error) int {
 	var apiErr *errutil.Error
 	if errors.As(err, &apiErr) {
@@ -98,6 +107,47 @@ func TestMembershipReads(t *testing.T) {
 		_, err := svc.GetByUserID(ctx, actor, projectID, fake.NewUser("carol"))
 		if status(err) != http.StatusNotFound || err.Error() != "User membership not found" {
 			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+func TestListAvailableUsers(t *testing.T) {
+	fake := projectmembertest.NewFakeStore()
+	org := &orgPermission{}
+	svc := service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
+		Store: fake, OrgPermission: org, ProjectPermission: &permission{},
+	})
+	orgID := fake.NewOrg()
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID, RootOrgID: orgID}
+	projectID := fake.NewProject(orgID)
+	member, candidate := fake.NewUser("member"), fake.NewUser("candidate")
+	fake.AddOrgMember(orgID, member, true)
+	fake.AddOrgMember(orgID, candidate, true)
+	fake.AddMember(projectID, member, "admin")
+
+	// The project's own member permission is not consulted: the fake denies every project.
+	users, err := svc.ListAvailableUsers(t.Context(), actor, projectID)
+	if err != nil || len(users) != 1 || users[0].ID != candidate {
+		t.Fatalf("users = %+v, %v", users, err)
+	}
+
+	t.Run("a project of another organization is not found", func(t *testing.T) {
+		foreign := fake.NewProject(fake.NewOrg())
+		for _, id := range []string{foreign, uuid.NewString()} {
+			_, err := svc.ListAvailableUsers(t.Context(), actor, id)
+			if status(err) != http.StatusNotFound || err.Error() != "Project with ID '"+id+"' not found" {
+				t.Fatalf("err = %v", err)
+			}
+		}
+	})
+
+	t.Run("organization permission is checked before the project lookup", func(t *testing.T) {
+		org.denied = true
+		defer func() { org.denied = false }()
+		for _, id := range []string{projectID, uuid.NewString()} {
+			if _, err := svc.ListAvailableUsers(t.Context(), actor, id); status(err) != http.StatusForbidden {
+				t.Fatalf("err = %v", err)
+			}
 		}
 	})
 }
