@@ -154,8 +154,7 @@ func msSQLConfig(c *protocolCredentials, database string, tlsConfig *tls.Config)
 
 var mongoSchemes = []string{"mongodb+srv://", "mongodb://"}
 
-// validateMongoCredentials checks the fields the TS MongoDB credential schema checks, then pings the
-// database. A connection without a port, or a host given as mongodb+srv://, uses an SRV lookup.
+// validateMongoCredentials checks the fields the TS MongoDB credential schema checks, then pings the database.
 func (l *Lookups) validateMongoCredentials(ctx context.Context, method string, fields map[string]json.RawMessage) ([]byte, error) {
 	if method != "username-and-password" {
 		return nil, invalidMethod("username-and-password")
@@ -220,35 +219,12 @@ func (l *Lookups) validateMongoCredentials(ctx context.Context, method string, f
 		return nil, errutil.NotImplemented("The app connection egress dialer is not available").WithShownMessage()
 	}
 
-	isSRV := strings.HasPrefix(host, mongoSchemes[0])
-	for _, scheme := range mongoSchemes {
-		host = strings.TrimPrefix(host, scheme)
-	}
-	isSRV = isSRV || port == 0
-	uri := "mongodb+srv://" + host
-	if !isSRV {
-		uri = "mongodb://" + net.JoinHostPort(host, strconv.FormatFloat(port, 'f', -1, 64))
-	}
-	credential := options.Credential{Username: username, Password: password}
-	if !isSRV {
-		credential.AuthSource = database
-	}
-	opts := options.Client().ApplyURI(uri).
-		SetAuth(credential).
-		SetDirect(!isSRV).
-		SetDialer(dialFunc(l.deps.Dial)).
-		SetConnectTimeout(sqlConnectTimeout).
-		SetServerSelectionTimeout(sqlConnectTimeout).
-		SetTimeout(sqlConnectTimeout)
-	if *enabled {
-		tlsConfig, err := customTLS(certificate, reject)
-		if err != nil {
-			return nil, err
-		}
-		if tlsConfig == nil {
-			tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-		}
-		opts.SetTLSConfig(tlsConfig)
+	opts, err := l.mongoClientOptions(mongoServer{
+		host: host, port: port, username: username, password: password, database: database,
+		tlsEnabled: *enabled, tlsRejectUnauthorized: *reject, tlsCertificate: certificate,
+	})
+	if err != nil {
+		return nil, err
 	}
 	if err := pingMongo(ctx, opts, database); err != nil {
 		var refusal *errutil.Error
@@ -262,6 +238,51 @@ func (l *Lookups) validateMongoCredentials(ctx context.Context, method string, f
 		return nil, errutil.BadRequest("Unable to validate connection: %s", message)
 	}
 	return json.Marshal(out)
+}
+
+type mongoServer struct {
+	host, username, password, database string
+	port                               float64
+	tlsEnabled, tlsRejectUnauthorized  bool
+	tlsCertificate                     string
+}
+
+// mongoClientOptions dials through the egress policy. A connection without a port, or a host given as
+// mongodb+srv://, uses an SRV lookup.
+func (l *Lookups) mongoClientOptions(c mongoServer) (*options.ClientOptions, error) {
+	host := c.host
+	isSRV := strings.HasPrefix(host, mongoSchemes[0])
+	for _, scheme := range mongoSchemes {
+		host = strings.TrimPrefix(host, scheme)
+	}
+	isSRV = isSRV || c.port == 0
+	uri := "mongodb+srv://" + host
+	if !isSRV {
+		uri = "mongodb://" + net.JoinHostPort(host, strconv.FormatFloat(c.port, 'f', -1, 64))
+	}
+	credential := options.Credential{Username: c.username, Password: c.password}
+	if !isSRV {
+		credential.AuthSource = c.database
+	}
+	opts := options.Client().ApplyURI(uri).
+		SetAuth(credential).
+		SetDirect(!isSRV).
+		SetDialer(dialFunc(l.deps.Dial)).
+		SetConnectTimeout(sqlConnectTimeout).
+		SetServerSelectionTimeout(sqlConnectTimeout).
+		SetTimeout(sqlConnectTimeout)
+	if c.tlsEnabled {
+		reject := c.tlsRejectUnauthorized
+		tlsConfig, err := customTLS(c.tlsCertificate, &reject)
+		if err != nil {
+			return nil, err
+		}
+		if tlsConfig == nil {
+			tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		opts.SetTLSConfig(tlsConfig)
+	}
+	return opts, nil
 }
 
 func pingMongo(ctx context.Context, opts *options.ClientOptions, database string) error {

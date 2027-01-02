@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
@@ -41,9 +40,9 @@ type Runner interface {
 }
 
 type parameters struct {
-	Username1            string                `json:"username1"`
-	Username2            string                `json:"username2"`
-	RotationStatement    *string               `json:"rotationStatement"`
+	Username1            string                 `json:"username1"`
+	Username2            string                 `json:"username2"`
+	RotationStatement    *string                `json:"rotationStatement"`
 	PasswordRequirements *password.Requirements `json:"passwordRequirements"`
 }
 
@@ -51,10 +50,11 @@ type Provider struct {
 	runner       Runner
 	params       parameters
 	requirements password.Requirements
+	activeIndex  int
 }
 
 // New validates the rotation's usernames against the connection's user, whose password must never change.
-func New(runner Runner, rawParameters json.RawMessage, oracle bool) (*Provider, error) {
+func New(runner Runner, rawParameters json.RawMessage, oracle bool, activeIndex int) (*Provider, error) {
 	var params parameters
 	if err := json.Unmarshal(rawParameters, &params); err != nil {
 		return nil, errutil.InternalServer("Failed to read secret rotation parameters").WithErr(err)
@@ -70,7 +70,7 @@ func New(runner Runner, rawParameters json.RawMessage, oracle bool) (*Provider, 
 	if params.PasswordRequirements != nil {
 		requirements = *params.PasswordRequirements
 	}
-	return &Provider{runner: runner, params: params, requirements: requirements}, nil
+	return &Provider{runner: runner, params: params, requirements: requirements, activeIndex: activeIndex}, nil
 }
 
 // Issue sets new passwords for both users, so their old passwords stop working, and returns the first.
@@ -100,9 +100,9 @@ func (p *Provider) Issue(ctx context.Context) (json.RawMessage, error) {
 }
 
 // Rotate sets a new password for the user that is not active and checks it works.
-func (p *Provider) Rotate(ctx context.Context, activeIndex int) (json.RawMessage, error) {
+func (p *Provider) Rotate(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 	username := p.params.Username1
-	if activeIndex == 0 {
+	if p.activeIndex == 0 {
 		username = p.params.Username2
 	}
 	next, err := p.newCredential(username)
@@ -208,21 +208,10 @@ func (p *Provider) validate(ctx context.Context, c Credential) error {
 	return redact(err, []Credential{c})
 }
 
-// redact keeps generated passwords out of the error, which is stored and shown as the rotation's last message.
 func redact(err error, set []Credential) error {
-	if err == nil {
-		return nil
+	passwords := make([]string, len(set))
+	for i, c := range set {
+		passwords[i] = c.Password
 	}
-	var refusal *errutil.Error
-	if errors.As(err, &refusal) {
-		return err
-	}
-	message := err.Error()
-	if message == "" {
-		message = "Unknown error"
-	}
-	for _, c := range set {
-		message = strings.ReplaceAll(message, c.Password, "*******************")
-	}
-	return errors.New(message)
+	return password.Redact(err, passwords...)
 }

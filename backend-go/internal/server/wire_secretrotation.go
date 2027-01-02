@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -15,15 +14,12 @@ import (
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
-	providersmodels "github.com/infisical/api/internal/domain/platform/appconnproviders/models"
-	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
 	notificationsmodels "github.com/infisical/api/internal/domain/platform/inappnotifications/models"
 	notificationsservice "github.com/infisical/api/internal/domain/platform/inappnotifications/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	rotationhandler "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/handler"
 	rotationmodels "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
-	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/sqlcredentials"
 	rotationservice "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/service"
 	rotationstore "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/store"
 	"github.com/infisical/api/internal/platform/auth"
@@ -183,135 +179,6 @@ func (a rotationAlerts) ListRotationResourceIDs(ctx context.Context, after *stri
 }
 
 const rotationAlertResourceType = "secret.rotation"
-
-// TODO(port): secret-rotation — provider clients (SQL, Redis, MongoDB, LDAP, AWS, Azure, GCP, Unix/Linux).
-type rotationProviders struct{ w *Wiring }
-
-func rotationProviderUnsupported(t rotationmodels.Type) error {
-	return errutil.NotImplemented("%s Rotation is not supported in this version", t.Name())
-}
-
-func (p rotationProviders) sql(ctx context.Context, t *rotationservice.Target) (*sqlcredentials.Provider, error) {
-	var app providersmodels.App
-	switch t.Type {
-	case rotationmodels.TypePostgresCredentials, rotationmodels.TypeMySQLCredentials,
-		rotationmodels.TypeMsSQLCredentials, rotationmodels.TypeOracleDBCredentials:
-		app = providersmodels.App(t.Type.ConnectionApp())
-	default:
-		return nil, rotationProviderUnsupported(t.Type)
-	}
-	connection, err := Resolve[*appconnservice.Service](p.w, AppConnections).Reveal(ctx, t.ConnectionID, pgtx.Primary)
-	if err != nil {
-		return nil, err
-	}
-	if connection == nil {
-		return nil, errutil.NotFound("Could not find App Connection with ID %s", t.ConnectionID)
-	}
-	// TODO(port): gateway — tunnel SQL rotations through the connection's gateway.
-	if connection.GatewayID != nil || connection.GatewayPoolID != nil {
-		return nil, errutil.NotImplemented("Rotating credentials through a gateway is not supported in this version").WithShownMessage()
-	}
-	credentials, err := json.Marshal(connection.Credentials)
-	if err != nil {
-		return nil, errutil.InternalServer("Failed to read app connection credentials").WithErr(err)
-	}
-	runner := &rotationSQLRunner{
-		lookups: Resolve[*providersservice.Lookups](p.w, AppConnectionLookups), app: app, credentials: credentials,
-		server: sqlcredentials.Server{
-			Host: connection.Credentials.String("host"), Username: connection.Credentials.String("username"),
-			Database: connection.Credentials.String("database"),
-		},
-	}
-	return sqlcredentials.New(runner, t.Parameters, app == providersmodels.AppOracleDB)
-}
-
-func (p rotationProviders) Issue(ctx context.Context, t *rotationservice.Target, _ json.RawMessage) (json.RawMessage, error) {
-	provider, err := p.sql(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	return provider.Issue(ctx)
-}
-
-func (p rotationProviders) Rotate(ctx context.Context, t *rotationservice.Target, _, _ json.RawMessage) (json.RawMessage, error) {
-	provider, err := p.sql(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	return provider.Rotate(ctx, t.ActiveIndex)
-}
-
-func (p rotationProviders) Revoke(ctx context.Context, t *rotationservice.Target, credentials []json.RawMessage) error {
-	provider, err := p.sql(ctx, t)
-	if err != nil {
-		return err
-	}
-	return provider.Revoke(ctx, credentials)
-}
-
-func (p rotationProviders) Check(ctx context.Context, t *rotationservice.Target, active json.RawMessage) error {
-	provider, err := p.sql(ctx, t)
-	if err != nil {
-		return err
-	}
-	return provider.Check(ctx, active)
-}
-
-func (p rotationProviders) SecretsPayload(t *rotationservice.Target, credentials json.RawMessage) ([]rotationservice.SecretValue, error) {
-	switch t.Type {
-	case rotationmodels.TypePostgresCredentials, rotationmodels.TypeMySQLCredentials,
-		rotationmodels.TypeMsSQLCredentials, rotationmodels.TypeOracleDBCredentials:
-	default:
-		return nil, rotationProviderUnsupported(t.Type)
-	}
-	values, err := sqlcredentials.SecretsPayload(t.SecretsMapping, credentials)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]rotationservice.SecretValue, len(values))
-	for i, v := range values {
-		out[i] = rotationservice.SecretValue{Key: v.Key, Value: v.Value}
-	}
-	return out, nil
-}
-
-type rotationSQLRunner struct {
-	lookups     *providersservice.Lookups
-	app         providersmodels.App
-	credentials []byte
-	server      sqlcredentials.Server
-}
-
-func (r *rotationSQLRunner) Server() sqlcredentials.Server { return r.server }
-
-func (r *rotationSQLRunner) Run(ctx context.Context, login *sqlcredentials.Credential, work func(context.Context, *sql.Tx) error) error {
-	var as *providersservice.SQLLogin
-	if login != nil {
-		as = &providersservice.SQLLogin{Username: login.Username, Password: login.Password}
-	}
-	err := r.lookups.RunSQL(ctx, r.app, r.credentials, as, func(ctx context.Context, tx *sql.Tx, _ providersservice.SQLServer) error {
-		return work(ctx, tx)
-	})
-	if blocked := providersservice.EgressMessage(err); err != nil && blocked != "" {
-		return errors.New(blocked)
-	}
-	return err
-}
-
-func (r *rotationSQLRunner) AlterLogin(username, password string) string {
-	return providersservice.AlterLoginStatement(r.app, username, password)
-}
-
-func (r *rotationSQLRunner) RoleUsername(username string) string {
-	return providersservice.RoleUsername(username, r.server.Host)
-}
-
-func (r *rotationSQLRunner) PingStatement() string {
-	if r.app == providersmodels.AppOracleDB {
-		return "SELECT 1 FROM DUAL"
-	}
-	return "Select 1"
-}
 
 type rotationConnections struct{ w *Wiring }
 

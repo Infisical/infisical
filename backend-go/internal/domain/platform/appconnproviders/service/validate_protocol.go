@@ -189,22 +189,7 @@ func (l *Lookups) postgresConfig(c *protocolCredentials, tlsConfig *tls.Config, 
 }
 
 func (l *Lookups) validateRedis(ctx context.Context, c *protocolCredentials, tlsConfig *tls.Config) error {
-	client := redis.NewClient(&redis.Options{
-		Addr: c.address(), Username: c.username, Password: c.password,
-		Protocol: 2, MaxRetries: -1, DisableIdentity: true, ContextTimeoutEnabled: true,
-		Dialer: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := l.deps.Dial(ctx, network, addr)
-			if err != nil || tlsConfig == nil {
-				return conn, err
-			}
-			secured := tls.Client(conn, tlsConfig)
-			if err := secured.HandshakeContext(ctx); err != nil {
-				closeQuietly(conn)
-				return nil, err
-			}
-			return secured, nil
-		},
-	})
+	client := l.redisClient(c, tlsConfig)
 	defer closeQuietly(client)
 	args := []any{"AUTH", c.username}
 	if c.password != "" {
@@ -269,4 +254,23 @@ func (l *Lookups) validateSSH(ctx context.Context, method string, fields map[str
 	}
 	closeQuietly(client)
 	return nil
+}
+
+func (l *Lookups) redisClient(c *protocolCredentials, tlsConfig *tls.Config) *redis.Client {
+	return redis.NewClient(&redis.Options{
+		Addr: c.address(), Username: c.username, Password: c.password,
+		Protocol: 2, MaxRetries: -1, DisableIdentity: true, ContextTimeoutEnabled: true,
+		Dialer: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := l.deps.Dial(ctx, network, addr)
+			if err != nil || tlsConfig == nil {
+				return conn, err
+			}
+			secured := tls.Client(conn, tlsConfig)
+			if err := secured.HandshakeContext(ctx); err != nil {
+				closeQuietly(conn)
+				return nil, err
+			}
+			return secured, nil
+		},
+	})
 }
