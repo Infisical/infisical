@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,9 @@ import (
 // Rotations are returned with their folder, environment and connection resolved; rotations whose
 // environment or project is pending deletion are invisible. Lookups return (nil, nil) when
 // nothing matches; the service decides whether that is a NotFound.
+// ErrNameTaken is returned by Create and Save when another rotation in the folder has the name.
+var ErrNameTaken = errors.New("secret rotation name taken")
+
 type Store interface {
 	Create(ctx context.Context, rotation *models.Rotation) (*models.Rotation, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Rotation, error)

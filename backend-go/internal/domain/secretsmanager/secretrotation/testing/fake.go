@@ -48,6 +48,9 @@ func (f *FakeStore) Create(_ context.Context, rotation *models.Rotation) (*model
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec := rotation.Record()
+	if f.nameTaken(rec) {
+		return nil, store.ErrNameTaken
+	}
 	rec.CreatedAt = f.tick()
 	rec.UpdatedAt = rec.CreatedAt
 	f.rotations[rec.ID] = rec
@@ -127,6 +130,9 @@ func (f *FakeStore) Save(_ context.Context, rotation *models.Rotation) (*models.
 	if !ok {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
+	if f.nameTaken(rec) {
+		return nil, store.ErrNameTaken
+	}
 	rec.CreatedAt = stored.CreatedAt
 	rec.UpdatedAt = f.tick()
 	f.rotations[rec.ID] = rec
@@ -152,4 +158,13 @@ func (f *FakeStore) MappedSecretIDs(_ context.Context, rotationID uuid.UUID) ([]
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]uuid.UUID(nil), f.mappings[rotationID]...), nil
+}
+
+func (f *FakeStore) nameTaken(rec models.Record) bool {
+	for id, other := range f.rotations {
+		if id != rec.ID && other.Location.FolderID == rec.Location.FolderID && other.Name == rec.Name {
+			return true
+		}
+	}
+	return false
 }

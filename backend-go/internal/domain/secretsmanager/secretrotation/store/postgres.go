@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -164,6 +165,9 @@ func (s *postgres) Create(ctx context.Context, rotation *models.Rotation) (*mode
 			@rotationInterval, @rotateAtUtc::jsonb, @rotationStatus, @lastRotationAttemptedAt, @lastRotatedAt,
 			@encryptedLastRotationMessage, @lastRotationJobId, @nextRotationAt, @isLastRotationManual)`, writeArgs(&rec))
 	if err != nil {
+		if isNameTaken(err) {
+			return nil, ErrNameTaken
+		}
 		return nil, errutil.DatabaseErr("Failed to create secret rotation").WithErrf("secretrotation.Create: %w", err)
 	}
 	return s.find(ctx, pgtx.Primary, `r.id = @id`, pgx.NamedArgs{"id": rec.ID}, "secretrotation.Create")
@@ -226,6 +230,9 @@ func (s *postgres) Save(ctx context.Context, rotation *models.Rotation) (*models
 			"isLastRotationManual" = @isLastRotationManual, "updatedAt" = now()
 		WHERE id = @id`, writeArgs(&rec))
 	if err != nil {
+		if isNameTaken(err) {
+			return nil, ErrNameTaken
+		}
 		return nil, errutil.DatabaseErr("Failed to update secret rotation").WithErrf("secretrotation.Save: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
@@ -270,4 +277,9 @@ func (s *postgres) MappedSecretIDs(ctx context.Context, rotationID uuid.UUID) ([
 		return nil, errutil.DatabaseErr("Failed to read secret rotation secrets").WithErrf("secretrotation.MappedSecretIDs: %w", err)
 	}
 	return ids, nil
+}
+
+func isNameTaken(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "secret_rotations_v2_folderid_name_unique"
 }

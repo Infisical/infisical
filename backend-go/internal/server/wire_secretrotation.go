@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -152,20 +153,63 @@ func (a rotationAlerts) DeleteForRotations(ctx context.Context, tx *pgtx.Tx, rot
 	return err
 }
 
-// TODO(port): secrets — write rotation secrets through the secrets service (fnSecretBulkDelete,
-// secret versions, folder commits and the secret sync queue).
+// TODO(port): secrets-crud — write rotation secrets through the secrets service (fnSecretBulkInsert,
+// fnSecretBulkUpdate, fnSecretBulkDelete: blind indexes, versions, folder commits, the secret sync queue).
 type rotationSecrets struct{ cache secretCache }
 
-func (s rotationSecrets) DeleteShared(context.Context, *pgtx.Tx, rotationmodels.Location, []string) error {
-	return errutil.NotImplemented("Deleting the secrets of a secret rotation is not supported in this version")
+var errRotationSecretsUnsupported = errutil.NotImplemented("Writing the secrets of a secret rotation is not supported in this version")
+
+func (rotationSecrets) ConflictingKeys(context.Context, *pgtx.Tx, uuid.UUID, []string) ([]string, error) {
+	return nil, errRotationSecretsUnsupported
+}
+
+func (rotationSecrets) Insert(context.Context, *pgtx.Tx, rotationservice.SecretsWrite) ([]uuid.UUID, error) {
+	return nil, errRotationSecretsUnsupported
+}
+
+func (rotationSecrets) UpdateValues(context.Context, *pgtx.Tx, rotationservice.SecretsWrite) error {
+	return errRotationSecretsUnsupported
+}
+
+func (rotationSecrets) Rename(context.Context, *pgtx.Tx, rotationservice.SecretsRename) error {
+	return errRotationSecretsUnsupported
+}
+
+func (rotationSecrets) Move(context.Context, *pgtx.Tx, rotationservice.SecretsMove) error {
+	return errRotationSecretsUnsupported
+}
+
+func (rotationSecrets) DeleteShared(context.Context, *pgtx.Tx, rotationmodels.Location, []string) error {
+	return errRotationSecretsUnsupported
 }
 
 func (s rotationSecrets) AfterChange(ctx context.Context, _ uuid.UUID, loc rotationmodels.Location) error {
 	return s.cache.InvalidateProject(ctx, loc.ProjectID)
 }
 
+// TODO(port): secret-rotation — provider clients (SQL, Redis, MongoDB, LDAP, AWS, Azure, GCP, Unix/Linux).
 type rotationProviders struct{}
 
-func (rotationProviders) Revoke(_ context.Context, _ *auth.Identity, rotation *rotationmodels.Rotation, _ []byte) error {
-	return errutil.NotImplemented("Revoking %s Rotation credentials is not supported in this version", rotation.Type().Name())
+func rotationProviderUnsupported(t rotationmodels.Type) error {
+	return errutil.NotImplemented("%s Rotation is not supported in this version", t.Name())
+}
+
+func (rotationProviders) Issue(_ context.Context, t *rotationservice.Target, _ json.RawMessage) (json.RawMessage, error) {
+	return nil, rotationProviderUnsupported(t.Type)
+}
+
+func (rotationProviders) Rotate(_ context.Context, t *rotationservice.Target, _, _ json.RawMessage) (json.RawMessage, error) {
+	return nil, rotationProviderUnsupported(t.Type)
+}
+
+func (rotationProviders) Revoke(_ context.Context, t *rotationservice.Target, _ []json.RawMessage) error {
+	return rotationProviderUnsupported(t.Type)
+}
+
+func (rotationProviders) Check(_ context.Context, t *rotationservice.Target, _ json.RawMessage) error {
+	return rotationProviderUnsupported(t.Type)
+}
+
+func (rotationProviders) SecretsPayload(t *rotationservice.Target, _ json.RawMessage) ([]rotationservice.SecretValue, error) {
+	return nil, rotationProviderUnsupported(t.Type)
 }

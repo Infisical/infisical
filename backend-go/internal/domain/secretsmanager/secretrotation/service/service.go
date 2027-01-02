@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/store"
+	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission/project"
@@ -49,16 +51,61 @@ type Alerts interface {
 	DeleteForRotations(ctx context.Context, tx *pgtx.Tx, rotationIDs []uuid.UUID) error
 }
 
-// Secrets writes the secrets a rotation maps.
+// Secrets writes the secrets a rotation maps. A nil tx reads outside a transaction.
 type Secrets interface {
+	ConflictingKeys(ctx context.Context, tx *pgtx.Tx, folderID uuid.UUID, keys []string) ([]string, error)
+	Insert(ctx context.Context, tx *pgtx.Tx, in SecretsWrite) ([]uuid.UUID, error)
+	UpdateValues(ctx context.Context, tx *pgtx.Tx, in SecretsWrite) error
+	Rename(ctx context.Context, tx *pgtx.Tx, in SecretsRename) error
+	Move(ctx context.Context, tx *pgtx.Tx, in SecretsMove) error
 	DeleteShared(ctx context.Context, tx *pgtx.Tx, loc models.Location, keys []string) error
 	// AfterChange invalidates the secret cache and syncs integrations of the folder.
 	AfterChange(ctx context.Context, orgID uuid.UUID, loc models.Location) error
 }
 
-// Providers issue and revoke credentials at the system a rotation manages.
+// Providers talk to the system whose credentials a rotation manages.
 type Providers interface {
-	Revoke(ctx context.Context, actor *auth.Identity, rotation *models.Rotation, credentials []byte) error
+	Issue(ctx context.Context, target *Target, temporaryParameters json.RawMessage) (json.RawMessage, error)
+	Rotate(ctx context.Context, target *Target, active, inactive json.RawMessage) (json.RawMessage, error)
+	Revoke(ctx context.Context, target *Target, credentials []json.RawMessage) error
+	Check(ctx context.Context, target *Target, active json.RawMessage) error
+	SecretsPayload(target *Target, credentials json.RawMessage) ([]SecretValue, error)
+}
+
+// Connections hands out the app connection a rotation runs through.
+type Connections interface {
+	// ConnectForProject checks the actor may use the connection in the project and that its
+	// app is one of apps.
+	ConnectForProject(ctx context.Context, actor *auth.Identity, apps []string, connectionID uuid.UUID, projectID string) (*models.Connection, error)
+}
+
+// Projects answers questions about the project a rotation lives in.
+type Projects interface {
+	UsesSecretsV2(ctx context.Context, projectID string) (bool, error)
+}
+
+// Limits holds the organization's resource limits.
+type Limits interface {
+	AssertRotationsWithin(ctx context.Context, orgID uuid.UUID, used int, describe func(limitMax int) string) error
+}
+
+// Locks serializes work on a rotation across pods.
+type Locks interface {
+	IsRotating(ctx context.Context, rotationID uuid.UUID) (bool, error)
+	// LockRotation fails with ErrLockHeld when another rotation of the same ID runs.
+	LockRotation(ctx context.Context, rotationID uuid.UUID) (release func(), err error)
+	// LockFolder takes the transaction-scoped lock guarding rotation creation in a folder.
+	LockFolder(ctx context.Context, tx *pgtx.Tx, folderID uuid.UUID) error
+}
+
+// Queue schedules rotation jobs.
+type Queue interface {
+	EnqueueRotation(ctx context.Context, job RotationJob) error
+	EnqueueFailureNotification(ctx context.Context, rotationID uuid.UUID) error
+}
+
+type AuditRecorder interface {
+	Record(ctx context.Context, actor *auth.Identity, in *auditlog.RecordInput)
 }
 
 type Deps struct {
@@ -71,6 +118,12 @@ type Deps struct {
 	Alerts      Alerts
 	Secrets     Secrets
 	Providers   Providers
+	Connections Connections
+	Projects    Projects
+	Limits      Limits
+	Locks       Locks
+	Queue       Queue
+	Audit       AuditRecorder
 	Clock       models.Clock
 }
 
@@ -277,11 +330,11 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Identity, in DeleteInp
 		if err := r.Type().AssertSupported(); err != nil {
 			return nil, err
 		}
-		creds, err := s.deps.Cipher.Decrypt(ctx, r.ProjectID(), r.EncryptedCredentials())
+		creds, err := s.credentials(ctx, r)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.deps.Providers.Revoke(ctx, actor, r, creds); err != nil {
+		if err := s.deps.Providers.Revoke(ctx, targetOf(r), creds); err != nil {
 			return nil, err
 		}
 	}
@@ -312,4 +365,25 @@ func (s *Service) now() time.Time {
 		return s.deps.Clock.Now()
 	}
 	return time.Now()
+}
+
+// credentials decrypts the generated credentials: a JSON array of one or two provider objects.
+func (s *Service) credentials(ctx context.Context, r *models.Rotation) ([]json.RawMessage, error) {
+	plain, err := s.deps.Cipher.Decrypt(ctx, r.ProjectID(), r.EncryptedCredentials())
+	if err != nil {
+		return nil, err
+	}
+	var creds []json.RawMessage
+	if err := json.Unmarshal(plain, &creds); err != nil {
+		return nil, errutil.InternalServer("Failed to read secret rotation credentials").WithErr(err)
+	}
+	return creds, nil
+}
+
+func (s *Service) encryptCredentials(ctx context.Context, projectID string, creds []json.RawMessage) ([]byte, error) {
+	plain, err := json.Marshal(creds)
+	if err != nil {
+		return nil, err
+	}
+	return s.deps.Cipher.Encrypt(ctx, projectID, plain)
 }

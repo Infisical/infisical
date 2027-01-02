@@ -7,6 +7,8 @@
 package models
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/infisical/api/internal/platform/errutil"
@@ -251,4 +253,31 @@ func (t Type) AssertSupported() error {
 // interval must rotate when the interval changes (SECRET_ROTATIONS_ROTATED_ON_INTERVAL_CHANGE).
 func (t Type) RotatesOnIntervalChange() bool {
 	return t == TypeGitLabServiceAccountToken || t == TypeGitLabGroupAccessToken
+}
+
+// AssertImmutableParameters refuses an update that changes parameters fixed at creation
+// (throwOnImmutableParameterUpdate). A nil next leaves the parameters as they are.
+func (t Type) AssertImmutableParameters(current, next json.RawMessage) error {
+	if next == nil {
+		return nil
+	}
+	var fields []string
+	var message string
+	switch t {
+	case TypeLdapPassword:
+		fields, message = []string{"rotationMethod", "dn"}, "Cannot update rotation method or DN"
+	case TypeUnixLinuxLocalAccount, TypeWindowsLocalAccount:
+		fields, message = []string{"rotationMethod", "username"}, "Cannot update rotation method or username"
+	default:
+		return nil
+	}
+	var cur, upd map[string]any
+	_ = json.Unmarshal(current, &cur)
+	_ = json.Unmarshal(next, &upd)
+	for _, f := range fields {
+		if !reflect.DeepEqual(cur[f], upd[f]) {
+			return errutil.BadRequest("%s", message)
+		}
+	}
+	return nil
 }
