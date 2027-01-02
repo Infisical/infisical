@@ -1,0 +1,40 @@
+package server
+
+import (
+	instanceconfigservice "github.com/infisical/api/internal/domain/platform/instanceconfig/service"
+	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
+	serveradminhandler "github.com/infisical/api/internal/domain/platform/serveradmin/handler"
+	updatecheckservice "github.com/infisical/api/internal/domain/platform/updatecheck/service"
+	"github.com/infisical/api/internal/platform/crypto/fips"
+)
+
+func init() {
+	RegisterDomain(Domain{
+		Name: "platform/serveradmin",
+		// Built here rather than in Build: the services it reads are resolved once every Build has run.
+		Mount: func(w *Wiring) {
+			cfg := w.Infra.Config
+			handler := serveradminhandler.New(serveradminhandler.Deps{
+				InstanceConfig: Resolve[*instanceconfigservice.Service](w, InstanceConfigServiceName),
+				Authenticator:  w.Services.Platform.ApiAuthenticator,
+				UpdateCheck:    Resolve[*updatecheckservice.Service](w, updateCheckServiceName),
+				License:        Resolve[*licenseservice.Service](w, licenseServiceName),
+				Instance: serveradminhandler.Instance{
+					FipsEnabled: func() bool {
+						enabled, err := fips.Enabled()
+						return err == nil && enabled
+					},
+					MaintenanceMode:                        cfg.MaintenanceMode,
+					DisableSecretScanning:                  cfg.DisableSecretScanning,
+					KubernetesAutoFetchServiceAccountToken: cfg.KubernetesAutoFetchServiceAccountToken,
+					ParamsFolderSecretDetectionEnabled:     cfg.ParamsFolderSecretDetectionEnabled,
+					ClickhouseAuditLogEnabled:              cfg.IsClickHouseConfigured && cfg.ClickhouseAuditLogEnabled,
+					InfraManagementEnabled:                 cfg.InternalInfraManagementEnabled,
+					HasInstanceSetupToken:                  cfg.InstanceSetupToken != "",
+					MaxSecretsPerBatchRequest:              cfg.MaxSecretsPerBatchRequest,
+				},
+			})
+			w.Router.Route("/api/v1/admin", handler.Register)
+		},
+	})
+}
