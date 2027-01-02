@@ -25,6 +25,7 @@ import (
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/mongocredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/rediscredentials"
 	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/sqlcredentials"
+	"github.com/infisical/api/internal/domain/secretsmanager/secretrotation/providers/unixlinuxlocalaccount"
 	rotationservice "github.com/infisical/api/internal/domain/secretsmanager/secretrotation/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -99,6 +100,13 @@ func (p rotationProviders) provider(ctx context.Context, t *rotationservice.Targ
 			connection: connection,
 		}
 		return azureclientsecret.New(graph, t.Parameters, t.RotationInterval)
+	case rotationmodels.TypeUnixLinuxLocalAccount:
+		connection, credentials, err := p.connection(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		dialer := &rotationSSHDialer{lookups: p.lookups(), connection: connection, credentials: credentials}
+		return unixlinuxlocalaccount.New(dialer, sshConnectionOf(connection), t.Parameters, t.ActiveIndex)
 	case rotationmodels.TypeGcpServiceAccountKey:
 		connection, _, err := p.connection(ctx, t)
 		if err != nil {
@@ -224,7 +232,8 @@ func (p rotationProviders) SecretsPayload(t *rotationservice.Target, credentials
 		return []rotationservice.SecretValue{{Key: dnKey, Value: c.DN}, {Key: passwordKey, Value: c.Password}}, nil
 	case rotationmodels.TypePostgresCredentials, rotationmodels.TypeMySQLCredentials,
 		rotationmodels.TypeMsSQLCredentials, rotationmodels.TypeOracleDBCredentials,
-		rotationmodels.TypeRedisCredentials, rotationmodels.TypeMongoDBCredentials:
+		rotationmodels.TypeRedisCredentials, rotationmodels.TypeMongoDBCredentials,
+		rotationmodels.TypeUnixLinuxLocalAccount:
 	default:
 		return nil, rotationProviderUnsupported(t.Type)
 	}

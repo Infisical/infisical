@@ -206,33 +206,9 @@ func (l *Lookups) validateRedis(ctx context.Context, c *protocolCredentials, tls
 }
 
 func (l *Lookups) validateSSH(ctx context.Context, method string, fields map[string]json.RawMessage, c *protocolCredentials) error {
-	var credential ssh.AuthMethod
-	if method == "password" {
-		credential = ssh.Password(c.password)
-	} else {
-		key, err := requiredCredential(fields, "privateKey", "Private key")
-		if err != nil {
-			return err
-		}
-		c.out["privateKey"] = key
-		var signer ssh.Signer
-		var passphrase string
-		if raw := fields["passphrase"]; raw != nil {
-			if err := json.Unmarshal(raw, &passphrase); err != nil || string(raw) == "null" {
-				return errutil.Invalid("Expected string", "credentials", "passphrase")
-			}
-			passphrase = strings.TrimSpace(passphrase)
-			c.out["passphrase"] = passphrase
-		}
-		if passphrase == "" {
-			signer, err = ssh.ParsePrivateKey([]byte(key))
-		} else {
-			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(key), []byte(passphrase))
-		}
-		if err != nil {
-			return errors.New("SSH Error: Cannot parse privateKey")
-		}
-		credential = ssh.PublicKeys(signer)
+	credential, err := sshAuthMethod(method, fields, c)
+	if err != nil {
+		return err
 	}
 	conn, err := l.deps.Dial(ctx, "tcp", c.address())
 	if err != nil {
@@ -254,6 +230,36 @@ func (l *Lookups) validateSSH(ctx context.Context, method string, fields map[str
 	}
 	closeQuietly(client)
 	return nil
+}
+
+// sshAuthMethod reads the password, or the private key and its passphrase, the connection signs in with.
+func sshAuthMethod(method string, fields map[string]json.RawMessage, c *protocolCredentials) (ssh.AuthMethod, error) {
+	if method == "password" {
+		return ssh.Password(c.password), nil
+	}
+	key, err := requiredCredential(fields, "privateKey", "Private key")
+	if err != nil {
+		return nil, err
+	}
+	c.out["privateKey"] = key
+	var signer ssh.Signer
+	var passphrase string
+	if raw := fields["passphrase"]; raw != nil {
+		if err := json.Unmarshal(raw, &passphrase); err != nil || string(raw) == "null" {
+			return nil, errutil.Invalid("Expected string", "credentials", "passphrase")
+		}
+		passphrase = strings.TrimSpace(passphrase)
+		c.out["passphrase"] = passphrase
+	}
+	if passphrase == "" {
+		signer, err = ssh.ParsePrivateKey([]byte(key))
+	} else {
+		signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(key), []byte(passphrase))
+	}
+	if err != nil {
+		return nil, errors.New("SSH Error: Cannot parse privateKey")
+	}
+	return ssh.PublicKeys(signer), nil
 }
 
 func (l *Lookups) redisClient(c *protocolCredentials, tlsConfig *tls.Config) *redis.Client {

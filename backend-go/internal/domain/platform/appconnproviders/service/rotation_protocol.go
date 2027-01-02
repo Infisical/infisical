@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -110,4 +113,56 @@ func (l *Lookups) RunLDAP(ctx context.Context, credentials []byte, login *SQLLog
 	}
 	defer closeQuietly(conn)
 	return work(ctx, conn)
+}
+
+// DialSSH signs in to the SSH server a connection's credentials point at, with a password as login
+// when it is set, else with the connection's own method ("password" or "ssh-key"). The caller closes
+// the client.
+func (l *Lookups) DialSSH(ctx context.Context, credentials []byte, method string, login *SQLLogin) (*ssh.Client, error) {
+	if l.deps.Dial == nil {
+		return nil, errutil.NotImplemented("The app connection egress dialer is not available").WithShownMessage()
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(credentials, &fields); err != nil {
+		return nil, errutil.InternalServer("Failed to read app connection credentials").WithErr(err)
+	}
+	if login != nil {
+		method = "password"
+		fields["username"], _ = json.Marshal(login.Username)
+		fields["password"], _ = json.Marshal(login.Password)
+	}
+	c, err := parseProtocolCredentials(fields, models.AppSSH, method)
+	if err != nil {
+		return nil, err
+	}
+	auth, err := sshAuthMethod(method, fields, c)
+	if err != nil {
+		return nil, err
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, credentialDialTimeout)
+	defer cancel()
+	conn, err := l.deps.Dial(dialCtx, "tcp", c.address())
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(dialCtx, func() { closeQuietly(conn) })
+	clientConn, channels, requests, err := ssh.NewClientConn(conn, c.address(), &ssh.ClientConfig{
+		User: c.username, Auth: []ssh.AuthMethod{auth},
+		// SSH app connections store no known-host entry, as in the TS backend.
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // see the comment above
+	})
+	if !stop() {
+		if clientConn != nil {
+			closeQuietly(clientConn)
+		}
+		return nil, errors.New("Timed out while waiting for handshake")
+	}
+	if err != nil {
+		closeQuietly(conn)
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			return nil, errors.New("All configured authentication methods failed")
+		}
+		return nil, err
+	}
+	return ssh.NewClient(clientConn, channels, requests), nil
 }
