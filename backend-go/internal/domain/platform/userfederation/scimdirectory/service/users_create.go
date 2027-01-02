@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/models"
 	eventmodels "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/models"
 	"github.com/infisical/api/internal/platform/errutil"
@@ -69,9 +70,10 @@ type UserProvisioner interface {
 	Provision(ctx context.Context, in Provisioning) (*ProvisionedAccount, error)
 }
 
-// Seats reports an org's member count to the license server after a member change.
-type Seats interface {
+// Usage reports an org's member count and usage meters to the license server after a member change.
+type Usage interface {
 	SyncSeats(ctx context.Context, orgID string)
+	Emit(ctx context.Context, orgID string, meter licensemodels.Meter)
 }
 
 type Mailer interface {
@@ -129,7 +131,7 @@ func (s *Service) CreateUser(ctx context.Context, orgID uuid.UUID, in NewUser) (
 	if err != nil {
 		return nil, err
 	}
-	s.deps.Seats.SyncSeats(ctx, orgID.String())
+	s.deps.Usage.SyncSeats(ctx, orgID.String())
 
 	if account.IsNewMembership && account.IsActive {
 		_, err := s.deps.Mailer.SendMail(ctx, mail.Message{

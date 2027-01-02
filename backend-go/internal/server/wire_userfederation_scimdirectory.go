@@ -13,6 +13,7 @@ import (
 	scimstore "github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/store"
 	scimtokenmodels "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/models"
 	scimtokenservice "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/service"
+	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -36,7 +37,8 @@ func init() {
 				Groups:        scimGroupWriter{db: w.Infra.DB},
 				Users:         scimUserWriter{db: w.Infra.DB},
 				Provisioner:   scimProvisioner{db: w.Infra.DB},
-				Seats:         scimSeats{w},
+				Remover:       scimMemberRemover{w: w},
+				Usage:         scimUsage{w},
 				Mailer:        scimTokenMailer{w},
 				SiteURL:       w.Infra.Config.SiteURL,
 			})
@@ -50,11 +52,15 @@ func init() {
 	})
 }
 
-// scimSeats resolves the license metering per call: domain build order is undefined.
-type scimSeats struct{ w *Wiring }
+// scimUsage resolves the license metering per call: domain build order is undefined.
+type scimUsage struct{ w *Wiring }
 
-func (s scimSeats) SyncSeats(ctx context.Context, orgID string) {
-	Resolve[*licenseservice.Metering](s.w, licenseMeteringName).SyncSeats(ctx, orgID)
+func (u scimUsage) SyncSeats(ctx context.Context, orgID string) {
+	Resolve[*licenseservice.Metering](u.w, licenseMeteringName).SyncSeats(ctx, orgID)
+}
+
+func (u scimUsage) Emit(ctx context.Context, orgID string, meter licensemodels.Meter) {
+	Resolve[*licenseservice.Metering](u.w, licenseMeteringName).Emit(ctx, orgID, meter)
 }
 
 // lazyScimEvents resolves the SCIM token service per call: domain build order is undefined.

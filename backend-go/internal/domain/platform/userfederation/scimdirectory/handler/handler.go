@@ -334,22 +334,22 @@ func (h *Handler) Register(r *route.Router) {
 		},
 	})
 
-	notPorted := func(operation string) func(context.Context) (*scimResponse, error) {
-		return func(context.Context) (*scimResponse, error) { return nil, service.NotPorted(operation) }
-	}
 	h.registerUserCreate(r, scimToken)
 	h.registerGroupWrites(r, scimToken)
 	h.registerUserWrites(r, scimToken)
-	userWrites := []struct{ method, operationID, operation string }{
-		{http.MethodDelete, "deleteScimUser", "user deletion"},
-	}
-	for _, w := range userWrites {
-		refuse := notPorted(w.operation)
-		route.Register(r, route.Route[userWriteReq, scimResponse]{
-			Method: w.method, Path: "/Users/{orgMembershipId}", OperationID: w.operationID, Auth: scimToken,
-			Handler: func(ctx context.Context, _ *userWriteReq) (*scimResponse, error) { return refuse(ctx) },
-		})
-	}
+	route.Register(r, route.Route[userWriteReq, scimResponse]{
+		Method: http.MethodDelete, Path: "/Users/{orgMembershipId}", OperationID: "deleteScimUser", Auth: scimToken,
+		Handler: func(ctx context.Context, req *userWriteReq) (*scimResponse, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := h.svc.DeleteUser(ctx, actor.OrgID, strings.TrimSpace(req.OrgMembershipID)); err != nil {
+				return answer(nil, err)
+			}
+			return &scimResponse{noContent: true}, nil
+		},
+	})
 	route.Register(r, route.Route[groupWriteReq, scimResponse]{
 		Method: http.MethodDelete, Path: "/Groups/{groupId}", OperationID: "deleteScimGroup", Auth: scimToken,
 		Handler: func(ctx context.Context, req *groupWriteReq) (*scimResponse, error) {

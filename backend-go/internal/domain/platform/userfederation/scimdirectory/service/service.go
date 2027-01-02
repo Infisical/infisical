@@ -16,7 +16,6 @@ import (
 	"github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/models"
 	"github.com/infisical/api/internal/domain/platform/userfederation/scimdirectory/store"
 	eventmodels "github.com/infisical/api/internal/domain/platform/userfederation/scimtoken/models"
-	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/pg/sqlfilter"
 )
 
@@ -67,7 +66,8 @@ type Deps struct {
 	Groups        GroupWriter
 	Users         UserWriter
 	Provisioner   UserProvisioner
-	Seats         Seats
+	Remover       MemberRemover
+	Usage         Usage
 	Mailer        Mailer
 	SiteURL       string
 }
@@ -246,11 +246,6 @@ func (s *Service) GetGroup(ctx context.Context, orgID uuid.UUID, groupID string,
 		return nil, err
 	}
 	return view, nil
-}
-
-// NotPorted is what every SCIM provisioning write answers until it is ported.
-func NotPorted(operation string) error {
-	return errutil.NotImplemented("SCIM %s is not available on this backend yet", operation)
 }
 
 func aliasTypeOf(org *Org) models.AliasType {
