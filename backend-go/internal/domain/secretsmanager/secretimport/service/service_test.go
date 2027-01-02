@@ -27,6 +27,14 @@ type world struct {
 	max     int
 	events  []service.ImportModified
 	synced  int
+
+	hiddenKeys map[string]bool
+	secrets    map[uuid.UUID][]service.SharedSecret
+	grants     map[uuid.UUID]bool
+	sharing    bool
+	sizeKey    string
+	reported   int
+	charged    int
 }
 
 func (w *world) ProjectAbility(context.Context, *auth.Identity, string) (service.Ability, error) {
@@ -90,6 +98,10 @@ func setup(t *testing.T) *fixture {
 		folders: map[string]*service.Folder{},
 		denied:  map[service.Action]bool{},
 		max:     10,
+
+		hiddenKeys: map[string]bool{},
+		secrets:    map[uuid.UUID][]service.SharedSecret{},
+		grants:     map[uuid.UUID]bool{},
 	}
 	for _, f := range []struct {
 		env  *service.Environment
@@ -104,6 +116,7 @@ func setup(t *testing.T) *fixture {
 	svc := service.New(context.Background(), slog.Default(), &service.Deps{
 		Imports: fake, Tx: pgtx.NewInMemoryRunner(service.Stores{Imports: fake, Folders: w, Policies: w}, fake.Snapshot),
 		Permission: w, Environments: w, Folders: folderLookup{w}, Projects: w, Limits: w, Events: w, Caches: w, Syncs: w,
+		SourceFolders: w, Secrets: w, Ciphers: w, CrossProject: w, ReadLimits: w,
 	})
 	return &fixture{svc: svc, store: fake, w: w}
 }

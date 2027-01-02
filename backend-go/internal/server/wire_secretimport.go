@@ -12,6 +12,7 @@ import (
 
 	eventmodels "github.com/infisical/api/internal/domain/platform/events/models"
 	eventservice "github.com/infisical/api/internal/domain/platform/events/service"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	foldermodels "github.com/infisical/api/internal/domain/secretsmanager/secretfolder/models"
@@ -22,6 +23,7 @@ import (
 	importsstore "github.com/infisical/api/internal/domain/secretsmanager/secretimport/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/picomatch"
 	"github.com/infisical/api/internal/platform/permission/project"
@@ -58,6 +60,12 @@ func init() {
 				Events:       importEvents{w},
 				Caches:       folderCaches{secrets: secretCache{db: db, keyStore: w.Infra.KeyStore}},
 				Syncs:        secretSyncQueue{w},
+
+				SourceFolders: importSourceFolders{foldersstore.NewPostgres(pgtx.PoolConn(db))},
+				Secrets:       importSecrets{db},
+				Ciphers:       importCiphers{w},
+				CrossProject:  importCrossProject{db},
+				ReadLimits:    importReadLimits{w},
 			})
 			handler = importshandler.New(svc, folderAudit{w.Services.Platform.AuditLog})
 			return nil
@@ -94,6 +102,10 @@ type importAbility struct{ ability *gocasl.Ability }
 
 func (a importAbility) Can(action importsservice.Action, environment, secretPath string) bool {
 	return gocasl.Can(a.ability, importActions[action], project.SecretImportSubject{Environment: environment, SecretPath: secretPath})
+}
+
+func (a importAbility) CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool {
+	return secretmanager.NewSecretAccessChecker(a.ability).CanReadSecretValue(environment, secretPath, key, tagSlugs)
 }
 
 func (a importAbility) CanDescribeSecrets(environment, secretPath string) bool {
@@ -393,4 +405,128 @@ func (q secretSyncQueue) SyncSecrets(ctx context.Context, req importsservice.Syn
 		JobID: jobID, Delay: secretSyncDebounce, Attempts: 5,
 		Backoff: &queue.Backoff{Type: queue.BackoffExponential, Delay: 3 * time.Second},
 	})
+}
+
+type importSourceFolders struct{ folders foldersstore.Store }
+
+func (f importSourceFolders) FindManyByPath(ctx context.Context, lookups []importsservice.PathLookup) ([]*uuid.UUID, error) {
+	trees := map[uuid.UUID]*foldermodels.Tree{}
+	out := make([]*uuid.UUID, len(lookups))
+	for i, l := range lookups {
+		tree, ok := trees[l.EnvID]
+		if !ok {
+			all, err := f.folders.ListByEnv(ctx, l.EnvID)
+			if err != nil {
+				return nil, err
+			}
+			tree = foldermodels.NewTree(all)
+			trees[l.EnvID] = tree
+		}
+		segments, err := foldermodels.ParseSecretPath(l.Path)
+		if err != nil {
+			continue
+		}
+		if folder := tree.Resolve(segments); folder != nil {
+			id := folder.ID()
+			out[i] = &id
+		}
+	}
+	return out, nil
+}
+
+// TODO(port): secrets — replace with the secrets service once it exposes shared secrets by folder.
+type importSecrets struct{ db pg.DB }
+
+func (s importSecrets) SharedSecrets(ctx context.Context, folderIDs []uuid.UUID) ([]importsservice.SharedSecret, error) {
+	rows, err := s.db.Replica().Query(ctx, `SELECT s.id, s."folderId", s.version, s.type, s.key, s."encryptedValue", s."encryptedComment",
+		s."skipMultilineEncoding", s."createdAt", s."updatedAt",
+		COALESCE((SELECT array_agg(t.slug ORDER BY t."createdAt", t.id) FROM secret_v2_tag_junction j
+			JOIN secret_tags t ON t.id = j."secret_tagsId" WHERE j."secrets_v2Id" = s.id), '{}'),
+		(SELECT m."rotationId" FROM secret_rotation_v2_secret_mappings m WHERE m."secretId" = s.id LIMIT 1)
+		FROM secrets_v2 s WHERE s."folderId" = ANY(@ids) AND s.type = 'shared' ORDER BY s.key ASC`,
+		pgx.NamedArgs{"ids": folderIDs})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secrets").WithErrf("importSecrets.SharedSecrets: %w", err)
+	}
+	defer rows.Close()
+	var out []importsservice.SharedSecret
+	for rows.Next() {
+		var sec importsservice.SharedSecret
+		if err := rows.Scan(&sec.ID, &sec.FolderID, &sec.Version, &sec.Type, &sec.Key, &sec.EncryptedValue, &sec.EncryptedComment,
+			&sec.SkipMultilineEncoding, &sec.CreatedAt, &sec.UpdatedAt, &sec.TagSlugs, &sec.RotationID); err != nil {
+			return nil, errutil.DatabaseErr("Failed to find secrets").WithErrf("importSecrets.SharedSecrets: %w", err)
+		}
+		out = append(out, sec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secrets").WithErrf("importSecrets.SharedSecrets: %w", err)
+	}
+	return out, nil
+}
+
+type importCiphers struct{ w *Wiring }
+
+func (c importCiphers) ProjectDecrypter(ctx context.Context, projectID string) (importsservice.Decrypter, error) {
+	return Resolve[*kmsservice.DataKeys](c.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+}
+
+// TODO(port): organization, project-folder-grants — replace with their services once they expose these reads.
+type importCrossProject struct{ db pg.DB }
+
+func (c importCrossProject) SharingAllowed(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	var allowed bool
+	err := c.db.Replica().QueryRow(ctx, `SELECT "allowCrossProjectSecretSharing" FROM organizations WHERE id = @id`,
+		pgx.NamedArgs{"id": orgID}).Scan(&allowed)
+	if err == pgx.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to find organization").WithErrf("importCrossProject.SharingAllowed: %w", err)
+	}
+	return allowed, nil
+}
+
+func (c importCrossProject) GrantedFolders(ctx context.Context, targetProjectID string, folderIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(folderIDs) == 0 {
+		return out, nil
+	}
+	rows, err := c.db.Replica().Query(ctx, `SELECT "sourceFolderId" FROM project_folder_grants
+		WHERE "sourceFolderId" = ANY(@ids) AND "targetProjectId" = @target`,
+		pgx.NamedArgs{"ids": folderIDs, "target": targetProjectID})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder grants").WithErrf("importCrossProject.GrantedFolders: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find folder grants").WithErrf("importCrossProject.GrantedFolders: %w", err)
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// importReadLimits applies what secretReadSlot and secretsOrgBudget do around a read: check the budget,
+// take a slot sized by the key, and charge the secrets returned once the read succeeds.
+type importReadLimits struct{ w *Wiring }
+
+func (l importReadLimits) Load(ctx context.Context, sizeKey string, load func(reportSize func(int) error) (int, error)) error {
+	limits := Resolve[*SecretReadLimits](l.w, SecretReadLimitsName)
+	caller := limits.Caller(ctx)
+	writer := route.ResponseWriter(ctx)
+	if err := limits.OrgBudget.Check(ctx, caller, writer); err != nil {
+		return err
+	}
+	read, err := limits.Concurrency.Acquire(caller, writer, sizeKey)
+	if err != nil {
+		return err
+	}
+	returned, err := load(read.ReportSize)
+	read.Release()
+	if err != nil {
+		return err
+	}
+	limits.OrgBudget.Charge(ctx, caller, returned)
+	return nil
 }

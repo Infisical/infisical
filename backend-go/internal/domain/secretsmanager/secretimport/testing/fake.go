@@ -32,6 +32,21 @@ func (f *FakeStore) AddSource(env store.SourceEnv) {
 	f.sources[env.ID] = env
 }
 
+// Record returns the stored record of an import.
+func (f *FakeStore) Record(id uuid.UUID) models.Record {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.imports[id]
+}
+
+// Put stores a record as is, for states the service cannot create such as a reserved import.
+func (f *FakeStore) Put(rec models.Record) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.imports[rec.ID] = rec
+	return nil
+}
+
 // Snapshot saves the imports and returns a function restoring them.
 func (f *FakeStore) Snapshot() func() {
 	f.mu.Lock()

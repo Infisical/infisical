@@ -28,6 +28,7 @@ const (
 type Ability interface {
 	Can(action Action, environment, secretPath string) bool
 	CanDescribeSecrets(environment, secretPath string) bool
+	CanReadSecretValue(environment, secretPath, key string, tagSlugs []string) bool
 }
 
 type Permission interface {
@@ -154,6 +155,12 @@ type Deps struct {
 	Events       Events
 	Caches       Caches
 	Syncs        Syncs
+
+	SourceFolders FolderResolver
+	Secrets       SecretReader
+	Ciphers       Ciphers
+	CrossProject  CrossProject
+	ReadLimits    ReadLimits
 }
 
 type Service struct {

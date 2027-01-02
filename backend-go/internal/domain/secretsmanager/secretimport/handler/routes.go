@@ -20,8 +20,8 @@ var everyAuth = route.Auth(
 )
 
 var (
-	errResyncNotImplemented  = errutil.NotImplemented("Resyncing secret replication is not implemented yet")
-	errSecretsNotImplemented = errutil.NotImplemented("Reading secrets from imports is not implemented yet")
+	errResyncNotImplemented        = errutil.NotImplemented("Resyncing secret replication is not implemented yet")
+	errLegacySecretsNotImplemented = errutil.NotImplemented("Reading encrypted secrets from imports of legacy projects is not implemented yet")
 )
 
 type (
@@ -171,10 +171,12 @@ func (h *Handler) RegisterV2(r *route.Router) {
 			return h.list(ctx, req.ProjectID, req.Environment, req.Path)
 		},
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[importedReq, ImportedResponse]{
 		Method: http.MethodGet, Path: "/secrets", OperationID: "getRawSecretsFromImports", Tags: tags,
 		RateLimit: route.SecretsLimit, Auth: everyAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, errSecretsNotImplemented },
+		Handler: func(ctx context.Context, req *importedReq) (*ImportedResponse, error) {
+			return h.importedSecrets(ctx, req.ProjectID, req.Environment, req.Path)
+		},
 	})
 	route.Register(r, route.Route[getReq, GetResponse]{
 		Method: http.MethodGet, Path: "/{secretImportId}", OperationID: "getSecretImport", Tags: tags,
@@ -219,7 +221,13 @@ func (h *Handler) RegisterV1(r *route.Router) {
 	})
 	route.Register(r, route.Route[route.Empty, route.Empty]{
 		Method: http.MethodGet, Path: "/secrets", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, errSecretsNotImplemented },
+		Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, errLegacySecretsNotImplemented },
+	})
+	route.Register(r, route.Route[legacyImportedReq, ImportedResponse]{
+		Method: http.MethodGet, Path: "/secrets/raw", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
+		Handler: func(ctx context.Context, req *legacyImportedReq) (*ImportedResponse, error) {
+			return h.importedSecrets(ctx, req.WorkspaceID, req.Environment, req.Path)
+		},
 	})
 	route.Register(r, route.Route[getReq, GetResponse]{
 		Method: http.MethodGet, Path: "/{secretImportId}", Tags: tags, RateLimit: route.ReadLimit, Auth: everyAuth,
