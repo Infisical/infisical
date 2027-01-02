@@ -97,14 +97,16 @@ func open(ctx context.Context, deps *provider.Deps, s *provider.Sync) (*client, 
 	if err := json.Unmarshal(s.DestinationConfig, &cfg); err != nil {
 		return nil, &provider.Error{Permanent: true, Message: "Invalid Hashicorp Vault sync destination config", Err: err}
 	}
-	if s.Connection.GatewayID != nil {
-		return nil, provider.ErrGatewayUnsupported
-	}
 	var creds credentials
 	_ = json.Unmarshal(s.Connection.Credentials, &creds)
+	base := strings.TrimRight(creds.InstanceURL, "/")
+	httpClient, err := deps.ClientFor(ctx, s.Connection, base)
+	if err != nil {
+		return nil, err
+	}
 	c := &client{
-		http:   deps.HTTPClient,
-		base:   strings.TrimRight(creds.InstanceURL, "/"),
+		http:   httpClient,
+		base:   base,
 		header: http.Header{},
 		mount:  strings.TrimRight(cfg.Mount, "/"),
 		path:   cfg.Path,

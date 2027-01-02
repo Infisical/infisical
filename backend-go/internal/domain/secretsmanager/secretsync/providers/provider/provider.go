@@ -46,12 +46,13 @@ func (p FlatPayload) Flatten(bool) (SecretMap, error) { return SecretMap(p), nil
 
 // Connection is the app connection a sync authenticates with, credentials decrypted.
 type Connection struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	App         string
-	Method      string
-	GatewayID   *uuid.UUID
-	Credentials json.RawMessage
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	App           string
+	Method        string
+	GatewayID     *uuid.UUID
+	GatewayPoolID *uuid.UUID
+	Credentials   json.RawMessage
 	// CredentialsHash identifies the credentials revealed, so a refresh can refuse to overwrite newer ones.
 	CredentialsHash string
 }
@@ -85,6 +86,17 @@ type Deps struct {
 	// RefreshOAuthToken exchanges an OAuth connection's refresh token, stores the new credentials
 	// and returns the new access token.
 	RefreshOAuthToken func(ctx context.Context, connection Connection) (accessToken string, err error)
+	// GatewayHTTPClient returns a client whose requests reach targetURL's host through the
+	// connection's gateway, or a healthy member of its gateway pool.
+	GatewayHTTPClient func(ctx context.Context, connection Connection, targetURL string) (*http.Client, error)
+}
+
+// ClientFor is the client requests to targetURL go through: the connection's gateway when it has one.
+func (d *Deps) ClientFor(ctx context.Context, connection Connection, targetURL string) (*http.Client, error) {
+	if connection.GatewayID == nil && connection.GatewayPoolID == nil {
+		return d.HTTPClient, nil
+	}
+	return d.GatewayHTTPClient(ctx, connection, targetURL)
 }
 
 // Destination moves secrets to and from one kind of destination.

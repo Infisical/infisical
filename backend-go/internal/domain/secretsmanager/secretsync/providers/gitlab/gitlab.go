@@ -101,9 +101,6 @@ func open(ctx context.Context, deps *provider.Deps, s *provider.Sync) (*client, 
 	if err := json.Unmarshal(s.DestinationConfig, &c); err != nil {
 		return nil, &provider.Error{Permanent: true, Message: "Invalid GitLab sync destination config", Err: err}
 	}
-	if s.Connection.GatewayID != nil {
-		return nil, provider.ErrGatewayUnsupported
-	}
 	var creds credentials
 	_ = json.Unmarshal(s.Connection.Credentials, &creds)
 	token := creds.AccessToken
@@ -125,7 +122,11 @@ func open(ctx context.Context, deps *provider.Deps, s *provider.Sync) (*client, 
 	} else {
 		header.Set("Private-Token", token)
 	}
-	return &client{http: deps.HTTPClient, base: base + "/api/v4", header: header, config: c}, nil
+	httpClient, err := deps.ClientFor(ctx, s.Connection, base)
+	if err != nil {
+		return nil, err
+	}
+	return &client{http: httpClient, base: base + "/api/v4", header: header, config: c}, nil
 }
 
 // gitbeakerError renders a failed call the way the TS sync does with a GitbeakerRequestError: the

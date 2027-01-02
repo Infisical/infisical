@@ -207,6 +207,7 @@ type destination struct{}
 // session is one sync run's view of GitHub: the API base, the token and the secrets path.
 type session struct {
 	deps     *provider.Deps
+	http     *http.Client
 	config   *config
 	conn     provider.Connection
 	apiBase  string
@@ -222,9 +223,6 @@ func open(ctx context.Context, deps *provider.Deps, s *provider.Sync) (*session,
 	creds := readCredentials(s.Connection)
 	if c.secretType() == secretTypeCodespaces && creds.isServer() {
 		return nil, &provider.Error{Permanent: true, Message: codespacesOnServerMessage}
-	}
-	if s.Connection.GatewayID != nil {
-		return nil, provider.ErrGatewayUnsupported
 	}
 	basePath, err := secretsBasePath(&c)
 	if err != nil {
@@ -247,11 +245,14 @@ func open(ctx context.Context, deps *provider.Deps, s *provider.Sync) (*session,
 			return nil, err
 		}
 	}
+	if sess.http, err = deps.ClientFor(ctx, s.Connection, sess.apiBase); err != nil {
+		return nil, err
+	}
 	return sess, nil
 }
 
 func (s *session) request(ctx context.Context, method, path string, body, out any) error {
-	_, err := provider.Do(ctx, s.deps.HTTPClient, provider.Request{
+	_, err := provider.Do(ctx, s.http, provider.Request{
 		Method: method,
 		URL:    s.apiBase + s.basePath + path,
 		Header: http.Header{
@@ -278,7 +279,7 @@ func (s *session) listSecretNames(ctx context.Context) ([]string, error) {
 				Name string `json:"name"`
 			} `json:"secrets"`
 		}
-		res, err := provider.Do(ctx, s.deps.HTTPClient, provider.Request{
+		res, err := provider.Do(ctx, s.http, provider.Request{
 			Method: http.MethodGet,
 			URL:    next,
 			Header: http.Header{

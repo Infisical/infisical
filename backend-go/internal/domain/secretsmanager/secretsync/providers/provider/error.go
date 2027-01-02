@@ -51,12 +51,6 @@ func itoa(n int) string {
 
 func asAPIError(err error, target **APIError) bool { return errors.As(err, target) }
 
-// ErrGatewayUnsupported is returned for a connection routed through a gateway.
-var ErrGatewayUnsupported = &Error{
-	Message:   "Secret syncs through a gateway are not available in this build yet",
-	Permanent: true,
-}
-
 // NoImport is the error Get returns for a destination that cannot import secrets.
 func NoImport(destination Slug) error {
 	return fmt.Errorf("%s does not support importing secrets.", destination.Name())

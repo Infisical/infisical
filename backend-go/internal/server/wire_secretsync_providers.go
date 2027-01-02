@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	appconnmodels "github.com/infisical/api/internal/domain/platform/appconnection/models"
@@ -12,6 +16,8 @@ import (
 	appconnregistry "github.com/infisical/api/internal/domain/platform/appconnection/registry"
 	appconnservice "github.com/infisical/api/internal/domain/platform/appconnection/service"
 	providersservice "github.com/infisical/api/internal/domain/platform/appconnproviders/service"
+	gatewayservice "github.com/infisical/api/internal/domain/platform/gateway/service"
+	"github.com/infisical/api/internal/domain/platform/gateway/tunnel"
 
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/github"
 	_ "github.com/infisical/api/internal/domain/secretsmanager/secretsync/providers/gitlab"
@@ -73,6 +79,7 @@ func init() {
 				Logger:            w.Logger,
 				GitHubAppToken:    secretSyncConnections{w}.GitHubAppToken,
 				RefreshOAuthToken: secretSyncConnections{w}.RefreshOAuthToken,
+				GatewayHTTPClient: secretSyncConnections{w}.GatewayHTTPClient,
 			})
 			return nil
 		},
@@ -119,4 +126,62 @@ func (c secretSyncConnections) RefreshOAuthToken(ctx context.Context, conn provi
 	default:
 		return "", errutil.NotImplemented("OAuth token refresh is not supported for %s connections", conn.App)
 	}
+}
+
+// GatewayHTTPClient opens one TCP tunnel per request to the target's host and port through the
+// connection's gateway, and does TLS itself with the target's hostname, as the TS proxy does. The
+// gateway enforces its own egress rules, so the client skips the egress policy.
+func (c secretSyncConnections) GatewayHTTPClient(ctx context.Context, conn provider.Connection, targetURL string) (*http.Client, error) {
+	target, err := url.Parse(targetURL)
+	if err != nil || target.Hostname() == "" {
+		return nil, errutil.BadRequest("Invalid URL")
+	}
+	port := 80
+	if target.Scheme == "https" {
+		port = 443
+	}
+	if target.Port() != "" {
+		if port, err = strconv.Atoi(target.Port()); err != nil {
+			return nil, errutil.BadRequest("Invalid URL")
+		}
+	}
+	var gatewayID, poolID string
+	if conn.GatewayID != nil {
+		gatewayID = conn.GatewayID.String()
+	}
+	if conn.GatewayPoolID != nil {
+		poolID = conn.GatewayPoolID.String()
+	}
+	effective, err := Resolve[*gatewayservice.RoutingService](c.w, GatewayRoutingServiceName).ResolveEffectiveGatewayID(ctx, gatewayID, poolID, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	details, err := Resolve[*gatewayservice.ConnectionService](c.w, GatewayConnectionServiceName).PlatformConnectionDetails(ctx, gatewayservice.PlatformTarget{
+		GatewayID: effective, TargetHost: target.Hostname(), TargetPort: port,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if details == nil {
+		return nil, errutil.NotFound("Gateway with ID '%s' was not found. It was either deleted, or created on the legacy gateway system, which is no longer supported. Deploy a new gateway under Organization Settings > Networking and select it on this resource, or remove the gateway to connect directly.", effective)
+	}
+	tunnels := Resolve[*tunnel.Client](c.w, GatewayTunnelClientName)
+	tunnelTarget := details.Target()
+	host := target.Host
+	return &http.Client{
+		Timeout: secretSyncHTTPTimeout,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return tunnels.Dial(ctx, tunnelTarget, tunnel.Options{Protocol: tunnel.ProtocolTCP})
+			},
+			DisableKeepAlives: true,
+		},
+		// The tunnel only reaches the one host its certificate was signed for.
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			if req.URL.Host != host {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}, nil
 }
