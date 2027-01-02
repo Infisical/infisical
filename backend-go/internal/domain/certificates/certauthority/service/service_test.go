@@ -1,8 +1,10 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"log/slog"
@@ -454,5 +456,79 @@ func TestQuota_CountsBothCaps(t *testing.T) {
 	q, err := svc.Quota(t.Context(), actor, projectID)
 	if err != nil || q.CertificateAuthorities.Used != 1 || *q.CertificateAuthorities.Limit != 5 || q.InternalCertificateAuthorities.Limit != nil {
 		t.Fatalf("quota %+v %v", q, err)
+	}
+}
+
+func TestCSR_IntermediateRequestCarriesCAExtensions(t *testing.T) {
+	svc, _, deps := newService(t)
+	in := rootInput("intermediate")
+	in.Type, in.NotAfter = models.InternalIntermediate, nil
+	ca, err := svc.CreateInternal(t.Context(), actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := 2
+	out, err := svc.CSR(t.Context(), actor, ca.ID(), &two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode([]byte(out.CSR))
+	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil || csr.CheckSignature() != nil {
+		t.Fatalf("csr: %v", err)
+	}
+	if csr.Subject.CommonName != "Root CA" || out.MaxPathLength != 2 || len(csr.Extensions) != 3 {
+		t.Fatalf("csr subject %v, path %d, %d extensions", csr.Subject, out.MaxPathLength, len(csr.Extensions))
+	}
+	deps.deniedResource[service.ActionEdit] = true
+	if _, err := svc.CSR(t.Context(), actor, ca.ID(), nil); status(err) != 403 {
+		t.Fatalf("csr needs edit: %v", err)
+	}
+}
+
+func TestCerts_ActiveListByIDAndDER(t *testing.T) {
+	svc, _, deps := newService(t)
+	ca, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, active, err := svc.ActiveCert(t.Context(), actor, ca.ID())
+	if err != nil || active.CertificateChain != "" || active.SerialNumber != *ca.Internal().SerialNumber {
+		t.Fatalf("active: %v %+v", err, active)
+	}
+	if !strings.HasPrefix(active.Certificate, "-----BEGIN CERTIFICATE-----\n") || strings.HasSuffix(active.Certificate, "\n") {
+		t.Fatalf("pem: %q", active.Certificate)
+	}
+	_, all, err := svc.ListCerts(t.Context(), actor, ca.ID())
+	if err != nil || len(all) != 1 || all[0].Version != 1 {
+		t.Fatalf("list: %v %d", err, len(all))
+	}
+	_, detail, err := svc.CertByID(t.Context(), actor, ca.ID(), active.CertID)
+	if err != nil || detail.MaxPathLength == nil || *detail.MaxPathLength != -1 {
+		t.Fatalf("by id: %v", err)
+	}
+	if _, _, err := svc.CertByID(t.Context(), actor, ca.ID(), uuid.New()); status(err) != 404 {
+		t.Fatalf("unknown cert: %v", err)
+	}
+	der, err := svc.CertDER(t.Context(), ca.ID(), active.CertID)
+	if err != nil || !bytes.Equal(der, active.Parsed.Raw) {
+		t.Fatalf("der: %v", err)
+	}
+	if _, err := svc.CertDER(t.Context(), uuid.New(), active.CertID); status(err) != 404 {
+		t.Fatalf("der of another CA: %v", err)
+	}
+	deps.deniedResource[service.ActionRead] = true
+	if _, _, err := svc.ActiveCert(t.Context(), actor, ca.ID()); status(err) != 403 {
+		t.Fatalf("read denied: %v", err)
+	}
+	if _, _, err := svc.ActiveCertPublic(t.Context(), ca.ID()); err != nil {
+		t.Fatalf("public read needs no permission: %v", err)
+	}
+
+	in := rootInput("pending")
+	in.Type, in.NotAfter = models.InternalIntermediate, nil
+	pending, _ := svc.CreateInternal(t.Context(), actor, in)
+	if _, _, err := svc.ActiveCert(t.Context(), actor, pending.ID()); status(err) != 400 {
+		t.Fatalf("no certificate is checked before permission: %v", err)
 	}
 }
