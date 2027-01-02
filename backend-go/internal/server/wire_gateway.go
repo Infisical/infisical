@@ -36,6 +36,7 @@ func init() {
 	var pools *gatewayhandler.PoolHandler
 	var gatewaysV2 *gatewayhandler.GatewayV2Handler
 	var gatewaysV3 *gatewayhandler.GatewayV3Handler
+	var relays *gatewayhandler.RelayHandler
 	RegisterDomain(Domain{
 		Name: "platform/gateway",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -80,12 +81,15 @@ func init() {
 			})
 			gatewaysV3 = gatewayhandler.NewGatewayV3Handler(gatewayService, loginService, gatewayCLIReleases{w},
 				w.Services.Platform.AuditLog, gatewayLoginAudit{w})
+			relays = newGatewayRelayHandler(ctx, w, loginService)
 			return nil
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/gateway-pools", pools.Register)
 			w.Router.Route("/api/v2/gateways", gatewaysV2.Register)
 			w.Router.Route("/api/v3/gateways", gatewaysV3.Register)
+			w.Router.Route("/api/v1/relays", relays.RegisterV1)
+			w.Router.Route("/api/v2/relays", relays.RegisterV2)
 		},
 	})
 }

@@ -459,12 +459,17 @@ func (h *GatewayV3Handler) revoke(ctx context.Context, req *gatewayIDParamReq) (
 }
 
 func loginGatewayID(value *string) (string, error) {
+	return loginResourceID(value, "gatewayId")
+}
+
+// loginResourceID reads the uuid a login body names its gateway or relay with.
+func loginResourceID(value *string, field string) (string, error) {
 	if value == nil {
-		return "", errutil.Invalid("Required", "gatewayId")
+		return "", errutil.Invalid("Required", field)
 	}
 	id := strings.TrimSpace(*value)
 	if _, err := uuid.Parse(id); err != nil || len(id) != 36 {
-		return "", errutil.Invalid("Invalid uuid", "gatewayId")
+		return "", errutil.Invalid("Invalid uuid", field)
 	}
 	return id, nil
 }
@@ -612,17 +617,22 @@ func awsSignedRequest(method, body, headers *string) (awssts.SignedRequest, erro
 	return signed, nil
 }
 
-// recordLogin writes the resource-auth-method-login event. methodFields are the method's own
-// metadata keys, whose names are frozen.
-func (h *GatewayV3Handler) recordLogin(ctx context.Context, result *service.LoginResult, userAgentType audit.UserAgentType, methodFields map[string]any) {
-	metadata := map[string]any{"resourceType": "gateway", "resourceId": result.ResourceID, "resourceName": result.ResourceName}
+// loginAuditMetadata is the resource-auth-method-login event's metadata. methodFields are the
+// method's own keys, whose names are frozen.
+func loginAuditMetadata(resourceType resourceauthmodels.ResourceType, result *service.LoginResult, methodFields map[string]any) map[string]any {
+	metadata := map[string]any{"resourceType": string(resourceType), "resourceId": result.ResourceID, "resourceName": result.ResourceName}
 	for key, value := range methodFields {
 		if value != "" {
 			metadata[key] = value
 		}
 	}
+	return metadata
+}
+
+func (h *GatewayV3Handler) recordLogin(ctx context.Context, result *service.LoginResult, userAgentType audit.UserAgentType, methodFields map[string]any) {
 	h.loginAudit.RecordGatewayLogin(ctx, result.OrgID, result.ResourceID,
-		audit.Event{Type: audit.EventTypeResourceAuthMethodLogin, Metadata: metadata}, userAgentType)
+		audit.Event{Type: audit.EventTypeResourceAuthMethodLogin, Metadata: loginAuditMetadata(resourceauthmodels.ResourceGateway, result, methodFields)},
+		userAgentType)
 }
 
 // refusalAuditFields maps what the caller presented, as Resource Auth names it in a refusal's
@@ -633,6 +643,24 @@ var refusalAuditFields = map[resourceauthmodels.MethodType]map[string]string{
 	resourceauthmodels.MethodKubernetes: {
 		"namespace": "kubernetesNamespace", "serviceAccountName": "kubernetesServiceAccountName",
 	},
+}
+
+// refusalAuditMetadata is the resource-auth-method-login-failed event's metadata for a refusal
+// that names its resource.
+func refusalAuditMetadata(resourceType resourceauthmodels.ResourceType, refusal *resourceauthmodels.LoginRefusalError, method resourceauthmodels.MethodType) map[string]any {
+	metadata := map[string]any{
+		"resourceType": string(resourceType), "resourceId": refusal.Details["resourceId"], "method": string(method),
+		"reasonCode": string(refusal.Reason), "message": refusal.Message,
+	}
+	if name, ok := refusal.Details["resourceName"].(string); ok && name != "" {
+		metadata["resourceName"] = name
+	}
+	for detailKey, auditKey := range refusalAuditFields[method] {
+		if value, ok := refusal.Details[detailKey].(string); ok && value != "" {
+			metadata[auditKey] = value
+		}
+	}
+	return metadata
 }
 
 // recordRefusal writes the login-failed event for a refusal that names the gateway. Any other
@@ -648,18 +676,8 @@ func (h *GatewayV3Handler) recordRefusal(ctx context.Context, err error, method 
 	if resourceID == "" {
 		return
 	}
-	metadata := map[string]any{
-		"resourceType": "gateway", "resourceId": resourceID, "method": string(method),
-		"reasonCode": string(refusal.Reason), "message": refusal.Message,
-	}
-	if name, ok := refusal.Details["resourceName"].(string); ok && name != "" {
-		metadata["resourceName"] = name
-	}
-	for detailKey, auditKey := range refusalAuditFields[method] {
-		if value, ok := refusal.Details[detailKey].(string); ok && value != "" {
-			metadata[auditKey] = value
-		}
-	}
-	h.loginAudit.RecordGatewayLogin(ctx, orgID, resourceID,
-		audit.Event{Type: audit.EventTypeResourceAuthMethodLoginFailed, Metadata: metadata}, audit.UserAgentTypeOther)
+	h.loginAudit.RecordGatewayLogin(ctx, orgID, resourceID, audit.Event{
+		Type:     audit.EventTypeResourceAuthMethodLoginFailed,
+		Metadata: refusalAuditMetadata(resourceauthmodels.ResourceGateway, refusal, method),
+	}, audit.UserAgentTypeOther)
 }

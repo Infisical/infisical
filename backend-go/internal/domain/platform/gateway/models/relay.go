@@ -61,6 +61,12 @@ func (r *Relay) TokenVersion() int   { return r.rec.TokenVersion }
 
 func (r *Relay) IsInstanceRelay() bool { return r.rec.OrgID == nil }
 
+// InOrg is false for an instance relay: it belongs to no org.
+func (r *Relay) InOrg(orgID string) bool { return r.rec.OrgID != nil && *r.rec.OrgID == orgID }
+
+// IdentityID is the machine identity a legacy relay registered with, or nil.
+func (r *Relay) IdentityID() *string { return r.rec.IdentityID }
+
 // IsHeartbeatStale: stale once the heartbeat is over an hour old, until an alert is sent; a newer
 // heartbeat that goes stale again re-arms it.
 func (r *Relay) IsHeartbeatStale(now time.Time) bool {
