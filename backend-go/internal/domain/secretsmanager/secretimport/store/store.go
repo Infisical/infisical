@@ -48,4 +48,5 @@ type Store interface {
 	// Shift moves the imports between position and target by step to make room at target; a
 	// target of -1 closes the gap left at position.
 	Shift(ctx context.Context, folderID uuid.UUID, position, target, step int) error
+	SetPositions(ctx context.Context, positions map[uuid.UUID]int) error
 }

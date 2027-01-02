@@ -199,3 +199,19 @@ func (s *postgres) Shift(ctx context.Context, folderID uuid.UUID, position, targ
 	}
 	return nil
 }
+
+func (s *postgres) SetPositions(ctx context.Context, positions map[uuid.UUID]int) error {
+	ids := make([]uuid.UUID, 0, len(positions))
+	values := make([]int, 0, len(positions))
+	for id, pos := range positions {
+		ids = append(ids, id)
+		values = append(values, pos)
+	}
+	_, err := s.conn.Writer().Exec(ctx, `UPDATE secret_imports AS i SET position = u.position
+		FROM unnest(@ids::uuid[], @positions::int[]) AS u(id, position) WHERE i.id = u.id`,
+		pgx.NamedArgs{"ids": ids, "positions": values})
+	if err != nil {
+		return errutil.DatabaseErr("Bulk update position").WithErrf("secretimport.SetPositions: %w", err)
+	}
+	return nil
+}

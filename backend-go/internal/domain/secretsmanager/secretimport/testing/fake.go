@@ -188,3 +188,15 @@ func (f *FakeStore) Shift(_ context.Context, folderID uuid.UUID, position, targe
 	}
 	return nil
 }
+
+func (f *FakeStore) SetPositions(_ context.Context, positions map[uuid.UUID]int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, pos := range positions {
+		if r, ok := f.imports[id]; ok {
+			r.Position = pos
+			f.imports[id] = r
+		}
+	}
+	return nil
+}
