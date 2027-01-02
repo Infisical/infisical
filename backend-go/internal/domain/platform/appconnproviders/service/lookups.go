@@ -18,6 +18,7 @@ import (
 
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/models"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -197,3 +198,12 @@ func withQuery(rawURL string, params url.Values) string {
 }
 
 func trimTrailingSlash(rawURL string) string { return strings.TrimRight(rawURL, "/") }
+
+// upstream is upstreamFailure, except that a host the egress policy refuses answers with the
+// message the TS backend sends for it.
+func (l *Lookups) upstream(provider string, err error) error {
+	if errors.Is(err, egress.ErrBlocked) {
+		return errutil.BadRequest("Local IPs not allowed as URL")
+	}
+	return upstreamFailure(provider, err)
+}

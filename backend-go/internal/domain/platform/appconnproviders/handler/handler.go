@@ -3,6 +3,9 @@
 package handler
 
 import (
+	"context"
+	"net/http"
+
 	"github.com/google/uuid"
 
 	"github.com/infisical/api/internal/domain/platform/appconnproviders/service"
@@ -35,7 +38,28 @@ func (h *Handler) Register(r *route.Router) {
 		"/keeper":        h.registerKeeper,
 		"/laravel-forge": h.registerLaravelForge,
 		"/litellm":       h.registerLiteLLM,
+		"/netlify":       h.registerNetlify,
+		"/northflank":    h.registerNorthflank,
+		"/okta":          h.registerOkta,
 	} {
 		r.Route(prefix, register)
 	}
+}
+
+// lookup declares one GET lookup route: read rate limit, the actor resolved before list runs.
+func lookup[Req, Res any](r *route.Router, path, operationID string, authSpec route.AuthSpec, list func(ctx context.Context, actor *auth.Identity, req *Req) (*Res, error)) {
+	route.Register(r, route.Route[Req, Res]{
+		Method:      http.MethodGet,
+		Path:        path,
+		OperationID: operationID,
+		RateLimit:   route.ReadLimit,
+		Auth:        authSpec,
+		Handler: func(ctx context.Context, req *Req) (*Res, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return list(ctx, actor, req)
+		},
+	})
 }
