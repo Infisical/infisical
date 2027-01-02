@@ -2,8 +2,6 @@
 package models
 
 import (
-	"encoding/asn1"
-	"encoding/base64"
 	"strings"
 	"time"
 
@@ -57,33 +55,6 @@ type CustomExtension struct {
 	OID      string `json:"oid"`
 	Critical bool   `json:"critical"`
 	Value    string `json:"value"`
-}
-
-// presetExtensionOIDs have structured values whose readable form is not decoded here.
-var presetExtensionOIDs = map[string]bool{
-	"1.3.6.1.5.5.7.1.24":    true,
-	"1.3.6.1.4.1.311.25.2":  true,
-	"1.3.6.1.4.1.311.20.2":  true,
-	"1.3.6.1.4.1.311.21.7":  true,
-	"1.3.6.1.4.1.311.21.10": true,
-}
-
-// DisplayValue is the text of a free-form extension, stored as one UTF8String.
-func (e CustomExtension) DisplayValue() *string {
-	if presetExtensionOIDs[e.OID] {
-		return nil
-	}
-	der, err := base64.StdEncoding.DecodeString(e.Value)
-	if err != nil {
-		return nil
-	}
-	var raw asn1.RawValue
-	rest, err := asn1.Unmarshal(der, &raw)
-	if err != nil || len(rest) > 0 || raw.Class != asn1.ClassUniversal || raw.Tag != asn1.TagUTF8String {
-		return nil
-	}
-	text := string(raw.Bytes)
-	return &text
 }
 
 // LinkedCertificate is the certificate a request produced.
