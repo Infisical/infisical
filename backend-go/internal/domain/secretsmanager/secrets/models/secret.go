@@ -120,6 +120,7 @@ type Change struct {
 	ValueBlindIndex       *string
 	OrgValueBlindIndex    *string
 	EncryptedComment      []byte
+	ClearComment          bool
 	ReminderNote          *string
 	ReminderRepeatDays    *int
 	SkipMultilineEncoding *bool
@@ -146,6 +147,9 @@ func (s *Secret) Apply(c Change) error {
 	}
 	if c.EncryptedComment != nil {
 		s.rec.EncryptedComment = c.EncryptedComment
+	}
+	if c.ClearComment {
+		s.rec.EncryptedComment = nil
 	}
 	if c.ReminderNote != nil {
 		s.rec.ReminderNote = c.ReminderNote

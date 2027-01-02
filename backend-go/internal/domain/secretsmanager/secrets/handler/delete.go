@@ -12,14 +12,14 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
-// DeletedSecret is secretRawSchema extended with secretValueHidden.
-type DeletedSecret struct {
+// ModifiedSecret is secretRawSchema extended with secretValueHidden.
+type ModifiedSecret struct {
 	WrittenSecret
 	SecretValueHidden bool `json:"secretValueHidden"`
 }
 
-type deletedRes struct {
-	Secret DeletedSecret `json:"secret"`
+type modifiedRes struct {
+	Secret ModifiedSecret `json:"secret"`
 }
 
 type deleteFields struct {
@@ -47,10 +47,10 @@ type deleteV3Req struct {
 }
 
 func (h *Handler) registerDeleteV4(r *route.Router) {
-	route.Register(r, route.Route[deleteV4Req, deletedRes]{
+	route.Register(r, route.Route[deleteV4Req, modifiedRes]{
 		Method: http.MethodDelete, Path: "/{secretName}", OperationID: "deleteSecretV4", Tags: []string{"Secrets"},
 		Summary: "Delete secret", RateLimit: route.SecretsLimit, Auth: legacyModes,
-		Handler: func(ctx context.Context, req *deleteV4Req) (*deletedRes, error) {
+		Handler: func(ctx context.Context, req *deleteV4Req) (*modifiedRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -61,10 +61,10 @@ func (h *Handler) registerDeleteV4(r *route.Router) {
 }
 
 func (h *Handler) registerDeleteV3(r *route.Router) {
-	route.Register(r, route.Route[deleteV3Req, deletedRes]{
+	route.Register(r, route.Route[deleteV3Req, modifiedRes]{
 		Method: http.MethodDelete, Path: "/raw/{secretName}", Tags: []string{"Secrets"}, Deprecated: true,
 		Summary: "Delete secret", RateLimit: route.SecretsLimit, Auth: legacyModes,
-		Handler: func(ctx context.Context, req *deleteV3Req) (*deletedRes, error) {
+		Handler: func(ctx context.Context, req *deleteV3Req) (*modifiedRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -78,7 +78,7 @@ func (h *Handler) registerDeleteV3(r *route.Router) {
 	})
 }
 
-func (h *Handler) delete(ctx context.Context, actor *auth.Identity, projectID, environment, secretName string, f *deleteFields) (*deletedRes, error) {
+func (h *Handler) delete(ctx context.Context, actor *auth.Identity, projectID, environment, secretName string, f *deleteFields) (*modifiedRes, error) {
 	typ := models.TypeShared
 	if f.Type != "" {
 		typ = models.Type(f.Type)
@@ -100,7 +100,7 @@ func (h *Handler) delete(ctx context.Context, actor *auth.Identity, projectID, e
 		"environment": environment, "secretPath": secretPath, "secretId": rec.ID.String(), "secretKey": secretName,
 		"secretVersion": rec.Version,
 	})
-	return &deletedRes{Secret: DeletedSecret{
+	return &modifiedRes{Secret: ModifiedSecret{
 		WrittenSecret:     toWrittenSecret(projectID, environment, rec, deleted.Value, deleted.Comment),
 		SecretValueHidden: deleted.ValueHidden,
 	}}, nil

@@ -35,7 +35,6 @@ func (h *Handler) registerUnportedV4(r *route.Router) {
 		{http.MethodPatch, "/batch", "updateManySecretsV4", route.SecretsLimit, allModes},
 		{http.MethodDelete, "/batch", "deleteManySecretsV4", route.SecretsLimit, allModes},
 		{http.MethodPost, "/backfill-secret-references", "backfillSecretReferencesV4", route.SecretsLimit, route.Auth(auth.AuthModeJWT)},
-		{http.MethodPatch, "/{secretName}", "updateSecretV4", route.SecretsLimit, allModes},
 		{http.MethodGet, "/{secretName}/reference-dependency-tree", "getSecretReferencesV4", route.SecretsLimit, userOnlyModes},
 		{http.MethodGet, "/{secretName}/secret-reference-tree", "getSecretReferenceTreeV4", route.SecretsLimit, userOnlyModes},
 	} {
@@ -48,7 +47,6 @@ func (h *Handler) registerUnportedV3(r *route.Router) {
 		{http.MethodPost, "/tags/{secretName}", "", route.WriteLimit, noTokenModes},
 		{http.MethodDelete, "/tags/{secretName}", "", route.WriteLimit, route.Auth(auth.AuthModeIdentityAccessToken)},
 		{http.MethodGet, "/raw/id/{secretId}", "", route.SecretsLimit, noTokenModes},
-		{http.MethodPatch, "/raw/{secretName}", "", route.SecretsLimit, legacyModes},
 		{http.MethodGet, "/", "", route.SecretsLimit, legacyModes},
 		{http.MethodPost, "/move", "", route.SecretsLimit, noTokenModes},
 		{http.MethodPost, "/batch", "", route.SecretsLimit, legacyModes},

@@ -32,6 +32,7 @@ func secretWriteDeps(w *Wiring) *secretsservice.WriteDeps {
 	return &secretsservice.WriteDeps{
 		Tx:          rotatedSecretGuard{pgtx.NewRunner(db, func(c pgtx.Conn) secretsstore.Store { return secretsstore.NewPostgres(c) })},
 		HoneyTokens: secretHoneyTokens{db},
+		Rotations:   secretRotations{db},
 		Ciphers:     secretCiphers{w},
 		Folders:     secretFolders{db: db, folders: w.Services.SecretManager.SecretFolder},
 		Tags:        secretTags{db},
@@ -62,6 +63,18 @@ func (h secretHoneyTokens) IsHoneyToken(ctx context.Context, secretID uuid.UUID)
 	err := h.db.Replica().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM honey_token_secret_mappings WHERE "secretId" = $1)`, secretID).Scan(&exists)
 	if err != nil {
 		return false, errutil.DatabaseErr("Failed to check honey token").WithErrf("secretHoneyTokens.IsHoneyToken: %w", err)
+	}
+	return exists, nil
+}
+
+// TODO(port): secret-rotations
+type secretRotations struct{ db pg.DB }
+
+func (r secretRotations) IsRotated(ctx context.Context, secretID uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.Replica().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM secret_rotation_v2_secret_mappings WHERE "secretId" = $1)`, secretID).Scan(&exists)
+	if err != nil {
+		return false, errutil.DatabaseErr("Failed to check secret rotation").WithErrf("secretRotations.IsRotated: %w", err)
 	}
 	return exists, nil
 }
@@ -201,11 +214,13 @@ func (e secretWriteEffects) SecretsChanged(ctx context.Context, actor *auth.Iden
 	if err := (secretCache{db: e.w.Infra.DB, keyStore: e.w.Infra.KeyStore}).InvalidateProject(ctx, c.ProjectID); err != nil {
 		return err
 	}
-	if c.Kind == secretsservice.ChangeCreated && c.ReminderSet {
+	if c.Reminder != nil {
 		reminders := Resolve[*reminderservice.Service](e.w, reminderServiceName)
+		days := c.Reminder.RepeatDays
 		for _, rec := range c.Secrets {
 			err := reminders.Create(ctx, actor, rec.ID.String(), reminderservice.Input{
-				Schedule: remindermodels.ScheduleInput{Message: rec.ReminderNote, RepeatDays: rec.ReminderRepeatDays},
+				Schedule:   remindermodels.ScheduleInput{Message: c.Reminder.Note, RepeatDays: &days},
+				Recipients: c.Reminder.Recipients,
 			})
 			if err != nil {
 				return err

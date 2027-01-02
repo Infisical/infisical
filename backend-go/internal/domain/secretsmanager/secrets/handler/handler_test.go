@@ -29,6 +29,8 @@ import (
 const projectID = "3f1c7c1e-5a55-4b0e-9d0b-6f2f0f6f7a11"
 
 type fakeSecrets struct {
+	updateIn *service.UpdateInput
+	updated  *service.Updated
 	deleteIn *service.DeleteInput
 	deleted  *service.Deleted
 	listIn   *service.ListInput
@@ -36,6 +38,14 @@ type fakeSecrets struct {
 	err      error
 	secret   *service.ProcessedSecret
 	createIn *service.CreateInput
+}
+
+func (f *fakeSecrets) Update(_ context.Context, _ *auth.Identity, in *service.UpdateInput) (*service.Updated, error) {
+	f.updateIn = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.updated, nil
 }
 
 func (f *fakeSecrets) Delete(_ context.Context, _ *auth.Identity, in *service.DeleteInput) (*service.Deleted, error) {
@@ -239,7 +249,6 @@ func TestGet_ServiceErrorIsNotAudited(t *testing.T) {
 func TestUnportedRoutesAnswer501(t *testing.T) {
 	h := newHarness(t)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPatch, "/api/v4/secrets/DB_URL"},
 		{http.MethodPatch, "/api/v4/secrets/batch"},
 		{http.MethodGet, "/api/v4/secrets/id/abc"},
 		{http.MethodPost, "/api/v3/secrets/batch/raw"},
@@ -319,5 +328,34 @@ func TestDelete_ServiceErrorLeavesNoAudit(t *testing.T) {
 	status, _ := h.send(t, http.MethodDelete, "/api/v3/secrets/raw/DB_URL", `{"workspaceId":"`+projectID+`","environment":"dev","type":"personal"}`)
 	assert.Equal(t, http.StatusNotFound, status)
 	assert.Equal(t, models.TypePersonal, h.secrets.deleteIn.Type)
+	assert.Empty(t, h.recorder.entries)
+}
+
+func TestUpdateV4_PassesOnlyProvidedFields(t *testing.T) {
+	h := newHarness(t)
+	id := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	h.secrets.updated = &service.Updated{Secret: models.Record{ID: id, Version: 2, Type: models.TypeShared, Key: "DB_URL"}, Value: "v\n"}
+	status, out := h.send(t, http.MethodPatch, "/api/v4/secrets/DB_URL",
+		`{"projectId":"`+projectID+`","environment":"dev","secretValue":" v \n","secretComment":"","tagIds":[]}`)
+	require.Equal(t, http.StatusOK, status, out)
+	in := h.secrets.updateIn
+	require.NotNil(t, in.SecretValue)
+	assert.Equal(t, "v\n", *in.SecretValue)
+	require.NotNil(t, in.SecretComment)
+	assert.Equal(t, "", *in.SecretComment)
+	assert.NotNil(t, in.TagIDs)
+	assert.Nil(t, in.NewSecretName)
+	assert.Nil(t, in.SkipMultilineEncoding)
+	assert.Equal(t, false, out["secret"].(map[string]any)["secretValueHidden"])
+	require.Len(t, h.recorder.entries, 1)
+	assert.Equal(t, audit.EventTypeUpdateSecret, h.recorder.entries[0].kind)
+}
+
+func TestUpdate_RejectsInvalidNewNameWithoutCallingService(t *testing.T) {
+	h := newHarness(t)
+	status, _ := h.send(t, http.MethodPatch, "/api/v3/secrets/raw/DB_URL",
+		`{"workspaceId":"`+projectID+`","environment":"dev","newSecretName":"a/b"}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, status)
+	assert.Nil(t, h.secrets.updateIn)
 	assert.Empty(t, h.recorder.entries)
 }

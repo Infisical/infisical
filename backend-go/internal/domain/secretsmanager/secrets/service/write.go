@@ -61,13 +61,27 @@ type Approvals interface {
 
 // Changed is what a committed write tells the rest of the system.
 type Changed struct {
-	Kind        ChangeKind
-	ProjectID   string
-	Folder      *Folder
-	SecretPath  string
-	Secrets     []models.Record
-	Shared      bool
-	ReminderSet bool
+	Kind       ChangeKind
+	ProjectID  string
+	Folder     *Folder
+	SecretPath string
+	Secrets    []models.Record
+	Shared     bool
+	Reminder   *Reminder
+}
+
+// Reminder is the reminder a write asked to schedule on its secret.
+type Reminder struct {
+	Note       *string
+	RepeatDays int
+	Recipients []string
+}
+
+func reminderFor(note *string, repeatDays *int, recipients []string) *Reminder {
+	if repeatDays == nil || *repeatDays <= 0 {
+		return nil
+	}
+	return &Reminder{Note: note, RepeatDays: *repeatDays, Recipients: recipients}
 }
 
 // ChangeKind is what a write did to the secrets it reports.
@@ -92,7 +106,13 @@ type WriteDeps struct {
 	Tags        Tags
 	Approvals   Approvals
 	HoneyTokens HoneyTokens
+	Rotations   Rotations
 	Effects     WriteEffects
+}
+
+// Rotations tells whether a secret is managed by a secret rotation.
+type Rotations interface {
+	IsRotated(ctx context.Context, secretID uuid.UUID) (bool, error)
 }
 
 // HoneyTokens tells whether a secret is the decoy value of a honey token.
@@ -226,7 +246,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Identity, in *CreateIn
 	rec := created.Record()
 	if err := w.Effects.SecretsChanged(ctx, actor, &Changed{
 		Kind: ChangeCreated, ProjectID: in.ProjectID, Folder: folder, SecretPath: in.SecretPath, Secrets: []models.Record{rec},
-		Shared: in.Type == models.TypeShared, ReminderSet: in.ReminderRepeatDays != nil && *in.ReminderRepeatDays > 0,
+		Shared: in.Type == models.TypeShared, Reminder: reminderFor(in.ReminderNote, in.ReminderRepeatDays, nil),
 	}); err != nil {
 		return nil, err
 	}

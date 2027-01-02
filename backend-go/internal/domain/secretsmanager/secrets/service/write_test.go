@@ -79,7 +79,13 @@ func (a fakeApprovals) PolicyApplies(context.Context, *auth.Identity, string, st
 
 type fakeHoneyTokens map[uuid.UUID]bool
 
-func (f fakeHoneyTokens) IsHoneyToken(_ context.Context, id uuid.UUID) (bool, error) { return f[id], nil }
+func (f fakeHoneyTokens) IsHoneyToken(_ context.Context, id uuid.UUID) (bool, error) {
+	return f[id], nil
+}
+
+type fakeRotations map[uuid.UUID]bool
+
+func (f fakeRotations) IsRotated(_ context.Context, id uuid.UUID) (bool, error) { return f[id], nil }
 
 type recordedEffects struct{ changes []*service.Changed }
 
@@ -122,7 +128,7 @@ func (h *createHarness) build(approval bool, rules []gocasl.Rule[project.SecretS
 		Permission: rulesPermission{rules},
 		Writes: &service.WriteDeps{
 			Tx: pgtx.NewInMemoryRunner[store.Store](h.store, h.store.Snapshot), Ciphers: fakeCiphers{}, Folders: fakeFolders{h.folder},
-			Tags: fakeTags{h.tagID: "prod"}, Approvals: fakeApprovals(approval), HoneyTokens: h.honey, Effects: h.effects,
+			Tags: fakeTags{h.tagID: "prod"}, Approvals: fakeApprovals(approval), HoneyTokens: h.honey, Rotations: fakeRotations{}, Effects: h.effects,
 		},
 	})
 }
