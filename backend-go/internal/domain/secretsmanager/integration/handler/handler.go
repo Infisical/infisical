@@ -149,7 +149,10 @@ func (m *metadataJSON) asMap() (map[string]any, error) {
 		return nil, err
 	}
 	var out map[string]any
-	return out, json.Unmarshal(raw, &out)
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 type updateReq struct {
@@ -208,7 +211,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, errutil.BadRequest("Invalid metadata").WithErr(err)
 			}
-			in, err := h.svc.Update(ctx, actor, req.IntegrationID, models.Retarget{
+			in, err := h.svc.Update(ctx, actor, req.IntegrationID, &models.Retarget{
 				Environment: trimmed(req.Body.Environment), SecretPath: secretPath, IsActive: req.Body.IsActive,
 				App: trimmed(req.Body.App), AppID: trimmed(req.Body.AppID), TargetEnvironment: trimmed(req.Body.TargetEnvironment),
 				Owner: trimmed(req.Body.Owner), Region: trimmed(req.Body.Region), Path: trimmed(req.Body.Path), Metadata: metadata,

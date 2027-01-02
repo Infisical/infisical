@@ -71,7 +71,7 @@ type Retarget struct {
 
 // SourceFolder is the environment and path the integration reads from after change: an empty
 // value falls back to the current one.
-func (i *Integration) SourceFolder(change Retarget) (environment, secretPath string) {
+func (i *Integration) SourceFolder(change *Retarget) (environment, secretPath string) {
 	environment, secretPath = i.Environment.Slug, i.SecretPath
 	if change.Environment != nil && *change.Environment != "" {
 		environment = *change.Environment
@@ -84,7 +84,7 @@ func (i *Integration) SourceFolder(change Retarget) (environment, secretPath str
 
 // Retarget applies change with env as the new source environment. Metadata keys are merged
 // over the stored ones.
-func (i *Integration) Retarget(change Retarget, env Environment) {
+func (i *Integration) Retarget(change *Retarget, env Environment) {
 	i.Environment = env
 	i.SecretPath = change.SecretPath
 	setIfPresent(&i.App, change.App)

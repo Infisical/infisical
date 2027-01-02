@@ -117,7 +117,7 @@ func TestMissingIntegrationIsNotFoundBeforePermission(t *testing.T) {
 func TestUpdateRetargetsMergesMetadataAndSyncs(t *testing.T) {
 	e := setup(t, all)
 	envSlug, app := "prod", "my-app"
-	got, err := e.svc.Update(context.Background(), actor, e.in.ID, models.Retarget{
+	got, err := e.svc.Update(context.Background(), actor, e.in.ID, &models.Retarget{
 		Environment: &envSlug, SecretPath: "/app", App: &app, Metadata: map[string]any{"secretSuffix": "_B"},
 	})
 	if err != nil {
@@ -136,11 +136,11 @@ func TestUpdateRejectionsLeaveStateUnchanged(t *testing.T) {
 	envSlug := "prod"
 	cases := map[string]struct {
 		a      ability
-		change models.Retarget
+		change *models.Retarget
 	}{
-		"no edit permission":     {ability{allowed: map[service.Action]bool{service.ActionRead: true}, readSecret: true}, models.Retarget{SecretPath: "/"}},
-		"cannot read new folder": {ability{allowed: all.allowed}, models.Retarget{Environment: &envSlug, SecretPath: "/app"}},
-		"folder does not exist":  {all, models.Retarget{Environment: &envSlug, SecretPath: "/missing"}},
+		"no edit permission":     {ability{allowed: map[service.Action]bool{service.ActionRead: true}, readSecret: true}, &models.Retarget{SecretPath: "/"}},
+		"cannot read new folder": {ability{allowed: all.allowed}, &models.Retarget{Environment: &envSlug, SecretPath: "/app"}},
+		"folder does not exist":  {all, &models.Retarget{Environment: &envSlug, SecretPath: "/missing"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -156,7 +156,7 @@ func TestUpdateRejectionsLeaveStateUnchanged(t *testing.T) {
 func TestUpdateMissingFolderMessage(t *testing.T) {
 	e := setup(t, all)
 	envSlug := "prod"
-	_, err := e.svc.Update(context.Background(), actor, e.in.ID, models.Retarget{Environment: &envSlug, SecretPath: "/missing"})
+	_, err := e.svc.Update(context.Background(), actor, e.in.ID, &models.Retarget{Environment: &envSlug, SecretPath: "/missing"})
 	var apiErr *errutil.Error
 	if !errors.As(err, &apiErr) || apiErr.Message != "Folder with path '/missing' not found in environment with slug 'prod'" {
 		t.Fatalf("err = %v", err)

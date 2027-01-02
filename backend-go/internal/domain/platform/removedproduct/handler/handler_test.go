@@ -31,7 +31,7 @@ func TestTombstoneAnswersGoneForEveryMethodAndSubPath(t *testing.T) {
 	}
 	for _, tc := range cases {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, http.NoBody))
 		if rec.Code != http.StatusGone {
 			t.Fatalf("%s %s: status %d, want 410", tc.method, tc.path, rec.Code)
 		}

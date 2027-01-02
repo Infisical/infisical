@@ -118,7 +118,7 @@ func (s *Service) AWSIAMRole(ctx context.Context, actor *auth.Identity, id strin
 	return &role, nil
 }
 
-func (s *Service) Update(ctx context.Context, actor *auth.Identity, id string, change models.Retarget) (*models.Integration, error) {
+func (s *Service) Update(ctx context.Context, actor *auth.Identity, id string, change *models.Retarget) (*models.Integration, error) {
 	in, ability, err := s.load(ctx, actor, id, ActionEdit)
 	if err != nil {
 		return nil, err

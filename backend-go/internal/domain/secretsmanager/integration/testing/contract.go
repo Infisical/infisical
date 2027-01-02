@@ -15,7 +15,7 @@ type Fixture struct {
 	Other       models.Environment
 }
 
-// RunStoreContract checks s against the behaviour the service relies on. newFixture must create
+// RunStoreContract checks s against the behavior the service relies on. newFixture must create
 // a fresh integration each call.
 func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T) Fixture) {
 	ctx := context.Background()
@@ -47,9 +47,12 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 
 	t.Run("SaveTarget persists the new folder and settings", func(t *testing.T) {
 		fx := newFixture(t)
-		in, _ := s.FindByID(ctx, fx.Integration.ID)
+		in, err := s.FindByID(ctx, fx.Integration.ID)
+		if err != nil || in == nil {
+			t.Fatalf("FindByID: %v, %v", in, err)
+		}
 		app, active := "new-app", false
-		in.Retarget(models.Retarget{SecretPath: "/nested", App: &app, IsActive: &active,
+		in.Retarget(&models.Retarget{SecretPath: "/nested", App: &app, IsActive: &active,
 			Metadata: map[string]any{"secretPrefix": "P_"}}, fx.Other)
 		if _, err := s.SaveTarget(ctx, in); err != nil {
 			t.Fatalf("SaveTarget: %v", err)
@@ -72,7 +75,7 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 		if err != nil || deleted == nil || deleted.ID != fx.Integration.ID || deleted.Environment != fx.Integration.Environment {
 			t.Fatalf("Delete = %+v, %v", deleted, err)
 		}
-		if got, _ := s.FindByID(ctx, fx.Integration.ID); got != nil {
+		if got, err := s.FindByID(ctx, fx.Integration.ID); err != nil || got != nil {
 			t.Fatalf("still present after Delete")
 		}
 	})
