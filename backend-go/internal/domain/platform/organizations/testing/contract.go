@@ -2,6 +2,7 @@ package organizationstest
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -17,6 +18,47 @@ import (
 // creates the organization a case starts from.
 func RunStoreContract(t *testing.T, s store.Store, newOrg func(t *testing.T, seed Seed) uuid.UUID) {
 	ctx := context.Background()
+
+	t.Run("creates, patches and deletes an organization", func(t *testing.T) {
+		id := uuid.New()
+		org := models.Restore(models.Record{ID: id, Name: "Lifecycle", Slug: "lifecycle-" + id.String(),
+			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ShouldUseNewPrivilegeSystem: true})
+		created, err := s.Create(ctx, org)
+		require.NoError(t, err)
+		require.Equal(t, id, created.ID)
+		require.True(t, created.ShouldUseNewPrivilegeSystem)
+		before, err := s.FindView(ctx, id, pgtx.Primary)
+		require.NoError(t, err)
+		_, err = s.UpdateSettings(ctx, id, &models.SettingsPatch{})
+		require.Error(t, err)
+		unchanged, err := s.FindView(ctx, id, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, before, unchanged)
+		name := "Renamed"
+		limit := 100
+		setLimit := &limit
+		updated, err := s.UpdateSettings(ctx, id, &models.SettingsPatch{Name: &name, MaxSharedSecretViewLimit: &setLimit})
+		require.NoError(t, err)
+		require.Equal(t, name, updated.Name)
+		require.Equal(t, &limit, updated.MaxSharedSecretViewLimit)
+		require.Equal(t, created.Slug, updated.Slug)
+		setLimit = nil
+		updated, err = s.UpdateSettings(ctx, id, &models.SettingsPatch{MaxSharedSecretViewLimit: &setLimit})
+		require.NoError(t, err)
+		require.Nil(t, updated.MaxSharedSecretViewLimit)
+		updated, err = s.UpdateSettings(ctx, id, &models.SettingsPatch{SecretShareBrandConfig: json.RawMessage(`{"primaryColor":"#FF5733"}`)})
+		require.NoError(t, err)
+		require.JSONEq(t, `{"primaryColor":"#FF5733"}`, string(updated.SecretShareBrandConfig))
+		updated, err = s.UpdateSettings(ctx, id, &models.SettingsPatch{SecretShareBrandConfig: json.RawMessage("null")})
+		require.NoError(t, err)
+		require.Nil(t, updated.SecretShareBrandConfig)
+		deleted, err := s.Delete(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, name, deleted.Name)
+		missing, err := s.Delete(ctx, id)
+		require.NoError(t, err)
+		require.Nil(t, missing)
+	})
 
 	t.Run("reads a root organization as its own root", func(t *testing.T) {
 		orgID := newOrg(t, Seed{Name: "root-" + uuid.NewString()})

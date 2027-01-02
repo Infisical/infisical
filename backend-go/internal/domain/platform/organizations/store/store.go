@@ -13,6 +13,9 @@ import (
 
 // Store lookups return (nil, nil) when the organization does not exist.
 type Store interface {
+	Create(ctx context.Context, organization *models.Organization) (*models.View, error)
+	UpdateSettings(ctx context.Context, id uuid.UUID, patch *models.SettingsPatch) (*models.View, error)
+	Delete(ctx context.Context, id uuid.UUID) (*models.View, error)
 	// Find reads a root organization or a sub-organization.
 	Find(ctx context.Context, id uuid.UUID, from pgtx.ReadFrom) (*models.Organization, error)
 	// FindRootOrgID is the organization's own id for a root organization.

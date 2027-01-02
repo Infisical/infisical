@@ -13,6 +13,7 @@ import (
 	accesscontrol "github.com/infisical/api/internal/domain/platform/accesscontrol/models"
 	accesscontrolservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
 	accesscontroltest "github.com/infisical/api/internal/domain/platform/accesscontrol/testing"
+	license "github.com/infisical/api/internal/domain/platform/license/models"
 	"github.com/infisical/api/internal/domain/platform/organizations/models"
 	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
 	"github.com/infisical/api/internal/domain/platform/organizations/service"
@@ -24,6 +25,150 @@ import (
 )
 
 type privilegeSystem struct{}
+
+type lifecyclePlan struct{ plan *license.Plan }
+
+type lifecycleDeletion struct {
+	steps []string
+}
+
+func (d *lifecycleDeletion) PrepareReplacementSession(context.Context, *auth.Identity, string, string) (func(context.Context) (service.ReplacementSession, error), error) {
+	d.steps = append(d.steps, "prepare")
+	return func(context.Context) (service.ReplacementSession, error) {
+		d.steps = append(d.steps, "issue")
+		return service.ReplacementSession{AccessToken: "access", RefreshToken: "refresh"}, nil
+	}, nil
+}
+
+func (d *lifecycleDeletion) CleanupOrganization(context.Context, uuid.UUID) error {
+	d.steps = append(d.steps, "cleanup")
+	return nil
+}
+
+func (d *lifecycleDeletion) OrganizationDeleted(_ context.Context, tx *pgtx.Tx, _ uuid.UUID, _ *uuid.UUID) error {
+	d.steps = append(d.steps, "event")
+	tx.AfterCommit(func(context.Context) {
+		d.steps = append(d.steps, "commit")
+	})
+	return nil
+}
+
+func TestLifecycleDelete(t *testing.T) {
+	ctx := context.Background()
+	f := arrange()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	id := f.store.Add(organizationstest.Seed{Name: "To delete"})
+	admin := f.member(id, id, orgpermission.RoleAdmin)
+	deletion := &lifecycleDeletion{}
+	svc := service.New(ctx, logger, &service.Deps{
+		Store: f.store, DeletionEffects: deletion, DeletionSessions: deletion,
+		Tx: pgtx.NewInMemoryRunner[store.Store](f.store, func() func() { return func() {} }),
+		Permission: orgpermission.NewService(orgpermission.Deps{
+			Grants:          accesscontrolservice.NewActorGrants(logger, accesscontrolservice.ActorGrantsDeps{Grants: f.grants}),
+			Roles:           accesscontrolservice.NewRoles(accesscontroltest.NewFakeRoles()),
+			PrivilegeSystem: privilegeSystem{},
+		}),
+	})
+	view, session, err := svc.DeleteOrganization(ctx, admin, id, "Bearer value", "agent")
+	require.NoError(t, err)
+	require.Equal(t, id, view.ID)
+	require.Equal(t, "access", session.AccessToken)
+	require.Equal(t, "refresh", session.RefreshToken)
+	require.Equal(t, []string{"prepare", "cleanup", "event", "commit", "issue"}, deletion.steps)
+	missing, err := f.store.FindView(ctx, id, pgtx.Primary)
+	require.NoError(t, err)
+	require.Nil(t, missing)
+}
+
+func (p lifecyclePlan) GetPlan(context.Context, string) *license.Plan { return p.plan }
+
+type lifecycleProvisioner struct {
+	err     error
+	created int
+}
+
+func (p *lifecycleProvisioner) CheckCreatorLimit(context.Context, *pgtx.Tx, uuid.UUID) error {
+	return p.err
+}
+func (*lifecycleProvisioner) Provision(context.Context, *pgtx.Tx, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+func (p *lifecycleProvisioner) OrganizationCreated(context.Context, uuid.UUID) { p.created++ }
+
+func TestLifecycleCreate(t *testing.T) {
+	ctx := context.Background()
+	fake := organizationstest.NewFakeStore()
+	provisioner := &lifecycleProvisioner{}
+	svc := service.New(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), &service.Deps{
+		Store: fake, Provisioner: provisioner, IsCloud: true,
+		Tx: pgtx.NewInMemoryRunner[store.Store](fake, func() func() { return func() {} }),
+	})
+	actor := &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New()}
+	created, err := svc.CreateOrganization(ctx, actor, "  My Organization  ")
+	require.NoError(t, err)
+	require.Equal(t, "My Organization", created.Name)
+	require.Contains(t, created.Slug, "my-organization-")
+	require.Equal(t, 1, provisioner.created)
+
+	provisioner.err = errutil.Conflict("Creator limit")
+	_, err = svc.CreateOrganization(ctx, actor, "Other org")
+	require.ErrorIs(t, err, provisioner.err)
+	_, err = svc.CreateOrganization(ctx, actor, "")
+	require.ErrorContains(t, err, "Name must be at least 1 character")
+	page, err := fake.ListRootOrganizations(ctx, models.RootOrganizationsQuery{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, page.Organizations, 1)
+	require.Equal(t, created.ID, page.Organizations[0].ID)
+	require.Equal(t, 1, provisioner.created)
+}
+
+func TestLifecycleSettingsAndDeleteRejections(t *testing.T) {
+	ctx := context.Background()
+	f := arrange()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	plan, err := license.RestorePlan(map[string]any{})
+	require.NoError(t, err)
+	svc := service.New(ctx, logger, &service.Deps{
+		Store: f.store, Plans: lifecyclePlan{plan},
+		Permission: orgpermission.NewService(orgpermission.Deps{
+			Grants:          accesscontrolservice.NewActorGrants(logger, accesscontrolservice.ActorGrantsDeps{Grants: f.grants}),
+			Roles:           accesscontrolservice.NewRoles(accesscontroltest.NewFakeRoles()),
+			PrivilegeSystem: privilegeSystem{},
+		}),
+	})
+	id := f.store.Add(organizationstest.Seed{Name: "Original"})
+	admin := f.member(id, id, orgpermission.RoleAdmin)
+	member := f.member(id, id, orgpermission.RoleMember)
+	name := "  Updated  "
+	updated, err := svc.UpdateSettings(ctx, admin, id, &models.SettingsPatch{Name: &name})
+	require.NoError(t, err)
+	require.Equal(t, "Updated", updated.Name)
+
+	refuse := func() {
+		t.Helper()
+		got, err := f.store.FindView(ctx, id, pgtx.Primary)
+		require.NoError(t, err)
+		require.Equal(t, updated, got)
+	}
+	name = "Refused"
+	_, err = svc.UpdateSettings(ctx, member, id, &models.SettingsPatch{Name: &name})
+	require.Error(t, err)
+	refuse()
+	empty := ""
+	_, err = svc.UpdateSettings(ctx, admin, id, &models.SettingsPatch{Name: &empty})
+	require.ErrorContains(t, err, "Name must be at least 1 character")
+	refuse()
+	enforce := true
+	_, err = svc.UpdateSettings(ctx, admin, id, &models.SettingsPatch{Name: &name, EnforceMfa: &enforce})
+	require.ErrorContains(t, err, "Failed to enforce user MFA due to plan restriction")
+	refuse()
+	_, _, err = svc.DeleteOrganization(ctx, member, id, "Bearer value", "agent")
+	require.ErrorContains(t, err, "Insufficient privileges")
+	refuse()
+	_, _, err = svc.DeleteOrganization(ctx, admin, id, "Bearer value", "agent")
+	require.ErrorContains(t, err, "Organization deletion requires session issuance and deletion cleanup")
+	refuse()
+}
 
 func TestListMfaEnforcingOrgs(t *testing.T) {
 	f := arrange()

@@ -49,10 +49,19 @@ type Permission interface {
 }
 
 type Deps struct {
-	Store       store.Store
-	Permission  Permission
-	Memberships Memberships
-	Tx          pgtx.Runner[store.Store]
+	Store            store.Store
+	Permission       Permission
+	Memberships      Memberships
+	Tx               pgtx.Runner[store.Store]
+	Provisioner      OrganizationProvisioner
+	Plans            SettingsPlans
+	Federation       SettingsFederation
+	SettingsRoles    SettingsRoles
+	SettingsCache    SettingsCache
+	DeletionSessions DeletionSessions
+	DeletionEffects  DeletionEffects
+	IsCloud          bool
+	SMTPConfigured   bool
 	// DefaultUserTokenExpiration is JWT_REFRESH_LIFETIME, used when the organization sets no session lifetime.
 	DefaultUserTokenExpiration string
 }

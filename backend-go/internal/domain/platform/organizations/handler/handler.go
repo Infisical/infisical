@@ -39,6 +39,11 @@ type Deps struct {
 	SsoMethods       SsoMethods
 	Projects         Projects
 	AuditLogSettings AuditLogSettings
+	Audit            LifecycleAudit
+	CreatedEvents    CreatedEvents
+	SecureCookies    bool
+	IsCloud          bool
+	SiteURL          string
 }
 
 type Handler struct {
@@ -145,6 +150,8 @@ type userOrganizationsRes struct {
 
 // Register mounts the routes of /api/v1/organization.
 func (h *Handler) Register(r *route.Router) {
+	h.registerUpdate(r)
+	h.RegisterLifecycle(r, true)
 	route.Register(r, route.Route[route.Empty, listRes]{
 		Method:      http.MethodGet,
 		Path:        "/",
@@ -253,6 +260,7 @@ func (h *Handler) Register(r *route.Router) {
 
 // RegisterV2 mounts the routes of /api/v2/organizations.
 func (h *Handler) RegisterV2(r *route.Router) {
+	h.RegisterLifecycle(r, false)
 	route.Register(r, route.Route[route.Empty, organizationRes]{
 		Method:      http.MethodPost,
 		Path:        "/privilege-system-upgrade",
