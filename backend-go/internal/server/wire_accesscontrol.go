@@ -11,6 +11,9 @@ import (
 // ActorGrantsServiceName is the name scope owners Resolve the actor-grants service under.
 const ActorGrantsServiceName = "platform/accesscontrol/actor-grants"
 
+// RolesServiceName is the name scope owners Resolve the custom-role service under.
+const RolesServiceName = "platform/accesscontrol/roles"
+
 func init() {
 	RegisterDomain(Domain{
 		Name: "platform/accesscontrol",
@@ -20,6 +23,7 @@ func init() {
 				Cache:                    w.Infra.KeyStore,
 				FingerprintCheckInterval: accesscontrolservice.DefaultFingerprintCheckInterval,
 			}))
+			Provide(w, RolesServiceName, accesscontrolservice.NewRoles(accesscontrolstore.NewRolesPostgres(pgtx.PoolConn(w.Infra.DB))))
 			return nil
 		},
 	})

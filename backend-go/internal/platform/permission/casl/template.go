@@ -467,3 +467,41 @@ func trimSuffix(text, suffix any) string {
 }
 
 func utf16Length(text string) int { return len(utf16.Encode([]rune(text))) }
+
+// OnlyIdentityTemplates reports whether every placeholder in text is an escaped "{{identity.*}}"
+// path or one of the stripPrefix and trimSuffix helpers, which is all a stored rule may template.
+// Blocks, comments, partials, unescaped output and literals are refused.
+func OnlyIdentityTemplates(text string) bool {
+	for {
+		open := strings.Index(text, "{{")
+		if open < 0 {
+			return true
+		}
+		text = text[open+2:]
+		if strings.HasPrefix(text, "{") {
+			return false
+		}
+		end := strings.Index(text, "}}")
+		if end < 0 {
+			return false
+		}
+		expression := strings.TrimSpace(strings.Trim(text[:end], "~"))
+		text = text[end+2:]
+
+		// A backslash or quote cannot be written in a stored rule without its JSON escape, which
+		// Handlebars does not parse.
+		if expression == "" || strings.ContainsAny(expression, `\"'()`) || strings.ContainsAny(expression[:1], "!#/^&>*") {
+			return false
+		}
+		path := strings.Fields(expression)[0]
+		switch path {
+		case "stripPrefix", "trimSuffix":
+			continue
+		case "else", "true", "false", "null", "undefined":
+			return false
+		}
+		if !strings.Contains(path, "identity.") || (path[0] >= '0' && path[0] <= '9') || path[0] == '-' {
+			return false
+		}
+	}
+}

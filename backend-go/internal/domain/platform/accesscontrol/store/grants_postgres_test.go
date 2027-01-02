@@ -111,3 +111,17 @@ func TestGrantsPostgres_Contract(t *testing.T) {
 	db := pgtest.New(t)
 	accesscontroltest.RunGrantsContract(t, store.NewGrantsPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
 }
+
+func (g grantRows) NewSubOrg(rootOrgID uuid.UUID) uuid.UUID {
+	return g.insert(`INSERT INTO organizations (name, slug, "rootOrgId", "parentOrgId") VALUES ($1, $1, $2, $2)`, "org-"+uuid.NewString(), rootOrgID)
+}
+
+func (g grantRows) AssignRole(roleID, orgID uuid.UUID) {
+	g.AddMembership(models.OrgScope(orgID), models.Actor{Kind: models.ActorUser, ID: g.NewUser()}, true,
+		accesscontroltest.RoleSeed{Role: models.CustomSlug, CustomRoleID: &roleID})
+}
+
+func TestRolesPostgres_Contract(t *testing.T) {
+	db := pgtest.New(t)
+	accesscontroltest.RunRolesContract(t, store.NewRolesPostgres(pgtx.PoolConn(db)), grantRows{t: t, db: db})
+}
