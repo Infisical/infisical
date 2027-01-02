@@ -29,5 +29,8 @@ func TestFakeStore_Contract(t *testing.T) {
 		AddGroupMember: func(_ *testing.T, group uuid.UUID, kind models.MemberKind, id uuid.UUID) {
 			fake.AddGroupMember(group, kind, id)
 		},
+		SetProfileCA: func(_ *testing.T, _ string, profile uuid.UUID, caType models.CAType) {
+			fake.SetProfileCAType(profile, caType)
+		},
 	})
 }

@@ -13,6 +13,7 @@ import (
 )
 
 type profileRow struct {
+	LinkID                          uuid.UUID  `db:"id"`
 	ApplicationID                   uuid.UUID  `db:"applicationId"`
 	ProfileID                       uuid.UUID  `db:"profileId"`
 	ProfileSlug                     string     `db:"profileSlug"`
@@ -28,7 +29,7 @@ type profileRow struct {
 
 func (s *postgres) ListProfiles(ctx context.Context, applicationID uuid.UUID) ([]models.Profile, error) {
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `
-		SELECT ap."applicationId", ap."profileId", p.slug AS "profileSlug", p.description AS "profileDescription",
+		SELECT ap.id, ap."applicationId", ap."profileId", p.slug AS "profileSlug", p.description AS "profileDescription",
 			ap."estConfigId", ap."apiConfigId", ap."acmeConfigId", ap."scepConfigId", ap."microsoftAutoenrollmentConfigId",
 			ap."createdAt", ap."updatedAt"
 		FROM pki_application_profiles ap

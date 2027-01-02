@@ -51,6 +51,7 @@ type fakeState struct {
 	orgMembers       []fakeActorMembership
 	projectMembers   []fakeActorMembership
 	groupMembers     []fakeGroupMember
+	enrollment       fakeEnrollment
 }
 
 type fakeProfile struct {
@@ -73,6 +74,7 @@ func NewFakeStore() *FakeStore {
 	return &FakeStore{state: fakeState{
 		apps: map[uuid.UUID]models.Record{}, links: map[uuid.UUID][]models.Profile{},
 		profiles: map[uuid.UUID]fakeProfile{}, projectOrgs: map[string]uuid.UUID{}, certificateCount: map[uuid.UUID]int{},
+		enrollment: newFakeEnrollment(),
 	}}
 }
 
@@ -99,6 +101,7 @@ func (f *FakeStore) copyState() fakeState {
 		orgMembers:     append([]fakeActorMembership(nil), f.state.orgMembers...),
 		projectMembers: append([]fakeActorMembership(nil), f.state.projectMembers...),
 		groupMembers:   append([]fakeGroupMember(nil), f.state.groupMembers...),
+		enrollment:     f.state.enrollment.copy(),
 	}
 	for k, v := range f.state.apps {
 		s.apps[k] = v
@@ -425,7 +428,7 @@ func (f *FakeStore) AttachProfiles(_ context.Context, applicationID uuid.UUID, p
 	now := f.tick()
 	for _, id := range profileIDs {
 		f.state.links[applicationID] = append(f.state.links[applicationID], models.Profile{
-			ApplicationID: applicationID, ProfileID: id, CreatedAt: now, UpdatedAt: now,
+			LinkID: uuid.New(), ApplicationID: applicationID, ProfileID: id, CreatedAt: now, UpdatedAt: now,
 		})
 	}
 	return nil

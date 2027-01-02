@@ -34,6 +34,8 @@ type CreatorMembership struct {
 // Store is the persistence contract. Every implementation (Postgres, the in-memory fake) must pass
 // pkiapplicationtest.RunStoreContract. Lookups return (nil, nil) when nothing matches.
 type Store interface {
+	EnrollmentStore
+
 	Create(ctx context.Context, app *models.Application) (*models.Application, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*models.Application, error)
 	FindByName(ctx context.Context, projectID, name string) (*models.Application, error)

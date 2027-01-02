@@ -18,6 +18,7 @@ import (
 	alertstore "github.com/infisical/api/internal/domain/platform/alerting/store"
 	approvalsservice "github.com/infisical/api/internal/domain/platform/approvals/service"
 	approvalsstore "github.com/infisical/api/internal/domain/platform/approvals/store"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
@@ -54,6 +55,9 @@ func init() {
 				Approvals:          pkiAppApprovals{w},
 				Alerts:             pkiAppAlerts{w},
 				Members:            pkiAppMemberDirectory{db: w.Infra.DB},
+				CertificateKeys:    pkiAppCertificateKeys{w},
+				Plans:              pkiAppPlans{w},
+				SaltRounds:         w.Infra.Config.SaltRounds,
 			})
 			Provide(w, PkiApplicationServiceName, svc)
 			resolver := certManagerProjects{db: w.Infra.DB}
@@ -187,6 +191,35 @@ type pkiAppLimits struct{ w *Wiring }
 
 func (l pkiAppLimits) ResourceLimits(ctx context.Context, orgID uuid.UUID) (licensemodels.ResourceLimits, error) {
 	return Resolve[*licenseservice.Service](l.w, licenseServiceName).GetResourceLimits(ctx, orgID.String()), nil
+}
+
+type pkiAppPlans struct{ w *Wiring }
+
+func (p pkiAppPlans) HasFeature(ctx context.Context, orgID uuid.UUID, feature licensemodels.PlanFeature) bool {
+	return Resolve[*licenseservice.Service](p.w, licenseServiceName).GetPlan(ctx, orgID.String()).Has(feature)
+}
+
+// pkiAppCertificateKeys encrypts enrollment secrets with the project's certificate KMS key.
+type pkiAppCertificateKeys struct{ w *Wiring }
+
+func (k pkiAppCertificateKeys) keyID(ctx context.Context, projectID string) (uuid.UUID, error) {
+	return Resolve[*kmsservice.DataKeys](k.w, KmsCoreDataKeys).ProjectCertificateKmsKeyID(ctx, projectID)
+}
+
+func (k pkiAppCertificateKeys) Encrypt(ctx context.Context, projectID string, plainText []byte) ([]byte, error) {
+	id, err := k.keyID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return Resolve[*kmsservice.KmsKeys](k.w, KmsCoreKeys).Encrypt(ctx, id, plainText)
+}
+
+func (k pkiAppCertificateKeys) Decrypt(ctx context.Context, projectID string, cipherText []byte) ([]byte, error) {
+	id, err := k.keyID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return Resolve[*kmsservice.KmsKeys](k.w, KmsCoreKeys).Decrypt(ctx, id, cipherText)
 }
 
 type pkiAppApprovals struct{ w *Wiring }

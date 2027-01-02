@@ -95,6 +95,10 @@ type Deps struct {
 	Approvals          ApprovalScopes
 	Alerts             Alerts
 	Members            MemberDirectory
+	CertificateKeys    CertificateKeys
+	Plans              Plans
+	// SaltRounds is the bcrypt cost for EST passphrases and ACME EAB secrets.
+	SaltRounds int
 }
 
 type Service struct {

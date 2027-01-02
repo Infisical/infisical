@@ -57,6 +57,12 @@ func TestPostgresStore_Contract(t *testing.T) {
 				table, column = "identity_group_membership", `"identityId"`
 			}
 			insert(t, `INSERT INTO `+table+` ("groupId", `+column+`) VALUES ($1, $2) RETURNING id::text`, group, id)
+		}, SetProfileCA: func(t *testing.T, project string, profile uuid.UUID, caType models.CAType) {
+			ca := insert(t, `INSERT INTO certificate_authorities ("projectId", status, name) VALUES ($1, 'active', $2) RETURNING id::text`, project, "ca-"+uuid.NewString())
+			if caType != "internal" {
+				insert(t, `INSERT INTO external_certificate_authorities (type, "caId") VALUES ($1, $2) RETURNING id::text`, string(caType), ca)
+			}
+			insert(t, `UPDATE pki_certificate_profiles SET "caId" = $1 WHERE id = $2 RETURNING id::text`, ca, profile)
 		},
 	})
 }

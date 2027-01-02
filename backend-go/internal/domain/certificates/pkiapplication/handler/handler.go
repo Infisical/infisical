@@ -102,7 +102,11 @@ func toApplication(app *models.Application) Application {
 func toProfiles(profiles []models.Profile) []Profile {
 	out := make([]Profile, len(profiles))
 	for i, p := range profiles {
-		out[i] = Profile(p)
+		out[i] = Profile{
+			ApplicationID: p.ApplicationID, ProfileID: p.ProfileID, ProfileSlug: p.ProfileSlug, ProfileDescription: p.ProfileDescription,
+			EstConfigID: p.EstConfigID, APIConfigID: p.APIConfigID, AcmeConfigID: p.AcmeConfigID, ScepConfigID: p.ScepConfigID,
+			MicrosoftAutoenrollmentConfigID: p.MicrosoftAutoenrollmentConfigID, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		}
 	}
 	return out
 }
@@ -460,6 +464,7 @@ func (h *Handler) Register(r *route.Router) {
 
 	h.registerProfiles(r, mw)
 	h.registerMembers(r, mw)
+	h.registerEnrollment(r, mw)
 	h.registerPending(r, mw)
 }
 

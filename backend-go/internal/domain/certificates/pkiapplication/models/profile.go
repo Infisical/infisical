@@ -14,6 +14,8 @@ import (
 // Profile is a certificate profile attached to an application, with the enrollment methods configured
 // for it in that application.
 type Profile struct {
+	// LinkID is the attachment row, which enrollment configs reference.
+	LinkID                          uuid.UUID
 	ApplicationID                   uuid.UUID
 	ProfileID                       uuid.UUID
 	ProfileSlug                     string

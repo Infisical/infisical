@@ -22,6 +22,9 @@ type Fixtures struct {
 	AddOrgMember     func(t *testing.T, orgID uuid.UUID, kind models.MemberKind, actorID uuid.UUID, active bool)
 	AddProjectMember func(t *testing.T, orgID uuid.UUID, projectID string, kind models.MemberKind, actorID uuid.UUID)
 	AddGroupMember   func(t *testing.T, groupID uuid.UUID, kind models.MemberKind, actorID uuid.UUID)
+	// SetProfileCA makes the profile issue from a new certificate authority of the type ("internal" for an
+	// internal CA).
+	SetProfileCA func(t *testing.T, projectID string, profileID uuid.UUID, caType models.CAType)
 }
 
 func newApp(t *testing.T, project, name string, description *string) *models.Application {
@@ -190,6 +193,10 @@ func RunStoreContract(t *testing.T, s store.Store, fx Fixtures) {
 		if has, err := s.HasProfile(ctx, app.ID(), first); err != nil || has {
 			t.Fatalf("HasProfile after detach: %v %v", has, err)
 		}
+	})
+
+	t.Run("enrollment configs are created, changed, read and removed", func(t *testing.T) {
+		runEnrollmentContract(t, s, fx)
 	})
 
 	t.Run("the creator membership counts and is removed with the application", func(t *testing.T) {
