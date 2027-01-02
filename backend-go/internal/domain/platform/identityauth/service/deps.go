@@ -115,6 +115,7 @@ type Stores struct {
 	Kubernetes store.KubernetesStore
 	LDAP       store.LDAPStore
 	TLSCert    store.TLSCertStore
+	SPIFFE     store.SPIFFEStore
 	Tokens     TokenRevoker
 }
 
@@ -187,6 +188,8 @@ type Deps struct {
 	LDAP                LDAPDirectory
 	LDAPTemplates       LDAPTemplates
 	Lockouts            Lockouts
+	SPIFFEBundles       SPIFFEBundles
+	SPIFFEKeyMisses     SPIFFEKeyMisses
 	OrgCipher           OrgCipher
 }
 
