@@ -116,6 +116,34 @@ func RunStoreContract(t *testing.T, s store.Store) {
 		}
 	})
 
+	t.Run("find older pages newest first without skipping logs in the same instant", func(t *testing.T) {
+		org := uuid.NewString()
+		logs := []*models.Log{
+			NewLog(org, base, "get-secrets", map[string]any{}), NewLog(org, base, "get-secrets", map[string]any{}),
+			NewLog(org, base.Add(time.Microsecond), "get-secrets", map[string]any{}), NewLog(org, base.Add(time.Second), "get-secrets", map[string]any{}),
+		}
+		require.NoError(t, s.InsertBatch(ctx, logs))
+
+		var seen []string
+		var cursor *models.Cursor
+		for {
+			page, err := s.FindOlder(ctx, window(org), cursor, 1)
+			require.NoError(t, err)
+			if len(page) == 0 {
+				break
+			}
+			seen = append(seen, page[0].ID)
+			cursor = models.CursorOf(page[0])
+		}
+		require.Len(t, seen, 4)
+		require.Equal(t, []string{logs[3].ID, logs[2].ID}, seen[:2])
+		require.ElementsMatch(t, []string{logs[0].ID, logs[1].ID}, seen[2:])
+
+		count, err := s.ApproximateRowCount(ctx)
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, count, int64(0))
+	})
+
 	t.Run("delete expired honors the limit and keeps live logs", func(t *testing.T) {
 		org := uuid.NewString()
 		now := base.Add(30 * time.Minute)

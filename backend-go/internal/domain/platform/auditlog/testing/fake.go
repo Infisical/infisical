@@ -132,6 +132,26 @@ func (f *FakeStore) Find(_ context.Context, filter *models.Filter, page models.P
 	return found[start:min(start+page.Limit, len(found))], nil
 }
 
+func (f *FakeStore) FindOlder(_ context.Context, filter *models.Filter, after *models.Cursor, limit int) ([]*models.Log, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	found := []*models.Log{}
+	for id := range f.logs {
+		log := f.logs[id]
+		if matches(&log, filter) && (after == nil || after.Before(&log)) {
+			found = append(found, &log)
+		}
+	}
+	sort.Slice(found, func(i, j int) bool { return models.CursorOf(found[i]).Before(found[j]) })
+	return found[:min(limit, len(found))], nil
+}
+
+func (f *FakeStore) ApproximateRowCount(context.Context) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return int64(len(f.logs)), nil
+}
+
 func (f *FakeStore) CountMatches(_ context.Context, filter *models.Filter, limit int) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -29,10 +29,14 @@ func (allowAll) AssertOrgRead(context.Context, *auth.Identity) error            
 func (allowAll) AssertProjectRead(context.Context, *auth.Identity, string) error { return nil }
 func (allowAll) IncludesAuditLogs(context.Context, string) (bool, error)         { return true, nil }
 
-type recorder struct{ events []auditlog.EventType }
+type recorder struct {
+	events []auditlog.EventType
+	inputs []*auditlog.RecordInput
+}
 
 func (r *recorder) Record(_ context.Context, _ *auth.Identity, in *auditlog.RecordInput) {
 	r.events = append(r.events, in.Event.Type)
+	r.inputs = append(r.inputs, in)
 }
 
 type fixture struct {
@@ -60,7 +64,10 @@ func newFixture(t *testing.T) *fixture {
 	router.Route("/api/v1/organization", func(*route.Router) {})
 	router.Route("/api/v1/workspace", func(*route.Router) {})
 
-	h := handler.New(service.NewQuery(&service.QueryDeps{Logs: f.logs, Access: allowAll{}, Plan: allowAll{}}), f.recorder)
+	storage := service.NewStorage(slog.New(slog.DiscardHandler), &service.StorageDeps{
+		Logs: f.logs, Access: allowAll{}, GenerationDisabled: true, StorageDisabled: func(context.Context) bool { return false },
+	})
+	h := handler.New(service.NewQuery(&service.QueryDeps{Logs: f.logs, Access: allowAll{}, Plan: allowAll{}}), storage, f.recorder)
 	h.RegisterOrganization(router, "/api/v1/organization")
 	h.RegisterDeprecatedProject(router, "/api/v1/workspace")
 	return f
@@ -150,11 +157,4 @@ func TestListProjectAuditLogsDeprecated_OmitsTheEventClass(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, map[string]any{"type": "get-secrets", "metadata": map[string]any{"environment": "dev"}}, log["event"])
 	require.Equal(t, "p1", log["projectId"])
-}
-
-func TestExportOrganizationAuditLogs_IsNotImplemented(t *testing.T) {
-	f := newFixture(t)
-	status, body := f.get(t, "/api/v1/organization/audit-logs/export")
-	require.Equal(t, http.StatusNotImplemented, status)
-	require.Equal(t, "NotImplemented", body["error"])
 }

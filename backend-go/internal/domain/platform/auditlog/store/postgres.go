@@ -187,6 +187,26 @@ func (s *postgres) Find(ctx context.Context, filter *models.Filter, page models.
 	return logs, nil
 }
 
+func (s *postgres) FindOlder(ctx context.Context, filter *models.Filter, after *models.Cursor, limit int) ([]*models.Log, error) {
+	const timeoutMessage = "Failed to export audit logs due to timeout. Add more search filters."
+	where, args := matching(filter)
+	args["limit"] = limit
+	if after != nil {
+		where += ` AND "createdAt" <= @cursorAt AND ("createdAt" < @cursorAt OR id < @cursorId::uuid)`
+		args["cursorAt"], args["cursorId"] = after.CreatedAt, after.ID
+	}
+	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx,
+		`SELECT `+logColumns+` FROM audit_logs WHERE `+where+` ORDER BY "createdAt" DESC, id DESC LIMIT @limit`, args)
+	if err != nil {
+		return nil, readError(err, timeoutMessage, "FindOlder")
+	}
+	logs, err := scanLogs(rows)
+	if err != nil {
+		return nil, readError(err, timeoutMessage, "FindOlder scan")
+	}
+	return logs, nil
+}
+
 // No ORDER BY: the count only needs to know whether matches run past the limit, and sorting the
 // window keeps reading after it is already full.
 func (s *postgres) CountMatches(ctx context.Context, filter *models.Filter, limit int) (int, error) {
@@ -217,4 +237,30 @@ func (s *postgres) DeleteExpired(ctx context.Context, before time.Time, limit in
 		return 0, errutil.DatabaseErr("Failed to delete expired audit logs").WithErrf("DeleteExpired: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+// partitionsOf selects audit_logs and, when it is partitioned, its partitions.
+const partitionsOf = `c.oid = 'audit_logs'::regclass OR c.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = 'audit_logs'::regclass)`
+
+// Reads the primary: a replica has no statistics of its own for live tuples.
+func (s *postgres) ApproximateRowCount(ctx context.Context) (int64, error) {
+	var count int64
+	err := s.conn.Reader(pgtx.Primary).QueryRow(ctx, `
+		SELECT COALESCE(SUM(s.n_live_tup), 0)::bigint
+		FROM pg_stat_user_tables s
+		JOIN pg_class c ON s.relname = c.relname
+		WHERE `+partitionsOf).Scan(&count)
+	if err != nil {
+		return 0, errutil.DatabaseErr("Failed to count audit logs").WithErrf("ApproximateRowCount: %w", err)
+	}
+	if count > 0 {
+		return count, nil
+	}
+	// Before the first autovacuum the live tuple counter is empty; reltuples is the planner's estimate.
+	err = s.conn.Reader(pgtx.Primary).QueryRow(ctx, `
+		SELECT COALESCE(SUM(GREATEST(c.reltuples, 0)), 0)::bigint FROM pg_class c WHERE `+partitionsOf).Scan(&count)
+	if err != nil {
+		return 0, errutil.DatabaseErr("Failed to count audit logs").WithErrf("ApproximateRowCount reltuples: %w", err)
+	}
+	return count, nil
 }

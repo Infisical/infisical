@@ -51,11 +51,19 @@ func init() {
 				Permission: access,
 				Plan:       plan,
 			}), recorder)
-			logsHandler = auditloghandler.New(auditlogservice.NewQuery(&auditlogservice.QueryDeps{
-				Logs:   auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Access: access,
-				Plan:   plan,
-			}), recorder)
+			cfg := w.Infra.Config
+			storesInClickHouse := cfg.ClickhouseAuditLogEnabled && cfg.ClickhouseURL != ""
+			logs := auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB))
+			// TODO(port): instance-config - DISABLE_POSTGRES_AUDIT_LOG_STORAGE can be overridden by an
+			// instance admin at runtime; until that is ported only the environment value is read.
+			storageDisabled := func(context.Context) bool { return cfg.DisableAuditLogStorage }
+			logsHandler = auditloghandler.New(
+				auditlogservice.NewQuery(&auditlogservice.QueryDeps{Logs: logs, Access: access, Plan: plan}),
+				auditlogservice.NewStorage(logger, &auditlogservice.StorageDeps{
+					Logs: logs, Access: access, StoresInClickHouse: storesInClickHouse,
+					GenerationDisabled: cfg.DisableAuditLogGeneration, StorageDisabled: storageDisabled,
+				}),
+				recorder)
 
 			runner := pgtx.NewRunner(w.Infra.DB, auditlogstore.NewPostgres)
 			retention := auditlogservice.NewRetention(logger, runner)
@@ -63,8 +71,7 @@ func init() {
 				retention.PruneExpired(ctx, time.Now())
 			})
 
-			cfg := w.Infra.Config
-			if cfg.ClickhouseAuditLogEnabled && cfg.ClickhouseURL != "" {
+			if storesInClickHouse {
 				// TODO(port): audit-log - ClickHouse storage is not ported. The buffer is left for
 				// pods that can write to ClickHouse rather than stored in the wrong place.
 				logger.ErrorContext(ctx, "audit-log: ClickHouse audit log storage is not implemented in the Go backend; this pod does not drain the audit log buffer")
@@ -74,7 +81,7 @@ func init() {
 				Buffer:          auditlog.NewBuffer(logger, w.Infra.Redis),
 				Runner:          runner,
 				Backend:         auditlogmodels.BackendPostgres,
-				StorageDisabled: func(context.Context) bool { return cfg.DisableAuditLogStorage },
+				StorageDisabled: storageDisabled,
 			})
 			go runEvery(ctx, auditLogDrainInterval, func(ctx context.Context) {
 				if err := ingestion.Drain(ctx); err != nil {

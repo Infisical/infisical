@@ -31,12 +31,13 @@ type Recorder interface {
 
 type Handler struct {
 	query    *service.Query
+	storage  *service.Storage
 	recorder Recorder
 	now      func() time.Time
 }
 
-func New(query *service.Query, recorder Recorder) *Handler {
-	return &Handler{query: query, recorder: recorder, now: time.Now}
+func New(query *service.Query, storage *service.Storage, recorder Recorder) *Handler {
+	return &Handler{query: query, storage: storage, recorder: recorder, now: time.Now}
 }
 
 // jsonTime encodes like a JavaScript Date: UTC with milliseconds.
@@ -359,21 +360,19 @@ func (h *Handler) RegisterOrganization(r *route.Router, prefix string) {
 		},
 	})
 
-	// TODO(port): audit-log - the file export, the storage status and the AI filter are not ported.
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[exportReq, exportRes]{
 		Method: http.MethodGet, Path: prefix + "/audit-logs/export", OperationID: "exportOrganizationAuditLogs",
-		Tags: []string{"Audit Logs"}, RateLimit: auditLogExportLimit, Auth: readAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, notImplemented("Exporting audit logs")
-		},
+		Description: "Export the newest audit logs matching the filters as a JSON or CSV file. The file stops at 10,000 logs.",
+		Tags:        []string{"Audit Logs"}, RateLimit: auditLogExportLimit, Auth: readAuth,
+		Validate: validateExport, Handler: h.export,
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[route.Empty, storageStatusRes]{
 		Method: http.MethodGet, Path: prefix + "/audit-logs/postgres-storage-status", OperationID: "getOrganizationAuditLogPostgresStorageStatus",
-		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT),
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) {
-			return nil, notImplemented("The PostgreSQL audit log storage status")
-		},
+		Description: "Get the PostgreSQL audit log storage status for an organization",
+		Tags:        []string{"Audit Logs"}, RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT),
+		Handler: h.storageStatus,
 	})
+	// TODO(port): ai - the AI filter needs the organization's AI model, which is not ported.
 	route.Register(r, route.Route[route.Empty, route.Empty]{
 		Method: http.MethodPost, Path: prefix + "/audit-logs/generate-filter", OperationID: "generateOrganizationAuditLogFilter",
 		Tags: []string{"Audit Logs"}, Hidden: true, RateLimit: aiPromptLimit, Auth: route.Auth(auth.AuthModeJWT),

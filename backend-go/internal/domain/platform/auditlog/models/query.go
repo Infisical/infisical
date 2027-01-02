@@ -107,3 +107,29 @@ func eventTypeNames(eventTypes []auditlog.EventType) []string {
 	}
 	return names
 }
+
+// Cursor is the position of a log in the newest-first order. CreatedAt keeps the stored
+// microseconds, so logs written in the same millisecond are not skipped.
+type Cursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// CursorOf is the position just after the log.
+func CursorOf(log *Log) *Cursor {
+	return &Cursor{CreatedAt: log.CreatedAt, ID: log.ID}
+}
+
+// Before reports whether the log comes after the cursor in the newest-first order.
+func (c *Cursor) Before(log *Log) bool {
+	if !log.CreatedAt.Equal(c.CreatedAt) {
+		return log.CreatedAt.Before(c.CreatedAt)
+	}
+	return log.ID < c.ID
+}
+
+// ActorMetadataIDKey is the actor metadata field holding the id of an actor of this type, or ""
+// when the type has no id.
+func ActorMetadataIDKey(actorType string) string {
+	return actorIDKeys[actorType]
+}
