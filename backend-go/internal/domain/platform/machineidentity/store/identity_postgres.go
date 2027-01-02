@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/infisical/api/internal/platform/auth"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -144,4 +146,50 @@ func (s *identityPostgres) DeleteByID(ctx context.Context, identityID string) (b
 		return false, identityErr("identity.DeleteByID", err)
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// authMethodTables is in the order the API lists an identity's auth methods.
+var authMethodTables = []struct {
+	table  string
+	method auth.IdentityAuthMethod
+}{
+	{"identity_universal_auths", auth.IdentityAuthMethodUniversal},
+	{"identity_gcp_auths", auth.IdentityAuthMethodGCP},
+	{"identity_alicloud_auths", auth.IdentityAuthMethodAliCloud},
+	{"identity_aws_auths", auth.IdentityAuthMethodAWS},
+	{"identity_kubernetes_auths", auth.IdentityAuthMethodKubernetes},
+	{"identity_oci_auths", auth.IdentityAuthMethodOCI},
+	{"identity_oidc_auths", auth.IdentityAuthMethodOIDC},
+	{"identity_azure_auths", auth.IdentityAuthMethodAzure},
+	{"identity_token_auths", auth.IdentityAuthMethodToken},
+	{"identity_jwt_auths", auth.IdentityAuthMethodJWT},
+	{"identity_ldap_auths", auth.IdentityAuthMethodLDAP},
+	{"identity_tls_cert_auths", auth.IdentityAuthMethodTLSCert},
+	{"identity_spiffe_auths", auth.IdentityAuthMethodSPIFFE},
+}
+
+func (s *identityPostgres) ListAuthMethods(ctx context.Context, identityID string) ([]auth.IdentityAuthMethod, error) {
+	if !isUUID(identityID) {
+		return nil, nil
+	}
+	exists := make([]string, len(authMethodTables))
+	for i, t := range authMethodTables {
+		exists[i] = `EXISTS (SELECT 1 FROM ` + t.table + ` WHERE "identityId" = @id)`
+	}
+	configured := make([]bool, len(authMethodTables))
+	targets := make([]any, len(configured))
+	for i := range configured {
+		targets[i] = &configured[i]
+	}
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `SELECT `+strings.Join(exists, ", "), pgx.NamedArgs{"id": identityID}).Scan(targets...)
+	if err != nil {
+		return nil, identityErr("identity.ListAuthMethods", err)
+	}
+	var methods []auth.IdentityAuthMethod
+	for i, t := range authMethodTables {
+		if configured[i] {
+			methods = append(methods, t.method)
+		}
+	}
+	return methods, nil
 }

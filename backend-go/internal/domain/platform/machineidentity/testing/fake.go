@@ -5,6 +5,7 @@ package machineidentitytest
 import (
 	"context"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -17,9 +18,10 @@ import (
 
 // FakeIdentityStore is an in-memory store.IdentityStore.
 type FakeIdentityStore struct {
-	mu      sync.Mutex
-	rows    map[string]models.IdentityRecord
-	version int
+	mu          sync.Mutex
+	rows        map[string]models.IdentityRecord
+	version     int
+	authMethods []fakeAuthMethodSource
 }
 
 func NewFakeIdentityStore() *FakeIdentityStore {
@@ -360,4 +362,30 @@ func (f *FakeRevocationStore) DeleteExpiredBatch(_ context.Context, limit int) (
 		}
 	}
 	return deleted, nil
+}
+
+// ReportAuthMethod makes ListAuthMethods include method for the identities configured reports.
+// Call it in the order the API lists auth methods.
+func (f *FakeIdentityStore) ReportAuthMethod(method auth.IdentityAuthMethod, configured func(identityID string) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authMethods = append(f.authMethods, fakeAuthMethodSource{method: method, configured: configured})
+}
+
+type fakeAuthMethodSource struct {
+	method     auth.IdentityAuthMethod
+	configured func(identityID string) bool
+}
+
+func (f *FakeIdentityStore) ListAuthMethods(_ context.Context, identityID string) ([]auth.IdentityAuthMethod, error) {
+	f.mu.Lock()
+	sources := slices.Clone(f.authMethods)
+	f.mu.Unlock()
+	var methods []auth.IdentityAuthMethod
+	for _, source := range sources {
+		if source.configured(identityID) {
+			methods = append(methods, source.method)
+		}
+	}
+	return methods, nil
 }

@@ -61,6 +61,8 @@ type IdentityStore interface {
 	// Update saves the name, delete protection and disabled flag over the version the identity was read at.
 	Update(ctx context.Context, identity *models.Identity) error
 	DeleteByID(ctx context.Context, identityID string) (bool, error)
+	// ListAuthMethods returns the auth methods configured on the identity, in the order the API lists them.
+	ListAuthMethods(ctx context.Context, identityID string) ([]auth.IdentityAuthMethod, error)
 }
 
 type TokenAuthStore interface {

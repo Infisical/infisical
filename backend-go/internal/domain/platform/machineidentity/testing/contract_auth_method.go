@@ -1,7 +1,9 @@
 package machineidentitytest
 
 import (
+	"github.com/infisical/api/internal/platform/auth"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -53,6 +55,28 @@ func RunAuthMethodStoreContract(t *testing.T, s AuthMethodStores, newOrg func(t 
 	fips.SetForTest(false)
 	t.Cleanup(fips.ResetForTest)
 	anyIPv4 := iputil.TrustedIP{IPAddress: "10.0.0.0", Type: iputil.IPv4, Prefix: new(8)}
+
+	t.Run("identity: auth methods are listed in API order", func(t *testing.T) {
+		identity := newIdentity(t, s.Identities, newOrg(t), "listed-methods")
+		methods, err := s.Identities.ListAuthMethods(ctx, identity.ID())
+		if err != nil || len(methods) != 0 {
+			t.Fatalf("ListAuthMethods before any method: %v %v", methods, err)
+		}
+		if _, err := s.TokenAuths.Insert(ctx, models.NewTokenAuth(identity.ID(), testPolicy(t, anyIPv4), time.Now())); err != nil {
+			t.Fatal(err)
+		}
+		universalAuth := models.NewUniversalAuth(identity.ID(), testPolicy(t, anyIPv4), nil, models.LockoutPolicyRecord{}, time.Now())
+		if _, err := s.UniversalAuths.Insert(ctx, universalAuth); err != nil {
+			t.Fatal(err)
+		}
+		methods, err = s.Identities.ListAuthMethods(ctx, identity.ID())
+		if err != nil || !slices.Equal(methods, []auth.IdentityAuthMethod{auth.IdentityAuthMethodUniversal, auth.IdentityAuthMethodToken}) {
+			t.Fatalf("ListAuthMethods: %v %v", methods, err)
+		}
+		if methods, err := s.Identities.ListAuthMethods(ctx, "not-a-uuid"); err != nil || len(methods) != 0 {
+			t.Fatalf("ListAuthMethods of a malformed id: %v %v", methods, err)
+		}
+	})
 
 	t.Run("token auth: insert, find, update, delete", func(t *testing.T) {
 		identity := newIdentity(t, s.Identities, newOrg(t), "token-auth")

@@ -337,3 +337,15 @@ func (f *FakeClientSecretStore) DeleteExpiredBatch(_ context.Context, limit int)
 	}
 	return deleted, nil
 }
+
+// Has reports whether the identity has Token Auth configured.
+func (f *FakeTokenAuthStore) Has(identityID string) bool {
+	found, _ := f.FindByIdentityID(context.Background(), identityID)
+	return found != nil
+}
+
+// Has reports whether the identity has Universal Auth configured.
+func (f *FakeUniversalAuthStore) Has(identityID string) bool {
+	found, _ := f.FindByIdentityID(context.Background(), identityID)
+	return found != nil
+}
