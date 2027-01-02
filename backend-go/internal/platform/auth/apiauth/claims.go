@@ -25,6 +25,8 @@ type UnifiedJWTClaims struct {
 	SubOrganizationID uuid.UUID `json:"subOrganizationId,omitempty"`
 	IsMfaVerified     bool      `json:"isMfaVerified,omitempty"`
 	MfaMethod         string    `json:"mfaMethod,omitempty"`
+	// IssuingRootOrgID is the root organization whose identity provider issued the session (SAML, OIDC, LDAP).
+	IssuingRootOrgID uuid.UUID `json:"issuingRootOrgId,omitempty"`
 	// MCP marks access tokens issued by the removed Agent Sentinel (MCP) product.
 	// Kept only so those tokens can be explicitly rejected instead of validating
 	// as full user sessions; json.RawMessage tolerates the historical bool and
@@ -72,6 +74,7 @@ func (c *UnifiedJWTClaims) ToUserClaims() *UserJWTClaims {
 		SubOrganizationID: c.SubOrganizationID,
 		IsMfaVerified:     c.IsMfaVerified,
 		MfaMethod:         c.MfaMethod,
+		IssuingRootOrgID:  c.IssuingRootOrgID,
 		MCP:               c.MCP,
 	}
 }
@@ -127,6 +130,7 @@ type UserJWTClaims struct {
 	SubOrganizationID uuid.UUID          `json:"subOrganizationId,omitempty"`
 	IsMfaVerified     bool               `json:"isMfaVerified,omitempty"`
 	MfaMethod         string             `json:"mfaMethod,omitempty"`
+	IssuingRootOrgID  uuid.UUID          `json:"issuingRootOrgId,omitempty"`
 	// See UnifiedJWTClaims.MCP: present only on tokens from the removed Agent
 	// Sentinel (MCP) product, which must be rejected.
 	MCP json.RawMessage `json:"mcp,omitempty"`

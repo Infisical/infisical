@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/infisical/api/internal/ee/services/ratelimit"
+	"github.com/infisical/api/internal/platform/auth/apiauth"
 	"github.com/infisical/api/internal/platform/httpx"
 	"github.com/infisical/api/internal/platform/httpx/route"
 	"github.com/infisical/api/internal/server/api"
@@ -99,7 +100,9 @@ var (
 func newRouteHooks(logger *slog.Logger, platform *api.PlatformServices) *route.Hooks {
 	return &route.Hooks{
 		Auth: func(spec route.AuthSpec) func(http.Handler) http.Handler {
-			return platform.ApiAuthenticator.RouteAuth(spec.Modes, spec.AllowNoOrg)
+			return platform.ApiAuthenticator.RouteAuthWithChecks(spec.Modes, spec.AllowNoOrg, apiauth.ActorChecks{
+				SkipOrgSsoCheck: spec.SkipOrgSsoCheck, SkipOrgBlocklistCheck: spec.SkipOrgBlocklistCheck,
+			})
 		},
 		RateLimit: func(limit route.RateLimit) func(http.Handler) http.Handler {
 			preset, ok := rateLimitPresets[limit]

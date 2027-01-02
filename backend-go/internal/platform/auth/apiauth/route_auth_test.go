@@ -286,12 +286,6 @@ func TestVerifyRouteAuth_OrgScoping(t *testing.T) {
 		t.Fatalf("requireOrg=false must admit an org-less session, got %v", err)
 	}
 
-	noMethod := &auth.Identity{AuthMode: auth.AuthModeOAuth, Actor: auth.ActorTypeUser, OrgID: uuid.New()}
-	err = verifyRouteAuth(noMethod, jwtOnly, false, "/x")
-	if !errors.As(err, &domainErr) || domainErr.Status != 401 || domainErr.Name != "No auth method defined" {
-		t.Fatalf("got %v, want the no-auth-method refusal", err)
-	}
-
 	identity := &auth.Identity{AuthMode: auth.AuthModeIdentityAccessToken, Actor: auth.ActorTypeIdentity}
 	if err := verifyRouteAuth(identity, jwtOnly, false, "/x"); err != nil {
 		t.Fatalf("org scoping applies to user tokens only, got %v", err)

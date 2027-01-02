@@ -48,6 +48,8 @@ type ApiAuthenticator struct {
 	errorHandler    ErrorHandler
 
 	resourceTokens      ResourceTokenStore
+	orgPolicies         OrgPolicyStore
+	blocklist           Blocklist
 	serviceTokenUsage   ServiceTokenUsageRecorder
 	invalidSignatureMsg string
 }
@@ -59,6 +61,7 @@ func NewApiAuthenticator(logger *slog.Logger, db pg.DB, authSecret string, keySt
 	return &ApiAuthenticator{
 		logger: logger, db: db, authSecret: []byte(authSecret), keyStore: keyStore, assumePrivilege: assumePrivilege, errorHandler: errorHandler,
 		resourceTokens:      NewPostgresResourceTokenStore(db),
+		orgPolicies:         NewPostgresOrgPolicyStore(db),
 		invalidSignatureMsg: InvalidSignatureMessage(false, ""),
 	}
 }
@@ -236,18 +239,19 @@ func (a *ApiAuthenticator) validateUserTokenClaims(ctx context.Context, claims *
 	}
 
 	return &auth.Identity{
-		AuthMode:       auth.AuthModeJWT,
-		Actor:          auth.ActorTypeUser,
-		ActorID:        user.ID,
-		OrgID:          orgID,
-		RootOrgID:      rootOrgID,
-		ParentOrgID:    parentOrgID,
-		OrgName:        orgName,
-		AuthMethod:     auth.ActorAuthMethod(claims.AuthMethod),
-		IsSuperAdmin:   isSuperAdmin,
-		TokenVersionID: claims.TokenVersionID,
-		IsMfaVerified:  claims.IsMfaVerified,
-		MfaMethod:      claims.MfaMethod,
+		AuthMode:         auth.AuthModeJWT,
+		Actor:            auth.ActorTypeUser,
+		ActorID:          user.ID,
+		OrgID:            orgID,
+		RootOrgID:        rootOrgID,
+		ParentOrgID:      parentOrgID,
+		OrgName:          orgName,
+		AuthMethod:       auth.ActorAuthMethod(claims.AuthMethod),
+		IsSuperAdmin:     isSuperAdmin,
+		TokenVersionID:   claims.TokenVersionID,
+		SessionRootOrgID: claims.IssuingRootOrgID,
+		IsMfaVerified:    claims.IsMfaVerified,
+		MfaMethod:        claims.MfaMethod,
 		UserAuthInfo: &auth.UserAuthInfo{
 			UserID: user.ID,
 			Email:  email,

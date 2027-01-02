@@ -85,6 +85,12 @@ func (e *scimAuthError) Error() string { return e.detail }
 // mode is one the route lists and, for user tokens, that it is scoped to an
 // organization unless allowNoOrg is set.
 func (a *ApiAuthenticator) RouteAuth(modes []auth.AuthMode, allowNoOrg bool) func(http.Handler) http.Handler {
+	return a.RouteAuthWithChecks(modes, allowNoOrg, ActorChecks{})
+}
+
+// RouteAuthWithChecks is RouteAuth for a route that switches off one of the
+// checks every authenticated request otherwise passes.
+func (a *ApiAuthenticator) RouteAuthWithChecks(modes []auth.AuthMode, allowNoOrg bool, checks ActorChecks) func(http.Handler) http.Handler {
 	allowed := make(map[auth.AuthMode]bool, len(modes))
 	for _, mode := range modes {
 		allowed[mode] = true
@@ -101,6 +107,9 @@ func (a *ApiAuthenticator) RouteAuth(modes []auth.AuthMode, allowNoOrg bool) fun
 			ctx := auth.WithHTTPInfo(r.Context(), httpInfo)
 
 			identity, err := a.Authenticate(ctx, r)
+			if err == nil && identity != nil {
+				err = a.checkActor(ctx, identity, checks)
+			}
 			if err == nil {
 				err = verifyRouteAuth(identity, allowed, allowNoOrg, r.URL.RequestURI())
 			}
@@ -123,7 +132,7 @@ func (a *ApiAuthenticator) RouteAuth(modes []auth.AuthMode, allowNoOrg bool) fun
 	}
 }
 
-// verifyRouteAuth ports verifyAuth plus the "No auth method defined" refusal.
+// verifyRouteAuth ports verifyAuth.
 // url is the request target including the query string, as req.url is.
 func verifyRouteAuth(identity *auth.Identity, allowed map[auth.AuthMode]bool, allowNoOrg bool, url string) error {
 	if identity == nil {
@@ -135,9 +144,6 @@ func verifyRouteAuth(identity *auth.Identity, allowed map[auth.AuthMode]bool, al
 	isUserToken := identity.AuthMode == auth.AuthModeJWT || identity.AuthMode == auth.AuthModeOAuth
 	if isUserToken && !allowNoOrg && identity.OrgID == uuid.Nil {
 		return errutil.Unauthorized(defaultAccessDeniedMessage).WithName(url + " Unauthorized Access, no organization found in request")
-	}
-	if isUserToken && identity.AuthMethod == "" && identity.OrgID != uuid.Nil {
-		return errutil.Unauthorized(defaultAccessDeniedMessage).WithName("No auth method defined")
 	}
 	return nil
 }

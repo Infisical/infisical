@@ -147,6 +147,10 @@ type Identity struct {
 	// Used for assume privilege validation to ensure token is still valid.
 	TokenVersionID uuid.UUID
 
+	// SessionRootOrgID is the root organization whose identity provider issued a user session
+	// (SAML, OIDC, LDAP). uuid.Nil for own-credential sessions.
+	SessionRootOrgID uuid.UUID
+
 	// MFA fields (for JWT user auth).
 	IsMfaVerified bool
 	MfaMethod     string
