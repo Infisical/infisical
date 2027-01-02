@@ -32,12 +32,11 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/honey-tokens", func(r *route.Router) {
 				handler.Register(r)
-				for path, typeID := range map[string]string{"aws": "Aws", "openai": "Openai"} {
-					r.Route("/"+path, func(r *route.Router) {
-						registerUnported(r, honeyTokenConfigRoutes(typeID), "Honey Token Configs")
-						registerUnported(r, honeyTokenTypeRoutes[path], "Honey Tokens")
-					})
-				}
+				r.Route("/aws", func(r *route.Router) {
+					registerUnported(r, honeyTokenConfigRoutes("Aws"), "Honey Token Configs")
+					registerUnported(r, awsHoneyTokenRoutes, "Honey Tokens")
+				})
+				r.Route("/openai", func(r *route.Router) { registerUnported(r, openAIHoneyTokenRoutes, "Honey Tokens") })
 				registerUnported(r, honeyTokenRoutes, "Honey Tokens")
 			})
 		},
