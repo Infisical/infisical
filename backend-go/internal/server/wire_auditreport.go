@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	auditlogmodels "github.com/infisical/api/internal/domain/platform/auditlog/models"
+	auditlogstore "github.com/infisical/api/internal/domain/platform/auditlog/store"
+	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
 	licensemodels "github.com/infisical/api/internal/domain/platform/license/models"
 	licenseservice "github.com/infisical/api/internal/domain/platform/license/service"
 	"github.com/infisical/api/internal/domain/platform/organizations/orgpermission"
@@ -18,8 +22,10 @@ import (
 	arhandler "github.com/infisical/api/internal/domain/secretsmanager/auditreport/handler"
 	arservice "github.com/infisical/api/internal/domain/secretsmanager/auditreport/service"
 	arstore "github.com/infisical/api/internal/domain/secretsmanager/auditreport/store"
+	insightsstore "github.com/infisical/api/internal/domain/secretsmanager/insights/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
+	"github.com/infisical/api/internal/platform/mail"
 	"github.com/infisical/api/internal/platform/permission/casl"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
@@ -45,7 +51,30 @@ func init() {
 				ClickHouseAuditLogs: cfg.ClickhouseURL != "" && cfg.ClickhouseAuditLogEnabled,
 			})
 			handler = arhandler.New(svc, w.Services.Platform.AuditLog)
-			return nil
+
+			events, err := auditReportEventReader(w)
+			if err != nil {
+				return err
+			}
+			generator := arservice.NewGenerator(w.Logger, &arservice.GeneratorDeps{
+				Reports:    arstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Reads:      insightsstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Events:     auditReportEvents{events},
+				Targets:    auditReportTargets{w.Infra.DB},
+				Decrypter:  auditReportDecrypter{w},
+				Rules:      auditReportRules{w.Infra.DB},
+				Mailer:     auditReportMailer{w},
+				ClickHouse: cfg.ClickhouseURL != "" && cfg.ClickhouseAuditLogEnabled,
+			})
+			return w.Infra.Queue.StartWorker(queue.QueueAuditReportGeneration, func(ctx context.Context, job *queue.Job) error {
+				var payload struct {
+					AuditReportID string `json:"auditReportId"`
+				}
+				if err := job.Decode(&payload); err != nil {
+					return err
+				}
+				return generator.Generate(ctx, payload.AuditReportID)
+			}, queue.WorkerOptions{Concurrency: 2, Limiter: &queue.RateLimit{Max: 10, Duration: time.Minute}})
 		},
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/insights", handler.Register)
@@ -153,4 +182,100 @@ func (a auditReportQueue) EnqueueGeneration(ctx context.Context, reportID string
 		map[string]string{"auditReportId": reportID},
 		queue.JobOptions{JobID: fmt.Sprintf("audit-report-%s", reportID), Attempts: 3,
 			Backoff: &queue.Backoff{Type: queue.BackoffExponential, Delay: 5 * time.Second}})
+}
+
+// TODO(port): audit-log-storage - the secret access log reads through auditLogAnalyticsService in
+// TypeScript; until the analytics service is ported this builds the same reader the audit log pages use.
+func auditReportEventReader(w *Wiring) (auditlogstore.Reader, error) {
+	cfg := w.Infra.Config
+	if !cfg.ClickhouseAuditLogEnabled || cfg.ClickhouseURL == "" {
+		return auditlogstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)), nil
+	}
+	return auditlogstore.NewClickHouse(w.Logger, &http.Client{Timeout: clickHouseRequestTimeout}, auditlogstore.ClickHouseConfig{
+		URL: cfg.ClickhouseURL, TableName: cfg.ClickhouseAuditLogTableName,
+	})
+}
+
+type auditReportEvents struct{ reader auditlogstore.Reader }
+
+func (e auditReportEvents) ListProjectEvents(ctx context.Context, orgID, projectID string, eventTypes []string, start, end time.Time, limit int) ([]arservice.AuditEvent, error) {
+	logs, err := e.reader.Find(ctx, &auditlogmodels.Filter{OrgID: orgID, ProjectID: projectID, EventTypes: eventTypes,
+		StartDate: start, EndDate: end}, auditlogmodels.Page{Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]arservice.AuditEvent, 0, len(logs))
+	for _, l := range logs {
+		out = append(out, arservice.AuditEvent{CreatedAt: l.CreatedAt, Actor: l.Actor, ActorMetadata: l.ActorMetadata,
+			EventType: l.EventType, EventMetadata: l.EventMetadata, IPAddress: l.IPAddress})
+	}
+	return out, nil
+}
+
+// TODO(port): projects / organizations - projectDAL.findById and orgDAL.findOrgById, read directly.
+type auditReportTargets struct{ db pg.DB }
+
+func (t auditReportTargets) Project(ctx context.Context, projectID string) (string, string, bool, error) {
+	var name, orgID string
+	err := t.db.Replica().QueryRow(ctx, `SELECT name, "orgId"::text FROM projects WHERE id = $1`, projectID).Scan(&name, &orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, errutil.DatabaseErr("Failed to find project").WithErrf("auditReportTargets.Project(id=%s): %w", projectID, err)
+	}
+	return name, orgID, true, nil
+}
+
+func (t auditReportTargets) Org(ctx context.Context, orgID string) (string, bool, error) {
+	var name string
+	err := t.db.Replica().QueryRow(ctx, `SELECT name FROM organizations WHERE id::text = $1`, orgID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, errutil.DatabaseErr("Failed to find organization").WithErrf("auditReportTargets.Org(id=%s): %w", orgID, err)
+	}
+	return name, true, nil
+}
+
+type auditReportDecrypter struct{ w *Wiring }
+
+func (d auditReportDecrypter) DecryptProjectValue(ctx context.Context, projectID string, cipherText []byte) ([]byte, error) {
+	cipher, err := Resolve[*kmsservice.DataKeys](d.w, KmsCoreDataKeys).ProjectCipher(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.Decrypt(cipherText)
+}
+
+// TODO(port): secret-validation-rules - secretValidationRuleDAL.find, read directly.
+type auditReportRules struct{ db pg.DB }
+
+func (r auditReportRules) CountActiveStaticRules(ctx context.Context, projectID string) (int, error) {
+	var n int
+	if err := r.db.Replica().QueryRow(ctx, `SELECT count(*) FROM secret_validation_rules
+		WHERE "projectId" = $1 AND "isActive" = true AND type = 'static-secrets'`, projectID).Scan(&n); err != nil {
+		return 0, errutil.DatabaseErr("Failed to find secret validation rules").WithErrf("auditReportRules.CountActiveStaticRules: %w", err)
+	}
+	return n, nil
+}
+
+type auditReportMailer struct{ w *Wiring }
+
+func (m auditReportMailer) SendReport(ctx context.Context, recipients []string, targetName, targetType string, reports []arservice.EmailedReport, attachments []arservice.Attachment) error {
+	lines := make([]map[string]any, 0, len(reports))
+	for _, r := range reports {
+		lines = append(lines, map[string]any{"label": r.Label, "rowCount": r.RowCount, "truncated": r.Truncated})
+	}
+	files := make([]mail.Attachment, 0, len(attachments))
+	for _, a := range attachments {
+		files = append(files, mail.Attachment{Filename: a.Filename, Content: a.Content, ContentType: "text/csv"})
+	}
+	_, err := Resolve[mail.Mailer](m.w, Mailer).SendMail(ctx, mail.Message{
+		Template: mail.TemplateAuditReport, SubjectLine: "Your Infisical report for " + targetName, Recipients: recipients,
+		Substitutions: map[string]any{"targetName": targetName, "targetType": targetType, "reports": lines},
+		Attachments:   files,
+	})
+	return err
 }

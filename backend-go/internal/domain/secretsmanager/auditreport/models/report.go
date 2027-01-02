@@ -54,9 +54,23 @@ var ProjectTypes = []Type{TypeStaleSecrets, TypeDuplicateSecrets, TypeSecretVali
 var OrgTypes = []Type{TypeOrgUsageSummary, TypeOrgNeedsAttention, TypeOrgAuthMethods,
 	TypeOrgStaticSecretUsage, TypeOrgSecretAccessVolume}
 
-// Label is the org report's display name, used in the email and in refusals.
+// Label is the report's display name, used in the email, the CSV file name and refusals.
 func (t Type) Label() string {
 	switch t {
+	case TypeStaleSecrets:
+		return "Stale Secrets"
+	case TypeDuplicateSecrets:
+		return "Duplicate Secrets"
+	case TypeSecretValidationCompliance:
+		return "Secret Validation Compliance Violations"
+	case TypeUpcomingRotations:
+		return "Upcoming Rotations"
+	case TypeFailedRotations:
+		return "Failed Rotations"
+	case TypeUpcomingReminders:
+		return "Upcoming Reminders"
+	case TypeSecretAccessLog:
+		return "Secret Access Log"
 	case TypeOrgUsageSummary:
 		return "Usage Summary"
 	case TypeOrgNeedsAttention:
@@ -123,6 +137,21 @@ func (r *Report) InProject(projectID string) bool {
 
 // InOrg is false for a project report or another organization's report.
 func (r *Report) InOrg(orgID string) bool { return r.OrgID != nil && *r.OrgID == orgID }
+
+// Delivered is true once the report was emailed; a redelivered job leaves it alone.
+func (r *Report) Delivered() bool {
+	return r.Status == StatusCompleted || r.Status == StatusPartial
+}
+
+// DeliveredStatus is partial when any CSV hit the row cap.
+func DeliveredStatus(results []ResultEntry) Status {
+	for _, r := range results {
+		if r.Truncated {
+			return StatusPartial
+		}
+	}
+	return StatusCompleted
+}
 
 // Types lists the requested CSV types in order.
 func (r *Report) Types() []string {
