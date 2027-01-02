@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/infisical/api/internal/platform/errutil"
 )
@@ -175,4 +176,31 @@ func (r *ConfigReader) Result(parsed any) (json.RawMessage, error) {
 		return nil, fmt.Errorf("encode destination config: %w", err)
 	}
 	return out, nil
+}
+
+// EnumList reads an optional array whose items must each be one of options; present reports whether
+// the field was sent.
+func (r *ConfigReader) EnumList(name string, options []string) (list []string, present bool) {
+	v, ok := r.raw(name)
+	if !ok {
+		return nil, false
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(v, &items); err != nil {
+		r.add(errutil.InvalidType("array", jsonType(v), configRoot, name))
+		return nil, true
+	}
+	list = make([]string, 0, len(items))
+	for i, item := range items {
+		var s string
+		if err := json.Unmarshal(item, &s); err != nil {
+			r.add(errutil.InvalidType("string", jsonType(item), configRoot, name, i))
+			continue
+		}
+		if !slices.Contains(options, s) {
+			r.add(errutil.InvalidEnum(options, s, configRoot, name, i))
+		}
+		list = append(list, s)
+	}
+	return list, true
 }
