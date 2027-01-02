@@ -156,3 +156,15 @@ func NewFakeGCPStore() *FakeStore[models.GCPAuth] {
 			return models.RestoreGCPAuth(rec)
 		})
 }
+
+var _ store.AzureStore = (*FakeStore[models.AzureAuth])(nil)
+
+func NewFakeAzureStore() *FakeStore[models.AzureAuth] {
+	return newFakeStore(
+		func(a *models.AzureAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+		func(a *models.AzureAuth, base mi.AuthMethodRecord) *models.AzureAuth {
+			rec := a.Record()
+			rec.AuthMethodRecord = base
+			return models.RestoreAzureAuth(rec)
+		})
+}

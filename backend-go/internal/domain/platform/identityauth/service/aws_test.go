@@ -25,6 +25,7 @@ type world struct {
 	svc      *service.Service
 	aws      *identityauthtest.FakeStore[models.AWSAuth]
 	gcp      *identityauthtest.FakeStore[models.GCPAuth]
+	azure    *identityauthtest.FakeStore[models.AzureAuth]
 	actor    *auth.Identity
 	identity *mi.Identity
 
@@ -38,6 +39,8 @@ type world struct {
 	stsErr         error
 	gcpCaller      models.GCPCaller
 	gcpErr         error
+	azureCaller    models.AzureCaller
+	azureErr       error
 	loginIdentity  bool
 
 	// What the service did.
@@ -59,6 +62,9 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	}
 	if attached, _ := w.gcp.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
 		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodGCP)
+	}
+	if attached, _ := w.azure.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodAzure)
 	}
 	return found, nil
 }
@@ -114,8 +120,15 @@ func (w *world) VerifyToken(context.Context, models.GCPAuthType, string, string)
 	return w.gcpCaller, w.gcpErr
 }
 
+// azureVerifier is its own type because GCP's verifier already takes the world's VerifyToken.
+type azureVerifier struct{ w *world }
+
+func (v azureVerifier) VerifyToken(context.Context, string, string, string) (models.AzureCaller, error) {
+	return v.w.azureCaller, v.w.azureErr
+}
+
 func (w *world) snapshot() func() {
-	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot()}
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot(), w.azure.Snapshot()}
 	return func() {
 		for _, restore := range restores {
 			restore()
@@ -142,6 +155,7 @@ func newWorld(t *testing.T) *world {
 	w := &world{
 		aws:   identityauthtest.NewFakeAWSStore(),
 		gcp:   identityauthtest.NewFakeGCPStore(),
+		azure: identityauthtest.NewFakeAzureStore(),
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -149,11 +163,11 @@ func newWorld(t *testing.T) *world {
 		inOrg: true, ipAllowlisting: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Tokens: w}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Azure: w.azure, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
 		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
-		TokenCaches: w, Login: w, AWSSTS: w, GCP: w,
+		TokenCaches: w, Login: w, AWSSTS: w, GCP: w, Azure: azureVerifier{w},
 	})
 	return w
 }

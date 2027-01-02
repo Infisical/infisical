@@ -103,6 +103,7 @@ type TokenCaches interface {
 type Stores struct {
 	AWS    store.AWSStore
 	GCP    store.GCPStore
+	Azure  store.AzureStore
 	Tokens TokenRevoker
 }
 
@@ -160,6 +161,7 @@ type Deps struct {
 
 	AWSSTS AWSSTSClient
 	GCP    GCPTokenVerifier
+	Azure  AzureTokenVerifier
 }
 
 type Service struct {

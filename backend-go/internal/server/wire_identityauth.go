@@ -48,6 +48,7 @@ func init() {
 				return identityauthservice.Stores{
 					AWS:    identityauthstore.NewAWS(conn),
 					GCP:    identityauthstore.NewGCP(conn),
+					Azure:  identityauthstore.NewAzure(conn),
 					Tokens: identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
@@ -64,6 +65,7 @@ func init() {
 				Login:          identityAuthLogin{w},
 				AWSSTS:         &identityauthclients.AWSSTS{HTTP: providerHTTP},
 				GCP:            &identityauthclients.GCP{HTTP: providerHTTP},
+				Azure:          &identityauthclients.Azure{HTTP: providerHTTP},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{

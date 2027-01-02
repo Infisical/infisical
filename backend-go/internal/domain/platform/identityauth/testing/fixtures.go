@@ -56,3 +56,16 @@ var GCPFixture = Fixture[models.GCPAuth]{
 	Settings: func(a *models.GCPAuth) any { return a.Record().GCPSettings },
 	Base:     func(a *models.GCPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+var AzureFixture = Fixture[models.AzureAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.AzureAuth {
+		return models.NewAzureAuth(identityID, NewPolicy(t), models.AzureSettings{
+			TenantID: "tenant-1", Resource: "https://management.azure.com/",
+		}, time.Now())
+	},
+	Change: func(t *testing.T, a *models.AzureAuth) {
+		a.Update(models.AzureChanges{AllowedServicePrincipalIDs: ptr("principal-1, principal-2")}, ChangedPolicy(t, a.Policy()))
+	},
+	Settings: func(a *models.AzureAuth) any { return a.Record().AzureSettings },
+	Base:     func(a *models.AzureAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
