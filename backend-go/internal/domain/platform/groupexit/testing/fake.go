@@ -160,7 +160,9 @@ func (f *FakeStore) reaches(projectID string, actorID uuid.UUID) bool {
 	return slices.Contains(f.state.members[projectID], actorID)
 }
 
-func (f *FakeStore) inOrg(projectID string, orgID uuid.UUID) bool { return f.state.projects[projectID] == orgID }
+func (f *FakeStore) inOrg(projectID string, orgID uuid.UUID) bool {
+	return f.state.projects[projectID] == orgID
+}
 
 func (f *FakeStore) FindRootOrgID(_ context.Context, orgID uuid.UUID) (*uuid.UUID, error) {
 	f.mu.Lock()

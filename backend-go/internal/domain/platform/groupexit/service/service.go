@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/infisical/api/internal/domain/platform/groupexit/store"
 	events "github.com/infisical/api/internal/domain/platform/events/service"
+	"github.com/infisical/api/internal/domain/platform/groupexit/store"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
