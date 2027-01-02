@@ -69,6 +69,9 @@ type Deps struct {
 	OrgPermission     OrgPermission
 	License           License
 	OrgCiphers        OrgCiphers
+	Keys              Keys
+	// Metrics is optional.
+	Metrics Metrics
 	// FIPS reports whether the instance runs in FIPS mode, where KMIP is not offered.
 	FIPS func() bool
 	Now  func() time.Time
