@@ -115,7 +115,7 @@ func caNotFound(id uuid.UUID) error {
 }
 
 func typeMismatch(id uuid.UUID, typ models.Type) error {
-	return errutil.BadRequest("Certificate authority with ID '%s' is not a certificate authority of type '%s'. List your organization's certificate authorities with GET /api/v1/cert-manager/ca to find the right ID.", id, typ)
+	return errutil.NotFound("Certificate authority with ID '%s' is not a certificate authority of type '%s'. List your organization's certificate authorities with GET /api/v1/cert-manager/ca to find the right ID.", id, typ)
 }
 
 func duplicateName(name string) error {
