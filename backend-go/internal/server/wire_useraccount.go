@@ -17,7 +17,9 @@ func init() {
 		Name: UserAccountServiceName,
 		Build: func(ctx context.Context, w *Wiring) error {
 			svc := useraccountservice.New(ctx, w.Logger, &useraccountservice.Deps{
-				Store: useraccountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Store:       useraccountstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
+				Memberships: userAccountMemberships{conn: pgtx.PoolConn(w.Infra.DB)},
+				MemberRead:  newUserAccountMemberRead(w.Services.Platform.Permission),
 			})
 			Provide(w, UserAccountServiceName, svc)
 			handler = useraccounthandler.New(svc)

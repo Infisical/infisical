@@ -120,6 +120,20 @@ func (f *FakeStore) FindByUsername(_ context.Context, username string) (*models.
 	return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
 }
 
+func (f *FakeStore) ListByEmail(_ context.Context, email string, _ pgtx.ReadFrom) ([]*models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var users []*models.User
+	for _, rec := range f.users {
+		if rec.Email != nil && *rec.Email == email {
+			rec.AuthMethods = slices.Clone(rec.AuthMethods)
+			users = append(users, models.Restore(rec))
+		}
+	}
+	slices.SortFunc(users, func(a, b *models.User) int { return a.Record().CreatedAt.Compare(b.Record().CreatedAt) })
+	return users, nil
+}
+
 func (f *FakeStore) ListPasswordHandshakeKeys(_ context.Context, username string) ([]models.PasswordHandshakeKeys, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

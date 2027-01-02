@@ -120,6 +120,28 @@ func (s *postgres) FindByUsername(ctx context.Context, username string) (*models
 	return oneUser(rows, err, "Find user by username")
 }
 
+func (s *postgres) ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error) {
+	const operation = "List users by email"
+	rows, err := s.conn.Reader(from).Query(ctx, `SELECT `+userColumns+` FROM users u WHERE u.email = @email ORDER BY u."createdAt"`,
+		pgx.NamedArgs{"email": email})
+	if err != nil {
+		return nil, dbErr(operation, err)
+	}
+	defer rows.Close()
+	var users []*models.User
+	for rows.Next() {
+		var rec models.Record
+		if err := rows.Scan(userFields(&rec)...); err != nil {
+			return nil, dbErr(operation, err)
+		}
+		users = append(users, models.Restore(rec))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr(operation, err)
+	}
+	return users, nil
+}
+
 func (s *postgres) ListPasswordHandshakeKeys(ctx context.Context, username string) ([]models.PasswordHandshakeKeys, error) {
 	const operation = "Find user enc by email"
 	rows, err := s.conn.Reader(pgtx.Replica).Query(ctx, `

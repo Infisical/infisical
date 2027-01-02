@@ -25,6 +25,8 @@ type Store interface {
 	FindByID(ctx context.Context, userID string, from pgtx.ReadFrom) (*models.User, error)
 	FindProfile(ctx context.Context, userID string) (*models.Profile, error)
 	FindByUsername(ctx context.Context, username string) (*models.User, error)
+	// ListByEmail matches the email exactly, ghosts included, as the account list for a shared address does.
+	ListByEmail(ctx context.Context, email string, from pgtx.ReadFrom) ([]*models.User, error)
 	// ListPasswordHandshakeKeys matches the username whatever its case; ghost users are left out.
 	ListPasswordHandshakeKeys(ctx context.Context, username string) ([]models.PasswordHandshakeKeys, error)
 	// SaveSrpHandshake reports found=false when the user has no key material.

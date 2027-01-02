@@ -12,7 +12,9 @@ import (
 )
 
 type Deps struct {
-	Store store.Store
+	Store       store.Store
+	Memberships Memberships
+	MemberRead  MemberReadAccess
 }
 
 type Service struct {

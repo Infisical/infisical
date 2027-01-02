@@ -102,6 +102,17 @@ func RunStoreContract(t *testing.T, s store.Store, userID string) {
 		require.Equal(t, "Ada", *saved.Record().FirstName)
 	})
 
+	t.Run("lists the users sharing an email exactly", func(t *testing.T) {
+		contractUser, _ := ContractUser(userID)
+		users, err := s.ListByEmail(ctx, *contractUser.Email, pgtx.Primary)
+		require.NoError(t, err)
+		require.Len(t, users, 1)
+		require.Equal(t, userID, users[0].ID())
+		users, err = s.ListByEmail(ctx, strings.ToUpper(*contractUser.Email), pgtx.Primary)
+		require.NoError(t, err)
+		require.Empty(t, users)
+	})
+
 	t.Run("finds a user by exact username and handshake keys by any case", func(t *testing.T) {
 		contractUser, _ := ContractUser(userID)
 		user, err := s.FindByUsername(ctx, contractUser.Username)

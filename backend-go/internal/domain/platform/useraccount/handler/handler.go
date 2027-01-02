@@ -150,6 +150,127 @@ func (h *Handler) RegisterV1(r *route.Router) {
 	})
 }
 
+type (
+	duplicateAccount struct {
+		userFields
+		IsMyAccount   bool          `json:"isMyAccount"`
+		Organizations []orgNameSlug `json:"organizations"`
+	}
+	orgNameSlug struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	duplicateAccountsRes struct {
+		Users []duplicateAccount `json:"users"`
+	}
+	projectFavoritesReq struct {
+		OrgID string `query:"orgId" validate:"required"`
+	}
+	projectFavoritesRes struct {
+		ProjectFavorites []string `json:"projectFavorites"`
+	}
+	setProjectFavoritesReq struct {
+		Body struct {
+			OrgID            *string   `json:"orgId" validate:"required"`
+			ProjectFavorites *[]string `json:"projectFavorites" validate:"required"`
+		}
+	}
+	projectIDList  []string
+	userGroupsReq struct {
+		Username string `path:"username"`
+	}
+	userGroup struct {
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		Slug  string `json:"slug"`
+		OrgID string `json:"orgId"`
+	}
+	userGroupList []userGroup
+)
+
+func (h *Handler) registerV1Accounts(r *route.Router) {
+	route.Register(r, route.Route[route.Empty, duplicateAccountsRes]{
+		Method: http.MethodGet, Path: "/duplicate-accounts",
+		OperationID: "getDuplicateUserAccounts", RateLimit: route.ReadLimit, Auth: route.AuthNoOrg(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, _ *route.Empty) (*duplicateAccountsRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			res := &duplicateAccountsRes{Users: []duplicateAccount{}}
+			if actor.AuthMode != auth.AuthModeJWT || actor.Email == "" {
+				return res, nil
+			}
+			accounts, err := h.svc.ListAccountsWithEmail(ctx, actor.ActorID.String(), actor.Email)
+			if err != nil {
+				return nil, err
+			}
+			for _, account := range accounts {
+				rec := account.User.Record()
+				orgs := make([]orgNameSlug, 0, len(account.Organizations))
+				for _, org := range account.Organizations {
+					orgs = append(orgs, orgNameSlug{Name: org.Name, Slug: org.Slug})
+				}
+				res.Users = append(res.Users, duplicateAccount{userFields: toUserFields(&rec), IsMyAccount: account.IsMyAccount, Organizations: orgs})
+			}
+			return res, nil
+		},
+	})
+
+	route.Register(r, route.Route[projectFavoritesReq, projectFavoritesRes]{
+		Method: http.MethodGet, Path: "/me/project-favorites",
+		OperationID: "getUserProjectFavorites", RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *projectFavoritesReq) (*projectFavoritesRes, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			favorites, err := h.svc.GetProjectFavorites(ctx, strings.TrimSpace(req.OrgID), actor.ActorID.String())
+			if err != nil {
+				return nil, err
+			}
+			return &projectFavoritesRes{ProjectFavorites: favorites}, nil
+		},
+	})
+
+	route.Register(r, route.Route[setProjectFavoritesReq, projectIDList]{
+		Method: http.MethodPut, Path: "/me/project-favorites",
+		OperationID: "updateUserProjectFavorites", RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *setProjectFavoritesReq) (*projectIDList, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			favorites, err := h.svc.SetProjectFavorites(ctx, strings.TrimSpace(*req.Body.OrgID), actor.ActorID.String(), *req.Body.ProjectFavorites)
+			if err != nil {
+				return nil, err
+			}
+			list := projectIDList(favorites)
+			return &list, nil
+		},
+	})
+
+	route.Register(r, route.Route[userGroupsReq, userGroupList]{
+		Method: http.MethodGet, Path: "/me/{username}/groups",
+		OperationID: "listUserGroups", RateLimit: route.ReadLimit, Auth: route.Auth(auth.AuthModeJWT),
+		Handler: func(ctx context.Context, req *userGroupsReq) (*userGroupList, error) {
+			actor, err := auth.IdentityFromContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			groups, err := h.svc.ListUserGroups(ctx, actor, strings.TrimSpace(req.Username))
+			if err != nil {
+				return nil, err
+			}
+			list := make(userGroupList, 0, len(groups))
+			for _, g := range groups {
+				list = append(list, userGroup{ID: g.ID, Name: g.Name, Slug: g.Slug, OrgID: g.OrgID})
+			}
+			return &list, nil
+		},
+	})
+}
+
 // RegisterV2 mounts the account's v2 routes; the caller supplies the /api/v2/users prefix.
 func (h *Handler) RegisterV2(r *route.Router) {
 	route.Register(r, route.Route[route.Empty, currentUserRes]{
