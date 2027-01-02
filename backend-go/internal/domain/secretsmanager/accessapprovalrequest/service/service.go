@@ -25,6 +25,35 @@ type Project struct {
 type Projects interface {
 	// FindBySlug returns the org's project with the slug, or nil.
 	FindBySlug(ctx context.Context, orgID uuid.UUID, slug string) (*Project, error)
+	FindByID(ctx context.Context, projectID string) (*Project, error)
+}
+
+type Roles interface {
+	// OnlyNoAccess reports an actor whose every active project role is the built-in no-access role.
+	OnlyNoAccess(ctx context.Context, actor *auth.Identity, projectID string) (bool, error)
+}
+
+// Step is the step of a request awaiting decisions.
+type Step struct {
+	ApproverUserIDs  []string
+	ApproverGroupIDs []string
+	ReviewedBy       []string
+}
+
+// Decision is a review recorded on a request.
+type Decision struct {
+	ID        string
+	Status    string
+	CreatedAt time.Time
+}
+
+type Reviews interface {
+	// CurrentStep returns the step in progress read from the primary, or nil.
+	CurrentStep(ctx context.Context, requestID string) (*Step, error)
+	Approve(ctx context.Context, actor *auth.Identity, requestID string) (*Decision, error)
+	Reject(ctx context.Context, actor *auth.Identity, requestID string) (*Decision, error)
+	BreakGlass(ctx context.Context, actor *auth.Identity, requestID, reason string) (*Decision, error)
+	ExpireIfOverdue(ctx context.Context, requestID string) error
 }
 
 // Checker answers the permission questions the access request routes ask of the actor's secrets permission.
@@ -103,6 +132,8 @@ type Deps struct {
 	Delegated    Delegated
 	Groups       Groups
 	Grants       Grants
+	Roles        Roles
+	Reviews      Reviews
 	Now          func() time.Time
 }
 

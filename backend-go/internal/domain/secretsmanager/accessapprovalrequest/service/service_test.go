@@ -27,6 +27,52 @@ func (p projects) FindBySlug(_ context.Context, _ uuid.UUID, slug string) (*serv
 	return p.project, nil
 }
 
+func (p projects) FindByID(_ context.Context, id string) (*service.Project, error) {
+	if p.project == nil || id != p.project.ID {
+		return nil, nil
+	}
+	return p.project, nil
+}
+
+type roles struct{ noAccess bool }
+
+func (r roles) OnlyNoAccess(context.Context, *auth.Identity, string) (bool, error) {
+	return r.noAccess, nil
+}
+
+type reviews struct {
+	step      *service.Step
+	decisions []service.Decision
+	expired   []string
+	reasons   []string
+}
+
+func (r *reviews) CurrentStep(context.Context, string) (*service.Step, error) { return r.step, nil }
+
+func (r *reviews) decide(status string) (*service.Decision, error) {
+	d := service.Decision{ID: uuid.NewString(), Status: status, CreatedAt: time.Now()}
+	r.decisions = append(r.decisions, d)
+	return &d, nil
+}
+
+func (r *reviews) Approve(context.Context, *auth.Identity, string) (*service.Decision, error) {
+	return r.decide("approved")
+}
+
+func (r *reviews) Reject(context.Context, *auth.Identity, string) (*service.Decision, error) {
+	return r.decide("rejected")
+}
+
+func (r *reviews) BreakGlass(_ context.Context, _ *auth.Identity, _, reason string) (*service.Decision, error) {
+	r.reasons = append(r.reasons, reason)
+	return r.decide("approved")
+}
+
+func (r *reviews) ExpireIfOverdue(_ context.Context, id string) error {
+	r.expired = append(r.expired, id)
+	return nil
+}
+
 type checker struct {
 	readAll         bool
 	manageMemberFor string
@@ -129,6 +175,8 @@ type fixture struct {
 	policy    *policymodels.Policy
 	checker   *checker
 	delegated *delegated
+	roles     *roles
+	reviews   *reviews
 	project   *service.Project
 	approver  string
 	member    string
@@ -160,10 +208,12 @@ func newFixture(t *testing.T, readAll bool) *fixture {
 	f.store.AddOrgMembership(f.project.OrgID, models.OrgMembership{UserID: f.approver, IsActive: true})
 	f.checker = &checker{readAll: readAll}
 	f.delegated = &delegated{delegatedIDs: map[string]bool{}}
+	f.roles = &roles{}
+	f.reviews = &reviews{step: &service.Step{ApproverUserIDs: []string{f.approver}, ApproverGroupIDs: []string{f.groupID}}}
 	f.svc = service.New(context.Background(), slog.Default(), &service.Deps{Store: f.store, Projects: projects{f.project},
 		Permissions: permissions{f.checker}, Policies: policies{[]*policymodels.Policy{f.policy}},
 		Environments: environments{[]service.Environment{{ID: "env-prod", Slug: "prod", Name: "Prod"}}},
-		Delegated:    f.delegated, Groups: groups{}, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
+		Delegated:    f.delegated, Groups: groups{}, Roles: f.roles, Reviews: f.reviews, Grants: grants{f.store, f.now}, Now: func() time.Time { return f.now }})
 	return f
 }
 

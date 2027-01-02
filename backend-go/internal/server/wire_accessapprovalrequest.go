@@ -20,6 +20,7 @@ import (
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
+	"github.com/infisical/api/internal/platform/permission"
 	"github.com/infisical/api/internal/platform/permission/project"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
 	"github.com/infisical/gocasl"
@@ -39,9 +40,11 @@ func init() {
 				Environments: accessRequestEnvironments{conn},
 				Delegated:    accessRequestDelegated{w},
 				Groups:       accessRequestGroups{approvalUserGroups{conn: conn}},
+				Roles:        accessRequestRoles{w.Services.Platform.Permission},
+				Reviews:      accessRequestReviews{w: w, requests: approvalstore.NewRequestStore(conn)},
 				Grants:       accessRequestGrants{pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pgtx.Conn { return c })},
 			})
-			requests = requesthandler.New(svc, w.Services.Platform.AuditLog)
+			requests = requesthandler.New(svc, w.Services.Platform.AuditLog, webhookTelemetry{w})
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -54,6 +57,14 @@ type accessRequestProjects struct{ store projectstore.Store }
 
 func (p accessRequestProjects) FindBySlug(ctx context.Context, orgID uuid.UUID, slug string) (*requestservice.Project, error) {
 	found, err := p.store.FindBySlug(ctx, orgID, slug)
+	if err != nil || found == nil {
+		return nil, err
+	}
+	return &requestservice.Project{ID: found.ID(), Name: found.Name(), OrgID: found.OrgID().String()}, nil
+}
+
+func (p accessRequestProjects) FindByID(ctx context.Context, projectID string) (*requestservice.Project, error) {
+	found, err := p.store.FindByID(ctx, projectID)
 	if err != nil || found == nil {
 		return nil, err
 	}
@@ -201,4 +212,105 @@ func (d accessRequestDelegated) Cancel(ctx context.Context, requestID string) (*
 	}
 	rec := request.Record()
 	return &requestservice.Cancelled{Status: string(rec.Status), UpdatedAt: rec.UpdatedAt}, nil
+}
+
+// accessRequestRoles approximates TS permission.grants.active().every(isBuiltIn(NoAccess)): the held roles skip no-access.
+type accessRequestRoles struct{ permission *permission.Service }
+
+func (r accessRequestRoles) OnlyNoAccess(ctx context.Context, actor *auth.Identity, projectID string) (bool, error) {
+	held, err := r.permission.HeldProjectRolePermissions(ctx, actor.Actor, actor.ActorID, actor.OrgID, projectID)
+	return err == nil && len(held) == 0, err
+}
+
+// accessRequestReviews records decisions through the shared approvals service, as TS approvalDecisionService does.
+type accessRequestReviews struct {
+	w        *Wiring
+	requests approvalstore.RequestStore
+}
+
+func (r accessRequestReviews) approvals() *approvalsservice.Service {
+	return Resolve[*approvalsservice.Service](r.w, "platform/approvals")
+}
+
+func (r accessRequestReviews) currentStep(ctx context.Context, requestID string) (*approvalmodels.RequestStepRecord, error) {
+	request, err := r.requests.FindByIDPrimary(ctx, requestID)
+	if err != nil || request == nil {
+		return nil, err
+	}
+	for _, step := range request.Steps() {
+		if step.StepNumber == request.CurrentStepNumber() {
+			return &step, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r accessRequestReviews) CurrentStep(ctx context.Context, requestID string) (*requestservice.Step, error) {
+	step, err := r.currentStep(ctx, requestID)
+	if err != nil || step == nil {
+		return nil, err
+	}
+	out := &requestservice.Step{}
+	for _, a := range step.Approvers {
+		if a.Type == approvalmodels.ApproverTypeUser {
+			out.ApproverUserIDs = append(out.ApproverUserIDs, a.ID)
+		} else {
+			out.ApproverGroupIDs = append(out.ApproverGroupIDs, a.ID)
+		}
+	}
+	for _, d := range step.Approvals {
+		out.ReviewedBy = append(out.ReviewedBy, d.ApproverUserID)
+	}
+	return out, nil
+}
+
+// decision finds the actor's latest decision of the kind on the request, the review TS returns.
+func (r accessRequestReviews) decision(ctx context.Context, actor *auth.Identity, requestID string, kind approvalmodels.Decision) (*requestservice.Decision, error) {
+	request, err := r.requests.FindByIDPrimary(ctx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	var found *approvalmodels.StepDecision
+	if request != nil {
+		for _, step := range request.Steps() {
+			for i, d := range step.Approvals {
+				if d.ApproverUserID == actor.ActorID.String() && d.Decision == kind {
+					found = &step.Approvals[i]
+				}
+			}
+		}
+	}
+	if found == nil {
+		return nil, errutil.InternalServer("Review was not recorded on access request [requestId=%s]", requestID)
+	}
+	createdAt := time.Now()
+	if found.CreatedAt != nil {
+		createdAt = *found.CreatedAt
+	}
+	return &requestservice.Decision{ID: found.ID, Status: string(found.Decision), CreatedAt: createdAt}, nil
+}
+
+func (r accessRequestReviews) Approve(ctx context.Context, actor *auth.Identity, requestID string) (*requestservice.Decision, error) {
+	if _, err := r.approvals().ApproveRequest(ctx, actor, string(approvalmodels.PolicyTypeSecretAccess), requestID, nil); err != nil {
+		return nil, err
+	}
+	return r.decision(ctx, actor, requestID, approvalmodels.DecisionApproved)
+}
+
+func (r accessRequestReviews) Reject(ctx context.Context, actor *auth.Identity, requestID string) (*requestservice.Decision, error) {
+	if _, err := r.approvals().RejectRequest(ctx, actor, string(approvalmodels.PolicyTypeSecretAccess), requestID, nil); err != nil {
+		return nil, err
+	}
+	return r.decision(ctx, actor, requestID, approvalmodels.DecisionRejected)
+}
+
+func (r accessRequestReviews) BreakGlass(ctx context.Context, actor *auth.Identity, requestID, reason string) (*requestservice.Decision, error) {
+	if _, err := r.approvals().BreakGlassRequest(ctx, actor, string(approvalmodels.PolicyTypeSecretAccess), requestID, reason); err != nil {
+		return nil, err
+	}
+	return r.decision(ctx, actor, requestID, approvalmodels.DecisionApproved)
+}
+
+func (r accessRequestReviews) ExpireIfOverdue(ctx context.Context, requestID string) error {
+	return r.approvals().ExpireRequestIfOverdue(ctx, requestID)
 }

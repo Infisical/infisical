@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/models"
 	"github.com/infisical/api/internal/domain/secretsmanager/accessapprovalrequest/service"
 	audit "github.com/infisical/api/internal/platform/audit"
@@ -17,8 +18,9 @@ import (
 )
 
 type Handler struct {
-	svc   *service.Service
-	audit Audit
+	svc       *service.Service
+	audit     Audit
+	telemetry Telemetry
 }
 
 // Audit records the audit log event of a request change, failing the request when it cannot.
@@ -26,7 +28,13 @@ type Audit interface {
 	RecordOrFail(context.Context, *auth.Identity, *audit.RecordInput) error
 }
 
-func New(svc *service.Service, audits Audit) *Handler { return &Handler{svc: svc, audit: audits} }
+type Telemetry interface {
+	Record(ctx context.Context, actor *auth.Identity, event telemetrymodels.Event, properties map[string]any)
+}
+
+func New(svc *service.Service, audits Audit, telemetry Telemetry) *Handler {
+	return &Handler{svc: svc, audit: audits, telemetry: telemetry}
+}
 
 type Approval struct {
 	ID                 string          `json:"id"`
@@ -229,9 +237,9 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodGet, Path: "/", OperationID: "listAccessApprovalRequests",
 		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Handler: h.list,
 	})
-	route.Register(r, route.Route[requestIDReq, route.Empty]{
+	route.Register(r, route.Route[reviewReq, reviewRes]{
 		Method: http.MethodPost, Path: "/{requestId}/review", OperationID: "reviewAccessApprovalRequest",
-		Auth: route.Auth(auth.AuthModeJWT), Handler: notPorted[requestIDReq, route.Empty]("Review access approval request"),
+		Auth: route.Auth(auth.AuthModeJWT), Handler: h.review,
 	})
 	route.Register(r, route.Route[requestIDReq, route.Empty]{
 		Method: http.MethodPost, Path: "/{requestId}/revoke", OperationID: "revokeAccessApprovalRequest",
@@ -367,4 +375,56 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+type reviewReq struct {
+	RequestID string `path:"requestId"`
+	Body      struct {
+		Status       string  `json:"status" validate:"required,oneof=approved rejected" enum:"approved,rejected"`
+		BypassReason *string `json:"bypassReason" validate:"omitempty,min=10,max=1000"`
+	}
+}
+
+type Review struct {
+	ID             string    `json:"id"`
+	Status         string    `json:"status"`
+	RequestID      string    `json:"requestId"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	ReviewerUserID string    `json:"reviewerUserId"`
+}
+
+type reviewRes struct {
+	Review Review `json:"review"`
+}
+
+func (h *Handler) review(ctx context.Context, req *reviewReq) (*reviewRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	review, err := h.svc.Review(ctx, actor, req.RequestID, service.ReviewInput{
+		Approve: req.Body.Status == string(models.StatusApproved), BypassReason: req.Body.BypassReason,
+	})
+	if err != nil {
+		return nil, err
+	}
+	metadata := audit.AccessApprovalRequestReviewEventMetadata{
+		RequestID: review.RequestID, PolicyID: review.PolicyID, ReviewStatus: req.Body.Status, IsBypass: &review.IsBypass,
+	}
+	if review.IsBypass {
+		metadata.BypassReason = req.Body.BypassReason
+	}
+	if err := h.audit.RecordOrFail(ctx, actor, &audit.RecordInput{ProjectID: review.ProjectID, Event: audit.Event{
+		Type: audit.EventTypeAccessApprovalRequestReview, Metadata: metadata,
+	}}); err != nil {
+		return nil, err
+	}
+	h.telemetry.Record(ctx, actor, telemetrymodels.EventAccessApprovalRequestReviewed, map[string]any{
+		"requestId": review.RequestID, "projectId": review.ProjectID, "reviewStatus": req.Body.Status,
+	})
+	return &reviewRes{Review: Review{
+		ID: review.ID, Status: review.Decision.Status, RequestID: review.RequestID,
+		CreatedAt: review.Decision.CreatedAt, UpdatedAt: review.Decision.CreatedAt, ReviewerUserID: review.ReviewerUserID,
+	}}, nil
 }
