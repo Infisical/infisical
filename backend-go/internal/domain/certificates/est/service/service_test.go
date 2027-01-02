@@ -111,7 +111,7 @@ func TestApplicationScope(t *testing.T) {
 		})
 		return err
 	}
-	wantError(t, enroll(appID), 404, "Certificate profile with ID '"+profileID.String()+"' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.")
+	wantError(t, enroll(appID), 404, "Certificate profile not found")
 	s.PutProfile(models.Profile{ID: profileID, ProjectID: "p", CaID: &testCAID, EnrollmentType: "api"})
 	wantError(t, enroll(appID), 404, "Profile '"+profileID.String()+"' is not attached to application '"+appID.String()+"'.")
 	s.PutBinding(appID, profileID, models.ApplicationBinding{})

@@ -39,7 +39,9 @@ func (f *fakeDeps) FindBySerial(context.Context, uuid.UUID, []string) ([]service
 	return f.stored, nil
 }
 
-func (f *fakeDeps) DecryptCAChain(context.Context, string, []byte) (string, error) { return f.chainPEM, nil }
+func (f *fakeDeps) DecryptCAChain(context.Context, string, []byte) (string, error) {
+	return f.chainPEM, nil
+}
 
 func (f *fakeDeps) Sign(_ context.Context, in service.SignInput) ([]byte, error) {
 	f.mu.Lock()

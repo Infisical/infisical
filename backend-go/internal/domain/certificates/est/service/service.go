@@ -140,7 +140,7 @@ func (s *Service) resolveApplication(ctx context.Context, applicationID, profile
 		return nil, err
 	}
 	if profile == nil {
-		return nil, errutil.NotFound("Certificate profile with ID '%s' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.", profileID)
+		return nil, errutil.NotFound("Certificate profile not found")
 	}
 	binding, err := s.deps.Store.FindApplicationBinding(ctx, applicationID, profileID)
 	if err != nil {

@@ -34,8 +34,10 @@ type getReq struct {
 }
 
 type getApplicationReq struct {
-	ApplicationID string `path:"applicationId"`
-	getReq
+	ApplicationID string  `path:"applicationId"`
+	ProfileID     string  `path:"profileId"`
+	Operation     string  `query:"operation" validate:"required"`
+	Message       *string `query:"message"`
 }
 
 type postReq struct {
@@ -44,8 +46,9 @@ type postReq struct {
 }
 
 type postApplicationReq struct {
-	ApplicationID string `path:"applicationId"`
-	postReq
+	ApplicationID string  `path:"applicationId"`
+	ProfileID     string  `path:"profileId"`
+	Operation     *string `query:"operation"`
 }
 
 type challengeReq struct {
@@ -224,7 +227,7 @@ func (h *Handler) Register(r *route.Router) {
 			if err != nil {
 				return nil, err
 			}
-			return h.get(ctx, sc, &req.getReq)
+			return h.get(ctx, sc, &getReq{ProfileID: req.ProfileID, Operation: req.Operation, Message: req.Message})
 		},
 	})
 	route.Register(r, route.Route[postApplicationReq, rawRes]{

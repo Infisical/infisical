@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,12 @@ import (
 	"github.com/infisical/api/internal/platform/httpx/route"
 )
 
+type fakeEnrollments struct{ enabled bool }
+
+func (f *fakeEnrollments) Enabled(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.enabled, nil
+}
+
 func TestSoapRoutes(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var bucket route.RateLimit
@@ -33,7 +40,8 @@ func TestSoapRoutes(t *testing.T) {
 			}
 		},
 	}, nil)
-	handler.New(service.New(t.Context(), logger)).Register(r)
+	enrollments := &fakeEnrollments{}
+	handler.New(service.New(t.Context(), logger, &service.Deps{Enrollments: enrollments})).Register(r)
 
 	post := func(path, contentType, body string) int {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -44,6 +52,11 @@ func TestSoapRoutes(t *testing.T) {
 	}
 	ids := "/applications/" + strings.ToUpper(uuid.NewString()) + "/profiles/" + uuid.NewString()
 	for _, prefix := range []string{"/cep", "/ces"} {
+		enrollments.enabled = false
+		if code := post(prefix+ids, "application/soap+xml; charset=utf-8", "<s:Envelope/>"); code != 404 {
+			t.Fatalf("%s not enabled: status %d", prefix, code)
+		}
+		enrollments.enabled = true
 		if code := post(prefix+ids, "application/soap+xml; charset=utf-8", "<s:Envelope/>"); code != 501 {
 			t.Fatalf("%s: status %d", prefix, code)
 		}
