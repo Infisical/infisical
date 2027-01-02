@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,7 @@ func init() {
 				}),
 				Permission:   folderPermission{w.Services.Platform.Permission},
 				Environments: folderEnvironments{db},
+				Projects:     folderProjects{db},
 				Limits:       folderLimits{w},
 				Actors:       folderActors{},
 				Events:       folderEvents{w},
@@ -208,4 +210,20 @@ type folderAudit struct{ audit *auditlog.Service }
 
 func (a folderAudit) Record(ctx context.Context, actor *auth.Identity, projectID string, event auditlog.EventType, metadata map[string]any) {
 	a.audit.Record(ctx, actor, &auditlog.RecordInput{ProjectID: projectID, Event: auditlog.Event{Type: event, Metadata: metadata}})
+}
+
+// TODO(port): projects — replace with the project service once it exposes a lookup by slug.
+type folderProjects struct{ db pg.DB }
+
+func (p folderProjects) FindIDBySlug(ctx context.Context, orgID uuid.UUID, slug string) (string, error) {
+	var id string
+	err := p.db.Replica().QueryRow(ctx, `SELECT id FROM projects WHERE slug = @slug AND "orgId" = @orgId`,
+		pgx.NamedArgs{"slug": slug, "orgId": orgID}).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errutil.DatabaseErr("Failed to find project").WithErrf("server.folderProjects(slug=%s): %w", slug, err)
+	}
+	return id, nil
 }

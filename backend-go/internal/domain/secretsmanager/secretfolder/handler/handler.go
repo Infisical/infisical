@@ -247,7 +247,61 @@ func (h *Handler) get(ctx context.Context, req *getReq) (*detailRes, error) {
 	}}, nil
 }
 
-var errBatchNotImplemented = errutil.NotImplemented("Updating folders in batch is not implemented yet")
+type batchFolder struct {
+	ID string `json:"id" validate:"required" doc:"The ID of the folder to update."`
+	folderBody
+}
+
+type batchBody struct {
+	ProjectID   string        `json:"projectId" doc:"The ID of the project where the folder exists."`
+	ProjectSlug string        `json:"projectSlug" doc:"The slug of the project where the folder exists."`
+	Folders     []batchFolder `json:"folders" validate:"required,min=1,dive"`
+}
+
+func (b *batchBody) validate() error {
+	b.ProjectID, b.ProjectSlug = strings.TrimSpace(b.ProjectID), strings.TrimSpace(b.ProjectSlug)
+	for i := range b.Folders {
+		if err := b.Folders[i].validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type batchReq struct {
+	Body batchBody
+}
+
+type batchRes struct {
+	Folders []Folder `json:"folders"`
+}
+
+func (h *Handler) updateBatch(ctx context.Context, req *batchReq) (*batchRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := service.UpdateManyInput{ProjectID: req.Body.ProjectID, ProjectSlug: req.Body.ProjectSlug}
+	for _, f := range req.Body.Folders {
+		in.Folders = append(in.Folders, service.BatchEntry{
+			Environment: f.Environment, Path: f.Path, IDOrName: f.ID, Name: f.Name, Description: f.Description,
+		})
+	}
+	updated, err := h.svc.UpdateMany(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	res := &batchRes{Folders: make([]Folder, 0, len(updated.NewFolders))}
+	for i, f := range updated.NewFolders {
+		old := updated.OldFolders[i]
+		h.audit.Record(ctx, actor, updated.ProjectID, audit.EventTypeUpdateFolder, map[string]any{
+			"environment": old.EnvID(), "folderId": old.ID(), "folderPath": req.Body.Folders[i].Path,
+			"newFolderName": f.Name(), "oldFolderName": old.Name(),
+		})
+		res.Folders = append(res.Folders, toFolder(f))
+	}
+	return res, nil
+}
 
 var everyAuth = route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 

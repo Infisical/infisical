@@ -109,7 +109,10 @@ func TestPermissionDeniedBeforeFolderLookup(t *testing.T) {
 	fx := setup(t, false)
 	calls := []func() error{
 		func() error { _, err := fx.svc.Count(context.Background(), actor, fx.ref); return err },
-		func() error { _, err := fx.svc.List(context.Background(), actor, fx.ref, models.ListOptions{Limit: 20}); return err },
+		func() error {
+			_, err := fx.svc.List(context.Background(), actor, fx.ref, models.ListOptions{Limit: 20})
+			return err
+		},
 		func() error { _, err := fx.svc.Authors(context.Background(), actor, fx.ref); return err },
 	}
 	for _, call := range calls {

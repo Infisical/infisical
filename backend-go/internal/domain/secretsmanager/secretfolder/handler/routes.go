@@ -71,10 +71,11 @@ func (h *Handler) RegisterV2(r *route.Router) {
 			return h.create(ctx, req.Body.ProjectID, req.Body.folderBody)
 		},
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[batchReq, batchRes]{
 		Method: http.MethodPatch, Path: "/batch", OperationID: "updateSecretFoldersBatch", Tags: tags,
 		RateLimit: route.SecretsLimit, Auth: everyAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, errBatchNotImplemented },
+		Validate: func(_ context.Context, req *batchReq) error { return req.Body.validate() },
+		Handler:  h.updateBatch,
 	})
 	route.Register(r, route.Route[updateReq, folderRes]{
 		Method: http.MethodPatch, Path: "/{folderId}", OperationID: "updateSecretFolder", Tags: tags,
@@ -125,9 +126,10 @@ func (h *Handler) RegisterV1(r *route.Router) {
 			return h.create(ctx, req.Body.WorkspaceID, req.Body.folderBody)
 		},
 	})
-	route.Register(r, route.Route[route.Empty, route.Empty]{
+	route.Register(r, route.Route[batchReq, batchRes]{
 		Method: http.MethodPatch, Path: "/batch", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,
-		Handler: func(context.Context, *route.Empty) (*route.Empty, error) { return nil, errBatchNotImplemented },
+		Validate: func(_ context.Context, req *batchReq) error { return req.Body.validate() },
+		Handler:  h.updateBatch,
 	})
 	route.Register(r, route.Route[legacyUpdateReq, folderRes]{
 		Method: http.MethodPatch, Path: "/{folderId}", Tags: tags, RateLimit: route.SecretsLimit, Auth: everyAuth,

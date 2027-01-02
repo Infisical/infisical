@@ -108,6 +108,7 @@ type Deps struct {
 	Tx           pgtx.Runner[Stores]
 	Permission   Permission
 	Environments Environments
+	Projects     Projects
 	Limits       Limits
 	Actors       Actors
 	Events       Events
