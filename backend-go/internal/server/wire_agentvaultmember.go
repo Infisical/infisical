@@ -17,9 +17,13 @@ func init() {
 			access := agentVaultAccess{w}
 			svc := memberservice.New(ctx, w.Logger, &memberservice.Deps{
 				Members: memberstore.NewPostgres(pgtx.PoolConn(w.Infra.DB)),
-				Access:  access,
+				Tx: pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) memberservice.Stores {
+					return memberservice.Stores{Members: memberstore.NewPostgres(c)}
+				}),
+				Access:     access,
+				Privileges: orgPrivilegeSystem{db: w.Infra.DB},
 			})
-			handler = memberhandler.New(svc, access)
+			handler = memberhandler.New(svc, access, w.Services.Platform.AuditLog)
 			return nil
 		},
 		Mount: func(w *Wiring) {

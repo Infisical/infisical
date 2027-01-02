@@ -1,5 +1,4 @@
-// Package service lists an Agent Vault project's members and who could join it. Adding, changing and removing
-// members is not ported yet. Spec: backend/src/ee/services/agent-vault-member/agent-vault-membership-service.ts.
+// Package service lists, adds, changes the role of and removes an Agent Vault project's members. Spec: backend/src/ee/services/agent-vault-member/agent-vault-membership-service.ts.
 package service
 
 import (
@@ -11,6 +10,7 @@ import (
 	"github.com/infisical/api/internal/domain/agentvault/member/models"
 	"github.com/infisical/api/internal/domain/agentvault/member/store"
 	"github.com/infisical/api/internal/platform/auth"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 type Permissions interface {
@@ -18,8 +18,10 @@ type Permissions interface {
 }
 
 type Deps struct {
-	Members store.Store
-	Access  Permissions
+	Members    store.Store
+	Tx         pgtx.Runner[Stores]
+	Access     Permissions
+	Privileges PrivilegeSystem
 }
 
 type Service struct {

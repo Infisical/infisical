@@ -1,4 +1,5 @@
-// Package handler exposes an Agent Vault project's member lists.
+// Package handler exposes an Agent Vault project's members: listing them, adding them, changing their role and
+// removing them.
 // Spec: backend/src/ee/routes/v1/agent-vault-routers/agent-vault-membership-router.ts.
 package handler
 
@@ -20,10 +21,11 @@ import (
 type Handler struct {
 	svc      *service.Service
 	projects avhandler.ProjectResolver
+	audit    AuditLog
 }
 
-func New(svc *service.Service, projects avhandler.ProjectResolver) *Handler {
-	return &Handler{svc: svc, projects: projects}
+func New(svc *service.Service, projects avhandler.ProjectResolver, auditLog AuditLog) *Handler {
+	return &Handler{svc: svc, projects: projects, audit: auditLog}
 }
 
 var tags = []string{"Agent Vault Members"}
@@ -118,6 +120,7 @@ func (h *Handler) resolve(ctx context.Context, req *listReq) (*auth.Identity, er
 }
 
 func (h *Handler) Register(r *route.Router) {
+	h.registerChanges(r)
 	withOAuth := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth)
 
 	route.Register(r, route.Route[listReq, listRes]{
