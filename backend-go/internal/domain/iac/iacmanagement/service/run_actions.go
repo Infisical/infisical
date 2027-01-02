@@ -100,7 +100,7 @@ func (s *Service) changeRun(ctx context.Context, ref store.StackRef, runID strin
 	if err != nil {
 		return nil, err
 	}
-	s.deps.Reporter.ReportRun(ctx, run)
+	s.ReportRun(ctx, run)
 	return run, nil
 }
 

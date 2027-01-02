@@ -62,12 +62,6 @@ func (p projectPermission) Can(action, subject string) bool { return p.grants[su
 
 func (p projectPermission) OrgID() string { return orgID.String() }
 
-type nopReporter struct{ reported []string }
-
-func (r *nopReporter) ReportRun(_ context.Context, run *models.Run) {
-	r.reported = append(r.reported, run.ID())
-}
-
 // readableRepositories stands in for GitHub: every branch of every repository can be read.
 type readableRepositories struct{}
 
@@ -95,6 +89,8 @@ func reversed(b []byte) []byte {
 }
 
 type env struct {
+	github   *fakeGitHub
+	gateways *fakeGateways
 	fake *iactest.Fake
 	svc  func(grants) *service.Service
 	user *auth.Identity
@@ -104,7 +100,10 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	fake := iactest.NewFake()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	github, gateways := newFakeGitHub(), &fakeGateways{}
 	return &env{
+		github:   github,
+		gateways: gateways,
 		fake: fake,
 		user: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		svc: func(g grants) *service.Service {
@@ -112,7 +111,9 @@ func newEnv(t *testing.T) *env {
 				Stores:       fake.Stores(),
 				Tx:           pgtx.NewInMemoryRunner(fake.Stores(), fake.Snapshot),
 				Permission:   fakePermission{grants: g},
-				Reporter:     &nopReporter{},
+				GitHub:       github,
+				Executors:    gateways,
+				SiteURL:      "https://app.example.com",
 				Ciphers:      reversingCiphers{},
 				Repositories: readableRepositories{},
 				Now:          func() time.Time { return now },

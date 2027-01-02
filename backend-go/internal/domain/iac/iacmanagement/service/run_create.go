@@ -50,8 +50,8 @@ func userIDPointer(actor *auth.Identity) *string {
 	return nil
 }
 
-// StartRun queues a manual run of the stack at a commit the caller resolved.
-func (s *Service) StartRun(ctx context.Context, actor *auth.Identity, in NewRunRequest) (*models.Run, error) {
+// startRun queues a manual run of a commit the caller resolved.
+func (s *Service) startRun(ctx context.Context, actor *auth.Identity, in NewRunRequest) (*models.Run, error) {
 	permission, err := s.deps.Permission.IacPermission(ctx, actor, in.ProjectID)
 	if err != nil {
 		return nil, err
