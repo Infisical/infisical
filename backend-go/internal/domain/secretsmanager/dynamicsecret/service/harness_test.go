@@ -74,6 +74,7 @@ func (s *harnessStore) CreateLease(ctx context.Context, lease *models.Lease) (*m
 
 type fakeProvider struct {
 	mu      sync.Mutex
+	created []providers.CreateRequest
 	revoked []string
 	revoke  func(entityID string) error
 }
@@ -86,7 +87,10 @@ func (p *fakeProvider) ValidateConnection(context.Context, providers.Inputs, str
 	return nil
 }
 
-func (p *fakeProvider) Create(context.Context, providers.CreateRequest) (*providers.Issued, error) {
+func (p *fakeProvider) Create(_ context.Context, req providers.CreateRequest) (*providers.Issued, error) {
+	p.mu.Lock()
+	p.created = append(p.created, req)
+	p.mu.Unlock()
 	return &providers.Issued{EntityID: "entity-new", Data: map[string]any{"USERNAME": "entity-new"}}, nil
 }
 
@@ -229,16 +233,17 @@ func (fakeActors) Name(context.Context, *auth.Identity) (string, error) {
 }
 
 type harness struct {
-	svc         *Service
-	store       *harnessStore
-	provider    *fakeProvider
-	revocations *fakeRevocations
-	ability     *fakeAbility
-	licensed    *bool
-	actor       *auth.Identity
-	folder      *Folder
-	ds          *models.DynamicSecret
-	mailer      *fakeMailer
+	svc           *Service
+	store         *harnessStore
+	provider      *fakeProvider
+	revocations   *fakeRevocations
+	ability       *fakeAbility
+	licensed      *bool
+	actor         *auth.Identity
+	folder        *Folder
+	ds            *models.DynamicSecret
+	mailer        *fakeMailer
+	passwordRules *fakePasswordRules
 }
 
 type fakeRecipients struct{}
@@ -261,14 +266,15 @@ func newHarness(t *testing.T) *harness {
 	folder := &Folder{ID: uuid.New(), ProjectID: project.ID, Environment: "dev", Path: "/"}
 	fake := dynamicsecrettest.NewFake()
 	h := &harness{
-		store:       &harnessStore{Fake: fake},
-		provider:    &fakeProvider{},
-		revocations: &fakeRevocations{},
-		ability:     &fakeAbility{denied: map[Action]bool{}},
-		licensed:    new(bool),
-		actor:       &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
-		folder:      folder,
-		mailer:      &fakeMailer{},
+		store:         &harnessStore{Fake: fake},
+		provider:      &fakeProvider{},
+		revocations:   &fakeRevocations{},
+		ability:       &fakeAbility{denied: map[Action]bool{}},
+		licensed:      new(bool),
+		actor:         &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
+		folder:        folder,
+		mailer:        &fakeMailer{},
+		passwordRules: &fakePasswordRules{},
 	}
 	*h.licensed = true
 	h.svc = New(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), &Deps{
@@ -285,6 +291,7 @@ func newHarness(t *testing.T) *harness {
 		Revocations:       h.revocations,
 		EntraID:           fakeEntra{},
 		Actors:            fakeActors{},
+		PasswordRules:     h.passwordRules,
 		FailureRecipients: fakeRecipients{},
 		Mailer:            h.mailer,
 		SiteURL:           "https://app.example.com",
@@ -401,4 +408,15 @@ type fakeEntra struct{}
 
 func (fakeEntra) Users(context.Context, string, string, string) ([]providers.EntraUser, error) {
 	return []providers.EntraUser{{Name: "Ada", ID: "u1", Email: "ada@example.com"}}, nil
+}
+
+type fakePasswordRules struct {
+	constraints *providers.PasswordConstraints
+	err         error
+	asked       []string
+}
+
+func (f *fakePasswordRules) GeneratedPasswordConstraints(_ context.Context, _, environment, secretPath, provider string) (*providers.PasswordConstraints, error) {
+	f.asked = append(f.asked, environment+":"+secretPath+":"+provider)
+	return f.constraints, f.err
 }

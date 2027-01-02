@@ -36,6 +36,8 @@ type CreateRequest struct {
 	DynamicSecret    DynamicSecretRef
 	ProjectID        string
 	Config           *models.LeaseConfig
+	// PasswordConstraints is set when secret validation rules cover the lease's dynamic secret.
+	PasswordConstraints *PasswordConstraints
 }
 
 // DynamicSecretRef names the dynamic secret a lease is issued from, for templates.

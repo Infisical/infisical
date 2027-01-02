@@ -105,10 +105,17 @@ func (s *Service) CreateLease(ctx context.Context, actor *auth.Identity, in Crea
 	if t := ds.UsernameTemplate(); t != nil {
 		usernameTemplate = *t
 	}
-	// TODO(port): secret-validation-rules — pass the project's password constraints for generated passwords.
+	var passwordConstraints *providers.PasswordConstraints
+	if ruleProvider := ds.Type().ValidationRuleProvider(); ruleProvider != "" {
+		passwordConstraints, err = s.deps.PasswordRules.GeneratedPasswordConstraints(ctx, project.ID, in.Environment, in.Path, ruleProvider)
+		if err != nil {
+			return nil, err
+		}
+	}
 	issued, err := provider.Create(ctx, providers.CreateRequest{
 		Inputs: inputs, ExpireAt: expireAt, UsernameTemplate: usernameTemplate, Identity: identity,
 		DynamicSecret: providers.DynamicSecretRef{Name: ds.Name(), Type: ds.Type()}, ProjectID: project.ID, Config: in.Config,
+		PasswordConstraints: passwordConstraints,
 	})
 	if err != nil {
 		return nil, err

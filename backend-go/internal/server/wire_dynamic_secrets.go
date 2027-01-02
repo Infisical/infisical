@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -73,6 +74,7 @@ func init() {
 				EntraID:           entraID,
 				Revocations:       dsservice.RevocationQueue{Jobs: w.Infra.Queue, DevelopmentMode: cfg.IsDevelopmentMode},
 				Actors:            dsActors{w.Infra.DB},
+				PasswordRules:     dsPasswordRules{db: w.Infra.DB, cipher: dsCipher{w.Services.Platform.KMS}},
 				FailureRecipients: dsProjects{w.Infra.DB},
 				Mailer:            lazyMailer{w},
 				SiteURL:           cfg.SiteURL,
@@ -322,4 +324,84 @@ func (a dsActors) Name(ctx context.Context, actor *auth.Identity) (string, error
 		return "", errutil.DatabaseErr("Failed to find actor").WithErrf("dsActors.Name: %w", err)
 	}
 	return name, nil
+}
+
+// dsPasswordRules reads the dynamic-secret rules of secret_validation_rules.
+// TODO(port): secret-approvals-sharing — call the secret validation rule service once it is ported.
+type dsPasswordRules struct {
+	db     pg.DB
+	cipher dsCipher
+}
+
+type dsPasswordRuleConfig struct {
+	Providers           []string `json:"providers"`
+	PasswordConstraints *struct {
+		MinLength      *int    `json:"minLength"`
+		MaxLength      *int    `json:"maxLength"`
+		RegexPattern   *string `json:"regexPattern"`
+		RequiredPrefix *string `json:"requiredPrefix"`
+		RequiredSuffix *string `json:"requiredSuffix"`
+	} `json:"passwordConstraints"`
+}
+
+func (r dsPasswordRules) GeneratedPasswordConstraints(ctx context.Context, projectID, environment, secretPath, provider string) (*dsproviders.PasswordConstraints, error) {
+	rows, err := r.db.Replica().Query(ctx, `
+		SELECT r."secretPath", r."encryptedInputs" FROM secret_validation_rules r
+		WHERE r."projectId" = @projectId AND r."isActive" = true AND r.type = 'dynamic-secrets'
+		  AND (r."envId" IS NULL OR r."envId" IN (
+		    SELECT e.id FROM project_environments e WHERE e."projectId" = @projectId AND e.slug = @environment))
+		ORDER BY r."createdAt", r.id`,
+		pgx.NamedArgs{"projectId": projectID, "environment": environment})
+	if err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secret validation rules").WithErrf("dsPasswordRules: %w", err)
+	}
+	type storedRule struct {
+		secretPath string
+		encrypted  []byte
+	}
+	var rules []storedRule
+	for rows.Next() {
+		var rule storedRule
+		if err := rows.Scan(&rule.secretPath, &rule.encrypted); err != nil {
+			rows.Close()
+			return nil, errutil.DatabaseErr("Failed to find secret validation rules").WithErrf("dsPasswordRules scan: %w", err)
+		}
+		rules = append(rules, rule)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, errutil.DatabaseErr("Failed to find secret validation rules").WithErrf("dsPasswordRules rows: %w", err)
+	}
+	var sets []dsproviders.PasswordConstraints
+	for _, rule := range rules {
+		matcher := casl.GlobMatcher(rule.secretPath)
+		if matcher == nil || !matcher.Match(secretPath) {
+			continue
+		}
+		plain, err := r.cipher.Decrypt(ctx, projectID, rule.encrypted)
+		if err != nil {
+			return nil, err
+		}
+		var config dsPasswordRuleConfig
+		if err := json.Unmarshal(plain, &config); err != nil || config.PasswordConstraints == nil {
+			return nil, errutil.InternalServer("Invalid secret validation rule configuration").WithErrf("dsPasswordRules parse: %v", err)
+		}
+		covers := false
+		for _, p := range config.Providers {
+			covers = covers || p == provider
+		}
+		if !covers {
+			continue
+		}
+		c := config.PasswordConstraints
+		sets = append(sets, dsproviders.PasswordConstraints{
+			MinLength: c.MinLength, MaxLength: c.MaxLength, RegexPattern: c.RegexPattern,
+			RequiredPrefix: c.RequiredPrefix, RequiredSuffix: c.RequiredSuffix,
+		})
+	}
+	if len(sets) == 0 {
+		return nil, nil
+	}
+	merged := dsproviders.MergePasswordConstraints(sets)
+	return &merged, nil
 }

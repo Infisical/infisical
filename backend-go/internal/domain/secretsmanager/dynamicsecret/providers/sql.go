@@ -268,7 +268,12 @@ func (s SQLDatabase) Create(ctx context.Context, req CreateRequest) (*Issued, er
 	if p.passwords != nil {
 		requirements = *p.passwords
 	}
-	password, err := generatePassword(requirements)
+	var password string
+	if req.PasswordConstraints != nil {
+		password, err = generatePasswordWithConstraints(*req.PasswordConstraints)
+	} else {
+		password, err = generatePassword(requirements)
+	}
 	if err != nil {
 		return nil, err
 	}

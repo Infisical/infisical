@@ -169,3 +169,14 @@ func setPath(value map[string]any, path []string, fieldValue any) map[string]any
 	out[path[0]] = setPath(child, path[1:], fieldValue)
 	return out
 }
+
+// ValidationRuleProvider is the provider name secret validation rules use for t, "" when rules cannot
+// constrain its generated credentials.
+func (t ProviderType) ValidationRuleProvider() string {
+	switch t {
+	case ProviderSQLDatabase, ProviderMilvus:
+		return string(t)
+	default:
+		return ""
+	}
+}
