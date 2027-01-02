@@ -81,6 +81,9 @@ type Deps struct {
 	SaveCredentials func(ctx context.Context, connectionID uuid.UUID, credentials any, ifCurrentHash string) error
 	// GitHubAppToken returns the API base URL and an installation access token for a GitHub App connection.
 	GitHubAppToken func(ctx context.Context, connection Connection) (apiBase, token string, err error)
+	// RefreshOAuthToken exchanges an OAuth connection's refresh token, stores the new credentials
+	// and returns the new access token.
+	RefreshOAuthToken func(ctx context.Context, connection Connection) (accessToken string, err error)
 }
 
 // Destination moves secrets to and from one kind of destination.
