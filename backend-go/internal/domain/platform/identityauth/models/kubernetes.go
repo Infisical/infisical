@@ -288,3 +288,13 @@ func (a *KubernetesAuth) Update(c KubernetesChanges, policy mi.AccessTokenPolicy
 	}
 	a.rec.Policy = policy.Record()
 }
+
+// KubernetesServiceAccount reads system:serviceaccount:<namespace>:<name>, the username a
+// TokenReview gives a service account.
+func KubernetesServiceAccount(username string) (namespace, name string, ok bool) {
+	parts := strings.Split(username, ":")
+	if len(parts) == 4 && parts[0] == "system" && parts[1] == "serviceaccount" {
+		return parts[2], parts[3], true
+	}
+	return "", "", false
+}

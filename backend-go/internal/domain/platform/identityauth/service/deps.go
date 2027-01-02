@@ -164,15 +164,18 @@ type Deps struct {
 	TokenCaches    TokenCaches
 	Login          LoginPipeline
 
-	AWSSTS        AWSSTSClient
-	GCP           GCPTokenVerifier
-	Azure         AzureTokenVerifier
-	AliCloudSTS   AliCloudSTSClient
-	OCIIdentity   OCIIdentityClient
-	JWTKeys       JWTSignatureVerifier
-	OIDC          OIDCTokenVerifier
-	OIDCTemplates OIDCTemplates
-	OrgCipher     OrgCipher
+	AWSSTS              AWSSTSClient
+	GCP                 GCPTokenVerifier
+	Azure               AzureTokenVerifier
+	AliCloudSTS         AliCloudSTSClient
+	OCIIdentity         OCIIdentityClient
+	JWTKeys             JWTSignatureVerifier
+	OIDC                OIDCTokenVerifier
+	OIDCTemplates       OIDCTemplates
+	Kubernetes          KubernetesAPI
+	KubernetesGateways  KubernetesGateways
+	KubernetesTemplates KubernetesTemplates
+	OrgCipher           OrgCipher
 }
 
 type Service struct {
