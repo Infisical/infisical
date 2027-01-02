@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	accessservice "github.com/infisical/api/internal/domain/platform/accesscontrol/service"
 	"github.com/infisical/api/internal/domain/platform/projectmanagement/service"
 	telemetrymodels "github.com/infisical/api/internal/domain/platform/telemetry/models"
 	auditlog "github.com/infisical/api/internal/platform/audit"
@@ -335,7 +334,7 @@ func (rr roleRoutes) write(ctx context.Context, project, roleID string, body rol
 		meta["permissions"] = *packed
 	}
 	if creating {
-		role, err = rr.h.svc.CreateProjectRole(ctx, actor, id, accessservice.CreateRoleInput{
+		role, err = rr.h.svc.CreateProjectRole(ctx, actor, id, service.CreateProjectRoleInput{
 			Slug: *changes.Slug, Name: *changes.Name, Description: changes.Description, Rules: changes.Rules,
 		})
 		if err != nil {

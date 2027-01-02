@@ -98,7 +98,7 @@ func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, pr
 		}
 		roleRules = append(roleRules, overrides...)
 	}
-	roleRules, err = interpolateProjectRules(ctx, actor, holder, grants, roleRules)
+	roleRules, err = interpolateProjectRules(ctx, actor, holder, &grants, roleRules)
 	if err != nil {
 		return PermissionView{}, err
 	}
@@ -119,7 +119,7 @@ func (s *Service) GetMyPermissions(ctx context.Context, actor *auth.Identity, pr
 	return view, nil
 }
 
-func interpolateProjectRules(ctx context.Context, actor *auth.Identity, holder access.Actor, grants access.ActorGrants, entries []casl.Rule) ([]casl.Rule, error) {
+func interpolateProjectRules(ctx context.Context, actor *auth.Identity, holder access.Actor, grants *access.ActorGrants, entries []casl.Rule) ([]casl.Rule, error) {
 	username := grants.ActorName()
 	assumed := auth.AssumedPrivilegeFromContext(ctx)
 	if holder.ID != actor.ActorID && assumed != nil {

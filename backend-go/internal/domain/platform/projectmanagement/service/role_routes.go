@@ -61,7 +61,7 @@ func (s *Service) assertRoleAction(ctx context.Context, actor *auth.Identity, pr
 	if err != nil {
 		return err
 	}
-	rules, err = interpolateProjectRules(ctx, actor, holder, grants, rules)
+	rules, err = interpolateProjectRules(ctx, actor, holder, &grants, rules)
 	if err != nil {
 		return err
 	}
@@ -192,7 +192,13 @@ func (s *Service) GetProjectRoleByID(ctx context.Context, actor *auth.Identity, 
 	return customRoleView(role)
 }
 
-func (s *Service) CreateProjectRole(ctx context.Context, actor *auth.Identity, projectID string, in accessservice.CreateRoleInput) (ListedRole, error) {
+type CreateProjectRoleInput struct {
+	Name, Slug  string
+	Description *string
+	Rules       []casl.Rule
+}
+
+func (s *Service) CreateProjectRole(ctx context.Context, actor *auth.Identity, projectID string, input CreateProjectRoleInput) (ListedRole, error) {
 	d := s.deps.RoleRoutes
 	if err := s.assertRoleAction(ctx, actor, projectID, "create"); err != nil {
 		return ListedRole{}, err
@@ -200,7 +206,8 @@ func (s *Service) CreateProjectRole(ctx context.Context, actor *auth.Identity, p
 	if !d.Plan.Plan(ctx, actor.OrgID).Has(license.FeatureRbac) {
 		return ListedRole{}, errutil.BadRequest("Failed to create custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to create custom roles.")
 	}
-	in.Owner = ac.ProjectRoles(projectID)
+	in := accessservice.CreateRoleInput{Owner: ac.ProjectRoles(projectID), Name: input.Name, Slug: input.Slug,
+		Description: input.Description, Rules: input.Rules}
 	limits := d.Plan.ResourceLimits(ctx, actor.OrgID)
 	if limits.Max(license.ResourceProjectRolesPerProject) != nil {
 		in.CountCap = &accessservice.RoleCountCap{ProjectID: projectID, AssertWithin: func(used int) error {
