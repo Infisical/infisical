@@ -23,7 +23,12 @@ type UniversalAuthDeps struct {
 	ClientSecretUsage *store.DebounceCache
 	Lockouts          *store.LockoutCache
 	Login             *Login
-	Now               func() time.Time
+	// Admin, AccessTokens, Limits and SaltRounds serve the configuration routes; login needs none of them.
+	Admin        *AuthMethodAdmin
+	AccessTokens *AccessTokens
+	Limits       ResourceLimits
+	SaltRounds   int
+	Now          func() time.Time
 }
 
 // UniversalAuth logs identities in with a client ID and client secret.
