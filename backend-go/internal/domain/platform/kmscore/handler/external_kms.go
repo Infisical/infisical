@@ -247,9 +247,13 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	for _, provider := range []string{models.ProviderAws, models.ProviderGcp, models.ProviderAzure} {
-		r.Route("/"+provider, func(r *route.Router) { h.registerProvider(r, provider) })
+		r.Route("/"+provider, func(r *route.Router) {
+			h.registerProvider(r, provider)
+			if provider == models.ProviderGcp {
+				h.registerGcpKeys(r)
+			}
+		})
 	}
-	r.Route("/"+models.ProviderGcp, h.registerGcpKeys)
 }
 
 // updateInput normalizes the name and description of an update and parses its provider changes.
