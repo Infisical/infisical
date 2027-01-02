@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/infisical/api/internal/domain/platform/userfederation/logurl"
 	"github.com/infisical/api/internal/domain/platform/userfederation/samlconfig/models"
 	"github.com/infisical/api/internal/domain/platform/userfederation/samlconfig/service"
 	"github.com/infisical/api/internal/platform/audit"
@@ -252,7 +253,7 @@ func (h *Handler) register(r *route.Router, legacy bool) {
 				"authProvider": body.AuthProvider, "isActive": in.IsActive, "issuer": in.Issuer,
 			}
 			if in.EntryPoint != "" {
-				metadata["entryPoint"] = urlForLog(in.EntryPoint)
+				metadata["entryPoint"] = logurl.Sanitize(in.EntryPoint)
 			} else {
 				metadata["entryPoint"] = ""
 			}
@@ -324,7 +325,7 @@ func (h *Handler) register(r *route.Router, legacy bool) {
 			if in.EntryPoint != nil {
 				metadata["entryPoint"] = *in.EntryPoint
 				if *in.EntryPoint != "" {
-					metadata["entryPoint"] = urlForLog(*in.EntryPoint)
+					metadata["entryPoint"] = logurl.Sanitize(*in.EntryPoint)
 				}
 			}
 			if in.Issuer != nil {

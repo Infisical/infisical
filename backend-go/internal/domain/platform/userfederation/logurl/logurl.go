@@ -1,4 +1,5 @@
-package handler
+// Package logurl redacts the URLs an SSO config carries before they reach the audit log.
+package logurl
 
 import (
 	"net/url"
@@ -10,10 +11,10 @@ var hasScheme = regexp.MustCompile(`(?i)^[a-z][a-z\d+\-.]*://`)
 
 const redacted = "[REDACTED]"
 
-// urlForLog keeps a URL's origin and the names of its query parameters: an identity provider's
+// Sanitize keeps a URL's origin and the names of its query parameters: an identity provider's
 // entry point can carry tokens in its path or query, and the audit log must not store them.
 // Spec: backend/src/lib/logger/sanitize-url.ts.
-func urlForLog(raw string) string {
+func Sanitize(raw string) string {
 	absolute := hasScheme.MatchString(raw)
 	target := raw
 	if !absolute {

@@ -1,4 +1,4 @@
-package handler
+package logurl
 
 import "testing"
 
@@ -12,8 +12,8 @@ func TestURLForLog(t *testing.T) {
 		"https://%zz":                                  "[REDACTED]",
 	}
 	for raw, want := range cases {
-		if got := urlForLog(raw); got != want {
-			t.Errorf("urlForLog(%q) = %q, want %q", raw, got, want)
+		if got := Sanitize(raw); got != want {
+			t.Errorf("Sanitize(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }
