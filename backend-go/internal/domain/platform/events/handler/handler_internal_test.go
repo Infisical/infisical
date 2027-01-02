@@ -124,7 +124,7 @@ func TestSubscribe_StreamsFramesWithSSEHeaders(t *testing.T) {
 	sub := &fakeSubscriber{stream: newFakeStream()}
 	srv := newServer(t, sub, time.Hour)
 
-	res := post(t, context.Background(), srv, validBody, true)
+	res := post(t, context.Background(), srv, validBody, true) //nolint:bodyclose // post closes the body in t.Cleanup
 
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", res.StatusCode)
@@ -176,7 +176,7 @@ func TestSubscribe_ClientDisconnectClosesStream(t *testing.T) {
 	srv := newServer(t, sub, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	res := post(t, ctx, srv, validBody, true)
+	res := post(t, ctx, srv, validBody, true) //nolint:bodyclose // post closes the body in t.Cleanup
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", res.StatusCode)
 	}
@@ -189,7 +189,7 @@ func TestSubscribe_ServerSideEndClosesResponse(t *testing.T) {
 	sub := &fakeSubscriber{stream: newFakeStream()}
 	srv := newServer(t, sub, time.Hour)
 
-	res := post(t, context.Background(), srv, validBody, true)
+	res := post(t, context.Background(), srv, validBody, true) //nolint:bodyclose // post closes the body in t.Cleanup
 	sub.stream.chunks <- "event: error\n\n"
 	close(sub.stream.chunks)
 
@@ -204,7 +204,7 @@ func TestSubscribe_ConnectionTimeoutEndsStream(t *testing.T) {
 	sub := &fakeSubscriber{stream: newFakeStream()}
 	srv := newServer(t, sub, 50*time.Millisecond)
 
-	res := post(t, context.Background(), srv, validBody, true)
+	res := post(t, context.Background(), srv, validBody, true) //nolint:bodyclose // post closes the body in t.Cleanup
 
 	if _, err := io.ReadAll(res.Body); err != nil {
 		t.Fatalf("read: %v", err)
@@ -216,7 +216,7 @@ func TestSubscribe_RejectionFromSubscriberIsReturnedAsJSON(t *testing.T) {
 	sub := &fakeSubscriber{err: errutil.RateLimit("You have reached your maximum concurrent event subscriptions for this project.")}
 	srv := newServer(t, sub, time.Hour)
 
-	res := post(t, context.Background(), srv, validBody, true)
+	res := post(t, context.Background(), srv, validBody, true) //nolint:bodyclose // post closes the body in t.Cleanup
 
 	if res.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("status = %d", res.StatusCode)
@@ -257,7 +257,7 @@ func TestSubscribe_InvalidRequestsNeverReachSubscriber(t *testing.T) {
 			sub := &fakeSubscriber{stream: newFakeStream()}
 			srv := newServer(t, sub, time.Hour)
 
-			res := post(t, context.Background(), srv, tc.body, tc.authed)
+			res := post(t, context.Background(), srv, tc.body, tc.authed) //nolint:bodyclose // post closes the body in t.Cleanup
 
 			if res.StatusCode != tc.status {
 				t.Fatalf("status = %d, want %d", res.StatusCode, tc.status)
@@ -275,7 +275,7 @@ func TestSubscribe_TenRegistrationsAccepted(t *testing.T) {
 	srv := newServer(t, sub, time.Hour)
 	body := `{"projectId":"p1","register":[` + strings.Repeat(`{"event":"secret:import-mutation"},`, 9) + `{"event":"secret:create"}]}`
 
-	res := post(t, context.Background(), srv, body, true)
+	res := post(t, context.Background(), srv, body, true) //nolint:bodyclose // post closes the body in t.Cleanup
 
 	if res.StatusCode != http.StatusOK || len(sub.register) != 10 {
 		t.Fatalf("status = %d, registrations = %d", res.StatusCode, len(sub.register))

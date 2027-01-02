@@ -112,7 +112,7 @@ func init() {
 				DevelopmentMode:     w.Infra.Config.DailyResourceCleanUpDevelopmentMode,
 				IsSecondaryInstance: w.Infra.Config.IsSecondaryInstance,
 			}
-			if err := resourcecleanup.Register(crons, w.Logger, cleanupConfig, resourceCleanupJobs(ctx, w)); err != nil {
+			if err := resourcecleanup.Register(ctx, crons, w.Logger, cleanupConfig, resourceCleanupJobs(ctx, w)); err != nil {
 				return err
 			}
 			if modes.GeneralWorkers {

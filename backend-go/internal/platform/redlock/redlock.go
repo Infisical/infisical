@@ -113,7 +113,7 @@ func (l *Lock) Expiration() time.Time { return l.expiration }
 
 func (l *Lock) Release(ctx context.Context) error {
 	l.expiration = time.Time{}
-	_, err := l.redlock.execute(ctx, releaseScript, l.resources, []any{l.value}, Settings{RetryCount: 0})
+	err := l.redlock.execute(ctx, releaseScript, l.resources, []any{l.value}, Settings{RetryCount: 0})
 	return err
 }
 
@@ -122,7 +122,7 @@ func (l *Lock) Extend(ctx context.Context, duration time.Duration) error {
 		return &ExecutionError{Err: errors.New("cannot extend an already-expired lock")}
 	}
 	start := time.Now()
-	if _, err := l.redlock.execute(ctx, extendScript, l.resources, []any{l.value, duration.Milliseconds()}, l.redlock.settings); err != nil {
+	if err := l.redlock.execute(ctx, extendScript, l.resources, []any{l.value, duration.Milliseconds()}, l.redlock.settings); err != nil {
 		return err
 	}
 	l.expiration = start.Add(duration - l.redlock.drift(duration))
@@ -148,14 +148,14 @@ func (r *Redlock) AcquireWith(ctx context.Context, resources []string, duration 
 		return nil, err
 	}
 	start := time.Now()
-	if _, err := r.execute(ctx, acquireScript, resources, []any{value, duration.Milliseconds()}, settings); err != nil {
+	if err := r.execute(ctx, acquireScript, resources, []any{value, duration.Milliseconds()}, settings); err != nil {
 		return nil, err
 	}
 	return &Lock{redlock: r, resources: resources, value: value, expiration: start.Add(duration - r.drift(duration))}, nil
 }
 
 // Using runs routine while holding the lock, extending it until routine
-// returns. The context passed to routine is cancelled when the lock could not
+// returns. The context passed to routine is canceled when the lock could not
 // be extended and has expired.
 func (r *Redlock) Using(ctx context.Context, resources []string, duration time.Duration, routine func(ctx context.Context) error) error {
 	return r.UsingWith(ctx, resources, duration, r.settings, routine)
@@ -203,7 +203,7 @@ func (r *Redlock) UsingWith(ctx context.Context, resources []string, duration ti
 	return releaseErr
 }
 
-func (r *Redlock) execute(ctx context.Context, script string, keys []string, args []any, settings Settings) (int64, error) {
+func (r *Redlock) execute(ctx context.Context, script string, keys []string, args []any, settings Settings) error {
 	var lastErr error
 	attempts := 0
 	for {
@@ -215,15 +215,15 @@ func (r *Redlock) execute(ctx context.Context, script string, keys []string, arg
 		case n != int64(len(keys)) && script != releaseScript:
 			lastErr = ErrResourceLocked
 		default:
-			return n, nil
+			return nil
 		}
 		if settings.RetryCount != -1 && attempts > settings.RetryCount {
-			return 0, &ExecutionError{Attempts: attempts, Err: lastErr}
+			return &ExecutionError{Attempts: attempts, Err: lastErr}
 		}
 		delay := settings.RetryDelay + jitter(settings.RetryJitter)
 		select {
 		case <-ctx.Done():
-			return 0, &ExecutionError{Attempts: attempts, Err: errors.Join(lastErr, ctx.Err())}
+			return &ExecutionError{Attempts: attempts, Err: errors.Join(lastErr, ctx.Err())}
 		case <-time.After(max(delay, 0)):
 		}
 	}

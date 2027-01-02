@@ -3,7 +3,6 @@ package eventstest
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -50,7 +49,7 @@ func Build(t *testing.T, opts Options) *Events {
 	}
 	logger := opts.Logger
 	if logger == nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+		logger = slog.New(slog.DiscardHandler)
 	}
 	events := &Events{
 		Store: fake, Queue: queuetest.New(), Cron: &FakeCron{}, Metrics: &FakeMetrics{},
@@ -163,7 +162,11 @@ func (e *FakeEmitter) EmitIn(ctx context.Context, tx *pgtx.Tx, events []models.I
 	if e.Err != nil {
 		return e.Err
 	}
-	tx.AfterCommit(func(ctx context.Context) { _ = e.Emit(ctx, events) })
+	tx.AfterCommit(func(context.Context) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.events = append(e.events, events...)
+	})
 	return nil
 }
 

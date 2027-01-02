@@ -9,6 +9,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -81,7 +82,9 @@ func (s *eventStream) Respond(w http.ResponseWriter, r *http.Request) error {
 
 	controller := http.NewResponseController(w)
 	// The server's write timeout is for ordinary responses; this one stays open.
-	_ = controller.SetWriteDeadline(time.Time{})
+	if err := controller.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
 
 	header := w.Header()
 	header.Set("Cache-Control", "no-cache")
@@ -89,7 +92,9 @@ func (s *eventStream) Respond(w http.ResponseWriter, r *http.Request) error {
 	header.Set("Connection", "keep-alive")
 	header.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	_ = controller.Flush()
+	if err := controller.Flush(); err != nil {
+		return nil
+	}
 
 	expired := time.NewTimer(s.timeout)
 	defer expired.Stop()

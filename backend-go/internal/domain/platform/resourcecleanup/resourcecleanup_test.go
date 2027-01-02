@@ -104,7 +104,7 @@ func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, ni
 
 func TestRegister_ProductionSchedules(t *testing.T) {
 	reg := &registrar{}
-	if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{}, allJobs(&ops{})); err != nil {
+	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, allJobs(&ops{})); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	want := []struct {
@@ -132,7 +132,7 @@ func TestRegister_ProductionSchedules(t *testing.T) {
 
 func TestRegister_DevelopmentModeRunsEveryFiveMinutes(t *testing.T) {
 	reg := &registrar{}
-	if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{DevelopmentMode: true}, allJobs(&ops{})); err != nil {
+	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{DevelopmentMode: true}, allJobs(&ops{})); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	for name, job := range reg.jobs {
@@ -144,7 +144,7 @@ func TestRegister_DevelopmentModeRunsEveryFiveMinutes(t *testing.T) {
 
 func TestRegister_SecondaryInstanceDisablesEveryJob(t *testing.T) {
 	reg := &registrar{}
-	if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{IsSecondaryInstance: true}, allJobs(&ops{})); err != nil {
+	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{IsSecondaryInstance: true}, allJobs(&ops{})); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	for name, job := range reg.jobs {
@@ -159,7 +159,7 @@ func TestRegister_NilJobsAreNotScheduled(t *testing.T) {
 	jobs := allJobs(&ops{})
 	jobs.SecretVersionCleanup = nil
 	jobs.DailyNotification = nil
-	if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{}, jobs); err != nil {
+	if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, jobs); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	if len(reg.jobs) != 2 || reg.jobs[cron.JobDailyResourceCleanup].Handler == nil || reg.jobs[cron.JobFrequentResourceCleanup].Handler == nil {
@@ -169,7 +169,7 @@ func TestRegister_NilJobsAreNotScheduled(t *testing.T) {
 
 func TestRegister_RegistrarErrorIsReturned(t *testing.T) {
 	reg := &registrar{err: errors.New("bad pattern")}
-	err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{}, allJobs(&ops{}))
+	err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, allJobs(&ops{}))
 	if err == nil || !errors.Is(err, reg.err) {
 		t.Fatalf("err = %v", err)
 	}
@@ -191,7 +191,7 @@ func TestHandlers_RunOperationsInOrder(t *testing.T) {
 		t.Run(tc.job, func(t *testing.T) {
 			o := &ops{expiredRequests: tc.expiredRequests}
 			reg := &registrar{}
-			if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{}, allJobs(o)); err != nil {
+			if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, allJobs(o)); err != nil {
 				t.Fatal(err)
 			}
 			if err := reg.jobs[tc.job].Handler(context.Background()); err != nil {
@@ -219,7 +219,7 @@ func TestHandlers_FailedStepAbortsTheRun(t *testing.T) {
 		t.Run(tc.job+"/"+tc.failOn, func(t *testing.T) {
 			o := &ops{failOn: tc.failOn, expiredRequests: 1}
 			reg := &registrar{}
-			if err := resourcecleanup.Register(reg, discard(), resourcecleanup.Config{}, allJobs(o)); err != nil {
+			if err := resourcecleanup.Register(context.Background(), reg, discard(), resourcecleanup.Config{}, allJobs(o)); err != nil {
 				t.Fatal(err)
 			}
 			if err := reg.jobs[tc.job].Handler(context.Background()); err == nil {

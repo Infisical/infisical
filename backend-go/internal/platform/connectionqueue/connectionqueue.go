@@ -26,7 +26,7 @@ type Config struct {
 }
 
 // HTTPError is what a provider client's errors must expose for IsRateLimitError
-// to recognise them: the response status, or 0 when there was no response.
+// to recognize them: the response status, or 0 when there was no response.
 type HTTPError interface {
 	error
 	HTTPStatus() int
@@ -113,7 +113,7 @@ func (q *Queue) delay(retry int) time.Duration {
 // concurrent calls (MaxConcurrentRequests when limit is 0) with a short pause
 // between batches, each call retried on rate limiting. It returns one error
 // slot per index, nil where the call succeeded: like Promise.allSettled, a
-// failure does not stop the rest. Cancelling ctx fails the remaining indexes
+// failure does not stop the rest. Canceling ctx fails the remaining indexes
 // with ctx.Err().
 func (q *Queue) Each(ctx context.Context, operation, syncID string, n, limit int, fn func(ctx context.Context, i int) error) []error {
 	if limit <= 0 {
@@ -144,7 +144,9 @@ func (q *Queue) Each(ctx context.Context, operation, syncID string, n, limit int
 		}
 		wg.Wait()
 		if end < n {
-			_ = q.sleep(ctx, pauseBetweenBatches)
+			if err := q.sleep(ctx, pauseBetweenBatches); err != nil {
+				continue
+			}
 		}
 	}
 	return errs

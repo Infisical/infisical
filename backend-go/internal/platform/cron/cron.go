@@ -205,7 +205,7 @@ func New(logger *slog.Logger, redisClient redis.UniversalClient, leaser Leaser, 
 		return nil, fmt.Errorf("cron: maxJitterMs (%d) must be a non-negative number", opts.MaxJitter.Milliseconds())
 	}
 	if opts.SchedulingDisabled {
-		logger.Info("cron: scheduling disabled for this run mode, skipping every registration")
+		logger.InfoContext(context.Background(), "cron: scheduling disabled for this run mode, skipping every registration")
 	}
 	return &Manager{
 		logger: logger, redis: redisClient, leaser: leaser, opts: opts, workerID: uuid.NewString(),
@@ -226,7 +226,7 @@ func (m *Manager) Register(job Job) error {
 		return nil
 	}
 	if job.Disabled {
-		m.logger.Info(fmt.Sprintf("cron[%s]: disabled", job.Name))
+		m.logger.InfoContext(context.Background(), fmt.Sprintf("cron[%s]: disabled", job.Name))
 		return nil
 	}
 	m.mu.Lock()
@@ -255,7 +255,7 @@ func (m *Manager) Register(job Job) error {
 	}
 	m.entries[job.Name] = e
 	m.order = append(m.order, job.Name)
-	m.logger.Info(fmt.Sprintf("cron[%s]: registered (pattern=%q)", job.Name, job.Pattern))
+	m.logger.InfoContext(context.Background(), fmt.Sprintf("cron[%s]: registered (pattern=%q)", job.Name, job.Pattern))
 	return nil
 }
 
@@ -330,7 +330,7 @@ func (m *Manager) claimOrRefreshSlot(ctx context.Context) error {
 		if refreshed {
 			return nil
 		}
-		m.logger.Info(fmt.Sprintf("cron: lost slot %d [worker=%s]", slot, m.workerID))
+		m.logger.InfoContext(ctx, fmt.Sprintf("cron: lost slot %d [worker=%s]", slot, m.workerID))
 		m.setSlot(-1)
 	}
 	for i := range participantSlots {
@@ -340,7 +340,7 @@ func (m *Manager) claimOrRefreshSlot(ctx context.Context) error {
 		}
 		if claimed {
 			m.setSlot(i)
-			m.logger.Info(fmt.Sprintf("cron: claimed slot %d [worker=%s]", i, m.workerID))
+			m.logger.InfoContext(ctx, fmt.Sprintf("cron: claimed slot %d [worker=%s]", i, m.workerID))
 			return nil
 		}
 	}
@@ -402,10 +402,10 @@ func (m *Manager) enqueueTick(ctx context.Context) error {
 		}
 		switch result {
 		case enqueueEnqueued:
-			m.logger.Info(fmt.Sprintf("cron[%s]: enqueued run [id=%s] [scheduled_at=%s] [eligible_at=%s]",
+			m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: enqueued run [id=%s] [scheduled_at=%s] [eligible_at=%s]",
 				e.Name, id, isoTime(scheduledAt), isoTime(eligibleAt)))
 		case enqueueSkippedFirstFire:
-			m.logger.Info(fmt.Sprintf("cron[%s]: first registration, skipped the fire due before it, next fire is the first run [scheduled_at=%s] [next_fire=%s]",
+			m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: first registration, skipped the fire due before it, next fire is the first run [scheduled_at=%s] [next_fire=%s]",
 				e.Name, isoTime(scheduledAt), isoTime(next.UnixMilli())))
 		}
 		m.mu.Lock()
@@ -432,7 +432,7 @@ func (m *Manager) processTick(ctx context.Context) error {
 	rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
 	for _, id := range ids {
 		if err := m.processCandidate(ctx, id); err != nil {
-			m.logger.Error("cron: processCandidate failed", slog.Any("err", err), slog.String("id", id))
+			m.logger.ErrorContext(ctx, "cron: processCandidate failed", slog.Any("err", err), slog.String("id", id))
 		}
 	}
 	return nil
@@ -445,7 +445,7 @@ func (m *Manager) processCandidate(ctx context.Context, id string) error {
 	}
 	name := data["name"]
 	if name == "" {
-		m.logger.Error(fmt.Sprintf("cron: pending run expired before it was claimed and will not execute, raise its runHashTtlS [id=%s]", id))
+		m.logger.ErrorContext(ctx, fmt.Sprintf("cron: pending run expired before it was claimed and will not execute, raise its runHashTtlS [id=%s]", id))
 		return m.redis.ZRem(ctx, m.pendingKey(), id).Err()
 	}
 
@@ -469,27 +469,34 @@ func (m *Manager) processCandidate(ctx context.Context, id string) error {
 		return nil
 	}
 	if isPending {
-		enqueuedAtMs, _ := strconv.ParseInt(data["enqueued_at_ms"], 10, 64)
+		// A missing or malformed timestamp reads as 0: old enough to process.
+		enqueuedAtMs, err := strconv.ParseInt(data["enqueued_at_ms"], 10, 64)
+		if err != nil {
+			enqueuedAtMs = 0
+		}
 		if m.nowMs()-enqueuedAtMs < m.opts.MinProcessAge.Milliseconds() {
 			return nil
 		}
 	}
 
-	attempts, _ := strconv.Atoi(data["attempts"])
+	attempts, err := strconv.Atoi(data["attempts"])
+	if err != nil {
+		attempts = 0
+	}
 	if attempts >= e.MaxAttempts {
 		if err := m.markFailedFinal(ctx, id, nil); err != nil {
 			return err
 		}
-		m.logger.Error(fmt.Sprintf("cron[%s]: max attempts reached [id=%s]", name, id))
+		m.logger.ErrorContext(ctx, fmt.Sprintf("cron[%s]: max attempts reached [id=%s]", name, id))
 		return nil
 	}
 	if isStalled {
-		m.logger.Info(fmt.Sprintf("cron[%s]: re-claiming stalled run [id=%s] [previous_worker=%s]", name, id, data["worker_id"]))
+		m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: re-claiming stalled run [id=%s] [previous_worker=%s]", name, id, data["worker_id"]))
 	}
 
 	m.trackInFlight(1)
 	defer m.trackInFlight(-1)
-	// The run outlives the tick that claimed it, and Stop drains it rather than cancelling it.
+	// The run outlives the tick that claimed it, and Stop drains it rather than canceling it.
 	runCtx := context.WithoutCancel(ctx)
 	err = m.leaser.Using(runCtx, []string{m.leaseKey(id)}, m.leaseDuration(e), func(context.Context) error {
 		m.executeUnderLease(runCtx, e, id, attempts+1)
@@ -498,7 +505,7 @@ func (m *Manager) processCandidate(ctx context.Context, id string) error {
 	// A lease that could not be taken or released means another worker has the run.
 	var lockErr *redlock.ExecutionError
 	if err != nil && !errors.As(err, &lockErr) {
-		m.logger.Error(fmt.Sprintf("cron[%s]: unexpected error acquiring lease [id=%s]", name, id), slog.Any("err", err))
+		m.logger.ErrorContext(ctx, fmt.Sprintf("cron[%s]: unexpected error acquiring lease [id=%s]", name, id), slog.Any("err", err))
 	}
 	return nil
 }
@@ -519,18 +526,18 @@ func (m *Manager) executeUnderLease(ctx context.Context, e *entry, id string, at
 	err := m.redis.HSet(ctx, m.runKey(id),
 		"status", statusRunning, "worker_id", m.workerID, "started_at", m.nowMs(), "attempts", attempt).Err()
 	if err != nil {
-		m.logger.Error(fmt.Sprintf("cron[%s]: failed to mark run as running [id=%s]", e.Name, id), slog.Any("err", err))
+		m.logger.ErrorContext(ctx, fmt.Sprintf("cron[%s]: failed to mark run as running [id=%s]", e.Name, id), slog.Any("err", err))
 		return
 	}
 
 	started := time.Now()
-	m.logger.Info(fmt.Sprintf("cron[%s]: start (attempt %d/%d) [id=%s]", e.Name, attempt, e.MaxAttempts, id))
+	m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: start (attempt %d/%d) [id=%s]", e.Name, attempt, e.MaxAttempts, id))
 
 	runErr := runWithTimeout(ctx, e.Handler, m.handlerTimeout(e))
 	if runErr == nil {
 		runErr = m.markCompleted(ctx, id)
 		if runErr == nil {
-			m.logger.Info(fmt.Sprintf("cron[%s]: complete [id=%s] [duration_ms=%d]", e.Name, id, time.Since(started).Milliseconds()))
+			m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: complete [id=%s] [duration_ms=%d]", e.Name, id, time.Since(started).Milliseconds()))
 			return
 		}
 	}
@@ -548,7 +555,7 @@ func (m *Manager) executeUnderLease(ctx context.Context, e *entry, id string, at
 		stateErr = m.markPendingRetry(ctx, id, runErr, nextAttemptAt)
 	}
 	if stateErr != nil {
-		m.logger.Error(fmt.Sprintf("cron[%s]: failed to mark run state after attempt %d [id=%s]", e.Name, attempt, id),
+		m.logger.ErrorContext(ctx, fmt.Sprintf("cron[%s]: failed to mark run state after attempt %d [id=%s]", e.Name, attempt, id),
 			slog.Any("err", stateErr), slog.Any("originalErr", runErr))
 	}
 
@@ -559,7 +566,7 @@ func (m *Manager) executeUnderLease(ctx context.Context, e *entry, id string, at
 	case final:
 		outcome = "failed (giving up)"
 	}
-	m.logger.Error(fmt.Sprintf("cron[%s]: attempt %d %s [id=%s]", e.Name, attempt, outcome, id), slog.Any("err", runErr))
+	m.logger.ErrorContext(ctx, fmt.Sprintf("cron[%s]: attempt %d %s [id=%s]", e.Name, attempt, outcome, id), slog.Any("err", runErr))
 }
 
 // runWithTimeout stops waiting at the timeout; it cannot stop a handler that ignores ctx.
@@ -630,7 +637,7 @@ func (m *Manager) Start() {
 	m.every(ctx, m.opts.ProcessInterval, "process tick", m.processTick)
 	m.timers.Go(func() {
 		if err := m.claimOrRefreshSlot(ctx); err != nil {
-			m.logger.Error("cron: initial slot claim failed", slog.Any("err", err))
+			m.logger.ErrorContext(ctx, "cron: initial slot claim failed", slog.Any("err", err))
 		}
 	})
 }
@@ -648,7 +655,7 @@ func (m *Manager) every(ctx context.Context, interval time.Duration, label strin
 			case <-ticker.C:
 				go func() {
 					if err := fn(ctx); err != nil && ctx.Err() == nil {
-						m.logger.Error("cron: "+label+" failed", slog.Any("err", err))
+						m.logger.ErrorContext(ctx, "cron: "+label+" failed", slog.Any("err", err))
 					}
 				}()
 			}
@@ -666,13 +673,13 @@ func (m *Manager) Stop(ctx context.Context) error {
 	m.timers.Wait()
 
 	if active := m.inFlightRuns(); active > 0 {
-		m.logger.Info(fmt.Sprintf("cron: draining %d in-flight run(s) [worker=%s]", active, m.workerID))
+		m.logger.InfoContext(ctx, fmt.Sprintf("cron: draining %d in-flight run(s) [worker=%s]", active, m.workerID))
 		deadline := time.Now().Add(m.opts.DrainTimeout)
 		for m.inFlightRuns() > 0 && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		if remaining := m.inFlightRuns(); remaining > 0 {
-			m.logger.Warn(fmt.Sprintf("cron: drain timeout reached after %dms with %d run(s) still active — relying on lease TTL for recovery [worker=%s]",
+			m.logger.WarnContext(ctx, fmt.Sprintf("cron: drain timeout reached after %dms with %d run(s) still active — relying on lease TTL for recovery [worker=%s]",
 				m.opts.DrainTimeout.Milliseconds(), remaining, m.workerID))
 		}
 	}
@@ -687,7 +694,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if err := m.redis.Eval(ctx, releaseSlotIfMineScript, []string{m.slotKey(slot)}, m.workerID).Err(); err != nil {
 		return fmt.Errorf("cron: releasing slot %d: %w", slot, err)
 	}
-	m.logger.Info(fmt.Sprintf("cron: released slot %d [worker=%s]", slot, m.workerID))
+	m.logger.InfoContext(ctx, fmt.Sprintf("cron: released slot %d [worker=%s]", slot, m.workerID))
 	m.setSlot(-1)
 	return nil
 }
@@ -700,7 +707,7 @@ func (m *Manager) RunNow(ctx context.Context, name string) error {
 	if e == nil {
 		return errutil.NotFound("Cron job '%s' is not registered on this instance. Jobs are registered only on instances that run general workers, and only when the job is turned on there.", name)
 	}
-	m.logger.Info(fmt.Sprintf("cron[%s]: triggered on demand", name))
+	m.logger.InfoContext(ctx, fmt.Sprintf("cron[%s]: triggered on demand", name))
 	timeout := m.handlerTimeout(e)
 	err := runWithTimeout(ctx, e.Handler, timeout)
 	if errors.Is(err, errHandlerTimeout) {

@@ -129,7 +129,7 @@ func encodeData(data any) (json.RawMessage, error) {
 	}
 	encoded := bytes.TrimSpace(buf.Bytes())
 	if len(encoded) == 0 || encoded[0] != '{' {
-		return nil, fmt.Errorf("Expected object, received %s", jsonKind(encoded))
+		return nil, fmt.Errorf("Expected object, received %s", jsonKind(encoded)) //nolint:staticcheck // the message is the Zod issue text clients see
 	}
 	return encoded, nil
 }

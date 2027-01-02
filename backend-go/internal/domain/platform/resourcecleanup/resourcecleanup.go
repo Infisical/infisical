@@ -199,9 +199,9 @@ const (
 )
 
 // Register schedules the non-nil jobs on the cron manager.
-func Register(registrar cron.Registrar, logger *slog.Logger, cfg Config, jobs Jobs) error {
+func Register(ctx context.Context, registrar cron.Registrar, logger *slog.Logger, cfg Config, jobs Jobs) error {
 	if cfg.DevelopmentMode {
-		logger.Warn("Daily Resource Clean Up is in development mode.")
+		logger.WarnContext(ctx, "Daily Resource Clean Up is in development mode.")
 	}
 	schedule := func(name, pattern string, timeout, runHashTTL time.Duration, run func(context.Context) error) error {
 		if cfg.DevelopmentMode {

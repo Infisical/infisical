@@ -98,7 +98,7 @@ func ids(entries []*models.Entry) []int64 {
 	return out
 }
 
-// RunStoreContract is the behaviour every store.Store must have. setup returns
+// RunStoreContract is the behavior every store.Store must have. setup returns
 // a harness over an empty outbox: pruning and the stale sweep touch every
 // consumer's rows, so cases cannot share one.
 func RunStoreContract(t *testing.T, setup func(t *testing.T) Harness) {
@@ -141,8 +141,9 @@ func RunStoreContract(t *testing.T, setup func(t *testing.T) Harness) {
 		ctx := t.Context()
 		consumer := newConsumer()
 		require.NoError(t, h.Store.Insert(ctx, deliveries(t, consumer, 6)))
-		var written []int64
-		for _, r := range h.Rows(t, consumer) {
+		rows := h.Rows(t, consumer)
+		written := make([]int64, 0, len(rows))
+		for _, r := range rows {
 			written = append(written, r.ID)
 		}
 
@@ -385,8 +386,9 @@ func RunStoreContract(t *testing.T, setup func(t *testing.T) Harness) {
 		require.NoError(t, err)
 
 		require.Equal(t, []int{1, 1}, []int{firstBatch, rest})
-		var remaining []int64
-		for _, r := range h.Rows(t, consumer) {
+		left := h.Rows(t, consumer)
+		remaining := make([]int64, 0, len(left))
+		for _, r := range left {
 			remaining = append(remaining, r.ID)
 		}
 		require.Equal(t, []int64{rows[2].ID, rows[3].ID, rows[4].ID}, remaining)

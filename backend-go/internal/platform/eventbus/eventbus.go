@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -85,8 +86,7 @@ func New(rdb Redis, logger *slog.Logger) *Bus {
 func (b *Bus) Start(ctx context.Context) error {
 	pubsub := b.redis.Subscribe(ctx, Topic)
 	if _, err := pubsub.Receive(ctx); err != nil {
-		_ = pubsub.Close()
-		return fmt.Errorf("eventbus: subscribe to %s: %w", Topic, err)
+		return fmt.Errorf("eventbus: subscribe to %s: %w", Topic, errors.Join(err, pubsub.Close()))
 	}
 	b.pubsub = pubsub
 	b.done = make(chan struct{})
