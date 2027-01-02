@@ -65,7 +65,6 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 
 	// Register domain routes
 	api.RegisterPlatformRoutes(router, logger, services.Platform)
-	api.RegisterSecretManagerRoutes(router, logger, services.Platform, services.SecretManager)
 	wiring, err := registerDomainRoutes(ctx, router, logger, infra, services)
 	if err != nil {
 		return nil, err

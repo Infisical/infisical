@@ -12,6 +12,7 @@ import (
 	proxiedhandler "github.com/infisical/api/internal/domain/secretsmanager/proxiedservice/handler"
 	proxiedservice "github.com/infisical/api/internal/domain/secretsmanager/proxiedservice/service"
 	proxiedstore "github.com/infisical/api/internal/domain/secretsmanager/proxiedservice/store"
+	secretsvc "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/permission"
@@ -20,7 +21,6 @@ import (
 	permsecretsvc "github.com/infisical/api/internal/platform/permission/secretmanager"
 	"github.com/infisical/api/internal/platform/pg"
 	"github.com/infisical/api/internal/platform/pg/pgtx"
-	secretsvc "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
 )
 
 func init() {

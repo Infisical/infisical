@@ -120,7 +120,7 @@ type getV3Req struct {
 	Type                   string  `query:"type" default:"shared" enum:"shared,personal"`
 	ViewSecretValue        bool    `query:"viewSecretValue" default:"true"`
 	ExpandSecretReferences bool    `query:"expandSecretReferences" default:"false"`
-	IncludeImports         bool    `query:"include_imports" default:"true"`
+	IncludeImports         bool    `query:"include_imports" default:"false"`
 }
 
 type secretRes struct {
@@ -154,7 +154,7 @@ func (h *Handler) listV3(ctx context.Context, req *listV3Req) (*listRes, error) 
 		return nil, err
 	}
 	if req.Environment == "" {
-		return nil, errutil.BadRequest("Missing environment")
+		return nil, errutil.BadRequest("Missing project id or environment")
 	}
 	return h.list(ctx, actor, &service.ListInput{
 		ProjectID: projectID, Environment: req.Environment, SecretPath: cleanPath(req.SecretPath),
@@ -201,7 +201,7 @@ func (h *Handler) getV3(ctx context.Context, req *getV3Req) (*secretRes, error) 
 		return nil, err
 	}
 	if req.Environment == "" {
-		return nil, errutil.BadRequest("Missing environment")
+		return nil, errutil.BadRequest("Missing project id or environment")
 	}
 	return h.get(ctx, actor, &service.GetInput{
 		ProjectID: projectID, Environment: req.Environment, SecretPath: cleanPath(req.SecretPath), SecretName: req.SecretName,

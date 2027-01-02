@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 
-	"github.com/infisical/api/internal/services/secretmanager/environment"
 	secret "github.com/infisical/api/internal/domain/secretsmanager/secrets/service"
+	"github.com/infisical/api/internal/services/secretmanager/environment"
 	"github.com/infisical/api/internal/services/secretmanager/secretfolder"
 	"github.com/infisical/api/internal/services/secretmanager/secretimport"
 )
