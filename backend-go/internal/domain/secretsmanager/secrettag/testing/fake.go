@@ -16,34 +16,37 @@ import (
 // FakeStore is an in-memory store.Store for service tests.
 type FakeStore struct {
 	mu   sync.Mutex
-	tags map[uuid.UUID]models.Tag
-	now  func() time.Time
+	tags map[uuid.UUID]models.Record
+	seq  int
 }
 
 var _ store.Store = (*FakeStore)(nil)
 
 func NewFakeStore() *FakeStore {
-	return &FakeStore{tags: map[uuid.UUID]models.Tag{}, now: time.Now}
+	return &FakeStore{tags: map[uuid.UUID]models.Record{}, seq: 0}
+}
+
+// tick returns strictly increasing times so creation order is stable without sleeping.
+func (f *FakeStore) tick() time.Time {
+	f.seq++
+	return time.Unix(0, 0).Add(time.Duration(f.seq) * time.Millisecond)
 }
 
 func (f *FakeStore) Create(_ context.Context, tag *models.Tag) (*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	created := *tag
-	created.ID = uuid.New()
-	created.CreatedAt, created.UpdatedAt = f.now(), f.now()
-	if created.CreatedByActorType == "" {
-		created.CreatedByActorType = "user"
-	}
-	f.tags[created.ID] = created
-	return &created, nil
+	rec := tag.Record()
+	rec.CreatedAt = f.tick()
+	rec.UpdatedAt = rec.CreatedAt
+	f.tags[rec.ID] = rec
+	return models.Restore(rec), nil
 }
 
 func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if tag, ok := f.tags[id]; ok {
-		return &tag, nil
+	if rec, ok := f.tags[id]; ok {
+		return models.Restore(rec), nil
 	}
 	return nil, nil //nolint:nilnil // see store.Store
 }
@@ -51,9 +54,9 @@ func (f *FakeStore) FindByID(_ context.Context, id uuid.UUID) (*models.Tag, erro
 func (f *FakeStore) FindBySlug(_ context.Context, projectID, slug string) (*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, tag := range f.tags {
-		if tag.ProjectID == projectID && tag.Slug == slug {
-			return &tag, nil
+	for _, rec := range f.tags {
+		if rec.ProjectID == projectID && rec.Slug == slug {
+			return models.Restore(rec), nil
 		}
 	}
 	return nil, nil //nolint:nilnil // see store.Store
@@ -62,13 +65,17 @@ func (f *FakeStore) FindBySlug(_ context.Context, projectID, slug string) (*mode
 func (f *FakeStore) ListByProject(_ context.Context, projectID string) ([]*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := []*models.Tag{}
-	for _, tag := range f.tags {
-		if tag.ProjectID == projectID {
-			out = append(out, &tag)
+	recs := []models.Record{}
+	for _, rec := range f.tags {
+		if rec.ProjectID == projectID {
+			recs = append(recs, rec)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	sort.Slice(recs, func(i, j int) bool { return recs[i].CreatedAt.Before(recs[j].CreatedAt) })
+	out := make([]*models.Tag, len(recs))
+	for i := range recs {
+		out[i] = models.Restore(recs[i])
+	}
 	return out, nil
 }
 
@@ -77,31 +84,26 @@ func (f *FakeStore) CountByProject(ctx context.Context, projectID string) (int, 
 	return len(tags), err
 }
 
-func (f *FakeStore) Update(_ context.Context, id uuid.UUID, patch models.Patch) (*models.Tag, error) {
+func (f *FakeStore) Save(_ context.Context, tag *models.Tag) (*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	tag, ok := f.tags[id]
+	stored, ok := f.tags[tag.ID()]
 	if !ok {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
-	if patch.Slug != nil {
-		tag.Slug = *patch.Slug
-	}
-	if patch.Color != nil {
-		tag.Color = patch.Color
-	}
-	tag.UpdatedAt = f.now()
-	f.tags[id] = tag
-	return &tag, nil
+	rec := tag.Record()
+	stored.Slug, stored.Color, stored.UpdatedAt = rec.Slug, rec.Color, f.tick()
+	f.tags[stored.ID] = stored
+	return models.Restore(stored), nil
 }
 
 func (f *FakeStore) Delete(_ context.Context, id uuid.UUID) (*models.Tag, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	tag, ok := f.tags[id]
+	rec, ok := f.tags[id]
 	if !ok {
 		return nil, nil //nolint:nilnil // see store.Store
 	}
 	delete(f.tags, id)
-	return &tag, nil
+	return models.Restore(rec), nil
 }
