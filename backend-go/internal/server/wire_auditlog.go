@@ -41,7 +41,7 @@ func init() {
 		Name: "platform/auditlog",
 		Build: func(ctx context.Context, w *Wiring) error {
 			logger := w.Logger
-			access := auditLogAccess{permission: w.Services.Platform.Permission, org: orgAuditLogRules{conn: pgtx.PoolConn(w.Infra.DB)}}
+			access := auditLogAccess{permission: w.Services.Platform.Permission, org: orgAuditLogRules{permission: w.Services.Platform.Permission}}
 			plan := auditLogPlan{license: w.Infra.License}
 			recorder := w.Services.Platform.AuditLog
 

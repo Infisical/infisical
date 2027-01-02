@@ -74,7 +74,7 @@ func init() {
 			externalKmsHandler = kmshandler.New(
 				kmsservice.NewExternalKmsAccess(&kmsservice.ExternalKmsAccessDeps{
 					ExternalKms: externalKms, Stores: stores,
-					Permission: orgKmsPermission{w.Infra.DB}, Plan: externalKmsPlan{w.Infra.License},
+					Permission: orgKmsPermission{w.Services.Platform.Permission}, Plan: externalKmsPlan{w.Infra.License},
 				}),
 				kmsAudit{w.Services.Platform.AuditLog},
 			)

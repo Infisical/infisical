@@ -26,7 +26,7 @@ func newProjectEvents(ctx context.Context, w *Wiring, bus *eventbus.Bus) *projec
 		Permissions:  projectEventPermissions{w.Services.Platform.Permission},
 		Plans:        projectEventPlans{w.Infra.License},
 		Environments: projectEventEnvironments{w.Services.SecretManager.Environment},
-		Slots:        projecteventsservice.NewRedisSlots(w.Infra.Redis),
+		Slots:        projecteventsservice.NewKeyStoreSlots(w.Infra.KeyStore),
 		Bus:          bus,
 	})
 	Provide(w, ProvidedProjectEvents, svc)

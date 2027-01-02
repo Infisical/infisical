@@ -23,17 +23,12 @@ func init() {
 		Name: "platform/instancestatus",
 		Build: func(_ context.Context, w *Wiring) error {
 			cfg := w.Infra.Config
-			// TODO(port): config-env. MAX_MACHINE_IDENTITY_TOKEN_AGE is not in config.Config yet.
-			maxTokenAge, err := msDuration(envOr("MAX_MACHINE_IDENTITY_TOKEN_AGE", "90d"))
-			if err != nil {
-				return fmt.Errorf("MAX_MACHINE_IDENTITY_TOKEN_AGE: %w", err)
-			}
 			handler = instancestatus.NewHandler(instancestatus.Features{
 				EmailConfigured:           cfg.IsSmtpConfigured,
 				RedisConfigured:           cfg.IsRedisConfigured,
 				SecretScanningConfigured:  cfg.IsSecretScanningConfigured,
 				SAMLDefaultOrgSlug:        cfg.DefaultSAMLOrgSlug,
-				MaxIdentityAccessTokenTTL: int64(maxTokenAge / time.Second),
+				MaxIdentityAccessTokenTTL: int64(cfg.MaxMachineIdentityTokenAgeSeconds),
 			}, instanceStatusSettings{db: w.Infra.DB})
 			return nil
 		},

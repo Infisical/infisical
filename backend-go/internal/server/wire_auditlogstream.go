@@ -52,7 +52,7 @@ func init() {
 				},
 				Cipher:   streamCredentialCipher{kms: w.Services.Platform.KMS},
 				Plan:     streamPlan{license: w.Infra.License},
-				Access:   streamAccess{org: orgAuditLogRules{conn: conn}},
+				Access:   streamAccess{org: orgAuditLogRules{permission: w.Services.Platform.Permission}},
 				Activity: pamStreamActivityPolicy{conn: conn},
 			})
 			handler = streamhandler.New(streams, map[streammodels.Provider]streamhandler.Sanitizer{

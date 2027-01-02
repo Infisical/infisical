@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
-	"github.com/jackc/pgx/v5"
 
 	kmshandler "github.com/infisical/api/internal/domain/platform/kmscore/handler"
 	kmsservice "github.com/infisical/api/internal/domain/platform/kmscore/service"
@@ -15,46 +14,20 @@ import (
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/pg"
+	"github.com/infisical/api/internal/platform/permission"
 )
 
-// orgKmsPermission answers the org permission subject "kms" from the
-// membership tables.
-//
-// TODO(port): permission. Replace with the org permission service once it is
-// ported. Until then this covers roles (built-in and custom, direct and
-// through groups, temporary roles that have not expired) but not additional
-// privileges, conditions on rules, or the org's SSO enforcement.
-type orgKmsPermission struct{ db pg.DB }
+// orgKmsPermission answers the org permission subject "kms" from the actor's organization grants.
+type orgKmsPermission struct{ permission *permission.Service }
 
 const orgKmsSubject = "kms"
 
 func (p orgKmsPermission) AssertKms(ctx context.Context, actor *auth.Identity, orgID uuid.UUID, action kmsservice.KmsAction) error {
-	actorColumn, groupTable, groupActorColumn := `"actorUserId"`, "user_group_membership", `"userId"`
-	if actor.Actor == auth.ActorTypeIdentity {
-		actorColumn, groupTable, groupActorColumn = `"actorIdentityId"`, "identity_group_membership", `"identityId"`
-	}
-	rows, err := p.db.Replica().Query(ctx, `
-		SELECT r.role, cr.permissions
-		FROM memberships m
-		INNER JOIN membership_roles r ON r."membershipId" = m.id
-		LEFT JOIN roles cr ON cr.id = r."customRoleId"
-		WHERE m.scope = 'organization' AND m."scopeOrgId" = @orgId AND m."isActive"
-			AND (m.`+actorColumn+` = @actorId OR m."actorGroupId" IN (SELECT "groupId" FROM `+groupTable+` WHERE `+groupActorColumn+` = @actorId))
-			AND (NOT r."isTemporary" OR r."temporaryAccessEndTime" > now())`,
-		pgx.NamedArgs{"orgId": orgID, "actorId": actor.ActorID})
+	roles, member, err := p.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, orgID)
 	if err != nil {
-		return errutil.DatabaseErr("Failed to load organization permission").WithErrf("orgKmsPermission.AssertKms: %w", err)
+		return err
 	}
-	type roleRow struct {
-		Role        string
-		Permissions *string
-	}
-	roles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[roleRow])
-	if err != nil {
-		return errutil.DatabaseErr("Failed to load organization permission").WithErrf("orgKmsPermission.AssertKms: %w", err)
-	}
-	if len(roles) == 0 {
+	if !member {
 		return errutil.Forbidden("You are not a member of this organization").WithName("PermissionDenied")
 	}
 

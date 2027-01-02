@@ -5,14 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 
 	"github.com/infisical/api/internal/platform/auth"
-	"github.com/infisical/api/internal/platform/config"
 	"github.com/infisical/api/internal/platform/httpx/secretread"
 
 	"github.com/infisical/api/internal/platform/httpx"
@@ -83,44 +80,15 @@ func (l *SecretReadLimits) Caller(ctx context.Context) secretread.Caller {
 	return secretread.Caller{RootOrgID: identity.RootOrgID.String(), PlanSlug: l.limiter.PlanSlug(ctx)}
 }
 
-// TODO(port): config. The SECRET_READ_* settings are read from the environment
-// here, with the defaults of backend/src/lib/config/env.ts, until config.Config carries them.
-func envInt(name string, fallback, minimum int64) (int64, error) {
-	raw := os.Getenv(name)
-	if raw == "" {
-		return fallback, nil
-	}
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value < minimum {
-		return 0, fmt.Errorf("%s must be an integer of at least %d, got %q", name, minimum, raw)
-	}
-	return value, nil
-}
-
 func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimits, error) {
-	concurrencyMode, err := secretread.ParseMode(os.Getenv("SECRET_READ_CONCURRENCY_LIMIT_MODE"))
+	cfg := infra.Config
+	concurrencyMode, err := secretread.ParseMode(string(cfg.SecretReadConcurrencyLimitMode))
 	if err != nil {
 		return nil, err
 	}
-	budgetMode, err := secretread.ParseMode(os.Getenv("SECRET_READ_ORG_BUDGET_MODE"))
+	budgetMode, err := secretread.ParseMode(string(cfg.SecretReadOrgBudgetMode))
 	if err != nil {
 		return nil, err
-	}
-	settings := map[string]int64{}
-	for _, setting := range []struct {
-		name              string
-		fallback, minimum int64
-	}{
-		{"SECRET_READ_HEAP_BASELINE_BYTES", 536_870_912, 0},
-		{"SECRET_READ_HEAP_RESERVE_BYTES", 536_870_912, 0},
-		{"SECRET_READ_PEAK_BYTES_PER_SECRET", 16_384, 1},
-		{"SECRET_READ_DEFAULT_SECRET_WEIGHT", 100, 1},
-		{"SECRET_READ_ORG_BUDGET", 1000, 1},
-		{"SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT", 100, 1},
-	} {
-		if settings[setting.name], err = envInt(setting.name, setting.fallback, setting.minimum); err != nil {
-			return nil, err
-		}
 	}
 
 	limiter := newRateLimiter(logger, infra)
@@ -134,10 +102,10 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 	concurrency, err := secretread.NewConcurrency(logger, metrics, &secretread.ConcurrencyConfig{
 		Mode:                concurrencyMode,
 		MemoryLimit:         secretread.DetectMemoryLimit(),
-		HeapBaselineBytes:   settings["SECRET_READ_HEAP_BASELINE_BYTES"],
-		HeapReserveBytes:    settings["SECRET_READ_HEAP_RESERVE_BYTES"],
-		PeakBytesPerSecret:  settings["SECRET_READ_PEAK_BYTES_PER_SECRET"],
-		DefaultSecretWeight: int(settings["SECRET_READ_DEFAULT_SECRET_WEIGHT"]),
+		HeapBaselineBytes:   int64(cfg.SecretReadHeapBaselineBytes),
+		HeapReserveBytes:    int64(cfg.SecretReadHeapReserveBytes),
+		PeakBytesPerSecret:  int64(cfg.SecretReadPeakBytesPerSecret),
+		DefaultSecretWeight: cfg.SecretReadDefaultSecretWeight,
 		MultiTenant:         limiter.Enabled(),
 	})
 	if err != nil {
@@ -145,8 +113,8 @@ func newSecretReadLimits(logger *slog.Logger, infra *api.Infra) (*SecretReadLimi
 	}
 	budget := secretread.NewOrgBudget(logger, metrics, secretread.NewRedisBudgetStore(infra.Redis), secretread.OrgBudgetConfig{
 		Mode:             budgetMode,
-		Credits:          settings["SECRET_READ_ORG_BUDGET"],
-		SecretsPerCredit: int(settings["SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT"]),
+		Credits:          int64(cfg.SecretReadOrgBudget),
+		SecretsPerCredit: cfg.SecretReadOrgBudgetSecretsPerCredit,
 		MultiTenant:      limiter.Enabled(),
 	})
 	if infra.Config.OTELTelemetryCollectionEnabled {
@@ -169,9 +137,4 @@ func init() {
 			return nil
 		},
 	})
-}
-
-// TODO(port): config. OPENAPI_FULL_SPEC is not in config.Config yet.
-func isOpenAPIFullSpec(env config.NodeEnv) bool {
-	return env != config.NodeEnvProduction && os.Getenv("OPENAPI_FULL_SPEC") == "true"
 }

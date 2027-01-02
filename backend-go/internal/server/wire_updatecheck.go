@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"os"
 	"time"
 
 	licensepolicy "github.com/infisical/api/internal/domain/platform/license/policy"
@@ -29,8 +28,7 @@ func init() {
 				HTTP:     egress.Policy{}.HTTPClient(updateCheckTimeout),
 				Config: updatecheckservice.Config{
 					IsInfisicalCloud: cfg.InfisicalCloud, IsCloud: cfg.IsCloud,
-					// TODO(port): config. DISABLE_UPDATE_CHECK is not in the shared config yet.
-					Disabled:          envBool("DISABLE_UPDATE_CHECK"),
+					Disabled:          cfg.DisableUpdateCheck,
 					HasOfflineLicense: keyConfig.IsOffline(),
 					PlatformVersion:   cfg.InfisicalPlatformVersion,
 				},
@@ -51,4 +49,3 @@ func init() {
 }
 
 // envBool reads a zodStrBool environment variable: only "true" is true.
-func envBool(name string) bool { return os.Getenv(name) == "true" }

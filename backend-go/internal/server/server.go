@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"os"
 	"sync"
 	"time"
 
@@ -38,7 +37,7 @@ type Server struct {
 
 // NewServer creates a new HTTP server with chi routing.
 func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cfg *config.Config, logger *slog.Logger) (*Server, error) {
-	trustedProxies, err := middlewares.ParseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")) // TODO(port): config
+	trustedProxies, err := middlewares.ParseTrustedProxies(cfg.TrustedProxyCIDRs)
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +56,7 @@ func NewServer(ctx context.Context, infra *api.Infra, services *api.Services, cf
 	router.MethodNotAllowed(middlewares.NotFound)
 	if cfg.OTELTelemetryCollectionEnabled {
 		// The global MeterProvider delegates to the SDK one the otel domain installs in its Build.
-		// TODO(port): config. OTEL_DROP_HIGH_CARDINALITY_METERS is not in config.Config yet.
-		dropHighCardinality := os.Getenv("OTEL_DROP_HIGH_CARDINALITY_METERS") == "true"
-		recorder, err := middlewares.NewOTelRequestRecorder(otel.GetMeterProvider(), dropHighCardinality)
+		recorder, err := middlewares.NewOTelRequestRecorder(otel.GetMeterProvider(), cfg.OTELDropHighCardinalityMeters)
 		if err != nil {
 			return nil, fmt.Errorf("create API metrics instruments: %w", err)
 		}

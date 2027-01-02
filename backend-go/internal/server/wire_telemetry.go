@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
 	telemetrymetrics "github.com/infisical/api/internal/domain/platform/telemetry/metrics"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/keystore"
 
@@ -37,8 +37,7 @@ func init() {
 				Instance: telemetryInstance{w: w, db: w.Infra.DB},
 				Config: telemetryservice.Config{
 					IsCloud: cfg.IsCloud, Region: cfg.InternalRegion, PlatformVersion: cfg.InfisicalPlatformVersion,
-					// TODO(port): config. INFISICAL_DEDICATED is not in the shared config yet.
-					Dedicated: os.Getenv("INFISICAL_DEDICATED") == "true",
+					Dedicated: cfg.InfisicalDedicated,
 				},
 			}
 			if cfg.TelemetryEnabled && cfg.PosthogProjectAPIKey != "" {
@@ -59,13 +58,22 @@ func init() {
 			}
 			svc := telemetryservice.New(ctx, w.Logger, deps)
 			Provide(w, telemetryServiceName, svc)
-			if deps.Publisher != nil {
-				go runAggregatedEventsCron(ctx, w.Logger, w.Infra.KeyStore, svc)
-				startTelemetryUsageCrons(ctx, w.Logger, w.Infra.KeyStore, svc, cfg.IsCloud)
-			}
 			return nil
 		},
-		Mount: func(*Wiring) {},
+		Mount: func(w *Wiring) {
+			cfg := w.Infra.Config
+			if !cfg.TelemetryEnabled || cfg.PosthogProjectAPIKey == "" {
+				return
+			}
+			svc := Resolve[*telemetryservice.Service](w, telemetryServiceName)
+			crons := Resolve[*cron.Manager](w, ProvidedCron)
+			jobs := append(telemetryUsageCrons(svc, cfg.IsCloud), aggregatedEventsCron(svc))
+			for _, job := range jobs {
+				if err := crons.Register(job); err != nil {
+					panic("server: registering cron " + job.Name + ": " + err.Error())
+				}
+			}
+		},
 	})
 }
 
@@ -130,32 +138,24 @@ const (
 	aggregatedEventsLease          = 8 * time.Minute
 )
 
-// runAggregatedEventsCron drains the aggregated event buffer on every tenth minute ("*/10 * * * *")
-// until ctx ends. Every pod's timer fires; the first to take the fire's key runs it.
-// TODO(port): queue-cron. Register with the shared cron manager once it exists.
-func runAggregatedEventsCron(ctx context.Context, logger *slog.Logger, keyStore keystore.KeyStore, svc *telemetryservice.Service) {
-	for {
-		nextFire := time.Now().Truncate(aggregatedEventsInterval).Add(aggregatedEventsInterval)
-		timer := time.NewTimer(time.Until(nextFire))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-
-		acquired, err := keyStore.SetItemWithExpiryNX(ctx, "cron-run:telemetry-aggregated-events:"+nextFire.UTC().Format(time.RFC3339), aggregatedEventsLease, "1")
-		if err != nil || !acquired {
-			continue
-		}
-		now := time.Now()
-		deadline := now.Add(aggregatedEventsDrainBudget)
-		if beforeNextFire := nextFire.Add(aggregatedEventsInterval - aggregatedEventsNextFireMargin); beforeNextFire.Before(deadline) {
-			deadline = beforeNextFire
-		}
-		if err := svc.ProcessAggregatedEvents(ctx, deadline); err != nil {
-			logger.ErrorContext(ctx, "Failed to process aggregated product analytics events", slog.Any("error", err))
-		}
+// aggregatedEventsCron drains the aggregated event buffer on every tenth minute, stopping
+// before the next fire.
+func aggregatedEventsCron(svc *telemetryservice.Service) cron.Job {
+	return cron.Job{
+		Name:           "telemetry-aggregated-events",
+		Pattern:        "*/10 * * * *",
+		RunHashTTL:     time.Hour,
+		HandlerTimeout: aggregatedEventsLease,
+		LeaseDuration:  aggregatedEventsLease,
+		Handler: func(ctx context.Context) error {
+			now := time.Now()
+			deadline := now.Add(aggregatedEventsDrainBudget)
+			nextFire := now.Truncate(aggregatedEventsInterval).Add(aggregatedEventsInterval)
+			if beforeNextFire := nextFire.Add(-aggregatedEventsNextFireMargin); beforeNextFire.Before(deadline) {
+				deadline = beforeNextFire
+			}
+			return svc.ProcessAggregatedEvents(ctx, deadline)
+		},
 	}
 }
 

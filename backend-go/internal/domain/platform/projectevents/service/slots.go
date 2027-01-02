@@ -4,44 +4,25 @@ import (
 	"context"
 	"sync"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 )
 
-// The script is the one the TypeScript keystore runs, so both backends count
-// the same connections while they run side by side.
-var claimSlotScript = redis.NewScript(`
-redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
-if not redis.call("ZSCORE", KEYS[1], ARGV[4]) and redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
-  return 0
-end
-redis.call("ZADD", KEYS[1], ARGV[3], ARGV[4])
-redis.call("EXPIRE", KEYS[1], ARGV[5])
-return 1
-`)
-
-// RedisSlots keeps slots in a sorted set scored by expiry time.
-// TODO(port): data-infra — move behind the keystore once it has claimSortedSetSlot.
-type RedisSlots struct {
-	client redis.UniversalClient
+// SlotStore is the part of the keystore that counts slots in a sorted set scored by expiry time.
+type SlotStore interface {
+	ClaimSortedSetSlot(ctx context.Context, key, member string, limit int64, expiry time.Duration) (bool, error)
+	ReleaseSortedSetSlot(ctx context.Context, key, member string) error
 }
 
-func NewRedisSlots(client redis.UniversalClient) *RedisSlots {
-	return &RedisSlots{client: client}
+// KeyStoreSlots keeps slots in the shared keystore.
+type KeyStoreSlots struct{ store SlotStore }
+
+func NewKeyStoreSlots(store SlotStore) *KeyStoreSlots { return &KeyStoreSlots{store: store} }
+
+func (k *KeyStoreSlots) Claim(ctx context.Context, key, member string, limit int, ttl time.Duration) (bool, error) {
+	return k.store.ClaimSortedSetSlot(ctx, key, member, int64(limit), ttl)
 }
 
-func (r *RedisSlots) Claim(ctx context.Context, key, member string, limit int, ttl time.Duration) (bool, error) {
-	now := time.Now().UnixMilli()
-	claimed, err := claimSlotScript.Run(ctx, r.client, []string{key},
-		now, limit, now+ttl.Milliseconds(), member, int64(ttl/time.Second)).Int()
-	if err != nil {
-		return false, err
-	}
-	return claimed == 1, nil
-}
-
-func (r *RedisSlots) Release(ctx context.Context, key, member string) error {
-	return r.client.ZRem(ctx, key, member).Err()
+func (k *KeyStoreSlots) Release(ctx context.Context, key, member string) error {
+	return k.store.ReleaseSortedSetSlot(ctx, key, member)
 }
 
 // MemorySlots is the in-memory Slots for tests.

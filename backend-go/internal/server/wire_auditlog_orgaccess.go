@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/google/uuid"
 	"github.com/infisical/gocasl"
-	"github.com/jackc/pgx/v5"
 
 	auditlog "github.com/infisical/api/internal/platform/audit"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/pg/pgtx"
+	"github.com/infisical/api/internal/platform/permission"
 )
 
 // The organization permission subjects audit logs are guarded by (OrgPermissionSubjects).
@@ -20,42 +20,14 @@ const (
 	orgSubjectAuditLogStreams = "audit-log-streams"
 )
 
-// orgAuditLogRules answers what an organization role may do on the audit log subjects.
-//
-// TODO(port): access-control - this reads the actor's organization roles straight from the
-// membership tables because the Go backend has no organization permission service yet. It covers
-// the built-in roles, custom roles and group memberships; organization additional privileges and
-// the SSO enforcement checks of getOrgPermission are left to that unit.
-type orgAuditLogRules struct{ conn pgtx.Conn }
+// orgAuditLogRules answers what an actor's organization grants allow on the audit log subjects.
+type orgAuditLogRules struct{ permission *permission.Service }
 
-type orgRole struct {
-	Role        string
-	Permissions *string
-}
+type orgRole = permission.OrgGrant
 
 func (o orgAuditLogRules) roles(ctx context.Context, actor *auth.Identity) ([]orgRole, error) {
-	actorColumn, groupTable, groupActorColumn := `"actorUserId"`, "user_group_membership", `"userId"`
-	if actor.Actor == auth.ActorTypeIdentity {
-		actorColumn, groupTable, groupActorColumn = `"actorIdentityId"`, "identity_group_membership", `"identityId"`
-	}
-	rows, err := o.conn.Reader(pgtx.Replica).Query(ctx, `
-		SELECT r.role, c.permissions::text
-		FROM memberships m
-		INNER JOIN membership_roles r ON r."membershipId" = m.id
-		LEFT JOIN roles c ON c.id = r."customRoleId"
-		WHERE m.scope = 'organization' AND m."scopeOrgId" = @orgID
-		  AND (m.`+actorColumn+` = @actorID OR m."actorGroupId" IN (
-		        SELECT g."groupId" FROM `+groupTable+` g WHERE g.`+groupActorColumn+` = @actorID))
-		  AND (r."isTemporary" IS NOT TRUE OR r."temporaryAccessEndTime" > now())`,
-		pgx.NamedArgs{"orgID": actor.OrgID, "actorID": actor.ActorID})
-	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to load organization permissions").WithErrf("orgAuditLogRules.roles: %w", err)
-	}
-	roles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[orgRole])
-	if err != nil {
-		return nil, errutil.DatabaseErr("Failed to load organization permissions").WithErrf("orgAuditLogRules.roles scan: %w", err)
-	}
-	return roles, nil
+	grants, _, err := o.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, uuid.UUID(actor.OrgID))
+	return grants, err
 }
 
 // can applies the CASL rule order: the last rule that matches decides.

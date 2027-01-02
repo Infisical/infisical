@@ -25,9 +25,9 @@ func init() {
 				OTLPPassword:     cfg.OTELCollectorBasicAuthPassword,
 				OTLPPushInterval: time.Duration(cfg.OTELOTLPPushInterval) * time.Millisecond,
 				ServiceVersion:   cfg.InfisicalPlatformVersion,
-				// TODO(port): config. Neither variable is in the shared config yet.
+				// TODO(port): config. DD_GIT_COMMIT_SHA is not in the shared config yet.
 				GitCommitSHA:              os.Getenv("DD_GIT_COMMIT_SHA"),
-				DropHighCardinalityMeters: os.Getenv("OTEL_DROP_HIGH_CARDINALITY_METERS") == "true",
+				DropHighCardinalityMeters: cfg.OTELDropHighCardinalityMeters,
 			})
 			if err != nil {
 				return err

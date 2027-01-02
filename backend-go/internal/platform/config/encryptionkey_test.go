@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/infisical/api/internal/platform/crypto/rootkey"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -15,7 +16,7 @@ var base64Key = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
 
 func TestIsBase64EncryptionKey_AcceptsPadded256BitKey(t *testing.T) {
 	assert.Len(t, base64Key, 44)
-	assert.True(t, isBase64EncryptionKey(base64Key))
+	assert.True(t, rootkey.IsBase64EncryptionKey(base64Key))
 }
 
 func TestIsBase64EncryptionKey_RefusesOtherFormats(t *testing.T) {
@@ -28,7 +29,7 @@ func TestIsBase64EncryptionKey_RefusesOtherFormats(t *testing.T) {
 		"empty":            "",
 	}
 	for name, val := range rejected {
-		assert.False(t, isBase64EncryptionKey(val), name)
+		assert.False(t, rootkey.IsBase64EncryptionKey(val), name)
 	}
 }
 

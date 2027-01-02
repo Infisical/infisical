@@ -78,7 +78,7 @@ func stopDomains(ctx context.Context) {
 
 func registerDomainRoutes(ctx context.Context, mux chi.Router, logger *slog.Logger, infra *api.Infra, svc *api.Services) (*Wiring, error) {
 	spec := route.NewSpec()
-	spec.Full = isOpenAPIFullSpec(infra.Config.NodeEnv)
+	spec.Full = infra.Config.IsOpenAPIFullSpec
 	spec.DocumentHiddenRoutes = infra.Config.IsDevelopmentMode
 	limiter := newRateLimiter(logger, infra)
 	mux.NotFound(limiter.Global(http.HandlerFunc(middlewares.NotFound)).ServeHTTP)

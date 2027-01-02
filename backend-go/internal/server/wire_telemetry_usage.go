@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"log/slog"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	telemetryservice "github.com/infisical/api/internal/domain/platform/telemetry/service"
+	"github.com/infisical/api/internal/platform/cron"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/keystore"
 	"github.com/infisical/api/internal/platform/pg"
@@ -260,44 +261,23 @@ func oldestAndNewestCLIRelease(versions []string) (oldest, newest *string) {
 // A fire's key outlives three days, so a pod restarted after a run does not run it again.
 const dailyTelemetryRunTTL = 3 * 24 * time.Hour
 
-// runDailyTelemetryCron runs the job every day at the given UTC hour until ctx ends. Every
-// pod's timer fires; the first to take the fire's key runs it.
-// TODO(port): queue-cron. Register with the shared cron manager once it exists.
-func runDailyTelemetryCron(ctx context.Context, logger *slog.Logger, keyStore keystore.KeyStore, name string, hour int, timeout time.Duration, job func(context.Context) error) {
-	for {
-		now := time.Now().UTC()
-		nextFire := time.Date(now.Year(), now.Month(), now.Day(), hour, 0, 0, 0, time.UTC)
-		if !nextFire.After(now) {
-			nextFire = nextFire.AddDate(0, 0, 1)
-		}
-		timer := time.NewTimer(time.Until(nextFire))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-
-		acquired, err := keyStore.SetItemWithExpiryNX(ctx, "cron-run:"+name+":"+nextFire.Format(time.RFC3339), dailyTelemetryRunTTL, "1")
-		if err != nil || !acquired {
-			continue
-		}
-		runCtx, cancel := context.WithTimeout(ctx, timeout)
-		if err := job(runCtx); err != nil {
-			logger.ErrorContext(ctx, "Telemetry cron failed", slog.String("cron", name), slog.Any("error", err))
-		}
-		cancel()
-	}
-}
-
-func startTelemetryUsageCrons(ctx context.Context, logger *slog.Logger, keyStore keystore.KeyStore, svc *telemetryservice.Service, isCloud bool) {
+func telemetryUsageCrons(svc *telemetryservice.Service, isCloud bool) []cron.Job {
 	const orgUsageTimeout = 15 * time.Minute
+	daily := func(name string, hour int, handler cron.Handler) cron.Job {
+		return cron.Job{
+			Name: name, Pattern: fmt.Sprintf("0 %d * * *", hour), Handler: handler,
+			RunHashTTL: dailyTelemetryRunTTL, HandlerTimeout: orgUsageTimeout, LeaseDuration: orgUsageTimeout,
+		}
+	}
+	var jobs []cron.Job
 	if !isCloud {
-		go runDailyTelemetryCron(ctx, logger, keyStore, "telemetry-instance-stats", 0, orgUsageTimeout, svc.ReportInstanceStats)
+		jobs = append(jobs, daily("telemetry-instance-stats", 0, svc.ReportInstanceStats))
 	}
-	go runDailyTelemetryCron(ctx, logger, keyStore, "telemetry-pki-org-usage", 2, orgUsageTimeout, svc.ReportPKIOrgUsage)
+	jobs = append(jobs, daily("telemetry-pki-org-usage", 2, svc.ReportPKIOrgUsage))
 	if isCloud {
-		go runDailyTelemetryCron(ctx, logger, keyStore, "telemetry-pam-org-usage", 3, orgUsageTimeout, svc.ReportPAMOrgUsage)
-		go runDailyTelemetryCron(ctx, logger, keyStore, "telemetry-gateway-org-usage", 4, orgUsageTimeout, svc.ReportGatewayOrgUsage)
+		jobs = append(jobs,
+			daily("telemetry-pam-org-usage", 3, svc.ReportPAMOrgUsage),
+			daily("telemetry-gateway-org-usage", 4, svc.ReportGatewayOrgUsage))
 	}
+	return jobs
 }
