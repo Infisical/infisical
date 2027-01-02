@@ -239,12 +239,12 @@ const AddWebhookSheet = ({
               <Field
                 wide
                 label="Secret path"
-                description="Enter / to match every secret path in the environment."
+                description="Enter /** to match every secret path in the environment. Use / for root-folder events only."
                 error={issues?.secretPath?.[0]}
               >
                 <Input
                   mono
-                  placeholder="/"
+                  placeholder="/**"
                   value={draft.secretPath}
                   invalid={Boolean(issues?.secretPath)}
                   onChange={(event) => set({ secretPath: event.target.value })}
