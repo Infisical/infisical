@@ -45,7 +45,6 @@ var (
 func RegisterSecretApprovalRequests(r *route.Router) {
 	register(r, []unportedRoute{
 		{http.MethodGet, "/", "listSecretApprovalRequests", "List secret approval requests", route.ReadLimit, jwtOAuth, false},
-		{http.MethodGet, "/count", "getSecretApprovalRequestCount", "Count secret approval requests", route.ReadLimit, jwtOAuth, false},
 		{http.MethodPost, "/batch/review", "batchReviewSecretApprovalRequests", "Batch review secret approval requests", ratelimit.BulkWriteLimit, jwtOnly, true},
 		{http.MethodPost, "/batch/merge", "batchMergeSecretApprovalRequests", "Batch merge secret approval requests", ratelimit.BulkWriteLimit, jwtOnly, true},
 		{http.MethodPost, "/{id}/merge", "mergeSecretApprovalRequest", "Merge secret approval request", route.WriteLimit, jwtOnly, false},

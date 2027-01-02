@@ -14,6 +14,9 @@ import (
 	policyhandler "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/handler"
 	policyservice "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/service"
 	policystore "github.com/infisical/api/internal/domain/secretsmanager/secretchangepolicy/store"
+	changerequesthandler "github.com/infisical/api/internal/domain/secretsmanager/secretchangerequest/handler"
+	changerequestservice "github.com/infisical/api/internal/domain/secretsmanager/secretchangerequest/service"
+	changerequeststore "github.com/infisical/api/internal/domain/secretsmanager/secretchangerequest/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
 	"github.com/infisical/api/internal/platform/httpx/route"
@@ -33,6 +36,7 @@ import (
 // TODO(port): secret-approvals-sharing — secret change policy writes, secret change requests and access approvals still answer 501.
 func init() {
 	var policies *policyhandler.Handler
+	var changeRequests *changerequesthandler.Handler
 	RegisterDomain(Domain{
 		Name: "secretApprovals",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -57,6 +61,10 @@ func init() {
 			})
 			Provide(w, "secretsmanager/secretchangepolicy", svc)
 			policies = policyhandler.New(svc, webhookTelemetry{w})
+			changeRequests = changerequesthandler.New(changerequestservice.New(ctx, w.Logger, &changerequestservice.Deps{
+				Store:       changerequeststore.NewPostgres(conn),
+				Permissions: changeRequestPermissions{secretApprovalPermissions{w.Services.Platform.Permission}},
+			}))
 			return nil
 		},
 		Mount: func(w *Wiring) {
@@ -66,7 +74,10 @@ func init() {
 			w.Router.Route("/api/v1/secret-approvals", func(r *route.Router) {
 				policies.RegisterV1(r)
 			})
-			w.Router.Route("/api/v1/secret-approval-requests", secretapprovals.RegisterSecretApprovalRequests)
+			w.Router.Route("/api/v1/secret-approval-requests", func(r *route.Router) {
+				changeRequests.Register(r)
+				secretapprovals.RegisterSecretApprovalRequests(r)
+			})
 		},
 	})
 }
@@ -316,4 +327,20 @@ func (p policyImports) FolderPaths(ctx context.Context, projectID string, folder
 		return nil, errutil.DatabaseErr("Failed to find folder paths").WithErr(err)
 	}
 	return out, nil
+}
+
+type changeRequestPermissions struct{ inner secretApprovalPermissions }
+
+func (p changeRequestPermissions) Resolve(ctx context.Context, actor *auth.Identity, projectID string) (changerequestservice.Checker, error) {
+	checker, err := p.inner.Resolve(ctx, actor, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return changeRequestChecker{checker.(secretApprovalChecker).ability}, nil
+}
+
+type changeRequestChecker struct{ ability *gocasl.Ability }
+
+func (c changeRequestChecker) CanReadSecretApprovalRequests() bool {
+	return gocasl.Can(c.ability, project.SecretApprovalRequestActionRead, project.SecretApprovalRequestSubject{})
 }
