@@ -1,0 +1,74 @@
+// Package store reads groups and the listings shown against one group.
+package store
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/group/models"
+	"github.com/infisical/api/internal/platform/pg/pgtx"
+)
+
+// UsersQuery pages the organization's users against one group. Username is the deprecated
+// spelling of Search and is ignored when Search is set. A zero Limit means no limit.
+type UsersQuery struct {
+	OrgID    uuid.UUID
+	GroupID  uuid.UUID
+	Offset   int
+	Limit    int
+	Username string
+	Search   string
+	Filter   models.UserFilter
+}
+
+// MachineIdentitiesQuery pages the organization's identities against one group.
+type MachineIdentitiesQuery struct {
+	OrgID   uuid.UUID
+	GroupID uuid.UUID
+	Offset  int
+	Limit   int
+	Search  string
+	Filter  models.MachineIdentityFilter
+}
+
+// MembersQuery pages the members of one group. Empty MemberTypes means both kinds.
+type MembersQuery struct {
+	OrgID       uuid.UUID
+	GroupID     uuid.UUID
+	Offset      int
+	Limit       int
+	Search      string
+	Descending  bool
+	MemberTypes []models.MemberType
+}
+
+// ProjectsQuery pages the organization's projects against one group.
+type ProjectsQuery struct {
+	OrgID      uuid.UUID
+	GroupID    uuid.UUID
+	Offset     int
+	Limit      int
+	Search     string
+	Filter     models.ProjectFilter
+	Descending bool
+}
+
+// Store is the read side of groups. Lookups return (nil, nil) when absent; every listing also
+// returns the total number of rows matching the query before paging.
+type Store interface {
+	// FindInOrg returns the group when the organization has a membership row for it.
+	FindInOrg(ctx context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, error)
+	ListAvailableGroups(ctx context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error)
+	ListPossibleUsers(ctx context.Context, q UsersQuery) ([]models.PossibleUser, int, error)
+	ListPossibleMachineIdentities(ctx context.Context, q MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error)
+	ListMembers(ctx context.Context, q MembersQuery) ([]models.Member, int, error)
+	ListProjects(ctx context.Context, q ProjectsQuery) ([]models.Project, int, error)
+}
+
+type postgres struct {
+	conn pgtx.Conn
+}
+
+// NewPostgres returns the Store backed by the groups, memberships and group membership tables.
+func NewPostgres(conn pgtx.Conn) Store { return &postgres{conn: conn} }

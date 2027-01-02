@@ -1,0 +1,303 @@
+// Package grouptest holds the in-memory group store and the contract every group store meets.
+package grouptest
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/platform/group/models"
+	"github.com/infisical/api/internal/domain/platform/group/store"
+)
+
+type fakeGroup struct {
+	id       uuid.UUID
+	ownerOrg uuid.UUID
+	name     string
+	orgs     map[uuid.UUID]bool
+	users    map[uuid.UUID]time.Time
+	idents   map[uuid.UUID]time.Time
+	projects map[string]time.Time
+}
+
+type fakeUser struct {
+	id        uuid.UUID
+	orgID     uuid.UUID
+	firstName string
+	username  string
+}
+
+type fakeIdentity struct {
+	id    uuid.UUID
+	orgID uuid.UUID
+	name  string
+}
+
+type fakeProject struct {
+	id    string
+	orgID uuid.UUID
+	name  string
+}
+
+// FakeStore is an in-memory store.Store. Its seed methods satisfy Fixtures.
+type FakeStore struct {
+	mu         sync.Mutex
+	clock      time.Time
+	groups     map[uuid.UUID]*fakeGroup
+	users      []fakeUser
+	identities []fakeIdentity
+	projects   []fakeProject
+}
+
+var (
+	_ store.Store = (*FakeStore)(nil)
+	_ Fixtures    = (*FakeStore)(nil)
+)
+
+func NewFakeStore() *FakeStore {
+	return &FakeStore{groups: map[uuid.UUID]*fakeGroup{}, clock: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+}
+
+func (f *FakeStore) tick() time.Time {
+	f.clock = f.clock.Add(time.Second)
+	return f.clock
+}
+
+func (f *FakeStore) NewOrg() uuid.UUID { return uuid.New() }
+
+func (f *FakeStore) NewGroup(orgID uuid.UUID, name string) uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := &fakeGroup{
+		id: uuid.New(), ownerOrg: orgID, name: name, orgs: map[uuid.UUID]bool{orgID: true},
+		users: map[uuid.UUID]time.Time{}, idents: map[uuid.UUID]time.Time{}, projects: map[string]time.Time{},
+	}
+	f.groups[g.id] = g
+	return g.id
+}
+
+func (f *FakeStore) LinkGroupToOrg(groupID, orgID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups[groupID].orgs[orgID] = true
+}
+
+func (f *FakeStore) NewUser(orgID uuid.UUID, firstName string) uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u := fakeUser{id: uuid.New(), orgID: orgID, firstName: firstName, username: strings.ToLower(firstName) + "@example.com"}
+	f.users = append(f.users, u)
+	return u.id
+}
+
+func (f *FakeStore) NewIdentity(orgID uuid.UUID, name string) uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := fakeIdentity{id: uuid.New(), orgID: orgID, name: name}
+	f.identities = append(f.identities, i)
+	return i.id
+}
+
+func (f *FakeStore) NewProject(orgID uuid.UUID, name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := fakeProject{id: uuid.NewString(), orgID: orgID, name: name}
+	f.projects = append(f.projects, p)
+	return p.id
+}
+
+func (f *FakeStore) AddUserToGroup(groupID, userID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups[groupID].users[userID] = f.tick()
+}
+
+func (f *FakeStore) AddIdentityToGroup(groupID, identityID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups[groupID].idents[identityID] = f.tick()
+}
+
+func (f *FakeStore) AddGroupToProject(groupID uuid.UUID, projectID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups[groupID].projects[projectID] = f.tick()
+}
+
+func (f *FakeStore) FindInOrg(_ context.Context, orgID, groupID uuid.UUID) (*models.OrgGroup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g, ok := f.groups[groupID]
+	if !ok || !g.orgs[orgID] {
+		return nil, nil //nolint:nilnil // absent row is not an error, see store.Store
+	}
+	return &models.OrgGroup{ID: g.id, Name: g.name, Slug: g.name, OwnerOrgID: g.ownerOrg}, nil
+}
+
+func (f *FakeStore) ListAvailableGroups(_ context.Context, orgID, rootOrgID uuid.UUID) ([]models.AvailableGroup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []models.AvailableGroup{}
+	if orgID == rootOrgID {
+		return out, nil
+	}
+	for _, g := range f.groups {
+		if g.orgs[rootOrgID] && !g.orgs[orgID] {
+			out = append(out, models.AvailableGroup{ID: g.id, Name: g.name, Slug: g.name})
+		}
+	}
+	return out, nil
+}
+
+func matches(search string, fields ...string) bool {
+	return search == "" || strings.Contains(strings.ToLower(strings.Join(fields, " ")), strings.ToLower(search))
+}
+
+func joined(at time.Time, ok bool) *time.Time {
+	if !ok {
+		return nil
+	}
+	return &at
+}
+
+// page returns the window of rows and the total before paging; a zero limit means no limit.
+func page[T any](rows []T, offset, limit int) ([]T, int) {
+	total := len(rows)
+	if offset > total {
+		offset = total
+	}
+	rows = rows[offset:]
+	if limit > 0 && limit < len(rows) {
+		rows = rows[:limit]
+	}
+	return rows, total
+}
+
+func (f *FakeStore) ListPossibleUsers(_ context.Context, q store.UsersQuery) ([]models.PossibleUser, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := f.groups[q.GroupID]
+	out := []models.PossibleUser{}
+	for _, u := range f.users {
+		at, member := time.Time{}, false
+		if g != nil {
+			at, member = g.users[u.id]
+		}
+		switch {
+		case u.orgID != q.OrgID,
+			q.Search != "" && !matches(q.Search, u.firstName, u.username),
+			q.Search == "" && !matches(q.Username, u.username),
+			q.Filter == models.UserFilterExistingMembers && !member,
+			q.Filter == models.UserFilterNonMembers && member:
+			continue
+		}
+		first := u.firstName
+		out = append(out, models.PossibleUser{ID: u.id, Username: u.username, FirstName: &first, IsPartOfGroup: member, JoinedGroupAt: joined(at, member)})
+	}
+	slices.SortFunc(out, func(a, b models.PossibleUser) int { return cmp.Compare(*a.FirstName, *b.FirstName) })
+	rows, total := page(out, q.Offset, q.Limit)
+	return rows, total, nil
+}
+
+func (f *FakeStore) ListPossibleMachineIdentities(_ context.Context, q store.MachineIdentitiesQuery) ([]models.PossibleMachineIdentity, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := f.groups[q.GroupID]
+	out := []models.PossibleMachineIdentity{}
+	for _, i := range f.identities {
+		at, member := time.Time{}, false
+		if g != nil {
+			at, member = g.idents[i.id]
+		}
+		switch {
+		case i.orgID != q.OrgID, !matches(q.Search, i.name),
+			q.Filter == models.MachineIdentityFilterAssigned && !member,
+			q.Filter == models.MachineIdentityFilterNonAssigned && member:
+			continue
+		}
+		out = append(out, models.PossibleMachineIdentity{ID: i.id, Name: i.name, IsPartOfGroup: member, JoinedGroupAt: joined(at, member)})
+	}
+	slices.SortFunc(out, func(a, b models.PossibleMachineIdentity) int { return cmp.Compare(a.Name, b.Name) })
+	rows, total := page(out, q.Offset, q.Limit)
+	return rows, total, nil
+}
+
+func (f *FakeStore) ListMembers(_ context.Context, q store.MembersQuery) ([]models.Member, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := f.groups[q.GroupID]
+	type sortable struct {
+		name   string
+		member models.Member
+	}
+	var rows []sortable
+	wants := func(kind models.MemberType) bool { return len(q.MemberTypes) == 0 || slices.Contains(q.MemberTypes, kind) }
+	if g != nil && wants(models.MemberTypeUser) {
+		for _, u := range f.users {
+			at, member := g.users[u.id]
+			if u.orgID != q.OrgID || !member || !matches(q.Search, u.firstName, u.username) {
+				continue
+			}
+			first := u.firstName
+			rows = append(rows, sortable{strings.ToLower(u.firstName), models.Member{
+				ID: u.id.String(), Type: models.MemberTypeUser, JoinedGroupAt: &at, Username: u.username, FirstName: &first,
+			}})
+		}
+	}
+	if g != nil && wants(models.MemberTypeMachineIdentity) {
+		for _, i := range f.identities {
+			at, member := g.idents[i.id]
+			if i.orgID != q.OrgID || !member || !matches(q.Search, i.name) {
+				continue
+			}
+			rows = append(rows, sortable{strings.ToLower(i.name), models.Member{
+				ID: i.id.String(), Type: models.MemberTypeMachineIdentity, JoinedGroupAt: &at, IdentityName: i.name,
+			}})
+		}
+	}
+	slices.SortFunc(rows, func(a, b sortable) int {
+		if q.Descending {
+			return cmp.Compare(b.name, a.name)
+		}
+		return cmp.Compare(a.name, b.name)
+	})
+	out := make([]models.Member, len(rows))
+	for i, r := range rows {
+		out[i] = r.member
+	}
+	paged, total := page(out, q.Offset, q.Limit)
+	return paged, total, nil
+}
+
+func (f *FakeStore) ListProjects(_ context.Context, q store.ProjectsQuery) ([]models.Project, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := f.groups[q.GroupID]
+	out := []models.Project{}
+	for _, p := range f.projects {
+		at, assigned := time.Time{}, false
+		if g != nil {
+			at, assigned = g.projects[p.id]
+		}
+		switch {
+		case p.orgID != q.OrgID, !matches(q.Search, p.name),
+			q.Filter == models.ProjectFilterAssigned && !assigned,
+			q.Filter == models.ProjectFilterUnassigned && assigned:
+			continue
+		}
+		out = append(out, models.Project{ID: p.id, Name: p.name, Slug: p.name, Type: "secret-manager", JoinedGroupAt: joined(at, assigned)})
+	}
+	slices.SortFunc(out, func(a, b models.Project) int {
+		if q.Descending {
+			return cmp.Compare(strings.ToLower(b.Name), strings.ToLower(a.Name))
+		}
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	rows, total := page(out, q.Offset, q.Limit)
+	return rows, total, nil
+}
