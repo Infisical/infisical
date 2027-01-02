@@ -106,10 +106,12 @@ func init() {
 			})
 			w.Router.Route("/api/v1/workspace", func(r *route.Router) {
 				handler.RegisterWorkspaceRolesV1(r, projectTelemetry{w})
+				handler.RegisterDeprecatedV1(r)
 			})
 			w.Router.Route("/api/v2/workspace", func(r *route.Router) {
 				handler.RegisterWorkspaceRolesV2(r, projectTelemetry{w})
 				handler.RegisterLegacyIdentityMembers(r, true)
+				handler.RegisterDeprecatedV2(r)
 			})
 			w.Router.Route("/api/v1/organization-admin", func(r *route.Router) {
 				handler.RegisterOrgAdmin(r, projectAdminNotifier{w})

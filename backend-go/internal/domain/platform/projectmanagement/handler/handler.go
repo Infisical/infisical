@@ -262,24 +262,8 @@ func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[listReq, listRes]{
 		Method: http.MethodGet, Path: "/",
 		OperationID: "listProjects", Description: "List projects", Tags: tags, RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
-		Handler: func(ctx context.Context, req *listReq) (*listRes, error) {
-			actor, err := auth.IdentityFromContext(ctx)
-			if err != nil {
-				return nil, err
-			}
-			listed, totalCount, err := h.svc.ListProjects(ctx, actor, service.ListInput{
-				Type: models.Type(req.Type), Limit: req.Limit, Offset: req.Offset, IncludeRoles: req.IncludeRoles == "true",
-			})
-			if err != nil {
-				return nil, err
-			}
-			res := &listRes{Projects: make([]projectWithEnv, len(listed)), TotalCount: totalCount}
-			for i, d := range listed {
-				res.Projects[i] = toProjectWithEnv(d)
-			}
-			return res, nil
-		},
+		Auth:    route.Auth(auth.AuthModeJWT, auth.AuthModeAPIKey, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
+		Handler: h.listProjects,
 	})
 
 	route.Register(r, route.Route[permissionsReq, permissionsRes]{
@@ -302,44 +286,9 @@ func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[searchReq, searchRes]{
 		Method: http.MethodPost, Path: "/search",
 		OperationID: "searchProjects", RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
-		Validate: func(_ context.Context, req *searchReq) error {
-			if req.Body.Name != nil && !searchNamePattern.MatchString(strings.TrimSpace(*req.Body.Name)) {
-				return errutil.Invalid("Invalid pattern: only alphanumeric characters, spaces, - are allowed.", "name")
-			}
-			return nil
-		},
-		Handler: func(ctx context.Context, req *searchReq) (*searchRes, error) {
-			actor, err := auth.IdentityFromContext(ctx)
-			if err != nil {
-				return nil, err
-			}
-			in := service.SearchInput{
-				Type: models.Type(req.Body.Type), SortBy: models.SearchSortName, Descending: req.Body.OrderDirection == "desc",
-				Limit: 100, Offset: req.Body.Offset,
-			}
-			if req.Body.Limit != nil {
-				in.Limit = *req.Body.Limit
-			}
-			if req.Body.OrderBy != "" {
-				in.SortBy = models.SearchSort(req.Body.OrderBy)
-			}
-			if req.Body.Name != nil {
-				in.Name = strings.TrimSpace(*req.Body.Name)
-			}
-			for _, id := range req.Body.ProjectIDs {
-				in.ProjectIDs = append(in.ProjectIDs, strings.TrimSpace(id))
-			}
-			hits, totalCount, err := h.svc.SearchProjects(ctx, actor, in)
-			if err != nil {
-				return nil, err
-			}
-			res := &searchRes{Projects: make([]searchedProject, len(hits)), TotalCount: totalCount}
-			for i, hit := range hits {
-				res.Projects[i] = searchedProject{project: toProject(hit.Project), IsMember: hit.IsMember, IsDirectMember: hit.IsDirectMember}
-			}
-			return res, nil
-		},
+		Auth:     route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
+		Validate: func(_ context.Context, req *searchReq) error { return validateSearchName(req.Body.Name) },
+		Handler:  h.searchProjects,
 	})
 
 	route.Register(r, route.Route[listDeletedReq, listDeletedRes]{
@@ -370,35 +319,96 @@ func (h *Handler) Register(r *route.Router) {
 	route.Register(r, route.Route[getBySlugReq, projectWithEnv]{
 		Method: http.MethodGet, Path: "/slug/{slug}",
 		OperationID: "getProjectBySlug", Description: "Get project details by slug", Tags: tags, RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
-		Handler: func(ctx context.Context, req *getBySlugReq) (*projectWithEnv, error) {
-			actor, err := auth.IdentityFromContext(ctx)
-			if err != nil {
-				return nil, err
-			}
-			details, err := h.svc.GetProjectBySlug(ctx, actor, req.Slug)
-			if err != nil {
-				return nil, err
-			}
-			res := toProjectWithEnv(*details)
-			return &res, nil
-		},
+		Auth:    route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
+		Handler: h.getProjectBySlug,
 	})
 
 	route.Register(r, route.Route[getReq, getRes]{
 		Method: http.MethodGet, Path: "/{projectId}",
 		OperationID: "getProjectById", Description: "Get project", Tags: tags, RateLimit: route.ReadLimit,
-		Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
-		Handler: func(ctx context.Context, req *getReq) (*getRes, error) {
-			actor, err := auth.IdentityFromContext(ctx)
-			if err != nil {
-				return nil, err
-			}
-			details, err := h.svc.GetProject(ctx, actor, strings.TrimSpace(req.ProjectID))
-			if err != nil {
-				return nil, err
-			}
-			return &getRes{Project: toProjectWithEnv(*details)}, nil
-		},
+		Auth:    route.Auth(auth.AuthModeJWT, auth.AuthModeServiceToken, auth.AuthModeIdentityAccessToken, auth.AuthModeOAuth),
+		Handler: h.getProject,
 	})
+}
+
+func (h *Handler) listProjects(ctx context.Context, req *listReq) (*listRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	listed, totalCount, err := h.svc.ListProjects(ctx, actor, service.ListInput{
+		Type: models.Type(req.Type), Limit: req.Limit, Offset: req.Offset, IncludeRoles: req.IncludeRoles == "true",
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := &listRes{Projects: make([]projectWithEnv, len(listed)), TotalCount: totalCount}
+	for i, d := range listed {
+		res.Projects[i] = toProjectWithEnv(d)
+	}
+	return res, nil
+}
+
+func (h *Handler) searchProjects(ctx context.Context, req *searchReq) (*searchRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := service.SearchInput{
+		Type: models.Type(req.Body.Type), SortBy: models.SearchSortName, Descending: req.Body.OrderDirection == "desc",
+		Limit: 100, Offset: req.Body.Offset,
+	}
+	if req.Body.Limit != nil {
+		in.Limit = *req.Body.Limit
+	}
+	if req.Body.OrderBy != "" {
+		in.SortBy = models.SearchSort(req.Body.OrderBy)
+	}
+	if req.Body.Name != nil {
+		in.Name = strings.TrimSpace(*req.Body.Name)
+	}
+	for _, id := range req.Body.ProjectIDs {
+		in.ProjectIDs = append(in.ProjectIDs, strings.TrimSpace(id))
+	}
+	hits, totalCount, err := h.svc.SearchProjects(ctx, actor, in)
+	if err != nil {
+		return nil, err
+	}
+	res := &searchRes{Projects: make([]searchedProject, len(hits)), TotalCount: totalCount}
+	for i, hit := range hits {
+		res.Projects[i] = searchedProject{project: toProject(hit.Project), IsMember: hit.IsMember, IsDirectMember: hit.IsDirectMember}
+	}
+	return res, nil
+}
+
+func (h *Handler) getProjectBySlug(ctx context.Context, req *getBySlugReq) (*projectWithEnv, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	details, err := h.svc.GetProjectBySlug(ctx, actor, req.Slug)
+	if err != nil {
+		return nil, err
+	}
+	res := toProjectWithEnv(*details)
+	return &res, nil
+}
+
+func (h *Handler) getProject(ctx context.Context, req *getReq) (*getRes, error) {
+	actor, err := auth.IdentityFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	details, err := h.svc.GetProject(ctx, actor, strings.TrimSpace(req.ProjectID))
+	if err != nil {
+		return nil, err
+	}
+	return &getRes{Project: toProjectWithEnv(*details)}, nil
+}
+
+func validateSearchName(name *string) error {
+	if name != nil && !searchNamePattern.MatchString(strings.TrimSpace(*name)) {
+		return errutil.Invalid("Invalid pattern: only alphanumeric characters, spaces, - are allowed.", "name")
+	}
+	return nil
 }
