@@ -88,7 +88,7 @@ func (t *Tree) Path(id uuid.UUID) (string, error) {
 		return "/", nil
 	}
 	p := ""
-	for depth := 0; ; depth++ {
+	for depth := 1; ; depth++ {
 		if depth > MaxDepth {
 			return "", errutil.InternalServer("Maximum folder depth of %d exceeded", MaxDepth)
 		}
