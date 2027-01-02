@@ -215,12 +215,16 @@ func (s *AuthMethodAdmin) findManaged(ctx context.Context, actor *auth.Identity,
 	return &ManagedIdentity{Identity: identity, OrgID: orgID, AuthMethods: authMethods}, nil
 }
 
-// Only an instance admin may change an instance admin identity, its auth methods or its credentials.
 func (s *AuthMethodAdmin) assertMayModifyInstanceAdmin(ctx context.Context, actor *auth.Identity, identityID string) error {
+	return assertMayModifyInstanceAdmin(ctx, s.deps.Admins, actor, identityID)
+}
+
+// Only an instance admin may change an instance admin identity, its auth methods or its credentials.
+func assertMayModifyInstanceAdmin(ctx context.Context, admins InstanceAdmins, actor *auth.Identity, identityID string) error {
 	if actor.IsSuperAdmin && (actor.Actor == auth.ActorTypeUser || actor.Actor == auth.ActorTypeIdentity) {
 		return nil
 	}
-	isAdmin, err := s.deps.Admins.IsInstanceAdminIdentity(ctx, identityID)
+	isAdmin, err := admins.IsInstanceAdminIdentity(ctx, identityID)
 	if err != nil {
 		return err
 	}

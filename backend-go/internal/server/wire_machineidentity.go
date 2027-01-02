@@ -31,6 +31,7 @@ func init() {
 	var universalAuth *mihandler.UniversalAuthHandler
 	var universalAuthAdmin *mihandler.UniversalAuthAdminHandler
 	var tokenAuth *mihandler.TokenAuthHandler
+	var identities *mihandler.IdentityHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -81,6 +82,15 @@ func init() {
 			})
 			universalAuthAdmin = mihandler.NewUniversalAuthAdminHandler(universalAuthService, w.Services.Platform.AuditLog, identityTelemetry{w})
 			universalAuth = mihandler.NewUniversalAuthHandler(universalAuthService, mihandler.NewLoginAudit(w.Services.Platform.AuditLog))
+			identities = mihandler.NewIdentityHandler(miservice.NewIdentities(miservice.IdentitiesDeps{
+				Identities:   mistore.NewIdentityPostgres(pool),
+				Memberships:  memberships,
+				Access:       orgIdentityAccess{permissions: identityPermissions{db: w.Infra.DB, permission: w.Services.Platform.Permission}},
+				Admins:       instanceAdminIdentities{db: w.Infra.DB},
+				RootOrgs:     identityRootOrgs{db: w.Infra.DB},
+				AccessTokens: tokens,
+				Tx:           pgtx.NewRunner(w.Infra.DB, machineIdentityStores),
+			}), w.Services.Platform.AuditLog)
 			tokenAuth = newTokenAuthHandler(w, admin, tokens, login)
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 
@@ -91,6 +101,7 @@ func init() {
 			return nil
 		},
 		Mount: func(w *Wiring) {
+			w.Router.Route("/api/v1/identities", func(r *route.Router) { identities.Register(r) })
 			w.Router.Route("/api/v1/auth", func(r *route.Router) {
 				accessTokens.Register(r)
 				universalAuth.Register(r)

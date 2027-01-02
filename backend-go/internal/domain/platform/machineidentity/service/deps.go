@@ -12,6 +12,7 @@ import (
 
 // Stores are the machine identity stores bound to one connection or transaction.
 type Stores struct {
+	Identities     store.IdentityStore
 	AccessTokens   store.AccessTokenStore
 	Revocations    store.RevocationStore
 	TokenAuths     store.TokenAuthStore

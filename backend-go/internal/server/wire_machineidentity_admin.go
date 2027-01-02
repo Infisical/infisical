@@ -51,7 +51,7 @@ func newTokenAuthHandler(w *Wiring, admin *miservice.AuthMethodAdmin, tokens *mi
 
 func machineIdentityStores(c pgtx.Conn) miservice.Stores {
 	return miservice.Stores{
-		AccessTokens: mistore.NewAccessTokenPostgres(c), Revocations: mistore.NewRevocationPostgres(c),
+		Identities: mistore.NewIdentityPostgres(c), AccessTokens: mistore.NewAccessTokenPostgres(c), Revocations: mistore.NewRevocationPostgres(c),
 		TokenAuths: mistore.NewTokenAuthPostgres(c), UniversalAuths: mistore.NewUniversalAuthPostgres(c),
 		ClientSecrets: mistore.NewClientSecretPostgres(c),
 	}
@@ -210,4 +210,67 @@ func (t identityTelemetry) Record(ctx context.Context, event, organizationID str
 		Name: telemetrymodels.Event(event), DistinctID: telemetryservice.DistinctID(actor),
 		OrganizationID: organizationID, OrganizationName: actor.OrgName, Properties: properties,
 	})
+}
+
+// orgIdentityAccess answers the org-level identity checks of the identity routes.
+// TODO(port): organizations — replace with its org permission service and held-role boundary.
+type orgIdentityAccess struct{ permissions identityPermissions }
+
+func (a orgIdentityAccess) orgRoles(ctx context.Context, actor *auth.Identity) ([]orgRole, error) {
+	if actor.Actor != auth.ActorTypeUser && actor.Actor != auth.ActorTypeIdentity {
+		return nil, errutil.BadRequest("Invalid actor provided").WithName("Get permission")
+	}
+	roles, _, err := a.permissions.permission.ListOrgGrants(ctx, actor.Actor, actor.ActorID, actor.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if len(roles) == 0 {
+		return nil, errutil.Forbidden(
+			"You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.",
+			actor.OrgID, actor.Actor)
+	}
+	return roles, nil
+}
+
+func (a orgIdentityAccess) AssertOrgAccess(ctx context.Context, actor *auth.Identity, action miservice.IdentityAction) error {
+	roles, err := a.orgRoles(ctx, actor)
+	if err != nil {
+		return err
+	}
+	if !orgRolesCanOnIdentity(roles, string(action)) {
+		return denied(action)
+	}
+	return nil
+}
+
+func (a orgIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, _ string, _ miservice.IdentityAction, _ string) error {
+	roles, err := a.orgRoles(ctx, actor)
+	if err != nil {
+		return err
+	}
+	for _, role := range roles {
+		if role.Role == "admin" {
+			return nil
+		}
+	}
+	return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this role")
+}
+
+// TODO(port): organizations, access-control — replace with their membership and root org reads.
+type identityRootOrgs struct{ db pg.DB }
+
+func (o identityRootOrgs) FindIdentityRootOrg(ctx context.Context, identityID string) (*miservice.RootOrg, error) {
+	var org miservice.RootOrg
+	err := o.db.Replica().QueryRow(ctx, `
+		SELECT o.id::text, o.name, o.slug FROM memberships m JOIN organizations o ON o.id = m."scopeOrgId"
+		WHERE m.scope = 'organization' AND m."actorIdentityId" = @identityId::uuid AND o."rootOrgId" IS NULL
+		  AND EXISTS (SELECT 1 FROM membership_roles mr WHERE mr."membershipId" = m.id)
+		ORDER BY m."createdAt" LIMIT 1`, pgx.NamedArgs{"identityId": identityID}).Scan(&org.ID, &org.Name, &org.Slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // absent row
+	}
+	if err != nil {
+		return nil, errutil.DatabaseErr("Find identity root organization").WithErr(err)
+	}
+	return &org, nil
 }
