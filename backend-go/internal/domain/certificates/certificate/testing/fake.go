@@ -21,6 +21,7 @@ type FakeStore struct {
 	secrets  map[uuid.UUID][]byte
 	metadata map[uuid.UUID][]models.MetadataEntry
 	orgs     map[string]uuid.UUID
+	requests map[uuid.UUID]models.Requester
 }
 
 func NewFakeStore() *FakeStore {
@@ -32,6 +33,7 @@ func NewFakeStore() *FakeStore {
 		secrets:  map[uuid.UUID][]byte{},
 		metadata: map[uuid.UUID][]models.MetadataEntry{},
 		orgs:     map[string]uuid.UUID{},
+		requests: map[uuid.UUID]models.Requester{},
 	}
 }
 
@@ -204,4 +206,54 @@ func (f *FakeStore) ListMetadata(_ context.Context, certID uuid.UUID) ([]models.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]models.MetadataEntry(nil), f.metadata[certID]...), nil
+}
+
+// SetRequester records the request that produced a certificate.
+func (f *FakeStore) SetRequester(certID uuid.UUID, r models.Requester) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests[certID] = r
+}
+
+func (f *FakeStore) FindLatestRenewalOf(_ context.Context, cert *models.Certificate) (*uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	anchor, ok := f.certs[cert.ID()]
+	if !ok {
+		return nil, nil
+	}
+	var best *models.Record
+	for _, rec := range f.certs {
+		if rec.OrderID != anchor.OrderID || rec.Status == models.StatusRevoked || rec.DeletedAt != nil || !rec.NotAfter.After(time.Now()) {
+			continue
+		}
+		if !later(rec, anchor) {
+			continue
+		}
+		if best == nil || later(rec, *best) {
+			r := rec
+			best = &r
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	return &best.ID, nil
+}
+
+func later(a, b models.Record) bool {
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.After(b.CreatedAt)
+	}
+	return a.ID.String() > b.ID.String()
+}
+
+func (f *FakeStore) FindRequester(_ context.Context, certID uuid.UUID) (*models.Requester, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.requests[certID]
+	if !ok {
+		return nil, nil
+	}
+	return &r, nil
 }

@@ -25,4 +25,9 @@ type Store interface {
 	// FindEncryptedPrivateKey returns nil when the certificate has no stored private key.
 	FindEncryptedPrivateKey(ctx context.Context, certID uuid.UUID) ([]byte, error)
 	ListMetadata(ctx context.Context, certID uuid.UUID) ([]models.MetadataEntry, error)
+	// FindLatestRenewalOf returns the newest live, unexpired, unrevoked certificate of the same order
+	// created after cert, or nil.
+	FindLatestRenewalOf(ctx context.Context, cert *models.Certificate) (*uuid.UUID, error)
+	// FindRequester reads who asked for the certificate from the first request that produced it.
+	FindRequester(ctx context.Context, certID uuid.UUID) (*models.Requester, error)
 }

@@ -32,3 +32,34 @@ type MetadataEntry struct {
 	Key   string
 	Value string
 }
+
+// Requester is who asked for a certificate, read from the request that produced it.
+type Requester struct {
+	ActorType      *string
+	ActorID        *string
+	ActorName      *string
+	Via            *string
+	EnrollmentType *string
+}
+
+// ChangeVia is the channel a renewal came through when the request did not record one.
+func (r *Requester) ChangeVia() *string {
+	if r.Via != nil {
+		return r.Via
+	}
+	if r.EnrollmentType == nil {
+		return nil
+	}
+	var via string
+	switch *r.EnrollmentType {
+	case "est":
+		via = "est"
+	case "scep":
+		via = "scep"
+	case "microsoft-autoenrollment":
+		via = "microsoft-autoenrollment"
+	default:
+		return nil
+	}
+	return &via
+}

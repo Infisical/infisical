@@ -142,4 +142,31 @@ func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T)
 			t.Fatalf("ListMetadata = %v, %v", meta, err)
 		}
 	})
+
+	t.Run("latest renewal of the same order", func(t *testing.T) {
+		fx := newFixture(t)
+		original, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, uuid.NewString()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.FindLatestRenewalOf(ctx, original); got != nil || err != nil {
+			t.Fatalf("no renewal yet: %v, %v", got, err)
+		}
+		rec := NewCertificate(t, fx.ProjectID, uuid.NewString()).Record()
+		rec.OrderID = original.Record().OrderID
+		renewal, err := models.New(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Create(ctx, renewal); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.FindLatestRenewalOf(ctx, original)
+		if err != nil || got == nil || *got != renewal.ID() {
+			t.Fatalf("FindLatestRenewalOf = %v, %v; want %s", got, err, renewal.ID())
+		}
+		if r, err := s.FindRequester(ctx, original.ID()); r != nil || err != nil {
+			t.Fatalf("FindRequester = %+v, %v", r, err)
+		}
+	})
 }

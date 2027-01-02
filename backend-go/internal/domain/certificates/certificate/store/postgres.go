@@ -242,3 +242,41 @@ func (s *postgres) ListMetadata(ctx context.Context, certID uuid.UUID) ([]models
 	}
 	return entries, nil
 }
+
+func (s *postgres) FindLatestRenewalOf(ctx context.Context, cert *models.Certificate) (*uuid.UUID, error) {
+	var id uuid.UUID
+	rec := cert.Record()
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT id FROM certificates
+		WHERE "orderId" = @orderId AND status <> 'revoked' AND "deletedAt" IS NULL AND "notAfter" > NOW()
+			AND ("createdAt", id) > (SELECT "createdAt", id FROM certificates WHERE id = @id)
+		ORDER BY "createdAt" DESC, id DESC LIMIT 1`,
+		pgx.NamedArgs{"orderId": rec.OrderID, "id": rec.ID}).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, dbErr("FindLatestRenewalOf", err)
+	}
+	return &id, nil
+}
+
+func (s *postgres) FindRequester(ctx context.Context, certID uuid.UUID) (*models.Requester, error) {
+	var r models.Requester
+	var actorID *uuid.UUID
+	err := s.conn.Reader(pgtx.Replica).QueryRow(ctx, `
+		SELECT "requestedByActorType", "requestedByActorId", "requestedByActorName", "requestedVia", "enrollmentType"
+		FROM certificate_requests WHERE "certificateId" = @certId ORDER BY "createdAt" ASC LIMIT 1`,
+		pgx.NamedArgs{"certId": certID}).Scan(&r.ActorType, &actorID, &r.ActorName, &r.Via, &r.EnrollmentType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, dbErr("FindRequester", err)
+	}
+	if actorID != nil {
+		id := actorID.String()
+		r.ActorID = &id
+	}
+	return &r, nil
+}
