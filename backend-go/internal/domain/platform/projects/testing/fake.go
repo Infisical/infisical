@@ -229,6 +229,8 @@ func (f *FakeStore) CountWorkspaces(_ context.Context, orgID uuid.UUID) (int, er
 	return count, nil
 }
 
+func (f *FakeStore) LockWorkspaceCount(context.Context, uuid.UUID) error { return nil }
+
 func (f *FakeStore) Insert(_ context.Context, project *models.Project) (*models.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

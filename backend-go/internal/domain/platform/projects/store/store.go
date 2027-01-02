@@ -34,6 +34,8 @@ type Store interface {
 	// CountWorkspaces counts the live projects that use workspace quota in the org and its sub-orgs.
 	CountWorkspaces(ctx context.Context, orgID uuid.UUID) (int, error)
 
+	// LockWorkspaceCount serialises workspace-limit checks of one org until the transaction ends.
+	LockWorkspaceCount(ctx context.Context, orgID uuid.UUID) error
 	Insert(ctx context.Context, project *models.Project) (*models.Project, error)
 	SoftDelete(ctx context.Context, project *models.Project) (*models.Project, error)
 	Expire(ctx context.Context, project *models.Project) (*models.Project, error)

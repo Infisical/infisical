@@ -243,6 +243,13 @@ func (s *postgres) CountWorkspaces(ctx context.Context, orgID uuid.UUID) (int, e
 	return count, nil
 }
 
+func (s *postgres) LockWorkspaceCount(ctx context.Context, orgID uuid.UUID) error {
+	if err := s.conn.Lock(ctx, "org-workspace-count:"+orgID.String()); err != nil {
+		return errutil.DatabaseErr("Failed to count projects").WithErrf("projects.LockWorkspaceCount: %w", err)
+	}
+	return nil
+}
+
 func (s *postgres) Insert(ctx context.Context, project *models.Project) (*models.Project, error) {
 	rec := project.Record()
 	rows, err := s.conn.Writer().Query(ctx, `
