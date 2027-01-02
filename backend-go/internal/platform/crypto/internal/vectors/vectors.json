@@ -1,0 +1,697 @@
+{
+  "symmetric": {
+    "plaintext": "héllo wörld ✓ secret",
+    "base64Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+    "textKey": "0123456789abcdef0123456789abcdef",
+    "bits256": {
+      "ciphertext": "u4Vxmq0UwxHSms74/D4hbdBVMFmVgIP/",
+      "iv": "tcfRpqw7It59Xe9h",
+      "tag": "PhbbJZ9eW4p4wvASKqUynw=="
+    },
+    "bits128": {
+      "ciphertext": "DGNmxy9YOJa3fwliGOyupPiWXMqIf73K",
+      "iv": "n4RJTm7ATEQZX5JK3NVaVA==",
+      "tag": "PzrFkbBnpQ5xfW2HnUC1cw=="
+    },
+    "bits128BufferKey": {
+      "ciphertext": "ogwL1JcwU1BuVLS/tTe0U2D6++JmJFmd",
+      "iv": "IqJztQuSLTPeoBgPTCukPg==",
+      "tag": "D+VY/lhQw66/hpwu+U/mWw=="
+    }
+  },
+  "rootKey": {
+    "root": {
+      "iv": "dc/CxTr2Cf3ht6OO",
+      "tag": "4ZgGNhy/Wy4UIf99WQzGgw==",
+      "ciphertext": "JtotBt92G1oYTwX146aaDE0crqk/ezMG",
+      "algorithm": "aes-256-gcm",
+      "encoding": "base64"
+    },
+    "text": {
+      "iv": "3PwTvIKxlGajQoT1kS/hgg==",
+      "tag": "V/K/PMKaz5ruLRCrCSLLcA==",
+      "ciphertext": "t6DeqtaKEVnGFdRDDZOadaFiRcw/7h+m",
+      "algorithm": "aes-256-gcm",
+      "encoding": "utf8"
+    }
+  },
+  "asymmetric": {
+    "plaintext": "héllo wörld ✓ secret",
+    "nacl": {
+      "alice": {
+        "publicKey": "HOUuJVBGw5x16kal27DZkZ4OpIsjIciWRh2/6XOT/Ag=",
+        "privateKey": "a4q16dxqxIuQbc9quZ6KJ3lilSdRpZ0y4IKUKdTdkQE="
+      },
+      "bob": {
+        "publicKey": "hgfHXtgQhi9Q5T7BwBT6l57XO43IslMQSM4OYTYIYiA=",
+        "privateKey": "qlAm7jlsMwPN10jpeZsaYpXhk+WlNkxhIDocN51rwlc="
+      },
+      "sealed": {
+        "ciphertext": "rhVGlheipai12FyhQ9RwAgWOLw4i5pr9AoR9moPB9Q/5WqMPsHvtNg==",
+        "nonce": "AhiuECnmOQbJjpgXx+VuBms0yhhCx33V"
+      }
+    },
+    "fips": {
+      "alice": {
+        "publicKey": "MCowBQYDK2VuAyEA+5FsSR/uVYyrN+1KSIWQn7ygQxKerkPbTEDCO7SosBo=",
+        "privateKey": "MC4CAQAwBQYDK2VuBCIEIBB4r8WcJWWLWKhNXEQ4T6Sp+OxMf89aj1csRE6RNj1q"
+      },
+      "bob": {
+        "publicKey": "MCowBQYDK2VuAyEAYb076nu+G6tESoTyRDtq94pExrezsz13Ws5u/WqTMTw=",
+        "privateKey": "MC4CAQAwBQYDK2VuBCIEIJghCZIQ7HINbh72hK3RJnY/OfasvjemkJWPy0OV9DJj"
+      },
+      "sealed": {
+        "ciphertext": "S+GoxWA9Tpc8RSUQwfFpEJpvFzz5hjD506V7dIP8Y/qIsRhxUO3sxQ==",
+        "nonce": "hm/iWOMBZapejGJ1xu/z9xxqHkNUZvPv"
+      }
+    }
+  },
+  "password": {
+    "password": "correct horse battery staple",
+    "longPassword": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "bcrypt": "$2b$04$pkxi5GI6syVy0/xpJZYate3UOKVF9cFo30UIH8/3Bfmdm8/y0GQ7G",
+    "bcryptLong": "$2b$04$ZFGcehBHZxDpUxXULRcopOnOcW5rEiTAcyUoymPcVyvZsb52B/xya",
+    "fips": "$v1$10$qxkCdJyEDg3IKhRZRMZL5rkeHJrGxkqLJVSRohyALW0f+uSLAFSRsu3xIdkIqnmS"
+  },
+  "hashing": {
+    "md5Hex": "5eb63bbbe01eeed093cb22bb8f5acdc3",
+    "md5Base64": "XrY7u+Ae7tCTyyK7j1rNww==",
+    "hashtext": [
+      {
+        "text": "",
+        "hash": 0,
+        "lock": 0
+      },
+      {
+        "text": "a",
+        "hash": 97,
+        "lock": 97
+      },
+      {
+        "text": "hello world",
+        "hash": -405323680,
+        "lock": 405323680
+      },
+      {
+        "text": "org-lock:3f1c",
+        "hash": -747647487,
+        "lock": 747647487
+      },
+      {
+        "text": "ünïcödé ✓",
+        "hash": -1720697784,
+        "lock": 1720697784
+      },
+      {
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "hash": 1315986432,
+        "lock": 1315986432
+      }
+    ],
+    "cacheKeyBuffer": "uU0nuZNNPgilLlLX2n2r-sSE7-N6U4DukIj3rOLvzek",
+    "cacheKeyJson": "{\"projectId\":\"p1\",\"path\":\"/\",\"n\":3}",
+    "cacheKeyData": "ISRqDtYoYTygwN-dk_gzCA7RxPrBPOO0pNf2ZHDg-I8"
+  },
+  "blindIndex": {
+    "kmsDataKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "derivedKey": "6sEdMQFkyJFrovpXsOT3CyVhnQTM7Hm4gFgYTghNXKQ=",
+    "value": "super-secret-value ✓",
+    "index": "df230a8a1b1c511d23fd19deeec1badf01b06a3ad4e5f45b4d39cf53ab233d2a",
+    "legacy": {
+      "secretName": "DATABASE_URL",
+      "salt": "AwMDAwMDAwMDAwMDAwMDAw==",
+      "rootEncryptionKey": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "encryptionKey": "0123456789abcdef0123456789abcdef",
+      "base64": {
+        "ciphertext": "Opv+0Pao/lmH+yi9dtvSRhF0wrrx0FgS",
+        "iv": "9h006edt6In/GJP3",
+        "tag": "8b5/B7PPhpYbpBB45yazLw==",
+        "index": "LtOspR9g+ShHrq9owmicfOVTJbX9OPOcvbNXoDGKZaM="
+      },
+      "utf8": {
+        "ciphertext": "Ur8jajvS4o6uF1ipe7jt+2JgfTVZYpbM",
+        "iv": "yTe4dQTgXeNAfZ088r3GyQ==",
+        "tag": "fk69OQ7aVyEFWxfFqFOywg==",
+        "index": "LtOspR9g+ShHrq9owmicfOVTJbX9OPOcvbNXoDGKZaM="
+      }
+    }
+  },
+  "cookieSigningKey": {
+    "rootKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "derived": "uFYvATtAEhzPYlypzAyQnrPGMoUA3GwqtIEVO6PlBqY="
+  },
+  "argon2": {
+    "password": "correct horse battery staple",
+    "salt": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "hash": "cUx3QqSI1nr13lFRd5A/Vqsy3nO3sMLHntr1oQuGA+U="
+  },
+  "hmac": {
+    "key": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=",
+    "data": "bWVzc2FnZSB0byBhdXRoZW50aWNhdGU=",
+    "macs": [
+      {
+        "algorithm": "HMAC_SHA_1",
+        "keyByteLength": 20,
+        "mac": "DWC9RTKCWyuFJRYvX60yFlEM1ME="
+      },
+      {
+        "algorithm": "HMAC_SHA_224",
+        "keyByteLength": 28,
+        "mac": "Ls4DJ1MiETotoSC4l5tm121EDWzzZGmBIOab3w=="
+      },
+      {
+        "algorithm": "HMAC_SHA_256",
+        "keyByteLength": 32,
+        "mac": "c4XA4XHq8Gag9EBNfJIu0PAdv37Tkb7L3B3Ihw6GwvM="
+      },
+      {
+        "algorithm": "HMAC_SHA_384",
+        "keyByteLength": 48,
+        "mac": "QPhR0lF2SJYqh1tEOMtD+5rlHB8YUguSLfMb/49jGeG9C9IEQmlbj8T+NMk2g2P1"
+      },
+      {
+        "algorithm": "HMAC_SHA_512",
+        "keyByteLength": 64,
+        "mac": "ahkAcUTnpWtYW9vYA578OU707AB7w5J3Cf0PLHCJX8hkDN1ocNIxx5BFfbTGADDxr4p4VaHWmiNn0bqetv426A=="
+      }
+    ]
+  },
+  "srp": {
+    "email": "user@example.com",
+    "password": "correct horse battery staple",
+    "salt": "4357855dc47e5710c4cfa14cb00118fe4ad81289d8df34882d1a0f9e1443bd0c",
+    "verifier": "c85fd0257d663634dead7d073c6fb4504fd4d224f4f6544641215699bfd7eda9383c2e7611842c5db64926d86a3c0d7230bd4c68fdb5fef38074be275c64b3ce45a28bca816267658c5b38fb119a5a206494daea3e518b4da82cd06ca2b03d70a5af6031e63aa0681c0b7929bb1417f4cd62b0140d875ae95cce732491fb377be1df4a016427a839edf8ed1e12db5bd641c5a1b49200bb74c6b6a752dcf665dabb82ddbd430063136c24d36050e8ffaec8f3aa2e383a3478df443d8af873e96f36fba54fe42e19fd6dab6e4a55dd577f0e6ed2d6493988c09091863ff523ad5de2833695d51f040c58565ac630bcb23ce9cda14b514c792bb70e516e545faa122b4873c804f39e1afb534245854593ba8fb757e6cc422d3cb841cc89682486c1243dae92a138afa9875197b989bab053b7e1054f9193fc3cb97e584d6b30a37f69f2c3104adf96c41329b15c41f3d096d9b3c4ab89912aec7b02676d8ddf37666d74d13df40f139d4a87c34873a969f0ad8eac7702753cad08409ed7dc450f04e0afd526c8408252ef391d4dbd5ce4e09c451973857515924914d2a29a2a86f6b3610355459fd1e217c7b36f815bbdc1de381a023c747b622da0bee13b9576f9a8e0e6d6ea9a3760563dead382935a98827b024cf625a62eea279a20d7e3816a564dd2c4560149c61a07fcff488306d882310ee874bce62b6e52bc9a8f8ef0c0",
+    "serverPrivateKey": "5d58b159731e8c148e564e5c12384747c3c421b7846d94764942247e98261173",
+    "serverPublicKey": "edd3fd241bdfc331add4ea173f77576b3fb9f41bd58e6ad3731b8a8be6afb68bdeacd522ef4b3282c110bbd7a05cd6cb8732b26830dcb8b274e9f91bda224577f9525ad37ce4db4ffa8414d87d6c9a9113a8ab5380eb7ccb2d58c4767311ea2a4fcd69655e75d5ae46f7eedb8decbae37cd971f9bb03e916fcb20b911b0ae8767f78919bb34c95b9a8c8b364b6e2d8ab3a4c867e7f7c68060df92787204e1754f1d486680b680e160f01be1e562e302833525dbe7c2a1437c160db91a6e670f460042c7906cd7ecc50f4ca60edf391ba82f18b2fc7cc69644db689722a2a94459715eaae8b015c590b589780a8ed56f68e21490a8f32e5ce2538df4f56f733018d9bed96f054890d9c661945fe196d582a3897f58db3d60a0bf6e6730b2ce98a15475a0f3a09496b61916f2283551ca7bec63f8ef5a0587702dffc8368753c667a9a3d4553846eb3dade29c829f01c511e9947dadafdda31ca616948a4b1966d1cf46113fc8c3d4371283339efbb2f8d0095f3a779d18f73461288409f9fb05d70269627810c306ea98c83bd1c2ff4b92bd46eb26006e72351e405d821b2a57245d690c591d3fc9bbdf2ed73e9d3cc49fa6efeb108a05ef2f91838ddf62848ac3ddf3e88d2e9d132a3b5ec358a0781871a926676e7685673c1eeeba16ed0c9656c56b2a134ad89e692a9e72d884ba7cb84ba4d2a229cf09aca730c996a39db77",
+    "clientPublicKey": "080c1ada2a5a0da185f980e966c351efe0cce2245267ec8d8ea8029495240aa50799401452a5270ff02d881fcd9527856365ed750da7bb3c71d74764172e512ea499fc667814c2ad339eef14e825796988e8f85886e030d848554dfa0a4533d650c389a3e6dbc276fb9c9b93980148a50093b31b49dca3c1eeb701a963ae777160bc5d586815d34571ed1ded2b1060a072e89386fba83b658b3ca9290bfb862e6ec2337c57f6454b2ad8459c57fcc3d977357f95409d5014dfe28fe9d6ac412aa87ae0b21d1dd8ddf9111c94af55bb9282e75194ba21e9625c52124c36f54f3bc2e48c12ac9b796a1630f8a8846af58326cc6e6a57da9109b553041fe24c63d7a8de4c6fa8a70e680e622694b7ab74730c41955b45c4fa6aa9df55b9cd83c5bc417e0326f7451968d07efd59f83e208c4dcc3f5b7b56f1b26030a75a8860484b106624afdb097fb65885064fe012367d663d0c5330098eed3e5a466c9853b85f6617e35ca0c8bbbeba8a323244d2bdcc85dced47b09bb10bc361909ce18afb353f26fbc63f1c716859bf607e2211eeb8b6f472b6058b43ad11bae024e47b52a9aa4aa4cdd452aa41f83eba5d195766705e4316ec5c5655f7a97ea48c1a658f11a22668e4f079785d8dbe4ed57fe4e4321f8b3f8c9425b77b3fc466ef9654e142c164a83134a9b1036ef2731d235e80aecba4f3361eb866792f74509a644a69fb",
+    "clientProof": "14d4b8a8aecae0d712a75fa3198c42411364d4f95da2f64022475e54c8ee7611",
+    "proofAccepted": true
+  },
+  "userKey": {
+    "email": "user@example.com",
+    "password": "correct horse battery staple",
+    "v2": {
+      "protectedKey": "dfJH6ZDAb2Jgdv4gf3Kp5KGEMjwo9jUxfuOl+lqHdQHJu0wxghZvp4Opsn0cv2if3DOAjdaOUJC+5unES+KD3A==",
+      "plainPrivateKey": "qgkJIvqmcRrHqm4eHn3K4NIJBHmx0cKCrO6Bji0/c7g=",
+      "protectedKeyIV": "fHPpYyxAi7wzhN79",
+      "protectedKeyTag": "bYn7n4r9Maw2a3EpsGmXFA==",
+      "publicKey": "mct5IJTvZSIeVrIx93Gu3SgZczqejl5K/ImFOEPMMm0=",
+      "encryptedPrivateKey": "MHYDGJe5Bm/JDLjEXfSlbCBfOjRt0B8E74Q4keOKVarQ7n9sTxN/So/3bDM=",
+      "encryptedPrivateKeyIV": "1KkVBTZ0smv15zGp",
+      "encryptedPrivateKeyTag": "TtWSRPz1rkDWLbFznS3+1g==",
+      "salt": "4357855dc47e5710c4cfa14cb00118fe4ad81289d8df34882d1a0f9e1443bd0c",
+      "verifier": "c85fd0257d663634dead7d073c6fb4504fd4d224f4f6544641215699bfd7eda9383c2e7611842c5db64926d86a3c0d7230bd4c68fdb5fef38074be275c64b3ce45a28bca816267658c5b38fb119a5a206494daea3e518b4da82cd06ca2b03d70a5af6031e63aa0681c0b7929bb1417f4cd62b0140d875ae95cce732491fb377be1df4a016427a839edf8ed1e12db5bd641c5a1b49200bb74c6b6a752dcf665dabb82ddbd430063136c24d36050e8ffaec8f3aa2e383a3478df443d8af873e96f36fba54fe42e19fd6dab6e4a55dd577f0e6ed2d6493988c09091863ff523ad5de2833695d51f040c58565ac630bcb23ce9cda14b514c792bb70e516e545faa122b4873c804f39e1afb534245854593ba8fb757e6cc422d3cb841cc89682486c1243dae92a138afa9875197b989bab053b7e1054f9193fc3cb97e584d6b30a37f69f2c3104adf96c41329b15c41f3d096d9b3c4ab89912aec7b02676d8ddf37666d74d13df40f139d4a87c34873a969f0ad8eac7702753cad08409ed7dc450f04e0afd526c8408252ef391d4dbd5ce4e09c451973857515924914d2a29a2a86f6b3610355459fd1e217c7b36f815bbdc1de381a023c747b622da0bee13b9576f9a8e0e6d6ea9a3760563dead382935a98827b024cf625a62eea279a20d7e3816a564dd2c4560149c61a07fcff488306d882310ee874bce62b6e52bc9a8f8ef0c0",
+      "iv": "1KkVBTZ0smv15zGp",
+      "tag": "TtWSRPz1rkDWLbFznS3+1g=="
+    },
+    "v1": {
+      "password": "hunter2-password",
+      "privateKey": "a4q16dxqxIuQbc9quZ6KJ3lilSdRpZ0y4IKUKdTdkQE=",
+      "ciphertext": "cZDus6/KKGG/BKYvCsPMD81y9YHe1bLboVVDJTVLHUXp8//kwl+03xlj/3o=",
+      "iv": "R11P27jnA1Lclswo3OOH+A==",
+      "tag": "hf/e9gIDy7xGDLkfi6YxXA=="
+    }
+  },
+  "rsa": {
+    "privateKeyDer": "MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCnd6seCgoxSoEmPrc14MpKZAJ1Om3N7PKMtzGKMpwxdxspksKgJ+h74JAgW3jf5NajlBpkfi9O1n/D25bdgrekcZITZ1oVn6mQ3teifF0d/stFqfWFUWPZ5ee66MOgXGROBep5BZq83xqGGo6Xl4GvF51Ljq3iDAgR2/2SXAQkxoH+xYUZKN2MsB1V1PGJM9kNG9j4tlLvnZ0q/VKGpOlB0iB4aKbqgIOkvYh/k7ranoJweyG52dGWhHi/2Ddne9KBsG2VcEoINw2jvxn0u7xHgBDhA9ql9iX4sK3lQkcWYC6b31mEfTdp9RYSD8yK+xeaicKhy2koN90NFXlcidavAgMBAAECggEATfhgelbwUey/XsAaawJjDOmtX0k58IOeljeA4DgaEsnCosOKzChojKyMThRonc2cxYJiG2HIwusJh3YIss92kyCxg0k+Xwz8VM/8E9HVRO7pU2EDR/QSClSJZLOUyWfa55zHg1tBpSg24DMjKp9GqO/Us2YVvUYex7nmQKuI3lmxGPysaygVgyEp9FnFafHmbuoOTxk2ccLh73FFOw/KN3CXsYo7uwRsNyLSfo/wIar5TL7BSyqYsWYNsVABJHgo6JBwT6aTSkOU6Y/jv0zhAHwxOwFmXqiRUja9i+LH9TanPTHtOJAP8JHuW5udWRz5V7vac5FsMch1dbY3LkJgmQKBgQDX6k52MPYqWsJyer2S2WOAFcWcGJLC6wGup9D+dYN5F43zznuvQWKt2ULvIIRmVBD3h054Rc/Wvwzh4tPph1TEmqUuyJeU52CO+4DK//hycEmeJ+6KcGrdxOjqA82BSc5mb1EmfDPI53l/23wtT++zFeoHzFRSi0zcyc4QufNt2wKBgQDGjs7a0vv3nvllTtLLBwppHkMBoACdPZtsJd4jN+RBxGgS1rHRDGAycH+2LcyiIHSqvGfaI+zRXt+SkrOwx544hn2MxlyyiYLLxGsQ1gAWVzLPL6B0w2iqZita2eCZvE4FhaM++9vsRLwDXoVif6ma3JcNmtAMTvh7Q+TlVGf0vQKBgFFKM9QnxuZXWVIEiA8brWxxxf5o+ghMtkttfy/uSlty1Mzv9n0bHu3ZGGwzT+W+zMyEsrRxhDiToWQCJEqN2wpSNtKQTxGOsznh0rGbAY0EXZMf8Z1JidKI6jAA0oRUp1LFokXdCRognAvZNL1SlSpVm9Dnyu9w5rVRfTWq7M11AoGAPpylygciAVGWH0Yd3nvX4pHyWz7TMsJMkmvWgpCLX9nJX7dn1x3p773d59rFXpKRd411yint8Y/TPGsaUrJ/yB9Q0+VxMbN/FTZY9LQmzuSsVv0Twf4ksScKoNl3o8Lnb4JWmfPdw8Fg8EcMFKVhHD5XO6kH1fnJDUW5lj9pkJkCgYAeG9xs8lX0Ili0l+KLqDn/9oiYZP4wEwCCz2FXwyIx8OnYGL8LIDzdBNjLVU89CcC//t2sPcO+uhmngpXMN1qUEdkpGgOHai92Irbl0aP6guVNzxVw4fMtwHbQBKPhoXGox3ALElSy+4pMwVm+leY7FYu0Bg6mBxyWt0rLJVtzPQ==",
+    "publicKeyDer": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp3erHgoKMUqBJj63NeDKSmQCdTptzezyjLcxijKcMXcbKZLCoCfoe+CQIFt43+TWo5QaZH4vTtZ/w9uW3YK3pHGSE2daFZ+pkN7XonxdHf7LRan1hVFj2eXnuujDoFxkTgXqeQWavN8ahhqOl5eBrxedS46t4gwIEdv9klwEJMaB/sWFGSjdjLAdVdTxiTPZDRvY+LZS752dKv1ShqTpQdIgeGim6oCDpL2If5O62p6CcHshudnRloR4v9g3Z3vSgbBtlXBKCDcNo78Z9Lu8R4AQ4QPapfYl+LCt5UJHFmAum99ZhH03afUWEg/MivsXmonCoctpKDfdDRV5XInWrwIDAQAB",
+    "message": "Y29udGVudC1lbmNyeXB0aW9uLWtleS0wMTIzNDU2Nzg5",
+    "pkcs1Ciphertext": "RbqnygjufFjWyQ1B4u9Xjtn0NF5Zj8EPuAGp95rtFdEf/PkgtmskNsgHIGypBginpg+GJRSFHvf3JGQjSD8Tv+cSeRpt7EjwedztEq7JcMf65jV348+PS0phc5scPEMyPFTedSiulWYw91LOOebCuqM8o143F07MXKAGPq/fq2OmXR8DBh2aAXrAFKjZQp2ikXFoj/fDBOaRBXLM6khyrWD5gDT1DxaEd6WmNq3+5JSn67cb7Jx0g+9Zf05WWhXOEyAysq4CWWIWRwao8iCehCxvjkNjAhhSGVMGUsGW1gCf6hgpRPKH/O+iX3z9jJLreQrWx6UdoBH0S9g8aONs1g==",
+    "oaepSha256Ciphertext": "XW68mznCxdCjlnAtVXN780bHhe8lILEAU2+pdkeIi0S8rGBelL7N6uqzQLcI8W+hyA5IcgghI56k9h/fXWFJS/R9Cn+mQK0I9nOPxS+jtOI4H4qJLXmRxIIsDfXnKCpasnsTeGmoBWBfDhT572hOINAps+UDlNIMkGyjb6ZOpk6oQQazACwHtPNgaKuiWS/OO7QD9F9mscnlb9xx5salGuRKN6cukxmwLvaZVQC2pVwSEng6OCbUtjE4fD59XhsrTPCUD5TT1PvzZ7OdZ/5Ih/CFlubHtl49iXQM1+6NvAQn77Oyv7rCQAX0yExTV1rvflms4XLdNTDhtT2H5IT3eA==",
+    "signature": "KnvLVUxqPfO5Q9n+orOdn15OlvwQu8Klg86Um5JnLYX/nJDhz9BhwLvRFrDZZ1X+mgniANShMEPR++BTcuWDlLeKLUIMRGWw63TQhEpLKUQIqarW0YymVsVhXeShUReDhyXuDtWEt9vMsjuRZckPE6gEeklAN+W5IkhXYuk6OoTtdjqHs7r5q5bh4AbmWnGMytwnIF1e8z/RTIy3fyNNP29Tx/LwaRHLb3C2Pp0WuNExBoSH9GOjsvB/QvaTrG/4DFlAssLFlbbkHflTVKo/3knn8n65jZRLLavuXYvCTOQPgAh4u+NT9TSP+1O6qBachDbNRP1rjKxewxYO185JLA=="
+  },
+  "base64": {
+    "isBase64": [
+      {
+        "input": "",
+        "options": {},
+        "valid": true
+      },
+      {
+        "input": "",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": true
+      },
+      {
+        "input": "",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": true
+      },
+      {
+        "input": "",
+        "options": {
+          "padding": false
+        },
+        "valid": true
+      },
+      {
+        "input": "",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8=",
+        "options": {},
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8=",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8=",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8=",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8=",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8",
+        "options": {
+          "padding": false
+        },
+        "valid": true
+      },
+      {
+        "input": "aGVsbG8",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8==",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8==",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8==",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8==",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVsbG8==",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "a-b_",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "a-b_",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": true
+      },
+      {
+        "input": "a-b_",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": true
+      },
+      {
+        "input": "a-b_",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "a-b_",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "a+b/",
+        "options": {},
+        "valid": true
+      },
+      {
+        "input": "a+b/",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "a+b/",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "a+b/",
+        "options": {
+          "padding": false
+        },
+        "valid": true
+      },
+      {
+        "input": "a+b/",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": true
+      },
+      {
+        "input": "YQ==",
+        "options": {},
+        "valid": true
+      },
+      {
+        "input": "YQ==",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "YQ==",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": true
+      },
+      {
+        "input": "YQ==",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "YQ==",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": true
+      },
+      {
+        "input": "YQ",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "YQ",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": true
+      },
+      {
+        "input": "YQ",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "YQ",
+        "options": {
+          "padding": false
+        },
+        "valid": true
+      },
+      {
+        "input": "YQ",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "a b=",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "a b=",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "a b=",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "a b=",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "a b=",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "####",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "####",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "####",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "####",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "####",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "options": {},
+        "valid": false
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": false
+      },
+      {
+        "input": "ab==",
+        "options": {},
+        "valid": true
+      },
+      {
+        "input": "ab==",
+        "options": {
+          "urlSafe": true
+        },
+        "valid": false
+      },
+      {
+        "input": "ab==",
+        "options": {
+          "urlSafe": true,
+          "padding": true
+        },
+        "valid": true
+      },
+      {
+        "input": "ab==",
+        "options": {
+          "padding": false
+        },
+        "valid": false
+      },
+      {
+        "input": "ab==",
+        "options": {
+          "urlSafe": false
+        },
+        "valid": true
+      }
+    ],
+    "sizes": [
+      {
+        "input": "",
+        "size": 0,
+        "decoded": ""
+      },
+      {
+        "input": "aGVsbG8=",
+        "size": 5,
+        "decoded": "68656c6c6f"
+      },
+      {
+        "input": "aGVsbG8",
+        "size": 5,
+        "decoded": "68656c6c6f"
+      },
+      {
+        "input": "aGVsbG8==",
+        "size": 5,
+        "decoded": "68656c6c6f"
+      },
+      {
+        "input": "a-b_",
+        "size": 3,
+        "decoded": "6be6ff"
+      },
+      {
+        "input": "a+b/",
+        "size": 3,
+        "decoded": "6be6ff"
+      },
+      {
+        "input": "YQ==",
+        "size": 1,
+        "decoded": "61"
+      },
+      {
+        "input": "YQ",
+        "size": 1,
+        "decoded": "61"
+      },
+      {
+        "input": "a b=",
+        "size": 1,
+        "decoded": "69"
+      },
+      {
+        "input": "####",
+        "size": 0,
+        "decoded": ""
+      },
+      {
+        "input": "aGVs\nbG8=",
+        "size": 5,
+        "decoded": "68656c6c6f"
+      },
+      {
+        "input": "ab==",
+        "size": 1,
+        "decoded": "69"
+      }
+    ]
+  }
+}
