@@ -65,7 +65,7 @@ func (s *Service) ListSecrets(ctx context.Context, opts *ListSecretsOpts) (*List
 
 	envID, ok := folderLookup.GetEnvIDBySlug(opts.Environment)
 	if !ok {
-		return nil, errutil.NotFound("Environment not found")
+		return nil, folderPathNotFound(opts.SecretPath, opts.Environment)
 	}
 
 	var directFolderIDs []uuid.UUID
@@ -74,7 +74,7 @@ func (s *Service) ListSecrets(ctx context.Context, opts *ListSecretsOpts) (*List
 	if opts.Recursive {
 		nodes, ok := folderLookup.GetSubTree(envID, opts.SecretPath)
 		if !ok || len(nodes) == 0 {
-			return nil, errutil.NotFound("Folder not found").WithErrf("ListSecrets: path=%s", opts.SecretPath)
+			return nil, folderPathNotFound(opts.SecretPath, opts.Environment)
 		}
 		for _, node := range nodes {
 			directFolderIDs = append(directFolderIDs, node.ID)
@@ -83,7 +83,7 @@ func (s *Service) ListSecrets(ctx context.Context, opts *ListSecretsOpts) (*List
 	} else {
 		node, ok := folderLookup.GetByPath(envID, opts.SecretPath)
 		if !ok {
-			return nil, errutil.NotFound("Folder not found").WithErrf("ListSecrets: path=%s", opts.SecretPath)
+			return nil, folderPathNotFound(opts.SecretPath, opts.Environment)
 		}
 		directFolderIDs = []uuid.UUID{node.ID}
 		directPaths[node.ID] = opts.SecretPath
@@ -304,4 +304,9 @@ func (s *Service) FetchAbsoluteSecrets(ctx context.Context, refs []AbsoluteSecre
 	}
 
 	return result
+}
+
+func folderPathNotFound(secretPath, environment string) error {
+	return errutil.NotFound("Folder with path '%s' in environment '%s' was not found. Please ensure the environment slug and secret path is correct.",
+		secretPath, environment).WithName("SecretPathNotFound")
 }

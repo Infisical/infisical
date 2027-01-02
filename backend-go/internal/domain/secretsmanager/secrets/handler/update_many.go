@@ -134,7 +134,7 @@ func (h *Handler) updateMany(ctx context.Context, actor *auth.Identity, projectI
 			updatedAudit = append(updatedAudit, entry)
 		}
 		out.Secrets = append(out.Secrets, ModifiedSecret{
-			WrittenSecret:     toWrittenSecret(in.ProjectID, in.Environment, u.Secret, u.Value, u.Comment),
+			WrittenSecret:     withRotation(toWrittenSecret(in.ProjectID, in.Environment, u.Secret, u.Value, u.Comment)),
 			SecretValueHidden: u.ValueHidden,
 		})
 	}

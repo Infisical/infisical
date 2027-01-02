@@ -138,7 +138,7 @@ func (h *Handler) update(ctx context.Context, actor *auth.Identity, projectID, e
 		"secretVersion": rec.Version, "secretTags": tagNames,
 	})
 	return &modifiedRes{Secret: ModifiedSecret{
-		WrittenSecret:     toWrittenSecret(in.ProjectID, in.Environment, rec, updated.Value, updated.Comment),
+		WrittenSecret:     withRotation(toWrittenSecret(in.ProjectID, in.Environment, rec, updated.Value, updated.Comment)),
 		SecretValueHidden: updated.ValueHidden,
 	}}, nil
 }

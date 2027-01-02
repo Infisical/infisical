@@ -17,17 +17,17 @@ type SecretRaw struct {
 	SecretKey                string             `json:"secretKey"`
 	SecretValue              string             `json:"secretValue"`
 	SecretComment            string             `json:"secretComment"`
-	SecretReminderNote       *string            `json:"secretReminderNote,omitempty"`
-	SecretReminderRepeatDays *int               `json:"secretReminderRepeatDays,omitempty"`
-	SkipMultilineEncoding    *bool              `json:"skipMultilineEncoding,omitempty"`
+	SecretReminderNote       *string            `json:"secretReminderNote"`
+	SecretReminderRepeatDays *int               `json:"secretReminderRepeatDays"`
+	SkipMultilineEncoding    *bool              `json:"skipMultilineEncoding"`
 	CreatedAt                string             `json:"createdAt"`
 	UpdatedAt                string             `json:"updatedAt"`
-	IsRotatedSecret          *bool              `json:"isRotatedSecret,omitempty"`
-	RotationID               *string            `json:"rotationId,omitempty"`
+	IsRotatedSecret          *bool              `json:"isRotatedSecret"`
+	RotationID               *string            `json:"rotationId"`
 	SecretPath               *string            `json:"secretPath,omitempty"`
 	SecretValueHidden        bool               `json:"secretValueHidden"`
-	SecretMetadata           []ResourceMetadata `json:"secretMetadata,omitempty"`
-	Tags                     []SecretTag        `json:"tags,omitempty"`
+	SecretMetadata           []ResourceMetadata `json:"secretMetadata"`
+	Tags                     []SecretTag        `json:"tags"`
 }
 
 // ImportSecretRaw is a secret inside an import of a list response.

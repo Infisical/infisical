@@ -34,6 +34,18 @@ type WrittenSecret struct {
 	SkipMultilineEncoding    *bool   `json:"skipMultilineEncoding"`
 	CreatedAt                string  `json:"createdAt"`
 	UpdatedAt                string  `json:"updatedAt"`
+	*RotationFields
+}
+
+// RotationFields are present on create and update responses only.
+type RotationFields struct {
+	IsRotatedSecret bool    `json:"isRotatedSecret"`
+	RotationID      *string `json:"rotationId"`
+}
+
+func withRotation(ws WrittenSecret) WrittenSecret {
+	ws.RotationFields = &RotationFields{}
+	return ws
 }
 
 type writtenRes struct {
@@ -42,7 +54,7 @@ type writtenRes struct {
 
 type createFields struct {
 	SecretPath               *string          `json:"secretPath"`
-	SecretValue              string           `json:"secretValue"`
+	SecretValue              *string          `json:"secretValue" validate:"required"`
 	SecretComment            string           `json:"secretComment"`
 	SecretMetadata           []map[string]any `json:"secretMetadata"`
 	TagIDs                   []uuid.UUID      `json:"tagIds"`
@@ -137,7 +149,7 @@ func (h *Handler) create(ctx context.Context, actor *auth.Identity, projectID, e
 	environment = strings.TrimSpace(environment)
 	created, err := h.secrets.Create(ctx, actor, &service.CreateInput{
 		ProjectID: strings.TrimSpace(projectID), Environment: environment, SecretPath: secretPath,
-		SecretName: secretName, Type: typ, SecretValue: trimSecretValue(f.SecretValue), SecretComment: f.SecretComment,
+		SecretName: secretName, Type: typ, SecretValue: trimSecretValue(*f.SecretValue), SecretComment: f.SecretComment,
 		SkipMultilineEncoding: f.SkipMultilineEncoding, TagIDs: f.TagIDs, ReminderNote: f.SecretReminderNote,
 		ReminderRepeatDays: f.SecretReminderRepeatDays, HasMetadata: len(f.SecretMetadata) > 0,
 	})
@@ -153,7 +165,7 @@ func (h *Handler) create(ctx context.Context, actor *auth.Identity, projectID, e
 		"environment": environment, "secretPath": secretPath, "secretId": rec.ID.String(), "secretKey": secretName,
 		"secretVersion": rec.Version, "secretTags": tagNames,
 	})
-	return &writtenRes{Secret: toWrittenSecret(projectID, environment, rec, created.Value, created.Comment)}, nil
+	return &writtenRes{Secret: withRotation(toWrittenSecret(projectID, environment, rec, created.Value, created.Comment))}, nil
 }
 
 func toWrittenSecret(projectID, environment string, rec models.Record, value, comment string) WrittenSecret {

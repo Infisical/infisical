@@ -202,7 +202,7 @@ func (s *Service) prepareUpdateBatch(ctx context.Context, actor *auth.Identity, 
 		existing[item.SecretName] = found
 	}
 	if len(missing) > 0 && in.Mode == UpdateModeFailOnNotFound {
-		return nil, errutil.NotFound("Secret does not exist: %s", strings.Join(missing, ", "))
+		return nil, errutil.NotFound("Secret does not exist: %s in path %s", strings.Join(missing, ", "), path)
 	}
 
 	toUpdate := make([]UpdateManyItem, 0, len(existing))

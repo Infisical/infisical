@@ -288,7 +288,7 @@ func (s *Service) encryptNew(ctx context.Context, actor *auth.Identity, in *Crea
 	}
 	return models.New(models.NewInput{
 		Key: name, Type: in.Type, UserID: userID, FolderID: folderID, EncryptedValue: value, EncryptedComment: comment,
-		ReminderNote: in.ReminderNote, ReminderRepeatDays: in.ReminderRepeatDays, SkipMultilineEncoding: in.SkipMultilineEncoding,
+		ReminderNote: in.ReminderNote, ReminderRepeatDays: in.ReminderRepeatDays, SkipMultilineEncoding: skipMultilineOrDefault(in.SkipMultilineEncoding),
 		ValueBlindIndex: blind, OrgValueBlindIndex: orgBlind, TagIDs: in.TagIDs,
 	})
 }
@@ -318,3 +318,12 @@ func slugList(tags []Tag) []string {
 }
 
 func joinSlugs(tags []Tag) string { return strings.Join(slugList(tags), ",") }
+
+// The column defaults to false, which is what TS stores when the field is omitted.
+func skipMultilineOrDefault(v *bool) *bool {
+	if v == nil {
+		f := false
+		return &f
+	}
+	return v
+}

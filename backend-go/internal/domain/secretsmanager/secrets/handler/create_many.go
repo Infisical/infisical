@@ -132,7 +132,7 @@ func (h *Handler) createMany(ctx context.Context, actor *auth.Identity, projectI
 		auditSecrets = append(auditSecrets, map[string]any{
 			"secretId": c.Secret.ID.String(), "secretKey": c.Secret.Key, "secretVersion": c.Secret.Version, "secretTags": tagNames,
 		})
-		out.Secrets = append(out.Secrets, toWrittenSecret(in.ProjectID, in.Environment, c.Secret, c.Value, c.Comment))
+		out.Secrets = append(out.Secrets, withRotation(toWrittenSecret(in.ProjectID, in.Environment, c.Secret, c.Value, c.Comment)))
 	}
 	h.recorder.Audit(ctx, actor, in.ProjectID, audit.EventTypeCreateSecrets, map[string]any{
 		"environment": in.Environment, "secretPath": in.SecretPath, "secrets": auditSecrets,

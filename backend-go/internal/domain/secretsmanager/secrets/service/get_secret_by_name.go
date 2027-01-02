@@ -104,7 +104,7 @@ func (s *Service) GetSecretByName(ctx context.Context, opts *GetSecretByNameOpts
 	}
 
 	if foundSecret == nil {
-		return nil, errutil.NotFound("Secret not found")
+		return nil, errutil.NotFound("Secret with name '%s' not found", opts.SecretName)
 	}
 
 	// Verify personal secret ownership (defense in depth)

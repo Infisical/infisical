@@ -41,10 +41,10 @@ type deleteManyV3Req struct {
 }
 
 func (h *Handler) registerDeleteManyV4(r *route.Router) {
-	route.Register(r, route.Route[deleteManyV4Req, writtenManyRes]{
+	route.Register(r, route.Route[deleteManyV4Req, modifiedManyRes]{
 		Method: http.MethodDelete, Path: "/batch", OperationID: "deleteManySecretsV4", Tags: []string{"Secrets"},
 		Summary: "Delete many secrets", RateLimit: route.SecretsLimit, Auth: allModes,
-		Handler: func(ctx context.Context, req *deleteManyV4Req) (*writtenManyRes, error) {
+		Handler: func(ctx context.Context, req *deleteManyV4Req) (*modifiedManyRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -55,10 +55,10 @@ func (h *Handler) registerDeleteManyV4(r *route.Router) {
 }
 
 func (h *Handler) registerDeleteManyV3(r *route.Router) {
-	route.Register(r, route.Route[deleteManyV3Req, writtenManyRes]{
+	route.Register(r, route.Route[deleteManyV3Req, modifiedManyRes]{
 		Method: http.MethodDelete, Path: "/batch/raw", Tags: []string{"Secrets"}, Deprecated: true,
 		Summary: "Delete many secrets", RateLimit: route.SecretsLimit, Auth: legacyModes,
-		Handler: func(ctx context.Context, req *deleteManyV3Req) (*writtenManyRes, error) {
+		Handler: func(ctx context.Context, req *deleteManyV3Req) (*modifiedManyRes, error) {
 			actor, err := auth.IdentityFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -72,7 +72,7 @@ func (h *Handler) registerDeleteManyV3(r *route.Router) {
 	})
 }
 
-func (h *Handler) deleteMany(ctx context.Context, actor *auth.Identity, projectID string, body *deleteManyBody) (*writtenManyRes, error) {
+func (h *Handler) deleteMany(ctx context.Context, actor *auth.Identity, projectID string, body *deleteManyBody) (*modifiedManyRes, error) {
 	if len(body.Secrets) == 0 {
 		return nil, errutil.Invalid("Array must contain at least 1 element(s)", "secrets")
 	}
@@ -94,11 +94,14 @@ func (h *Handler) deleteMany(ctx context.Context, actor *auth.Identity, projectI
 	if err != nil {
 		return nil, err
 	}
-	out := &writtenManyRes{Secrets: make([]WrittenSecret, 0, len(deleted))}
+	out := &modifiedManyRes{Secrets: make([]ModifiedSecret, 0, len(deleted))}
 	auditSecrets := make([]map[string]any, 0, len(deleted))
 	for _, d := range deleted {
 		auditSecrets = append(auditSecrets, map[string]any{"secretId": d.Secret.ID.String(), "secretKey": d.Secret.Key, "secretVersion": d.Secret.Version})
-		out.Secrets = append(out.Secrets, toWrittenSecret(in.ProjectID, in.Environment, d.Secret, d.Value, d.Comment))
+		out.Secrets = append(out.Secrets, ModifiedSecret{
+			WrittenSecret:     toWrittenSecret(in.ProjectID, in.Environment, d.Secret, d.Value, d.Comment),
+			SecretValueHidden: d.ValueHidden,
+		})
 	}
 	h.recorder.Audit(ctx, actor, in.ProjectID, audit.EventTypeDeleteSecrets, map[string]any{
 		"environment": in.Environment, "secretPath": in.SecretPath, "secrets": auditSecrets,
