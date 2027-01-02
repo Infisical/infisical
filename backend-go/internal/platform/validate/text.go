@@ -25,3 +25,14 @@ func TrimmedOrAbsent(value *string) *string {
 	}
 	return &trimmed
 }
+
+// IsAllowedUsernameTemplateExpression reports whether a dynamic secret username template may use the
+// expression, as in {{randomUsername}}. The template helpers (replace, truncate, ...) are allowed by
+// the template package itself.
+func IsAllowedUsernameTemplateExpression(expression string) bool {
+	switch expression {
+	case "randomUsername", "unixTimestamp", "identity.name", "dynamicSecret.name", "dynamicSecret.type":
+		return true
+	}
+	return false
+}

@@ -384,3 +384,12 @@ func TestTrimmedOrAbsent(t *testing.T) {
 	assert.Equal(t, "value", *TrimmedOrAbsent(&padded))
 	assert.Equal(t, "  value ", padded, "the caller's string is left alone")
 }
+
+func TestIsAllowedUsernameTemplateExpression(t *testing.T) {
+	for _, allowed := range []string{"randomUsername", "unixTimestamp", "identity.name", "dynamicSecret.name", "dynamicSecret.type"} {
+		assert.True(t, IsAllowedUsernameTemplateExpression(allowed), allowed)
+	}
+	for _, refused := range []string{"", "identity.id", "RandomUsername", "replace", "dynamicSecret"} {
+		assert.False(t, IsAllowedUsernameTemplateExpression(refused), refused)
+	}
+}
