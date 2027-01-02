@@ -246,12 +246,15 @@ export const projectQueueFactory = ({
         }[] = [];
 
         for (const key of existingProjectKeys) {
-          const user = await userDAL.findUserEncKeyByUserId(key.receiverId);
-          const [orgMembership] = await orgDAL.findMembership({
-            [`${TableName.Membership}.actorUserId` as "actorUserId"]: key.receiverId,
-            [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: project.orgId,
-            [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
-          });
+          const user = await userDAL.findUserEncKeyByUserId(key.receiverId, tx);
+          const [orgMembership] = await orgDAL.findMembership(
+            {
+              [`${TableName.Membership}.actorUserId` as "actorUserId"]: key.receiverId,
+              [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: project.orgId,
+              [`${TableName.Membership}.scope` as "scope"]: AccessScope.Organization
+            },
+            { tx }
+          );
 
           if (!user) {
             throw new Error(`User with ID ${key.receiverId} was not found during upgrade.`);
