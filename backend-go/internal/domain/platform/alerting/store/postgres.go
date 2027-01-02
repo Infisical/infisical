@@ -81,6 +81,9 @@ func LockAlertsPerResource(ctx context.Context, conn pgtx.Conn, resourceType, id
 	if key < 0 {
 		key = -key
 	}
-	_, err := exec(ctx, conn.Writer(), `SELECT pg_advisory_xact_lock(@key::bigint)`, pgx.NamedArgs{"key": key % (1 << 31)})
-	return err
+	return conn.LockID(ctx, key%(1<<31))
+}
+
+func (p postgres) LockAlertsPerResource(ctx context.Context, resourceType, id string) error {
+	return LockAlertsPerResource(ctx, p.conn, resourceType, id)
 }
