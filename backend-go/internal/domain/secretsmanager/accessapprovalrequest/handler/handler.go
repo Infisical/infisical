@@ -242,9 +242,9 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPost, Path: "/{requestId}/review", OperationID: "reviewAccessApprovalRequest",
 		Auth: route.Auth(auth.AuthModeJWT), Handler: h.review,
 	})
-	route.Register(r, route.Route[requestIDReq, route.Empty]{
+	route.Register(r, route.Route[requestIDReq, requestRes]{
 		Method: http.MethodPost, Path: "/{requestId}/revoke", OperationID: "revokeAccessApprovalRequest",
-		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Handler: notPorted[requestIDReq, route.Empty]("Revoke access approval request"),
+		RateLimit: route.WriteLimit, Auth: route.Auth(auth.AuthModeJWT, auth.AuthModeOAuth), Handler: h.revoke,
 	})
 	route.Register(r, route.Route[delegatedReq, requestRes]{
 		Method: http.MethodPost, Path: "/{requestId}/retry-delegated-dispatch",
@@ -260,12 +260,6 @@ func (h *Handler) Register(r *route.Router) {
 		Method: http.MethodPatch, Path: "/{requestId}", OperationID: "updateAccessApprovalRequest",
 		Auth: route.Auth(auth.AuthModeJWT), Validate: validateUpdate, Handler: h.update,
 	})
-}
-
-func notPorted[Req, Res any](description string) func(context.Context, *Req) (*Res, error) {
-	return func(context.Context, *Req) (*Res, error) {
-		return nil, errutil.NotImplemented("%s is not available yet", description)
-	}
 }
 
 func (h *Handler) list(ctx context.Context, req *listReq) (*listRes, error) {
