@@ -85,7 +85,7 @@ INVALID[oci]='{"tenancyOcid":"not-an-ocid"}'
 LOGIN[oci]='"userOcid":"ocid1.user.oc1..aaaaaaaaparity","headers":{"authorization":"Signature parity","host":"identity.us-ashburn-1.oraclecloud.com","x-date":"Fri, 01 Jan 2027 00:00:00 GMT"}'
 
 ATTACH[jwt]="{\"configurationType\":\"static\",\"publicKeys\":[$PUBLIC_KEY],\"boundIssuer\":\"https://issuer.example.org\",\"boundAudiences\":\"infisical\",\"boundClaims\":{\"team\":\"parity\"},\"boundSubject\":\"parity\"}"
-UPDATE[jwt]='{"boundAudiences":"infisical, vault","boundClaims":{},"boundSubject":""}'
+UPDATE[jwt]='{"configurationType":"jwks","jwksUrl":"https://issuer.example.org/jwks.json","boundAudiences":"infisical, vault","boundClaims":{},"boundSubject":""}'
 INVALID[jwt]='{"configurationType":"static","publicKeys":[],"boundIssuer":"","boundAudiences":"","boundClaims":{},"boundSubject":""}'
 LOGIN[jwt]="\"jwt\":\"$BOGUS_JWT\""
 

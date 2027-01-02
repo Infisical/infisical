@@ -23,11 +23,11 @@ import (
 // spiffeTrustBundleRes is either profile's trust bundle: the static profile answers its bundle,
 // the remote one its endpoint.
 type spiffeTrustBundleRes struct {
-	Profile                     string     `json:"profile" enum:"static,https_web_bundle"`
-	Bundle                      *string    `json:"bundle,omitempty"`
-	EndpointURL                 *string    `json:"endpointUrl,omitempty"`
-	CACert                      *string    `json:"caCert,omitempty"`
-	RefreshHintSeconds          *int       `json:"refreshHintSeconds,omitempty"`
+	Profile                     string           `json:"profile" enum:"static,https_web_bundle"`
+	Bundle                      *string          `json:"bundle,omitempty"`
+	EndpointURL                 *string          `json:"endpointUrl,omitempty"`
+	CACert                      *string          `json:"caCert,omitempty"`
+	RefreshHintSeconds          *int             `json:"refreshHintSeconds,omitempty"`
 	CachedBundleLastRefreshedAt *lastRefreshedAt `json:"cachedBundleLastRefreshedAt,omitempty"`
 }
 
@@ -125,7 +125,7 @@ type (
 			AllowedSPIFFEIDs        *string                 `json:"allowedSpiffeIds" validate:"required" doc:"The comma-separated list of allowed SPIFFE ID patterns. Supports glob matching."`
 			AllowedAudiences        *string                 `json:"allowedAudiences" validate:"required" doc:"The comma-separated list of allowed audiences for JWT-SVID validation."`
 			TrustBundleDistribution *spiffeTrustBundleInput `json:"trustBundleDistribution" validate:"required" doc:"Where the trust bundle comes from."`
-			AccessTokenTrustedIPs   *[]trustedIPInput       `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput       `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64                  `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The lifetime for an access token in seconds."`
 			AccessTokenMaxTTL       *int64                  `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The maximum lifetime for an access token in seconds."`
 			AccessTokenNumUsesLimit *int64                  `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The maximum number of times that an access token can be used."`
@@ -139,7 +139,7 @@ type (
 			AllowedSPIFFEIDs        *string                 `json:"allowedSpiffeIds" doc:"The new comma-separated list of allowed SPIFFE ID patterns."`
 			AllowedAudiences        *string                 `json:"allowedAudiences" doc:"The new comma-separated list of allowed audiences."`
 			TrustBundleDistribution *spiffeTrustBundleInput `json:"trustBundleDistribution" doc:"The new trust bundle, replacing the stored one as a whole."`
-			AccessTokenTrustedIPs   *[]trustedIPInput       `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput       `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64                  `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The new lifetime for an access token in seconds."`
 			AccessTokenMaxTTL       *int64                  `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The new maximum lifetime for an access token in seconds."`
 			AccessTokenNumUsesLimit *int64                  `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The new maximum number of times that an access token can be used."`
@@ -198,19 +198,19 @@ func (in *spiffeTrustBundleInput) trustBundle() (*service.SPIFFETrustBundle, err
 	switch in.Profile {
 	case models.SPIFFEProfileStatic:
 		if in.Bundle == nil {
-			return nil, errutil.Invalid("Required", field, "bundle")
+			return nil, issue("invalid_type", "Required", field, "bundle")
 		}
 		if *in.Bundle == "" {
-			return nil, errutil.Invalid("String must contain at least 1 character(s)", field, "bundle")
+			return nil, issue("too_small", "String must contain at least 1 character(s)", field, "bundle")
 		}
 		return &service.SPIFFETrustBundle{Profile: in.Profile, Bundle: *in.Bundle}, nil
 	case models.SPIFFEProfileHTTPSWebBundle:
 		if in.EndpointURL == nil {
-			return nil, errutil.Invalid("Required", field, "endpointUrl")
+			return nil, issue("invalid_type", "Required", field, "endpointUrl")
 		}
 		endpoint := strings.TrimSpace(*in.EndpointURL)
 		if parsed, err := url.Parse(endpoint); err != nil || parsed.Scheme == "" {
-			return nil, errutil.Invalid("Invalid url", field, "endpointUrl")
+			return nil, issue("invalid_string", "Invalid url", field, "endpointUrl")
 		}
 		if !strings.HasPrefix(endpoint, "https://") {
 			return nil, errutil.Invalid("Bundle endpoint URL must use HTTPS", field, "endpointUrl")
@@ -221,13 +221,13 @@ func (in *spiffeTrustBundleInput) trustBundle() (*service.SPIFFETrustBundle, err
 		}
 		if in.RefreshHintSeconds != nil {
 			if *in.RefreshHintSeconds < 0 {
-				return nil, errutil.Invalid("Number must be greater than or equal to 0", field, "refreshHintSeconds")
+				return nil, issue("too_small", "Number must be greater than or equal to 0", field, "refreshHintSeconds")
 			}
 			bundle.RefreshHintSeconds = *in.RefreshHintSeconds
 		}
 		return bundle, nil
 	}
-	return nil, errutil.Invalid("Invalid discriminator value. Expected 'static' | 'https_web_bundle'", field, "profile")
+	return nil, issue("invalid_union_discriminator", "Invalid discriminator value. Expected 'static' | 'https_web_bundle'", field, "profile")
 }
 
 func (h *Handler) registerSPIFFE(r *route.Router) {
@@ -242,6 +242,9 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 		Tags:        tags,
 		RateLimit:   IdentityLoginLimit,
 		Handler: func(ctx context.Context, req *spiffeLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
@@ -276,13 +279,12 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *spiffeAttachReq) error {
 			b := &req.Body
-			if err := normalizeSPIFFEFields(b.TrustDomain, b.AllowedSPIFFEIDs, b.AllowedAudiences); err != nil {
-				return err
-			}
-			if _, err := b.TrustBundleDistribution.trustBundle(); err != nil {
-				return err
-			}
-			return validateTrustedIPs(b.AccessTokenTrustedIPs)
+			_, bundleErr := b.TrustBundleDistribution.trustBundle()
+			return allIssues(
+				normalizeSPIFFEFields(b.TrustDomain, b.AllowedSPIFFEIDs, b.AllowedAudiences),
+				bundleErr,
+				validateTrustedIPs(b.AccessTokenTrustedIPs),
+			)
 		},
 		Handler: func(ctx context.Context, req *spiffeAttachReq) (*spiffeAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)
@@ -327,15 +329,15 @@ func (h *Handler) registerSPIFFE(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *spiffeUpdateReq) error {
 			b := &req.Body
-			if err := normalizeSPIFFEFields(b.TrustDomain, b.AllowedSPIFFEIDs, b.AllowedAudiences); err != nil {
-				return err
-			}
+			var bundleErr error
 			if b.TrustBundleDistribution != nil {
-				if _, err := b.TrustBundleDistribution.trustBundle(); err != nil {
-					return err
-				}
+				_, bundleErr = b.TrustBundleDistribution.trustBundle()
 			}
-			return validateTrustedIPs(b.AccessTokenTrustedIPs)
+			return allIssues(
+				normalizeSPIFFEFields(b.TrustDomain, b.AllowedSPIFFEIDs, b.AllowedAudiences),
+				bundleErr,
+				validateTrustedIPs(b.AccessTokenTrustedIPs),
+			)
 		},
 		Handler: func(ctx context.Context, req *spiffeUpdateReq) (*spiffeAuthEnvelope, error) {
 			actor, err := auth.IdentityFromContext(ctx)

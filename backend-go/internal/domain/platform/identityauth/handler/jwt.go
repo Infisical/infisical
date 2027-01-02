@@ -136,6 +136,16 @@ type jwtKeySource struct {
 	PublicKeys        []string
 }
 
+// validateJWTConfigurationType refuses a body that names neither member of the key source union,
+// which the TS schema reports alone, before any other field.
+func validateJWTConfigurationType(configurationType string) error {
+	switch models.JWTConfigurationType(configurationType) {
+	case models.JWTConfigurationJWKS, models.JWTConfigurationStatic:
+		return nil
+	}
+	return issue("invalid_union_discriminator", "Invalid discriminator value. Expected 'jwks' | 'static'", "configurationType")
+}
+
 // jwtKeySourceOf checks the key source against its configuration type: a JWKS config needs a URL,
 // a static one at least one public key.
 func jwtKeySourceOf(configurationType string, jwksURL, jwksCACert *string, publicKeys *[]string) (jwtKeySource, error) {
@@ -152,22 +162,22 @@ func jwtKeySourceOf(configurationType string, jwksURL, jwksCACert *string, publi
 	switch models.JWTConfigurationType(configurationType) {
 	case models.JWTConfigurationJWKS:
 		if jwksURL == nil {
-			return source, errutil.Invalid("Required", "jwksUrl")
+			return source, issue("invalid_type", "Required", "jwksUrl")
 		}
 		if parsed, err := url.Parse(source.JWKSURL); err != nil || parsed.Scheme == "" || parsed.Host == "" {
-			return source, errutil.Invalid("Invalid url", "jwksUrl")
+			return source, issue("invalid_string", "Invalid url", "jwksUrl")
 		}
 	case models.JWTConfigurationStatic:
 		if len(source.PublicKeys) == 0 {
-			return source, errutil.Invalid("Array must contain at least 1 element(s)", "publicKeys")
+			return source, issue("too_small", "Array must contain at least 1 element(s)", "publicKeys")
 		}
 		for _, key := range source.PublicKeys {
 			if key == "" {
-				return source, errutil.Invalid("String must contain at least 1 character(s)", "publicKeys")
+				return source, issue("too_small", "String must contain at least 1 character(s)", "publicKeys")
 			}
 		}
 	default:
-		return source, errutil.Invalid("Invalid input", "configurationType")
+		return source, issue("invalid_union_discriminator", "Invalid discriminator value. Expected 'jwks' | 'static'", "configurationType")
 	}
 	return source, nil
 }
@@ -192,13 +202,13 @@ type (
 	jwtAttachReq struct {
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to attach the configuration onto."`
 		Body       struct {
-			ConfigurationType       string             `json:"configurationType" validate:"required" enum:"jwks,static" doc:"The configuration for validating JWTs. Must be one of: 'jwks', 'static'"`
+			ConfigurationType       string             `json:"configurationType" enum:"jwks,static" doc:"The configuration for validating JWTs. Must be one of: 'jwks', 'static'"`
 			JWKSURL                 *string            `json:"jwksUrl" doc:"The URL of the JWKS endpoint. Required if configurationType is 'jwks'. This endpoint must serve JSON Web Key Sets (JWKS) containing the public keys used to verify JWT signatures."`
 			JWKSCACert              *string            `json:"jwksCaCert" doc:"The PEM-encoded CA certificate for validating the TLS connection to the JWKS endpoint."`
 			PublicKeys              *[]string          `json:"publicKeys" doc:"A list of PEM-encoded public keys used to verify JWT signatures. Required if configurationType is 'static'. Each key must be in RSA or ECDSA format and properly PEM-encoded with BEGIN/END markers."`
 			BoundIssuer             *string            `json:"boundIssuer" doc:"The unique identifier of the JWT provider."`
 			BoundAudiences          *string            `json:"boundAudiences" doc:"The list of intended recipients."`
-			BoundClaims             *map[string]string `json:"boundClaims" validate:"required" doc:"The attributes that should be present in the JWT for it to be valid."`
+			BoundClaims             *map[string]string `json:"boundClaims" doc:"The attributes that should be present in the JWT for it to be valid."`
 			BoundSubject            *string            `json:"boundSubject" doc:"The expected principal that is the subject of the JWT."`
 			AccessTokenTrustedIPs   *[]trustedIPInput  `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64             `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0."`
@@ -210,7 +220,7 @@ type (
 	jwtUpdateReq struct {
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to update the auth method for."`
 		Body       struct {
-			ConfigurationType       string             `json:"configurationType" validate:"required" enum:"jwks,static" doc:"The new configuration for validating JWTs. Must be one of: 'jwks', 'static'"`
+			ConfigurationType       string             `json:"configurationType" enum:"jwks,static" doc:"The new configuration for validating JWTs. Must be one of: 'jwks', 'static'"`
 			JWKSURL                 *string            `json:"jwksUrl" doc:"The new URL of the JWKS endpoint. This endpoint must serve JSON Web Key Sets (JWKS) containing the public keys used to verify JWT signatures."`
 			JWKSCACert              *string            `json:"jwksCaCert" doc:"The new PEM-encoded CA certificate for validating the TLS connection to the JWKS endpoint."`
 			PublicKeys              *[]string          `json:"publicKeys" doc:"A new list of PEM-encoded public keys used to verify JWT signatures. Each key must be in RSA or ECDSA format and properly PEM-encoded with BEGIN/END markers."`
@@ -253,6 +263,9 @@ func (h *Handler) registerJWT(r *route.Router) {
 		Tags:        tags,
 		RateLimit:   IdentityLoginLimit,
 		Handler: func(ctx context.Context, req *jwtLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
@@ -287,7 +300,14 @@ func (h *Handler) registerJWT(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *jwtAttachReq) error {
 			b := &req.Body
-			if err := validateTrustedIPs(b.AccessTokenTrustedIPs); err != nil {
+			if err := validateJWTConfigurationType(b.ConfigurationType); err != nil {
+				return err
+			}
+			var claimsErr error
+			if b.BoundClaims == nil {
+				claimsErr = issue("invalid_type", "Required", "boundClaims")
+			}
+			if err := allIssues(claimsErr, validateTrustedIPs(b.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
@@ -355,6 +375,9 @@ func (h *Handler) registerJWT(r *route.Router) {
 		RateLimit:   route.WriteLimit,
 		Auth:        manage,
 		Validate: func(_ context.Context, req *jwtUpdateReq) error {
+			if err := validateJWTConfigurationType(req.Body.ConfigurationType); err != nil {
+				return err
+			}
 			return validateTrustedIPs(req.Body.AccessTokenTrustedIPs)
 		},
 		Handler: func(ctx context.Context, req *jwtUpdateReq) (*jwtAuthEnvelope, error) {

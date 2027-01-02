@@ -261,7 +261,7 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 		}
 		subject := project.IdentitySubject{IdentityID: check.Identity.ID().String()}
 		if !gocasl.Can(result.Permission.Ability, gocasl.DefineAction[project.IdentitySubject](action), subject) {
-			return errutil.Forbidden("You are not allowed to %s on %s", action, project.SubIdentity).WithName("PermissionDenied")
+			return errutil.PermissionDenied(string(action), string(project.SubIdentity), []any{})
 		}
 		return nil
 	}
@@ -273,7 +273,7 @@ func (p identityAuthPermissions) AssertAccess(ctx context.Context, actor *auth.I
 		return errutil.Forbidden("You are not a member of this organization with ID %s. Please assign this %s to the organization with the appropriate permissions, then try again.", check.OrgID, actor.Actor)
 	}
 	if !canOnOrgIdentity(grants, action) {
-		return errutil.Forbidden("You are not allowed to %s on %s", action, orgIdentitySubject).WithName("PermissionDenied")
+		return errutil.PermissionDenied(string(action), string(orgIdentitySubject), []any{})
 	}
 	return nil
 }

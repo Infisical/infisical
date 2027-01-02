@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -107,7 +108,7 @@ type (
 	gcpAttachReq struct {
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to attach the configuration onto."`
 		Body       struct {
-			Type                    string            `json:"type" validate:"required,oneof=iam gce" enum:"iam,gce"`
+			Type                    string            `json:"type" validate:"required" enum:"iam,gce"`
 			AllowedServiceAccounts  *string           `json:"allowedServiceAccounts" doc:"The comma-separated list of trusted service account emails corresponding to the GCE resource(s) allowed to authenticate with Infisical."`
 			AllowedProjects         *string           `json:"allowedProjects" doc:"The comma-separated list of trusted GCP projects that the GCE instance must belong to authenticate with Infisical."`
 			AllowedZones            *string           `json:"allowedZones" doc:"The comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical."`
@@ -121,7 +122,7 @@ type (
 	gcpUpdateReq struct {
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to update the auth method for."`
 		Body       struct {
-			Type                    *string           `json:"type" validate:"omitempty,oneof=iam gce" enum:"iam,gce"`
+			Type                    *string           `json:"type" enum:"iam,gce"`
 			AllowedServiceAccounts  *string           `json:"allowedServiceAccounts" doc:"The new comma-separated list of trusted service account emails corresponding to the GCE resource(s) allowed to authenticate with Infisical."`
 			AllowedProjects         *string           `json:"allowedProjects" doc:"The new comma-separated list of trusted GCP projects that the GCE instance must belong to authenticate with Infisical."`
 			AllowedZones            *string           `json:"allowedZones" doc:"The new comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical."`
@@ -137,6 +138,14 @@ type (
 	}
 )
 
+// validateGCPType words an unknown type as the TS enum does; an update may leave the type out.
+func validateGCPType(authType *string) error {
+	if authType == nil || *authType == "iam" || *authType == "gce" {
+		return nil
+	}
+	return issue("invalid_enum_value", fmt.Sprintf("Invalid enum value. Expected 'iam' | 'gce', received '%s'", *authType), "type")
+}
+
 func (h *Handler) registerGCP(r *route.Router) {
 	tags := []string{"GCP Auth"}
 	manage := route.Auth(auth.AuthModeJWT, auth.AuthModeIdentityAccessToken)
@@ -149,6 +158,9 @@ func (h *Handler) registerGCP(r *route.Router) {
 		Tags:        tags,
 		RateLimit:   IdentityLoginLimit,
 		Handler: func(ctx context.Context, req *gcpLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
@@ -183,7 +195,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *gcpAttachReq) error {
 			b := &req.Body
-			if err := validateTrustedIPs(b.AccessTokenTrustedIPs); err != nil {
+			if err := allIssues(validateGCPType(&b.Type), validateTrustedIPs(b.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
@@ -236,7 +248,7 @@ func (h *Handler) registerGCP(r *route.Router) {
 		RateLimit:   route.WriteLimit,
 		Auth:        manage,
 		Validate: func(_ context.Context, req *gcpUpdateReq) error {
-			if err := validateTrustedIPs(req.Body.AccessTokenTrustedIPs); err != nil {
+			if err := allIssues(validateGCPType(req.Body.Type), validateTrustedIPs(req.Body.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			return validateOptionalTTLWithinMax(req.Body.AccessTokenTTL, req.Body.AccessTokenMaxTTL)

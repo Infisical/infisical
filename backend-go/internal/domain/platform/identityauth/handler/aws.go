@@ -132,8 +132,8 @@ type (
 		Body struct {
 			IdentityID           string  `json:"identityId" validate:"required" doc:"The ID of the machine identity to login."`
 			IAMHTTPRequestMethod *string `json:"iamHttpRequestMethod" validate:"omitempty,max=8" doc:"The HTTP request method used in the signed request."`
-			IAMRequestBody       string  `json:"iamRequestBody" validate:"max=1024" doc:"The base64-encoded body of the signed request i.e. the encoding of Action=GetCallerIdentity&Version=2011-06-15."`
-			IAMRequestHeaders    string  `json:"iamRequestHeaders" validate:"max=16384" doc:"The base64-encoded headers of the sigv4 signed request."`
+			IAMRequestBody       string  `json:"iamRequestBody" validate:"required,max=1024" doc:"The base64-encoded body of the signed request i.e. the encoding of Action=GetCallerIdentity&Version=2011-06-15."`
+			IAMRequestHeaders    string  `json:"iamRequestHeaders" validate:"required,max=16384" doc:"The base64-encoded headers of the sigv4 signed request."`
 			OrganizationSlug     *string `json:"organizationSlug" doc:"When set, this will scope the login session to the specified sub-organization the machine identity has access to. If left empty, the session defaults to the organization where the machine identity was created in."`
 		}
 	}
@@ -181,6 +181,9 @@ func (h *Handler) registerAWS(r *route.Router) {
 			return nil
 		},
 		Handler: func(ctx context.Context, req *awsLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			if err := h.checkLoginLimit(ctx, req.Body.IdentityID); err != nil {
 				return nil, err
 			}

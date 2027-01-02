@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/infisical/api/internal/domain/platform/identityauth/service"
@@ -130,17 +131,63 @@ func validateTrustedIPs(in *[]trustedIPInput) error {
 		return nil
 	}
 	if len(*in) < 1 {
-		return errutil.Invalid("Array must contain at least 1 element(s)", "accessTokenTrustedIps")
+		return issue("too_small", "Array must contain at least 1 element(s)", "accessTokenTrustedIps")
 	}
 	if len(*in) > 1000 {
-		return errutil.Invalid("Array must contain at most 1000 element(s)", "accessTokenTrustedIps")
+		return issue("too_big", "Array must contain at most 1000 element(s)", "accessTokenTrustedIps")
+	}
+	return nil
+}
+
+// issue is a validation failure under the Zod issue code the TS schema answers with.
+func issue(code, message string, path ...any) *errutil.ValidationError {
+	return &errutil.ValidationError{Issues: []errutil.Issue{{Code: code, Message: message, Path: path}}}
+}
+
+// refinementIssue is a failed rule about the body as a whole, whose path is empty rather than null.
+func refinementIssue(message string) *errutil.ValidationError {
+	return &errutil.ValidationError{Issues: []errutil.Issue{{Code: "custom", Message: message, Path: []any{}}}}
+}
+
+// allIssues reports every failed check at once, as a Zod schema does; nil when none failed.
+func allIssues(errs ...error) error {
+	var issues []errutil.Issue
+	for _, err := range errs {
+		var invalid *errutil.ValidationError
+		if errors.As(err, &invalid) {
+			issues = append(issues, invalid.Issues...)
+		} else if err != nil {
+			return err
+		}
+	}
+	if len(issues) == 0 {
+		return nil
+	}
+	return &errutil.ValidationError{Issues: issues}
+}
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// validateOrganizationSlug trims the slug a login names, as the TS slug schema does.
+func validateOrganizationSlug(slug *string) error {
+	if slug == nil {
+		return nil
+	}
+	*slug = strings.TrimSpace(*slug)
+	switch {
+	case *slug == "":
+		return errutil.Invalid("Slug field must be at least 1 lowercase character", "organizationSlug")
+	case len(*slug) > 64:
+		return errutil.Invalid("Slug field must be at most 64 lowercase characters", "organizationSlug")
+	case !slugPattern.MatchString(*slug):
+		return errutil.Invalid("Slug field can only contain lowercase letters, numbers, and hyphens", "organizationSlug")
 	}
 	return nil
 }
 
 func validateTTLWithinMax(ttl, maxTTL int64) error {
 	if maxTTL != 0 && ttl > maxTTL {
-		return errutil.Invalid(ttlExceedsMaxTTLMessage)
+		return refinementIssue(ttlExceedsMaxTTLMessage)
 	}
 	return nil
 }
@@ -148,7 +195,7 @@ func validateTTLWithinMax(ttl, maxTTL int64) error {
 // An update may send either TTL alone; the service checks the pair against the stored config.
 func validateOptionalTTLWithinMax(ttl, maxTTL *int64) error {
 	if ttl != nil && maxTTL != nil && *ttl != 0 && *maxTTL != 0 && *ttl > *maxTTL {
-		return errutil.Invalid(ttlExceedsMaxTTLMessage)
+		return refinementIssue(ttlExceedsMaxTTLMessage)
 	}
 	return nil
 }

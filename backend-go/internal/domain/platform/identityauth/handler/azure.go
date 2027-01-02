@@ -122,6 +122,9 @@ func (h *Handler) registerAzure(r *route.Router) {
 		Tags:        tags,
 		RateLimit:   IdentityLoginLimit,
 		Handler: func(ctx context.Context, req *azureLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err

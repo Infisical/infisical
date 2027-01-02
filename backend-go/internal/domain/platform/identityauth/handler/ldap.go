@@ -132,7 +132,7 @@ type (
 			SearchFilter               *string             `json:"searchFilter" doc:"The filter to use to search for the LDAP user."`
 			AllowedFields              *[]ldapAllowedField `json:"allowedFields" doc:"The comma-separated array of key/value pairs of required fields that the LDAP entry must have in order to authenticate."`
 			CACertificate              *string             `json:"ldapCaCertificate" doc:"The PEM-encoded CA certificate for the LDAP server."`
-			AccessTokenTrustedIPs      *[]trustedIPInput   `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs      *[]trustedIPInput   `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL             *int64              `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The lifetime for an access token in seconds."`
 			AccessTokenMaxTTL          *int64              `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The maximum lifetime for an access token in seconds."`
 			AccessTokenNumUsesLimit    *int64              `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The maximum number of times that an access token can be used."`
@@ -152,7 +152,7 @@ type (
 			TemplateID                 *string             `json:"templateId" doc:"The ID of the identity auth template to update the configuration to."`
 			SearchFilter               *string             `json:"searchFilter" doc:"The new filter to use to search for the LDAP user."`
 			AllowedFields              *[]ldapAllowedField `json:"allowedFields" doc:"The comma-separated list of allowed fields to return from the LDAP user."`
-			AccessTokenTrustedIPs      *[]trustedIPInput   `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs      *[]trustedIPInput   `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL             *int64              `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The new lifetime for an access token in seconds."`
 			AccessTokenMaxTTL          *int64              `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The new maximum lifetime for an access token in seconds."`
 			AccessTokenNumUsesLimit    *int64              `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The new maximum number of times that an access token can be used."`
@@ -235,7 +235,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			b.IdentityID, b.Username, b.Password = strings.TrimSpace(b.IdentityID), strings.TrimSpace(b.Username), strings.TrimSpace(b.Password)
 			switch {
 			case uuid.Validate(b.IdentityID) != nil:
-				return errutil.Invalid("Identity ID must be a valid UUID", "identityId")
+				return issue("invalid_string", "Identity ID must be a valid UUID", "identityId")
 			case b.Username == "":
 				return errutil.Invalid("Username is required", "username")
 			case len(b.Username) > 255:
@@ -248,6 +248,9 @@ func (h *Handler) registerLDAP(r *route.Router) {
 			return nil
 		},
 		Handler: func(ctx context.Context, req *ldapLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			login, err := h.svc.LoginLDAP(ctx, service.LDAPLoginInput{
 				IdentityID: req.Body.IdentityID, Username: req.Body.Username, Password: req.Body.Password,
 				OrganizationSlug: req.Body.OrganizationSlug, Client: loginClient(ctx),
@@ -286,7 +289,7 @@ func (h *Handler) registerLDAP(r *route.Router) {
 				}{{"url", b.URL}, {"bindDN", b.BindDN}, {"bindPass", b.BindPass}, {"searchBase", b.SearchBase}}
 				for _, field := range required {
 					if field.value == nil {
-						return errutil.Invalid("Required", field.name)
+						return &errutil.ValidationError{Issues: []errutil.Issue{{Code: "invalid_union", Message: "Invalid input", Path: []any{}}}}
 					}
 				}
 			}

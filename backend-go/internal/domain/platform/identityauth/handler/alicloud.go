@@ -31,7 +31,7 @@ var (
 // normalizeAliCloudARNs rewrites a comma separated list of RAM user or role ARNs as "a, b".
 func normalizeAliCloudARNs(list *string) error {
 	if list == nil {
-		return errutil.Invalid("Required", "allowedArns")
+		return issue("invalid_type", "Required", "allowedArns")
 	}
 	trimmed := strings.TrimSpace(*list)
 	if trimmed == "" {
@@ -125,7 +125,7 @@ type (
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to attach the configuration onto."`
 		Body       struct {
 			AllowedARNs             *string           `json:"allowedArns" doc:"The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical."`
-			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64            `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0."`
 			AccessTokenMaxTTL       *int64            `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely."`
 			AccessTokenNumUsesLimit *int64            `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The maximum number of times that an access token can be used."`
@@ -136,7 +136,7 @@ type (
 		IdentityID string `path:"identityId" doc:"The ID of the machine identity to update the auth method for."`
 		Body       struct {
 			AllowedARNs             *string           `json:"allowedArns" doc:"The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical."`
-			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64            `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0."`
 			AccessTokenMaxTTL       *int64            `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely."`
 			AccessTokenNumUsesLimit *int64            `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The new maximum number of times that an access token can be used."`
@@ -180,6 +180,9 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 			return nil
 		},
 		Handler: func(ctx context.Context, req *aliCloudLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
@@ -219,10 +222,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *aliCloudAttachReq) error {
 			b := &req.Body
-			if err := normalizeAliCloudARNs(b.AllowedARNs); err != nil {
-				return err
-			}
-			if err := validateTrustedIPs(b.AccessTokenTrustedIPs); err != nil {
+			if err := allIssues(normalizeAliCloudARNs(b.AllowedARNs), validateTrustedIPs(b.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
@@ -266,10 +266,7 @@ func (h *Handler) registerAliCloud(r *route.Router) {
 		RateLimit:   route.WriteLimit,
 		Auth:        manage,
 		Validate: func(_ context.Context, req *aliCloudUpdateReq) error {
-			if err := normalizeAliCloudARNs(req.Body.AllowedARNs); err != nil {
-				return err
-			}
-			if err := validateTrustedIPs(req.Body.AccessTokenTrustedIPs); err != nil {
+			if err := allIssues(normalizeAliCloudARNs(req.Body.AllowedARNs), validateTrustedIPs(req.Body.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			return validateOptionalTTLWithinMax(req.Body.AccessTokenTTL, req.Body.AccessTokenMaxTTL)

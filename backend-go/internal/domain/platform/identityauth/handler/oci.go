@@ -28,7 +28,7 @@ var (
 // "a, b", or nil when the list is empty.
 func normalizeOCISettings(tenancyOCID, allowedUsernames *string) (models.OCISettings, error) {
 	if tenancyOCID == nil {
-		return models.OCISettings{}, errutil.Invalid("Required", "tenancyOcid")
+		return models.OCISettings{}, issue("invalid_type", "Required", "tenancyOcid")
 	}
 	tenancy := strings.TrimSpace(*tenancyOCID)
 	if tenancy == "" {
@@ -136,7 +136,7 @@ type (
 		Body       struct {
 			TenancyOCID             *string           `json:"tenancyOcid" doc:"The OCID of your tenancy."`
 			AllowedUsernames        *string           `json:"allowedUsernames" doc:"The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical."`
-			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64            `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0."`
 			AccessTokenMaxTTL       *int64            `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely."`
 			AccessTokenNumUsesLimit *int64            `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The maximum number of times that an access token can be used."`
@@ -148,7 +148,7 @@ type (
 		Body       struct {
 			TenancyOCID             *string           `json:"tenancyOcid" doc:"The OCID of your tenancy."`
 			AllowedUsernames        *string           `json:"allowedUsernames" doc:"The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical."`
-			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,min=1,max=1000,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
+			AccessTokenTrustedIPs   *[]trustedIPInput `json:"accessTokenTrustedIps" validate:"omitempty,dive" doc:"The new IPs or CIDR ranges that access tokens can be used from."`
 			AccessTokenTTL          *int64            `json:"accessTokenTTL" validate:"omitempty,min=0,max=315360000" doc:"The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0."`
 			AccessTokenMaxTTL       *int64            `json:"accessTokenMaxTTL" validate:"omitempty,min=0,max=315360000" doc:"The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely."`
 			AccessTokenNumUsesLimit *int64            `json:"accessTokenNumUsesLimit" validate:"omitempty,min=0" doc:"The new maximum number of times that an access token can be used."`
@@ -178,6 +178,9 @@ func (h *Handler) registerOCI(r *route.Router) {
 			return nil
 		},
 		Handler: func(ctx context.Context, req *ociLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
@@ -217,10 +220,8 @@ func (h *Handler) registerOCI(r *route.Router) {
 		Auth:        manage,
 		Validate: func(_ context.Context, req *ociAttachReq) error {
 			b := &req.Body
-			if _, err := normalizeOCISettings(b.TenancyOCID, b.AllowedUsernames); err != nil {
-				return err
-			}
-			if err := validateTrustedIPs(b.AccessTokenTrustedIPs); err != nil {
+			_, settingsErr := normalizeOCISettings(b.TenancyOCID, b.AllowedUsernames)
+			if err := allIssues(settingsErr, validateTrustedIPs(b.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			b.AccessTokenTTL, b.AccessTokenMaxTTL = orDefault(b.AccessTokenTTL, 2592000), orDefault(b.AccessTokenMaxTTL, 2592000)
@@ -268,10 +269,8 @@ func (h *Handler) registerOCI(r *route.Router) {
 		RateLimit:   route.WriteLimit,
 		Auth:        manage,
 		Validate: func(_ context.Context, req *ociUpdateReq) error {
-			if _, err := normalizeOCISettings(req.Body.TenancyOCID, req.Body.AllowedUsernames); err != nil {
-				return err
-			}
-			if err := validateTrustedIPs(req.Body.AccessTokenTrustedIPs); err != nil {
+			_, settingsErr := normalizeOCISettings(req.Body.TenancyOCID, req.Body.AllowedUsernames)
+			if err := allIssues(settingsErr, validateTrustedIPs(req.Body.AccessTokenTrustedIPs)); err != nil {
 				return err
 			}
 			return validateOptionalTTLWithinMax(req.Body.AccessTokenTTL, req.Body.AccessTokenMaxTTL)

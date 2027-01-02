@@ -181,7 +181,7 @@ func (f *oidcProviderFields) validate(linkingTemplate bool) error {
 	}
 	if f.DiscoveryURL != nil {
 		if parsed, err := url.Parse(*f.DiscoveryURL); err != nil || parsed.Scheme == "" || *f.DiscoveryURL == "" {
-			return errutil.Invalid("Invalid url", "oidcDiscoveryUrl")
+			return issue("invalid_string", "Invalid url", "oidcDiscoveryUrl")
 		}
 	}
 	f.CACert = trimmed(f.CACert)
@@ -216,6 +216,9 @@ func (h *Handler) registerOIDC(r *route.Router) {
 		Tags:        tags,
 		RateLimit:   IdentityLoginLimit,
 		Handler: func(ctx context.Context, req *oidcLoginReq) (*tokenRes, error) {
+			if err := validateOrganizationSlug(req.Body.OrganizationSlug); err != nil {
+				return nil, err
+			}
 			identityID := strings.TrimSpace(req.Body.IdentityID)
 			if err := h.checkLoginLimit(ctx, identityID); err != nil {
 				return nil, err
