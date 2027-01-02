@@ -1,0 +1,145 @@
+package certificatetest
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/certificates/certificate/models"
+	"github.com/infisical/api/internal/domain/certificates/certificate/store"
+)
+
+// Fixture is a project in an organization (real rows for Postgres, any IDs for the fake), and a way
+// to soft delete a certificate until the store owns that write.
+type Fixture struct {
+	ProjectID   string
+	OrgID       uuid.UUID
+	MarkDeleted func(t *testing.T, id uuid.UUID, at time.Time)
+}
+
+func NewCertificate(t *testing.T, projectID, serialNumber string) *models.Certificate {
+	t.Helper()
+	alt := "a.example.com, b.example.com"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	cert, err := models.New(models.Record{
+		ProjectID: projectID, SerialNumber: serialNumber, CommonName: "example.com", FriendlyName: "example.com",
+		AltNames: &alt, NotBefore: now, NotAfter: now.Add(24 * time.Hour), KeyUsages: []string{"digital_signature"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert
+}
+
+// RunStoreContract is the behaviour every store.Store must have.
+func RunStoreContract(t *testing.T, s store.Store, newFixture func(t *testing.T) Fixture) {
+	t.Helper()
+	ctx := t.Context()
+
+	t.Run("create then find by id and serial number", func(t *testing.T) {
+		fx := newFixture(t)
+		serial := uuid.NewString()
+		created, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, serial))
+		if err != nil {
+			t.Fatal(err)
+		}
+		byID, err := s.FindByID(ctx, created.ID())
+		if err != nil || byID == nil || byID.SerialNumber() != serial {
+			t.Fatalf("FindByID = %v, %v", byID, err)
+		}
+		if got := byID.AltNameList(); len(got) != 2 || got[1] != "b.example.com" {
+			t.Fatalf("alt names = %v", got)
+		}
+		bySerial, err := s.FindBySerialNumberInOrg(ctx, fx.OrgID, serial)
+		if err != nil || bySerial == nil || bySerial.ID() != created.ID() {
+			t.Fatalf("FindBySerialNumberInOrg = %v, %v", bySerial, err)
+		}
+		details, err := s.FindDetailsBySerialNumberInOrg(ctx, fx.OrgID, serial)
+		if err != nil || details == nil || details.Certificate.ID() != created.ID() || details.HasPrivateKey {
+			t.Fatalf("FindDetailsBySerialNumberInOrg = %+v, %v", details, err)
+		}
+	})
+
+	t.Run("missing rows are nil without error", func(t *testing.T) {
+		fx := newFixture(t)
+		if c, err := s.FindByID(ctx, uuid.New()); c != nil || err != nil {
+			t.Fatalf("FindByID = %v, %v", c, err)
+		}
+		if c, err := s.FindBySerialNumberInOrg(ctx, fx.OrgID, "missing"); c != nil || err != nil {
+			t.Fatalf("FindBySerialNumberInOrg = %v, %v", c, err)
+		}
+		if d, err := s.FindDetailsByID(ctx, uuid.New()); d != nil || err != nil {
+			t.Fatalf("FindDetailsByID = %v, %v", d, err)
+		}
+		if b, err := s.FindBody(ctx, uuid.New()); b != nil || err != nil {
+			t.Fatalf("FindBody = %v, %v", b, err)
+		}
+		if k, err := s.FindEncryptedPrivateKey(ctx, uuid.New()); k != nil || err != nil {
+			t.Fatalf("FindEncryptedPrivateKey = %v, %v", k, err)
+		}
+	})
+
+	t.Run("serial number lookup is scoped to the organization", func(t *testing.T) {
+		fx, other := newFixture(t), newFixture(t)
+		serial := uuid.NewString()
+		if _, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, serial)); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := s.FindBySerialNumberInOrg(ctx, other.OrgID, serial); c != nil || err != nil {
+			t.Fatalf("other org FindBySerialNumberInOrg = %v, %v", c, err)
+		}
+	})
+
+	t.Run("serial number lookup prefers the live row over a deleted one", func(t *testing.T) {
+		fx := newFixture(t)
+		serial := uuid.NewString()
+		old, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, serial))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fx.MarkDeleted(t, old.ID(), time.Now())
+		live, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, serial))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.FindBySerialNumberInOrg(ctx, fx.OrgID, serial)
+		if err != nil || got == nil || got.ID() != live.ID() {
+			t.Fatalf("FindBySerialNumberInOrg = %v, %v; want live %s", got, err, live.ID())
+		}
+		deleted, err := s.FindByID(ctx, old.ID())
+		if err != nil || deleted == nil || !deleted.IsDeleted() {
+			t.Fatalf("deleted row = %v, %v", deleted, err)
+		}
+	})
+
+	t.Run("body, private key and metadata", func(t *testing.T) {
+		fx := newFixture(t)
+		cert, err := s.Create(ctx, NewCertificate(t, fx.ProjectID, uuid.NewString()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateBody(ctx, cert.ID(), models.Body{EncryptedCertificate: []byte("cert")}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateSecret(ctx, cert.ID(), []byte("key")); err != nil {
+			t.Fatal(err)
+		}
+		body, err := s.FindBody(ctx, cert.ID())
+		if err != nil || body == nil || !bytes.Equal(body.EncryptedCertificate, []byte("cert")) || body.EncryptedCertificateChain != nil {
+			t.Fatalf("FindBody = %+v, %v", body, err)
+		}
+		key, err := s.FindEncryptedPrivateKey(ctx, cert.ID())
+		if err != nil || !bytes.Equal(key, []byte("key")) {
+			t.Fatalf("FindEncryptedPrivateKey = %q, %v", key, err)
+		}
+		details, err := s.FindDetailsByID(ctx, cert.ID())
+		if err != nil || details == nil || !details.HasPrivateKey || details.EnrollmentType == nil || *details.EnrollmentType != "api" {
+			t.Fatalf("FindDetailsByID = %+v, %v", details, err)
+		}
+		if meta, err := s.ListMetadata(ctx, cert.ID()); err != nil || len(meta) != 0 {
+			t.Fatalf("ListMetadata = %v, %v", meta, err)
+		}
+	})
+}
