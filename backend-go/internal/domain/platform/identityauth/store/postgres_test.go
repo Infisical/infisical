@@ -32,4 +32,7 @@ func TestPostgresStores_Contract(t *testing.T) {
 	t.Run("aws", func(t *testing.T) {
 		identityauthtest.RunStoreContract(t, store.NewAWS(conn), identityauthtest.AWSFixture, identity)
 	})
+	t.Run("gcp", func(t *testing.T) {
+		identityauthtest.RunStoreContract(t, store.NewGCP(conn), identityauthtest.GCPFixture, identity)
+	})
 }

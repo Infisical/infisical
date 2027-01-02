@@ -102,6 +102,7 @@ type TokenCaches interface {
 // Stores are the stores one config change writes through, bound to one transaction.
 type Stores struct {
 	AWS    store.AWSStore
+	GCP    store.GCPStore
 	Tokens TokenRevoker
 }
 
@@ -158,6 +159,7 @@ type Deps struct {
 	Login          LoginPipeline
 
 	AWSSTS AWSSTSClient
+	GCP    GCPTokenVerifier
 }
 
 type Service struct {

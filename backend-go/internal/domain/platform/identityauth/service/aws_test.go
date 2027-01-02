@@ -24,6 +24,7 @@ import (
 type world struct {
 	svc      *service.Service
 	aws      *identityauthtest.FakeStore[models.AWSAuth]
+	gcp      *identityauthtest.FakeStore[models.GCPAuth]
 	actor    *auth.Identity
 	identity *mi.Identity
 
@@ -35,6 +36,8 @@ type world struct {
 	ipAllowlisting bool
 	caller         models.AWSCaller
 	stsErr         error
+	gcpCaller      models.GCPCaller
+	gcpErr         error
 	loginIdentity  bool
 
 	// What the service did.
@@ -52,7 +55,10 @@ func (w *world) FindOrgMemberIdentity(ctx context.Context, identityID string, _ 
 	}
 	found := &service.ManagedIdentity{Identity: w.identity}
 	if attached, _ := w.aws.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
-		found.AuthMethods = []auth.IdentityAuthMethod{auth.IdentityAuthMethodAWS}
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodAWS)
+	}
+	if attached, _ := w.gcp.FindByIdentityID(ctx, identityID, pgtx.Primary); attached != nil {
+		found.AuthMethods = append(found.AuthMethods, auth.IdentityAuthMethodGCP)
 	}
 	return found, nil
 }
@@ -104,6 +110,19 @@ func (w *world) GetCallerIdentity(context.Context, service.SignedSTSRequest) (mo
 	return w.caller, w.stsErr
 }
 
+func (w *world) VerifyToken(context.Context, models.GCPAuthType, string, string) (models.GCPCaller, error) {
+	return w.gcpCaller, w.gcpErr
+}
+
+func (w *world) snapshot() func() {
+	restores := []func(){w.aws.Snapshot(), w.gcp.Snapshot()}
+	return func() {
+		for _, restore := range restores {
+			restore()
+		}
+	}
+}
+
 // Login is the pipeline's contract: an unknown identity is refused before the credential is
 // verified, and a verified login is issued a token.
 func (w *world) Login(ctx context.Context, in service.LoginInput) (*service.IssuedLogin, error) {
@@ -122,6 +141,7 @@ func newWorld(t *testing.T) *world {
 	orgID := uuid.New()
 	w := &world{
 		aws:   identityauthtest.NewFakeAWSStore(),
+		gcp:   identityauthtest.NewFakeGCPStore(),
 		actor: &auth.Identity{Actor: auth.ActorTypeUser, ActorID: uuid.New(), OrgID: orgID},
 		identity: mi.RestoreIdentity(mi.IdentityRecord{
 			ID: uuid.New(), Name: "ci", OrgID: orgID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
@@ -129,11 +149,11 @@ func newWorld(t *testing.T) *world {
 		inOrg: true, ipAllowlisting: true, loginIdentity: true,
 		caller: models.AWSCaller{AccountID: "123456789012", ARN: "arn:aws:sts::123456789012:assumed-role/app/session", UserID: "AROA:session"},
 	}
-	stores := service.Stores{AWS: w.aws, Tokens: w}
+	stores := service.Stores{AWS: w.aws, GCP: w.gcp, Tokens: w}
 	w.svc = service.New(t.Context(), slog.New(slog.DiscardHandler), &service.Deps{
-		Tx:     pgtx.NewInMemoryRunner(stores, w.aws.Snapshot),
+		Tx:     pgtx.NewInMemoryRunner(stores, w.snapshot),
 		Stores: stores, Directory: w, Permissions: w, InstanceAdmins: w, Plan: w, Events: w,
-		TokenCaches: w, Login: w, AWSSTS: w,
+		TokenCaches: w, Login: w, AWSSTS: w, GCP: w,
 	})
 	return w
 }

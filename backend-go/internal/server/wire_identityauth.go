@@ -35,7 +35,7 @@ import (
 // (identityauthservice.LoginPipeline).
 const identityLoginServiceName = "platform/machineidentities/login"
 
-const identityAuthSTSTimeout = 10 * time.Second
+const identityAuthProviderTimeout = 10 * time.Second
 
 func init() {
 	var handler *identityauthhandler.Handler
@@ -47,9 +47,11 @@ func init() {
 			buildStores := func(conn pgtx.Conn) identityauthservice.Stores {
 				return identityauthservice.Stores{
 					AWS:    identityauthstore.NewAWS(conn),
+					GCP:    identityauthstore.NewGCP(conn),
 					Tokens: identityAuthTokens{conn: conn, maxTokenAgeSeconds: maxTokenAge},
 				}
 			}
+			providerHTTP := URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthProviderTimeout)
 			svc := identityauthservice.New(ctx, w.Logger, &identityauthservice.Deps{
 				Tx:             pgtx.NewRunner(db, buildStores),
 				Stores:         buildStores(pgtx.PoolConn(db)),
@@ -60,7 +62,8 @@ func init() {
 				Events:         identityAuthEvents{w},
 				TokenCaches:    identityAuthTokenCaches{keyStore: w.Infra.KeyStore},
 				Login:          identityAuthLogin{w},
-				AWSSTS:         &identityauthclients.AWSSTS{HTTP: URLEgressPolicy(w.Infra.Config, false).HTTPClient(identityAuthSTSTimeout)},
+				AWSSTS:         &identityauthclients.AWSSTS{HTTP: providerHTTP},
+				GCP:            &identityauthclients.GCP{HTTP: providerHTTP},
 			})
 			Provide(w, "platform/identityauth", svc)
 			handler = identityauthhandler.New(identityauthhandler.Deps{

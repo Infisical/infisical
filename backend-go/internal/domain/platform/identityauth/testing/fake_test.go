@@ -10,4 +10,5 @@ func anyIdentity(*testing.T) uuid.UUID { return uuid.New() }
 
 func TestFakeStores_Contract(t *testing.T) {
 	t.Run("aws", func(t *testing.T) { RunStoreContract(t, NewFakeAWSStore(), AWSFixture, anyIdentity) })
+	t.Run("gcp", func(t *testing.T) { RunStoreContract(t, NewFakeGCPStore(), GCPFixture, anyIdentity) })
 }

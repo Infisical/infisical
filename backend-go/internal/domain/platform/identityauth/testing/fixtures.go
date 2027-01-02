@@ -43,3 +43,16 @@ var AWSFixture = Fixture[models.AWSAuth]{
 	},
 	Base: func(a *models.AWSAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
 }
+
+var GCPFixture = Fixture[models.GCPAuth]{
+	New: func(t *testing.T, identityID uuid.UUID) *models.GCPAuth {
+		return must[models.GCPAuth](t)(models.NewGCPAuth(identityID, NewPolicy(t), models.GCPSettings{
+			Type: models.GCPAuthTypeGCE, AllowedServiceAccounts: ptr("app@demo.iam.gserviceaccount.com"), AllowedProjects: ptr(""),
+		}, time.Now()))
+	},
+	Change: func(t *testing.T, a *models.GCPAuth) {
+		mustNot(t, a.Update(models.GCPChanges{AllowedZones: ptr("us-central1-a")}, ChangedPolicy(t, a.Policy())))
+	},
+	Settings: func(a *models.GCPAuth) any { return a.Record().GCPSettings },
+	Base:     func(a *models.GCPAuth) mi.AuthMethodRecord { return a.Record().AuthMethodRecord },
+}
