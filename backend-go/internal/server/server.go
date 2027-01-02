@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -115,23 +114,9 @@ func (s *Server) buildCORSConfig() *middlewares.CORSConfig {
 		AllowCredentials: true,
 	}
 
-	// Parse comma-separated allowed headers
-	if s.config.CORSAllowedHeaders != "" {
-		for h := range strings.SplitSeq(s.config.CORSAllowedHeaders, ",") {
-			if h = strings.TrimSpace(h); h != "" {
-				cfg.AllowedHeaders = append(cfg.AllowedHeaders, h)
-			}
-		}
-	}
-
-	// Parse comma-separated allowed origins
-	if s.config.CORSAllowedOrigins != "" {
-		for o := range strings.SplitSeq(s.config.CORSAllowedOrigins, ",") {
-			if o = strings.TrimSpace(o); o != "" {
-				cfg.AllowedOrigins = append(cfg.AllowedOrigins, o)
-			}
-		}
-	}
+	// Both are JSON arrays in the environment, parsed by the config package.
+	cfg.AllowedHeaders = append(cfg.AllowedHeaders, s.config.ParsedCORSAllowedHeaders...)
+	cfg.AllowedOrigins = append(cfg.AllowedOrigins, s.config.ParsedCORSAllowedOrigins...)
 
 	// Add site URL to allowed origins
 	if s.config.SiteURL != "" {

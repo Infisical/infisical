@@ -1,7 +1,6 @@
 // Package httpclient is the HTTP client for requests Infisical makes to other services. It caps
 // the response size, never follows redirects, and retries throttled and failed requests with
-// backoff. Requests to URLs a user supplied go through the safehttp package, which adds the
-// private-address checks on top of this client.
+// backoff. Every connection is opened through the egress policy it was built with.
 package httpclient
 
 import (
@@ -16,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/infisical/api/internal/platform/errutil"
 )
 
@@ -70,11 +70,6 @@ type Client struct {
 
 type Option func(*Client)
 
-// WithTransport sets the round tripper, for a custom dialer, TLS configuration or a test server.
-func WithTransport(transport http.RoundTripper) Option {
-	return func(c *Client) { c.http.Transport = transport }
-}
-
 func WithMaxResponseBytes(limit int64) Option {
 	return func(c *Client) { c.maxResponseBytes = limit }
 }
@@ -89,13 +84,16 @@ func WithRetries(retries int, delay func(retryNumber int) time.Duration) Option 
 	}
 }
 
-func New(logger *slog.Logger, opts ...Option) *Client {
+// New builds a client whose connections go through policy. Requests carry their own deadline in
+// the context, so the client sets none.
+func New(logger *slog.Logger, policy egress.Policy, opts ...Option) *Client {
+	httpClient := policy.HTTPClient(0)
+	// A redirect is handed back to the caller, who decides whether to follow it.
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 	c := &Client{
-		logger: logger,
-		http: &http.Client{
-			// A redirect is handed back to the caller, who must validate the new URL before following it.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		logger:           logger,
+		http:             httpClient,
 		maxResponseBytes: DefaultMaxResponseBytes,
 		retries:          DefaultRetries,
 		retryDelay:       exponentialDelay,
@@ -162,7 +160,11 @@ func (c *Client) send(ctx context.Context, req *Request) (*Response, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, method, req.URL, bytes.NewReader(req.Body))
+	limit := c.maxResponseBytes
+	if req.MaxResponseBytes > 0 {
+		limit = req.MaxResponseBytes
+	}
+	httpReq, err := http.NewRequestWithContext(egress.WithMaxResponseBytes(ctx, limit), method, req.URL, bytes.NewReader(req.Body))
 	if err != nil {
 		// The url package quotes the whole URL in its error, and a URL path can carry a token
 		// (webhook URLs), so only the reason is kept.
@@ -182,17 +184,12 @@ func (c *Client) send(ctx context.Context, req *Request) (*Response, error) {
 	}
 	defer errutil.DeferErr(ctx, httpRes.Body.Close, "closing outbound response body")
 
-	limit := c.maxResponseBytes
-	if req.MaxResponseBytes > 0 {
-		limit = req.MaxResponseBytes
+	body, err := io.ReadAll(httpRes.Body)
+	if errors.Is(err, egress.ErrResponseTooLarge) {
+		return nil, &ResponseTooLargeError{LimitBytes: limit}
 	}
-	// Reading one byte past the cap tells a body of exactly the cap from a larger one.
-	body, err := io.ReadAll(io.LimitReader(httpRes.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading %s response body: %w", method, err)
-	}
-	if int64(len(body)) > limit {
-		return nil, &ResponseTooLargeError{LimitBytes: limit}
 	}
 
 	c.logger.InfoContext(ctx, "Outbound HTTP response",

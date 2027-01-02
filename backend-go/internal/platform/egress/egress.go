@@ -69,18 +69,29 @@ type Policy struct {
 	// self-hosted deployments (ALLOW_INTERNAL_IP_CONNECTIONS and the per-feature *_ALLOW_INTERNAL_IP
 	// flags) and in development mode, never from request input.
 	AllowInternal bool
+	// AllowPrivate permits only the private part of internal space (RFC 1918, carrier-grade NAT,
+	// IPv6 unique-local). It is for a gateway's listen address, which sits on a private network;
+	// loopback, link-local (cloud metadata) and the other internal ranges stay refused.
+	AllowPrivate bool
+	// Reserved, when set, refuses Infisical's own database, Redis and ClickHouse hosts even where
+	// AllowInternal would let the connection through.
+	Reserved *ReservedHosts
 }
 
-func (p Policy) control(_, address string, _ syscall.RawConn) error {
-	if p.AllowInternal {
+func (p Policy) control(ctx context.Context, _, address string, _ syscall.RawConn) error {
+	if p.AllowInternal && p.Reserved == nil {
 		return nil
 	}
 	addrPort, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return fmt.Errorf("egress: unreadable address %q: %w", address, ErrBlocked)
 	}
-	if IsInternal(addrPort.Addr()) {
-		return fmt.Errorf("egress: %s: %w", addrPort.Addr(), ErrBlocked)
+	addr := addrPort.Addr()
+	if !p.AllowInternal && IsInternal(addr) && !(p.AllowPrivate && isPrivate(addr)) {
+		return fmt.Errorf("egress: %s: %w", addr, ErrBlocked)
+	}
+	if p.Reserved != nil {
+		return p.Reserved.check(ctx, addr)
 	}
 	return nil
 }
@@ -88,7 +99,7 @@ func (p Policy) control(_, address string, _ syscall.RawConn) error {
 // Dialer returns a dialer that refuses internal addresses at connect time. Hand its DialContext to
 // any client that accepts one (pgx, go-ldap, ssh, redis, gRPC).
 func (p Policy) Dialer() *net.Dialer {
-	return &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: p.control}
+	return &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, ControlContext: p.control}
 }
 
 // DialContext dials through Dialer.
@@ -122,6 +133,14 @@ func (p Policy) HTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
+type maxResponseBytesKey struct{}
+
+// WithMaxResponseBytes sets the response body cap for requests made with ctx, for the few callers
+// whose responses are legitimately larger or must be smaller than DefaultMaxResponseBytes.
+func WithMaxResponseBytes(ctx context.Context, limit int64) context.Context {
+	return context.WithValue(ctx, maxResponseBytesKey{}, limit)
+}
+
 type guard struct {
 	next     http.RoundTripper
 	maxBytes int64
@@ -135,7 +154,11 @@ func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	res.Body = &cappedBody{ReadCloser: res.Body, left: g.maxBytes}
+	maxBytes := g.maxBytes
+	if limit, ok := req.Context().Value(maxResponseBytesKey{}).(int64); ok && limit > 0 {
+		maxBytes = limit
+	}
+	res.Body = &cappedBody{ReadCloser: res.Body, left: maxBytes}
 	return res, nil
 }
 

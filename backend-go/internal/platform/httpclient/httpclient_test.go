@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/infisical/api/internal/platform/egress"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +22,7 @@ import (
 func newTestClient(opts ...Option) *Client {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	noDelay := WithRetries(DefaultRetries, func(int) time.Duration { return 0 })
-	return New(logger, append([]Option{noDelay}, opts...)...)
+	return New(logger, egress.Policy{AllowInternal: true}, append([]Option{noDelay}, opts...)...)
 }
 
 func TestIsRetryable(t *testing.T) {
@@ -176,9 +177,21 @@ func TestDo_StopsRetryingWhenTheContextEnds(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	client := New(slog.New(slog.NewTextHandler(io.Discard, nil)), WithRetries(3, func(int) time.Duration { return time.Minute }))
+	client := New(slog.New(slog.NewTextHandler(io.Discard, nil)), egress.Policy{AllowInternal: true}, WithRetries(3, func(int) time.Duration { return time.Minute }))
 
 	_, err := client.Do(ctx, &Request{URL: server.URL})
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestDo_RefusesInternalAddressUnderDefaultPolicy(t *testing.T) {
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
+	defer server.Close()
+	client := New(slog.New(slog.NewTextHandler(io.Discard, nil)), egress.Policy{}, WithRetries(0, nil))
+
+	_, err := client.Do(context.Background(), &Request{URL: server.URL})
+
+	assert.ErrorIs(t, err, egress.ErrBlocked)
+	assert.Zero(t, hits)
 }
