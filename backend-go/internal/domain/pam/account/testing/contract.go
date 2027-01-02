@@ -1,0 +1,75 @@
+package accounttest
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/infisical/api/internal/domain/pam/account/models"
+	"github.com/infisical/api/internal/domain/pam/account/store"
+	"github.com/infisical/api/internal/domain/pam/accounttype"
+)
+
+// TemplateRef is a template a contract test attaches accounts to.
+type TemplateRef struct {
+	ProjectID string
+	ID        uuid.UUID
+	Type      accounttype.Type
+	Name      string
+}
+
+// NewAccount builds a valid account for tests.
+func NewAccount(t *testing.T, tpl TemplateRef, name string) *models.Account {
+	t.Helper()
+	a, err := models.New(models.NewInput{
+		ProjectID: tpl.ProjectID, TemplateID: tpl.ID, Name: name,
+		EncryptedConnectionDetails: []byte("conn"), EncryptedCredentials: []byte("creds"),
+		SettingsOverrides: json.RawMessage(`{"recordingEnabled":true}`), CredentialConfigured: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// RunStoreContract is the behaviour every store.Store must have. newTemplate returns a template of the
+// given type in a fresh PAM project.
+func RunStoreContract(t *testing.T, s store.Store, newTemplate func(t *testing.T, typ accounttype.Type) TemplateRef) {
+	t.Helper()
+	ctx := t.Context()
+
+	t.Run("create then find detail", func(t *testing.T) {
+		tpl := newTemplate(t, accounttype.Postgres)
+		created, err := s.Create(ctx, NewAccount(t, tpl, "app-db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.FindDetail(ctx, created.ID())
+		if err != nil || d == nil {
+			t.Fatalf("FindDetail: %v %v", d, err)
+		}
+		r := d.Account.Record()
+		if r.Name != "app-db" || r.ProjectID != tpl.ProjectID || !r.CredentialConfigured ||
+			string(r.EncryptedCredentials) != "creds" || string(r.EncryptedConnectionDetails) != "conn" {
+			t.Fatalf("record = %+v", r)
+		}
+		if d.Template.Type != accounttype.Postgres || d.Template.Name != tpl.Name || d.FolderName != nil || d.IsStale {
+			t.Fatalf("detail = %+v", d)
+		}
+		var overrides map[string]any
+		if err := json.Unmarshal(r.SettingsOverrides, &overrides); err != nil || overrides["recordingEnabled"] != true {
+			t.Fatalf("overrides = %s", r.SettingsOverrides)
+		}
+		if r.CreatedAt.IsZero() || r.UpdatedAt.IsZero() {
+			t.Fatal("timestamps not set")
+		}
+	})
+
+	t.Run("missing account is nil, nil", func(t *testing.T) {
+		d, err := s.FindDetail(ctx, uuid.New())
+		if err != nil || d != nil {
+			t.Fatalf("got %v %v", d, err)
+		}
+	})
+}
