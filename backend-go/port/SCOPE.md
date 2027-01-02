@@ -7,3 +7,27 @@ prompt that says "all providers".
 For a deferred provider, keep its enum value and schema so existing rows still list, read and delete
 normally, and make create, update, lease/rotate return 400 `BadRequest` with the message
 `"<Provider> is not supported in this version"`. Never drop or rewrite a deferred provider's rows.
+
+## Secret syncs
+
+Kept: aws-parameter-store, aws-secrets-manager, azure-key-vault, azure-app-configuration, azure-devops, gcp,
+github, gitlab, hc-vault, vercel, netlify, cloudflare-pages, cloudflare-workers, terraform-cloud, heroku,
+render, railway, flyio, digital-ocean-app-platform, 1password, external-infisical, bitbucket, circleci, supabase.
+
+Deferred: azure-entra-id-scim, buildkite, camunda, checkly, cloud66, cloudflare-secrets-store, convex,
+coolify, databricks, daytona, devin, hasura-cloud, humanitec, jenkins, keeper, laravel-forge, northflank,
+octopus-deploy, ona, ovh, portainer, qovery, rundeck, snowflake, spacelift, teamcity, travis-ci, trigger-dev,
+windmill, zabbix, chef, oci-vault.
+
+## App connections
+
+Kept: every connection a kept sync, rotation or dynamic secret needs (AWS, Azure Key Vault / App
+Configuration / DevOps / Client Secrets / Entra ID, GCP, GitHub, GitHub Radar, GitLab, HashiCorp Vault,
+Vercel, Netlify, Cloudflare, Terraform Cloud, Heroku, Render, Railway, Fly.io, DigitalOcean, 1Password,
+External Infisical, Bitbucket, CircleCI, Supabase, Postgres, MySQL, MSSQL, OracleDB, Redis, MongoDB, LDAP,
+SSH), the certificate ones (ADCS, Azure ADCS, Azure DNS), and Anthropic/OpenAI.
+
+Deferred: every other provider (e.g. Auth0, Okta, Buildkite, Camunda, Checkly, Chef, Cloud 66, Convex,
+Coolify, Databricks, Datadog, Daytona, DBT, DigiCert, DNS Made Easy, Doppler, F5 BIG-IP, GoDaddy, and the
+deferred sync/rotation/dynamic-secret providers above). The generic app-connection routes (list, options,
+get by id/name, delete) must still work for rows of a deferred provider.
