@@ -299,6 +299,20 @@ func (s *Service) decorateBreakGlass(ctx context.Context, actor *auth.Identity, 
 	return nil
 }
 
+func (s *Service) DescribeRequest(ctx context.Context, actor *auth.Identity, request *models.Request) (RequestView, error) {
+	t, err := s.types.get(request.Type())
+	if err != nil {
+		return RequestView{}, err
+	}
+	views := []RequestView{{Request: request}}
+	if t.SupportsBreakGlass {
+		if err := s.decorateBreakGlass(ctx, actor, t, views); err != nil {
+			return RequestView{}, err
+		}
+	}
+	return views[0], nil
+}
+
 func (s *Service) GetRequest(ctx context.Context, actor *auth.Identity, _, requestID string) (RequestView, error) {
 	request, err := s.deps.Stores.Requests.FindByID(ctx, requestID)
 	if err != nil {

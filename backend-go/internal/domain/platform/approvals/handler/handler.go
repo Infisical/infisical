@@ -33,6 +33,12 @@ type AuditEvent struct {
 	PolicyID   string
 	Name       string
 	Count      int
+	Request    *models.Request
+	GrantID    string
+	Status     string
+	Comment    *string
+	Reason     *string
+	Duration   string
 }
 
 // Audit records an audit event for the acting identity. It never fails the request.
@@ -46,16 +52,22 @@ type TypeRoutes struct {
 	AutoApprovalOnly bool
 	// AllowRequestCreation lets callers open a request directly.
 	AllowRequestCreation bool
+	RequestAuthModes     []auth.AuthMode
+}
+
+type RequesterLookup interface {
+	UserDisplayName(ctx context.Context, actor *auth.Identity) (string, error)
 }
 
 type Handler struct {
-	svc   *service.Service
-	audit Audit
-	types map[string]TypeRoutes
+	svc        *service.Service
+	audit      Audit
+	types      map[string]TypeRoutes
+	requesters RequesterLookup
 }
 
-func New(svc *service.Service, audit Audit, types map[string]TypeRoutes) *Handler {
-	return &Handler{svc: svc, audit: audit, types: types}
+func New(svc *service.Service, audit Audit, types map[string]TypeRoutes, requesters RequesterLookup) *Handler {
+	return &Handler{svc: svc, audit: audit, types: types, requesters: requesters}
 }
 
 type (
@@ -430,4 +442,6 @@ func (h *Handler) Register(r *route.Router) {
 	})
 
 	h.registerUnported(r)
+	h.registerRequests(r)
+	h.registerGrants(r)
 }
