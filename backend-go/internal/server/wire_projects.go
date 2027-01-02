@@ -74,7 +74,7 @@ func init() {
 				FolderTree:         projectFolderTree{w.Infra.DB},
 				ListingRoles:       projectListingRoles{w},
 				ProjectPermissions: projectPermissionView{w},
-				IdentityMembers:    newProjectIdentityMembers(w),
+				IdentityMembers:    newProjectIdentityMemberDeps(w),
 				AssumedActors:      projectPermissionView{w},
 				Encryption: pmservice.EncryptionDeps{
 					Keys: projectEncryption{w}, Backups: projectEncryption{w}, Plan: projectWritePlan{w},
@@ -127,7 +127,7 @@ func init() {
 
 type projectListingRoles struct{ w *Wiring }
 
-func newProjectIdentityMembers(w *Wiring) *pmservice.IdentityMemberDeps {
+func newProjectIdentityMemberDeps(w *Wiring) *pmservice.IdentityMemberDeps {
 	conn := pgtx.PoolConn(w.Infra.DB)
 	a := projectIdentityDirectory{w}
 	runner := pgtx.NewRunner(w.Infra.DB, func(c pgtx.Conn) pmservice.IdentityMemberTx {
