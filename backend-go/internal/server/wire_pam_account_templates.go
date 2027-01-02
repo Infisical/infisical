@@ -39,11 +39,11 @@ func init() {
 				Tx: pgtx.NewRunner(db, func(c pgtx.Conn) templateservice.Stores {
 					return templateservice.Stores{Templates: templatestore.NewPostgres(c)}
 				}),
-				Projects:    pamProjects{db: db},
-				Membership:  pamMembership{permission: w.Services.Platform.Permission},
-				Limits:      pamLimits{w: w},
-				Attachments: pamAttachments{w: w},
-				Policies:    pamPolicies{},
+				Projects:    pamAccountProjects{db: db},
+				Membership:  pamAccountMembership{permission: w.Services.Platform.Permission},
+				Limits:      pamAccountLimits{w: w},
+				Attachments: pamAccountAttachments{w: w},
+				Policies:    pamAccountPolicies{},
 			})
 			handler = templatehandler.New(svc, w.Services.Platform.AuditLog)
 			return nil
@@ -54,11 +54,11 @@ func init() {
 	})
 }
 
-// pamProjects resolves the org's PAM project as the injectPamProjectId hook does.
+// pamAccountProjects resolves the org's PAM project as the injectPamProjectId hook does.
 // TODO(port): pam-core owns the resolver, including bootstrapping a project for an org that has none.
-type pamProjects struct{ db pg.DB }
+type pamAccountProjects struct{ db pg.DB }
 
-func (p pamProjects) PamProjectID(ctx context.Context, actor *auth.Identity) (string, error) {
+func (p pamAccountProjects) PamProjectID(ctx context.Context, actor *auth.Identity) (string, error) {
 	var id string
 	err := p.db.Replica().QueryRow(ctx, `
 		SELECT id FROM projects WHERE "orgId" = @orgId AND type = 'pam' AND "deleteAfter" IS NULL
@@ -67,28 +67,28 @@ func (p pamProjects) PamProjectID(ctx context.Context, actor *auth.Identity) (st
 		return "", errutil.NotImplemented("Bootstrapping the PAM project is not supported in this version")
 	}
 	if err != nil {
-		return "", errutil.DatabaseErr("Failed to resolve PAM project").WithErrf("pamProjects.PamProjectID: %w", err)
+		return "", errutil.DatabaseErr("Failed to resolve PAM project").WithErrf("pamAccountProjects.PamProjectID: %w", err)
 	}
 	return id, nil
 }
 
-// pamMembership is verifyProductMembership: PAM product roles are the project's admin/member roles.
+// pamAccountMembership is verifyProductMembership: PAM product roles are the project's admin/member roles.
 // TODO(port): pam-core owns the PAM permission service.
-type pamMembership struct{ permission *permission.Service }
+type pamAccountMembership struct{ permission *permission.Service }
 
-func (m pamMembership) result(ctx context.Context, actor *auth.Identity, projectID string) (*permission.GetProjectPermissionResult, error) {
+func (m pamAccountMembership) result(ctx context.Context, actor *auth.Identity, projectID string) (*permission.GetProjectPermissionResult, error) {
 	return m.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
 		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
 		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID, ActionProjectType: pamProjectType,
 	})
 }
 
-func (m pamMembership) AssertMember(ctx context.Context, actor *auth.Identity, projectID string) error {
+func (m pamAccountMembership) AssertMember(ctx context.Context, actor *auth.Identity, projectID string) error {
 	_, err := m.result(ctx, actor, projectID)
 	return err
 }
 
-func (m pamMembership) IsProductAdmin(ctx context.Context, actor *auth.Identity, projectID string) (bool, error) {
+func (m pamAccountMembership) IsProductAdmin(ctx context.Context, actor *auth.Identity, projectID string) (bool, error) {
 	r, err := m.result(ctx, actor, projectID)
 	if err != nil {
 		return false, err
@@ -96,17 +96,17 @@ func (m pamMembership) IsProductAdmin(ctx context.Context, actor *auth.Identity,
 	return r.HasRole("admin"), nil
 }
 
-type pamLimits struct{ w *Wiring }
+type pamAccountLimits struct{ w *Wiring }
 
-func (l pamLimits) Resources(ctx context.Context, orgID uuid.UUID) limits.Limits {
+func (l pamAccountLimits) Resources(ctx context.Context, orgID uuid.UUID) limits.Limits {
 	license := Resolve[*licenseservice.Service](l.w, licenseServiceName)
 	return limits.ForPlan(true, envResourceLimits{license.GetResourceLimits(ctx, orgID.String())})
 }
 
-// pamAttachments ports validateGatewayAttachment and the recording checks of pam-validators.ts.
-type pamAttachments struct{ w *Wiring }
+// pamAccountAttachments ports validateGatewayAttachment and the recording checks of pam-validators.ts.
+type pamAccountAttachments struct{ w *Wiring }
 
-func (a pamAttachments) ValidateGateway(ctx context.Context, actor *auth.Identity, gatewayID, gatewayPoolID, previousGatewayID *uuid.UUID) error {
+func (a pamAccountAttachments) ValidateGateway(ctx context.Context, actor *auth.Identity, gatewayID, gatewayPoolID, previousGatewayID *uuid.UUID) error {
 	orgID := actor.OrgID.String()
 	if gatewayID != nil {
 		gw, err := Resolve[*gatewayservice.ReadService](a.w, gatewayReadServiceName).FindGateway(ctx, gatewayID.String(), orgID)
@@ -134,7 +134,7 @@ func (a pamAttachments) ValidateGateway(ctx context.Context, actor *auth.Identit
 
 // ValidateRecordingConnection needs the org app connection Connect check, owned by app-connections.
 // TODO(port): app-connections.
-func (a pamAttachments) ValidateRecordingConnection(_ context.Context, _ *auth.Identity, connectionID *uuid.UUID) error {
+func (a pamAccountAttachments) ValidateRecordingConnection(_ context.Context, _ *auth.Identity, connectionID *uuid.UUID) error {
 	if connectionID == nil {
 		return nil
 	}
@@ -143,17 +143,17 @@ func (a pamAttachments) ValidateRecordingConnection(_ context.Context, _ *auth.I
 
 // ValidateRecordingStorage only supports database storage; external storage needs the S3/Azure probe.
 // TODO(port): pam-sessions owns recording storage.
-func (a pamAttachments) ValidateRecordingStorage(_ context.Context, _ *auth.Identity, _ *uuid.UUID, settings json.RawMessage) (*string, error) {
+func (a pamAccountAttachments) ValidateRecordingStorage(_ context.Context, _ *auth.Identity, _ *uuid.UUID, settings json.RawMessage) (*string, error) {
 	if templatemodels.ParseSettings(settings).RecordingStorageBackend.External() {
 		return nil, errutil.NotImplemented("External session recording storage is not supported in this version")
 	}
 	return nil, nil
 }
 
-// pamPolicies ports validatePolicyValues and defaultTemplatePolicies (pam-policies.ts).
+// pamAccountPolicies ports validatePolicyValues and defaultTemplatePolicies (pam-policies.ts).
 // TODO(port): pam-core owns the policy registry; structured policy values (command blocking, output masking)
 // are checked for their JSON type only, and device posture needs pam-device-posture connections.
-type pamPolicies struct{}
+type pamAccountPolicies struct{}
 
 type pamPolicy struct {
 	key       string
@@ -240,14 +240,14 @@ func (p pamPolicy) appliesToType(t accounttype.Type) bool {
 	return false
 }
 
-func (pamPolicies) Defaults(t accounttype.Type) json.RawMessage {
+func (pamAccountPolicies) Defaults(t accounttype.Type) json.RawMessage {
 	if !t.MasksOutputByDefault() {
 		return nil
 	}
 	return json.RawMessage(`{"output-masking":{"presets":["account-credentials"],"patterns":""}}`)
 }
 
-func (pamPolicies) Validate(_ context.Context, _ *auth.Identity, t accounttype.Type, policies, previous json.RawMessage) (json.RawMessage, error) {
+func (pamAccountPolicies) Validate(_ context.Context, _ *auth.Identity, t accounttype.Type, policies, previous json.RawMessage) (json.RawMessage, error) {
 	if len(policies) == 0 {
 		return nil, nil
 	}
