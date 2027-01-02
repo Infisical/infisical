@@ -30,7 +30,7 @@ func unported[Req any](r *route.Router, method, path, operationID string, limit 
 func registerUnportedProjectRoutes(r *route.Router) {
 	runs := "/{projectId}/stacks/{stackId}/runs"
 	unported[stackReq](r, http.MethodPost, runs, "createIacRun", route.WriteLimit, iacAuth)
-	for _, action := range []string{"confirm", "discard", "cancel", "retry"} {
+	for _, action := range []string{"retry"} {
 		unported[runReq](r, http.MethodPost, runs+"/{runId}/"+action, action+"IacRun", route.WriteLimit, iacAuth)
 	}
 

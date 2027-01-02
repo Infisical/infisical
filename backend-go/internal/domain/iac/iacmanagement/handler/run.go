@@ -88,6 +88,39 @@ func emptyIfNil(items []any) []any {
 	return items
 }
 
+type runRes struct {
+	Run *Run `json:"run"`
+}
+
+// registerRunActions declares the actions a user takes on a run; each answers with the run as it now stands.
+func (h *Handler) registerRunActions(r *route.Router) {
+	actions := []struct {
+		name string
+		do   func(context.Context, *auth.Identity, store.StackRef, string) (*models.Run, error)
+	}{
+		{"confirm", h.svc.ConfirmRun},
+		{"discard", h.svc.DiscardRun},
+		{"cancel", h.svc.CancelRun},
+	}
+	for _, action := range actions {
+		route.Register(r, route.Route[runReq, runRes]{
+			Method: http.MethodPost, Path: "/{projectId}/stacks/{stackId}/runs/{runId}/" + action.name,
+			OperationID: action.name + "IacRun", Tags: iacTags, RateLimit: route.WriteLimit, Auth: iacAuth,
+			Handler: func(ctx context.Context, req *runReq) (*runRes, error) {
+				actor, err := auth.IdentityFromContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				run, err := action.do(ctx, actor, req.ref(), req.RunID)
+				if err != nil {
+					return nil, err
+				}
+				return &runRes{Run: toRun(run)}, nil
+			},
+		})
+	}
+}
+
 func (h *Handler) registerRunReads(r *route.Router) {
 	route.Register(r, route.Route[listRunsReq, listRunsRes]{
 		Method: http.MethodGet, Path: "/{projectId}/stacks/{stackId}/runs",
