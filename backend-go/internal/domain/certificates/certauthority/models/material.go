@@ -55,8 +55,8 @@ type CrossSignedCert struct {
 	Issuer                    string
 	SerialNumber              string
 	PublicKeyFingerprint      string
-	NotBefore                 *time.Time
-	NotAfter                  *time.Time
+	NotBefore                 time.Time
+	NotAfter                  time.Time
 	MaxPathLength             *int
 	CreatedAt                 time.Time
 	UpdatedAt                 time.Time
