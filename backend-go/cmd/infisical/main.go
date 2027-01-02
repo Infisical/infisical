@@ -73,8 +73,20 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	}
 	defer errutil.DeferErr(ctx, redisClient.Close, "closing redis")
 
+	redisReadReplicas, err := redisdb.NewReadReplicaClients(cfg)
+	if err != nil {
+		logger.ErrorContext(ctx, "failed to initialize redis read replicas", slog.Any("error", err))
+		return err
+	}
+	for _, replica := range redisReadReplicas {
+		defer errutil.DeferErr(ctx, replica.Close, "closing redis read replica")
+	}
+
 	// Initialize KeyStore and Queue.
-	ks := keystore.NewKeyStore(redisClient)
+	ks := keystore.NewKeyStoreWithOptions(redisClient, keystore.Options{
+		ReadReplicas: redisReadReplicas,
+		PgCounters:   keystore.NewPgKeyValueStore(db, logger),
+	})
 	queueSvc := queue.NewService(ctx, logger, redisClient)
 	defer errutil.DeferErr(ctx, queueSvc.Close, "closing queue")
 

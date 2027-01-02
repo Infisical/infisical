@@ -153,3 +153,44 @@ func (e *ValidationError) Error() string {
 func Invalid(message string, path ...any) *ValidationError {
 	return &ValidationError{Issues: []Issue{{Code: "custom", Message: message, Path: path}}}
 }
+
+// DailyQuotaExceeded creates the 429 for a quota counted over a day that is used up. An empty
+// format gives the default message.
+func DailyQuotaExceeded(format string, args ...any) *Error {
+	message := "The daily quota has been used up. Try again after 00:00 UTC."
+	if format != "" {
+		message = fmt.Sprintf(format, args...)
+	}
+	return &Error{Name: "DailyQuotaExceeded", Status: 429, Message: message}
+}
+
+// ServerBusy creates the 503 for an instance shedding load. An empty format gives the default
+// message.
+func ServerBusy(format string, args ...any) *Error {
+	message := "Infisical is handling too many requests right now. Please try again in a second"
+	if format != "" {
+		message = fmt.Sprintf(format, args...)
+	}
+	return &Error{Name: "ServerBusy", Status: 503, Message: message}
+}
+
+// PermissionBoundary creates the 403 for a refused change to another actor's roles or privileges.
+func PermissionBoundary(format string, args ...any) *Error {
+	return &Error{Name: "PermissionBoundaryError", Status: 403, Message: fmt.Sprintf(format, args...)}
+}
+
+// PermissionDenied creates the 403 for a refused permission check. matchedRules are the CASL rules
+// that matched the check and are listed in the response details.
+func PermissionDenied(action, subject string, matchedRules any) *Error {
+	return &Error{
+		Name:    "PermissionDenied",
+		Status:  403,
+		Message: fmt.Sprintf("You are not allowed to %s on %s", action, subject),
+		Details: matchedRules,
+	}
+}
+
+// NotImplemented creates a 501 error for behavior that is not available yet.
+func NotImplemented(format string, args ...any) *Error {
+	return &Error{Name: "NotImplemented", Status: 501, Message: fmt.Sprintf(format, args...)}
+}

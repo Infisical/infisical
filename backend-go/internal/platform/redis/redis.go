@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
+	"strconv"
 
 	"github.com/redis/go-redis/v9"
 
@@ -104,4 +106,45 @@ func hostPortAddrs(hosts []config.RedisHostPort) []string {
 		addrs[i] = fmt.Sprintf("%s:%d", hp.Host, hp.Port)
 	}
 	return addrs
+}
+
+// NewReadReplicaClients creates one client per REDIS_READ_REPLICAS entry, for the key store's
+// reads. A replica is reached the way the primary is (standalone URL, sentinel or cluster), with
+// only the host and port replaced.
+func NewReadReplicaClients(cfg *config.Config) ([]redis.UniversalClient, error) {
+	replicas := make([]redis.UniversalClient, 0, len(cfg.ParsedRedisReadReplicas))
+	for _, replica := range cfg.ParsedRedisReadReplicas {
+		replicaCfg, err := readReplicaConfig(cfg, replica)
+		if err == nil {
+			var client redis.UniversalClient
+			client, err = NewClientFromEnvConfig(replicaCfg)
+			if err == nil {
+				replicas = append(replicas, client)
+				continue
+			}
+		}
+		for _, opened := range replicas {
+			_ = opened.Close()
+		}
+		return nil, fmt.Errorf("redis read replica %s:%d: %w", replica.Host, replica.Port, err)
+	}
+	return replicas, nil
+}
+
+func readReplicaConfig(cfg *config.Config, replica config.RedisHostPort) (*config.Config, error) {
+	replicaCfg := *cfg
+	switch {
+	case cfg.RedisURL != "":
+		primary, err := url.Parse(cfg.RedisURL)
+		if err != nil {
+			return nil, fmt.Errorf("parsing REDIS_URL: %w", err)
+		}
+		primary.Host = net.JoinHostPort(replica.Host, strconv.Itoa(replica.Port))
+		replicaCfg.RedisURL = primary.String()
+	case len(cfg.ParsedRedisSentinelHosts) > 0:
+		replicaCfg.ParsedRedisSentinelHosts = []config.RedisHostPort{replica}
+	default:
+		replicaCfg.ParsedRedisClusterHosts = []config.RedisHostPort{replica}
+	}
+	return &replicaCfg, nil
 }
