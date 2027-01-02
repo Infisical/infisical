@@ -56,6 +56,7 @@ type Deps struct {
 	Stores     store.Stores
 	Tx         pgtx.Runner[store.Stores]
 	Permission Permission
+	Gateways   Gateways
 	Now        func() time.Time
 }
 
