@@ -532,3 +532,61 @@ func TestCerts_ActiveListByIDAndDER(t *testing.T) {
 		t.Fatalf("no certificate is checked before permission: %v", err)
 	}
 }
+
+func TestSignIntermediateThenImport_AttachesTheParentInTheProject(t *testing.T) {
+	svc, st, deps := newService(t)
+	deps.plan.features[licensemodels.FeaturePkiExternalIntermediateCa] = true
+	root, err := svc.CreateInternal(t.Context(), actor, rootInput("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := rootInput("intermediate")
+	in.Type, in.NotAfter, in.CommonName = models.InternalIntermediate, nil, "Intermediate CA"
+	sub, err := svc.CreateInternal(t.Context(), actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csr, err := svc.CSR(t.Context(), actor, sub.ID(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := service.SignIntermediateInput{CSR: csr.CSR, NotAfter: now.AddDate(1, 0, 0), MaxPathLength: -1}
+
+	late := now.AddDate(20, 0, 0)
+	if _, err := svc.SignIntermediate(t.Context(), actor, root.ID(), service.SignIntermediateInput{CSR: csr.CSR, NotAfter: late, MaxPathLength: -1}); status(err) != 400 || !strings.Contains(message(err), "is after the CA certificate's notAfter") {
+		t.Fatalf("notAfter past the CA: %v", err)
+	}
+	if _, err := svc.SignIntermediate(t.Context(), actor, root.ID(), service.SignIntermediateInput{CSR: "junk", NotAfter: signIn.NotAfter, MaxPathLength: -1}); status(err) != 400 {
+		t.Fatalf("bad csr: %v", err)
+	}
+	signed, err := svc.SignIntermediate(t.Context(), actor, root.ID(), signIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signed.Parsed.Subject.CommonName != "Intermediate CA" || len(signed.Parsed.CRLDistributionPoints) != 1 || len(signed.Parsed.IssuingCertificateURL) != 1 {
+		t.Fatalf("signed: %+v", signed.Parsed.Subject)
+	}
+	if signed.CertificateChain != signed.IssuingCaCertificate {
+		t.Fatalf("chain of a root-signed CA is the root: %q", signed.CertificateChain)
+	}
+
+	if _, err := svc.Import(t.Context(), actor, root.ID(), service.ImportInput{Certificate: signed.Certificate, CertificateChain: signed.CertificateChain}); status(err) != 400 {
+		t.Fatalf("root import: %v", err)
+	}
+	if _, err := svc.Import(t.Context(), actor, sub.ID(), service.ImportInput{Certificate: signed.Certificate, CertificateChain: "junk"}); status(err) != 400 {
+		t.Fatalf("bad chain: %v", err)
+	}
+	if got, _ := st.FindByID(t.Context(), pgtx.Primary, sub.ID()); got.Status() != models.StatusPendingCertificate {
+		t.Fatal("rejected import changed the CA")
+	}
+	imported, err := svc.Import(t.Context(), actor, sub.ID(), service.ImportInput{Certificate: signed.Certificate, CertificateChain: signed.CertificateChain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Status() != models.StatusActive || imported.Internal().ParentCaID == nil || *imported.Internal().ParentCaID != root.ID() {
+		t.Fatalf("imported: %v parent %v", imported.Status(), imported.Internal().ParentCaID)
+	}
+	if _, err := svc.Import(t.Context(), actor, sub.ID(), service.ImportInput{Certificate: signed.Certificate, CertificateChain: signed.CertificateChain}); status(err) != 400 {
+		t.Fatalf("reimport under an internal parent: %v", err)
+	}
+}

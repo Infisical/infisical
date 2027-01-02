@@ -119,18 +119,19 @@ type CrlEvents interface {
 }
 
 type Deps struct {
-	Store       store.Store
-	Tx          pgtx.Runner[Stores]
-	Access      ResourceAccess
-	Permission  ProjectPermission
-	Projects    Projects
-	Licenses    Licenses
-	Keys        Keys
-	Profiles    Profiles
-	Revocations Revocations
-	CrlLock     CrlLock
-	CrlEvents   CrlEvents
-	Providers   *Registry
+	Store          store.Store
+	Tx             pgtx.Runner[Stores]
+	Access         ResourceAccess
+	Permission     ProjectPermission
+	Projects       Projects
+	Licenses       Licenses
+	Keys           Keys
+	Profiles       Profiles
+	Revocations    Revocations
+	CrlLock        CrlLock
+	CrlEvents      CrlEvents
+	SigningConfigs SigningConfigs
+	Providers      *Registry
 	// SiteURL is the instance's public URL, used for managed CRL and OCSP endpoints.
 	SiteURL string
 	Now     func() time.Time
