@@ -67,8 +67,14 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 		secretPath = *in.SecretPath
 	}
 	sourceChanged := in.Environment != nil || in.SecretPath != nil
-	if sourceChanged && !perm.CanSync(ActionEdit, &Subject{Environment: envSlug, SecretPath: secretPath, ConnectionID: sync.ConnectionID().String()}) {
-		return nil, forbidden(ActionEdit)
+	if sourceChanged && envSlug != "" && secretPath != "" {
+		subject := &Subject{Environment: envSlug, SecretPath: secretPath}
+		if in.ConnectionID != nil {
+			subject.ConnectionID = in.ConnectionID.String()
+		}
+		if !perm.CanSync(ActionEdit, subject) {
+			return nil, forbidden(ActionEdit)
+		}
 	}
 	if !sync.IsFor(in.Destination) {
 		return nil, notConfiguredFor(sync.ID(), in.Destination)
@@ -89,13 +95,17 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 			return nil, err
 		}
 	}
-	if in.ConnectionID != nil && *in.ConnectionID != sync.ConnectionID() {
+	if in.ConnectionID != nil {
 		conn, err := s.deps.Connections.ConnectForProject(ctx, actor, *in.ConnectionID, projectID, in.Destination.Info().Connection)
 		if err != nil {
 			return nil, err
 		}
-		if !perm.CanSync(ActionEdit, &Subject{Environment: envSlug, SecretPath: secretPath, ConnectionID: conn.ID.String()}) {
-			return nil, forbidden(ActionEdit)
+		if conn.ID != sync.ConnectionID() {
+			subject := subjectOf(sync)
+			subject.ConnectionID = conn.ID.String()
+			if !perm.CanSync(ActionEdit, subject) {
+				return nil, forbidden(ActionEdit)
+			}
 		}
 		sync.Reconnect(conn)
 	}
@@ -120,11 +130,6 @@ func (s *Service) Update(ctx context.Context, actor *auth.Identity, in UpdateInp
 	options := sync.SyncOptions()
 	if requested != nil {
 		options = requested
-	}
-	if requested != nil && (models.OptionString(requested, "keySchema") != sync.KeySchema()) || in.Environment != nil {
-		if problem := models.KeySchemaProblem(models.OptionString(options, "keySchema")); problem != "" {
-			return nil, errutil.Invalid(problem, "syncOptions", "keySchema")
-		}
 	}
 	includeAll := sync.IncludesSubFolders()
 	if requested != nil {

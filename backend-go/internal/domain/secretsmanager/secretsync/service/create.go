@@ -64,7 +64,7 @@ func (s *Service) assertDuplicateAllowed(ctx context.Context, actor *auth.Identi
 }
 
 func subFoldersCannotImport(options map[string]any) error {
-	if behavior := models.OptionString(options, "initialSyncBehavior"); behavior != "" && behavior != string(models.InitialSyncOverwriteDestination) {
+	if models.OptionString(options, "initialSyncBehavior") != string(models.InitialSyncOverwriteDestination) {
 		return errutil.BadRequest("A sync that includes subfolders cannot also import existing secrets from the destination, because there is no single folder to import them into. Turn off subfolders, or set the first sync to overwrite the destination.")
 	}
 	return nil
