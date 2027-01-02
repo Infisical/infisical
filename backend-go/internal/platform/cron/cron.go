@@ -181,6 +181,7 @@ type Manager struct {
 	currentSlot    int // -1 when none
 
 	slotMu    sync.Mutex // serializes slot claim/refresh
+	stopped   bool       // guarded by slotMu; a late refresh must not re-claim a released slot
 	cancel    context.CancelFunc
 	timers    sync.WaitGroup
 	inFlightN int
@@ -317,6 +318,9 @@ func (m *Manager) eligibleAtMs(name string, scheduledAt, nextFireAt int64) int64
 func (m *Manager) claimOrRefreshSlot(ctx context.Context) error {
 	m.slotMu.Lock()
 	defer m.slotMu.Unlock()
+	if m.stopped {
+		return nil
+	}
 
 	if slot := m.slot(); slot >= 0 {
 		refreshed, err := m.redis.SetXX(ctx, m.slotKey(slot), m.workerID, m.opts.SlotTTL).Result()
@@ -675,6 +679,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 
 	m.slotMu.Lock()
 	defer m.slotMu.Unlock()
+	m.stopped = true
 	slot := m.slot()
 	if slot < 0 {
 		return nil
