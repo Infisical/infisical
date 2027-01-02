@@ -195,7 +195,7 @@ export const azureDevOpsSyncFactory = ({
 
     if (groupId) {
       // Delete the variable group entirely using the DELETE API
-      const deleteUrl = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${encodeURIComponent(orgName)}/_apis/distributedtask/variablegroups/${groupId}?projectIds=${secretSync.destinationConfig.devopsProjectId}&api-version=7.1`;
+      const deleteUrl = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${encodeURIComponent(orgName)}/_apis/distributedtask/variablegroups/${groupId}?projectIds=${encodeURIComponent(secretSync.destinationConfig.devopsProjectId)}&api-version=7.1`;
 
       await request.delete(deleteUrl, {
         headers: {
@@ -219,7 +219,7 @@ export const azureDevOpsSyncFactory = ({
     const secretMap: TSecretMap = {};
 
     if (groupId) {
-      const url = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${orgName}/_apis/distributedtask/variablegroups/${groupId}?api-version=7.1`;
+      const url = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${encodeURIComponent(orgName)}/_apis/distributedtask/variablegroups/${groupId}?api-version=7.1`;
       const response = await request.get<AzureDevOpsVariableGroup>(url, {
         headers: {
           Authorization: getAuthHeader(accessToken, isBearer)
